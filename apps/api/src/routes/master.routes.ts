@@ -57,7 +57,6 @@ router.post('/items', requireAny('ADMIN', 'MANAGER'), masterController.createIte
 router.put('/items/:id', requireAny('ADMIN', 'MANAGER'), masterController.updateItem)
 router.delete('/items/:id', requireRole('ADMIN'), masterController.deleteItem)
 router.get('/items/:id/routing', masterController.getItemRouting)
-router.get('/items/:id/routings', masterController.getItemRouting)
 router.post('/items/:id/routing', requireAny('ADMIN', 'MANAGER'), masterController.createItemRouting)
 router.get('/items/:id/bom', masterController.getItemBom)
 router.post('/items/:id/bom', requireAny('ADMIN', 'MANAGER'), masterController.upsertItemBom)
@@ -96,7 +95,7 @@ router.delete('/gauges/:id', requireRole('ADMIN'), masterController.deleteGauge)
 // SHIFTS
 router.get('/shifts', masterController.listShifts)
 router.post('/shifts', requireAny('ADMIN', 'MANAGER', 'HR'), masterController.createShift)
-router.put('/shifts/:id', requireAny('ADMIN', 'MANAGER', 'HR'), masterController.updateEmployee)
+router.put('/shifts/:id', requireAny('ADMIN', 'MANAGER', 'HR'), masterController.updateShift)
 
 // REJECT REASONS
 router.get('/reject-reasons', masterController.listRejectReasons)

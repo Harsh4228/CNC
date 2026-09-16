@@ -951,6 +951,11 @@ export const masterService = {
     return shift
   },
 
+  async updateShift(id: string, data: Partial<typeof shifts.$inferInsert>) {
+    const [shift] = await db.update(shifts).set(data).where(eq(shifts.id, id)).returning()
+    return shift
+  },
+
   // REJECT REASONS
   async listRejectReasons() {
     return db.select().from(rejectReasons).where(eq(rejectReasons.isActive, true))

@@ -75,9 +75,14 @@ cnc-mes/
 ├── apps/
 │   ├── api/          # Express backend (Bun runtime) — port 4000
 │   └── web/          # React frontend (Vite) — port 5173
-└── packages/
-    └── shared/       # Shared TypeScript types
+└── package.json      # Bun workspace root
 ```
+
+## Notes
+- After first `bun db:push`, the `lot_pieces` table is created automatically.
+  Material lots auto-generate individual piece IDs (e.g. `LOT-26-00001-001`) when
+  material is first issued to a job card. Operators see per-piece OK/REJECTED status
+  live in the Job Execution screen.
 
 ## Key Features
 - QR code scanning on operator tablets for zero-typing data capture

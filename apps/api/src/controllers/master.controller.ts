@@ -504,6 +504,13 @@ export const masterController = {
     } catch (err) { next(err) }
   },
 
+  async updateShift(req: Request, res: Response, next: NextFunction) {
+    try {
+      const shift = await masterService.updateShift(req.params.id, req.body)
+      success(res, shift, 'Shift updated')
+    } catch (err) { next(err) }
+  },
+
   // REJECT REASONS
   async listRejectReasons(req: Request, res: Response, next: NextFunction) {
     try {

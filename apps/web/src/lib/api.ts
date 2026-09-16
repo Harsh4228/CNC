@@ -245,7 +245,7 @@ export const masterApi = {
   deleteItem: (id: string) =>
     api.delete(`/master/items/${id}`).then((r) => r.data),
   getItemRoutings: (id: string) =>
-    api.get(`/master/items/${id}/routings`).then((r) => r.data),
+    api.get(`/master/items/${id}/routing`).then((r) => r.data),
   getItemProductionAnalytics: (id: string) =>
     api.get(`/master/items/${id}/production-analytics`).then((r) => r.data),
 
