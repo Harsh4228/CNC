@@ -1,0 +1,433 @@
+import { useState } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useForm, Controller } from 'react-hook-form'
+import { ArrowLeft, Plus, Trash2, XCircle, CheckCircle2, Package } from 'lucide-react'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { StatusBadge } from '@/components/shared/StatusBadge'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { ItemCombobox } from '@/components/shared/ItemCombobox'
+import { FormField } from '@/components/shared/FormField'
+import { Modal } from '@/components/shared/Modal'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Progress } from '@/components/ui/progress'
+import { Badge } from '@/components/ui/badge'
+import { toast } from '@/components/ui/use-toast'
+import { salesApi } from '@/lib/api'
+import { formatDate, formatCurrency } from '@/lib/utils'
+
+type AddItemForm = { itemId: string; qty: string; unitPrice: string; drawingRev: string; deliveryDate: string }
+
+export default function SalesOrderDetail() {
+  const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const [confirmCancel, setConfirmCancel] = useState(false)
+  const [confirmClose, setConfirmClose] = useState(false)
+  const [addItemModal, setAddItemModal] = useState(false)
+  const [removeItemId, setRemoveItemId] = useState<string | null>(null)
+
+  const { data: so, isLoading } = useQuery({
+    queryKey: ['sales-order', id],
+    queryFn: () => salesApi.getOrder(id!),
+    enabled: !!id,
+  })
+
+  const isOpen = so?.status === 'OPEN'
+  const canCancel = so?.status && ['OPEN', 'IN_PROGRESS'].includes(so.status)
+  const canClose = so?.status && ['DISPATCHED', 'INVOICED'].includes(so.status)
+  const items: any[] = so?.items ?? []
+
+  const totalAmount = items.reduce((s, i) => s + Number(i.qty ?? 0) * Number(i.unitPrice ?? 0), 0)
+  const totalDispatched = items.reduce((s, i) => s + Number(i.qtyDispatched ?? 0), 0)
+  const totalOrdered = items.reduce((s, i) => s + Number(i.qty ?? 0), 0)
+  const dispatchPct = totalOrdered > 0 ? Math.round((totalDispatched / totalOrdered) * 100) : 0
+
+  // Add item form
+  const { control, register, handleSubmit, reset: resetAdd, formState: { errors: addErrors } } = useForm<AddItemForm>({
+    defaultValues: { itemId: '', qty: '1', unitPrice: '', drawingRev: '', deliveryDate: '' },
+  })
+
+  const addItemMutation = useMutation({
+    mutationFn: (data: AddItemForm) => salesApi.addSoItem(id!, {
+      itemId: data.itemId,
+      qty: data.qty,
+      unitPrice: data.unitPrice,
+      drawingRev: data.drawingRev || undefined,
+      deliveryDate: data.deliveryDate || undefined,
+    }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['sales-order', id] })
+      setAddItemModal(false)
+      resetAdd({ itemId: '', qty: '1', unitPrice: '', drawingRev: '', deliveryDate: '' })
+      toast({ title: 'Item added to Sales Order' })
+    },
+    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const removeItemMutation = useMutation({
+    mutationFn: (itemId: string) => salesApi.removeSoItem(id!, itemId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['sales-order', id] })
+      setRemoveItemId(null)
+      toast({ title: 'Item removed from Sales Order' })
+    },
+    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const cancelMutation = useMutation({
+    mutationFn: () => salesApi.cancelOrder(id!),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['sales-order', id] }); setConfirmCancel(false); toast({ title: 'Sales Order cancelled' }) },
+    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const closeMutation = useMutation({
+    mutationFn: () => salesApi.closeOrder(id!),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['sales-order', id] }); setConfirmClose(false); toast({ title: 'Sales Order closed' }) },
+    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  if (isLoading) return <div className="flex h-48 items-center justify-center text-muted-foreground">Loading…</div>
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={`SO: ${so?.soNo || ''}`}
+        description={so?.customer?.name}
+        breadcrumbs={[
+          { label: 'Sales' },
+          { label: 'Sales Orders', href: '/sales/orders' },
+          { label: so?.soNo || '' },
+        ]}
+        actions={
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => navigate('/sales/orders')}>
+              <ArrowLeft className="mr-2 h-4 w-4" />Back
+            </Button>
+            {canClose && (
+              <Button variant="outline" onClick={() => setConfirmClose(true)}>
+                <CheckCircle2 className="mr-2 h-4 w-4" />Close Order
+              </Button>
+            )}
+            {canCancel && (
+              <Button variant="destructive" onClick={() => setConfirmCancel(true)}>
+                <XCircle className="mr-2 h-4 w-4" />Cancel
+              </Button>
+            )}
+          </div>
+        }
+      />
+
+      {/* Summary KPI strip */}
+      <div className="grid gap-4 sm:grid-cols-4">
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <p className="text-xs text-muted-foreground">Status</p>
+            <div className="mt-1"><StatusBadge status={so?.status || ''} /></div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <p className="text-xs text-muted-foreground">Order Value</p>
+            <p className="mt-1 text-xl font-bold">{formatCurrency(totalAmount)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <p className="text-xs text-muted-foreground">Dispatch Progress</p>
+            <div className="mt-1 flex items-center gap-2">
+              <Progress value={dispatchPct} className="h-2 flex-1" />
+              <span className="text-sm font-medium">{dispatchPct}%</span>
+            </div>
+            <p className="mt-0.5 text-xs text-muted-foreground">{totalDispatched} / {totalOrdered} pcs</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <p className="text-xs text-muted-foreground">Delivery Date</p>
+            <p className={`mt-1 text-sm font-medium ${so?.deliveryDate && new Date(so.deliveryDate) < new Date() && canCancel ? 'text-destructive' : ''}`}>
+              {so?.deliveryDate ? formatDate(so.deliveryDate) : <span className="text-muted-foreground">—</span>}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Tabs defaultValue="items">
+        <TabsList>
+          <TabsTrigger value="items">Items ({items.length})</TabsTrigger>
+          <TabsTrigger value="details">Order Details</TabsTrigger>
+        </TabsList>
+
+        {/* Items Tab */}
+        <TabsContent value="items" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <Package className="h-5 w-5" />Line Items
+                </span>
+                {isOpen && (
+                  <Button size="sm" onClick={() => { resetAdd({ itemId: '', qty: '1', unitPrice: '', drawingRev: '', deliveryDate: '' }); setAddItemModal(true) }}>
+                    <Plus className="mr-1 h-3.5 w-3.5" />Add Item
+                  </Button>
+                )}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {items.length === 0 ? (
+                <div className="py-10 text-center text-sm text-muted-foreground">
+                  <Package className="mx-auto mb-2 h-8 w-8 opacity-30" />
+                  <p>No items on this order.</p>
+                  {isOpen && <p className="mt-1">Click "Add Item" to add line items.</p>}
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b">
+                        <th className="pb-2 text-left font-medium text-muted-foreground">Item</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">Ordered</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">Dispatched</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">Remaining</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">Unit Price</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">Line Total</th>
+                        <th className="pb-2 text-left font-medium text-muted-foreground">Delivery</th>
+                        <th className="pb-2 text-left font-medium text-muted-foreground">Progress</th>
+                        {isOpen && <th className="pb-2 w-10" />}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {items.map((item: any) => {
+                        const qty = Number(item.qty ?? 0)
+                        const dispatched = Number(item.qtyDispatched ?? 0)
+                        const remaining = qty - dispatched
+                        const pct = qty > 0 ? Math.round((dispatched / qty) * 100) : 0
+                        const lineStatus = dispatched >= qty && qty > 0 ? 'COMPLETED' : dispatched > 0 ? 'IN_PROGRESS' : 'PENDING'
+                        return (
+                          <tr key={item.id}>
+                            <td className="py-2">
+                              <div className="font-medium">{item.item?.name || item.itemId}</div>
+                              <div className="text-xs text-muted-foreground">{item.item?.code}</div>
+                              {item.drawingRev && <div className="text-xs text-muted-foreground">Rev: {item.drawingRev}</div>}
+                            </td>
+                            <td className="py-2 text-right font-medium">{qty.toLocaleString()}</td>
+                            <td className="py-2 text-right text-green-600 font-medium">{dispatched.toLocaleString()}</td>
+                            <td className="py-2 text-right text-muted-foreground">{remaining.toLocaleString()}</td>
+                            <td className="py-2 text-right">{formatCurrency(item.unitPrice)}</td>
+                            <td className="py-2 text-right font-medium">{formatCurrency(Number(item.unitPrice) * qty)}</td>
+                            <td className="py-2 text-muted-foreground">{item.deliveryDate ? formatDate(item.deliveryDate) : '—'}</td>
+                            <td className="py-2">
+                              <div className="flex items-center gap-2">
+                                <Progress value={pct} className="h-2 w-20" />
+                                <Badge variant={lineStatus === 'COMPLETED' ? 'default' : lineStatus === 'IN_PROGRESS' ? 'outline' : 'secondary'} className="text-xs">
+                                  {pct}%
+                                </Badge>
+                              </div>
+                            </td>
+                            {isOpen && (
+                              <td className="py-2">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7 text-destructive hover:text-destructive"
+                                  onClick={() => setRemoveItemId(item.id)}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </td>
+                            )}
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t font-semibold">
+                        <td className="pt-3">Total</td>
+                        <td className="pt-3 text-right">{totalOrdered.toLocaleString()}</td>
+                        <td className="pt-3 text-right text-green-600">{totalDispatched.toLocaleString()}</td>
+                        <td className="pt-3 text-right text-muted-foreground">{(totalOrdered - totalDispatched).toLocaleString()}</td>
+                        <td />
+                        <td className="pt-3 text-right text-base">{formatCurrency(totalAmount)}</td>
+                        <td colSpan={isOpen ? 3 : 2} />
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Details Tab */}
+        <TabsContent value="details" className="mt-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader><CardTitle>Order Information</CardTitle></CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">SO Number</span>
+                  <span className="font-mono font-medium">{so?.soNo}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Customer</span>
+                  <span>{so?.customer?.name || '-'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Customer PO No.</span>
+                  <span className="font-mono">{so?.customerPoNo || <span className="text-muted-foreground">—</span>}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Order Date</span>
+                  <span>{formatDate(so?.soDate)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Delivery Date</span>
+                  <span>{so?.deliveryDate ? formatDate(so.deliveryDate) : <span className="text-muted-foreground">—</span>}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Status</span>
+                  <StatusBadge status={so?.status || ''} />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader><CardTitle>References</CardTitle></CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                {so?.quotationId ? (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Quotation</span>
+                    <button
+                      className="text-primary hover:underline text-xs"
+                      onClick={() => navigate(`/sales/quotations/${so.quotationId}`)}
+                    >
+                      View Quotation →
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Quotation</span>
+                    <span className="text-muted-foreground">Direct order</span>
+                  </div>
+                )}
+                {so?.customer?.gstNumber && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Customer GSTIN</span>
+                    <span className="font-mono text-xs">{so.customer.gstNumber}</span>
+                  </div>
+                )}
+                {so?.notes && (
+                  <div className="pt-1">
+                    <p className="text-muted-foreground mb-1">Notes</p>
+                    <p className="rounded-md bg-muted p-2 text-xs">{so.notes}</p>
+                  </div>
+                )}
+
+                {/* Status timeline */}
+                <div className="pt-3">
+                  <p className="text-muted-foreground mb-2 font-medium">Order Status Flow</p>
+                  <div className="flex gap-1 flex-wrap">
+                    {['OPEN', 'IN_PROGRESS', 'DISPATCHED', 'INVOICED', 'CLOSED'].map((s) => {
+                      const statuses = ['OPEN', 'IN_PROGRESS', 'DISPATCHED', 'INVOICED', 'CLOSED', 'CANCELLED']
+                      const currentIdx = statuses.indexOf(so?.status || '')
+                      const stepIdx = statuses.indexOf(s)
+                      const isCurrent = s === so?.status
+                      const isPast = stepIdx < currentIdx
+                      return (
+                        <Badge
+                          key={s}
+                          variant={isCurrent ? 'default' : isPast ? 'secondary' : 'outline'}
+                          className="text-xs"
+                        >
+                          {s}
+                        </Badge>
+                      )
+                    })}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      {/* Add Item Modal */}
+      <Modal
+        open={addItemModal}
+        onOpenChange={setAddItemModal}
+        title="Add Item to Sales Order"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setAddItemModal(false)}>Cancel</Button>
+            <Button onClick={handleSubmit((d) => addItemMutation.mutate(d))} disabled={addItemMutation.isPending}>
+              {addItemMutation.isPending ? 'Adding…' : 'Add Item'}
+            </Button>
+          </>
+        }
+      >
+        <form className="space-y-4">
+          <FormField label="Part / Item" required error={addErrors.itemId?.message}>
+            <Controller
+              name="itemId"
+              control={control}
+              rules={{ required: 'Item is required' }}
+              render={({ field }) => (
+                <ItemCombobox value={field.value} onChange={field.onChange} placeholder="Search part..." />
+              )}
+            />
+          </FormField>
+          <div className="grid grid-cols-2 gap-3">
+            <FormField label="Qty (pcs)" required error={addErrors.qty?.message}>
+              <Input {...register('qty', { required: 'Qty required' })} type="number" min="1" />
+            </FormField>
+            <FormField label="Unit Price (₹)" required error={addErrors.unitPrice?.message}>
+              <Input {...register('unitPrice', { required: 'Unit price required' })} type="number" step="0.01" min="0" />
+            </FormField>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <FormField label="Drawing Rev">
+              <Input {...register('drawingRev')} placeholder="Rev A" />
+            </FormField>
+            <FormField label="Item Delivery Date">
+              <Input {...register('deliveryDate')} type="date" />
+            </FormField>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={!!removeItemId}
+        onOpenChange={(v) => { if (!v) setRemoveItemId(null) }}
+        title="Remove Item"
+        description="Remove this item from the Sales Order?"
+        onConfirm={() => removeItemId && removeItemMutation.mutate(removeItemId)}
+        isLoading={removeItemMutation.isPending}
+        confirmLabel="Remove"
+      />
+
+      <ConfirmDialog
+        open={confirmCancel}
+        onOpenChange={setConfirmCancel}
+        title="Cancel Sales Order"
+        description="Are you sure you want to cancel this sales order? This action cannot be undone."
+        onConfirm={() => cancelMutation.mutate()}
+        isLoading={cancelMutation.isPending}
+        confirmLabel="Cancel Order"
+      />
+
+      <ConfirmDialog
+        open={confirmClose}
+        onOpenChange={setConfirmClose}
+        title="Close Sales Order"
+        description="Mark this sales order as CLOSED. Use this when all items have been dispatched and invoiced."
+        onConfirm={() => closeMutation.mutate()}
+        isLoading={closeMutation.isPending}
+        confirmLabel="Close Order"
+        variant="default"
+      />
+    </div>
+  )
+}

@@ -1,0 +1,237 @@
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useForm, Controller } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { ColumnDef } from '@tanstack/react-table'
+import { IndianRupee, AlertTriangle, CheckCircle, Clock } from 'lucide-react'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { DataTable } from '@/components/shared/DataTable'
+import { StatusBadge } from '@/components/shared/StatusBadge'
+import { KPICard } from '@/components/shared/KPICard'
+import { Modal } from '@/components/shared/Modal'
+import { FormField } from '@/components/shared/FormField'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { toast } from '@/components/ui/use-toast'
+import { financeApi } from '@/lib/api'
+import { formatDate, formatCurrency, isOverdue } from '@/lib/utils'
+import { cn } from '@/lib/utils'
+
+const paymentSchema = z.object({
+  invoiceId: z.string().min(1, 'Required'),
+  amount: z.coerce.number().min(0.01, 'Must be > 0'),
+  paymentDate: z.string().min(1, 'Required'),
+  paymentMode: z.enum(['CASH', 'CHEQUE', 'NEFT', 'RTGS', 'UPI']),
+  referenceNo: z.string().optional(),
+  notes: z.string().optional(),
+})
+
+type PaymentForm = z.infer<typeof paymentSchema>
+
+export default function AccountsReceivable() {
+  const qc = useQueryClient()
+  const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
+  const [payModalOpen, setPayModalOpen] = useState(false)
+  const [selectedInvoice, setSelectedInvoice] = useState<any>(null)
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['ar-invoices', page, search],
+    queryFn: () => financeApi.getReceivables({ page, pageSize: 20, search: search || undefined }),
+  })
+
+  const { register, handleSubmit, reset, control, setValue, formState: { errors } } = useForm<PaymentForm>({
+    resolver: zodResolver(paymentSchema),
+  })
+
+  const paymentMutation = useMutation({
+    mutationFn: financeApi.recordPayment,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['ar-invoices'] })
+      toast({ title: 'Payment recorded successfully' })
+      setPayModalOpen(false)
+      setSelectedInvoice(null)
+      reset()
+    },
+    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const openPayModal = (invoice: any) => {
+    setSelectedInvoice(invoice)
+    setValue('invoiceId', invoice.id)
+    setValue('amount', invoice.balanceDue)
+    setValue('paymentDate', new Date().toISOString().split('T')[0])
+    setPayModalOpen(true)
+  }
+
+  const allInvoices: any[] = data?.items ?? []
+  const totalReceivable = allInvoices.reduce((sum, inv) => sum + (Number(inv.balanceDue) || 0), 0)
+  const overdue = allInvoices.filter((inv) => isOverdue(inv.dueDate) && inv.status !== 'PAID').length
+  const collected = allInvoices.filter((inv) => inv.status === 'PAID').length
+
+  const columns: ColumnDef<any>[] = [
+    {
+      accessorKey: 'invNo',
+      header: 'Invoice#',
+      cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span>,
+    },
+    {
+      id: 'customer',
+      header: 'Customer',
+      cell: ({ row }) => row.original.customerName ?? <span className="text-muted-foreground">—</span>,
+    },
+    {
+      accessorKey: 'invoiceDate',
+      header: 'Invoice Date',
+      cell: ({ getValue }) => formatDate(getValue() as string),
+    },
+    {
+      accessorKey: 'dueDate',
+      header: 'Due Date',
+      cell: ({ getValue, row }) => {
+        const d = getValue() as string
+        const od = d && isOverdue(d) && row.original.status !== 'PAID'
+        return (
+          <span className={cn('font-medium', od && 'text-red-600')}>
+            {d ? formatDate(d) : '—'}
+            {od && <AlertTriangle className="ml-1 inline h-3 w-3" />}
+          </span>
+        )
+      },
+    },
+    {
+      accessorKey: 'totalAmount',
+      header: 'Invoice Amt',
+      cell: ({ getValue }) => formatCurrency(Number(getValue())),
+    },
+    {
+      accessorKey: 'paidAmount',
+      header: 'Paid',
+      cell: ({ getValue }) => <span className="text-green-600">{formatCurrency(Number(getValue()))}</span>,
+    },
+    {
+      id: 'balance',
+      header: 'Balance Due',
+      cell: ({ row }) => (
+        <span className={cn('font-bold', Number(row.original.balanceDue) > 0 ? 'text-red-600' : 'text-green-600')}>
+          {formatCurrency(Number(row.original.balanceDue))}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'status',
+      header: 'Status',
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      cell: ({ row }) => row.original.status !== 'PAID' && row.original.status !== 'CANCELLED' ? (
+        <Button size="sm" onClick={() => openPayModal(row.original)}>
+          <CheckCircle className="mr-1 h-3 w-3" />Record Payment
+        </Button>
+      ) : null,
+    },
+  ]
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Accounts Receivable"
+        description="Track customer invoices and outstanding balances"
+        breadcrumbs={[{ label: 'Finance' }, { label: 'Accounts Receivable' }]}
+      />
+
+      <div className="grid grid-cols-3 gap-4">
+        <KPICard title="Total Receivable" value={formatCurrency(totalReceivable)} icon={IndianRupee} color="blue" />
+        <KPICard title="Overdue Invoices" value={overdue} icon={AlertTriangle} color="red" />
+        <KPICard title="Paid This Page" value={collected} icon={CheckCircle} color="green" />
+      </div>
+
+      <DataTable
+        columns={columns}
+        data={allInvoices}
+        isLoading={isLoading}
+        pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: Math.ceil(data.total / data.pageSize) } : undefined}
+        onPageChange={setPage}
+        searchable
+        onSearch={setSearch}
+        searchPlaceholder="Search by invoice number..."
+      />
+
+      <Modal
+        open={payModalOpen}
+        onOpenChange={(o) => { setPayModalOpen(o); if (!o) { setSelectedInvoice(null); reset() } }}
+        title="Record Payment"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setPayModalOpen(false)}>Cancel</Button>
+            <Button onClick={handleSubmit((d) => paymentMutation.mutate(d))} disabled={paymentMutation.isPending}>
+              {paymentMutation.isPending ? 'Recording...' : 'Record Payment'}
+            </Button>
+          </>
+        }
+      >
+        {selectedInvoice && (
+          <div className="p-3 bg-muted rounded mb-4 text-sm space-y-1">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Invoice:</span>
+              <strong className="font-mono">{selectedInvoice.invNo}</strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Customer:</span>
+              <strong>{selectedInvoice.customerName}</strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Invoice Amount:</span>
+              <span>{formatCurrency(Number(selectedInvoice.totalAmount))}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Already Paid:</span>
+              <span className="text-green-600">{formatCurrency(Number(selectedInvoice.paidAmount))}</span>
+            </div>
+            <div className="flex justify-between border-t pt-1 mt-1">
+              <span className="text-muted-foreground font-medium">Balance Due:</span>
+              <strong className="text-red-600">{formatCurrency(Number(selectedInvoice.balanceDue))}</strong>
+            </div>
+          </div>
+        )}
+        <form className="space-y-4">
+          <input type="hidden" {...register('invoiceId')} />
+          <FormField label="Payment Amount (₹)" required error={errors.amount?.message}>
+            <Input {...register('amount')} type="number" step="0.01" min="0.01" />
+          </FormField>
+          <FormField label="Payment Date" required error={errors.paymentDate?.message}>
+            <Input {...register('paymentDate')} type="date" />
+          </FormField>
+          <FormField label="Payment Mode" required error={errors.paymentMode?.message}>
+            <Controller
+              control={control}
+              name="paymentMode"
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger><SelectValue placeholder="Select mode" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="NEFT">NEFT</SelectItem>
+                    <SelectItem value="RTGS">RTGS</SelectItem>
+                    <SelectItem value="UPI">UPI</SelectItem>
+                    <SelectItem value="CHEQUE">Cheque</SelectItem>
+                    <SelectItem value="CASH">Cash</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </FormField>
+          <FormField label="Reference / UTR Number" error={errors.referenceNo?.message}>
+            <Input {...register('referenceNo')} placeholder="Transaction reference or cheque number" />
+          </FormField>
+          <FormField label="Notes" error={errors.notes?.message}>
+            <Input {...register('notes')} placeholder="Optional remarks" />
+          </FormField>
+        </form>
+      </Modal>
+    </div>
+  )
+}

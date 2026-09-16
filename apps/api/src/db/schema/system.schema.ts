@@ -1,0 +1,57 @@
+import {
+  pgTable, uuid, varchar, timestamp, boolean,
+  text, json, integer
+} from 'drizzle-orm/pg-core'
+
+export const notifications = pgTable('notifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id'),
+  notificationType: varchar('notification_type', { length: 100 }).notNull(),
+  title: varchar('title', { length: 255 }).notNull(),
+  message: text('message').notNull(),
+  dataJson: json('data_json'),
+  isRead: boolean('is_read').notNull().default(false),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const systemConfigs = pgTable('system_configs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  configKey: varchar('config_key', { length: 100 }).notNull().unique(),
+  configValue: text('config_value'),
+  category: varchar('category', { length: 100 }),
+  updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+})
+
+export const auditLogs = pgTable('audit_logs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id'),
+  action: varchar('action', { length: 100 }).notNull(),
+  entityType: varchar('entity_type', { length: 100 }).notNull(),
+  entityId: uuid('entity_id'),
+  oldValuesJson: json('old_values_json'),
+  newValuesJson: json('new_values_json'),
+  ipAddress: varchar('ip_address', { length: 50 }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const numberSequences = pgTable('number_sequences', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  entityType: varchar('entity_type', { length: 100 }).notNull().unique(),
+  prefix: varchar('prefix', { length: 20 }).notNull(),
+  lastNumber: integer('last_number').notNull().default(0),
+  padLength: integer('pad_length').notNull().default(4),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const portalAccess = pgTable('portal_access', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  customerId: uuid('customer_id').notNull(),
+  tokenHash: varchar('token_hash', { length: 255 }).notNull(),
+  expiresAt: timestamp('expires_at').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export type Notification = typeof notifications.$inferSelect
+export type NumberSequence = typeof numberSequences.$inferSelect
+export type SystemConfig = typeof systemConfigs.$inferSelect

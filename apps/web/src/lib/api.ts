@@ -1,0 +1,935 @@
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import axiosRetry from 'axios-retry'
+
+// ─── Axios Instance ───────────────────────────────────────────────────────────
+
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || '/api/v1',
+  headers: {
+    'Content-Type': 'application/json',
+    'X-App-Version': import.meta.env.VITE_APP_VERSION || '1.0.0',
+  },
+  timeout: 30_000,
+  withCredentials: true,          // send HttpOnly refresh-token cookie
+})
+
+// ─── Retry on Network Errors (not 4xx) ───────────────────────────────────────
+
+axiosRetry(api, {
+  retries: 2,
+  retryDelay: axiosRetry.exponentialDelay,
+  retryCondition: (err) =>
+    axiosRetry.isNetworkError(err) ||
+    (err.response?.status !== undefined && err.response.status >= 500),
+})
+
+// ─── Request Interceptor ─────────────────────────────────────────────────────
+
+api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  // Read token from Zustand persisted store (avoids circular dep with store)
+  try {
+    const raw = localStorage.getItem('auth-store')
+    if (raw) {
+      const { state } = JSON.parse(raw) as { state: { token?: string } }
+      if (state?.token) {
+        config.headers.Authorization = `Bearer ${state.token}`
+      }
+    }
+  } catch {
+    // Silently ignore parse errors
+  }
+
+  // Forward tenant id for multi-tenant SaaS
+  const tenantId = import.meta.env.VITE_TENANT_ID
+  if (tenantId) {
+    config.headers['X-Tenant-ID'] = tenantId
+  }
+
+  return config
+})
+
+// ─── Response Interceptor ────────────────────────────────────────────────────
+
+let isRefreshing = false
+let refreshQueue: Array<(token: string) => void> = []
+
+api.interceptors.response.use(
+  (response) => {
+    // Unwrap `{ success, data }` envelope
+    if (response.data && typeof response.data === 'object' && 'data' in response.data) {
+      return { ...response, data: response.data.data }
+    }
+    return response
+  },
+  async (error: AxiosError) => {
+    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
+
+    if (error.response?.status === 401 && !originalRequest._retry) {
+      if (isRefreshing) {
+        // Queue requests while refresh is in-flight
+        return new Promise((resolve) => {
+          refreshQueue.push((token) => {
+            originalRequest.headers.Authorization = `Bearer ${token}`
+            resolve(api(originalRequest))
+          })
+        })
+      }
+
+      originalRequest._retry = true
+      isRefreshing = true
+
+      try {
+        let storedRefreshToken: string | null = null
+        try {
+          const raw = localStorage.getItem('auth-store')
+          if (raw) {
+            const { state } = JSON.parse(raw) as { state: { refreshToken?: string } }
+            storedRefreshToken = state?.refreshToken ?? null
+          }
+        } catch { /* ignore */ }
+
+        const { data } = await axios.post(
+          `${import.meta.env.VITE_API_URL || '/api/v1'}/auth/refresh`,
+          { refreshToken: storedRefreshToken },
+          { withCredentials: true }
+        )
+        const newToken: string = data?.data?.accessToken ?? data?.accessToken ?? data?.data?.token ?? data?.token
+
+        // Persist new token into Zustand store state
+        try {
+          const raw = localStorage.getItem('auth-store')
+          if (raw && newToken) {
+            const parsed = JSON.parse(raw)
+            parsed.state.token = newToken
+            localStorage.setItem('auth-store', JSON.stringify(parsed))
+          }
+        } catch {
+          /* ignore */
+        }
+
+        refreshQueue.forEach((cb) => cb(newToken))
+        refreshQueue = []
+        originalRequest.headers.Authorization = `Bearer ${newToken}`
+        return api(originalRequest)
+      } catch {
+        // Refresh failed — clear session and redirect
+        refreshQueue = []
+        localStorage.removeItem('auth-store')
+        window.location.replace('/login?reason=session_expired')
+        return Promise.reject(error)
+      } finally {
+        isRefreshing = false
+      }
+    }
+
+    if (error.response?.status === 403) {
+      // Forbidden — user does not have permission
+      window.dispatchEvent(new CustomEvent('app:forbidden'))
+    }
+
+    if (error.response?.status === 429) {
+      // Rate-limited — notify UI
+      window.dispatchEvent(new CustomEvent('app:rate-limited'))
+    }
+
+    return Promise.reject(error)
+  }
+)
+
+export default api
+
+// ─── Auth ─────────────────────────────────────────────────────────────────────
+
+export const authApi = {
+  login: (email: string, password: string) =>
+    api.post('/auth/login', { email, password }).then((r) => r.data),
+  logout: () => api.post('/auth/logout').then((r) => r.data),
+  me: () => api.get('/auth/me').then((r) => r.data),
+  refresh: () => api.post('/auth/refresh').then((r) => r.data),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api.post('/auth/change-password', { currentPassword, newPassword }).then((r) => r.data),
+  forgotPassword: (email: string) =>
+    api.post('/auth/forgot-password', { email }).then((r) => r.data),
+  resetPassword: (token: string, password: string) =>
+    api.post('/auth/reset-password', { token, password }).then((r) => r.data),
+}
+
+// ─── Master Data ──────────────────────────────────────────────────────────────
+
+export const masterApi = {
+  // Customers
+  getCustomers: (params?: Record<string, unknown>) =>
+    api.get('/master/customers', { params }).then((r) => r.data),
+  getCustomer: (id: string) =>
+    api.get(`/master/customers/${id}`).then((r) => r.data),
+  createCustomer: (data: unknown) =>
+    api.post('/master/customers', data).then((r) => r.data),
+  updateCustomer: (id: string, data: unknown) =>
+    api.put(`/master/customers/${id}`, data).then((r) => r.data),
+  deleteCustomer: (id: string) =>
+    api.delete(`/master/customers/${id}`).then((r) => r.data),
+  getCustomerOrders: (id: string) =>
+    api.get(`/master/customers/${id}/orders`).then((r) => r.data),
+  getCustomerComplaints: (id: string) =>
+    api.get(`/master/customers/${id}/complaints`).then((r) => r.data),
+  getCustomerPayments: (id: string) =>
+    api.get(`/master/customers/${id}/payments`).then((r) => r.data),
+  getCustomerItems: (id: string) =>
+    api.get(`/master/customers/${id}/items`).then((r) => r.data),
+  getCustomerQuotations: (id: string) =>
+    api.get(`/master/customers/${id}/quotations`).then((r) => r.data),
+  getCustomerDispatchNotes: (id: string) =>
+    api.get(`/master/customers/${id}/dispatch-notes`).then((r) => r.data),
+  getCustomerActiveProduction: (id: string) =>
+    api.get(`/master/customers/${id}/active-production`).then((r) => r.data),
+
+  // Vendors
+  getVendors: (params?: Record<string, unknown>) =>
+    api.get('/master/vendors', { params }).then((r) => r.data),
+  getVendor: (id: string) =>
+    api.get(`/master/vendors/${id}`).then((r) => r.data),
+  createVendor: (data: unknown) =>
+    api.post('/master/vendors', data).then((r) => r.data),
+  updateVendor: (id: string, data: unknown) =>
+    api.put(`/master/vendors/${id}`, data).then((r) => r.data),
+  deleteVendor: (id: string) =>
+    api.delete(`/master/vendors/${id}`).then((r) => r.data),
+  getVendorPOs: (id: string) =>
+    api.get(`/master/vendors/${id}/purchase-orders`).then((r) => r.data),
+  getVendorGRNs: (id: string) =>
+    api.get(`/master/vendors/${id}/grns`).then((r) => r.data),
+
+  // Employees
+  getEmployees: (params?: Record<string, unknown>) =>
+    api.get('/master/employees', { params }).then((r) => r.data),
+  getEmployee: (id: string) =>
+    api.get(`/master/employees/${id}`).then((r) => r.data),
+  createEmployee: (data: unknown) =>
+    api.post('/master/employees', data).then((r) => r.data),
+  updateEmployee: (id: string, data: unknown) =>
+    api.put(`/master/employees/${id}`, data).then((r) => r.data),
+  deactivateEmployee: (id: string) =>
+    api.post(`/master/employees/${id}/deactivate`).then((r) => r.data),
+  getEmployeeCertifications: (id: string) =>
+    api.get(`/master/employees/${id}/certifications`).then((r) => r.data),
+  addCertification: (id: string, data: unknown) =>
+    api.post(`/master/employees/${id}/certifications`, data).then((r) => r.data),
+  deleteCertification: (employeeId: string, certId: string) =>
+    api.delete(`/master/employees/${employeeId}/certifications/${certId}`).then((r) => r.data),
+  getEmployeeProductivity: (id: string) =>
+    api.get(`/master/employees/${id}/productivity`).then((r) => r.data),
+
+  // Machines
+  getMachines: (params?: Record<string, unknown>) =>
+    api.get('/master/machines', { params }).then((r) => r.data),
+  getMachine: (id: string) =>
+    api.get(`/master/machines/${id}`).then((r) => r.data),
+  createMachine: (data: unknown) =>
+    api.post('/master/machines', data).then((r) => r.data),
+  updateMachine: (id: string, data: unknown) =>
+    api.put(`/master/machines/${id}`, data).then((r) => r.data),
+  getMachineHistory: (id: string) =>
+    api.get(`/master/machines/${id}/history`).then((r) => r.data),
+  getMachineOEE: (id: string, params?: Record<string, unknown>) =>
+    api.get(`/master/machines/${id}/oee`, { params }).then((r) => r.data),
+
+  // Items
+  getItems: (params?: Record<string, unknown>) =>
+    api.get('/master/items', { params }).then((r) => r.data),
+  getItem: (id: string) =>
+    api.get(`/master/items/${id}`).then((r) => r.data),
+  createItem: (data: unknown) =>
+    api.post('/master/items', data).then((r) => r.data),
+  updateItem: (id: string, data: unknown) =>
+    api.put(`/master/items/${id}`, data).then((r) => r.data),
+  deleteItem: (id: string) =>
+    api.delete(`/master/items/${id}`).then((r) => r.data),
+  getItemRoutings: (id: string) =>
+    api.get(`/master/items/${id}/routings`).then((r) => r.data),
+  getItemProductionAnalytics: (id: string) =>
+    api.get(`/master/items/${id}/production-analytics`).then((r) => r.data),
+
+  // Operations
+  getOperations: (params?: Record<string, unknown>) =>
+    api.get('/master/operations', { params }).then((r) => r.data),
+  createOperation: (data: unknown) =>
+    api.post('/master/operations', data).then((r) => r.data),
+  updateOperation: (id: string, data: unknown) =>
+    api.put(`/master/operations/${id}`, data).then((r) => r.data),
+  deleteOperation: (id: string) =>
+    api.delete(`/master/operations/${id}`).then((r) => r.data),
+
+  // Routings
+  getRoutings: (params?: Record<string, unknown>) =>
+    api.get('/master/routings', { params }).then((r) => r.data),
+  getRouting: (id: string) =>
+    api.get(`/master/routings/${id}`).then((r) => r.data),
+  createRouting: (data: unknown) =>
+    api.post('/master/routings', data).then((r) => r.data),
+  updateRouting: (id: string, data: unknown) =>
+    api.put(`/master/routings/${id}`, data).then((r) => r.data),
+  updateRoutingOperations: (id: string, data: unknown) =>
+    api.put(`/master/routings/${id}/operations`, data).then((r) => r.data),
+  approveRouting: (id: string) =>
+    api.post(`/master/routings/${id}/approve`).then((r) => r.data),
+
+  // Materials
+  getMaterials: (params?: Record<string, unknown>) =>
+    api.get('/master/materials', { params }).then((r) => r.data),
+  createMaterial: (data: unknown) =>
+    api.post('/master/materials', data).then((r) => r.data),
+  updateMaterial: (id: string, data: unknown) =>
+    api.put(`/master/materials/${id}`, data).then((r) => r.data),
+  deleteMaterial: (id: string) =>
+    api.delete(`/master/materials/${id}`).then((r) => r.data),
+
+  // Tools
+  getTools: (params?: Record<string, unknown>) =>
+    api.get('/master/tools', { params }).then((r) => r.data),
+  createTool: (data: unknown) =>
+    api.post('/master/tools', data).then((r) => r.data),
+  updateTool: (id: string, data: unknown) =>
+    api.put(`/master/tools/${id}`, data).then((r) => r.data),
+  deleteTool: (id: string) =>
+    api.delete(`/master/tools/${id}`).then((r) => r.data),
+
+  // Gauges
+  getGauges: (params?: Record<string, unknown>) =>
+    api.get('/master/gauges', { params }).then((r) => r.data),
+  createGauge: (data: unknown) =>
+    api.post('/master/gauges', data).then((r) => r.data),
+  updateGauge: (id: string, data: unknown) =>
+    api.put(`/master/gauges/${id}`, data).then((r) => r.data),
+  deleteGauge: (id: string) =>
+    api.delete(`/master/gauges/${id}`).then((r) => r.data),
+
+  // Shifts
+  getShifts: () => api.get('/master/shifts').then((r) => r.data),
+  createShift: (data: unknown) => api.post('/master/shifts', data).then((r) => r.data),
+  updateShift: (id: string, data: unknown) =>
+    api.put(`/master/shifts/${id}`, data).then((r) => r.data),
+}
+
+// ─── Sales ────────────────────────────────────────────────────────────────────
+
+export const salesApi = {
+  // RFQs
+  getRFQs: (params?: Record<string, unknown>) =>
+    api.get('/sales/rfq', { params }).then((r) => r.data),
+  getRFQ: (id: string) =>
+    api.get(`/sales/rfq/${id}`).then((r) => r.data),
+  createRFQ: (data: unknown) =>
+    api.post('/sales/rfq', data).then((r) => r.data),
+  updateRFQ: (id: string, data: unknown) =>
+    api.put(`/sales/rfq/${id}`, data).then((r) => r.data),
+  addRfqItems: (id: string, data: unknown) =>
+    api.post(`/sales/rfq/${id}/items`, data).then((r) => r.data),
+  removeRfqItem: (rfqId: string, itemId: string) =>
+    api.delete(`/sales/rfq/${rfqId}/items/${itemId}`).then((r) => r.data),
+
+  // Quotations
+  getQuotations: (params?: Record<string, unknown>) =>
+    api.get('/sales/quotations', { params }).then((r) => r.data),
+  getQuotation: (id: string) =>
+    api.get(`/sales/quotations/${id}`).then((r) => r.data),
+  createQuotation: (data: unknown) =>
+    api.post('/sales/quotations', data).then((r) => r.data),
+  createQuotationFromRfq: (rfqId: string) =>
+    api.post(`/sales/quotations/from-rfq/${rfqId}`).then((r) => r.data),
+  updateQuotation: (id: string, data: unknown) =>
+    api.put(`/sales/quotations/${id}`, data).then((r) => r.data),
+  sendQuotation: (id: string) =>
+    api.post(`/sales/quotations/${id}/send`).then((r) => r.data),
+  acceptQuotation: (id: string) =>
+    api.post(`/sales/quotations/${id}/accept`).then((r) => r.data),
+  rejectQuotation: (id: string) =>
+    api.post(`/sales/quotations/${id}/reject`).then((r) => r.data),
+  addQuotationItem: (id: string, data: unknown) =>
+    api.post(`/sales/quotations/${id}/items`, data).then((r) => r.data),
+  updateQuotationItem: (quotId: string, itemId: string, data: unknown) =>
+    api.put(`/sales/quotations/${quotId}/items/${itemId}`, data).then((r) => r.data),
+  removeQuotationItem: (quotId: string, itemId: string) =>
+    api.delete(`/sales/quotations/${quotId}/items/${itemId}`).then((r) => r.data),
+
+  // Sales Orders
+  getOrders: (params?: Record<string, unknown>) =>
+    api.get('/sales/orders', { params }).then((r) => r.data),
+  getOrder: (id: string) =>
+    api.get(`/sales/orders/${id}`).then((r) => r.data),
+  createOrder: (data: unknown) =>
+    api.post('/sales/orders', data).then((r) => r.data),
+  updateOrder: (id: string, data: unknown) =>
+    api.put(`/sales/orders/${id}`, data).then((r) => r.data),
+  cancelOrder: (id: string) =>
+    api.post(`/sales/orders/${id}/cancel`).then((r) => r.data),
+  closeOrder: (id: string) =>
+    api.post(`/sales/orders/${id}/close`).then((r) => r.data),
+  addSoItem: (id: string, data: unknown) =>
+    api.post(`/sales/orders/${id}/items`, data).then((r) => r.data),
+  removeSoItem: (soId: string, itemId: string) =>
+    api.delete(`/sales/orders/${soId}/items/${itemId}`).then((r) => r.data),
+
+  // Complaints
+  getComplaints: (params?: Record<string, unknown>) =>
+    api.get('/sales/complaints', { params }).then((r) => r.data),
+  getComplaint: (id: string) =>
+    api.get(`/sales/complaints/${id}`).then((r) => r.data),
+  createComplaint: (data: unknown) =>
+    api.post('/sales/complaints', data).then((r) => r.data),
+  updateComplaint: (id: string, data: unknown) =>
+    api.put(`/sales/complaints/${id}`, data).then((r) => r.data),
+  closeComplaint: (id: string) =>
+    api.post(`/sales/complaints/${id}/close`).then((r) => r.data),
+}
+
+// ─── Engineering ──────────────────────────────────────────────────────────────
+
+export const engineeringApi = {
+  // Drawings
+  getDrawings: (params?: Record<string, unknown>) =>
+    api.get('/engineering/drawings', { params }).then((r) => r.data),
+  getDrawing: (id: string) =>
+    api.get(`/engineering/drawings/${id}`).then((r) => r.data),
+  uploadDrawingRevision: (data: FormData) =>
+    api.post('/engineering/drawings/upload', data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }).then((r) => r.data),
+  approveDrawingRevision: (revId: string) =>
+    api.put(`/engineering/drawings/revisions/${revId}/approve`).then((r) => r.data),
+
+  // NC Programs
+  getNCPrograms: (params?: Record<string, unknown>) =>
+    api.get('/engineering/nc-programs', { params }).then((r) => r.data),
+  getNCProgram: (id: string) =>
+    api.get(`/engineering/nc-programs/${id}`).then((r) => r.data),
+  uploadNCProgram: (data: FormData) =>
+    api.post('/engineering/nc-programs/upload', data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }).then((r) => r.data),
+  setCurrentNcVersion: (programId: string, versionId: string) =>
+    api.put(`/engineering/nc-programs/${programId}/versions/${versionId}/set-current`).then((r) => r.data),
+
+  // PPAP Documents
+  getPPAPDocuments: (params?: Record<string, unknown>) =>
+    api.get('/engineering/ppap-documents', { params }).then((r) => r.data),
+  // Alias used by ItemDetail.tsx
+  getPPAP: (params?: Record<string, unknown>) =>
+    api.get('/engineering/ppap-documents', { params }).then((r) => r.data),
+  createPPAPDocument: (data: FormData) =>
+    api.post('/engineering/ppap-documents', data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }).then((r) => r.data),
+  updatePPAPDocument: (id: string, data: FormData | Record<string, unknown>) => {
+    if (data instanceof FormData) {
+      return api.put(`/engineering/ppap-documents/${id}`, data, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      }).then((r) => r.data)
+    }
+    return api.put(`/engineering/ppap-documents/${id}`, data).then((r) => r.data)
+  },
+}
+
+// ─── Procurement ──────────────────────────────────────────────────────────────
+
+export const procurementApi = {
+  // Purchase Orders
+  getPurchaseOrders: (params?: Record<string, unknown>) =>
+    api.get('/procurement/purchase-orders', { params }).then((r) => r.data),
+  getPurchaseOrder: (id: string) =>
+    api.get(`/procurement/purchase-orders/${id}`).then((r) => r.data),
+  createPurchaseOrder: (data: unknown) =>
+    api.post('/procurement/purchase-orders', data).then((r) => r.data),
+  updatePurchaseOrder: (id: string, data: unknown) =>
+    api.put(`/procurement/purchase-orders/${id}`, data).then((r) => r.data),
+  // Line items
+  addPoItem: (poId: string, data: unknown) =>
+    api.post(`/procurement/purchase-orders/${poId}/items`, data).then((r) => r.data),
+  removePoItem: (poId: string, itemId: string) =>
+    api.delete(`/procurement/purchase-orders/${poId}/items/${itemId}`).then((r) => r.data),
+  // Status transitions
+  sendPO: (id: string) =>
+    api.post(`/procurement/purchase-orders/${id}/send`).then((r) => r.data),
+  cancelPO: (id: string) =>
+    api.post(`/procurement/purchase-orders/${id}/cancel`).then((r) => r.data),
+  closePO: (id: string) =>
+    api.post(`/procurement/purchase-orders/${id}/close`).then((r) => r.data),
+  receiveGRN: (poId: string, data: unknown) =>
+    api.post(`/procurement/purchase-orders/${poId}/receive`, data).then((r) => r.data),
+
+  // GRNs
+  getGRNs: (params?: Record<string, unknown>) =>
+    api.get('/procurement/grn', { params }).then((r) => r.data),
+  getGRN: (id: string) =>
+    api.get(`/procurement/grn/${id}`).then((r) => r.data),
+
+  // Vendor analytics
+  getVendorPoHistory: (vendorId: string) =>
+    api.get(`/procurement/vendors/${vendorId}/po-history`).then((r) => r.data),
+  getVendorPerformance: (vendorId: string) =>
+    api.get(`/procurement/vendors/${vendorId}/performance`).then((r) => r.data),
+}
+
+// ─── Stores ───────────────────────────────────────────────────────────────────
+
+export const storesApi = {
+  getStock: (params?: Record<string, unknown>) =>
+    api.get('/stores/stock', { params }).then((r) => r.data),
+  getLowStock: () =>
+    api.get('/stores/low-stock').then((r) => r.data),
+  getMaterialLots: (params?: Record<string, unknown>) =>
+    api.get('/stores/lots', { params }).then((r) => r.data),
+  getLot: (id: string) =>
+    api.get(`/stores/lots/${id}`).then((r) => r.data),
+  getLotsForMaterial: (materialId: string) =>
+    api.get(`/stores/stock/${materialId}/lots`).then((r) => r.data),
+  updateLotStatus: (id: string, status: string) =>
+    api.put(`/stores/lots/${id}/status`, { status }).then((r) => r.data),
+  adjustStock: (id: string, data: unknown) =>
+    api.post(`/stores/lots/${id}/adjust`, data).then((r) => r.data),
+  getStockLedger: (params?: Record<string, unknown>) =>
+    api.get('/stores/ledger', { params }).then((r) => r.data),
+  getMaterialIssues: (params?: Record<string, unknown>) =>
+    api.get('/stores/issuance', { params }).then((r) => r.data),
+  issueMaterial: (data: unknown) =>
+    api.post('/stores/issuance', data).then((r) => r.data),
+  returnMaterial: (data: unknown) =>
+    api.post('/stores/returns', data).then((r) => r.data),
+  getIssuesByJobCard: (jobCardId: string) =>
+    api.get(`/stores/issuance/by-job/${jobCardId}`).then((r) => r.data),
+  generateLotPieces: (lotId: string) =>
+    api.post(`/stores/lots/${lotId}/generate-pieces`).then((r) => r.data),
+  getLotPieces: (lotId: string, params?: Record<string, unknown>) =>
+    api.get(`/stores/lots/${lotId}/pieces`, { params }).then((r) => r.data),
+  getJobCardPieces: (jobCardId: string) =>
+    api.get(`/stores/job-cards/${jobCardId}/pieces`).then((r) => r.data),
+}
+
+// ─── Production ───────────────────────────────────────────────────────────────
+
+export const productionApi = {
+  getWorkOrders: (params?: Record<string, unknown>) =>
+    api.get('/production/work-orders', { params }).then((r) => r.data),
+  getWorkOrder: (id: string) =>
+    api.get(`/production/work-orders/${id}`).then((r) => r.data),
+  createWorkOrder: (data: unknown) =>
+    api.post('/production/work-orders', data).then((r) => r.data),
+  updateWorkOrder: (id: string, data: unknown) =>
+    api.put(`/production/work-orders/${id}`, data).then((r) => r.data),
+  releaseWorkOrder: (id: string) =>
+    api.post(`/production/work-orders/${id}/release`).then((r) => r.data),
+  cancelWorkOrder: (id: string, reason?: string) =>
+    api.post(`/production/work-orders/${id}/cancel`, { reason }).then((r) => r.data),
+  holdWorkOrder: (id: string) =>
+    api.post(`/production/work-orders/${id}/hold`).then((r) => r.data),
+
+  getJobCards: (params?: Record<string, unknown>) =>
+    api.get('/production/job-cards', { params }).then((r) => r.data),
+  getJobCard: (id: string) =>
+    api.get(`/production/job-cards/${id}`).then((r) => r.data),
+  updateJobCard: (id: string, data: unknown) =>
+    api.put(`/production/job-cards/${id}`, data).then((r) => r.data),
+  assignJobCard: (id: string, data: unknown) =>
+    api.post(`/production/job-cards/${id}/assign`, data).then((r) => r.data),
+
+  getSchedule: (params?: Record<string, unknown>) =>
+    api.get('/production/scheduling', { params }).then((r) => r.data),
+  getCapacity: (params?: Record<string, unknown>) =>
+    api.get('/production/capacity', { params }).then((r) => r.data),
+}
+
+// ─── Shopfloor ────────────────────────────────────────────────────────────────
+
+export const shopfloorApi = {
+  scan: (qrCode: string) =>
+    api.post('/shopfloor/scan', { qrCode }).then((r) => r.data),
+  getAvailableJobs: () =>
+    api.get('/shopfloor/available-jobs').then((r) => r.data),
+  getMyJobs: () =>
+    api.get('/shopfloor/my-jobs').then((r) => r.data),
+  getMyHistory: () =>
+    api.get('/shopfloor/my-history').then((r) => r.data),
+  getJobCardStatus: (jobCardId: string) =>
+    api.get(`/shopfloor/job-cards/${jobCardId}/status`).then((r) => r.data),
+  startJob: (jobCardId: string, data?: unknown) =>
+    api.post(`/shopfloor/${jobCardId}/start`, data ?? {}).then((r) => r.data),
+  pauseJob: (jobCardId: string, data: unknown) =>
+    api.post(`/shopfloor/${jobCardId}/pause`, data).then((r) => r.data),
+  resumeJob: (jobCardId: string, data?: unknown) =>
+    api.post(`/shopfloor/${jobCardId}/resume`, data ?? {}).then((r) => r.data),
+  completeJob: (jobCardId: string, data?: unknown) =>
+    api.post(`/shopfloor/${jobCardId}/complete`, data ?? {}).then((r) => r.data),
+  logPieces: (jobCardId: string, data: unknown) =>
+    api.post(`/shopfloor/${jobCardId}/log-pieces`, data).then((r) => r.data),
+  getDailyProductionReport: (params?: Record<string, unknown>) =>
+    api.get('/shopfloor/reports/daily-production', { params }).then((r) => r.data),
+  getDowntimeReport: (params?: Record<string, unknown>) =>
+    api.get('/shopfloor/reports/downtime', { params }).then((r) => r.data),
+}
+
+// ─── Quality ──────────────────────────────────────────────────────────────────
+
+export const qualityApi = {
+  getInspections: (params?: Record<string, unknown>) =>
+    api.get('/quality/inspections', { params }).then((r) => r.data),
+  getInspection: (id: string) =>
+    api.get(`/quality/inspections/${id}`).then((r) => r.data),
+  createInspection: (data: unknown) =>
+    api.post('/quality/inspections', data).then((r) => r.data),
+  submitInspection: (id: string, data: unknown) =>
+    api.put(`/quality/inspections/${id}`, data).then((r) => r.data),
+
+  getNCRs: (params?: Record<string, unknown>) =>
+    api.get('/quality/ncr', { params }).then((r) => r.data),
+  getNCR: (id: string) =>
+    api.get(`/quality/ncr/${id}`).then((r) => r.data),
+  createNCR: (data: unknown) =>
+    api.post('/quality/ncr', data).then((r) => r.data),
+  updateNCRDisposition: (id: string, data: unknown) =>
+    api.post(`/quality/ncr/${id}/dispose`, data).then((r) => r.data),
+  closeNCR: (id: string) =>
+    api.post(`/quality/ncr/${id}/close`).then((r) => r.data),
+
+  getCAPAs: (params?: Record<string, unknown>) =>
+    api.get('/quality/capa', { params }).then((r) => r.data),
+  getCAPA: (id: string) =>
+    api.get(`/quality/capa/${id}`).then((r) => r.data),
+  createCAPA: (data: unknown) =>
+    api.post('/quality/capa', data).then((r) => r.data),
+  updateCAPA: (id: string, data: unknown) =>
+    api.put(`/quality/capa/${id}`, data).then((r) => r.data),
+  closeCAPA: (id: string, data: unknown) =>
+    api.post(`/quality/capa/${id}/close`, data).then((r) => r.data),
+
+  getQualityReport: (params?: Record<string, unknown>) =>
+    api.get('/quality/reports/summary', { params }).then((r) => r.data),
+  getTraceability: (params?: Record<string, unknown>) =>
+    api.get('/quality/traceability', { params }).then((r) => r.data),
+
+  // Setting Approval Report (F-QA-11)
+  getSettingApprovals: (params?: Record<string, unknown>) =>
+    api.get('/quality/setting-approvals', { params }).then((r) => r.data),
+  getSettingApproval: (id: string) =>
+    api.get(`/quality/setting-approvals/${id}`).then((r) => r.data),
+  createSettingApproval: (data: unknown) =>
+    api.post('/quality/setting-approvals', data).then((r) => r.data),
+  updateSettingApproval: (id: string, data: unknown) =>
+    api.put(`/quality/setting-approvals/${id}`, data).then((r) => r.data),
+  inspectorApprove: (id: string, data?: unknown) =>
+    api.post(`/quality/setting-approvals/${id}/inspector-approve`, data ?? {}).then((r) => r.data),
+  qualityApprove: (id: string, data?: unknown) =>
+    api.post(`/quality/setting-approvals/${id}/quality-approve`, data ?? {}).then((r) => r.data),
+  rejectSettingApproval: (id: string, rejectionReason: string) =>
+    api.post(`/quality/setting-approvals/${id}/reject`, { rejectionReason }).then((r) => r.data),
+}
+
+// ─── Tool Room ────────────────────────────────────────────────────────────────
+
+export const toolroomApi = {
+  // Tool Issues
+  getToolIssues: (params?: Record<string, unknown>) =>
+    api.get('/toolroom/issues', { params }).then((r) => r.data),
+  issueTool: (data: unknown) =>
+    api.post('/toolroom/issues', data).then((r) => r.data),
+  returnTool: (id: string, data: unknown) =>
+    api.post(`/toolroom/issues/${id}/return`, data).then((r) => r.data),
+
+  // Gauge Calibration
+  getGaugeIssues: (params?: Record<string, unknown>) =>
+    api.get('/toolroom/gauge-issues', { params }).then((r) => r.data),
+  getCalibrationLogs: (params?: Record<string, unknown>) =>
+    api.get('/toolroom/calibration-logs', { params }).then((r) => r.data),
+  recordCalibration: (gaugeId: string, data: unknown) =>
+    api.post(`/toolroom/gauges/${gaugeId}/calibration`, data).then((r) => r.data),
+  getDueCalibrations: () =>
+    api.get('/toolroom/gauges/due-calibrations').then((r) => r.data),
+
+  // Operation tools (for operators to see what tools are needed)
+  getOperationTools: (routingOperationId: string) =>
+    api.get(`/toolroom/operations/${routingOperationId}/tools`).then((r) => r.data),
+
+  // Fixtures
+  getFixtures: (params?: Record<string, unknown>) =>
+    api.get('/toolroom/fixtures', { params }).then((r) => r.data),
+  getFixture: (id: string) =>
+    api.get(`/toolroom/fixtures/${id}`).then((r) => r.data),
+  createFixture: (data: unknown) =>
+    api.post('/toolroom/fixtures', data).then((r) => r.data),
+  updateFixture: (id: string, data: unknown) =>
+    api.put(`/toolroom/fixtures/${id}`, data).then((r) => r.data),
+  deleteFixture: (id: string) =>
+    api.delete(`/toolroom/fixtures/${id}`).then((r) => r.data),
+  logFixtureMaintenance: (id: string, data: unknown) =>
+    api.post(`/toolroom/fixtures/${id}/maintenance`, data).then((r) => r.data),
+}
+
+// ─── Maintenance ──────────────────────────────────────────────────────────────
+
+export const maintenanceApi = {
+  // Tickets
+  getTickets: (params?: Record<string, unknown>) =>
+    api.get('/maintenance/tickets', { params }).then((r) => r.data),
+  getTicket: (id: string) =>
+    api.get(`/maintenance/tickets/${id}`).then((r) => r.data),
+  createTicket: (data: unknown) =>
+    api.post('/maintenance/tickets', data).then((r) => r.data),
+  updateTicket: (id: string, data: unknown) =>
+    api.put(`/maintenance/tickets/${id}`, data).then((r) => r.data),
+  startTicket: (id: string) =>
+    api.post(`/maintenance/tickets/${id}/start`).then((r) => r.data),
+  logWork: (id: string, data: unknown) =>
+    api.post(`/maintenance/tickets/${id}/work-log`, data).then((r) => r.data),
+  resolveTicket: (id: string, data: unknown) =>
+    api.post(`/maintenance/tickets/${id}/resolve`, data).then((r) => r.data),
+  closeTicket: (id: string, data: unknown) =>
+    api.post(`/maintenance/tickets/${id}/close`, data).then((r) => r.data),
+
+  // PM Schedules
+  getPMSchedules: (params?: Record<string, unknown>) =>
+    api.get('/maintenance/pm-schedules', { params }).then((r) => r.data),
+  getPMSchedule: (id: string) =>
+    api.get(`/maintenance/pm-schedules/${id}`).then((r) => r.data),
+  createPMSchedule: (data: unknown) =>
+    api.post('/maintenance/pm-schedules', data).then((r) => r.data),
+  updatePMSchedule: (id: string, data: unknown) =>
+    api.put(`/maintenance/pm-schedules/${id}`, data).then((r) => r.data),
+  completePM: (id: string, data?: unknown) =>
+    api.post(`/maintenance/pm-schedules/${id}/complete`, data ?? {}).then((r) => r.data),
+  deletePMSchedule: (id: string) =>
+    api.delete(`/maintenance/pm-schedules/${id}`).then((r) => r.data),
+
+  // Spare Parts
+  getSpareParts: (params?: Record<string, unknown>) =>
+    api.get('/maintenance/spare-parts', { params }).then((r) => r.data),
+  getSparePart: (id: string) =>
+    api.get(`/maintenance/spare-parts/${id}`).then((r) => r.data),
+  createSparePart: (data: unknown) =>
+    api.post('/maintenance/spare-parts', data).then((r) => r.data),
+  updateSparePart: (id: string, data: unknown) =>
+    api.put(`/maintenance/spare-parts/${id}`, data).then((r) => r.data),
+  adjustSparePartQty: (id: string, data: unknown) =>
+    api.post(`/maintenance/spare-parts/${id}/adjust`, data).then((r) => r.data),
+  deleteSparePart: (id: string) =>
+    api.delete(`/maintenance/spare-parts/${id}`).then((r) => r.data),
+}
+
+// ─── Dispatch ─────────────────────────────────────────────────────────────────
+
+export const dispatchApi = {
+  // Finished Goods
+  getFinishedGoods: (params?: Record<string, unknown>) =>
+    api.get('/dispatch/finished-goods', { params }).then((r) => r.data),
+  getFinishedGood: (id: string) =>
+    api.get(`/dispatch/finished-goods/${id}`).then((r) => r.data),
+  holdFinishedGood: (id: string, reason: string) =>
+    api.post(`/dispatch/finished-goods/${id}/hold`, { reason }).then((r) => r.data),
+  releaseFinishedGood: (id: string) =>
+    api.post(`/dispatch/finished-goods/${id}/release`).then((r) => r.data),
+
+  // Dispatch Notes
+  getDispatchNotes: (params?: Record<string, unknown>) =>
+    api.get('/dispatch/notes', { params }).then((r) => r.data),
+  getDispatchNote: (id: string) =>
+    api.get(`/dispatch/notes/${id}`).then((r) => r.data),
+  createDispatchNote: (data: unknown) =>
+    api.post('/dispatch/notes', data).then((r) => r.data),
+  updateDispatchNote: (id: string, data: unknown) =>
+    api.put(`/dispatch/notes/${id}`, data).then((r) => r.data),
+  markDispatched: (id: string) =>
+    api.post(`/dispatch/notes/${id}/dispatch`).then((r) => r.data),
+  markDelivered: (id: string) =>
+    api.post(`/dispatch/notes/${id}/deliver`).then((r) => r.data),
+
+  // Invoices
+  getInvoices: (params?: Record<string, unknown>) =>
+    api.get('/dispatch/invoices', { params }).then((r) => r.data),
+  getInvoice: (id: string) =>
+    api.get(`/dispatch/invoices/${id}`).then((r) => r.data),
+  createInvoice: (data: unknown) =>
+    api.post('/dispatch/invoices', data).then((r) => r.data),
+  updateInvoice: (id: string, data: unknown) =>
+    api.put(`/dispatch/invoices/${id}`, data).then((r) => r.data),
+  sendInvoice: (id: string) =>
+    api.post(`/dispatch/invoices/${id}/send`).then((r) => r.data),
+  cancelInvoice: (id: string, reason: string) =>
+    api.post(`/dispatch/invoices/${id}/cancel`, { reason }).then((r) => r.data),
+  recordPayment: (data: unknown) =>
+    api.post('/dispatch/invoices/payments', data).then((r) => r.data),
+}
+
+// ─── Finance ──────────────────────────────────────────────────────────────────
+
+export const financeApi = {
+  getReceivables: (params?: Record<string, unknown>) =>
+    api.get('/finance/ar', { params }).then((r) => r.data),
+  getARSummary: () =>
+    api.get('/finance/ar/summary').then((r) => r.data),
+  getARAgeing: () =>
+    api.get('/finance/ar/ageing').then((r) => r.data),
+  recordPayment: (data: unknown) =>
+    api.post('/finance/ar/payments', data).then((r) => r.data),
+  getCostAnalysis: (params?: Record<string, unknown>) =>
+    api.get('/finance/cost-analysis', { params }).then((r) => r.data),
+  getCostReport: (params?: Record<string, unknown>) =>
+    api.get('/finance/cost-analysis/report', { params }).then((r) => r.data),
+  exportReport: (type: string, params?: Record<string, unknown>) =>
+    api.get(`/finance/export/${type}`, { params, responseType: 'blob' }).then((r) => r.data),
+}
+
+// ─── HR ───────────────────────────────────────────────────────────────────────
+
+export const hrApi = {
+  getProductivity: (params?: Record<string, unknown>) =>
+    api.get('/hr/productivity', { params }).then((r) => r.data),
+
+  getIncentives: (params?: Record<string, unknown>) =>
+    api.get('/hr/incentives', { params }).then((r) => r.data),
+  calculateIncentives: (data: unknown) =>
+    api.post('/hr/incentives/calculate', data).then((r) => r.data),
+  approveIncentive: (id: string) =>
+    api.post(`/hr/incentives/${id}/approve`).then((r) => r.data),
+  payIncentive: (id: string) =>
+    api.post(`/hr/incentives/${id}/pay`).then((r) => r.data),
+
+  getTrainingRecords: (params?: Record<string, unknown>) =>
+    api.get('/hr/training', { params }).then((r) => r.data),
+  getTrainingRecord: (id: string) =>
+    api.get(`/hr/training/${id}`).then((r) => r.data),
+  createTrainingRecord: (data: unknown) =>
+    api.post('/hr/training', data).then((r) => r.data),
+  updateTrainingRecord: (id: string, data: unknown) =>
+    api.put(`/hr/training/${id}`, data).then((r) => r.data),
+  deleteTrainingRecord: (id: string) =>
+    api.delete(`/hr/training/${id}`).then((r) => r.data),
+  getExpiringTraining: () =>
+    api.get('/hr/training/expiring').then((r) => r.data),
+}
+
+// ─── Safety ───────────────────────────────────────────────────────────────────
+
+export const safetyApi = {
+  getIncidents: (params?: Record<string, unknown>) =>
+    api.get('/safety/incidents', { params }).then((r) => r.data),
+  getIncident: (id: string) =>
+    api.get(`/safety/incidents/${id}`).then((r) => r.data),
+  createIncident: (data: unknown) =>
+    api.post('/safety/incidents', data).then((r) => r.data),
+  updateIncident: (id: string, data: unknown) =>
+    api.put(`/safety/incidents/${id}`, data).then((r) => r.data),
+  closeIncident: (id: string, data: unknown) =>
+    api.post(`/safety/incidents/${id}/close`, data).then((r) => r.data),
+
+  getDocuments: (params?: Record<string, unknown>) =>
+    api.get('/safety/documents', { params }).then((r) => r.data),
+  getDocument: (id: string) =>
+    api.get(`/safety/documents/${id}`).then((r) => r.data),
+  createDocument: (data: unknown) =>
+    api.post('/safety/documents', data).then((r) => r.data),
+  uploadDocument: (data: FormData) =>
+    api.post('/safety/documents/upload', data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }).then((r) => r.data),
+  updateDocument: (id: string, data: unknown) =>
+    api.put(`/safety/documents/${id}`, data).then((r) => r.data),
+  deleteDocument: (id: string) =>
+    api.delete(`/safety/documents/${id}`).then((r) => r.data),
+  getExpiringDocuments: () =>
+    api.get('/safety/documents/expiring').then((r) => r.data),
+}
+
+// ─── Dashboard ────────────────────────────────────────────────────────────────
+
+export const dashboardApi = {
+  getManagement: () =>
+    api.get('/dashboard/management').then((r) => r.data),
+  getOwner: () =>
+    api.get('/dashboard/owner').then((r) => r.data),
+  getShopFloor: () =>
+    api.get('/dashboard/shopfloor').then((r) => r.data),
+  getOEE: (machineId?: string, params?: Record<string, unknown>) =>
+    api.get('/dashboard/oee', { params: { machineId, ...params } }).then((r) => r.data),
+  getDeliveryRisk: () =>
+    api.get('/dashboard/delivery-risk').then((r) => r.data),
+  getOrderPipeline: (params?: Record<string, unknown>) =>
+    api.get('/dashboard/order-pipeline', { params }).then((r) => r.data),
+  getMachineStatus: () =>
+    api.get('/dashboard/machine-status').then((r) => r.data),
+}
+
+// ─── Notifications ────────────────────────────────────────────────────────────
+
+export const notificationsApi = {
+  list: (params?: Record<string, unknown>) =>
+    api.get('/notifications', { params }).then((r) => r.data),
+  markRead: (id: string) =>
+    api.post(`/notifications/${id}/read`).then((r) => r.data),
+  markAllRead: () =>
+    api.post('/notifications/read-all').then((r) => r.data),
+  getUnreadCount: () =>
+    api.get('/notifications/unread-count').then((r) => r.data),
+  deleteNotification: (id: string) =>
+    api.delete(`/notifications/${id}`).then((r) => r.data),
+}
+
+// ─── Reports ──────────────────────────────────────────────────────────────────
+
+export const reportsApi = {
+  getOEE: (params?: Record<string, unknown>) =>
+    api.get('/reports/oee', { params }).then((r) => r.data),
+  getOrderProgress: (params?: Record<string, unknown>) =>
+    api.get('/reports/order-progress', { params }).then((r) => r.data),
+  getQuality: (params?: Record<string, unknown>) =>
+    api.get('/reports/quality', { params }).then((r) => r.data),
+  getTraceability: (params?: Record<string, unknown>) =>
+    api.get('/reports/traceability', { params }).then((r) => r.data),
+  getCost: (params?: Record<string, unknown>) =>
+    api.get('/reports/cost', { params }).then((r) => r.data),
+  export: (reportType: string, format: 'pdf' | 'excel', params?: Record<string, unknown>) =>
+    api.get(`/reports/${reportType}/export`, {
+      params: { format, ...params },
+      responseType: 'blob',
+    }).then((r) => r.data),
+}
+
+// ─── Portal (Customer-facing) ─────────────────────────────────────────────────
+
+export const portalApi = {
+  login: (customerCode: string, accessToken: string) =>
+    api.post('/portal/auth', { customerCode, accessToken }).then((r) => r.data),
+  getOrders: () =>
+    api.get('/portal/orders').then((r) => r.data),
+  getOrder: (id: string) =>
+    api.get(`/portal/orders/${id}`).then((r) => r.data),
+  getInvoices: () =>
+    api.get('/portal/invoices').then((r) => r.data),
+  raiseComplaint: (data: unknown) =>
+    api.post('/portal/complaints', data).then((r) => r.data),
+}
+
+// ─── Admin / SaaS Management ──────────────────────────────────────────────────
+
+export const adminApi = {
+  getUsers: (params?: Record<string, unknown>) =>
+    api.get('/admin/users', { params }).then((r) => r.data),
+  getUser: (id: string) =>
+    api.get(`/admin/users/${id}`).then((r) => r.data),
+  createUser: (data: unknown) =>
+    api.post('/admin/users', data).then((r) => r.data),
+  updateUser: (id: string, data: unknown) =>
+    api.put(`/admin/users/${id}`, data).then((r) => r.data),
+  deactivateUser: (id: string) =>
+    api.post(`/admin/users/${id}/deactivate`).then((r) => r.data),
+  resetUserPassword: (id: string) =>
+    api.post(`/admin/users/${id}/reset-password`).then((r) => r.data),
+
+  getTenantSettings: () =>
+    api.get('/admin/tenant/settings').then((r) => r.data),
+  updateTenantSettings: (data: unknown) =>
+    api.put('/admin/tenant/settings', data).then((r) => r.data),
+
+  getAuditLogs: (params?: Record<string, unknown>) =>
+    api.get('/admin/audit-logs', { params }).then((r) => r.data),
+  getModuleToggles: () =>
+    api.get('/admin/modules').then((r) => r.data),
+  updateModuleToggles: (data: unknown) =>
+    api.put('/admin/modules', data).then((r) => r.data),
+}

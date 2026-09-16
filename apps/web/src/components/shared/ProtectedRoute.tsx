@@ -1,0 +1,45 @@
+import { Navigate, useLocation } from 'react-router-dom'
+import { useAuth } from '@/hooks/useAuth'
+import { usePermissions } from '@/hooks/usePermissions'
+import type { UserRole } from '@/types'
+
+interface ProtectedRouteProps {
+  children: React.ReactNode
+  /** Roles that are allowed. If omitted, any authenticated user is allowed. */
+  roles?: UserRole[]
+  /** Module key for permission check (from usePermissions). */
+  module?: string
+  /** Where to redirect if access is denied. Defaults to /403. */
+  redirectTo?: string
+}
+
+/**
+ * Wraps a route element to enforce:
+ * 1. Authentication — unauthenticated users → /login
+ * 2. Role access   — wrong role → /403 (or custom redirectTo)
+ * 3. Module access — canAccess(module) → /403
+ */
+export function ProtectedRoute({
+  children,
+  roles,
+  module,
+  redirectTo = '/403',
+}: ProtectedRouteProps) {
+  const { isAuthenticated, user } = useAuth()
+  const { canAccess } = usePermissions()
+  const location = useLocation()
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location }} replace />
+  }
+
+  if (roles && user && !roles.includes(user.role)) {
+    return <Navigate to={redirectTo} replace />
+  }
+
+  if (module && !canAccess(module)) {
+    return <Navigate to={redirectTo} replace />
+  }
+
+  return <>{children}</>
+}

@@ -1,0 +1,90 @@
+# CNC MES System — Setup Guide
+
+## Prerequisites
+- Bun >= 1.0.0 (https://bun.sh)
+- PostgreSQL 14+ running locally
+- Node.js 18+ (optional, Bun handles most things)
+
+## Quick Start
+
+### 1. Install dependencies
+```
+bun install
+```
+
+### 2. Configure environment
+```
+cp .env.example apps/api/.env
+# Edit apps/api/.env with your database credentials
+```
+Also create apps/web/.env:
+```
+VITE_API_URL=http://localhost:4000/api/v1
+```
+
+### 3. Create database
+```sql
+CREATE DATABASE cnc_mes;
+```
+
+### 4. Run database migrations
+```
+bun db:push
+```
+
+### 5. Seed sample data
+```
+bun run --filter @cnc-mes/api db:seed
+```
+
+### 6. Start development servers
+```
+bun dev:api     # API server on http://localhost:4000
+bun dev:web     # Web app on http://localhost:5173
+```
+
+## Default Login Credentials
+| Role | Email | Password |
+|------|-------|----------|
+| Admin | admin@cnc.local | Admin@123 |
+| Manager | manager@cnc.local | Manager@123 |
+| Operator | operator1@cnc.local | Op@123 |
+| Quality | quality@cnc.local | Quality@123 |
+| Store Keeper | store@cnc.local | Store@123 |
+
+## User Roles & Access
+- **Admin**: Full access to all modules
+- **Manager**: Everything except user management
+- **Operator**: Shopfloor tablet UI only (scan → start → log pieces → complete)
+- **Quality**: Quality module + inspection approvals
+- **Store Keeper**: Stores + Procurement
+- **Finance**: Finance + Dispatch invoices
+- **HR**: HR module
+- **Safety**: Safety module
+- **Customer**: Read-only portal (order tracking)
+
+## Module URLs
+- Dashboard: http://localhost:5173/dashboard
+- Owner Dashboard: http://localhost:5173/dashboard/owner
+- Shopfloor (Operator Tablet): http://localhost:5173/shopfloor
+- Customer Portal: http://localhost:5173/portal
+
+## Architecture
+```
+cnc-mes/
+├── apps/
+│   ├── api/          # Express backend (Bun runtime) — port 4000
+│   └── web/          # React frontend (Vite) — port 5173
+└── packages/
+    └── shared/       # Shared TypeScript types
+```
+
+## Key Features
+- QR code scanning on operator tablets for zero-typing data capture
+- Real-time machine status via Socket.io
+- Auto-creates maintenance tickets when operators report breakdowns
+- Tracks tool life and alerts before tool failure
+- Costing: quote → actual cost comparison per order
+- Traceability: finished part → material lot → vendor GRN
+- Offline queuing on operator tablets (jobs queue locally, sync on reconnect)
+- Customer portal: read-only order tracking

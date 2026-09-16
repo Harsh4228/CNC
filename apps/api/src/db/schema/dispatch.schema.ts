@@ -1,0 +1,113 @@
+import {
+  pgTable, uuid, varchar, timestamp, pgEnum,
+  numeric, integer, text, boolean
+} from 'drizzle-orm/pg-core'
+import { relations } from 'drizzle-orm'
+import { items, customers } from './master.schema'
+import { salesOrders, soItems } from './sales.schema'
+import { workOrders, jobCards } from './production.schema'
+import { inspections } from './quality.schema'
+
+export const fgStatusEnum = pgEnum('fg_status', ['AVAILABLE', 'DISPATCHED', 'SCRAPPED', 'ON_HOLD'])
+export const dnStatusEnum = pgEnum('dn_status', ['DRAFT', 'DISPATCHED', 'DELIVERED'])
+export const invoiceStatusEnum = pgEnum('invoice_status', ['DRAFT', 'SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED'])
+export const paymentModeEnum = pgEnum('payment_mode', ['CASH', 'CHEQUE', 'NEFT', 'RTGS', 'UPI'])
+
+export const finishedGoods = pgTable('finished_goods', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  woId: uuid('wo_id').notNull().references(() => workOrders.id),
+  jobCardId: uuid('job_card_id').references(() => jobCards.id),
+  itemId: uuid('item_id').notNull().references(() => items.id),
+  lotNo: varchar('lot_no', { length: 100 }),
+  qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
+  inspectionId: uuid('inspection_id').references(() => inspections.id),
+  storageLocation: varchar('storage_location', { length: 255 }),
+  receivedAt: timestamp('received_at').notNull().defaultNow(),
+  status: fgStatusEnum('status').notNull().default('AVAILABLE'),
+})
+
+export const dispatchNotes = pgTable('dispatch_notes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  dnNo: varchar('dn_no', { length: 50 }).notNull().unique(),
+  soId: uuid('so_id').notNull().references(() => salesOrders.id),
+  customerId: uuid('customer_id').notNull().references(() => customers.id),
+  dispatchDate: timestamp('dispatch_date'),
+  transporter: varchar('transporter', { length: 255 }),
+  vehicleNo: varchar('vehicle_no', { length: 50 }),
+  lrNo: varchar('lr_no', { length: 100 }),
+  ewayBillNo: varchar('eway_bill_no', { length: 100 }),
+  status: dnStatusEnum('status').notNull().default('DRAFT'),
+  totalQty: numeric('total_qty', { precision: 12, scale: 3 }),
+  notes: text('notes'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const dispatchItems = pgTable('dispatch_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  dnId: uuid('dn_id').notNull().references(() => dispatchNotes.id),
+  soItemId: uuid('so_item_id').notNull().references(() => soItems.id),
+  finishedGoodsId: uuid('finished_goods_id').notNull().references(() => finishedGoods.id),
+  itemId: uuid('item_id').notNull().references(() => items.id),
+  qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
+})
+
+export const invoices = pgTable('invoices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  invNo: varchar('inv_no', { length: 50 }).notNull().unique(),
+  soId: uuid('so_id').notNull().references(() => salesOrders.id),
+  dnId: uuid('dn_id').references(() => dispatchNotes.id),
+  customerId: uuid('customer_id').notNull().references(() => customers.id),
+  invoiceDate: timestamp('invoice_date').notNull(),
+  dueDate: timestamp('due_date'),
+  subtotal: numeric('subtotal', { precision: 14, scale: 2 }).notNull(),
+  taxAmount: numeric('tax_amount', { precision: 14, scale: 2 }).notNull().default('0'),
+  discountAmount: numeric('discount_amount', { precision: 14, scale: 2 }).notNull().default('0'),
+  totalAmount: numeric('total_amount', { precision: 14, scale: 2 }).notNull(),
+  paidAmount: numeric('paid_amount', { precision: 14, scale: 2 }).notNull().default('0'),
+  status: invoiceStatusEnum('status').notNull().default('DRAFT'),
+  notes: text('notes'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const invoiceItems = pgTable('invoice_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  invoiceId: uuid('invoice_id').notNull().references(() => invoices.id),
+  soItemId: uuid('so_item_id').references(() => soItems.id),
+  itemId: uuid('item_id').notNull().references(() => items.id),
+  description: text('description'),
+  qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
+  unitPrice: numeric('unit_price', { precision: 12, scale: 4 }).notNull(),
+  taxPct: numeric('tax_pct', { precision: 5, scale: 2 }).default('18'),
+  amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+})
+
+export const payments = pgTable('payments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  invoiceId: uuid('invoice_id').notNull().references(() => invoices.id),
+  paymentDate: timestamp('payment_date').notNull(),
+  amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+  paymentMode: paymentModeEnum('payment_mode').notNull(),
+  referenceNo: varchar('reference_no', { length: 100 }),
+  notes: text('notes'),
+  createdBy: uuid('created_by'),
+})
+
+export const dispatchNotesRelations = relations(dispatchNotes, ({ one, many }) => ({
+  salesOrder: one(salesOrders, { fields: [dispatchNotes.soId], references: [salesOrders.id] }),
+  customer: one(customers, { fields: [dispatchNotes.customerId], references: [customers.id] }),
+  items: many(dispatchItems),
+}))
+
+export const invoicesRelations = relations(invoices, ({ one, many }) => ({
+  salesOrder: one(salesOrders, { fields: [invoices.soId], references: [salesOrders.id] }),
+  customer: one(customers, { fields: [invoices.customerId], references: [customers.id] }),
+  items: many(invoiceItems),
+  payments: many(payments),
+}))
+
+export type FinishedGood = typeof finishedGoods.$inferSelect
+export type DispatchNote = typeof dispatchNotes.$inferSelect
+export type Invoice = typeof invoices.$inferSelect
+export type Payment = typeof payments.$inferSelect

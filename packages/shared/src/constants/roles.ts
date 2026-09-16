@@ -1,0 +1,52 @@
+export const ROLE_PERMISSIONS: Record<string, string[]> = {
+  ADMIN: ['*'],
+  MANAGER: [
+    'dashboard',
+    'master',
+    'sales',
+    'engineering',
+    'procurement',
+    'stores',
+    'production',
+    'shopfloor',
+    'quality',
+    'toolroom',
+    'maintenance',
+    'dispatch',
+    'finance',
+    'hr',
+    'safety',
+    'reports',
+  ],
+  OPERATOR: ['shopfloor'],
+  QUALITY: ['dashboard', 'quality', 'shopfloor.view'],
+  STORE_KEEPER: ['stores', 'procurement'],
+  FINANCE: ['finance', 'dispatch.invoices'],
+  HR: ['hr'],
+  SAFETY: ['safety'],
+  CUSTOMER: ['portal'],
+}
+
+export const ROLE_DEFAULT_ROUTES: Record<string, string> = {
+  ADMIN: '/dashboard',
+  MANAGER: '/dashboard',
+  OPERATOR: '/shopfloor',
+  QUALITY: '/quality/inspections',
+  STORE_KEEPER: '/stores/stock',
+  FINANCE: '/finance/ar',
+  HR: '/hr/productivity',
+  SAFETY: '/safety/incidents',
+  CUSTOMER: '/portal/orders',
+}
+
+export const ROLE_LABELS: Record<string, string> = {
+  ADMIN: 'Administrator',
+  MANAGER: 'Manager',
+  OPERATOR: 'Machine Operator',
+  QUALITY: 'Quality Inspector',
+  STORE_KEEPER: 'Store Keeper',
+  FINANCE: 'Finance',
+  HR: 'Human Resources',
+  SAFETY: 'Safety Officer',
+  CUSTOMER: 'Customer',
+}

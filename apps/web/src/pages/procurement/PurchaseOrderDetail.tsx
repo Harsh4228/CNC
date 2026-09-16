@@ -1,0 +1,530 @@
+import { useParams, useNavigate } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useForm, Controller, useFieldArray } from 'react-hook-form'
+import { ArrowLeft, Truck, Send, XCircle, CheckCircle, Plus, Trash2, PackageCheck } from 'lucide-react'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { StatusBadge } from '@/components/shared/StatusBadge'
+import { Modal } from '@/components/shared/Modal'
+import { FormField } from '@/components/shared/FormField'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { MaterialCombobox } from '@/components/shared/MaterialCombobox'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Progress } from '@/components/ui/progress'
+import { toast } from '@/components/ui/use-toast'
+import { procurementApi } from '@/lib/api'
+import { formatDate, formatCurrency, formatDateTime } from '@/lib/utils'
+
+type AddItemForm = {
+  materialId: string
+  description: string
+  qty: string
+  unitPrice: string
+  taxPct: string
+  notes: string
+}
+
+type ReceiveForm = {
+  challanNo: string
+  vehicleNo: string
+  notes: string
+  items: Array<{
+    poItemId: string
+    qtyReceived: string
+    qtyAccepted: string
+    qtyRejected: string
+    rejectionReason: string
+    supplierLotNo: string
+    expiryDate: string
+    storageLocation: string
+  }>
+}
+
+export default function PurchaseOrderDetail() {
+  const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+
+  const [addItemOpen, setAddItemOpen] = useState(false)
+  const [receiveOpen, setReceiveOpen] = useState(false)
+  const [cancelConfirm, setCancelConfirm] = useState(false)
+  const [closeConfirm, setCloseConfirm] = useState(false)
+  const [sendConfirm, setSendConfirm] = useState(false)
+
+  const { data: po, isLoading } = useQuery({
+    queryKey: ['po', id],
+    queryFn: () => procurementApi.getPurchaseOrder(id!),
+    enabled: !!id,
+    select: (d: any) => d,
+  })
+
+  // Add Item form
+  const { register: regItem, handleSubmit: submitItem, control: ctrlItem, reset: resetItem, watch: watchItem, formState: { errors: itemErrors } } = useForm<AddItemForm>({
+    defaultValues: { materialId: '', description: '', qty: '', unitPrice: '', taxPct: '18', notes: '' },
+  })
+  const matId = watchItem('materialId')
+
+  // Receive form — pre-fill with PO items
+  const { register: regRcv, handleSubmit: submitRcv, control: ctrlRcv, reset: resetRcv, watch: watchRcv } = useForm<ReceiveForm>({
+    defaultValues: { challanNo: '', vehicleNo: '', notes: '', items: [] },
+  })
+  const { fields: rcvFields } = useFieldArray({ control: ctrlRcv, name: 'items' })
+  const rcvItems = watchRcv('items')
+
+  const addItemMutation = useMutation({
+    mutationFn: (form: AddItemForm) => procurementApi.addPoItem(id!, {
+      materialId: form.materialId || null,
+      description: form.description || null,
+      qty: form.qty,
+      unitPrice: form.unitPrice,
+      taxPct: form.taxPct,
+      notes: form.notes || null,
+    }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['po', id] })
+      toast({ title: 'Line item added' })
+      setAddItemOpen(false)
+      resetItem()
+    },
+    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const removeItemMutation = useMutation({
+    mutationFn: (itemId: string) => procurementApi.removePoItem(id!, itemId),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['po', id] }); toast({ title: 'Item removed' }) },
+    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const sendMutation = useMutation({
+    mutationFn: () => procurementApi.sendPO(id!),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['po', id] }); toast({ title: 'PO sent to vendor' }); setSendConfirm(false) },
+    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const cancelMutation = useMutation({
+    mutationFn: () => procurementApi.cancelPO(id!),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['po', id] }); toast({ title: 'PO cancelled' }); setCancelConfirm(false) },
+    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const closeMutation = useMutation({
+    mutationFn: () => procurementApi.closePO(id!),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['po', id] }); toast({ title: 'PO closed' }); setCloseConfirm(false) },
+    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const receiveMutation = useMutation({
+    mutationFn: (form: ReceiveForm) => procurementApi.receiveGRN(id!, {
+      challanNo: form.challanNo || null,
+      vehicleNo: form.vehicleNo || null,
+      notes: form.notes || null,
+      items: form.items.map(i => ({
+        poItemId: i.poItemId,
+        qtyReceived: i.qtyReceived,
+        qtyAccepted: i.qtyAccepted || i.qtyReceived,
+        qtyRejected: i.qtyRejected || '0',
+        rejectionReason: i.rejectionReason || null,
+        supplierLotNo: i.supplierLotNo || null,
+        expiryDate: i.expiryDate || null,
+        storageLocation: i.storageLocation || null,
+      })),
+    }),
+    onSuccess: (result: any) => {
+      qc.invalidateQueries({ queryKey: ['po', id] })
+      qc.invalidateQueries({ queryKey: ['grns'] })
+      toast({ title: `GRN ${result.grnNo} created — PO is now ${result.status}` })
+      setReceiveOpen(false)
+      resetRcv()
+    },
+    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const openReceiveModal = () => {
+    if (!po?.items?.length) { toast({ title: 'No items in this PO', variant: 'destructive' }); return }
+    resetRcv({
+      challanNo: '', vehicleNo: '', notes: '',
+      items: (po.items as any[]).map((i: any) => ({
+        poItemId: i.id,
+        qtyReceived: String(Number(i.qty) - Number(i.qtyReceived)),
+        qtyAccepted: String(Number(i.qty) - Number(i.qtyReceived)),
+        qtyRejected: '0',
+        rejectionReason: '',
+        supplierLotNo: '',
+        expiryDate: '',
+        storageLocation: '',
+      })),
+    })
+    setReceiveOpen(true)
+  }
+
+  const isDraft = po?.status === 'DRAFT'
+  const canReceive = po?.status === 'SENT' || po?.status === 'PARTIAL'
+  const canSend = po?.status === 'DRAFT'
+  const canCancel = po?.status === 'DRAFT' || po?.status === 'SENT'
+  const canClose = po?.status === 'RECEIVED' || po?.status === 'PARTIAL'
+
+  const totalItems = (po?.items as any[])?.length ?? 0
+  const totalQty = (po?.items as any[])?.reduce((s: number, i: any) => s + Number(i.qty), 0) ?? 0
+  const totalReceived = (po?.items as any[])?.reduce((s: number, i: any) => s + Number(i.qtyReceived), 0) ?? 0
+  const receiptPct = totalQty > 0 ? Math.round((totalReceived / totalQty) * 100) : 0
+
+  if (isLoading) return <div className="p-8 text-center text-muted-foreground">Loading...</div>
+  if (!po) return <div className="p-8 text-center text-muted-foreground">PO not found</div>
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={`PO: ${po.poNo}`}
+        description={po.vendor?.name ?? ''}
+        breadcrumbs={[
+          { label: 'Procurement' },
+          { label: 'Purchase Orders', href: '/procurement/purchase-orders' },
+          { label: po.poNo },
+        ]}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => navigate('/procurement/purchase-orders')}>
+              <ArrowLeft className="mr-2 h-4 w-4" />Back
+            </Button>
+            {canSend && (
+              <Button variant="outline" onClick={() => setSendConfirm(true)}>
+                <Send className="mr-2 h-4 w-4" />Send to Vendor
+              </Button>
+            )}
+            {canReceive && (
+              <Button onClick={openReceiveModal}>
+                <Truck className="mr-2 h-4 w-4" />Receive Material
+              </Button>
+            )}
+            {canClose && (
+              <Button variant="outline" onClick={() => setCloseConfirm(true)}>
+                <CheckCircle className="mr-2 h-4 w-4" />Close PO
+              </Button>
+            )}
+            {canCancel && (
+              <Button variant="outline" className="text-destructive" onClick={() => setCancelConfirm(true)}>
+                <XCircle className="mr-2 h-4 w-4" />Cancel
+              </Button>
+            )}
+          </div>
+        }
+      />
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <Card>
+          <CardContent className="pt-5">
+            <p className="text-xs text-muted-foreground">Status</p>
+            <div className="mt-1"><StatusBadge status={po.status} /></div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <p className="text-xs text-muted-foreground">Order Value</p>
+            <p className="mt-1 text-xl font-bold">{formatCurrency(Number(po.totalAmount ?? 0))}</p>
+            <p className="text-xs text-muted-foreground">Tax: {formatCurrency(Number(po.taxAmount ?? 0))}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <p className="text-xs text-muted-foreground">Receipt Progress</p>
+            <p className="mt-1 text-xl font-bold">{receiptPct}%</p>
+            <Progress value={receiptPct} className="mt-1 h-1.5" />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <p className="text-xs text-muted-foreground">Expected Delivery</p>
+            <p className="mt-1 font-medium">{formatDate(po.expectedDelivery) || '—'}</p>
+            <p className="text-xs text-muted-foreground">PO Date: {formatDate(po.poDate)}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Vendor + Details */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader><CardTitle className="text-base">Vendor</CardTitle></CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            <div className="flex justify-between"><span className="text-muted-foreground">Name</span><span className="font-medium">{po.vendor?.name}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Code</span><span className="font-mono">{po.vendor?.code}</span></div>
+            {po.vendor?.phone && <div className="flex justify-between"><span className="text-muted-foreground">Phone</span><span>{po.vendor.phone}</span></div>}
+            {po.vendor?.email && <div className="flex justify-between"><span className="text-muted-foreground">Email</span><span>{po.vendor.email}</span></div>}
+            {po.vendor?.gstNumber && <div className="flex justify-between"><span className="text-muted-foreground">GST</span><span className="font-mono">{po.vendor.gstNumber}</span></div>}
+            {po.vendor?.paymentTerms && <div className="flex justify-between"><span className="text-muted-foreground">Payment Terms</span><span>{po.vendor.paymentTerms}</span></div>}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader><CardTitle className="text-base">PO Details</CardTitle></CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            <div className="flex justify-between"><span className="text-muted-foreground">PO Type</span><Badge variant="outline">{po.poType}</Badge></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">PO Date</span><span>{formatDate(po.poDate)}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Expected Delivery</span><span>{formatDate(po.expectedDelivery) || '—'}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Line Items</span><span>{totalItems}</span></div>
+            {po.notes && <div><p className="text-muted-foreground">Notes</p><p className="mt-0.5">{po.notes}</p></div>}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Line Items */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle>Line Items</CardTitle>
+          {isDraft && (
+            <Button size="sm" onClick={() => setAddItemOpen(true)}>
+              <Plus className="mr-1 h-3.5 w-3.5" />Add Item
+            </Button>
+          )}
+        </CardHeader>
+        <CardContent>
+          {(po.items as any[]).length === 0 ? (
+            <div className="py-10 text-center text-muted-foreground">
+              <PackageCheck className="mx-auto mb-2 h-8 w-8 opacity-40" />
+              <p className="text-sm">No items yet. {isDraft && 'Add items to this PO.'}</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-muted-foreground">
+                    <th className="pb-2 text-left font-medium">Material / Description</th>
+                    <th className="pb-2 text-right font-medium">Qty</th>
+                    <th className="pb-2 text-right font-medium">Received</th>
+                    <th className="pb-2 text-right font-medium">Pending</th>
+                    <th className="pb-2 text-right font-medium">Unit Price</th>
+                    <th className="pb-2 text-right font-medium">Tax %</th>
+                    <th className="pb-2 text-right font-medium">Line Total</th>
+                    {isDraft && <th className="pb-2" />}
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {(po.items as any[]).map((item: any) => {
+                    const pending = Number(item.qty) - Number(item.qtyReceived)
+                    return (
+                      <tr key={item.id}>
+                        <td className="py-2">
+                          {item.material ? (
+                            <div>
+                              <p className="font-medium">{item.material.name}</p>
+                              <p className="text-xs text-muted-foreground font-mono">{item.material.code} • {item.material.unit}</p>
+                            </div>
+                          ) : (
+                            <p className="text-muted-foreground">{item.description || '—'}</p>
+                          )}
+                        </td>
+                        <td className="py-2 text-right">{Number(item.qty).toFixed(3)}</td>
+                        <td className="py-2 text-right text-green-600">{Number(item.qtyReceived).toFixed(3)}</td>
+                        <td className="py-2 text-right">
+                          <span className={pending > 0 ? 'text-orange-600' : 'text-muted-foreground'}>
+                            {pending > 0 ? pending.toFixed(3) : '—'}
+                          </span>
+                        </td>
+                        <td className="py-2 text-right">{formatCurrency(Number(item.unitPrice))}</td>
+                        <td className="py-2 text-right">{item.taxPct ?? 18}%</td>
+                        <td className="py-2 text-right font-medium">{formatCurrency(item.lineTotal)}</td>
+                        {isDraft && (
+                          <td className="py-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => removeItemMutation.mutate(item.id)}
+                              disabled={removeItemMutation.isPending}
+                            >
+                              <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                            </Button>
+                          </td>
+                        )}
+                      </tr>
+                    )
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t font-medium">
+                    <td colSpan={6} className="pt-2 text-right text-muted-foreground">Total (incl. tax)</td>
+                    <td className="pt-2 text-right text-lg">{formatCurrency(Number(po.totalAmount ?? 0))}</td>
+                    {isDraft && <td />}
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Add Line Item Modal */}
+      <Modal
+        open={addItemOpen}
+        onOpenChange={(o) => { setAddItemOpen(o); if (!o) resetItem() }}
+        title="Add Line Item"
+        description="Add a material or service to this purchase order."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => { setAddItemOpen(false); resetItem() }}>Cancel</Button>
+            <Button
+              onClick={submitItem((d) => addItemMutation.mutate(d))}
+              disabled={addItemMutation.isPending}
+            >
+              {addItemMutation.isPending ? 'Adding...' : 'Add Item'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <FormField label="Material (optional — leave blank for service/labour)">
+            <Controller
+              control={ctrlItem}
+              name="materialId"
+              render={({ field }) => <MaterialCombobox value={field.value} onChange={field.onChange} />}
+            />
+          </FormField>
+          <FormField label="Description">
+            <Input {...regItem('description')} placeholder="e.g. MS Round Bar 50mm, Turning job work..." />
+          </FormField>
+          <div className="grid grid-cols-3 gap-3">
+            <FormField label="Qty" required error={itemErrors.qty?.message}>
+              <Input {...regItem('qty', { required: true })} type="number" step="0.001" placeholder="0.000" />
+            </FormField>
+            <FormField label="Unit Price (₹)" required error={itemErrors.unitPrice?.message}>
+              <Input {...regItem('unitPrice', { required: true })} type="number" step="0.01" placeholder="0.00" />
+            </FormField>
+            <FormField label="Tax %">
+              <Input {...regItem('taxPct')} type="number" step="0.5" placeholder="18" />
+            </FormField>
+          </div>
+          {matId && (
+            <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+              <span className="text-muted-foreground">Line Total (est.): </span>
+              <span className="font-medium">
+                {formatCurrency(
+                  (Number(watchItem('qty') || 0) * Number(watchItem('unitPrice') || 0)) *
+                  (1 + Number(watchItem('taxPct') || 18) / 100)
+                )}
+              </span>
+            </div>
+          )}
+          <FormField label="Notes">
+            <Input {...regItem('notes')} placeholder="Specification, grade, size..." />
+          </FormField>
+        </div>
+      </Modal>
+
+      {/* Receive Material Modal */}
+      <Modal
+        open={receiveOpen}
+        onOpenChange={(o) => { setReceiveOpen(o); if (!o) resetRcv() }}
+        title="Receive Material — Create GRN"
+        description={`GRN for PO ${po.poNo}. Enter delivery challan details and inspection quantities.`}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => { setReceiveOpen(false); resetRcv() }}>Cancel</Button>
+            <Button
+              onClick={submitRcv((d) => receiveMutation.mutate(d))}
+              disabled={receiveMutation.isPending}
+            >
+              {receiveMutation.isPending ? 'Creating GRN...' : 'Create GRN'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <FormField label="Vendor Challan No.">
+              <Input {...regRcv('challanNo')} placeholder="DC-12345" className="font-mono" />
+            </FormField>
+            <FormField label="Vehicle No.">
+              <Input {...regRcv('vehicleNo')} placeholder="GJ-01-AB-1234" className="font-mono" />
+            </FormField>
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-sm font-medium">Item-wise Receipt</p>
+            {rcvFields.map((field, idx) => {
+              const poItem = (po.items as any[])[idx]
+              return (
+                <div key={field.id} className="rounded-md border p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-medium">
+                      {poItem?.material?.name || poItem?.description || `Item ${idx + 1}`}
+                    </p>
+                    <span className="text-xs text-muted-foreground font-mono">
+                      Ordered: {Number(poItem?.qty).toFixed(3)} | Prev received: {Number(poItem?.qtyReceived).toFixed(3)}
+                    </span>
+                  </div>
+                  <input type="hidden" {...regRcv(`items.${idx}.poItemId`)} />
+                  <div className="grid grid-cols-3 gap-2">
+                    <FormField label="Qty Received">
+                      <Input {...regRcv(`items.${idx}.qtyReceived`)} type="number" step="0.001" />
+                    </FormField>
+                    <FormField label="Qty Accepted">
+                      <Input {...regRcv(`items.${idx}.qtyAccepted`)} type="number" step="0.001" />
+                    </FormField>
+                    <FormField label="Qty Rejected">
+                      <Input {...regRcv(`items.${idx}.qtyRejected`)} type="number" step="0.001" defaultValue="0" />
+                    </FormField>
+                  </div>
+                  {Number(rcvItems[idx]?.qtyRejected) > 0 && (
+                    <FormField label="Rejection Reason">
+                      <Input {...regRcv(`items.${idx}.rejectionReason`)} placeholder="Dimensional out of tolerance, surface damage..." />
+                    </FormField>
+                  )}
+                  {poItem?.material && (
+                    <div className="grid grid-cols-3 gap-2 border-t pt-2">
+                      <FormField label="Supplier Lot No." hint="Vendor's heat/batch number">
+                        <Input {...regRcv(`items.${idx}.supplierLotNo`)} placeholder="HT-2024-001" className="font-mono text-xs" />
+                      </FormField>
+                      <FormField label="Storage Location">
+                        <Input {...regRcv(`items.${idx}.storageLocation`)} placeholder="Rack A-3, Bin 12..." />
+                      </FormField>
+                      <FormField label="Expiry Date">
+                        <Input {...regRcv(`items.${idx}.expiryDate`)} type="date" />
+                      </FormField>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          <FormField label="Notes">
+            <Textarea {...regRcv('notes')} rows={2} placeholder="Condition of material, any observations..." />
+          </FormField>
+        </div>
+      </Modal>
+
+      {/* Confirm dialogs */}
+      <ConfirmDialog
+        open={sendConfirm}
+        onOpenChange={setSendConfirm}
+        title="Send PO to Vendor?"
+        description={`This will mark PO ${po.poNo} as SENT. The vendor will be considered notified. You cannot edit line items after sending.`}
+        confirmLabel="Send PO"
+        variant="default"
+        onConfirm={() => sendMutation.mutate()}
+        isLoading={sendMutation.isPending}
+      />
+      <ConfirmDialog
+        open={cancelConfirm}
+        onOpenChange={setCancelConfirm}
+        title="Cancel Purchase Order?"
+        description={`Cancel PO ${po.poNo}? This cannot be undone.`}
+        confirmLabel="Cancel PO"
+        onConfirm={() => cancelMutation.mutate()}
+        isLoading={cancelMutation.isPending}
+      />
+      <ConfirmDialog
+        open={closeConfirm}
+        onOpenChange={setCloseConfirm}
+        title="Close Purchase Order?"
+        description={`Close PO ${po.poNo}? Use this after invoice receipt and payment is complete.`}
+        confirmLabel="Close PO"
+        variant="default"
+        onConfirm={() => closeMutation.mutate()}
+        isLoading={closeMutation.isPending}
+      />
+    </div>
+  )
+}

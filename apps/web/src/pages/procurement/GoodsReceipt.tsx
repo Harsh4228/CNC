@@ -1,0 +1,222 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { ColumnDef } from '@tanstack/react-table'
+import { Eye, PackageCheck, CheckCircle, XCircle } from 'lucide-react'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { DataTable } from '@/components/shared/DataTable'
+import { Modal } from '@/components/shared/Modal'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { procurementApi } from '@/lib/api'
+import { formatDate, formatDateTime } from '@/lib/utils'
+
+type GrnRow = {
+  id: string
+  grnNo: string
+  receivedDate: string
+  vehicleNo: string | null
+  challanNo: string | null
+  notes: string | null
+  createdAt: string
+  vendor: { name: string; code: string } | null
+  po: { poNo: string; poType: string } | null
+}
+
+export default function GoodsReceipt() {
+  const [page, setPage] = useState(1)
+  const [selectedGrn, setSelectedGrn] = useState<string | null>(null)
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['grns', page],
+    queryFn: () => procurementApi.getGRNs({ page, pageSize: 20 }),
+    select: (d: any) => d,
+  })
+
+  const { data: grnDetail, isLoading: detailLoading } = useQuery({
+    queryKey: ['grn', selectedGrn],
+    queryFn: () => procurementApi.getGRN(selectedGrn!),
+    enabled: !!selectedGrn,
+    select: (d: any) => d,
+  })
+
+  const columns: ColumnDef<GrnRow>[] = [
+    {
+      accessorKey: 'grnNo',
+      header: 'GRN Number',
+      cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span>,
+    },
+    {
+      id: 'vendor',
+      header: 'Vendor',
+      cell: ({ row }) => (
+        <div>
+          <p className="text-sm font-medium">{row.original.vendor?.name || '-'}</p>
+          <p className="text-xs text-muted-foreground font-mono">{row.original.vendor?.code}</p>
+        </div>
+      ),
+    },
+    {
+      id: 'po',
+      header: 'Against PO',
+      cell: ({ row }) => (
+        row.original.po ? (
+          <div>
+            <p className="text-sm font-mono">{row.original.po.poNo}</p>
+            <p className="text-xs text-muted-foreground">{row.original.po.poType}</p>
+          </div>
+        ) : '—'
+      ),
+    },
+    {
+      id: 'challan',
+      header: 'Challan / Vehicle',
+      cell: ({ row }) => (
+        <div className="text-xs">
+          {row.original.challanNo && <p className="font-mono">DC: {row.original.challanNo}</p>}
+          {row.original.vehicleNo && <p className="text-muted-foreground">Vehicle: {row.original.vehicleNo}</p>}
+          {!row.original.challanNo && !row.original.vehicleNo && <span className="text-muted-foreground">—</span>}
+        </div>
+      ),
+    },
+    {
+      accessorKey: 'receivedDate',
+      header: 'Received Date',
+      cell: ({ getValue }) => <span className="text-sm">{formatDate(getValue() as string)}</span>,
+    },
+    {
+      accessorKey: 'createdAt',
+      header: 'Entered At',
+      cell: ({ getValue }) => <span className="text-xs text-muted-foreground">{formatDateTime(getValue() as string)}</span>,
+    },
+    {
+      id: 'actions',
+      header: '',
+      cell: ({ row }) => (
+        <Button variant="outline" size="sm" onClick={() => setSelectedGrn(row.original.id)}>
+          <Eye className="mr-1 h-3 w-3" />View
+        </Button>
+      ),
+    },
+  ]
+
+  return (
+    <div>
+      <PageHeader
+        title="Goods Receipt"
+        description="Track all material receipts from vendors (GRNs)"
+        breadcrumbs={[{ label: 'Procurement' }, { label: 'Goods Receipt' }]}
+      />
+
+      <DataTable
+        columns={columns}
+        data={data?.items ?? []}
+        isLoading={isLoading}
+        pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
+        onPageChange={setPage}
+        searchPlaceholder="Search GRNs..."
+      />
+
+      {/* GRN Detail Modal */}
+      <Modal
+        open={!!selectedGrn}
+        onOpenChange={(o) => { if (!o) setSelectedGrn(null) }}
+        title={grnDetail ? `GRN: ${grnDetail.grnNo}` : 'GRN Detail'}
+        description={grnDetail ? `${grnDetail.vendor?.name || ''} • ${formatDate(grnDetail.receivedDate)}` : ''}
+      >
+        {detailLoading ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">Loading...</p>
+        ) : grnDetail ? (
+          <div className="space-y-4">
+            {/* Header Info */}
+            <div className="grid grid-cols-2 gap-3 text-sm rounded-md bg-muted/40 p-3">
+              <div>
+                <p className="text-muted-foreground">Against PO</p>
+                <p className="font-mono font-medium">{grnDetail.po?.poNo || '—'}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Vendor</p>
+                <p className="font-medium">{grnDetail.vendor?.name || '—'}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Challan No.</p>
+                <p className="font-mono">{grnDetail.challanNo || '—'}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Vehicle No.</p>
+                <p className="font-mono">{grnDetail.vehicleNo || '—'}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Received Date</p>
+                <p>{formatDate(grnDetail.receivedDate)}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Entered</p>
+                <p>{formatDateTime(grnDetail.createdAt)}</p>
+              </div>
+              {grnDetail.notes && (
+                <div className="col-span-2">
+                  <p className="text-muted-foreground">Notes</p>
+                  <p>{grnDetail.notes}</p>
+                </div>
+              )}
+            </div>
+
+            {/* Items */}
+            <div>
+              <p className="text-sm font-medium mb-2">Received Items</p>
+              <div className="space-y-2">
+                {(grnDetail.items as any[]).map((item: any) => {
+                  const accepted = Number(item.qtyAccepted ?? item.qtyReceived)
+                  const rejected = Number(item.qtyRejected ?? 0)
+                  const received = Number(item.qtyReceived)
+                  const acceptPct = received > 0 ? Math.round((accepted / received) * 100) : 0
+
+                  return (
+                    <div key={item.id} className="rounded-md border p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-medium text-sm">
+                            {item.material?.name || item.description || 'Unknown item'}
+                          </p>
+                          {item.material && (
+                            <p className="text-xs text-muted-foreground font-mono">
+                              {item.material.code} • {item.material.unit}
+                            </p>
+                          )}
+                        </div>
+                        <Badge variant={acceptPct === 100 ? 'default' : 'secondary'} className="shrink-0">
+                          {acceptPct}% Accepted
+                        </Badge>
+                      </div>
+                      <div className="mt-2 flex gap-4 text-xs">
+                        <span className="text-muted-foreground">
+                          Received: <span className="font-medium text-foreground">{received.toFixed(3)}</span>
+                        </span>
+                        <span className="text-green-600 flex items-center gap-0.5">
+                          <CheckCircle className="h-3 w-3" />{accepted.toFixed(3)} accepted
+                        </span>
+                        {rejected > 0 && (
+                          <span className="text-destructive flex items-center gap-0.5">
+                            <XCircle className="h-3 w-3" />{rejected.toFixed(3)} rejected
+                          </span>
+                        )}
+                      </div>
+                      {item.rejectionReason && (
+                        <p className="mt-1 text-xs text-destructive">Rejection: {item.rejectionReason}</p>
+                      )}
+                      {item.lotId && (
+                        <p className="mt-1 text-xs text-muted-foreground flex items-center gap-1">
+                          <PackageCheck className="h-3 w-3" />Stock lot created
+                        </p>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+    </div>
+  )
+}

@@ -1,0 +1,79 @@
+import {
+  pgTable, uuid, varchar, timestamp, pgEnum,
+  numeric, integer, text, boolean
+} from 'drizzle-orm/pg-core'
+import { relations } from 'drizzle-orm'
+import { machines, employees, shifts, tools } from './master.schema'
+import { jobCards } from './production.schema'
+
+export const jcActionEnum = pgEnum('jc_action', ['START', 'PAUSE', 'RESUME', 'STOP', 'COMPLETE'])
+export const downtimeReasonEnum = pgEnum('downtime_reason', [
+  'BREAKDOWN', 'NO_MATERIAL', 'POWER_CUT', 'CHANGEOVER',
+  'WAITING_INSPECTION', 'NO_OPERATOR', 'PLANNED_MAINTENANCE', 'OTHER'
+])
+export const rejectCategoryEnum = pgEnum('reject_category', [
+  'DIMENSION', 'MATERIAL', 'TOOL_WEAR', 'OPERATOR_ERROR', 'SETUP', 'MACHINE', 'OTHER'
+])
+
+export const jobCardLogs = pgTable('job_card_logs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  jobCardId: uuid('job_card_id').notNull().references(() => jobCards.id),
+  operatorId: uuid('operator_id').notNull().references(() => employees.id),
+  machineId: uuid('machine_id').notNull().references(() => machines.id),
+  shiftId: uuid('shift_id').notNull().references(() => shifts.id),
+  action: jcActionEnum('action').notNull(),
+  timestamp: timestamp('timestamp').notNull().defaultNow(),
+  notes: text('notes'),
+})
+
+export const pieceLogs = pgTable('piece_logs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  jobCardId: uuid('job_card_id').notNull().references(() => jobCards.id),
+  operatorId: uuid('operator_id').notNull().references(() => employees.id),
+  shiftId: uuid('shift_id').notNull().references(() => shifts.id),
+  goodQty: numeric('good_qty', { precision: 12, scale: 3 }).notNull().default('0'),
+  rejectQty: numeric('reject_qty', { precision: 12, scale: 3 }).notNull().default('0'),
+  loggedAt: timestamp('logged_at').notNull().defaultNow(),
+})
+
+export const pieceRejectLog = pgTable('piece_reject_log', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  pieceLogId: uuid('piece_log_id').notNull().references(() => pieceLogs.id),
+  rejectReasonId: uuid('reject_reason_id').notNull(),
+  qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
+})
+
+export const downtimeLogs = pgTable('downtime_logs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  jobCardId: uuid('job_card_id').references(() => jobCards.id),
+  machineId: uuid('machine_id').notNull().references(() => machines.id),
+  operatorId: uuid('operator_id').references(() => employees.id),
+  shiftId: uuid('shift_id').notNull().references(() => shifts.id),
+  startTime: timestamp('start_time').notNull(),
+  endTime: timestamp('end_time'),
+  durationMin: numeric('duration_min', { precision: 8, scale: 2 }),
+  reasonCategory: downtimeReasonEnum('reason_category').notNull(),
+  description: text('description'),
+  maintenanceTicketId: uuid('maintenance_ticket_id'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const toolConsumptionLogs = pgTable('tool_consumption_logs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  jobCardId: uuid('job_card_id').notNull().references(() => jobCards.id),
+  toolId: uuid('tool_id').notNull().references(() => tools.id),
+  piecesConsumed: numeric('pieces_consumed', { precision: 12, scale: 3 }),
+  hoursConsumed: numeric('hours_consumed', { precision: 8, scale: 3 }),
+  lifeRemainingAfter: numeric('life_remaining_after', { precision: 12, scale: 3 }),
+  loggedAt: timestamp('logged_at').notNull().defaultNow(),
+})
+
+export const jobCardLogsRelations = relations(jobCardLogs, ({ one }) => ({
+  jobCard: one(jobCards, { fields: [jobCardLogs.jobCardId], references: [jobCards.id] }),
+  operator: one(employees, { fields: [jobCardLogs.operatorId], references: [employees.id] }),
+  machine: one(machines, { fields: [jobCardLogs.machineId], references: [machines.id] }),
+}))
+
+export type JobCardLog = typeof jobCardLogs.$inferSelect
+export type PieceLog = typeof pieceLogs.$inferSelect
+export type DowntimeLog = typeof downtimeLogs.$inferSelect

@@ -1,0 +1,1002 @@
+// ─── Auth & Users ────────────────────────────────────────────────────────────
+
+export type UserRole =
+  | 'ADMIN'
+  | 'MANAGER'
+  | 'OPERATOR'
+  | 'QUALITY'
+  | 'STORE_KEEPER'
+  | 'FINANCE'
+  | 'HR'
+  | 'SAFETY'
+  | 'CUSTOMER'
+
+export interface User {
+  id: string
+  email: string
+  role: UserRole
+  employeeId?: string
+  name?: string | null
+  isActive: boolean
+  createdAt: string
+}
+
+// ─── API ─────────────────────────────────────────────────────────────────────
+
+export interface ApiResponse<T> {
+  success: boolean
+  data: T
+  message?: string
+}
+
+export interface PaginatedResponse<T> {
+  items: T[]
+  total: number
+  page: number
+  limit: number
+  totalPages: number
+}
+
+export interface PaginationParams {
+  page?: number
+  limit?: number
+  search?: string
+  sort?: string
+  order?: 'asc' | 'desc'
+}
+
+// ─── Master Data ─────────────────────────────────────────────────────────────
+
+export interface Customer {
+  id: string
+  code: string
+  name: string
+  contactPerson: string
+  phone: string
+  email?: string
+  address?: string
+  city?: string
+  state?: string
+  gstNumber?: string
+  creditTermsDays: number
+  notes?: string
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Vendor {
+  id: string
+  code: string
+  name: string
+  contactPerson?: string
+  phone?: string
+  email?: string
+  address?: string
+  gstNumber?: string
+  vendorType: string
+  rating?: number
+  leadTimeDays?: number
+  paymentTerms?: string
+  isActive: boolean
+  createdAt: string
+}
+
+export interface Employee {
+  id: string
+  code: string
+  name: string
+  department: string
+  designation: string
+  shiftId?: string
+  shift?: Shift
+  phone: string
+  email?: string
+  dateOfJoining: string
+  isActive: boolean
+  certifications?: Certification[]
+  createdAt: string
+}
+
+export interface Certification {
+  id: string
+  employeeId: string
+  machineId?: string
+  operationId?: string
+  machine?: Machine
+  operation?: Operation
+  certifiedOn: string
+  validUntil?: string
+  isActive: boolean
+}
+
+export type MachineStatus = 'RUNNING' | 'IDLE' | 'BREAKDOWN' | 'MAINTENANCE' | 'OFFLINE'
+
+export type MachineType = 'VMC' | 'VTL' | 'LATHE' | 'DRILLING' | 'GRINDING' | 'EDM' | 'WELDING' | 'INSPECTION' | 'OTHER'
+
+export interface Machine {
+  id: string
+  code: string
+  name: string
+  machineType: MachineType
+  manufacturer?: string
+  model?: string
+  serialNo?: string
+  yearOfManufacture?: number
+  location?: string
+  currentStatus: MachineStatus
+  shiftCapacityHours?: number
+  purchaseDate?: string
+  warrantyExpiry?: string
+  amcExpiry?: string
+  isActive: boolean
+  createdAt: string
+}
+
+export type OperationType = 'MACHINING' | 'INSPECTION' | 'QUALITY_CHECK' | 'EXTERNAL' | 'DEBURRING' | 'ASSEMBLY'
+
+export interface Item {
+  id: string
+  code: string
+  name: string
+  description?: string
+  category?: string
+  drawingNo?: string
+  materialSpec?: string
+  weightKg?: number
+  unit: string
+  customerId?: string
+  customer?: Customer
+  isActive: boolean
+  createdAt: string
+}
+
+export interface Operation {
+  id: string
+  code: string
+  name: string
+  operationType: OperationType
+  description?: string
+  isActive: boolean
+}
+
+export interface OperationTool {
+  id?: string
+  routingOperationId?: string
+  toolId?: string
+  tool?: { code: string; name: string; type?: string; spec?: string }
+  quantity?: number
+  expectedLifePieces?: number
+  toolPosition?: string
+  insertGrade?: string
+  cuttingSpeedMmin?: string | number
+  feedMmRev?: string | number
+}
+
+export interface OperationGauge {
+  id?: string
+  routingOperationId?: string
+  gaugeId?: string
+  gauge?: { code: string; name: string }
+  parameter: string
+  nominalMm?: string | number
+  tolerancePlusMm?: string | number
+  toleranceMinusMm?: string | number
+  unit?: string
+  checkFrequency?: string
+  notes?: string
+}
+
+export interface RoutingOperation {
+  id: string
+  routingId: string
+  sequence: number
+  operationId: string
+  operation?: Operation
+  machineType?: MachineType
+  setupTimeMin?: number | string
+  cycleTimeMin?: number | string
+  isExternal: boolean
+  vendorId?: string
+  notes?: string
+  cuttingSpeedMmin?: string | number
+  feedMmRev?: string | number
+  depthOfCutMm?: string | number
+  spindleRpm?: number
+  coolantType?: string
+  fixtureCode?: string
+  surfaceFinishRa?: string | number
+  workInstructions?: string
+  qualityCheckType?: string
+  inspectionFrequency?: number
+  ncProgramRef?: string
+  tools?: OperationTool[]
+  gauges?: OperationGauge[]
+}
+
+export interface Routing {
+  id: string
+  itemId: string
+  item?: Item
+  revision: string
+  status: 'DRAFT' | 'APPROVED' | 'OBSOLETE'
+  operationCount?: number
+  operations?: RoutingOperation[]
+  approvedBy?: string
+  approvedAt?: string
+  isActive: boolean
+  createdAt: string
+}
+
+export interface Material {
+  id: string
+  code: string
+  name: string
+  materialType: 'RAW_MATERIAL' | 'CONSUMABLE' | 'SPARE_PART'
+  unit: string
+  minStockQty: string | null
+  reorderQty: string | null
+  unitCost: string | null
+  isActive: boolean
+  currentStock?: string
+  lotCount?: number
+}
+
+export interface Tool {
+  id: string
+  code: string
+  name: string
+  toolType?: string
+  specification?: string
+  lifeUnit: 'HOURS' | 'PIECES'
+  totalLife: number
+  currentLifeRemaining: number
+  costPerUnit?: number
+  isActive: boolean
+  lifeLowAlert?: boolean
+}
+
+export interface Gauge {
+  id: string
+  code: string
+  name: string
+  gaugeType?: string
+  rangeMin?: number
+  rangeMax?: number
+  leastCount?: number
+  storageLocation?: string
+  calibrationFrequencyDays?: number
+  lastCalibratedAt?: string
+  nextCalibrationDue?: string
+  certificateNo?: string
+  calibrationStatus: 'VALID' | 'OVERDUE' | 'IN_CALIBRATION'
+  isActive: boolean
+}
+
+export interface Shift {
+  id: string
+  name: string
+  startTime: string
+  endTime: string
+  isActive: boolean
+}
+
+// ─── Sales ───────────────────────────────────────────────────────────────────
+
+export type RFQStatus = 'OPEN' | 'QUOTED' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED'
+
+export interface RFQ {
+  id: string
+  rfqNo: string
+  customerId: string
+  customer?: { id: string; name: string; code: string }
+  receivedDate: string
+  requiredBy?: string
+  status: RFQStatus
+  items?: RFQItem[]
+  notes?: string
+  createdAt: string
+}
+
+export interface RFQItem {
+  id: string
+  rfqId: string
+  itemId: string
+  item?: { name: string; code: string; drawingNo?: string }
+  qty: string | number
+  drawingNo?: string
+  notes?: string
+}
+
+export type QuotationStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED'
+
+export interface Quotation {
+  id: string
+  quotNo: string
+  rfqId?: string
+  customerId: string
+  customer?: { id: string; name: string; code: string }
+  validUntil?: string
+  status: QuotationStatus
+  totalAmount?: string | number
+  discountPct?: string | number
+  taxPct?: string | number
+  notes?: string
+  items?: QuotationItem[]
+  createdAt: string
+}
+
+export interface QuotationItem {
+  id: string
+  quotationId: string
+  itemId: string
+  item?: { name: string; code: string }
+  qty: string | number
+  materialCost?: string | number
+  machineCost?: string | number
+  toolingCost?: string | number
+  overheadPct?: string | number
+  marginPct?: string | number
+  unitPrice?: string | number
+  totalPrice?: string | number
+}
+
+export type SOStatus = 'OPEN' | 'IN_PROGRESS' | 'DISPATCHED' | 'INVOICED' | 'CLOSED' | 'CANCELLED'
+
+export interface SalesOrder {
+  id: string
+  soNo: string
+  customerId: string
+  customer?: { id: string; name: string; gstNumber?: string }
+  quotationId?: string
+  customerPoNo?: string
+  soDate: string
+  deliveryDate?: string
+  status: SOStatus
+  items?: SOItem[]
+  totalAmount?: string | number
+  notes?: string
+  createdAt: string
+}
+
+export interface SOItem {
+  id: string
+  soId: string
+  itemId: string
+  item?: { name: string; code: string; drawingNumber?: string }
+  qty: string | number
+  qtyDispatched?: string | number
+  unitPrice: string | number
+  drawingRev?: string
+  deliveryDate?: string
+}
+
+export interface Complaint {
+  id: string
+  complaintNo: string
+  customerId: string
+  customer?: Customer
+  soId?: string
+  type: string
+  description: string
+  severity: string
+  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED'
+  complaintDate: string
+  closedDate?: string
+  rootCause?: string
+  correctiveAction?: string
+  createdAt: string
+}
+
+// ─── Production ──────────────────────────────────────────────────────────────
+
+export type Priority = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'
+export type WorkOrderStatus =
+  | 'PLANNED'
+  | 'RELEASED'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'ON_HOLD'
+
+export interface WorkOrder {
+  id: string
+  woNo: string
+  soId?: string
+  salesOrder?: SalesOrder
+  itemId: string
+  item?: Item
+  customer?: Customer
+  routingId?: string
+  qty: number | string
+  qtyCompleted: number | string
+  qtyRejected: number | string
+  startDate?: string
+  dueDate?: string
+  priority: Priority
+  status: WorkOrderStatus
+  notes?: string
+  jobCards?: JobCard[]
+  createdAt: string
+}
+
+export type JobCardStatus =
+  | 'PENDING'
+  | 'ASSIGNED'
+  | 'IN_PROGRESS'
+  | 'PAUSED'
+  | 'COMPLETED'
+  | 'ON_HOLD'
+
+export interface JobCard {
+  id: string
+  jcNo: string
+  woId: string
+  workOrder?: WorkOrder
+  routingOperationId?: string
+  operationId: string
+  operation?: Operation
+  sequence: number
+  machineId?: string
+  machine?: Machine
+  operatorId?: string
+  operator?: Employee
+  plannedQty: number | string
+  goodQty: number | string
+  rejectQty: number | string
+  startedAt?: string
+  completedAt?: string
+  status: JobCardStatus
+  timeLogs?: TimeLog[]
+  pieceLogs?: PieceLog[]
+  notes?: string
+  createdAt: string
+}
+
+export interface TimeLog {
+  id: string
+  jobCardId: string
+  event: 'START' | 'PAUSE' | 'RESUME' | 'COMPLETE'
+  timestamp: string
+  reason?: string
+  description?: string
+  createdBy?: string
+}
+
+export interface PieceLog {
+  id: string
+  jobCardId: string
+  goodQty: number
+  rejectQty: number
+  rejectReasons?: string[]
+  notes?: string
+  loggedAt: string
+  operatorId: string
+  operator?: Employee
+}
+
+// ─── Procurement ─────────────────────────────────────────────────────────────
+
+export interface PurchaseOrder {
+  id: string
+  poNo: string
+  vendorId: string
+  vendor?: Vendor
+  type: 'MATERIAL' | 'SERVICE' | 'CAPITAL'
+  poDate: string
+  expectedDelivery?: string
+  amount?: number
+  taxAmount?: number
+  totalAmount?: number
+  status: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'SENT' | 'PARTIAL' | 'RECEIVED' | 'CLOSED' | 'CANCELLED'
+  items?: POItem[]
+  notes?: string
+  approvedBy?: string
+  approvedAt?: string
+  createdAt: string
+}
+
+export interface POItem {
+  id: string
+  poId: string
+  materialId?: string
+  material?: Material
+  description: string
+  quantity: number | string
+  receivedQty?: number | string
+  unit: string
+  unitPrice: number | string
+  taxRate?: number | string
+  lineTotal?: number | string
+}
+
+export interface GRN {
+  id: string
+  grnNo: string
+  poId: string
+  purchaseOrder?: PurchaseOrder
+  vendor?: Vendor
+  receivedDate: string
+  receivedBy?: string
+  items?: GRNItem[]
+  status: 'DRAFT' | 'SUBMITTED' | 'QC_PENDING' | 'ACCEPTED' | 'REJECTED'
+  notes?: string
+  createdAt: string
+}
+
+export interface GRNItem {
+  id: string
+  grnId: string
+  poItemId?: string
+  poItem?: POItem
+  receivedQty: number | string
+  acceptedQty?: number | string
+  rejectedQty?: number | string
+  lotNumber?: string
+  expiryDate?: string
+  storageLocation?: string
+  rejectionReason?: string
+}
+
+// ─── Stores ──────────────────────────────────────────────────────────────────
+
+export interface StockItem {
+  id: string
+  materialId: string
+  material?: Material
+  currentStock: number | string
+  reservedStock?: number | string
+  availableStock?: number | string
+  minStock?: number | string
+  reorderQty?: number | string
+  unit: string
+  status: 'OK' | 'LOW' | 'OUT' | 'EXCESS'
+  lastUpdated?: string
+}
+
+export interface MaterialLot {
+  id: string
+  lotNo: string
+  materialId: string
+  grId: string | null
+  qtyReceived: string
+  qtyAvailable: string
+  unit: string
+  supplierLotNo: string | null
+  expiryDate: string | null
+  storageLocation: string | null
+  status: 'AVAILABLE' | 'DEPLETED' | 'QUARANTINE' | 'REJECTED'
+  createdAt: string
+  material?: Material | null
+  grnNo?: string | null
+}
+
+export interface MaterialIssuance {
+  id: string
+  issueNumber: string
+  jobCardId?: string
+  jobCard?: JobCard
+  woId?: string
+  workOrder?: WorkOrder
+  materialId: string
+  material?: Material
+  lotId?: string
+  lot?: MaterialLot
+  quantity: number | string
+  unit: string
+  issuedTo?: string
+  issuedBy?: string
+  issuedAt: string
+  purpose?: string
+}
+
+// ─── Quality ─────────────────────────────────────────────────────────────────
+
+export interface Inspection {
+  id: string
+  inspectionNo: string
+  jobCardId?: string
+  jobCard?: JobCard
+  type: 'FIRST_PIECE' | 'PATROL' | 'FINAL' | 'INCOMING' | 'OUTGOING'
+  inspectorId?: string
+  inspector?: Employee
+  inspectionDate: string
+  parameters?: InspectionParameter[]
+  status: 'PENDING' | 'IN_PROGRESS' | 'PASSED' | 'FAILED' | 'CONDITIONALLY_PASSED'
+  notes?: string
+  createdAt: string
+}
+
+export interface InspectionParameter {
+  id?: string
+  name: string
+  nominal: number | string
+  tolerancePlus: number | string
+  toleranceMinus: number | string
+  unit?: string
+  gaugeId?: string
+  actual?: number | string
+  result?: 'OK' | 'NG'
+  notes?: string
+}
+
+export interface NCR {
+  id: string
+  ncrNo: string
+  jobCardId?: string
+  jobCard?: JobCard
+  inspectionId?: string
+  itemId?: string
+  item?: Item
+  qty: number | string
+  rejectReason: string
+  defectType?: string
+  disposition?: 'USE_AS_IS' | 'REWORK' | 'REPAIR' | 'SCRAP' | 'RETURN_TO_VENDOR'
+  dispositionNotes?: string
+  capaId?: string
+  capa?: CAPA
+  status: 'OPEN' | 'DISPOSITIONED' | 'REWORK_IN_PROGRESS' | 'CLOSED'
+  raisedBy?: string
+  closedBy?: string
+  createdAt: string
+  closedAt?: string
+}
+
+export interface CAPA {
+  id: string
+  capaNo: string
+  ncrId?: string
+  complaintId?: string
+  rootCause: string
+  rootCauseMethod?: string
+  responsibleId?: string
+  responsible?: Employee
+  dueDate: string
+  status: 'OPEN' | 'IN_PROGRESS' | 'EFFECTIVENESS_REVIEW' | 'CLOSED'
+  actions?: CAPAAction[]
+  effectivenessReview?: string
+  closedAt?: string
+  createdAt: string
+}
+
+export interface CAPAAction {
+  id?: string
+  action: string
+  responsible?: string
+  dueDate?: string
+  completed?: boolean
+  completedAt?: string
+}
+
+// ─── Tool Room ───────────────────────────────────────────────────────────────
+
+export interface ToolIssue {
+  id: string
+  toolId: string
+  tool?: Tool
+  jobCardId?: string
+  jobCard?: JobCard
+  operatorId?: string
+  operator?: Employee
+  issuedAt: string
+  returnedAt?: string
+  conditionAtReturn?: string
+  lifeConsumed?: number
+  status: 'ISSUED' | 'RETURNED' | 'LOST'
+}
+
+export interface GaugeCalibrationLog {
+  id: string
+  gaugeId: string
+  gauge?: Gauge
+  calibratedBy?: string
+  calibrationDate: string
+  validUntil: string
+  certificateNumber?: string
+  result: 'PASS' | 'FAIL' | 'ADJUSTED'
+  agency?: string
+  notes?: string
+  createdAt: string
+}
+
+export interface FixtureAsset {
+  id: string
+  code: string
+  name: string
+  assetType: 'DIE' | 'MOLD' | 'FIXTURE' | 'JIG' | 'TEMPLATE'
+  ownership: 'INTERNAL' | 'CUSTOMER'
+  customerId?: string
+  currentLocation?: string
+  status: 'AVAILABLE' | 'IN_USE' | 'MAINTENANCE' | 'RETIRED'
+  lastUsedAt?: string
+  nextMaintenanceDue?: string
+  notes?: string
+}
+
+// ─── Maintenance ─────────────────────────────────────────────────────────────
+
+export interface MaintenanceTicket {
+  id: string
+  ticketNo: string
+  machineId: string
+  machine?: Machine
+  ticketType: 'BREAKDOWN' | 'PREVENTIVE' | 'PREDICTIVE' | 'MODIFICATION'
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'
+  status: 'OPEN' | 'IN_PROGRESS' | 'ON_HOLD' | 'RESOLVED' | 'CLOSED'
+  description: string
+  reportedBy?: string
+  reportedAt?: string
+  assignedTo?: string
+  resolution?: string
+  workLogs?: MaintenanceWorkLog[]
+  createdAt: string
+}
+
+export interface MaintenanceWorkLog {
+  id: string
+  ticketId: string
+  technicianId?: string
+  technician?: Employee
+  startTime: string
+  endTime?: string
+  workDone?: string
+  notes?: string
+}
+
+export interface PMSchedule {
+  id: string
+  machineId: string
+  machine?: Machine
+  machineName?: string
+  pmType: string
+  frequencyDays: number
+  lastDoneAt?: string
+  nextDueAt?: string
+  isActive: boolean
+  isOverdue?: boolean
+  daysUntilDue?: number | null
+}
+
+export interface SparePart {
+  id: string
+  partNo?: string
+  name: string
+  machineId?: string
+  unit: string
+  quantity: number
+  minQuantity: number
+  storageLocation?: string
+  unitCost?: number
+  supplier?: string
+  isActive?: boolean
+}
+
+// ─── Dispatch ────────────────────────────────────────────────────────────────
+
+export interface FinishedGood {
+  id: string
+  woId: string
+  jobCardId?: string
+  itemId: string
+  lotNo?: string
+  qty: number | string
+  inspectionId?: string
+  storageLocation?: string
+  status: 'AVAILABLE' | 'ON_HOLD' | 'DISPATCHED' | 'SCRAPPED'
+  receivedAt: string
+}
+
+export interface DispatchNote {
+  id: string
+  dnNo: string
+  customerId?: string
+  customer?: Customer
+  soId: string
+  salesOrder?: SalesOrder
+  dispatchDate: string
+  vehicleNo?: string
+  driverName?: string
+  driverContact?: string
+  transporter?: string
+  courierName?: string
+  trackingNumber?: string
+  lrNumber?: string
+  deliveryAddress?: string
+  remarks?: string
+  status: 'PENDING' | 'DISPATCHED' | 'DELIVERED' | 'RETURNED'
+  items?: DispatchItem[]
+  createdAt: string
+}
+
+export interface DispatchItem {
+  id: string
+  dnId: string
+  itemId: string
+  item?: Item
+  woId?: string
+  fgId?: string
+  lotNumber?: string
+  quantity: number | string
+  unit?: string
+}
+
+export interface Invoice {
+  id: string
+  invNo: string
+  customerId: string
+  customer?: Customer
+  soId?: string
+  salesOrder?: SalesOrder
+  dnId?: string
+  dispatchNote?: DispatchNote
+  invoiceDate: string
+  dueDate: string
+  subtotal?: number | string
+  taxRate?: number | string
+  taxAmount?: number | string
+  discount?: number | string
+  totalAmount: number | string
+  paidAmount?: number | string
+  balanceDue?: number | string
+  status: 'DRAFT' | 'SENT' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'CANCELLED'
+  notes?: string
+  createdAt: string
+}
+
+export interface Payment {
+  id: string
+  invoiceId: string
+  invoice?: Invoice
+  amount: number | string
+  paymentDate: string
+  paymentMode: 'BANK_TRANSFER' | 'CHEQUE' | 'UPI' | 'CASH' | 'DD'
+  reference?: string
+  bankName?: string
+  createdAt: string
+}
+
+// ─── Finance ─────────────────────────────────────────────────────────────────
+
+export interface ARInvoice extends Invoice {
+  daysOverdue?: number
+  agingBucket?: '0-30' | '31-60' | '61-90' | '90+'
+}
+
+// ─── HR ──────────────────────────────────────────────────────────────────────
+
+export interface TrainingRecord {
+  id: string
+  employeeId: string
+  employee?: Employee
+  trainingName: string
+  type: 'SAFETY' | 'TECHNICAL' | 'QUALITY' | 'SOFT_SKILLS' | 'COMPLIANCE' | 'INDUCTION'
+  trainer?: string
+  trainingDate: string
+  validTill?: string
+  score?: number
+  status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'EXPIRED'
+  remarks?: string
+  createdAt?: string
+}
+
+export interface EmployeeProductivity {
+  employeeId: string
+  employeeCode?: string
+  employeeName?: string
+  department?: string
+  employee?: Employee
+  goodQty?: number
+  rejectQty?: number
+  actualTimeMin?: number
+  efficiencyPct?: number
+  jobCount?: number
+  period?: string
+}
+
+export interface Incentive {
+  id: string
+  employeeId: string
+  periodFrom: string
+  periodTo: string
+  baseAmount: number
+  efficiencyBonus: number
+  qualityBonus: number
+  totalAmount: number
+  status: 'DRAFT' | 'APPROVED' | 'PAID'
+  approvedBy?: string
+  createdAt: string
+}
+
+// ─── Safety ──────────────────────────────────────────────────────────────────
+
+export interface SafetyIncident {
+  id: string
+  incidentNo: string
+  incidentType: string
+  severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'
+  description: string
+  occurredAt: string
+  reportedBy?: string
+  correctiveAction?: string
+  machineId?: string
+  machine?: Machine
+  employeeId?: string
+  employee?: Employee
+  status: 'OPEN' | 'INVESTIGATING' | 'CLOSED'
+  closedAt?: string
+  createdAt: string
+}
+
+export interface SafetyDocument {
+  id: string
+  docType: string
+  docNo?: string
+  title: string
+  validFrom?: string
+  validUntil?: string
+  isActive: boolean
+  filePath?: string
+  issuedBy?: string
+  notes?: string
+  createdAt: string
+}
+
+// ─── Dashboard & Reports ─────────────────────────────────────────────────────
+
+export interface OEEData {
+  date: string
+  machineId?: string
+  machineName?: string
+  plannedHours: number
+  runningHours: number
+  availability: number
+  performance: number
+  quality: number
+  oee: number
+}
+
+export interface Notification {
+  id: string
+  title: string
+  message: string
+  type: 'INFO' | 'WARNING' | 'ERROR' | 'SUCCESS'
+  module?: string
+  entityId?: string
+  entityType?: string
+  isRead: boolean
+  createdAt: string
+  link?: string
+}
+
+// ─── SaaS / Multi-tenant ─────────────────────────────────────────────────────
+
+export interface Tenant {
+  id: string
+  name: string
+  slug: string
+  logoUrl?: string
+  plan: 'STARTER' | 'PROFESSIONAL' | 'ENTERPRISE'
+  isActive: boolean
+  settings?: TenantSettings
+}
+
+export interface TenantSettings {
+  currency: string
+  dateFormat: string
+  timezone: string
+  logoUrl?: string
+  primaryColor?: string
+  modulesEnabled: string[]
+}
+
+export interface AuditLog {
+  id: string
+  userId: string
+  action: string
+  entityType: string
+  entityId: string
+  oldValuesJson?: Record<string, unknown>
+  newValuesJson?: Record<string, unknown>
+  ipAddress?: string
+  createdAt: string
+}

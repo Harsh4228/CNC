@@ -1,0 +1,313 @@
+import {
+  pgTable, uuid, varchar, boolean, timestamp, pgEnum,
+  integer, numeric, text, time, json
+} from 'drizzle-orm/pg-core'
+import { relations } from 'drizzle-orm'
+
+export const vendorTypeEnum = pgEnum('vendor_type', ['MATERIAL', 'SERVICE', 'BOTH'])
+export const machineTypeEnum = pgEnum('machine_type', ['VMC', 'VTL', 'LATHE', 'DRILLING', 'GRINDING', 'EDM', 'WELDING', 'INSPECTION', 'OTHER'])
+export const machineStatusEnum = pgEnum('machine_status', ['RUNNING', 'IDLE', 'BREAKDOWN', 'MAINTENANCE', 'OFFLINE'])
+export const operationTypeEnum = pgEnum('operation_type', ['MACHINING', 'INSPECTION', 'QUALITY_CHECK', 'EXTERNAL', 'DEBURRING', 'ASSEMBLY'])
+export const materialTypeEnum = pgEnum('material_type', ['RAW_MATERIAL', 'CONSUMABLE', 'SPARE_PART'])
+export const toolLifeUnitEnum = pgEnum('tool_life_unit', ['HOURS', 'PIECES'])
+export const calibrationStatusEnum = pgEnum('calibration_status', ['VALID', 'OVERDUE', 'IN_CALIBRATION'])
+
+export const customers = pgTable('customers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: varchar('code', { length: 50 }).notNull().unique(),
+  name: varchar('name', { length: 255 }).notNull(),
+  contactPerson: varchar('contact_person', { length: 255 }),
+  phone: varchar('phone', { length: 20 }),
+  email: varchar('email', { length: 255 }),
+  address: text('address'),
+  city: varchar('city', { length: 100 }),
+  state: varchar('state', { length: 100 }),
+  gstNumber: varchar('gst_number', { length: 20 }),
+  creditTermsDays: integer('credit_terms_days').notNull().default(30),
+  isActive: boolean('is_active').notNull().default(true),
+  notes: text('notes'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+})
+
+export const vendors = pgTable('vendors', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: varchar('code', { length: 50 }).notNull().unique(),
+  name: varchar('name', { length: 255 }).notNull(),
+  contactPerson: varchar('contact_person', { length: 255 }),
+  phone: varchar('phone', { length: 20 }),
+  email: varchar('email', { length: 255 }),
+  address: text('address'),
+  gstNumber: varchar('gst_number', { length: 20 }),
+  vendorType: vendorTypeEnum('vendor_type').notNull(),
+  rating: integer('rating'),
+  leadTimeDays: integer('lead_time_days'),
+  paymentTerms: varchar('payment_terms', { length: 100 }),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const shifts = pgTable('shifts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: varchar('name', { length: 100 }).notNull(),
+  startTime: time('start_time').notNull(),
+  endTime: time('end_time').notNull(),
+  breakMinutes: integer('break_minutes').notNull().default(0),
+  isActive: boolean('is_active').notNull().default(true),
+})
+
+export const machines = pgTable('machines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: varchar('code', { length: 50 }).notNull().unique(),
+  name: varchar('name', { length: 255 }).notNull(),
+  machineType: machineTypeEnum('machine_type').notNull(),
+  manufacturer: varchar('manufacturer', { length: 255 }),
+  model: varchar('model', { length: 255 }),
+  serialNo: varchar('serial_no', { length: 100 }),
+  yearOfManufacture: integer('year_of_manufacture'),
+  capacityJson: json('capacity_json'),
+  location: varchar('location', { length: 255 }),
+  shiftCapacityHours: numeric('shift_capacity_hours', { precision: 5, scale: 2 }),
+  currentStatus: machineStatusEnum('current_status').notNull().default('IDLE'),
+  purchaseDate: timestamp('purchase_date'),
+  warrantyExpiry: timestamp('warranty_expiry'),
+  amcExpiry: timestamp('amc_expiry'),
+  depreciationRate: numeric('depreciation_rate', { precision: 5, scale: 2 }),
+  energyRatingKw: numeric('energy_rating_kw', { precision: 8, scale: 2 }),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const employees = pgTable('employees', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: varchar('code', { length: 50 }).notNull().unique(),
+  name: varchar('name', { length: 255 }).notNull(),
+  userId: uuid('user_id'),
+  department: varchar('department', { length: 100 }),
+  designation: varchar('designation', { length: 100 }),
+  shiftId: uuid('shift_id').references(() => shifts.id),
+  dateOfJoining: timestamp('date_of_joining'),
+  phone: varchar('phone', { length: 20 }),
+  email: varchar('email', { length: 255 }),
+  aadharNo: varchar('aadhar_no', { length: 20 }),
+  bankAccount: varchar('bank_account', { length: 50 }),
+  ifsc: varchar('ifsc', { length: 20 }),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const employeeCertifications = pgTable('employee_certifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  employeeId: uuid('employee_id').notNull().references(() => employees.id),
+  machineId: uuid('machine_id').references(() => machines.id),
+  operationId: uuid('operation_id'),
+  certifiedAt: timestamp('certified_at').notNull(),
+  expiryDate: timestamp('expiry_date'),
+  notes: text('notes'),
+})
+
+export const machinePmSchedules = pgTable('machine_pm_schedules', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  machineId: uuid('machine_id').notNull().references(() => machines.id),
+  pmType: varchar('pm_type', { length: 100 }).notNull(),
+  frequencyDays: integer('frequency_days').notNull(),
+  lastDoneAt: timestamp('last_done_at'),
+  nextDueAt: timestamp('next_due_at'),
+  checklistJson: json('checklist_json'),
+  isActive: boolean('is_active').notNull().default(true),
+})
+
+export const items = pgTable('items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: varchar('code', { length: 50 }).notNull().unique(),
+  name: varchar('name', { length: 255 }).notNull(),
+  description: text('description'),
+  category: varchar('category', { length: 100 }),
+  drawingNo: varchar('drawing_no', { length: 100 }),
+  materialSpec: varchar('material_spec', { length: 255 }),
+  weightKg: numeric('weight_kg', { precision: 10, scale: 3 }),
+  unit: varchar('unit', { length: 20 }).notNull().default('pcs'),
+  customerId: uuid('customer_id').references(() => customers.id),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const operations = pgTable('operations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: varchar('code', { length: 50 }).notNull().unique(),
+  name: varchar('name', { length: 255 }).notNull(),
+  description: text('description'),
+  operationType: operationTypeEnum('operation_type').notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+})
+
+export const itemRoutings = pgTable('item_routings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  itemId: uuid('item_id').notNull().references(() => items.id),
+  revision: integer('revision').notNull().default(1),
+  isActive: boolean('is_active').notNull().default(true),
+  approvedBy: uuid('approved_by'),
+  approvedAt: timestamp('approved_at'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const tools = pgTable('tools', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: varchar('code', { length: 50 }).notNull().unique(),
+  name: varchar('name', { length: 255 }).notNull(),
+  toolType: varchar('tool_type', { length: 100 }),
+  specification: varchar('specification', { length: 255 }),
+  lifeUnit: toolLifeUnitEnum('life_unit').notNull(),
+  totalLife: numeric('total_life', { precision: 10, scale: 2 }),
+  currentLifeRemaining: numeric('current_life_remaining', { precision: 10, scale: 2 }),
+  costPerUnit: numeric('cost_per_unit', { precision: 12, scale: 2 }),
+  isActive: boolean('is_active').notNull().default(true),
+})
+
+export const routingOperations = pgTable('routing_operations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  routingId: uuid('routing_id').notNull().references(() => itemRoutings.id),
+  sequence: integer('sequence').notNull(),
+  operationId: uuid('operation_id').notNull().references(() => operations.id),
+  machineType: text('machine_type'),
+  setupTimeMin: numeric('setup_time_min', { precision: 8, scale: 2 }),
+  cycleTimeMin: numeric('cycle_time_min', { precision: 8, scale: 2 }),
+  isExternal: boolean('is_external').notNull().default(false),
+  vendorId: uuid('vendor_id').references(() => vendors.id),
+  notes: text('notes'),
+  cuttingSpeedMmin: numeric('cutting_speed_m_min', { precision: 8, scale: 2 }),
+  feedMmRev: numeric('feed_mm_rev', { precision: 8, scale: 4 }),
+  depthOfCutMm: numeric('depth_of_cut_mm', { precision: 8, scale: 3 }),
+  spindleRpm: integer('spindle_rpm'),
+  coolantType: varchar('coolant_type', { length: 50 }),
+  fixtureCode: varchar('fixture_code', { length: 100 }),
+  surfaceFinishRa: numeric('surface_finish_ra', { precision: 6, scale: 3 }),
+  workInstructions: text('work_instructions'),
+  qualityCheckType: varchar('quality_check_type', { length: 50 }),
+  inspectionFrequency: integer('inspection_frequency'),
+  ncProgramRef: varchar('nc_program_ref', { length: 100 }),
+})
+
+export const operationTools = pgTable('operation_tools', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  routingOperationId: uuid('routing_operation_id').notNull().references(() => routingOperations.id, { onDelete: 'cascade' }),
+  toolId: uuid('tool_id').notNull().references(() => tools.id),
+  quantity: integer('quantity').notNull().default(1),
+  expectedLifePieces: integer('expected_life_pieces'),
+  toolPosition: varchar('tool_position', { length: 20 }),
+  insertGrade: varchar('insert_grade', { length: 100 }),
+  cuttingSpeedMmin: numeric('cutting_speed_m_min', { precision: 8, scale: 2 }),
+  feedMmRev: numeric('feed_mm_rev', { precision: 8, scale: 4 }),
+})
+
+export const operationGauges = pgTable('operation_gauges', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  routingOperationId: uuid('routing_operation_id').notNull().references(() => routingOperations.id, { onDelete: 'cascade' }),
+  gaugeId: uuid('gauge_id').references(() => gauges.id),
+  parameter: varchar('parameter', { length: 255 }).notNull(),
+  nominalMm: numeric('nominal_mm', { precision: 10, scale: 4 }),
+  tolerancePlusMm: numeric('tolerance_plus_mm', { precision: 10, scale: 4 }),
+  toleranceMinusMm: numeric('tolerance_minus_mm', { precision: 10, scale: 4 }),
+  unit: varchar('unit', { length: 20 }).notNull().default('mm'),
+  checkFrequency: varchar('check_frequency', { length: 50 }),
+  notes: text('notes'),
+})
+
+export const materials = pgTable('materials', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: varchar('code', { length: 50 }).notNull().unique(),
+  name: varchar('name', { length: 255 }).notNull(),
+  materialType: materialTypeEnum('material_type').notNull(),
+  unit: varchar('unit', { length: 20 }).notNull(),
+  minStockQty: numeric('min_stock_qty', { precision: 12, scale: 3 }),
+  reorderQty: numeric('reorder_qty', { precision: 12, scale: 3 }),
+  unitCost: numeric('unit_cost', { precision: 12, scale: 2 }),
+  isActive: boolean('is_active').notNull().default(true),
+})
+
+export const itemBom = pgTable('item_bom', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  itemId: uuid('item_id').notNull().references(() => items.id),
+  materialId: uuid('material_id').notNull().references(() => materials.id),
+  quantityPerPiece: numeric('quantity_per_piece', { precision: 12, scale: 4 }).notNull(),
+  unit: varchar('unit', { length: 20 }).notNull(),
+  notes: text('notes'),
+})
+
+export const gauges = pgTable('gauges', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: varchar('code', { length: 50 }).notNull().unique(),
+  name: varchar('name', { length: 255 }).notNull(),
+  gaugeType: varchar('gauge_type', { length: 100 }),
+  rangeMin: numeric('range_min', { precision: 12, scale: 4 }),
+  rangeMax: numeric('range_max', { precision: 12, scale: 4 }),
+  leastCount: numeric('least_count', { precision: 12, scale: 6 }),
+  storageLocation: varchar('storage_location', { length: 255 }),
+  calibrationFrequencyDays: integer('calibration_frequency_days'),
+  lastCalibratedAt: timestamp('last_calibrated_at'),
+  nextCalibrationDue: timestamp('next_calibration_due'),
+  certificateNo: varchar('certificate_no', { length: 100 }),
+  calibrationStatus: calibrationStatusEnum('calibration_status').notNull().default('VALID'),
+  isActive: boolean('is_active').notNull().default(true),
+})
+
+export const rejectReasons = pgTable('reject_reasons', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: varchar('code', { length: 50 }).notNull().unique(),
+  description: text('description').notNull(),
+  category: varchar('category', { length: 50 }).notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+})
+
+// Relations
+export const customersRelations = relations(customers, ({ many }) => ({
+  items: many(items),
+}))
+
+export const machinesRelations = relations(machines, ({ many }) => ({
+  pmSchedules: many(machinePmSchedules),
+  certifications: many(employeeCertifications),
+}))
+
+export const employeesRelations = relations(employees, ({ one, many }) => ({
+  shift: one(shifts, { fields: [employees.shiftId], references: [shifts.id] }),
+  certifications: many(employeeCertifications),
+}))
+
+export const itemsRelations = relations(items, ({ one, many }) => ({
+  customer: one(customers, { fields: [items.customerId], references: [customers.id] }),
+  routings: many(itemRoutings),
+  bom: many(itemBom),
+}))
+
+export const itemRoutingsRelations = relations(itemRoutings, ({ one, many }) => ({
+  item: one(items, { fields: [itemRoutings.itemId], references: [items.id] }),
+  operations: many(routingOperations),
+}))
+
+export const routingOperationsRelations = relations(routingOperations, ({ one, many }) => ({
+  routing: one(itemRoutings, { fields: [routingOperations.routingId], references: [itemRoutings.id] }),
+  operation: one(operations, { fields: [routingOperations.operationId], references: [operations.id] }),
+  vendor: one(vendors, { fields: [routingOperations.vendorId], references: [vendors.id] }),
+  operationTools: many(operationTools),
+  operationGauges: many(operationGauges),
+}))
+
+export const operationGaugesRelations = relations(operationGauges, ({ one }) => ({
+  routingOperation: one(routingOperations, { fields: [operationGauges.routingOperationId], references: [routingOperations.id] }),
+  gauge: one(gauges, { fields: [operationGauges.gaugeId], references: [gauges.id] }),
+}))
+
+export type Customer = typeof customers.$inferSelect
+export type NewCustomer = typeof customers.$inferInsert
+export type Vendor = typeof vendors.$inferSelect
+export type Employee = typeof employees.$inferSelect
+export type Machine = typeof machines.$inferSelect
+export type Item = typeof items.$inferSelect
+export type Operation = typeof operations.$inferSelect
+export type Material = typeof materials.$inferSelect
+export type Tool = typeof tools.$inferSelect
+export type Gauge = typeof gauges.$inferSelect
+export type Shift = typeof shifts.$inferSelect
+export type OperationGauge = typeof operationGauges.$inferSelect
