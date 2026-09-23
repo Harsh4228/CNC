@@ -86,10 +86,16 @@ export default function UserManagement() {
 
   const resetPwMutation = useMutation({
     mutationFn: adminApi.resetUserPassword,
-    onSuccess: () => {
-      toast({ title: 'Password reset email sent' })
+    onSuccess: (res: { tempPassword?: string }) => {
+      toast({
+        title: 'Password reset',
+        description: res?.tempPassword
+          ? `Temporary password: ${res.tempPassword} — share it with the user securely.`
+          : undefined,
+      })
       setResetPwId(null)
     },
+    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
   const openEdit = (user: User) => {
@@ -221,10 +227,10 @@ export default function UserManagement() {
         open={!!resetPwId}
         onOpenChange={(o) => !o && setResetPwId(null)}
         title="Reset Password"
-        description="A password reset email will be sent to this user."
+        description="A new temporary password will be generated and the user's existing sessions signed out."
         onConfirm={() => resetPwId && resetPwMutation.mutate(resetPwId)}
         isLoading={resetPwMutation.isPending}
-        confirmLabel="Send Reset Email"
+        confirmLabel="Reset Password"
         variant="default"
       />
     </div>

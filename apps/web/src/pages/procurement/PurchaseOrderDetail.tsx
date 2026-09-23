@@ -149,8 +149,8 @@ export default function PurchaseOrderDetail() {
       challanNo: '', vehicleNo: '', notes: '',
       items: (po.items as any[]).map((i: any) => ({
         poItemId: i.id,
-        qtyReceived: String(Number(i.qty) - Number(i.qtyReceived)),
-        qtyAccepted: String(Number(i.qty) - Number(i.qtyReceived)),
+        qtyReceived: String(i.pendingQty ?? 0),
+        qtyAccepted: String(i.pendingQty ?? 0),
         qtyRejected: '0',
         rejectionReason: '',
         supplierLotNo: '',
@@ -167,10 +167,10 @@ export default function PurchaseOrderDetail() {
   const canCancel = po?.status === 'DRAFT' || po?.status === 'SENT'
   const canClose = po?.status === 'RECEIVED' || po?.status === 'PARTIAL'
 
-  const totalItems = (po?.items as any[])?.length ?? 0
-  const totalQty = (po?.items as any[])?.reduce((s: number, i: any) => s + Number(i.qty), 0) ?? 0
-  const totalReceived = (po?.items as any[])?.reduce((s: number, i: any) => s + Number(i.qtyReceived), 0) ?? 0
-  const receiptPct = totalQty > 0 ? Math.round((totalReceived / totalQty) * 100) : 0
+  // Receipt progress, pending qty and line totals are computed by the API
+  const money = (v: unknown) => (v === undefined || v === null ? '-' : formatCurrency(Number(v)))
+  const totalItems = po?.summary?.itemCount ?? 0
+  const receiptPct = po?.summary?.receiptPct ?? 0
 
   if (isLoading) return <div className="p-8 text-center text-muted-foreground">Loading...</div>
   if (!po) return <div className="p-8 text-center text-muted-foreground">PO not found</div>
@@ -225,8 +225,8 @@ export default function PurchaseOrderDetail() {
         <Card>
           <CardContent className="pt-5">
             <p className="text-xs text-muted-foreground">Order Value</p>
-            <p className="mt-1 text-xl font-bold">{formatCurrency(Number(po.totalAmount ?? 0))}</p>
-            <p className="text-xs text-muted-foreground">Tax: {formatCurrency(Number(po.taxAmount ?? 0))}</p>
+            <p className="mt-1 text-xl font-bold">{money(po.totalAmount)}</p>
+            <p className="text-xs text-muted-foreground">Tax: {money(po.taxAmount)}</p>
           </CardContent>
         </Card>
         <Card>
@@ -303,7 +303,7 @@ export default function PurchaseOrderDetail() {
                 </thead>
                 <tbody className="divide-y">
                   {(po.items as any[]).map((item: any) => {
-                    const pending = Number(item.qty) - Number(item.qtyReceived)
+                    const pending = Number(item.pendingQty ?? 0)
                     return (
                       <tr key={item.id}>
                         <td className="py-2">
@@ -323,9 +323,9 @@ export default function PurchaseOrderDetail() {
                             {pending > 0 ? pending.toFixed(3) : '—'}
                           </span>
                         </td>
-                        <td className="py-2 text-right">{formatCurrency(Number(item.unitPrice))}</td>
+                        <td className="py-2 text-right">{money(item.unitPrice)}</td>
                         <td className="py-2 text-right">{item.taxPct ?? 18}%</td>
-                        <td className="py-2 text-right font-medium">{formatCurrency(item.lineTotal)}</td>
+                        <td className="py-2 text-right font-medium">{money(item.lineTotal)}</td>
                         {isDraft && (
                           <td className="py-2">
                             <Button
@@ -345,7 +345,7 @@ export default function PurchaseOrderDetail() {
                 <tfoot>
                   <tr className="border-t font-medium">
                     <td colSpan={6} className="pt-2 text-right text-muted-foreground">Total (incl. tax)</td>
-                    <td className="pt-2 text-right text-lg">{formatCurrency(Number(po.totalAmount ?? 0))}</td>
+                    <td className="pt-2 text-right text-lg">{money(po.totalAmount)}</td>
                     {isDraft && <td />}
                   </tr>
                 </tfoot>

@@ -15,6 +15,8 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 3000,
+      // Fail loudly instead of silently moving to 3001+ (the API's CORS_ORIGIN expects 3000)
+      strictPort: true,
       proxy: {
         '/api': {
           target: apiTarget,

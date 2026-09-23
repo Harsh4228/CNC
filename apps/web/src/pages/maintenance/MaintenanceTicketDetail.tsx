@@ -45,7 +45,7 @@ export default function MaintenanceTicketDetail() {
   const resolveForm = useForm<ResolveForm>({ resolver: zodResolver(resolveSchema) })
 
   const startMutation = useMutation({
-    mutationFn: () => maintenanceApi.updateTicket(id!, { status: 'IN_PROGRESS' }),
+    mutationFn: () => maintenanceApi.startTicket(id!),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['maintenance-ticket', id] }); toast({ title: 'Ticket started' }) },
   })
 
@@ -120,6 +120,8 @@ export default function MaintenanceTicketDetail() {
           <CardHeader><CardTitle>Ticket Details</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
             <div className="flex justify-between"><span className="text-muted-foreground">Ticket No</span><span className="font-mono font-medium">{(ticket as any)?.ticketNo || '-'}</span></div>
+            {(ticket as any)?.machineName && <div className="flex justify-between"><span className="text-muted-foreground">Machine</span><span>{(ticket as any).machineCode} — {(ticket as any).machineName}</span></div>}
+            {(ticket as any)?.reportedByName && <div className="flex justify-between"><span className="text-muted-foreground">Reported By</span><span>{(ticket as any).reportedByName}</span></div>}
             <div className="flex justify-between"><span className="text-muted-foreground">Type</span><span>{(ticket as any)?.ticketType}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Priority</span><StatusBadge status={(ticket as any)?.priority || ''} /></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Status</span><StatusBadge status={(ticket as any)?.status || ''} /></div>
@@ -132,6 +134,15 @@ export default function MaintenanceTicketDetail() {
           <CardContent className="space-y-2 text-sm">
             <div className="flex justify-between"><span className="text-muted-foreground">Reported At</span><span>{formatDateTime((ticket as any)?.reportedAt)}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Created At</span><span>{formatDateTime((ticket as any)?.createdAt)}</span></div>
+            {(ticket as any)?.downtimeMin != null && (
+              <div className="flex justify-between"><span className="text-muted-foreground">Machine Downtime</span><span>{(ticket as any).downtimeMin} min</span></div>
+            )}
+            {Number((ticket as any)?.totalWorkMin ?? 0) > 0 && (
+              <div className="flex justify-between"><span className="text-muted-foreground">Logged Work</span><span>{(ticket as any).totalWorkMin} min</span></div>
+            )}
+            {(ticket as any)?.sparePartsCost !== undefined && (
+              <div className="flex justify-between"><span className="text-muted-foreground">Spare Parts Cost</span><span>₹{Number((ticket as any).sparePartsCost).toLocaleString('en-IN')}</span></div>
+            )}
             {(ticket as any)?.resolution && (
               <div className="pt-2 border-t">
                 <p className="text-muted-foreground mb-1">Resolution</p>
@@ -151,7 +162,7 @@ export default function MaintenanceTicketDetail() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b">
-                  <th className="py-2 text-left">Technician ID</th>
+                  <th className="py-2 text-left">Technician</th>
                   <th className="py-2 text-left">Work Done</th>
                   <th className="py-2 text-left">Notes</th>
                   <th className="py-2 text-left">Time</th>
@@ -160,7 +171,7 @@ export default function MaintenanceTicketDetail() {
               <tbody>
                 {workLogs.map((log: any) => (
                   <tr key={log.id} className="border-b">
-                    <td className="py-2 font-mono text-xs">{log.technicianId?.slice(0, 8)}…</td>
+                    <td className="py-2">{log.technicianName ?? <span className="font-mono text-xs">{log.technicianId?.slice(0, 8)}…</span>}</td>
                     <td className="py-2">{log.workDone || '-'}</td>
                     <td className="py-2 text-muted-foreground">{log.notes || '-'}</td>
                     <td className="py-2">{log.startTime ? formatDateTime(log.startTime) : '-'}</td>

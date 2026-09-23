@@ -29,15 +29,6 @@ type ItemFormData = {
   unitPrice: string
 }
 
-function calcUnitPrice(d: Partial<ItemFormData>) {
-  const mat = Number(d.materialCost ?? 0)
-  const mac = Number(d.machineCost ?? 0)
-  const tool = Number(d.toolingCost ?? 0)
-  const oh = Number(d.overheadPct ?? 15)
-  const margin = Number(d.marginPct ?? 20)
-  return (mat + mac + tool) * (1 + oh / 100) * (1 + margin / 100)
-}
-
 export default function QuotationDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -58,21 +49,28 @@ export default function QuotationDetail() {
   const isSent = quot?.status === 'SENT'
   const items: any[] = quot?.items ?? []
 
-  const subtotal = items.reduce((s, i) => s + Number(i.totalPrice ?? 0), 0)
-  const discountAmt = subtotal * (Number(quot?.discountPct ?? 0) / 100)
-  const afterDiscount = subtotal - discountAmt
-  const taxAmt = afterDiscount * (Number(quot?.taxPct ?? 18) / 100)
-  const grandTotal = afterDiscount + taxAmt
+  // Totals are computed by the API (quot.summary); the page only displays them.
+  const summary = quot?.summary
+  // Cost breakdown columns are only sent to cost roles (ADMIN / MANAGER / FINANCE)
+  const showCosts = items.some((i) => i.materialCost !== undefined)
 
   // Item form
-  const { control, register, watch, handleSubmit, reset: resetItem, setValue, formState: { errors: itemErrors } } = useForm<ItemFormData>({
+  const { control, register, watch, handleSubmit, reset: resetItem, formState: { errors: itemErrors } } = useForm<ItemFormData>({
     defaultValues: { itemId: '', qty: '1', materialCost: '0', machineCost: '0', toolingCost: '0', overheadPct: '15', marginPct: '20', unitPrice: '' },
   })
-  const watchedFields = watch(['materialCost', 'machineCost', 'toolingCost', 'overheadPct', 'marginPct'])
-  const previewUnitPrice = calcUnitPrice({
-    materialCost: watchedFields[0], machineCost: watchedFields[1], toolingCost: watchedFields[2],
-    overheadPct: watchedFields[3], marginPct: watchedFields[4],
+  const watchedFields = watch(['qty', 'materialCost', 'machineCost', 'toolingCost', 'overheadPct', 'marginPct'])
+  const [wQty, wMat, wMac, wTool, wOh, wMargin] = watchedFields
+  // Live price preview from the server (same formula used when the line is saved)
+  const { data: preview } = useQuery({
+    queryKey: ['quotation-calc', wQty, wMat, wMac, wTool, wOh, wMargin],
+    queryFn: () => salesApi.calculateQuotationItem({
+      qty: wQty, materialCost: wMat, machineCost: wMac, toolingCost: wTool, overheadPct: wOh, marginPct: wMargin,
+    }),
+    enabled: itemModal,
+    placeholderData: (prev) => prev,
+    staleTime: 60_000,
   })
+  const previewUnitPrice: number | undefined = preview?.unitPrice
 
   const openAddItem = () => {
     resetItem({ itemId: '', qty: '1', materialCost: '0', machineCost: '0', toolingCost: '0', overheadPct: '15', marginPct: '20', unitPrice: '' })
@@ -224,19 +222,19 @@ export default function QuotationDetail() {
           <CardContent className="space-y-3 text-sm">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Subtotal</span>
-              <span>{formatCurrency(subtotal)}</span>
+              <span>{formatCurrency(summary?.subtotal)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Discount ({quot?.discountPct ?? 0}%)</span>
-              <span className="text-destructive">- {formatCurrency(discountAmt)}</span>
+              <span className="text-muted-foreground">Discount ({summary?.discountPct ?? 0}%)</span>
+              <span className="text-destructive">- {formatCurrency(summary?.discountAmount)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Tax ({quot?.taxPct ?? 18}%)</span>
-              <span>{formatCurrency(taxAmt)}</span>
+              <span className="text-muted-foreground">Tax ({summary?.taxPct ?? 0}%)</span>
+              <span>{formatCurrency(summary?.taxAmount)}</span>
             </div>
             <div className="flex justify-between border-t pt-2">
               <span className="font-semibold">Grand Total</span>
-              <span className="text-lg font-bold">{formatCurrency(grandTotal)}</span>
+              <span className="text-lg font-bold">{formatCurrency(summary?.grandTotal)}</span>
             </div>
           </CardContent>
         </Card>
@@ -267,11 +265,15 @@ export default function QuotationDetail() {
                   <tr className="border-b">
                     <th className="pb-2 text-left font-medium text-muted-foreground">Item</th>
                     <th className="pb-2 text-right font-medium text-muted-foreground">Qty</th>
-                    <th className="pb-2 text-right font-medium text-muted-foreground">Material</th>
-                    <th className="pb-2 text-right font-medium text-muted-foreground">Machine</th>
-                    <th className="pb-2 text-right font-medium text-muted-foreground">Tooling</th>
-                    <th className="pb-2 text-right font-medium text-muted-foreground">OH%</th>
-                    <th className="pb-2 text-right font-medium text-muted-foreground">Margin%</th>
+                    {showCosts && (
+                      <>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">Material</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">Machine</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">Tooling</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">OH%</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">Margin%</th>
+                      </>
+                    )}
                     <th className="pb-2 text-right font-medium text-muted-foreground">Unit Price</th>
                     <th className="pb-2 text-right font-medium text-muted-foreground">Total</th>
                     {isDraft && <th className="pb-2 w-16" />}
@@ -285,13 +287,17 @@ export default function QuotationDetail() {
                         <p className="text-xs text-muted-foreground">{item.item?.code}</p>
                       </td>
                       <td className="py-2 text-right">{Number(item.qty).toLocaleString()}</td>
-                      <td className="py-2 text-right">{formatCurrency(item.materialCost)}</td>
-                      <td className="py-2 text-right">{formatCurrency(item.machineCost)}</td>
-                      <td className="py-2 text-right">{formatCurrency(item.toolingCost)}</td>
-                      <td className="py-2 text-right">{item.overheadPct}%</td>
-                      <td className="py-2 text-right">{item.marginPct}%</td>
-                      <td className="py-2 text-right font-medium">{formatCurrency(item.unitPrice)}</td>
-                      <td className="py-2 text-right font-bold">{formatCurrency(item.totalPrice)}</td>
+                      {showCosts && (
+                        <>
+                          <td className="py-2 text-right">{formatCurrency(Number(item.materialCost ?? 0))}</td>
+                          <td className="py-2 text-right">{formatCurrency(Number(item.machineCost ?? 0))}</td>
+                          <td className="py-2 text-right">{formatCurrency(Number(item.toolingCost ?? 0))}</td>
+                          <td className="py-2 text-right">{item.overheadPct ?? '-'}%</td>
+                          <td className="py-2 text-right">{item.marginPct ?? '-'}%</td>
+                        </>
+                      )}
+                      <td className="py-2 text-right font-medium">{formatCurrency(Number(item.unitPrice ?? 0))}</td>
+                      <td className="py-2 text-right font-bold">{formatCurrency(Number(item.totalPrice ?? 0))}</td>
                       {isDraft && (
                         <td className="py-2">
                           <div className="flex gap-1 justify-end">
@@ -309,8 +315,8 @@ export default function QuotationDetail() {
                 </tbody>
                 <tfoot>
                   <tr className="border-t font-semibold">
-                    <td colSpan={isDraft ? 8 : 8} className="pt-3 text-right">Subtotal</td>
-                    <td className="pt-3 text-right">{formatCurrency(subtotal)}</td>
+                    <td colSpan={showCosts ? 8 : 3} className="pt-3 text-right">Subtotal</td>
+                    <td className="pt-3 text-right">{formatCurrency(summary?.subtotal)}</td>
                     {isDraft && <td />}
                   </tr>
                 </tfoot>
@@ -377,8 +383,11 @@ export default function QuotationDetail() {
           <div className="flex items-center gap-2 rounded-md bg-muted px-3 py-2">
             <Calculator className="h-4 w-4 text-muted-foreground" />
             <span className="text-sm text-muted-foreground">Calculated unit price:</span>
-            <span className="font-bold">{formatCurrency(previewUnitPrice)}</span>
+            <span className="font-bold">{previewUnitPrice !== undefined ? formatCurrency(previewUnitPrice) : '-'}</span>
             <span className="text-xs text-muted-foreground">(before override)</span>
+            {preview?.totalPrice !== undefined && (
+              <span className="ml-auto text-xs text-muted-foreground">Line total: {formatCurrency(preview.totalPrice)}</span>
+            )}
           </div>
         </form>
       </Modal>

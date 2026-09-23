@@ -31,36 +31,24 @@ export const initializeSockets = (io: Server): void => {
       console.log(`[Socket] ${socket.id} joined shopfloor room`)
     })
 
-    socket.on('join-maintenance', () => {
-      socket.join('maintenance')
-    })
+    socket.on('join-maintenance', () => socket.join('maintenance'))
 
-    socket.on('leave-shopfloor', () => {
-      socket.leave('shopfloor')
-    })
+    socket.on('leave-shopfloor', () => socket.leave('shopfloor'))
 
-    socket.on('disconnect', () => {
-      console.log(`[Socket] Client disconnected: ${socket.id}`)
-    })
+    socket.on('disconnect', () => console.log(`[Socket] Client disconnected: ${socket.id}`))
   })
 }
 
 export const emitToRoom = (room: string, event: string, data: unknown): void => {
-  if (ioInstance) {
-    ioInstance.to(room).emit(event, data)
-  }
+  ioInstance?.to(room).emit(event, data)
 }
 
 export const emitToUser = (userId: string, event: string, data: unknown): void => {
-  if (ioInstance) {
-    ioInstance.to(`user:${userId}`).emit(event, data)
-  }
+  ioInstance?.to(`user:${userId}`).emit(event, data)
 }
 
 export const emitToRole = (role: string, event: string, data: unknown): void => {
-  if (ioInstance) {
-    ioInstance.to(`role:${role}`).emit(event, data)
-  }
+  ioInstance?.to(`role:${role}`).emit(event, data)
 }
 
 export const getIO = (): Server | null => ioInstance

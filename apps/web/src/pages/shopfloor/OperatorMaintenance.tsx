@@ -25,7 +25,6 @@ const STATUS_STYLES: Record<string, string> = {
 
 function ReportIssueModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const qc = useQueryClient()
-  const { user } = useAuth()
 
   const { data: machinesData } = useQuery({
     queryKey: ['machines-list'],
@@ -65,8 +64,7 @@ function ReportIssueModal({ open, onClose }: { open: boolean; onClose: () => voi
       ticketType: form.ticketType,
       priority: form.priority,
       description: form.description,
-      reportedBy: user?.id,
-      status: 'OPEN',
+      // reporter is recorded server-side from the logged-in user
     })
   }
 
@@ -149,7 +147,7 @@ export default function OperatorMaintenance() {
 
   const { data: ticketsData, isLoading } = useQuery({
     queryKey: ['my-maintenance-tickets'],
-    queryFn: () => maintenanceApi.getTickets({ reportedBy: user?.id, pageSize: 30 }),
+    queryFn: () => maintenanceApi.getTickets({ mine: true, pageSize: 30 }),
     refetchInterval: 60000,
     enabled: !!user?.id,
   })
@@ -160,9 +158,10 @@ export default function OperatorMaintenance() {
   const jobs: any[] = myJobs || []
   const tickets: any[] = (ticketsData?.items ?? ticketsData) || []
 
-  const open     = tickets.filter((t: any) => t.status === 'OPEN').length
-  const inProg   = tickets.filter((t: any) => t.status === 'IN_PROGRESS').length
-  const resolved = tickets.filter((t: any) => t.status === 'RESOLVED' || t.status === 'CLOSED').length
+  // Counts come from the API (all of my tickets, not just this page)
+  const open: number     = ticketsData?.summary?.open ?? 0
+  const inProg: number   = ticketsData?.summary?.inProgress ?? 0
+  const resolved: number = ticketsData?.summary?.resolved ?? 0
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 space-y-5">

@@ -70,9 +70,10 @@ export default function MaintenanceTickets() {
   })
 
   const allTickets: any[] = data?.items ?? []
-  const open = allTickets.filter((t) => t.status === 'OPEN').length
-  const inProgress = allTickets.filter((t) => t.status === 'IN_PROGRESS').length
-  const critical = allTickets.filter((t) => t.priority === 'CRITICAL').length
+  // KPI counts are computed by the API across all matching tickets
+  const open: number = data?.summary?.open ?? 0
+  const inProgress: number = data?.summary?.inProgress ?? 0
+  const critical: number = data?.summary?.critical ?? 0
 
   const columns: ColumnDef<any>[] = [
     {

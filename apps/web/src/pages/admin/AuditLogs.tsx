@@ -51,7 +51,7 @@ export default function AuditLogs() {
       header: 'User',
       cell: ({ row }) => (
         <span className="font-mono text-xs text-muted-foreground">
-          {(row.original.userId || '').slice(0, 8)}
+          {(row.original as AuditLog & { userEmail?: string | null }).userEmail || (row.original.userId || '').slice(0, 8)}
         </span>
       ),
     },

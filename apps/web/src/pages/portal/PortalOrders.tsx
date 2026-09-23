@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import api from '@/lib/api'
+import { useAuth } from '@/hooks/useAuth'
 import { formatDate, formatCurrency } from '@/lib/utils'
 
 interface PortalOrderItem {
@@ -16,7 +17,7 @@ interface PortalOrderItem {
   itemName: string
   qty: number
   qtyDispatched: number
-  unitPrice: number
+  unitPrice?: number
   deliveryDate: string
 }
 
@@ -28,6 +29,10 @@ interface PortalOrder {
   deliveryDate: string
   status: string
   items: PortalOrderItem[]
+  /** Computed by the API */
+  totalQty: number
+  dispatchedQty: number
+  dispatchPct: number
   operations: {
     name: string
     status: string
@@ -54,9 +59,9 @@ function OrderCard({ order }: { order: PortalOrder }) {
   const [expanded, setExpanded] = useState(false)
   const config = STATUS_CONFIG[order.status] || STATUS_CONFIG.OPEN
   const StatusIcon = config.icon
-  const totalQty = order.items.reduce((s, i) => s + i.qty, 0)
-  const dispatchedQty = order.items.reduce((s, i) => s + i.qtyDispatched, 0)
-  const progressPct = totalQty > 0 ? Math.round((dispatchedQty / totalQty) * 100) : 0
+  const totalQty = order.totalQty ?? 0
+  const dispatchedQty = order.dispatchedQty ?? 0
+  const progressPct = order.dispatchPct ?? 0
 
   return (
     <Card className="overflow-hidden">
@@ -91,7 +96,9 @@ function OrderCard({ order }: { order: PortalOrder }) {
                 <div className="font-medium">
                   <span className="text-green-600">{item.qtyDispatched}</span>/{item.qty} pcs
                 </div>
-                <div className="text-xs text-muted-foreground">{formatCurrency(item.unitPrice)}/pc</div>
+                {item.unitPrice != null && (
+                  <div className="text-xs text-muted-foreground">{formatCurrency(item.unitPrice)}/pc</div>
+                )}
               </div>
             </div>
           ))}
@@ -161,29 +168,31 @@ function OrderCard({ order }: { order: PortalOrder }) {
 
 export default function PortalOrders() {
   const navigate = useNavigate()
+  const { user, isAuthenticated, logout } = useAuth()
   const [customer, setCustomer] = useState<any>(null)
 
   useEffect(() => {
-    const token = sessionStorage.getItem('portal-token')
-    const cust = sessionStorage.getItem('portal-customer')
-    if (!token) { navigate('/portal/login'); return }
-    if (cust) setCustomer(JSON.parse(cust))
-  }, [navigate])
+    // The API resolves the customer from the signed CUSTOMER token — nothing is sent from here.
+    if (!isAuthenticated) { navigate('/portal/login'); return }
+    try {
+      const cust = sessionStorage.getItem('portal-customer')
+      setCustomer(cust ? JSON.parse(cust) : { name: user?.name ?? user?.email })
+    } catch {
+      setCustomer({ name: user?.name ?? user?.email })
+    }
+  }, [navigate, isAuthenticated, user])
 
   const { data, isLoading } = useQuery({
     queryKey: ['portal-orders'],
-    queryFn: () => {
-      const token = sessionStorage.getItem('portal-token')
-      return api.get('/portal/orders', { headers: { 'X-Portal-Token': token } }).then((r) => r.data)
-    },
-    enabled: !!customer,
+    queryFn: () => api.get('/portal/orders').then((r) => r.data),
+    enabled: isAuthenticated,
   })
 
   const orders: PortalOrder[] = data?.items || []
 
-  const handleLogout = () => {
-    sessionStorage.removeItem('portal-token')
+  const handleLogout = async () => {
     sessionStorage.removeItem('portal-customer')
+    await logout()
     navigate('/portal/login')
   }
 

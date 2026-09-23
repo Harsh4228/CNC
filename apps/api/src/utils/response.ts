@@ -5,26 +5,24 @@ export const success = (
   data: unknown,
   message?: string,
   statusCode = 200
-) => {
-  return res.status(statusCode).json({
+) =>
+  res.status(statusCode).json({
     success: true,
     data,
     message,
   })
-}
 
 export const error = (
   res: Response,
   message: string,
   statusCode = 400,
   errors?: unknown[]
-) => {
-  return res.status(statusCode).json({
+) =>
+  res.status(statusCode).json({
     success: false,
     message,
     errors,
   })
-}
 
 export const paginated = (
   res: Response,
@@ -32,8 +30,8 @@ export const paginated = (
   total: number,
   page: number,
   pageSize: number
-) => {
-  return res.status(200).json({
+) =>
+  res.status(200).json({
     success: true,
     data: {
       items,
@@ -44,4 +42,3 @@ export const paginated = (
       totalPages: Math.ceil(total / pageSize),
     },
   })
-}

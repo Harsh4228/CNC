@@ -1,0 +1,195 @@
+import { Request, Response, NextFunction } from 'express'
+import { eq, and, desc, asc, isNotNull, inArray } from 'drizzle-orm'
+import { db } from '@/config/database'
+import { machines, machineCosts, costHeads, machinePmSchedules, jobCards, operations, employees } from '@/db/schema'
+import { AppError } from '@/middleware/errorHandler'
+import { success } from '@/utils/response'
+import { redact, type RedactRules } from '@/utils/visibility'
+import { withRate } from '../machineCost'
+import {
+  machineListCols, machineDetailCols, pmScheduleCols,
+  type MachineWithCosts, type PmScheduleInsert, type CalculateRateInput,
+} from '../master.types'
+import { listParams, role, sendPage, paginate, whereAll, searchOn, n } from '../master.helpers'
+
+// ── Field visibility per role (see utils/visibility) ─────────────────────────
+const machineRules: RedactRules = {
+  cost: ['purchaseCost', 'installationCost', 'salvageValue', 'usefulLifeYears', 'depreciationRate', 'hourlyRate', 'avgLoadPercent'],
+  costOnly: ['costs', 'rate'],
+}
+
+/** Machine with its cost lines (each with ₹/hour) and the computed machine hour rate. */
+const findMachine = async (id: string) => {
+  const [machine] = await db.select(machineDetailCols).from(machines).where(eq(machines.id, id)).limit(1)
+  if (!machine) throw new AppError('Machine not found', 404)
+  const lines = await db
+    .select({
+      id: machineCosts.id, costHeadId: machineCosts.costHeadId, amount: machineCosts.amount,
+      notes: machineCosts.notes, costHeadCode: costHeads.code, costHeadName: costHeads.name,
+      category: costHeads.category, basis: costHeads.basis,
+    })
+    .from(machineCosts)
+    .innerJoin(costHeads, eq(machineCosts.costHeadId, costHeads.id))
+    .where(eq(machineCosts.machineId, id))
+    .orderBy(asc(costHeads.category), asc(costHeads.name))
+  const machineWithRate = { ...machine, ...withRate(machine, lines) }
+  return machineWithRate
+}
+
+export const machineController = {
+  list: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const params = listParams(req)
+      const where = whereAll([
+        searchOn(params.search, machines.name, machines.code),
+        params.isActive !== undefined ? eq(machines.isActive, params.isActive) : undefined,
+      ])
+      const result = await paginate(params, machines, where, (limit, offset) =>
+        db.select(machineListCols).from(machines).where(where).orderBy(asc(machines.name)).limit(limit).offset(offset))
+      sendPage(res, redact(role(req), result, machineRules))
+    } catch (err) { next(err) }
+  },
+
+  get: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const machine = await findMachine(req.params.id)
+      success(res, redact(role(req), machine, machineRules))
+    } catch (err) { next(err) }
+  },
+
+  /** Rate preview for unsaved form values; each head's basis is looked up here, not trusted from the client. */
+  calculateRate: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const input = req.body as CalculateRateInput
+      const ids = [...new Set(input.costs.map(c => c.costHeadId))]
+      const heads = ids.length
+        ? await db.select({ id: costHeads.id, basis: costHeads.basis }).from(costHeads).where(inArray(costHeads.id, ids))
+        : []
+      const basisById = new Map(heads.map(h => [h.id, h.basis]))
+      const missing = ids.filter(id => !basisById.has(id))
+      if (missing.length) throw new AppError(`Cost head not found: ${missing.join(', ')}`, 422)
+      const lines = input.costs.map(c => ({ ...c, basis: basisById.get(c.costHeadId)! }))
+      const { costs, rate } = withRate(input, lines)
+      const costsPerHour = costs.map(({ costHeadId, amount, perHour }) => ({ costHeadId, amount, perHour }))
+      success(res, { rate, costs: costsPerHour })
+    } catch (err) { next(err) }
+  },
+
+  create: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { costs, ...fields } = req.body as MachineWithCosts
+      const machineId = await db.transaction(async (tx) => {
+        const [machine] = await tx.insert(machines).values(fields).returning({ id: machines.id })
+        if (costs?.length) await tx.insert(machineCosts).values(costs.map(c => ({ ...c, machineId: machine.id })))
+        return machine.id
+      })
+      const machine = await findMachine(machineId)
+      success(res, redact(role(req), machine, machineRules), 'Machine created', 201)
+    } catch (err) { next(err) }
+  },
+
+  update: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id
+      const { costs, ...fields } = req.body as Partial<MachineWithCosts>
+      await db.transaction(async (tx) => {
+        const [machine] = Object.keys(fields).length
+          ? await tx.update(machines).set(fields).where(eq(machines.id, id)).returning({ id: machines.id })
+          : await tx.select({ id: machines.id }).from(machines).where(eq(machines.id, id)).limit(1)
+        if (!machine) throw new AppError('Machine not found', 404)
+        if (costs) {
+          await tx.delete(machineCosts).where(eq(machineCosts.machineId, id))
+          if (costs.length) await tx.insert(machineCosts).values(costs.map(c => ({ ...c, machineId: id })))
+        }
+      })
+      const machine = await findMachine(id)
+      success(res, redact(role(req), machine, machineRules), 'Machine updated')
+    } catch (err) { next(err) }
+  },
+
+  remove: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await db.update(machines).set({ isActive: false }).where(eq(machines.id, req.params.id))
+      success(res, null, 'Machine deactivated')
+    } catch (err) { next(err) }
+  },
+
+  getPmSchedules: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const schedules = await db.select(pmScheduleCols).from(machinePmSchedules).where(eq(machinePmSchedules.machineId, req.params.id))
+      success(res, schedules)
+    } catch (err) { next(err) }
+  },
+
+  createPmSchedule: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data: PmScheduleInsert = { ...req.body, machineId: req.params.id }
+      const [m] = await db.select({ id: machines.id }).from(machines).where(eq(machines.id, data.machineId)).limit(1)
+      if (!m) throw new AppError('Machine not found', 404)
+      const [schedule] = await db.insert(machinePmSchedules).values(data).returning(pmScheduleCols)
+      success(res, schedule, 'PM schedule created', 201)
+    } catch (err) { next(err) }
+  },
+
+  getHistory: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const rows = await db
+        .select({
+          id: jobCards.id, jcNo: jobCards.jcNo, status: jobCards.status, goodQty: jobCards.goodQty,
+          rejectQty: jobCards.rejectQty, completedAt: jobCards.completedAt,
+          operationName: operations.name, operatorName: employees.name,
+        })
+        .from(jobCards)
+        .leftJoin(operations, eq(jobCards.operationId, operations.id))
+        .leftJoin(employees, eq(jobCards.operatorId, employees.id))
+        .where(eq(jobCards.machineId, req.params.id))
+        .orderBy(desc(jobCards.createdAt))
+        .limit(100)
+      const history = rows.map(({ operationName, operatorName, ...r }) => ({
+        ...r,
+        operation: operationName ? { name: operationName } : null,
+        operator: operatorName ? { name: operatorName } : null,
+      }))
+      success(res, history)
+    } catch (err) { next(err) }
+  },
+
+  getOEE: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const jcs = await db
+        .select({
+          goodQty: jobCards.goodQty, rejectQty: jobCards.rejectQty, plannedQty: jobCards.plannedQty,
+          startedAt: jobCards.startedAt, completedAt: jobCards.completedAt,
+        })
+        .from(jobCards)
+        .where(and(eq(jobCards.machineId, req.params.id), isNotNull(jobCards.completedAt)))
+        .orderBy(desc(jobCards.startedAt))
+        .limit(200)
+
+      const totalGood = jcs.reduce((s, j) => s + n(j.goodQty), 0)
+      const totalReject = jcs.reduce((s, j) => s + n(j.rejectQty), 0)
+      const totalPlanned = jcs.reduce((s, j) => s + n(j.plannedQty), 0)
+      const totalPieces = totalGood + totalReject
+
+      const quality = totalPieces > 0 ? totalGood / totalPieces : 0
+      const performance = totalPlanned > 0 ? Math.min(totalPieces / totalPlanned, 1) : 0
+      // Availability: actual run time over an assumed 8 h (480 min) capacity per job card
+      const totalRunMs = jcs.reduce((s, j) =>
+        s + (j.startedAt && j.completedAt ? j.completedAt.getTime() - j.startedAt.getTime() : 0), 0)
+      const totalCapacityMs = jcs.length * 480 * 60 * 1000
+      const availability = totalCapacityMs > 0 ? Math.min(totalRunMs / totalCapacityMs, 1) : 0
+
+      const oee = {
+        oee: Math.round(availability * performance * quality * 100),
+        availability: Math.round(availability * 100),
+        performance: Math.round(performance * 100),
+        quality: Math.round(quality * 100),
+        totalJobs: jcs.length,
+        totalGood,
+        totalReject,
+        totalPlanned,
+      }
+      success(res, oee)
+    } catch (err) { next(err) }
+  },
+}

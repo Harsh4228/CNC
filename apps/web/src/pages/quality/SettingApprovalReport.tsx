@@ -445,15 +445,10 @@ export default function SettingApprovalReport() {
                     </thead>
                     <tbody>
                       {(viewItem.productParams ?? []).map((p: any) => {
+                        // OK / NG verdicts are computed by the API (observationResults, result).
                         const obs: (number | null)[] = p.observations ?? []
-                        const tolUpper = p.toleranceUpperMm != null ? Number(p.toleranceUpperMm) : null
-                        const tolLower = p.toleranceLowerMm != null ? Number(p.toleranceLowerMm) : null
-                        const allOk = obs.filter(Boolean).every((v) => {
-                          if (v == null) return true
-                          if (tolUpper != null && v > tolUpper) return false
-                          if (tolLower != null && v < tolLower) return false
-                          return true
-                        })
+                        const verdicts: ('OK' | 'NG' | null)[] = p.observationResults ?? []
+                        const result: 'OK' | 'NG' | null = p.result ?? null
                         return (
                           <tr key={p.seqNo} className="border-b">
                             <td className="border px-2 py-1 text-center">{p.seqNo}</td>
@@ -464,15 +459,15 @@ export default function SettingApprovalReport() {
                             <td className="border px-2 py-1">{p.instrument || '-'}</td>
                             {Array.from({ length: 8 }, (_, j) => {
                               const v = obs[j]
-                              const isNG = v != null && ((tolUpper != null && v > tolUpper) || (tolLower != null && v < tolLower))
+                              const isNG = verdicts[j] === 'NG'
                               return (
                                 <td key={j} className={['border px-2 py-1 text-center', isNG ? 'bg-red-100 text-red-700 font-bold' : ''].join(' ')}>
                                   {v ?? '-'}
                                 </td>
                               )
                             })}
-                            <td className={['border px-2 py-1 text-center font-bold', obs.filter(Boolean).length > 0 ? (allOk ? 'text-green-600' : 'text-red-600') : 'text-muted-foreground'].join(' ')}>
-                              {obs.filter(Boolean).length > 0 ? (allOk ? 'OK' : 'NG') : '-'}
+                            <td className={['border px-2 py-1 text-center font-bold', result === 'OK' ? 'text-green-600' : result === 'NG' ? 'text-red-600' : 'text-muted-foreground'].join(' ')}>
+                              {result ?? '-'}
                             </td>
                           </tr>
                         )

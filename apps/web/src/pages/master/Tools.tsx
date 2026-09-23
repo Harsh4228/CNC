@@ -16,6 +16,8 @@ import { Progress } from '@/components/ui/progress'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
+import { useAuth } from '@/hooks/useAuth'
+import { COST_ROLES } from '@/lib/machineCost'
 import { formatCurrency } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import type { Tool } from '@/types'
@@ -38,6 +40,8 @@ export default function Tools() {
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Tool | null>(null)
+  const { hasAnyRole } = useAuth()
+  const showCost = hasAnyRole(...COST_ROLES) // costPerUnit is only sent to cost roles
 
   const { data, isLoading } = useQuery({
     queryKey: ['tools', page, search],
@@ -62,8 +66,7 @@ export default function Tools() {
       id: 'currentLifeRemaining', header: 'Remaining Life',
       cell: ({ row }) => {
         const remaining = Number(row.original.currentLifeRemaining ?? 0)
-        const total = Number(row.original.totalLife ?? 0)
-        const pct = Math.max(0, Math.min(100, total > 0 ? (remaining / total) * 100 : 0))
+        const pct = (row.original as Tool & { lifeRemainingPct?: number }).lifeRemainingPct ?? 0 // computed by the API
         return (
           <div className="space-y-1 min-w-[120px]">
             <div className="flex justify-between text-xs">
@@ -110,7 +113,7 @@ export default function Tools() {
         actions={<Button onClick={() => { setEditing(null); reset({}); setModalOpen(true) }}><Plus className="mr-2 h-4 w-4" />New Tool</Button>}
       />
       <DataTable
-        columns={columns}
+        columns={showCost ? columns : columns.filter((c) => (c as { accessorKey?: string }).accessorKey !== 'costPerUnit')}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}

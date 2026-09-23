@@ -33,10 +33,10 @@ export default function Scheduling() {
   const capacity = Array.isArray(capacityData) ? capacityData : []
 
   // Group by machineId
-  const byMachine: Record<string, { machineId: string; jobs: any[] }> = {}
+  const byMachine: Record<string, { machineId: string; label?: string; jobs: any[] }> = {}
   for (const jc of jobCards) {
     const mid = jc.machineId || 'UNASSIGNED'
-    if (!byMachine[mid]) byMachine[mid] = { machineId: mid, jobs: [] }
+    if (!byMachine[mid]) byMachine[mid] = { machineId: mid, label: jc.machineCode ?? jc.machineName, jobs: [] }
     byMachine[mid].jobs.push(jc)
   }
 
@@ -91,12 +91,12 @@ export default function Scheduling() {
                 </div>
 
                 {/* Machine rows */}
-                {Object.values(byMachine).map(({ machineId, jobs }) => {
+                {Object.values(byMachine).map(({ machineId, label, jobs }) => {
                   const cap = capacity.find((c: any) => c.machine?.id === machineId)
                   return (
                     <div key={machineId} className="flex items-center border-b" style={{ height: '48px' }}>
                       <div className="flex-shrink-0 w-[200px] px-3 text-sm font-medium truncate border-r bg-muted/30">
-                        {cap?.machine?.code || cap?.machine?.name || machineId.slice(0, 8)}
+                        {label || cap?.machine?.code || cap?.machine?.name || (machineId === 'UNASSIGNED' ? 'Unassigned' : machineId.slice(0, 8))}
                       </div>
                       <div className="relative flex-1" style={{ height: '48px', width: `${totalWidth}px` }}>
                         {jobs.map((jc) => {

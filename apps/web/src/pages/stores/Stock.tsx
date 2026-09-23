@@ -40,8 +40,9 @@ export default function Stock() {
   })
 
   const items: StockRow[] = data?.items ?? []
-  const lowCount = items.filter((i) => i.stockStatus === 'LOW').length
-  const outCount = items.filter((i) => i.stockStatus === 'OUT').length
+  // Counts cover every matching material (computed by the API), not just this page
+  const lowCount = data?.summary?.lowCount ?? 0
+  const outCount = data?.summary?.outCount ?? 0
 
   const columns: ColumnDef<StockRow>[] = [
     {

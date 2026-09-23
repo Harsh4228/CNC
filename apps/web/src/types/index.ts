@@ -112,23 +112,98 @@ export interface Certification {
 
 export type MachineStatus = 'RUNNING' | 'IDLE' | 'BREAKDOWN' | 'MAINTENANCE' | 'OFFLINE'
 
-export type MachineType = 'VMC' | 'VTL' | 'LATHE' | 'DRILLING' | 'GRINDING' | 'EDM' | 'WELDING' | 'INSPECTION' | 'OTHER'
+export type MachineType =
+  | 'VMC' | 'HMC' | 'VTL' | 'LATHE' | 'TURNING_CENTER' | 'TURN_MILL' | 'MILLING' | 'BORING'
+  | 'DRILLING' | 'TAPPING' | 'GRINDING' | 'EDM' | 'WIRE_CUT' | 'SAWING' | 'WELDING' | 'INSPECTION' | 'OTHER'
 
+export type MachineControlType = 'CNC' | 'CONVENTIONAL' | 'SEMI_AUTOMATIC' | 'MANUAL'
+
+export type CostHeadCategory = 'ENERGY' | 'MAINTENANCE' | 'LUBRICATION' | 'CONSUMABLE' | 'LABOUR' | 'OVERHEAD' | 'INSURANCE' | 'OTHER'
+
+export type CostBasis = 'PER_HOUR' | 'PER_KWH' | 'PER_MONTH' | 'PER_YEAR'
+
+export interface CostHead {
+  id: string
+  code: string
+  name: string
+  category: CostHeadCategory
+  basis: CostBasis
+  defaultAmount: string
+  description?: string | null
+  isActive: boolean
+  createdAt: string
+}
+
+export interface MachineCost {
+  id: string
+  costHeadId: string
+  amount: string
+  notes?: string | null
+  costHeadCode: string
+  costHeadName: string
+  category: CostHeadCategory
+  basis: CostBasis
+  /** ₹ per machine hour, computed by the API */
+  perHour: number
+}
+
+/** Machine hour rate breakdown computed by the API (₹ / hour) */
+export interface MachineRate {
+  running: number
+  depreciation: number
+  total: number
+  hoursPerMonth: number
+}
+
+/** POST /master/machines/calculate-rate */
+export interface MachineRatePreview {
+  rate: MachineRate
+  costs: { costHeadId: string; amount: string; perHour: number }[]
+}
+
+// Numeric columns arrive from the API as strings (Postgres numeric).
+// Cost fields, `costs` and `rate` are omitted for roles without cost access.
 export interface Machine {
   id: string
   code: string
   name: string
   machineType: MachineType
+  controlType: MachineControlType
+  controllerMake?: string | null
   manufacturer?: string
   model?: string
   serialNo?: string
   yearOfManufacture?: number
   location?: string
   currentStatus: MachineStatus
-  shiftCapacityHours?: number
+  shiftCapacityHours?: string | null
+  shiftsPerDay?: number | null
+  workingDaysPerMonth?: number | null
   purchaseDate?: string
+  installationDate?: string | null
   warrantyExpiry?: string
   amcExpiry?: string
+  depreciationRate?: string | null
+  energyRatingKw?: string | null
+  numberOfAxes?: number | null
+  spindleMaxRpm?: number | null
+  spindlePowerKw?: string | null
+  toolMagazineCapacity?: number | null
+  xTravelMm?: string | null
+  yTravelMm?: string | null
+  zTravelMm?: string | null
+  tableSize?: string | null
+  maxJobWeightKg?: string | null
+  maxTurningDiaMm?: string | null
+  purchaseCost?: string
+  installationCost?: string
+  usefulLifeYears?: number | null
+  salvageValue?: string
+  avgLoadPercent?: string | null
+  hourlyRate?: string | null
+  notes?: string | null
+  costs?: MachineCost[]
+  rate?: MachineRate
   isActive: boolean
   createdAt: string
 }
@@ -896,12 +971,15 @@ export interface EmployeeProductivity {
 export interface Incentive {
   id: string
   employeeId: string
+  employeeName?: string | null
+  employeeCode?: string | null
   periodFrom: string
   periodTo: string
-  baseAmount: number
-  efficiencyBonus: number
-  qualityBonus: number
-  totalAmount: number
+  // Amounts are pay data: omitted by the API for roles outside ADMIN / HR
+  baseAmount?: number | string
+  efficiencyBonus?: number | string
+  qualityBonus?: number | string
+  totalAmount?: number | string
   status: 'DRAFT' | 'APPROVED' | 'PAID'
   approvedBy?: string
   createdAt: string

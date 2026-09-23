@@ -19,7 +19,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { safetyApi } from '@/lib/api'
 import { useToast } from '@/components/ui/use-toast'
 import { formatDate } from '@/lib/utils'
-import { differenceInDays, parseISO } from 'date-fns'
 
 const schema = z.object({
   docType: z.string().min(1, 'Document type required'),
@@ -43,6 +42,8 @@ interface SafetyDoc {
   issuedBy: string
   notes?: string
   isActive: boolean
+  daysToExpiry?: number | null
+  expiryStatus?: 'PERMANENT' | 'EXPIRED' | 'EXPIRING_30' | 'EXPIRING_90' | 'VALID'
 }
 
 const DOC_TYPES = [
@@ -52,13 +53,16 @@ const DOC_TYPES = [
   'Equipment Inspection Report', 'Chemical MSDS', 'First Aid Cert', 'Other'
 ]
 
-function getDocStatus(validUntil?: string) {
-  if (!validUntil) return { label: 'Permanent', className: 'border-blue-300 text-blue-700 bg-blue-50' }
-  const days = differenceInDays(parseISO(validUntil), new Date())
-  if (days < 0) return { label: 'Expired', className: 'border-red-300 text-red-700 bg-red-50' }
-  if (days <= 30) return { label: `Expires in ${days}d`, className: 'border-orange-300 text-orange-700 bg-orange-50' }
-  if (days <= 90) return { label: `Expires in ${days}d`, className: 'border-yellow-300 text-yellow-700 bg-yellow-50' }
-  return { label: 'Valid', className: 'border-green-300 text-green-700 bg-green-50' }
+// expiryStatus / daysToExpiry are computed by the API; this only maps them to a badge.
+const getDocStatus = (doc: SafetyDoc) => {
+  const days = doc.daysToExpiry ?? 0
+  switch (doc.expiryStatus) {
+    case 'EXPIRED': return { label: 'Expired', className: 'border-red-300 text-red-700 bg-red-50' }
+    case 'EXPIRING_30': return { label: `Expires in ${days}d`, className: 'border-orange-300 text-orange-700 bg-orange-50' }
+    case 'EXPIRING_90': return { label: `Expires in ${days}d`, className: 'border-yellow-300 text-yellow-700 bg-yellow-50' }
+    case 'VALID': return { label: 'Valid', className: 'border-green-300 text-green-700 bg-green-50' }
+    default: return { label: 'Permanent', className: 'border-blue-300 text-blue-700 bg-blue-50' }
+  }
 }
 
 export default function SafetyDocuments() {
@@ -108,7 +112,7 @@ export default function SafetyDocuments() {
       accessorKey: 'validUntil',
       header: 'Valid Until / Status',
       cell: ({ row }) => {
-        const { label, className } = getDocStatus(row.original.validUntil)
+        const { label, className } = getDocStatus(row.original)
         return (
           <div className="space-y-1">
             <div className="text-sm">{row.original.validUntil ? formatDate(row.original.validUntil) : '—'}</div>

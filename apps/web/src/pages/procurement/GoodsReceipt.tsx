@@ -169,7 +169,7 @@ export default function GoodsReceipt() {
                   const accepted = Number(item.qtyAccepted ?? item.qtyReceived)
                   const rejected = Number(item.qtyRejected ?? 0)
                   const received = Number(item.qtyReceived)
-                  const acceptPct = received > 0 ? Math.round((accepted / received) * 100) : 0
+                  const acceptPct = Number(item.acceptPct ?? 0) // computed by the API
 
                   return (
                     <div key={item.id} className="rounded-md border p-3">

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { Plus, Eye } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -69,27 +69,41 @@ export default function PieceWiseInspection() {
     onSuccess: (d) => setViewItem(d),
   })
 
+  // Readings are nested under their parameter; OK/NG is decided by the API on save.
+  const toPayload = (list: typeof parameters) => list.map((p) => ({
+    parameterName: p.parameterName,
+    nominalValue: p.nominalValue,
+    tolerancePlus: p.tolerancePlus,
+    toleranceMinus: p.toleranceMinus,
+    notes: p.notes,
+    readings: p.readings.filter((r) => r.actualValue !== '').map((r) => ({ pieceNo: r.pieceNo, actualValue: r.actualValue })),
+  }))
+
+  // Live in-tolerance highlighting while typing: debounced call to the server-side evaluator.
+  const [evalParams, setEvalParams] = useState<ReturnType<typeof toPayload> | null>(null)
+  useEffect(() => {
+    if (!createOpen) return
+    const t = setTimeout(() => setEvalParams(toPayload(parameters)), 300)
+    return () => clearTimeout(t)
+  }, [parameters, createOpen])
+  const { data: evaluation } = useQuery({
+    queryKey: ['inspection-evaluate', evalParams],
+    queryFn: () => qualityApi.evaluateInspection({ parameters: evalParams }),
+    enabled: createOpen && !!evalParams?.some((p) => p.readings.length > 0),
+    placeholderData: keepPreviousData,
+    retry: false,
+  })
+  const readingResult = (pi: number, pieceNo: number): 'OK' | 'NG' | null =>
+    evaluation?.parameters?.[pi]?.readings?.find((r: any) => r.pieceNo === pieceNo)?.result ?? null
+
   const createMutation = useMutation({
-    mutationFn: async () => {
-      const ins = await qualityApi.createInspection({ jobCardId, inspectionType, inspectedAt, notes })
-      const params = parameters.map((p) => ({
-        parameterName: p.parameterName,
-        nominalValue: p.nominalValue || undefined,
-        tolerancePlus: p.tolerancePlus || undefined,
-        toleranceMinus: p.toleranceMinus || undefined,
-        notes: p.notes || undefined,
-      }))
-      if (params.length) {
-        await qualityApi.submitInspection(ins.id, { parameters: params, readings: parameters.flatMap((p, pi) =>
-          p.readings.filter((r) => r.actualValue !== '').map((r) => ({
-            parameterId: pi,
-            pieceNo: r.pieceNo,
-            actualValue: Number(r.actualValue),
-          }))
-        )})
-      }
-      return ins
-    },
+    mutationFn: () => qualityApi.createInspection({
+      jobCardId,
+      inspectionType,
+      inspectedAt,
+      notes,
+      parameters: toPayload(parameters.filter((p) => p.parameterName.trim() !== '')),
+    }),
     onSuccess: () => {
       toast({ title: 'Inspection created' })
       qc.invalidateQueries({ queryKey: ['inspections'] })
@@ -267,14 +281,7 @@ export default function PieceWiseInspection() {
                     <p className="text-xs text-muted-foreground mb-1">Readings (Piece 1-10):</p>
                     <div className="grid grid-cols-10 gap-1">
                       {param.readings.map((r, ri) => {
-                        const nominal = param.nominalValue !== '' ? Number(param.nominalValue) : null
-                        const tolP = param.tolerancePlus !== '' ? Number(param.tolerancePlus) : null
-                        const tolM = param.toleranceMinus !== '' ? Number(param.toleranceMinus) : null
-                        const val = r.actualValue !== '' ? Number(r.actualValue) : null
-                        const isNG = val !== null && nominal !== null && (
-                          (tolP !== null && val > nominal + tolP) ||
-                          (tolM !== null && val < nominal - tolM)
-                        )
+                        const isNG = r.actualValue !== '' && readingResult(pi, r.pieceNo) === 'NG'
                         return (
                           <div key={ri} className="space-y-0.5">
                             <p className="text-xs text-center text-muted-foreground">P{r.pieceNo}</p>
@@ -335,7 +342,14 @@ export default function PieceWiseInspection() {
 
             {(viewItem.parameters ?? []).length > 0 && (
               <div>
-                <p className="text-sm font-medium mb-2">Parameters & Readings</p>
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-sm font-medium">Parameters & Readings</p>
+                  {viewItem.summary?.evaluatedReadings > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      OK {viewItem.summary.okCount} · NG {viewItem.summary.ngCount} · Pass rate {viewItem.summary.passRate}%
+                    </p>
+                  )}
+                </div>
                 <div className="overflow-x-auto">
                   <table className="text-xs border-collapse min-w-max">
                     <thead>
@@ -346,6 +360,7 @@ export default function PieceWiseInspection() {
                         <th className="border px-2 py-1">Tol -</th>
                         <th className="border px-2 py-1">Actual</th>
                         <th className="border px-2 py-1">Result</th>
+                        <th className="border px-2 py-1">Piece / Notes</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -359,6 +374,7 @@ export default function PieceWiseInspection() {
                           <td className={['border px-2 py-1 text-center font-bold', p.result === 'OK' ? 'text-green-600' : p.result === 'NG' ? 'text-red-600' : ''].join(' ')}>
                             {p.result ?? '-'}
                           </td>
+                          <td className="border px-2 py-1">{p.notes || '-'}</td>
                         </tr>
                       ))}
                     </tbody>

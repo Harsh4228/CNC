@@ -6,13 +6,16 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "bun run --filter @cnc-mes/api dev & bun run --filter @cnc-mes/web dev",
-    "dev:api": "bun run --filter @cnc-mes/api dev",
-    "dev:web": "bun run --filter @cnc-mes/web dev",
+    "dev": "concurrently --kill-others --names api,web --prefix-colors cyan,magenta \"bun run dev:api\" \"bun run dev:web\"",
+    "dev:api": "bun run --cwd apps/api dev",
+    "dev:web": "bun run --cwd apps/web dev",
     "build": "bun run --filter '*' build",
     "db:generate": "bun run --filter @cnc-mes/api db:generate",
     "db:migrate": "bun run --filter @cnc-mes/api db:migrate",
     "db:push": "bun run --filter @cnc-mes/api db:push",
     "db:studio": "bun run --filter @cnc-mes/api db:studio"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.5"
   }
 }

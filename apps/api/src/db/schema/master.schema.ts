@@ -1,11 +1,17 @@
 import {
   pgTable, uuid, varchar, boolean, timestamp, pgEnum,
-  integer, numeric, text, time, json
+  integer, numeric, text, time, json, unique
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 
 export const vendorTypeEnum = pgEnum('vendor_type', ['MATERIAL', 'SERVICE', 'BOTH'])
-export const machineTypeEnum = pgEnum('machine_type', ['VMC', 'VTL', 'LATHE', 'DRILLING', 'GRINDING', 'EDM', 'WELDING', 'INSPECTION', 'OTHER'])
+export const machineTypeEnum = pgEnum('machine_type', [
+  'VMC', 'HMC', 'VTL', 'LATHE', 'TURNING_CENTER', 'TURN_MILL', 'MILLING', 'BORING',
+  'DRILLING', 'TAPPING', 'GRINDING', 'EDM', 'WIRE_CUT', 'SAWING', 'WELDING', 'INSPECTION', 'OTHER',
+])
+export const machineControlTypeEnum = pgEnum('machine_control_type', ['CNC', 'CONVENTIONAL', 'SEMI_AUTOMATIC', 'MANUAL'])
+export const costHeadCategoryEnum = pgEnum('cost_head_category', ['ENERGY', 'MAINTENANCE', 'LUBRICATION', 'CONSUMABLE', 'LABOUR', 'OVERHEAD', 'INSURANCE', 'OTHER'])
+export const costBasisEnum = pgEnum('cost_basis', ['PER_HOUR', 'PER_KWH', 'PER_MONTH', 'PER_YEAR'])
 export const machineStatusEnum = pgEnum('machine_status', ['RUNNING', 'IDLE', 'BREAKDOWN', 'MAINTENANCE', 'OFFLINE'])
 export const operationTypeEnum = pgEnum('operation_type', ['MACHINING', 'INSPECTION', 'QUALITY_CHECK', 'EXTERNAL', 'DEBURRING', 'ASSEMBLY'])
 export const materialTypeEnum = pgEnum('material_type', ['RAW_MATERIAL', 'CONSUMABLE', 'SPARE_PART'])
@@ -61,6 +67,8 @@ export const machines = pgTable('machines', {
   code: varchar('code', { length: 50 }).notNull().unique(),
   name: varchar('name', { length: 255 }).notNull(),
   machineType: machineTypeEnum('machine_type').notNull(),
+  controlType: machineControlTypeEnum('control_type').notNull().default('CNC'),
+  controllerMake: varchar('controller_make', { length: 100 }),
   manufacturer: varchar('manufacturer', { length: 255 }),
   model: varchar('model', { length: 255 }),
   serialNo: varchar('serial_no', { length: 100 }),
@@ -68,12 +76,39 @@ export const machines = pgTable('machines', {
   capacityJson: json('capacity_json'),
   location: varchar('location', { length: 255 }),
   shiftCapacityHours: numeric('shift_capacity_hours', { precision: 5, scale: 2 }),
+  shiftsPerDay: integer('shifts_per_day'),
+  workingDaysPerMonth: integer('working_days_per_month'),
   currentStatus: machineStatusEnum('current_status').notNull().default('IDLE'),
   purchaseDate: timestamp('purchase_date'),
+  installationDate: timestamp('installation_date'),
   warrantyExpiry: timestamp('warranty_expiry'),
   amcExpiry: timestamp('amc_expiry'),
   depreciationRate: numeric('depreciation_rate', { precision: 5, scale: 2 }),
   energyRatingKw: numeric('energy_rating_kw', { precision: 8, scale: 2 }),
+
+  // Technical specification
+  numberOfAxes: integer('number_of_axes'),
+  spindleMaxRpm: integer('spindle_max_rpm'),
+  spindlePowerKw: numeric('spindle_power_kw', { precision: 8, scale: 2 }),
+  toolMagazineCapacity: integer('tool_magazine_capacity'),
+  xTravelMm: numeric('x_travel_mm', { precision: 10, scale: 2 }),
+  yTravelMm: numeric('y_travel_mm', { precision: 10, scale: 2 }),
+  zTravelMm: numeric('z_travel_mm', { precision: 10, scale: 2 }),
+  tableSize: varchar('table_size', { length: 100 }),
+  maxJobWeightKg: numeric('max_job_weight_kg', { precision: 10, scale: 2 }),
+  maxTurningDiaMm: numeric('max_turning_dia_mm', { precision: 10, scale: 2 }),
+
+  // Asset value (one-time). Recurring charges live in machine_costs against cost_heads.
+  purchaseCost: numeric('purchase_cost', { precision: 14, scale: 2 }).notNull().default('0'),
+  installationCost: numeric('installation_cost', { precision: 14, scale: 2 }).notNull().default('0'),
+  usefulLifeYears: integer('useful_life_years'),
+  salvageValue: numeric('salvage_value', { precision: 14, scale: 2 }).notNull().default('0'),
+  // Share of rated kW actually drawn; used with PER_KWH cost heads
+  avgLoadPercent: numeric('avg_load_percent', { precision: 5, scale: 2 }),
+  // Fixed rate charged to customers; null = use the computed machine hour rate
+  hourlyRate: numeric('hourly_rate', { precision: 10, scale: 2 }),
+
+  notes: text('notes'),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
@@ -116,6 +151,28 @@ export const machinePmSchedules = pgTable('machine_pm_schedules', {
   checklistJson: json('checklist_json'),
   isActive: boolean('is_active').notNull().default(true),
 })
+
+export const costHeads = pgTable('cost_heads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: varchar('code', { length: 50 }).notNull().unique(),
+  name: varchar('name', { length: 255 }).notNull(),
+  category: costHeadCategoryEnum('category').notNull(),
+  basis: costBasisEnum('basis').notNull(),
+  defaultAmount: numeric('default_amount', { precision: 12, scale: 2 }).notNull().default('0'),
+  description: text('description'),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const machineCosts = pgTable('machine_costs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  machineId: uuid('machine_id').notNull().references(() => machines.id, { onDelete: 'cascade' }),
+  costHeadId: uuid('cost_head_id').notNull().references(() => costHeads.id),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull().default('0'),
+  notes: text('notes'),
+}, (t) => ({
+  machineCostHeadUnique: unique('machine_costs_machine_cost_head_unique').on(t.machineId, t.costHeadId),
+}))
 
 export const items = pgTable('items', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -268,6 +325,12 @@ export const customersRelations = relations(customers, ({ many }) => ({
 export const machinesRelations = relations(machines, ({ many }) => ({
   pmSchedules: many(machinePmSchedules),
   certifications: many(employeeCertifications),
+  costs: many(machineCosts),
+}))
+
+export const machineCostsRelations = relations(machineCosts, ({ one }) => ({
+  machine: one(machines, { fields: [machineCosts.machineId], references: [machines.id] }),
+  costHead: one(costHeads, { fields: [machineCosts.costHeadId], references: [costHeads.id] }),
 }))
 
 export const employeesRelations = relations(employees, ({ one, many }) => ({
@@ -304,6 +367,8 @@ export type NewCustomer = typeof customers.$inferInsert
 export type Vendor = typeof vendors.$inferSelect
 export type Employee = typeof employees.$inferSelect
 export type Machine = typeof machines.$inferSelect
+export type CostHead = typeof costHeads.$inferSelect
+export type MachineCost = typeof machineCosts.$inferSelect
 export type Item = typeof items.$inferSelect
 export type Operation = typeof operations.$inferSelect
 export type Material = typeof materials.$inferSelect

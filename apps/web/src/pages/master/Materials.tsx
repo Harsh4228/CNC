@@ -17,6 +17,8 @@ import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
+import { useAuth } from '@/hooks/useAuth'
+import { COST_ROLES } from '@/lib/machineCost'
 
 type MaterialRow = {
   id: string
@@ -26,10 +28,12 @@ type MaterialRow = {
   unit: string
   minStockQty: string | null
   reorderQty: string | null
-  unitCost: string | null
+  unitCost?: string | null   // absent for roles without cost access
   isActive: boolean
   currentStock: string
   lotCount: number
+  /** computed by the API from available stock vs min stock */
+  stockStatus: 'OUT' | 'LOW' | 'OK'
 }
 
 type MaterialForm = {
@@ -63,6 +67,8 @@ export default function Materials() {
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<MaterialRow | null>(null)
+  const { hasAnyRole } = useAuth()
+  const showCost = hasAnyRole(...COST_ROLES) // unitCost is only sent to cost roles
 
   const { data, isLoading } = useQuery({
     queryKey: ['materials', page, search],
@@ -104,7 +110,8 @@ export default function Materials() {
         ...form,
         minStockQty: form.minStockQty ? String(form.minStockQty) : null,
         reorderQty: form.reorderQty ? String(form.reorderQty) : null,
-        unitCost: form.unitCost ? String(form.unitCost) : null,
+        // Roles without cost access never see unitCost — don't overwrite it
+        ...(showCost ? { unitCost: form.unitCost ? String(form.unitCost) : null } : { unitCost: undefined }),
       }
       return editing ? masterApi.updateMaterial(editing.id, payload) : masterApi.createMaterial(payload)
     },
@@ -149,9 +156,8 @@ export default function Materials() {
       header: 'Current Stock',
       cell: ({ row: { original: m } }) => {
         const stock = Number(m.currentStock)
-        const minStock = Number(m.minStockQty ?? 0)
-        const isLow = minStock > 0 && stock <= minStock
-        const isOut = stock === 0
+        const isLow = m.stockStatus === 'LOW'
+        const isOut = m.stockStatus === 'OUT'
         return (
           <div>
             <p className={`font-semibold ${isOut ? 'text-red-600' : isLow ? 'text-yellow-600' : 'text-foreground'}`}>
@@ -221,7 +227,7 @@ export default function Materials() {
       />
 
       <DataTable
-        columns={columns}
+        columns={showCost ? columns : columns.filter((c) => c.id !== 'cost')}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
@@ -296,9 +302,9 @@ export default function Materials() {
             <Input {...register('reorderQty')} type="number" step="0.001" min="0" placeholder="0.000" />
           </FormField>
 
-          <FormField label="Unit Cost (₹)" className="col-span-2">
+          {showCost && <FormField label="Unit Cost (₹)" className="col-span-2">
             <Input {...register('unitCost')} type="number" step="0.01" min="0" placeholder="0.00" />
-          </FormField>
+          </FormField>}
 
           {editing && (
             <div className="col-span-2 flex items-center gap-3 rounded-md border px-3 py-2">

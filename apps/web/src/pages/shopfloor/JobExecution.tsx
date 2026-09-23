@@ -108,6 +108,7 @@ export default function JobExecution() {
     qc.invalidateQueries({ queryKey: ['jc-pieces', id] })
     qc.invalidateQueries({ queryKey: ['my-jobs'] })
     qc.invalidateQueries({ queryKey: ['my-history'] })
+    qc.invalidateQueries({ queryKey: ['my-summary'] })
   }
 
   const startMutation = useMutation({
@@ -198,15 +199,11 @@ export default function JobExecution() {
   const goodQtyNum = Number(jc?.goodQty || 0)
   const rejectQtyNum = Number(jc?.rejectQty || 0)
   const plannedQtyNum = Number(jc?.plannedQty || 0)
-  const progress = plannedQtyNum > 0 ? Math.round((goodQtyNum / plannedQtyNum) * 100) : 0
-  const remaining = Math.max(0, plannedQtyNum - goodQtyNum)
-
-  const actualCycleTime: string | null = (() => {
-    if (jc?.status === 'IN_PROGRESS' && goodQtyNum > 0 && elapsedSeconds > 0) {
-      return (elapsedSeconds / 60 / goodQtyNum).toFixed(1)
-    }
-    return null
-  })()
+  // Progress, remaining qty and cycle time are computed by the API
+  const progress = Number(jc?.progressPct ?? 0)
+  const remaining = Number(jc?.remainingQty ?? Math.max(0, plannedQtyNum - goodQtyNum))
+  const actualCycleTime: string | null =
+    jc?.status === 'IN_PROGRESS' && jcStatus?.avgCycleTimeMin != null ? Number(jcStatus.avgCycleTimeMin).toFixed(1) : null
 
   const statusBg: Record<string, string> = {
     IN_PROGRESS: 'bg-emerald-50',

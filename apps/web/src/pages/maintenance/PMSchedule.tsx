@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { maintenanceApi, masterApi } from '@/lib/api'
-import { formatDate, isOverdue, daysUntil } from '@/lib/utils'
+import { formatDate } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 
 const schema = z.object({
@@ -82,11 +82,10 @@ export default function PMSchedule() {
   })
 
   const allPMs: any[] = data?.items ?? []
-  const overdue = allPMs.filter((pm) => isOverdue(pm.nextDueAt)).length
-  const dueThisWeek = allPMs.filter((pm) => {
-    const d = daysUntil(pm.nextDueAt)
-    return d !== null && d >= 0 && d <= 7
-  }).length
+  // Due-date flags and KPI counts are computed by the API
+  const overdue: number = data?.summary?.overdue ?? 0
+  const dueThisWeek: number = data?.summary?.dueThisWeek ?? 0
+  const totalSchedules: number = data?.summary?.total ?? data?.total ?? allPMs.length
 
   const columns: ColumnDef<any>[] = [
     {
@@ -112,10 +111,10 @@ export default function PMSchedule() {
     {
       accessorKey: 'nextDueAt',
       header: 'Next Due',
-      cell: ({ getValue }) => {
+      cell: ({ getValue, row }) => {
         const d = getValue() as string
-        const od = isOverdue(d)
-        const days = daysUntil(d)
+        const od = !!row.original.isOverdue
+        const days: number | null = row.original.daysUntilDue ?? null
         return (
           <span className={cn('font-medium', od ? 'text-red-600' : days !== null && days <= 7 ? 'text-yellow-600' : '')}>
             {d ? formatDate(d) : '—'}
@@ -147,7 +146,7 @@ export default function PMSchedule() {
       <div className="grid grid-cols-3 gap-4">
         <KPICard title="Overdue" value={overdue} icon={AlertTriangle} color="red" />
         <KPICard title="Due This Week" value={dueThisWeek} icon={Calendar} color="yellow" />
-        <KPICard title="Total Schedules" value={allPMs.length} icon={Wrench} color="blue" />
+        <KPICard title="Total Schedules" value={totalSchedules} icon={Wrench} color="blue" />
       </div>
 
       <DataTable

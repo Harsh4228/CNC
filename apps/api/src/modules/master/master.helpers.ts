@@ -1,0 +1,58 @@
+// Shared helpers for the master controllers: request accessors, paging, search, number formatting.
+import { Request, Response } from 'express'
+import { and, or, count, ilike, type SQL } from 'drizzle-orm'
+import type { PgTable } from 'drizzle-orm/pg-core'
+import { db } from '@/config/database'
+import { paginated } from '@/utils/response'
+import type { ListParams, Page, RoutingStatus, AgingBucket } from './master.types'
+
+// Validated by listQuery / listQueryWith in master.routes.ts: already typed & coerced
+export const listParams = (req: Request) => req.query as unknown as ListParams
+export const role = (req: Request) => req.user?.role
+export const sendPage = (res: Response, r: Page) => paginated(res, r.items, r.total, r.page, r.pageSize)
+
+export const getPagination = (params: ListParams) => {
+  const page = params.page ?? 1
+  const pageSize = params.pageSize ?? 20
+  return { page, pageSize, offset: (page - 1) * pageSize }
+}
+
+export const whereAll = (conditions: (SQL | undefined)[]) => {
+  const list = conditions.filter((c): c is SQL => !!c)
+  return list.length ? and(...list) : undefined
+}
+
+const like = (search?: string) => (search ? `%${search}%` : undefined)
+
+export const searchOn = (search: string | undefined, ...cols: Parameters<typeof ilike>[0][]) => {
+  const term = like(search)
+  return term ? or(...cols.map(c => ilike(c, term))) : undefined
+}
+
+/** Runs the page query and the matching count in parallel. */
+export const paginate = async <T>(
+  params: ListParams,
+  table: PgTable,
+  where: SQL | undefined,
+  fetch: (limit: number, offset: number) => Promise<T[]>,
+): Promise<Page<T>> => {
+  const { page, pageSize, offset } = getPagination(params)
+  const [rows, [{ total }]] = await Promise.all([
+    fetch(pageSize, offset),
+    db.select({ total: count() }).from(table).where(where),
+  ])
+  return { items: rows, total: Number(total), page, pageSize }
+}
+
+export const n = (v: unknown) => Number(v ?? 0) || 0
+export const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null)
+export const money = (v: number) => Math.round(v * 100) / 100
+export const DAY_MS = 86_400_000
+export const daysBetween = (from: Date, to: Date) => Math.floor((to.getTime() - from.getTime()) / DAY_MS)
+
+export const routingStatus = (r: { isActive: boolean; approvedAt: Date | null }): RoutingStatus =>
+  !r.isActive ? 'OBSOLETE' : r.approvedAt ? 'APPROVED' : 'DRAFT'
+
+/** Overdue buckets by days past the due date. */
+export const agingBucket = (daysPastDue: number): AgingBucket =>
+  daysPastDue <= 30 ? '0-30' : daysPastDue <= 60 ? '31-60' : daysPastDue <= 90 ? '61-90' : '90+'

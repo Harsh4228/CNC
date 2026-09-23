@@ -35,41 +35,10 @@ export default function EmployeeProductivity() {
 
   const records: any[] = data?.items ?? []
 
-  // Compute KPIs from items
-  const avgEfficiency = records.length > 0
-    ? records.reduce((sum, r) => sum + Number(r.efficiencyPct || 0), 0) / records.length
-    : 0
-  const totalGoodQty = records.reduce((sum, r) => sum + Number(r.goodQty || 0), 0)
-  const totalRejectQty = records.reduce((sum, r) => sum + Number(r.rejectQty || 0), 0)
-  const totalActualMin = records.reduce((sum, r) => sum + Number(r.actualTimeMin || 0), 0)
-
-  // Aggregate by employee for chart
-  const byEmployee = Object.values(
-    records.reduce((acc: any, r) => {
-      const key = r.employeeId
-      if (!acc[key]) acc[key] = { name: r.employeeName || r.employeeCode || r.employeeId.slice(0, 6), goodQty: 0, rejectQty: 0, count: 0, totalEff: 0 }
-      acc[key].goodQty += Number(r.goodQty || 0)
-      acc[key].rejectQty += Number(r.rejectQty || 0)
-      acc[key].count += 1
-      acc[key].totalEff += Number(r.efficiencyPct || 0)
-      return acc
-    }, {})
-  ).sort((a: any, b: any) => b.goodQty - a.goodQty) as any[]
-
-  // Trend by date
-  const byDate = Object.values(
-    records.reduce((acc: any, r) => {
-      const date = r.workDate ? r.workDate.toString().split('T')[0] : 'unknown'
-      if (!acc[date]) acc[date] = { date, goodQty: 0, rejectQty: 0, count: 0, totalEff: 0 }
-      acc[date].goodQty += Number(r.goodQty || 0)
-      acc[date].rejectQty += Number(r.rejectQty || 0)
-      acc[date].count += 1
-      acc[date].totalEff += Number(r.efficiencyPct || 0)
-      return acc
-    }, {})
-  ).sort((a: any, b: any) => a.date.localeCompare(b.date)) as any[]
-
-  const topPerformer = byEmployee.length > 0 ? byEmployee[0].name : '—'
+  // KPIs and chart series are aggregated by the API over the whole period (not just this page)
+  const summary = data?.summary
+  const byEmployee: any[] = data?.byEmployee ?? []   // top 10 by good qty
+  const byDate: any[] = data?.byDate ?? []
 
   const columns: ColumnDef<any>[] = [
     {
@@ -142,10 +111,10 @@ export default function EmployeeProductivity() {
       />
 
       <div className="grid grid-cols-4 gap-4">
-        <KPICard title="Avg Efficiency" value={`${avgEfficiency.toFixed(1)}%`} icon={TrendingUp} color="blue" />
-        <KPICard title="Operators" value={byEmployee.length} icon={Users} color="green" />
-        <KPICard title="Total Hours" value={`${(totalActualMin / 60).toFixed(0)}h`} icon={Clock} color="yellow" />
-        <KPICard title="Top Performer" value={topPerformer} icon={Award} color="green" />
+        <KPICard title="Avg Efficiency" value={`${Number(summary?.avgEfficiency ?? 0).toFixed(1)}%`} icon={TrendingUp} color="blue" />
+        <KPICard title="Operators" value={summary?.operatorCount ?? 0} icon={Users} color="green" />
+        <KPICard title="Total Hours" value={`${Number(summary?.totalHours ?? 0).toFixed(0)}h`} icon={Clock} color="yellow" />
+        <KPICard title="Top Performer" value={summary?.topPerformer ?? '—'} icon={Award} color="green" />
       </div>
 
       {byEmployee.length > 0 && (
@@ -154,7 +123,7 @@ export default function EmployeeProductivity() {
             <CardHeader><CardTitle>Output by Operator (Top 10)</CardTitle></CardHeader>
             <CardContent>
               <ResponsiveContainer width="100%" height={280}>
-                <BarChart data={byEmployee.slice(0, 10)} layout="vertical">
+                <BarChart data={byEmployee} layout="vertical">
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis type="number" />
                   <YAxis dataKey="name" type="category" width={110} tick={{ fontSize: 11 }} />
@@ -193,7 +162,7 @@ export default function EmployeeProductivity() {
             columns={columns}
             data={records}
             isLoading={isLoading}
-            pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: Math.ceil(data.total / data.pageSize) } : undefined}
+            pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
             onPageChange={setPage}
           />
         </CardContent>

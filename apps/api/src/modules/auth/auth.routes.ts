@@ -1,0 +1,24 @@
+import { Router } from 'express'
+import { authController } from './auth.controller'
+import { authenticate } from '@/middleware/auth'
+import { requireRole } from '@/middleware/rbac'
+import { validate } from '@/middleware/validate'
+import {
+  loginSchema, refreshSchema, logoutSchema, changePasswordSchema,
+  createUserSchema, updateUserSchema, listUsersQuery, userIdParams, emptyQuery,
+} from './auth.validators'
+
+const router = Router()
+
+router.post('/login', validate({ body: loginSchema }), authController.login)
+router.post('/refresh', validate({ body: refreshSchema }), authController.refresh)
+router.post('/logout', validate({ body: logoutSchema }), authController.logout)
+router.get('/me', authenticate, validate({ query: emptyQuery }), authController.me)
+// The web client POSTs; PUT kept for API compatibility
+router.put('/change-password', authenticate, validate({ body: changePasswordSchema }), authController.changePassword)
+router.post('/change-password', authenticate, validate({ body: changePasswordSchema }), authController.changePassword)
+router.post('/users', authenticate, requireRole('ADMIN'), validate({ body: createUserSchema }), authController.createUser)
+router.get('/users', authenticate, requireRole('ADMIN'), validate({ query: listUsersQuery }), authController.listUsers)
+router.put('/users/:id', authenticate, requireRole('ADMIN'), validate({ params: userIdParams, body: updateUserSchema }), authController.updateUser)
+
+export default router

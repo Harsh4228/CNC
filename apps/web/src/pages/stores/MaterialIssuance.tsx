@@ -53,6 +53,7 @@ type LotOption = {
   unit: string
   storageLocation: string | null
   expiryDate: string | null
+  isExpired?: boolean
 }
 
 type SelectedJc = {
@@ -355,7 +356,7 @@ export default function MaterialIssuance() {
                   </SelectTrigger>
                   <SelectContent>
                     {(issueLots ?? []).map((l) => {
-                      const expired = l.expiryDate && new Date(l.expiryDate) < new Date()
+                      const expired = !!l.isExpired // computed by the API
                       return (
                         <SelectItem key={l.id} value={l.id}>
                           <div className="flex items-center gap-2">

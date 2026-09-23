@@ -48,7 +48,7 @@ export default function Complaints() {
 
   const columns: ColumnDef<any>[] = [
     { accessorKey: 'complaintNo', header: 'Complaint#', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
-    { id: 'customer', header: 'Customer', cell: ({ row }) => row.original.customerId ? <span className="font-mono text-xs text-muted-foreground">{row.original.customerId.slice(0, 8)}…</span> : '-' },
+    { id: 'customer', header: 'Customer', cell: ({ row }) => row.original.customer?.name ? <span>{row.original.customer.name}</span> : row.original.customerId ? <span className="font-mono text-xs text-muted-foreground">{row.original.customerId.slice(0, 8)}…</span> : '-' },
     { accessorKey: 'complaintDate', header: 'Date', cell: ({ getValue }) => formatDate(getValue() as string) },
     { accessorKey: 'severity', header: 'Severity', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
     { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },

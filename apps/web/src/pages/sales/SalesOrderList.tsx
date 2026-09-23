@@ -106,11 +106,12 @@ export default function SalesOrderList() {
       id: 'dispatch',
       header: 'Dispatch',
       cell: ({ row }) => {
-        const items = row.original.items || []
-        const totalOrdered = items.reduce((s, i) => s + Number(i.qty ?? 0), 0)
-        const totalDispatched = items.reduce((s, i) => s + Number(i.qtyDispatched ?? 0), 0)
-        const pct = totalOrdered > 0 ? Math.round((totalDispatched / totalOrdered) * 100) : 0
-        if (items.length === 0) return <span className="text-xs text-muted-foreground">No items</span>
+        // Aggregated by the API: itemCount / totalQty / dispatchedQty / dispatchPct
+        const so = row.original as SalesOrder & { itemCount?: number; totalQty?: number; dispatchedQty?: number; dispatchPct?: number }
+        const totalOrdered = so.totalQty ?? 0
+        const totalDispatched = so.dispatchedQty ?? 0
+        const pct = so.dispatchPct ?? 0
+        if (!so.itemCount) return <span className="text-xs text-muted-foreground">No items</span>
         return (
           <div className="min-w-[90px]">
             <div className="flex justify-between text-xs mb-1">

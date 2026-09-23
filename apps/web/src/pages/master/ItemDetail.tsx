@@ -24,7 +24,8 @@ export default function ItemDetail() {
     queryKey: ['item-routings', id],
     queryFn: () => masterApi.getItemRoutings(id!),
     enabled: !!id,
-    select: (d: any) => Array.isArray(d) ? d : d?.items ?? [],
+    // API returns the active routing (or null)
+    select: (d: any) => (Array.isArray(d) ? d : d?.items ?? (d ? [d] : [])),
   })
 
   const { data: ncPrograms = [] } = useQuery({

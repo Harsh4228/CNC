@@ -56,12 +56,15 @@ export default function OwnerDashboard() {
           icon={Send}
           color="yellow"
         />
-        <KPICard
-          title="Overdue Invoices"
-          value={isLoading ? '—' : formatCurrency(data?.overdueInvoicesAmount ?? 0)}
-          icon={DollarSign}
-          color="red"
-        />
+        {(isLoading || data?.overdueInvoicesAmount !== undefined) && (
+          <KPICard
+            title="Overdue Invoices"
+            value={isLoading ? '—' : formatCurrency(data?.overdueInvoicesAmount ?? 0)}
+            icon={DollarSign}
+            color="red"
+            description={data?.overdueInvoicesCount !== undefined ? `${data.overdueInvoicesCount} invoice(s) past due` : undefined}
+          />
+        )}
       </div>
 
       {/* Machine Summary Card */}
@@ -76,12 +79,13 @@ export default function OwnerDashboard() {
           {isLoading ? (
             <Skeleton className="h-24" />
           ) : (
-            <div className="grid grid-cols-4 gap-4 text-center">
+            <div className="grid grid-cols-2 gap-4 text-center md:grid-cols-5">
               {[
                 { label: 'Total Machines', value: data?.machines?.total ?? 0, color: 'text-gray-700' },
                 { label: 'Running', value: data?.machines?.running ?? 0, color: 'text-green-600' },
                 { label: 'Idle', value: data?.machines?.idle ?? 0, color: 'text-yellow-600' },
                 { label: 'Breakdown', value: data?.machines?.breakdown ?? 0, color: 'text-red-600' },
+                { label: 'Utilization', value: `${data?.machines?.utilizationPct ?? 0}%`, color: 'text-blue-600' },
               ].map((item) => (
                 <div key={item.label} className="rounded-lg border p-4">
                   <p className={cn('text-3xl font-bold', item.color)}>{item.value}</p>
@@ -93,30 +97,32 @@ export default function OwnerDashboard() {
         </CardContent>
       </Card>
 
-      {/* Revenue Overview */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <TrendingUp className="h-5 w-5 text-green-500" />
-            Revenue Overview
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <Skeleton className="h-24" />
-          ) : (
-            <div className="text-center py-4 space-y-2">
-              <p className="text-5xl font-bold text-green-600">
-                {formatCurrency(data?.overdueInvoicesAmount ?? 0)}
-              </p>
-              <p className="text-sm text-muted-foreground">Outstanding overdue invoices</p>
-              <p className="text-sm text-muted-foreground mt-2">
-                {data?.pendingDeliveries ?? 0} pending delivery orders
-              </p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {/* Revenue Overview — receivables are only sent to cost roles */}
+      {(isLoading || data?.outstandingReceivables !== undefined) && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <TrendingUp className="h-5 w-5 text-green-500" />
+              Revenue Overview
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <Skeleton className="h-24" />
+            ) : (
+              <div className="text-center py-4 space-y-2">
+                <p className="text-5xl font-bold text-green-600">
+                  {formatCurrency(data?.outstandingReceivables ?? 0)}
+                </p>
+                <p className="text-sm text-muted-foreground">Total outstanding receivables</p>
+                <p className="text-sm text-muted-foreground mt-2">
+                  {formatCurrency(data?.overdueInvoicesAmount ?? 0)} overdue · {data?.pendingDeliveries ?? 0} pending delivery orders
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }

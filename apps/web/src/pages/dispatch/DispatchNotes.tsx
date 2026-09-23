@@ -52,6 +52,7 @@ export default function DispatchNotes() {
   const dispatchMutation = useMutation({
     mutationFn: (id: string) => dispatchApi.markDispatched(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['dispatch-notes'] }); toast({ title: 'Marked as dispatched' }); setDispatchId(null) },
+    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
   })
 
   const columns: ColumnDef<DispatchNote>[] = [
@@ -70,7 +71,7 @@ export default function DispatchNotes() {
           <Button variant="outline" size="sm" onClick={() => window.print()}>
             <FileText className="mr-1 h-3 w-3" />Print
           </Button>
-          {row.original.status === 'PENDING' && (
+          {(row.original.status as string) === 'DRAFT' && (
             <Button size="sm" onClick={() => setDispatchId(row.original.id)}>
               <Truck className="mr-1 h-3 w-3" />Dispatch
             </Button>

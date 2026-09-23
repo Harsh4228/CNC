@@ -31,7 +31,8 @@ export default function WorkOrderDetail() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['work-order', id] }); toast({ title: 'WO cancelled' }); setConfirmCancel(false) },
   })
 
-  const progress = wo ? Math.round((Number(wo.qtyCompleted) / Math.max(Number(wo.qty), 1)) * 100) : 0
+  // Completed qty and progress are derived from job cards by the API
+  const progress = Number(wo?.progressPct ?? 0)
 
   return (
     <div className="space-y-6">

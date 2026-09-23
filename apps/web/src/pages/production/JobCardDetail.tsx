@@ -47,7 +47,7 @@ export default function JobCardDetail() {
             <div className="flex justify-between"><span className="text-muted-foreground">Planned</span><span>{jc?.plannedQty}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Good</span><span className="text-green-600 font-bold text-lg">{jc?.goodQty}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Reject</span><span className="text-red-600 font-bold text-lg">{jc?.rejectQty}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Remaining</span><span>{Math.max(0, Number(jc?.plannedQty || 0) - Number(jc?.goodQty || 0))}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Remaining</span><span>{jc?.remainingQty ?? '—'}</span></div>
           </CardContent>
         </Card>
 

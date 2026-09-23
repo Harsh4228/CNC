@@ -1,0 +1,64 @@
+// admin request validation schemas.
+// Wire with validate() / validateQuery() / validateParams() from @/middleware/validate
+import { z } from 'zod'
+import { listQueryWith, idParams, emptyObject } from '@/utils/validation'
+
+export { createUserSchema, updateUserSchema, listUsersQuery } from '@/modules/auth/auth.validators'
+
+export const userIdParams = idParams
+export const emptyQuery = emptyObject
+export const emptyBody = emptyObject
+
+const blankToUndef = (v: unknown) => (v === '' || v === null ? undefined : v)
+const optFilter = (max = 100) => z.preprocess(blankToUndef, z.string().trim().max(max).optional())
+
+// ── Audit logs ────────────────────────────────────────────────────────────────
+export const auditLogsQuery = listQueryWith({
+  entityType: optFilter(),
+  action: optFilter(),
+  userId: z.preprocess(blankToUndef, z.string().uuid().optional()),
+  from: z.preprocess(blankToUndef, z.coerce.date().optional()),
+  to: z.preprocess(blankToUndef, z.coerce.date().optional()),
+})
+
+// ── Tenant settings ───────────────────────────────────────────────────────────
+// Page field → system_configs.config_key. Only these keys are ever read or written by
+// the tenant settings endpoints, so secret configs (SMTP password, API keys…) can never
+// be sent to the browser or overwritten from it.
+export const TENANT_SETTING_KEYS = {
+  company_name: 'COMPANY_NAME',
+  gst_number: 'COMPANY_GST',
+  address: 'COMPANY_ADDRESS',
+  phone: 'COMPANY_PHONE',
+  email: 'COMPANY_EMAIL',
+  logo_url: 'COMPANY_LOGO_URL',
+  currency: 'CURRENCY',
+  date_format: 'DATE_FORMAT',
+  timezone: 'TIMEZONE',
+} as const
+
+export type TenantSettingField = keyof typeof TENANT_SETTING_KEYS
+
+const setting = (max = 500) => z.preprocess(v => (v === null ? '' : v), z.string().trim().max(max)).optional()
+
+export const updateTenantSettingsSchema = z.object({
+  company_name: z.string().trim().min(1, 'Company name is required').max(255).optional(),
+  gst_number: setting(20),
+  address: setting(1000),
+  phone: setting(30),
+  email: z.union([z.literal(''), z.string().trim().email('Invalid email').max(255)]).optional(),
+  logo_url: z.union([z.literal(''), z.string().trim().url('Invalid URL').max(500)]).optional(),
+  currency: z.enum(['INR', 'USD', 'EUR', 'GBP']).optional(),
+  date_format: z.enum(['DD MMM YYYY', 'DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD']).optional(),
+  timezone: setting(64),
+})
+
+// ── Module toggles ────────────────────────────────────────────────────────────
+export const MODULE_KEYS = [
+  'sales', 'engineering', 'procurement', 'stores', 'production', 'shopfloor', 'quality',
+  'toolroom', 'maintenance', 'dispatch', 'finance', 'hr', 'safety', 'portal', 'reports',
+] as const
+
+export const updateModulesSchema = z.object({
+  enabled: z.array(z.enum(MODULE_KEYS)).max(MODULE_KEYS.length),
+})

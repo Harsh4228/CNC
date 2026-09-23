@@ -67,6 +67,31 @@ export async function seed() {
     log('  Shifts already exist, skipping.')
   }
 
+  // ── 1b. Cost Heads ─────────────────────────────────────────────────────────
+  log('Seeding cost heads...')
+  const existingCostHeads = await db.select().from(schema.costHeads)
+  if (existingCostHeads.length === 0) {
+    const costHeadDefs = [
+      { code: 'ELEC', name: 'Electricity', category: 'ENERGY' as const, basis: 'PER_KWH' as const, description: 'Rate per unit (kWh); hourly cost = rated kW × load % × rate' },
+      { code: 'MAINT', name: 'Maintenance', category: 'MAINTENANCE' as const, basis: 'PER_MONTH' as const },
+      { code: 'SPARES', name: 'Spare Parts', category: 'MAINTENANCE' as const, basis: 'PER_MONTH' as const },
+      { code: 'AMC', name: 'Annual Maintenance Contract', category: 'MAINTENANCE' as const, basis: 'PER_YEAR' as const },
+      { code: 'GREASE', name: 'Grease', category: 'LUBRICATION' as const, basis: 'PER_MONTH' as const },
+      { code: 'LUBE-OIL', name: 'Lubricating / Slideway Oil', category: 'LUBRICATION' as const, basis: 'PER_MONTH' as const },
+      { code: 'HYD-OIL', name: 'Hydraulic Oil', category: 'LUBRICATION' as const, basis: 'PER_MONTH' as const },
+      { code: 'COOLANT', name: 'Coolant', category: 'CONSUMABLE' as const, basis: 'PER_MONTH' as const },
+      { code: 'CONSUM', name: 'Other Consumables', category: 'CONSUMABLE' as const, basis: 'PER_MONTH' as const },
+      { code: 'AIR', name: 'Compressed Air', category: 'ENERGY' as const, basis: 'PER_MONTH' as const },
+      { code: 'OPERATOR', name: 'Operator Labour', category: 'LABOUR' as const, basis: 'PER_HOUR' as const },
+      { code: 'OVERHEAD', name: 'Floor Space / Overheads', category: 'OVERHEAD' as const, basis: 'PER_MONTH' as const },
+      { code: 'INSURANCE', name: 'Insurance', category: 'INSURANCE' as const, basis: 'PER_YEAR' as const },
+    ]
+    await db.insert(schema.costHeads).values(costHeadDefs)
+    log(`  Created ${costHeadDefs.length} cost heads.`)
+  } else {
+    log('  Cost heads already exist, skipping.')
+  }
+
   // ── 2. Machines ────────────────────────────────────────────────────────────
   log('Seeding machines...')
   const existingMachines = await db.select().from(schema.machines)
