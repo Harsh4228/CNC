@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { financeApi } from '@/lib/api'
-import { formatDate, formatCurrency, isOverdue } from '@/lib/utils'
+import { formatDate, formatCurrency } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 
 const paymentSchema = z.object({
@@ -66,10 +66,9 @@ export default function AccountsReceivable() {
     setPayModalOpen(true)
   }
 
+  // Balances, overdue flags, totals and ageing are computed by the API across all matching invoices
   const allInvoices: any[] = data?.items ?? []
-  const totalReceivable = allInvoices.reduce((sum, inv) => sum + (Number(inv.balanceDue) || 0), 0)
-  const overdue = allInvoices.filter((inv) => isOverdue(inv.dueDate) && inv.status !== 'PAID').length
-  const collected = allInvoices.filter((inv) => inv.status === 'PAID').length
+  const summary = data?.summary
 
   const columns: ColumnDef<any>[] = [
     {
@@ -92,7 +91,7 @@ export default function AccountsReceivable() {
       header: 'Due Date',
       cell: ({ getValue, row }) => {
         const d = getValue() as string
-        const od = d && isOverdue(d) && row.original.status !== 'PAID'
+        const od = !!row.original.isOverdue
         return (
           <span className={cn('font-medium', od && 'text-red-600')}>
             {d ? formatDate(d) : '—'}
@@ -145,16 +144,29 @@ export default function AccountsReceivable() {
       />
 
       <div className="grid grid-cols-3 gap-4">
-        <KPICard title="Total Receivable" value={formatCurrency(totalReceivable)} icon={IndianRupee} color="blue" />
-        <KPICard title="Overdue Invoices" value={overdue} icon={AlertTriangle} color="red" />
-        <KPICard title="Paid This Page" value={collected} icon={CheckCircle} color="green" />
+        <KPICard title="Total Receivable" value={formatCurrency(summary?.totalReceivable ?? 0)} icon={IndianRupee} color="blue" />
+        <KPICard title="Overdue Invoices" value={summary?.overdueCount ?? 0} icon={AlertTriangle} color="red" />
+        <KPICard title="Paid Invoices" value={summary?.paidCount ?? 0} icon={CheckCircle} color="green" />
       </div>
+
+      {summary?.ageing?.length > 0 && (
+        <div className="grid grid-cols-5 gap-3 rounded-md border p-3 text-sm">
+          {summary.ageing.map((b: { bucket: string; label: string; amount: number }) => (
+            <div key={b.bucket}>
+              <p className="text-xs text-muted-foreground">{b.label}</p>
+              <p className={cn('font-semibold', b.bucket !== 'NOT_DUE' && b.amount > 0 && 'text-red-600')}>
+                {formatCurrency(b.amount)}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
 
       <DataTable
         columns={columns}
         data={allInvoices}
         isLoading={isLoading}
-        pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: Math.ceil(data.total / data.pageSize) } : undefined}
+        pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
         onPageChange={setPage}
         searchable
         onSearch={setSearch}

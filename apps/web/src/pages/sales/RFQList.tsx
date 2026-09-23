@@ -91,7 +91,7 @@ export default function RFQList() {
       id: 'items',
       header: 'Items',
       cell: ({ row }) => {
-        const count = (row.original as any).items?.length ?? 0
+        const count = (row.original as any).itemCount ?? 0
         return count > 0
           ? <span className="text-xs bg-slate-100 rounded-full px-2 py-0.5">{count} items</span>
           : <span className="text-xs text-amber-600">No items yet</span>

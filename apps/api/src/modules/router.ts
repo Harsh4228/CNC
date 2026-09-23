@@ -1,0 +1,61 @@
+import { Router } from 'express'
+import { authenticate } from '@/middleware/auth'
+import { requireInternal } from '@/middleware/rbac'
+
+import authRoutes from './auth/auth.routes'
+import masterRoutes from './master/master.routes'
+import engineeringRoutes from './engineering/engineering.routes'
+import salesRoutes from './sales/sales.routes'
+import procurementRoutes from './procurement/procurement.routes'
+import storesRoutes from './stores/stores.routes'
+import productionRoutes from './production/production.routes'
+import shopfloorRoutes from './shopfloor/shopfloor.routes'
+import qualityRoutes from './quality/quality.routes'
+import toolroomRoutes from './toolroom/toolroom.routes'
+import maintenanceRoutes from './maintenance/maintenance.routes'
+import dispatchRoutes from './dispatch/dispatch.routes'
+import financeRoutes from './finance/finance.routes'
+import hrRoutes from './hr/hr.routes'
+import safetyRoutes from './safety/safety.routes'
+import dashboardRoutes from './dashboard/dashboard.routes'
+import notificationsRoutes from './notifications/notifications.routes'
+import portalRoutes from './portal/portal.routes'
+import adminRoutes from './admin/admin.routes'
+
+const router = Router()
+
+// Health check
+router.get('/health', (_req, res) => {
+  res.json({ success: true, data: { status: 'ok', timestamp: new Date().toISOString() } })
+})
+
+// Auth (no authenticate middleware on auth itself)
+router.use('/auth', authRoutes)
+
+// Staff-only modules: authenticated AND not a CUSTOMER login. Customers only ever reach /portal.
+const staff = [authenticate, requireInternal]
+
+router.use('/master', ...staff, masterRoutes)
+router.use('/engineering', ...staff, engineeringRoutes)
+router.use('/sales', ...staff, salesRoutes)
+router.use('/procurement', ...staff, procurementRoutes)
+router.use('/stores', ...staff, storesRoutes)
+router.use('/production', ...staff, productionRoutes)
+router.use('/shopfloor', ...staff, shopfloorRoutes)
+router.use('/quality', ...staff, qualityRoutes)
+router.use('/toolroom', ...staff, toolroomRoutes)
+router.use('/maintenance', ...staff, maintenanceRoutes)
+router.use('/dispatch', ...staff, dispatchRoutes)
+router.use('/finance', ...staff, financeRoutes)
+router.use('/hr', ...staff, hrRoutes)
+router.use('/safety', ...staff, safetyRoutes)
+router.use('/dashboard', ...staff, dashboardRoutes)
+router.use('/notifications', ...staff, notificationsRoutes)
+
+// Customer portal (has its own auth)
+router.use('/portal', portalRoutes)
+
+// Admin management
+router.use('/admin', ...staff, adminRoutes)
+
+export default router

@@ -18,7 +18,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { hrApi, masterApi } from '@/lib/api'
 import { useToast } from '@/components/ui/use-toast'
 import { formatDate } from '@/lib/utils'
-import { differenceInDays, parseISO } from 'date-fns'
 
 const schema = z.object({
   employeeId: z.string().min(1, 'Employee required'),
@@ -40,16 +39,21 @@ interface TrainingRecord {
   validUntil?: string
   certificatePath?: string
   employee?: { name: string; code: string; department: string }
+  // Computed by the API
+  expiryStatus?: 'NO_EXPIRY' | 'EXPIRED' | 'EXPIRING' | 'VALID'
+  daysToExpiry?: number | null
 }
 
 const TRAINING_TYPES = ['Safety', 'Machine Operation', 'Quality Standards', 'ISO Awareness', 'First Aid', 'SPC/Measurement', 'Soft Skills', 'Other']
 
-function getExpiryStatus(validUntil?: string): { label: string; variant: string } {
-  if (!validUntil) return { label: 'No Expiry', variant: 'secondary' }
-  const days = differenceInDays(parseISO(validUntil), new Date())
-  if (days < 0) return { label: 'Expired', variant: 'destructive' }
-  if (days <= 30) return { label: `Expires in ${days}d`, variant: 'warning' }
-  return { label: 'Valid', variant: 'success' }
+// Expiry status and days-to-expiry are computed by the API; this only maps them to a badge.
+function getExpiryStatus(r: TrainingRecord): { label: string; variant: string } {
+  switch (r.expiryStatus) {
+    case 'EXPIRED': return { label: 'Expired', variant: 'destructive' }
+    case 'EXPIRING': return { label: `Expires in ${r.daysToExpiry ?? 0}d`, variant: 'warning' }
+    case 'VALID': return { label: 'Valid', variant: 'success' }
+    default: return { label: 'No Expiry', variant: 'secondary' }
+  }
 }
 
 export default function TrainingRecords() {
@@ -113,7 +117,7 @@ export default function TrainingRecords() {
       accessorKey: 'validUntil',
       header: 'Valid Until',
       cell: ({ row }) => {
-        const { label, variant } = getExpiryStatus(row.original.validUntil)
+        const { label, variant } = getExpiryStatus(row.original)
         return (
           <div className="space-y-1">
             <div className="text-sm">{row.original.validUntil ? formatDate(row.original.validUntil) : '—'}</div>
@@ -148,7 +152,7 @@ export default function TrainingRecords() {
             <div className="flex flex-wrap gap-2">
               {expiring.slice(0, 5).map((r: any) => (
                 <Badge key={r.id} variant="outline" className="border-yellow-500 text-yellow-800">
-                  {r.topic || r.notes || `Certification expires ${r.expiryDate ? new Date(r.expiryDate).toLocaleDateString() : ''}`}
+                  {r.topic}{r.employee?.name ? ` — ${r.employee.name}` : ''}{r.daysToExpiry != null ? ` (${r.daysToExpiry}d)` : ''}
                 </Badge>
               ))}
             </div>

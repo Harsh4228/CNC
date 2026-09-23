@@ -54,6 +54,12 @@ export default function OperatorHome() {
     refetchInterval: 30000,
   })
 
+  const { data: summary } = useQuery({
+    queryKey: ['my-summary'],
+    queryFn: shopfloorApi.getMySummary,
+    refetchInterval: 30000,
+  })
+
   const { data: historyRaw } = useQuery({
     queryKey: ['my-history'],
     queryFn: shopfloorApi.getMyHistory,
@@ -82,10 +88,10 @@ export default function OperatorHome() {
   const myJobIds = new Set(jobs.map((j) => j.id))
   const openJobs = available.filter((j) => !myJobIds.has(j.id))
 
-  const totalGood = [...jobs, ...history].reduce((s, j) => s + Number(j.goodQty || 0), 0)
-  const totalReject = [...jobs, ...history].reduce((s, j) => s + Number(j.rejectQty || 0), 0)
-  const totalPieces = totalGood + totalReject
-  const efficiency = totalPieces > 0 ? Math.round((totalGood / totalPieces) * 100) : 0
+  // Today's stats come pre-computed from the API (operator's own piece logs today)
+  const totalGood = summary?.goodQty ?? 0
+  const totalReject = summary?.rejectQty ?? 0
+  const efficiency = summary?.yieldPct ?? 0
 
   const displayName = user?.name ?? user?.email?.split('@')[0] ?? 'Operator'
 
@@ -126,7 +132,7 @@ export default function OperatorHome() {
           </div>
           <div className="rounded-xl bg-white border shadow-sm p-3 text-center">
             <CheckCircle2 className="h-5 w-5 text-violet-500 mx-auto mb-1" />
-            <p className="text-3xl font-bold text-violet-600">{history.length}</p>
+            <p className="text-3xl font-bold text-violet-600">{summary?.completedToday ?? history.length}</p>
             <p className="text-xs text-muted-foreground mt-0.5">Done Today</p>
           </div>
         </div>
@@ -172,7 +178,7 @@ export default function OperatorHome() {
               {activeJobs.map((job: any) => {
                 const good = Number(job.goodQty || 0)
                 const planned = Number(job.plannedQty || 0)
-                const pct = planned > 0 ? Math.round((good / planned) * 100) : 0
+                const pct = Number(job.progressPct ?? 0)
                 const isIP = job.status === 'IN_PROGRESS'
                 return (
                   <button

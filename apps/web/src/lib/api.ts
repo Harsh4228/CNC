@@ -182,6 +182,8 @@ export const masterApi = {
     api.get(`/master/customers/${id}/dispatch-notes`).then((r) => r.data),
   getCustomerActiveProduction: (id: string) =>
     api.get(`/master/customers/${id}/active-production`).then((r) => r.data),
+  getCustomerSummary: (id: string) =>
+    api.get(`/master/customers/${id}/summary`).then((r) => r.data),
 
   // Vendors
   getVendors: (params?: Record<string, unknown>) =>
@@ -198,6 +200,8 @@ export const masterApi = {
     api.get(`/master/vendors/${id}/purchase-orders`).then((r) => r.data),
   getVendorGRNs: (id: string) =>
     api.get(`/master/vendors/${id}/grns`).then((r) => r.data),
+  getVendorSummary: (id: string) =>
+    api.get(`/master/vendors/${id}/summary`).then((r) => r.data),
 
   // Employees
   getEmployees: (params?: Record<string, unknown>) =>
@@ -232,6 +236,8 @@ export const masterApi = {
     api.get(`/master/machines/${id}/history`).then((r) => r.data),
   getMachineOEE: (id: string, params?: Record<string, unknown>) =>
     api.get(`/master/machines/${id}/oee`, { params }).then((r) => r.data),
+  calculateMachineRate: (data: unknown) =>
+    api.post('/master/machines/calculate-rate', data).then((r) => r.data),
 
   // Items
   getItems: (params?: Record<string, unknown>) =>
@@ -248,6 +254,16 @@ export const masterApi = {
     api.get(`/master/items/${id}/routing`).then((r) => r.data),
   getItemProductionAnalytics: (id: string) =>
     api.get(`/master/items/${id}/production-analytics`).then((r) => r.data),
+
+  // Cost Heads
+  getCostHeads: (params?: Record<string, unknown>) =>
+    api.get('/master/cost-heads', { params }).then((r) => r.data),
+  createCostHead: (data: unknown) =>
+    api.post('/master/cost-heads', data).then((r) => r.data),
+  updateCostHead: (id: string, data: unknown) =>
+    api.put(`/master/cost-heads/${id}`, data).then((r) => r.data),
+  deleteCostHead: (id: string) =>
+    api.delete(`/master/cost-heads/${id}`).then((r) => r.data),
 
   // Operations
   getOperations: (params?: Record<string, unknown>) =>
@@ -350,6 +366,9 @@ export const salesApi = {
     api.put(`/sales/quotations/${quotId}/items/${itemId}`, data).then((r) => r.data),
   removeQuotationItem: (quotId: string, itemId: string) =>
     api.delete(`/sales/quotations/${quotId}/items/${itemId}`).then((r) => r.data),
+  /** Server-side pricing preview for a quotation line (nothing is saved) */
+  calculateQuotationItem: (data: unknown) =>
+    api.post('/sales/quotations/calculate', data).then((r) => r.data),
 
   // Sales Orders
   getOrders: (params?: Record<string, unknown>) =>
@@ -548,6 +567,8 @@ export const shopfloorApi = {
     api.get('/shopfloor/my-jobs').then((r) => r.data),
   getMyHistory: () =>
     api.get('/shopfloor/my-history').then((r) => r.data),
+  getMySummary: () =>
+    api.get('/shopfloor/my-summary').then((r) => r.data),
   getJobCardStatus: (jobCardId: string) =>
     api.get(`/shopfloor/job-cards/${jobCardId}/status`).then((r) => r.data),
   startJob: (jobCardId: string, data?: unknown) =>
@@ -577,6 +598,9 @@ export const qualityApi = {
     api.post('/quality/inspections', data).then((r) => r.data),
   submitInspection: (id: string, data: unknown) =>
     api.put(`/quality/inspections/${id}`, data).then((r) => r.data),
+  /** Server-side tolerance check for the entry form (nothing is saved). */
+  evaluateInspection: (data: unknown) =>
+    api.post('/quality/inspections/evaluate', data).then((r) => r.data),
 
   getNCRs: (params?: Record<string, unknown>) =>
     api.get('/quality/ncr', { params }).then((r) => r.data),
@@ -625,6 +649,13 @@ export const qualityApi = {
 // ─── Tool Room ────────────────────────────────────────────────────────────────
 
 export const toolroomApi = {
+  // Tools (with server-computed life % / low-life alert)
+  getTools: (params?: Record<string, unknown>) =>
+    api.get('/toolroom/tools', { params }).then((r) => r.data),
+  // Gauges (with server-computed calibration due state)
+  getGauges: (params?: Record<string, unknown>) =>
+    api.get('/toolroom/gauges', { params }).then((r) => r.data),
+
   // Tool Issues
   getToolIssues: (params?: Record<string, unknown>) =>
     api.get('/toolroom/issues', { params }).then((r) => r.data),

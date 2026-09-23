@@ -1,0 +1,86 @@
+// hr request validation schemas.
+// Wire with validate() / validateQuery() / validateParams() from @/middleware/validate
+import { z } from 'zod'
+import { incentiveStatusEnum } from '@/db/schema/hr.schema'
+import {
+  uuid, reqText, optText, reqDate, optDate, idParams, uuidParams, listQueryWith, emptyObject,
+} from '@/utils/validation'
+
+/** Query-string date: blank → undefined, otherwise coerced to Date. */
+const queryDate = z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.date().optional())
+const month = z.coerce.number().int().min(1).max(12)
+const year = z.coerce.number().int().min(2000).max(2100)
+
+/** First and last instant of a calendar month (server local time). */
+export const monthRange = (m: number, y: number) => ({
+  from: new Date(y, m - 1, 1),
+  to: new Date(y, m, 0, 23, 59, 59, 999),
+})
+
+// ── Params ───────────────────────────────────────────────────────────────────
+export { idParams }
+export const employeeIdParams = uuidParams('employeeId')
+
+// ── Productivity ─────────────────────────────────────────────────────────────
+export const productivityQuery = listQueryWith({
+  fromDate: queryDate,
+  toDate: queryDate,
+  employeeId: uuid.optional(),
+})
+
+// ── Incentives ───────────────────────────────────────────────────────────────
+export const incentiveListQuery = listQueryWith({
+  month: month.optional(),
+  year: year.optional(),
+  status: z.enum(incentiveStatusEnum.enumValues).optional(),
+  employeeId: uuid.optional(),
+})
+
+/** Accepts { month, year } (what the web page sends) or an explicit { from, to } period. */
+export const calculateIncentivesSchema = z
+  .object({
+    month: month.optional(),
+    year: year.optional(),
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
+  })
+  .superRefine((v, ctx) => {
+    const hasMonth = v.month !== undefined && v.year !== undefined
+    const hasRange = v.from !== undefined && v.to !== undefined
+    if (!hasMonth && !hasRange) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['month'], message: 'Provide month + year, or from + to' })
+    }
+    if (hasRange && v.from! > v.to!) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['to'], message: '"to" must be after "from"' })
+    }
+  })
+  .transform(v => (v.month !== undefined && v.year !== undefined
+    ? monthRange(v.month, v.year)
+    : { from: v.from!, to: v.to! }))
+
+export const emptyBody = emptyObject
+
+// ── Training records ─────────────────────────────────────────────────────────
+export const trainingListQuery = listQueryWith({
+  employeeId: uuid.optional(),
+  expiryFilter: z.enum(['ALL', 'EXPIRING', 'EXPIRED']).optional(),
+})
+
+const trainingFields = {
+  employeeId: uuid,
+  trainingType: optText(100),
+  topic: reqText(255),
+  conductedBy: optText(255),
+  conductedAt: reqDate,
+  validUntil: optDate,
+  certificatePath: optText(500),
+}
+
+export const createTrainingSchema = z.object(trainingFields)
+export const updateTrainingSchema = z.object(trainingFields).partial()
+
+export type ProductivityQuery = z.infer<typeof productivityQuery>
+export type IncentiveListQuery = z.infer<typeof incentiveListQuery>
+export type TrainingListQuery = z.infer<typeof trainingListQuery>
+export type CreateTrainingInput = z.infer<typeof createTrainingSchema>
+export type UpdateTrainingInput = z.infer<typeof updateTrainingSchema>

@@ -46,9 +46,10 @@ export default function MachineDowntimeReport() {
   })
 
   const byCategory: Record<string, number> = data?.byCategory ?? {}
-  const hourlyGrid: Array<Record<string, number> & { slot: string }> = data?.hourlyGrid ?? []
+  const hourlyGrid: Array<Record<string, number> & { slot: string; total: number }> = data?.hourlyGrid ?? []
   const totalMin: number = data?.totalDowntimeMin ?? 0
-  const totalHrs = (totalMin / 60).toFixed(1)
+  const totalHrs = Number(data?.totalDowntimeHrs ?? 0).toFixed(1)
+  const byCategoryHrs: Record<string, number> = data?.byCategoryHrs ?? {}
   const downtimeRows: any[] = data?.rows ?? []
 
   return (
@@ -89,7 +90,7 @@ export default function MachineDowntimeReport() {
                   <div key={cat} className={['rounded-lg p-3 text-sm', CATEGORY_COLORS[cat]].join(' ')}>
                     <p className="font-medium">{CATEGORY_LABELS[cat]}</p>
                     <p className="text-xl font-bold mt-1">{mins} min</p>
-                    <p className="text-xs opacity-75">{(mins / 60).toFixed(1)} hrs</p>
+                    <p className="text-xs opacity-75">{Number(byCategoryHrs[cat] ?? 0).toFixed(1)} hrs</p>
                   </div>
                 )
               })}
@@ -124,7 +125,7 @@ export default function MachineDowntimeReport() {
                 </thead>
                 <tbody>
                   {hourlyGrid.map((row) => {
-                    const rowTotal = CATEGORIES.reduce((s, cat) => s + (row[cat] ?? 0), 0)
+                    const rowTotal = row.total ?? 0
                     return (
                       <tr key={row.slot} className="border-b hover:bg-muted/50">
                         <td className="border px-2 py-1 font-mono sticky left-0 bg-background">{row.slot}</td>

@@ -63,8 +63,8 @@ export default function CAPAList() {
     {
       accessorKey: 'ncrId',
       header: 'NCR#',
-      cell: ({ getValue }) => getValue()
-        ? <span className="font-mono text-xs text-muted-foreground">{(getValue() as string).slice(0, 8)}…</span>
+      cell: ({ row, getValue }) => getValue()
+        ? <span className="font-mono text-xs text-muted-foreground">{row.original.ncrNo ?? `${(getValue() as string).slice(0, 8)}…`}</span>
         : <span className="text-muted-foreground">—</span>,
     },
     {

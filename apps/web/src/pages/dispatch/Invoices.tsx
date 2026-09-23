@@ -55,14 +55,14 @@ export default function Invoices() {
   const sendMutation = useMutation({
     mutationFn: (id: string) => dispatchApi.sendInvoice(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['invoices'] }); toast({ title: 'Invoice sent to customer' }); setSendId(null) },
+    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
   })
 
   const allInvoices = data?.items || []
-  const pending = allInvoices.filter((inv: any) => inv.status === 'DRAFT' || inv.status === 'SENT').length
-  const overdue = allInvoices.filter((inv: any) => isOverdue(inv.dueDate) && inv.status !== 'PAID').length
-  const totalOutstanding = allInvoices
-    .filter((inv: any) => inv.status !== 'PAID')
-    .reduce((sum: number, inv: any) => sum + Number(inv.totalAmount || 0), 0)
+  // KPI figures are computed by the API across all invoices (not just this page)
+  const pending: number = data?.summary?.pending ?? 0
+  const overdue: number = data?.summary?.overdue ?? 0
+  const totalOutstanding: number = data?.summary?.outstanding ?? 0
 
   const columns: ColumnDef<Invoice>[] = [
     { accessorKey: 'invNo', header: 'Invoice#', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
@@ -73,7 +73,7 @@ export default function Invoices() {
       accessorKey: 'dueDate', header: 'Due Date',
       cell: ({ getValue, row }) => {
         const d = getValue() as string
-        const od = isOverdue(d) && row.original.status !== 'PAID'
+        const od = (row.original as any).isOverdue ?? (isOverdue(d) && row.original.status !== 'PAID')
         return (
           <span className={cn('font-medium', od && 'text-red-600')}>
             {formatDate(d)}{od && <AlertTriangle className="ml-1 inline h-3 w-3" />}
@@ -83,6 +83,7 @@ export default function Invoices() {
     },
     { accessorKey: 'totalAmount', header: 'Amount', cell: ({ getValue }) => <span className="font-medium">{formatCurrency(Number(getValue()) || 0)}</span> },
     { accessorKey: 'taxAmount', header: 'Tax', cell: ({ getValue }) => formatCurrency(Number(getValue()) || 0) },
+    { accessorKey: 'balanceDue', header: 'Balance', cell: ({ getValue }) => formatCurrency(Number(getValue()) || 0) },
     { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
     {
       id: 'actions', header: 'Actions',
@@ -120,7 +121,7 @@ export default function Invoices() {
         columns={columns}
         data={allInvoices}
         isLoading={isLoading}
-        pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: Math.ceil(data.total / data.pageSize) } : undefined}
+        pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
         onPageChange={setPage}
         searchable
         onSearch={setSearch}

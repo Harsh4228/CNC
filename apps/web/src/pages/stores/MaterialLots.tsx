@@ -27,6 +27,7 @@ type LotRow = {
   unit: string
   supplierLotNo: string | null
   expiryDate: string | null
+  isExpired?: boolean
   storageLocation: string | null
   status: string
   createdAt: string
@@ -147,10 +148,10 @@ export default function MaterialLots() {
     {
       accessorKey: 'expiryDate',
       header: 'Expiry',
-      cell: ({ getValue }) => {
+      cell: ({ getValue, row }) => {
         const v = getValue() as string | null
         if (!v) return <span className="text-muted-foreground text-xs">—</span>
-        const isExpired = new Date(v) < new Date()
+        const isExpired = !!row.original.isExpired // computed by the API
         return <span className={`text-xs ${isExpired ? 'text-red-600 font-medium' : ''}`}>{formatDate(v)}</span>
       },
     },

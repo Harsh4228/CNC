@@ -60,6 +60,7 @@ export default function SafetyIncidents() {
     queryKey: ['safety-incidents', search, typeFilter, statusFilter, page],
     queryFn: () => safetyApi.getIncidents({
       page, pageSize: 20,
+      ...(search && { search }),
       ...(typeFilter !== 'ALL' && { type: typeFilter }),
       ...(statusFilter !== 'ALL' && { status: statusFilter }),
     }),
@@ -97,9 +98,10 @@ export default function SafetyIncidents() {
   })
 
   const incidents: SafetyIncident[] = data?.items || []
-  const openCount = incidents.filter((i) => i.status === 'OPEN' || i.status === 'INVESTIGATING').length
-  const nearMisses = incidents.filter((i) => i.incidentType === 'NEAR_MISS').length
-  const critical = incidents.filter((i) => i.severity === 'CRITICAL').length
+  // Register-wide KPI counts are computed by the API (not from the current page)
+  const openCount = data?.summary?.open ?? 0
+  const nearMisses = data?.summary?.nearMisses ?? 0
+  const critical = data?.summary?.critical ?? 0
 
   const severityColor = (s: string) => {
     if (s === 'CRITICAL') return 'text-red-700 bg-red-100 border-red-300'

@@ -1,0 +1,191 @@
+import { Request, Response, NextFunction } from 'express'
+import { eq, count, desc, asc, sql, inArray } from 'drizzle-orm'
+import { db } from '@/config/database'
+import { items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges } from '@/db/schema'
+import { AppError } from '@/middleware/errorHandler'
+import { success } from '@/utils/response'
+import { routingCols, type RoutingOperationInput } from '../master.types'
+import { listParams, sendPage, getPagination, whereAll, searchOn, routingStatus } from '../master.helpers'
+
+/** Full routing: item, status and every operation with its tools and gauges. Shared with item.controller. */
+export const findRouting = async (id: string) => {
+  const [routing] = await db
+    .select({ ...routingCols, itemName: items.name, itemCode: items.code, itemDrawingNo: items.drawingNo })
+    .from(itemRoutings)
+    .leftJoin(items, eq(itemRoutings.itemId, items.id))
+    .where(eq(itemRoutings.id, id))
+    .limit(1)
+  if (!routing) throw new AppError('Routing not found', 404)
+
+  const ops = await db
+    .select({
+      id: routingOperations.id, routingId: routingOperations.routingId, sequence: routingOperations.sequence,
+      operationId: routingOperations.operationId, machineType: routingOperations.machineType,
+      setupTimeMin: routingOperations.setupTimeMin, cycleTimeMin: routingOperations.cycleTimeMin,
+      isExternal: routingOperations.isExternal, vendorId: routingOperations.vendorId, notes: routingOperations.notes,
+      cuttingSpeedMmin: routingOperations.cuttingSpeedMmin, feedMmRev: routingOperations.feedMmRev,
+      depthOfCutMm: routingOperations.depthOfCutMm, spindleRpm: routingOperations.spindleRpm,
+      coolantType: routingOperations.coolantType, fixtureCode: routingOperations.fixtureCode,
+      surfaceFinishRa: routingOperations.surfaceFinishRa, workInstructions: routingOperations.workInstructions,
+      qualityCheckType: routingOperations.qualityCheckType, inspectionFrequency: routingOperations.inspectionFrequency,
+      ncProgramRef: routingOperations.ncProgramRef,
+      operationName: operations.name, operationCode: operations.code, operationType: operations.operationType,
+    })
+    .from(routingOperations)
+    .leftJoin(operations, eq(routingOperations.operationId, operations.id))
+    .where(eq(routingOperations.routingId, id))
+    .orderBy(asc(routingOperations.sequence))
+
+  const opIds = ops.map(o => o.id)
+  const [toolRows, gaugeRows] = opIds.length
+    ? await Promise.all([
+      db.select({
+        id: operationTools.id, routingOperationId: operationTools.routingOperationId, toolId: operationTools.toolId,
+        quantity: operationTools.quantity, expectedLifePieces: operationTools.expectedLifePieces,
+        toolPosition: operationTools.toolPosition, insertGrade: operationTools.insertGrade,
+        cuttingSpeedMmin: operationTools.cuttingSpeedMmin, feedMmRev: operationTools.feedMmRev,
+        toolCode: tools.code, toolName: tools.name, toolType: tools.toolType, toolSpec: tools.specification,
+      })
+        .from(operationTools)
+        .leftJoin(tools, eq(operationTools.toolId, tools.id))
+        .where(inArray(operationTools.routingOperationId, opIds)),
+      db.select({
+        id: operationGauges.id, routingOperationId: operationGauges.routingOperationId, gaugeId: operationGauges.gaugeId,
+        parameter: operationGauges.parameter, nominalMm: operationGauges.nominalMm,
+        tolerancePlusMm: operationGauges.tolerancePlusMm, toleranceMinusMm: operationGauges.toleranceMinusMm,
+        unit: operationGauges.unit, checkFrequency: operationGauges.checkFrequency, notes: operationGauges.notes,
+        gaugeName: gauges.name, gaugeCode: gauges.code,
+      })
+        .from(operationGauges)
+        .leftJoin(gauges, eq(operationGauges.gaugeId, gauges.id))
+        .where(inArray(operationGauges.routingOperationId, opIds)),
+    ])
+    : [[], []]
+
+  const operationsWithTooling = ops.map(({ operationName, operationCode, operationType, ...op }) => {
+    const opTools = toolRows
+      .filter(t => t.routingOperationId === op.id)
+      .map(({ toolCode, toolName, toolType, toolSpec, ...t }) => ({
+        ...t, tool: toolName ? { code: toolCode, name: toolName, type: toolType, spec: toolSpec } : null,
+      }))
+    const opGauges = gaugeRows
+      .filter(g => g.routingOperationId === op.id)
+      .map(({ gaugeName, gaugeCode, ...g }) => ({ ...g, gauge: gaugeName ? { code: gaugeCode, name: gaugeName } : null }))
+    return {
+      ...op,
+      operation: operationName ? { name: operationName, code: operationCode, operationType } : null,
+      tools: opTools,
+      gauges: opGauges,
+    }
+  })
+
+  const { itemName, itemCode, itemDrawingNo, ...rest } = routing
+  const fullRouting = {
+    ...rest,
+    item: itemName ? { name: itemName, code: itemCode, drawingNo: itemDrawingNo } : null,
+    status: routingStatus(routing),
+    operations: operationsWithTooling,
+  }
+  return fullRouting
+}
+
+export const routingController = {
+  list: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const params = listParams(req)
+      const { page, pageSize, offset } = getPagination(params)
+      const where = whereAll([
+        searchOn(params.search, items.name, items.code, items.drawingNo),
+        params.itemId ? eq(itemRoutings.itemId, params.itemId) : undefined,
+        params.isActive !== undefined ? eq(itemRoutings.isActive, params.isActive) : undefined,
+      ])
+      const opCount = db
+        .select({ routingId: routingOperations.routingId, n: sql<number>`count(*)::int`.as('n') })
+        .from(routingOperations)
+        .groupBy(routingOperations.routingId)
+        .as('op_count')
+
+      const [rows, [{ total }]] = await Promise.all([
+        db.select({
+          ...routingCols,
+          itemName: items.name, itemCode: items.code, itemDrawingNo: items.drawingNo,
+          operationCount: sql<number>`coalesce(${opCount.n}, 0)::int`,
+        })
+          .from(itemRoutings)
+          .leftJoin(items, eq(itemRoutings.itemId, items.id))
+          .leftJoin(opCount, eq(opCount.routingId, itemRoutings.id))
+          .where(where)
+          .orderBy(desc(itemRoutings.createdAt))
+          .limit(pageSize)
+          .offset(offset),
+        db.select({ total: count() }).from(itemRoutings).leftJoin(items, eq(itemRoutings.itemId, items.id)).where(where),
+      ])
+
+      const routings = rows.map(({ itemName, itemCode, itemDrawingNo, ...r }) => ({
+        ...r,
+        item: itemName ? { name: itemName, code: itemCode, drawingNo: itemDrawingNo } : null,
+        status: routingStatus(r),
+      }))
+      sendPage(res, { items: routings, total: Number(total), page, pageSize })
+    } catch (err) { next(err) }
+  },
+
+  get: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const routing = await findRouting(req.params.id)
+      success(res, routing)
+    } catch (err) { next(err) }
+  },
+
+  /** Replaces all operations (and their tools / gauges) of a routing in one transaction. */
+  updateOperations: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const routingId = req.params.id
+      const ops = req.body as RoutingOperationInput[]
+      const [routing] = await db.select({ id: itemRoutings.id }).from(itemRoutings).where(eq(itemRoutings.id, routingId)).limit(1)
+      if (!routing) throw new AppError('Routing not found', 404)
+
+      const opIds = [...new Set(ops.map(o => o.operationId))]
+      if (opIds.length) {
+        const found = await db.select({ id: operations.id }).from(operations).where(inArray(operations.id, opIds))
+        const missing = opIds.filter(id => !found.some(f => f.id === id))
+        if (missing.length) throw new AppError(`Operation ${missing[0]} not found`, 404)
+      }
+
+      await db.transaction(async (tx) => {
+        // Cascade removes operationTools and operationGauges via FK
+        await tx.delete(routingOperations).where(eq(routingOperations.routingId, routingId))
+        if (!ops.length) return
+
+        const opValues = ops.map(({ tools: _t, gauges: _g, ...op }, i) => ({
+          ...op,
+          routingId,
+          sequence: op.sequence ?? (i + 1) * 10,
+          isExternal: op.isExternal ?? false,
+        }))
+        const inserted = await tx.insert(routingOperations).values(opValues).returning({ id: routingOperations.id })
+
+        const toolValues = ops.flatMap((op, i) => op.tools.map(t => ({ ...t, routingOperationId: inserted[i].id })))
+        const gaugeValues = ops.flatMap((op, i) => op.gauges.map(g => ({ ...g, routingOperationId: inserted[i].id })))
+        if (toolValues.length) await tx.insert(operationTools).values(toolValues)
+        if (gaugeValues.length) await tx.insert(operationGauges).values(gaugeValues)
+      })
+
+      const updated = await findRouting(routingId)
+      success(res, updated, 'Routing operations updated')
+    } catch (err) { next(err) }
+  },
+
+  approve: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const [routing] = await db
+        .update(itemRoutings)
+        .set({ approvedBy: req.user!.userId, approvedAt: new Date() })
+        .where(eq(itemRoutings.id, req.params.id))
+        .returning(routingCols)
+      if (!routing) throw new AppError('Routing not found', 404)
+      const approved = { ...routing, status: routingStatus(routing) }
+      success(res, approved, 'Routing approved')
+    } catch (err) { next(err) }
+  },
+}

@@ -45,15 +45,11 @@ export default function EmployeeDetail() {
     : (trainingData as any)?.items ?? []
 
   const prodRows = (productivityRecords as any[])
-  const totalGoodQty = productivitySummary?.totalGood ?? prodRows.reduce((s: number, r: any) => s + Number(r.goodQty ?? 0), 0)
-  const totalRejectQty = productivitySummary?.totalReject ?? prodRows.reduce((s: number, r: any) => s + Number(r.rejectQty ?? 0), 0)
-  const totalJobs = productivitySummary?.completed ?? prodRows.length
-  const qualityRate = productivitySummary?.qualityRate
-  const rejectionRate = qualityRate != null
-    ? (100 - Number(qualityRate)).toFixed(1)
-    : totalGoodQty + totalRejectQty > 0
-      ? (((totalRejectQty / (totalGoodQty + totalRejectQty)) * 100).toFixed(1))
-      : null
+  // Totals and rates are computed by the API
+  const totalGoodQty = Number(productivitySummary?.totalGood ?? 0)
+  const totalJobs = productivitySummary?.completed ?? 0
+  const qualityRate = productivitySummary?.qualityRate ?? null
+  const rejectionRate = productivitySummary?.rejectionRate ?? null
 
   return (
     <div className="space-y-6">
@@ -251,7 +247,7 @@ export default function EmployeeDetail() {
                         {prodRows.map((row: any) => (
                           <tr key={row.id}>
                             <td className="py-2 text-muted-foreground">{formatDate(row.workDate)}</td>
-                            <td className="py-2 font-mono text-xs">{row.jobCard?.jcNo ?? row.jobCardId}</td>
+                            <td className="py-2 font-mono text-xs">{row.jcNo}</td>
                             <td className="py-2 text-right">{row.standardTimeMin ?? '—'}</td>
                             <td className="py-2 text-right">{row.actualTimeMin ?? '—'}</td>
                             <td className="py-2 text-right">{row.goodQty}</td>

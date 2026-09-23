@@ -20,6 +20,9 @@ interface FinishedGoodRow {
   storageLocation?: string
   receivedAt: string
   status: string
+  woNo?: string
+  itemCode?: string
+  itemName?: string
 }
 
 export default function FinishedGoods() {
@@ -35,9 +38,12 @@ export default function FinishedGoods() {
     ? allItems.filter((g) => g.lotNo?.toLowerCase().includes(search.toLowerCase()) || g.status.toLowerCase().includes(search.toLowerCase()))
     : allItems
 
-  const readyQty = allItems.filter((g) => g.status === 'AVAILABLE').length
-  const holdQty = allItems.filter((g) => g.status === 'ON_HOLD').length
-  const dispatchedQty = allItems.filter((g) => g.status === 'DISPATCHED').length
+  // KPI counts across all statuses come from the API
+  const summary = Array.isArray(data) ? undefined : data?.summary
+  const totalCount: number = summary?.total ?? allItems.length
+  const readyQty: number = summary?.available ?? 0
+  const holdQty: number = summary?.onHold ?? 0
+  const dispatchedQty: number = summary?.dispatched ?? 0
 
   const columns: ColumnDef<FinishedGoodRow>[] = [
     {
@@ -45,12 +51,14 @@ export default function FinishedGoods() {
       cell: ({ getValue }) => <span className="font-mono font-medium">{(getValue() as string) || '—'}</span>,
     },
     {
-      accessorKey: 'itemId', header: 'Item ID',
-      cell: ({ getValue }) => <span className="font-mono text-xs text-muted-foreground">{(getValue() as string)?.slice(0, 8)}…</span>,
+      accessorKey: 'itemId', header: 'Item',
+      cell: ({ row }) => row.original.itemName
+        ? <span><span className="font-medium">{row.original.itemName}</span> <span className="text-xs text-muted-foreground">{row.original.itemCode}</span></span>
+        : <span className="font-mono text-xs text-muted-foreground">{row.original.itemId?.slice(0, 8)}…</span>,
     },
     {
-      accessorKey: 'woId', header: 'WO ID',
-      cell: ({ getValue }) => <span className="font-mono text-xs text-muted-foreground">{(getValue() as string)?.slice(0, 8)}…</span>,
+      accessorKey: 'woId', header: 'WO#',
+      cell: ({ row }) => <span className="font-mono text-xs text-muted-foreground">{row.original.woNo ?? `${row.original.woId?.slice(0, 8)}…`}</span>,
     },
     {
       accessorKey: 'qty', header: 'Quantity',
@@ -79,7 +87,7 @@ export default function FinishedGoods() {
       />
 
       <div className="grid grid-cols-4 gap-4">
-        <KPICard title="Total FG" value={allItems.length} icon={Package} color="blue" />
+        <KPICard title="Total FG" value={totalCount} icon={Package} color="blue" />
         <KPICard title="Available" value={readyQty} icon={CheckCircle} color="green" />
         <KPICard title="On Hold" value={holdQty} icon={AlertTriangle} color="yellow" />
         <KPICard title="Dispatched" value={dispatchedQty} icon={Truck} color="blue" />

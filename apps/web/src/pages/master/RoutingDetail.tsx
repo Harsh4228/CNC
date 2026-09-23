@@ -18,9 +18,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
-import type { RoutingOperation, OperationTool, OperationGauge, MachineType } from '@/types'
+import type { RoutingOperation, OperationTool, OperationGauge } from '@/types'
+import { MACHINE_TYPES } from '@/lib/machineCost'
 
-const MACHINE_TYPES: MachineType[] = ['VMC', 'VTL', 'LATHE', 'DRILLING', 'GRINDING', 'EDM', 'WELDING', 'INSPECTION', 'OTHER']
 const COOLANT_TYPES = ['DRY', 'FLOOD', 'MIST', 'THROUGH_SPINDLE']
 const QUALITY_CHECK_TYPES = ['NONE', 'FIRST_PIECE', 'PATROL', 'FINAL']
 

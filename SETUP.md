@@ -39,9 +39,13 @@ bun run --filter @cnc-mes/api db:seed
 
 ### 6. Start development servers
 ```
-bun dev:api     # API server on http://localhost:4000
-bun dev:web     # Web app on http://localhost:5173
+bun run dev     # API (4000) + Web (3000) together, logs prefixed [api] / [web]
+# or on Windows: ./start.ps1   (also frees ports 3000/4000 from stale bun/node processes)
+
+bun run dev:api # API only
+bun run dev:web # Web only
 ```
+Ctrl+C stops both.
 
 ## Default Login Credentials
 | Role | Email | Password |
@@ -64,17 +68,17 @@ bun dev:web     # Web app on http://localhost:5173
 - **Customer**: Read-only portal (order tracking)
 
 ## Module URLs
-- Dashboard: http://localhost:5173/dashboard
-- Owner Dashboard: http://localhost:5173/dashboard/owner
-- Shopfloor (Operator Tablet): http://localhost:5173/shopfloor
-- Customer Portal: http://localhost:5173/portal
+- Dashboard: http://localhost:3000/dashboard
+- Owner Dashboard: http://localhost:3000/dashboard/owner
+- Shopfloor (Operator Tablet): http://localhost:3000/shopfloor
+- Customer Portal: http://localhost:3000/portal
 
 ## Architecture
 ```
 cnc-mes/
 ├── apps/
 │   ├── api/          # Express backend (Bun runtime) — port 4000
-│   └── web/          # React frontend (Vite) — port 5173
+│   └── web/          # React frontend (Vite) — port 3000
 └── package.json      # Bun workspace root
 ```
 

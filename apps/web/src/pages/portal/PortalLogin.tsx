@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import api from '@/lib/api'
+import { useAuthStore } from '@/stores/auth.store'
 
 const schema = z.object({
   customerCode: z.string().min(1, 'Customer code is required'),
@@ -19,6 +20,7 @@ type FormData = z.infer<typeof schema>
 
 export default function PortalLogin() {
   const navigate = useNavigate()
+  const login = useAuthStore((s) => s.login)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -31,8 +33,10 @@ export default function PortalLogin() {
     setError('')
     try {
       const res = await api.post('/portal/auth', data)
-      const { token, customer } = res.data
-      sessionStorage.setItem('portal-token', token)
+      const { token, customer, user } = res.data
+      // The portal token is a CUSTOMER access token bound to this customer server-side;
+      // storing it in the auth store lets the API client send it as the Bearer token.
+      login(token, '', user)
       sessionStorage.setItem('portal-customer', JSON.stringify(customer))
       navigate('/portal/orders')
     } catch (err: any) {

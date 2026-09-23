@@ -54,9 +54,7 @@ export default function CostAnalysis() {
               <div>
                 <p className="text-sm text-muted-foreground">Collection Rate</p>
                 <p className="text-3xl font-bold text-green-600 mt-1">
-                  {data?.monthlyRevenue > 0
-                    ? `${((data.monthlyCollected / data.monthlyRevenue) * 100).toFixed(1)}%`
-                    : '—'}
+                  {data?.collectionRatePct != null ? `${Number(data.collectionRatePct).toFixed(1)}%` : '—'}
                 </p>
               </div>
             </div>
@@ -77,13 +75,13 @@ export default function CostAnalysis() {
                     label: 'Collected',
                     value: data?.monthlyCollected ?? 0,
                     color: 'bg-green-500',
-                    pct: data?.monthlyRevenue > 0 ? (data.monthlyCollected / data.monthlyRevenue) * 100 : 0,
+                    pct: data?.collectionRatePct ?? 0,
                   },
                   {
                     label: 'Pending',
                     value: data?.monthlyPending ?? 0,
                     color: 'bg-yellow-400',
-                    pct: data?.monthlyRevenue > 0 ? (data.monthlyPending / data.monthlyRevenue) * 100 : 0,
+                    pct: data?.pendingPct ?? 0,
                   },
                 ].map((item) => (
                   <div key={item.label}>

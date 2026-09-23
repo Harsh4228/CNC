@@ -171,6 +171,19 @@ export const router = createBrowserRouter([
             element: <ProtectedRoute module="master/machines">{lp(() => import('@/pages/master/Machines'))}</ProtectedRoute>,
           },
           {
+            path: 'master/machines/new',
+            element: <ProtectedRoute module="master/machines">{lp(() => import('@/pages/master/MachineForm'))}</ProtectedRoute>,
+          },
+          {
+            path: 'master/machines/:id/edit',
+            element: <ProtectedRoute module="master/machines">{lp(() => import('@/pages/master/MachineForm'))}</ProtectedRoute>,
+          },
+          {
+            path: 'master/cost-heads',
+            // Cost heads are managed from a tab on the Machines page; keep old links working
+            element: <Navigate to="/master/machines?tab=cost-heads" replace />,
+          },
+          {
             path: 'master/machines/:id',
             element: <ProtectedRoute module="master/machines">{lp(() => import('@/pages/master/MachineDetail'))}</ProtectedRoute>,
           },

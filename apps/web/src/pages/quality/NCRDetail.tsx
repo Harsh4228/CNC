@@ -25,7 +25,7 @@ export default function NCRDetail() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['ncr', id] }); toast({ title: 'Disposition recorded' }) },
   })
 
-  const isOpen = !(ncr as any)?.disposition
+  const isOpen = (ncr as any)?.status === 'OPEN'
 
   return (
     <div className="space-y-6">
@@ -40,12 +40,12 @@ export default function NCRDetail() {
           <CardHeader><CardTitle>NCR Details</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
             <div className="flex justify-between"><span className="text-muted-foreground">NCR No</span><span className="font-mono font-medium">{(ncr as any)?.ncrNo}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Job Card ID</span><span className="font-mono text-xs">{(ncr as any)?.jobCardId?.slice(0, 8)}…</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Job Card</span><span className="font-mono text-xs">{(ncr as any)?.jcNo ?? ((ncr as any)?.jobCardId ? `${(ncr as any).jobCardId.slice(0, 8)}…` : '—')}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Non-conforming Qty</span><span className="font-medium">{(ncr as any)?.qty}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Date</span><span>{formatDate((ncr as any)?.createdAt)}</span></div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Status</span>
-              <StatusBadge status={(ncr as any)?.disposition ? 'CLOSED' : 'OPEN'} />
+              {(ncr as any)?.status && <StatusBadge status={(ncr as any).status} />}
             </div>
           </CardContent>
         </Card>

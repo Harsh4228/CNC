@@ -20,10 +20,12 @@ export default function DailyProductionReport() {
     enabled: !!date,
   })
 
-  const hourlySlots: { slot: string; goodQty: number; rejectQty: number }[] = data?.hourlySlots ?? []
-  const totals = data?.totals ?? { goodQty: 0, rejectQty: 0 }
-  const totalPcs = totals.goodQty + totals.rejectQty
-  const rejection = totalPcs > 0 ? ((totals.rejectQty / totalPcs) * 100).toFixed(1) : '0.0'
+  // All totals / percentages are computed by the API
+  const hourlySlots: { slot: string; goodQty: number; rejectQty: number; totalQty: number }[] = data?.hourlySlots ?? []
+  const totals = data?.totals ?? { goodQty: 0, rejectQty: 0, totalQty: 0, rejectionPct: 0 }
+  const totalPcs: number = totals.totalQty ?? 0
+  const rejection = Number(totals.rejectionPct ?? 0).toFixed(1)
+  const maxTotal: number = data?.maxSlotQty ?? 1
 
   return (
     <div className="space-y-6">
@@ -93,9 +95,7 @@ export default function DailyProductionReport() {
                 </thead>
                 <tbody>
                   {hourlySlots.map((row) => {
-                    const total = row.goodQty + row.rejectQty
-                    const maxTotal = Math.max(...hourlySlots.map((r) => r.goodQty + r.rejectQty), 1)
-                    const barPct = (total / maxTotal) * 100
+                    const total = row.totalQty ?? 0
                     return (
                       <tr key={row.slot} className={cn('border-b', total > 0 ? '' : 'text-muted-foreground')}>
                         <td className="border px-3 py-1.5 font-mono">{row.slot}</td>

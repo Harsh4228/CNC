@@ -1,0 +1,63 @@
+// Shared Zod building blocks for every module's *.validators.ts.
+// z.object() strips unknown keys by default — that is what stops clients from writing
+// columns they were never meant to touch (mass assignment). Don't use .passthrough().
+import { z } from 'zod'
+
+const isBlank = (v: unknown) => v === '' || v === undefined || v === null
+
+// ── Primitives ───────────────────────────────────────────────────────────────
+export const uuid = z.string().uuid('Invalid id')
+export const optUuid = z.preprocess(v => (isBlank(v) ? null : v), uuid.nullable())
+
+export const reqText = (max = 255) => z.string().trim().min(1, 'Required').max(max)
+export const optText = (max = 10_000) =>
+  z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().max(max).nullable())
+
+export const reqInt = z.coerce.number().int()
+export const optInt = z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().int().nullable())
+export const optPosInt = z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().int().min(0).nullable())
+
+// Drizzle `numeric` columns take strings; these coerce and hand back strings.
+export const reqNum = z.coerce.number().transform(String)
+export const optNum = z.preprocess(
+  v => (isBlank(v) ? null : v),
+  z.coerce.number().min(0).nullable().transform(v => (v === null ? null : String(v))),
+)
+/** Money / quantity that must never be null: blank → "0". */
+export const amount = z.preprocess(v => (isBlank(v) ? 0 : v), z.coerce.number().min(0).transform(String))
+
+export const reqDate = z.coerce.date()
+export const optDate = z.preprocess(v => (isBlank(v) ? null : v), z.coerce.date().nullable())
+
+/** Booleans from JSON bodies or query strings ('true' / 'false'). */
+export const bool = z.preprocess(v => (v === 'true' ? true : v === 'false' ? false : v), z.boolean())
+
+// ── Params ───────────────────────────────────────────────────────────────────
+export const idParams = z.object({ id: uuid })
+/** For routes like /:id/certifications/:certId → uuidParams('id', 'certId') */
+export const uuidParams = <K extends string>(...keys: K[]) =>
+  z.object(Object.fromEntries(keys.map(k => [k, uuid])) as Record<K, typeof uuid>)
+
+// ── Query ────────────────────────────────────────────────────────────────────
+// The web client sends `limit`; controllers read `pageSize`. Accept both, emit pageSize.
+export const listQuery = z
+  .object({
+    page: z.coerce.number().int().min(1).optional(),
+    pageSize: z.coerce.number().int().min(1).max(500).optional(),
+    limit: z.coerce.number().int().min(1).max(500).optional(),
+    search: z.string().trim().max(200).optional(),
+    isActive: bool.optional(),
+  })
+  .transform(({ limit, pageSize, ...rest }) => ({ ...rest, pageSize: pageSize ?? limit }))
+
+/** Extend list filters: listQueryWith({ status: z.enum([...]).optional() }) */
+export const listQueryWith = <T extends z.ZodRawShape>(shape: T) =>
+  listQuery.innerType().extend(shape)
+    .transform(({ limit, pageSize, ...rest }) => ({ ...rest, pageSize: pageSize ?? limit }))
+
+export const dateRangeQuery = z.object({
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+})
+
+export const emptyObject = z.object({})

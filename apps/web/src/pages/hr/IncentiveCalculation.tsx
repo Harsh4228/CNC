@@ -45,13 +45,17 @@ export default function IncentiveCalculation() {
   })
 
   const records: Incentive[] = data?.items || []
-  const totalIncentive = records.reduce((sum, r) => sum + Number(r.totalAmount || 0), 0)
-  const approved = records.filter((r) => r.status === 'APPROVED').length
+  // Totals come from the API (whole period, not just this page). Amounts are omitted for roles
+  // that may not see pay data, so every amount cell tolerates a missing value.
+  const summary = data?.summary
+  const money = (v: unknown) => (v === undefined || v === null ? '-' : formatCurrency(Number(v)))
 
   const columns: ColumnDef<Incentive>[] = [
     {
-      accessorKey: 'employeeId', header: 'Employee ID',
-      cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string)?.slice(0, 8)}…</span>,
+      id: 'employee', header: 'Employee',
+      cell: ({ row }) => row.original.employeeName
+        ? <div><p className="font-medium text-sm">{row.original.employeeName}</p><p className="text-xs text-muted-foreground font-mono">{row.original.employeeCode}</p></div>
+        : <span className="font-mono text-xs">{row.original.employeeId?.slice(0, 8)}…</span>,
     },
     {
       accessorKey: 'periodFrom', header: 'Period From',
@@ -61,12 +65,12 @@ export default function IncentiveCalculation() {
       accessorKey: 'periodTo', header: 'Period To',
       cell: ({ getValue }) => formatDate(getValue() as string),
     },
-    { accessorKey: 'baseAmount', header: 'Base Amount', cell: ({ getValue }) => formatCurrency(Number(getValue())) },
-    { accessorKey: 'efficiencyBonus', header: 'Efficiency Bonus', cell: ({ getValue }) => formatCurrency(Number(getValue())) },
-    { accessorKey: 'qualityBonus', header: 'Quality Bonus', cell: ({ getValue }) => formatCurrency(Number(getValue())) },
+    { accessorKey: 'baseAmount', header: 'Base Amount', cell: ({ getValue }) => money(getValue()) },
+    { accessorKey: 'efficiencyBonus', header: 'Efficiency Bonus', cell: ({ getValue }) => money(getValue()) },
+    { accessorKey: 'qualityBonus', header: 'Quality Bonus', cell: ({ getValue }) => money(getValue()) },
     {
       accessorKey: 'totalAmount', header: 'Total',
-      cell: ({ getValue }) => <span className="font-bold text-green-600">{formatCurrency(Number(getValue()))}</span>,
+      cell: ({ getValue }) => <span className="font-bold text-green-600">{money(getValue())}</span>,
     },
     { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
     {
@@ -107,9 +111,11 @@ export default function IncentiveCalculation() {
       />
 
       <div className="grid grid-cols-3 gap-4">
-        <KPICard title="Total Incentive" value={formatCurrency(totalIncentive)} icon={IndianRupee} color="green" />
-        <KPICard title="Records" value={records.length} icon={Users} color="blue" />
-        <KPICard title="Approved" value={approved} icon={CheckCircle} color="green" />
+        {summary?.totalAmount !== undefined && (
+          <KPICard title="Total Incentive" value={formatCurrency(summary.totalAmount)} icon={IndianRupee} color="green" />
+        )}
+        <KPICard title="Records" value={summary?.count ?? records.length} icon={Users} color="blue" />
+        <KPICard title="Approved" value={summary?.approvedCount ?? 0} icon={CheckCircle} color="green" />
       </div>
 
       <DataTable

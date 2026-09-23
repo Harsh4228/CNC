@@ -72,7 +72,7 @@ export default function NCRList() {
       id: 'jobCard',
       header: 'Job Card',
       cell: ({ row }) => row.original.jobCardId
-        ? <span className="font-mono text-sm">{row.original.jobCardId?.slice(0, 8)}…</span>
+        ? <span className="font-mono text-sm">{row.original.jcNo ?? `${row.original.jobCardId.slice(0, 8)}…`}</span>
         : <span className="text-muted-foreground">—</span>,
     },
     {

@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { format, differenceInDays, isAfter } from 'date-fns'
+import { isAfter } from 'date-fns'
 import {
   ArrowLeft, Mail, Phone, MapPin, CreditCard, Building, Edit,
   FileText, AlertTriangle, Receipt, TrendingUp, Package,
@@ -49,16 +49,6 @@ type FormData = z.infer<typeof schema>
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function ageBucket(dueDate: string | null): '0-30' | '31-60' | '61-90' | '90+' | 'current' {
-  if (!dueDate) return 'current'
-  const days = differenceInDays(new Date(), new Date(dueDate))
-  if (days <= 0) return 'current'
-  if (days <= 30) return '0-30'
-  if (days <= 60) return '31-60'
-  if (days <= 90) return '61-90'
-  return '90+'
-}
-
 function PriorityBadge({ priority }: { priority: string }) {
   const styles: Record<string, string> = {
     LOW:      'bg-slate-100 text-slate-600',
@@ -82,9 +72,9 @@ function RecordPaymentModal({
   const [form, setForm] = useState({ invoiceId: '', amount: '', paymentMode: 'NEFT', referenceNo: '', notes: '' })
   const [error, setError] = useState('')
 
-  const unpaid = invoices.filter(inv => inv.status !== 'PAID' && inv.status !== 'CANCELLED')
+  const unpaid = invoices.filter(inv => inv.isOpen)
   const selected = unpaid.find(inv => inv.id === form.invoiceId)
-  const balance = selected ? (parseFloat(selected.totalAmount) - parseFloat(selected.paidAmount || '0')) : 0
+  const balance = Number(selected?.balance ?? 0)
 
   const mutation = useMutation({
     mutationFn: (data: unknown) => financeApi.recordPayment(data),
@@ -121,7 +111,7 @@ function RecordPaymentModal({
             <option value="">Select invoice…</option>
             {unpaid.map(inv => (
               <option key={inv.id} value={inv.id}>
-                {inv.invNo} — Balance: {formatCurrency(parseFloat(inv.totalAmount) - parseFloat(inv.paidAmount || '0'))}
+                {inv.invNo} — Balance: {formatCurrency(Number(inv.balance ?? 0))}
               </option>
             ))}
           </select>
@@ -199,33 +189,19 @@ export default function CustomerDetail() {
   const dispatches: any[] = dispatchRaw?.items    ?? dispatchRaw    ?? []
   const production: any[] = productionRaw?.items  ?? productionRaw  ?? []
 
-  // ── Financial calculations ──
-  const totalRevenue   = invoices.reduce((s, inv) => s + (parseFloat(inv.totalAmount) || 0), 0)
-  const totalPaid      = invoices.reduce((s, inv) => s + (parseFloat(inv.paidAmount)  || 0), 0)
-  const totalOutstanding = totalRevenue - totalPaid
-  const overdueInvoices  = invoices.filter(inv => inv.dueDate && isAfter(new Date(), new Date(inv.dueDate)) && inv.status !== 'PAID' && inv.status !== 'CANCELLED')
-  const overdueAmount    = overdueInvoices.reduce((s, inv) => s + ((parseFloat(inv.totalAmount) || 0) - (parseFloat(inv.paidAmount) || 0)), 0)
-
-  // Payment aging
-  const aging = { '0-30': 0, '31-60': 0, '61-90': 0, '90+': 0 }
-  for (const inv of overdueInvoices) {
-    const b = (parseFloat(inv.totalAmount) || 0) - (parseFloat(inv.paidAmount) || 0)
-    const bucket = ageBucket(inv.dueDate)
-    if (bucket !== 'current') aging[bucket] += b
-  }
-
-  // ── Performance ──
-  const openComplaints     = complaints.filter(c => c.status === 'OPEN' || c.status === 'IN_PROGRESS').length
-  const dispatchedOrders   = dispatches.filter(d => d.status === 'DISPATCHED' || d.status === 'DELIVERED').length
-  const onTimeDispatches   = dispatches.filter(d => {
-    if (!d.dispatchDate) return false
-    const so = orders.find(o => o.id === d.soId)
-    if (!so?.deliveryDate) return true
-    return !isAfter(new Date(d.dispatchDate), new Date(so.deliveryDate))
-  }).length
-  const onTimePct = dispatchedOrders > 0 ? Math.round((onTimeDispatches / dispatchedOrders) * 100) : null
-  const quotationWonCount  = quotations.filter(q => q.status === 'ACCEPTED').length
-  const conversionRate     = quotations.length > 0 ? Math.round((quotationWonCount / quotations.length) * 100) : null
+  // ── KPIs computed by the API (money fields are absent for roles without cost access) ──
+  const { data: summary } = useQuery({ queryKey: ['customer-summary', id], queryFn: () => masterApi.getCustomerSummary(id!), enabled: !!id })
+  const hasFinance       = summary?.totalRevenue !== undefined
+  const totalRevenue     = Number(summary?.totalRevenue ?? 0)
+  const totalPaid        = Number(summary?.totalPaid ?? 0)
+  const totalOutstanding = Number(summary?.totalOutstanding ?? 0)
+  const overdueCount     = Number(summary?.overdueCount ?? 0)
+  const overdueAmount    = Number(summary?.overdueAmount ?? 0)
+  const aging: Record<string, number> = summary?.aging ?? {}
+  const openComplaints   = Number(summary?.openComplaints ?? 0)
+  const onTimePct: number | null        = summary?.onTimePct ?? null
+  const quotationWonCount = Number(summary?.quotationWonCount ?? 0)
+  const conversionRate: number | null   = summary?.conversionRate ?? null
 
   // ── Edit form ──
   const { register, handleSubmit, reset, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
@@ -302,9 +278,9 @@ export default function CustomerDetail() {
       id: 'progress',
       header: 'Progress',
       cell: ({ row }) => {
-        const qty     = parseFloat(row.original.qty) || 0
-        const done    = parseFloat(row.original.qtyCompleted) || 0
-        const pct     = qty > 0 ? Math.round((done / qty) * 100) : 0
+        const qty     = row.original.qty
+        const done    = row.original.qtyCompleted
+        const pct     = row.original.progressPct ?? 0
         return (
           <div className="flex items-center gap-2 min-w-[120px]">
             <Progress value={pct} className="h-1.5 flex-1" />
@@ -362,7 +338,7 @@ export default function CustomerDetail() {
       id: 'balance',
       header: 'Balance',
       cell: ({ row }) => {
-        const bal = (parseFloat(row.original.totalAmount) || 0) - (parseFloat(row.original.paidAmount) || 0)
+        const bal = Number(row.original.balance ?? 0)
         return <span className={bal > 0 ? 'font-semibold text-red-600' : 'text-emerald-600'}>{formatCurrency(bal)}</span>
       },
     },
@@ -414,7 +390,7 @@ export default function CustomerDetail() {
         <div className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3">
           <BadgeAlert className="h-5 w-5 text-red-500 shrink-0" />
           <p className="text-sm font-medium text-red-800">
-            {overdueInvoices.length} overdue invoice{overdueInvoices.length > 1 ? 's' : ''} totalling{' '}
+            {overdueCount} overdue invoice{overdueCount > 1 ? 's' : ''} totalling{' '}
             <span className="font-bold">{formatCurrency(overdueAmount)}</span>. Follow up required.
           </p>
           <Button size="sm" variant="outline" className="ml-auto border-red-300 text-red-700 hover:bg-red-100"
@@ -428,8 +404,8 @@ export default function CustomerDetail() {
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         {[
           { label: 'Total Orders',     value: orders.length,               icon: FileText,       color: 'text-blue-500' },
-          { label: 'Total Revenue',    value: formatCurrency(totalRevenue), icon: TrendingUp,     color: 'text-emerald-500' },
-          { label: 'Outstanding',      value: formatCurrency(totalOutstanding), icon: Receipt,    color: totalOutstanding > 0 ? 'text-amber-500' : 'text-emerald-500' },
+          { label: 'Total Revenue',    value: hasFinance ? formatCurrency(totalRevenue) : '—', icon: TrendingUp,     color: 'text-emerald-500' },
+          { label: 'Outstanding',      value: hasFinance ? formatCurrency(totalOutstanding) : '—', icon: Receipt,    color: totalOutstanding > 0 ? 'text-amber-500' : 'text-emerald-500' },
           { label: 'Open Complaints',  value: openComplaints,              icon: AlertTriangle,  color: openComplaints > 0 ? 'text-red-500' : 'text-slate-400' },
         ].map(({ label, value, icon: Icon, color }) => (
           <Card key={label} className="shadow-sm">
@@ -529,7 +505,7 @@ export default function CustomerDetail() {
             </Card>
 
             {/* Financial Health */}
-            <Card>
+            {hasFinance && <Card>
               <CardHeader className="pb-3"><CardTitle className="text-sm">Financial Health</CardTitle></CardHeader>
               <CardContent className="space-y-4 text-sm">
                 <div className="flex justify-between">
@@ -568,7 +544,7 @@ export default function CustomerDetail() {
                   </div>
                 )}
               </CardContent>
-            </Card>
+            </Card>}
 
             {/* Performance */}
             <Card>
@@ -696,7 +672,7 @@ export default function CustomerDetail() {
         <TabsContent value="invoices" className="mt-4">
           <div className="mb-3 flex items-center justify-between">
             <p className="text-sm text-muted-foreground">
-              {overdueInvoices.length > 0 && <span className="text-red-600 font-medium">{overdueInvoices.length} overdue · </span>}
+              {overdueCount > 0 && <span className="text-red-600 font-medium">{overdueCount} overdue · </span>}
               {invoices.length} total
             </p>
             <Button size="sm" onClick={() => setPaymentOpen(true)} disabled={invoices.length === 0}>

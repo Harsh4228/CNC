@@ -62,7 +62,10 @@ export default function ManagementDashboard() {
             />
             <KPICard title="Dispatched Today" value={data?.dispatchedToday ?? 0} unit="pcs" icon={Send} color="green" />
             <KPICard title="At-Risk Orders" value={data?.atRiskWorkOrders ?? 0} unit="orders" icon={AlertTriangle} color="red" />
-            <KPICard title="Pending Invoices" value={formatCurrency(data?.pendingInvoicesAmount ?? 0)} icon={DollarSign} color="yellow" />
+            {/* Money KPI is only sent to cost roles (ADMIN / MANAGER / FINANCE) */}
+            {data?.pendingInvoicesAmount !== undefined && (
+              <KPICard title="Pending Invoices" value={formatCurrency(data.pendingInvoicesAmount)} icon={DollarSign} color="yellow" />
+            )}
             <KPICard
               title="Breakdowns Today"
               value={data?.breakdownsToday ?? 0}

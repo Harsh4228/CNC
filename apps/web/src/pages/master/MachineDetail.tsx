@@ -1,6 +1,6 @@
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Wrench, Calendar, BarChart2, Layers } from 'lucide-react'
+import { ArrowLeft, Wrench, Calendar, BarChart2, Layers, Edit, IndianRupee } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
@@ -8,13 +8,18 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { masterApi, maintenanceApi, productionApi } from '@/lib/api'
-import { formatDate } from '@/lib/utils'
+import { formatDate, formatCurrency } from '@/lib/utils'
+import { usePermissions } from '@/hooks/usePermissions'
+import { COST_BASIS_LABEL, enumLabel } from '@/lib/machineCost'
+import type { Machine } from '@/types'
 
 export default function MachineDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
 
-  const { data: machine } = useQuery({
+  const { canEdit } = usePermissions()
+
+  const { data: machine } = useQuery<Machine>({
     queryKey: ['machine', id],
     queryFn: () => masterApi.getMachine(id!),
     enabled: !!id,
@@ -56,6 +61,9 @@ export default function MachineDetail() {
 
   const oee = (oeeData as any)?.oee ?? oeeData
 
+  const costs = machine?.costs ?? []
+  const rate = machine?.rate // computed by the API; absent for roles without cost access
+
   // Nearest upcoming PM due date from schedules
   const nextPmDue = (pmSchedules as any[])
     .filter((s: any) => s.nextDueAt)
@@ -66,23 +74,30 @@ export default function MachineDetail() {
     <div className="space-y-6">
       <PageHeader
         title={machine?.name || ''}
-        description={`${machine?.code} — ${machine?.machineType ?? ''}`}
+        description={`${machine?.code ?? ''} — ${enumLabel(machine?.controlType)} ${enumLabel(machine?.machineType)}`}
         breadcrumbs={[
           { label: 'Master Data' },
           { label: 'Machines', href: '/master/machines' },
           { label: machine?.name || '' },
         ]}
-        actions={
+        actions={<>
           <Button variant="outline" onClick={() => navigate('/master/machines')}>
             <ArrowLeft className="mr-2 h-4 w-4" />
             Back
           </Button>
-        }
+          {canEdit('master/machines') && (
+            <Button onClick={() => navigate(`/master/machines/${id}/edit`)}>
+              <Edit className="mr-2 h-4 w-4" />
+              Edit
+            </Button>
+          )}
+        </>}
       />
 
       <Tabs defaultValue="details">
         <TabsList>
           <TabsTrigger value="details">Details</TabsTrigger>
+          {rate && <TabsTrigger value="costs">Costs</TabsTrigger>}
           <TabsTrigger value="pm">PM Schedule</TabsTrigger>
           <TabsTrigger value="maintenance">Maintenance History</TabsTrigger>
           <TabsTrigger value="oee">OEE Analytics</TabsTrigger>
@@ -103,7 +118,15 @@ export default function MachineDetail() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Type</span>
-                  <span>{machine?.machineType}</span>
+                  <span>{enumLabel(machine?.machineType)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Control</span>
+                  <span>{enumLabel(machine?.controlType)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Controller</span>
+                  <span>{machine?.controllerMake || '-'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Manufacturer</span>
@@ -142,8 +165,36 @@ export default function MachineDetail() {
                   <span>{machine?.shiftCapacityHours || '-'}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Energy Rating (kW)</span>
+                  <span className="text-muted-foreground">Connected Load (kW)</span>
                   <span>{machine?.energyRatingKw || '-'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Axes / Spindle RPM</span>
+                  <span>{machine?.numberOfAxes || '-'} / {machine?.spindleMaxRpm || '-'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Spindle Power (kW)</span>
+                  <span>{machine?.spindlePowerKw || '-'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Tool Magazine</span>
+                  <span>{machine?.toolMagazineCapacity || '-'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Travel X / Y / Z (mm)</span>
+                  <span>{[machine?.xTravelMm, machine?.yTravelMm, machine?.zTravelMm].map((v) => v || '-').join(' / ')}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Table Size</span>
+                  <span>{machine?.tableSize || '-'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Max Job Weight (kg)</span>
+                  <span>{machine?.maxJobWeightKg || '-'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Max Turning Dia (mm)</span>
+                  <span>{machine?.maxTurningDiaMm || '-'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Purchase Date</span>
@@ -167,6 +218,103 @@ export default function MachineDetail() {
             </Card>
           </div>
         </TabsContent>
+
+        {/* ── Costs ──────────────────────────────────────────── */}
+        {rate && <TabsContent value="costs" className="mt-4 space-y-4">
+          <div className="grid gap-4 sm:grid-cols-4">
+            {[
+              { label: 'Running cost / hr', value: rate?.running },
+              { label: 'Depreciation / hr', value: rate?.depreciation },
+              { label: 'Machine hour rate (computed)', value: rate?.total },
+              { label: 'Fixed hourly rate', value: machine?.hourlyRate != null ? Number(machine.hourlyRate) : null },
+            ].map(({ label, value }) => (
+              <Card key={label}>
+                <CardContent className="pt-6">
+                  <p className="text-sm text-muted-foreground">{label}</p>
+                  <p className="mt-1 text-2xl font-bold">{value != null ? formatCurrency(value) : '—'}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
+            <Card>
+              <CardHeader><CardTitle>Asset</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Purchase Cost</span>
+                  <span>{formatCurrency(Number(machine?.purchaseCost ?? 0))}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Installation Cost</span>
+                  <span>{formatCurrency(Number(machine?.installationCost ?? 0))}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Salvage Value</span>
+                  <span>{formatCurrency(Number(machine?.salvageValue ?? 0))}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Useful Life</span>
+                  <span>{machine?.usefulLifeYears ? `${machine.usefulLifeYears} yrs` : '-'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Depreciation Rate</span>
+                  <span>{machine?.depreciationRate ? `${machine.depreciationRate}%` : '-'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Hours / Month</span>
+                  <span>{rate?.hoursPerMonth ?? '-'}</span>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="md:col-span-2">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <IndianRupee className="h-5 w-5" />
+                  Running Cost Heads
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {costs.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
+                    <IndianRupee className="mb-2 h-8 w-8 opacity-40" />
+                    <p className="text-sm">No cost heads assigned to this machine.</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b">
+                          <th className="pb-2 text-left font-medium text-muted-foreground">Cost Head</th>
+                          <th className="pb-2 text-left font-medium text-muted-foreground">Category</th>
+                          <th className="pb-2 text-right font-medium text-muted-foreground">Amount</th>
+                          <th className="pb-2 text-right font-medium text-muted-foreground">₹ / hour</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {costs.map((c) => (
+                          <tr key={c.id}>
+                            <td className="py-2 font-medium">
+                              {c.costHeadName}
+                              {c.notes && <p className="text-xs font-normal text-muted-foreground">{c.notes}</p>}
+                            </td>
+                            <td className="py-2 text-muted-foreground">{enumLabel(c.category)}</td>
+                            <td className="py-2 text-right">
+                              {formatCurrency(Number(c.amount))}{' '}
+                              <span className="text-xs text-muted-foreground">{COST_BASIS_LABEL[c.basis].replace('₹ ', '')}</span>
+                            </td>
+                            <td className="py-2 text-right font-mono">{formatCurrency(c.perHour)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>}
 
         {/* ── PM Schedule ────────────────────────────────────── */}
         <TabsContent value="pm" className="mt-4">

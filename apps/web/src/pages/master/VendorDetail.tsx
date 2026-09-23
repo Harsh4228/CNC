@@ -108,16 +108,21 @@ export default function VendorDetail() {
   const pos: any[] = Array.isArray(poData) ? poData : (poData?.items ?? [])
   const grns: any[] = Array.isArray(grnData) ? grnData : (grnData?.items ?? [])
 
-  // Performance metrics
-  const deliveredPos = pos.filter((p: any) => p.status === 'RECEIVED' || p.status === 'CLOSED')
-  const onTimeCount = deliveredPos.filter(
-    (p: any) => p.expectedDelivery && p.updatedAt && new Date(p.updatedAt) <= new Date(p.expectedDelivery)
-  ).length
-  const onTimeDeliveryPct = deliveredPos.length > 0
-    ? Math.round((onTimeCount / deliveredPos.length) * 100) : 0
-  const totalSpend = pos.reduce((sum: number, p: any) => sum + (parseFloat(p.totalAmount) || 0), 0)
-  const pendingPos = pos.filter((p: any) => p.status === 'SENT' || p.status === 'PARTIAL')
-  const pendingValue = pendingPos.reduce((sum: number, p: any) => sum + (parseFloat(p.totalAmount) || 0), 0)
+  // Performance metrics — computed by the API (spend/value fields absent for roles without cost access)
+  const { data: summary } = useQuery({
+    queryKey: ['vendor-summary', id],
+    queryFn: () => masterApi.getVendorSummary(id!),
+    enabled: !!id,
+  })
+  const pendingPos = pos.filter((p: any) => p.isPending)
+  const deliveredCount = Number(summary?.deliveredCount ?? 0)
+  const onTimeCount = Number(summary?.onTimeCount ?? 0)
+  const onTimeDeliveryPct = Number(summary?.onTimeDeliveryPct ?? 0)
+  const overdueCount = Number(summary?.overdueCount ?? 0)
+  const statusCounts: Record<string, number> = summary?.statusCounts ?? {}
+  const money = (v: unknown) => (v === undefined || v === null ? '—' : formatCurrency(Number(v)))
+  const totalSpend = summary?.totalSpend
+  const pendingValue = summary?.pendingValue
 
   // Edit form
   const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<EditForm>({
@@ -185,7 +190,7 @@ export default function VendorDetail() {
     {
       accessorKey: 'totalAmount',
       header: 'Amount',
-      cell: ({ getValue }) => formatCurrency(parseFloat(getValue() as string) || 0),
+      cell: ({ getValue }) => money(getValue()),
     },
     {
       accessorKey: 'status',
@@ -236,10 +241,10 @@ export default function VendorDetail() {
     {
       accessorKey: 'expectedDelivery',
       header: 'Expected',
-      cell: ({ getValue }) => {
+      cell: ({ getValue, row }) => {
         const v = getValue() as string
         if (!v) return <span className="text-muted-foreground">-</span>
-        const daysLeft = Math.ceil((new Date(v).getTime() - Date.now()) / 86400000)
+        const daysLeft = Number(row.original.daysToDelivery ?? 0)
         const overdue = daysLeft < 0
         return (
           <span className={overdue ? 'text-red-600 font-medium' : daysLeft <= 3 ? 'text-amber-600' : ''}>
@@ -251,7 +256,7 @@ export default function VendorDetail() {
     {
       accessorKey: 'totalAmount',
       header: 'Value',
-      cell: ({ getValue }) => formatCurrency(parseFloat(getValue() as string) || 0),
+      cell: ({ getValue }) => money(getValue()),
     },
     {
       accessorKey: 'status',
@@ -287,19 +292,19 @@ export default function VendorDetail() {
       {/* KPI row */}
       <div className="grid gap-4 md:grid-cols-4">
         <KpiCard label="Total Orders" value={pos.length} icon={ShoppingCart} />
-        <KpiCard label="Total Spend" value={formatCurrency(totalSpend)} icon={TrendingUp} />
-        <KpiCard label="Pending Value" value={formatCurrency(pendingValue)} sub={`${pendingPos.length} open POs`} icon={Clock} color={pendingValue > 0 ? 'text-amber-600' : undefined} />
-        <KpiCard label="On-time Delivery" value={`${onTimeDeliveryPct}%`} sub={`${deliveredPos.length} completed`} icon={Truck} color={onTimeDeliveryPct >= 90 ? 'text-green-600' : onTimeDeliveryPct >= 70 ? 'text-amber-600' : 'text-red-600'} />
+        <KpiCard label="Total Spend" value={money(totalSpend)} icon={TrendingUp} />
+        <KpiCard label="Pending Value" value={money(pendingValue)} sub={`${pendingPos.length} open POs`} icon={Clock} color={Number(pendingValue ?? 0) > 0 ? 'text-amber-600' : undefined} />
+        <KpiCard label="On-time Delivery" value={`${onTimeDeliveryPct}%`} sub={`${deliveredCount} completed`} icon={Truck} color={onTimeDeliveryPct >= 90 ? 'text-green-600' : onTimeDeliveryPct >= 70 ? 'text-amber-600' : 'text-red-600'} />
       </div>
 
       {/* Pending deliveries alert */}
-      {pendingPos.some((p: any) => p.expectedDelivery && new Date(p.expectedDelivery) < new Date()) && (
+      {overdueCount > 0 && (
         <div className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
           <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
           <div>
             <p className="text-sm font-medium text-amber-800">Overdue Purchase Orders</p>
             <p className="text-xs text-amber-700">
-              {pendingPos.filter((p: any) => p.expectedDelivery && new Date(p.expectedDelivery) < new Date()).length} PO(s) past expected delivery date.
+              {overdueCount} PO(s) past expected delivery date.
             </p>
           </div>
         </div>
@@ -387,7 +392,7 @@ export default function VendorDetail() {
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-muted-foreground">Total Spend</span>
-                  <span className="text-sm font-bold">{formatCurrency(totalSpend)}</span>
+                  <span className="text-sm font-bold">{money(totalSpend)}</span>
                 </div>
               </CardContent>
             </Card>
@@ -430,7 +435,7 @@ export default function VendorDetail() {
                   {onTimeDeliveryPct}%
                 </p>
                 <p className="text-sm text-muted-foreground mt-1">On-time Delivery</p>
-                <p className="text-xs text-muted-foreground">{onTimeCount}/{deliveredPos.length} orders</p>
+                <p className="text-xs text-muted-foreground">{onTimeCount}/{deliveredCount} orders</p>
               </CardContent>
             </Card>
             <Card>
@@ -442,7 +447,7 @@ export default function VendorDetail() {
             </Card>
             <Card>
               <CardContent className="pt-6 text-center">
-                <p className="text-4xl font-bold text-primary">{formatCurrency(totalSpend)}</p>
+                <p className="text-4xl font-bold text-primary">{money(totalSpend)}</p>
                 <p className="text-sm text-muted-foreground mt-1">Total Spend</p>
               </CardContent>
             </Card>
@@ -464,7 +469,7 @@ export default function VendorDetail() {
               <CardContent>
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
                   {['DRAFT', 'SENT', 'PARTIAL', 'RECEIVED', 'CLOSED', 'CANCELLED'].map((s) => {
-                    const count = pos.filter((p: any) => p.status === s).length
+                    const count = statusCounts[s] ?? 0
                     if (count === 0) return null
                     return (
                       <div key={s} className="text-center">

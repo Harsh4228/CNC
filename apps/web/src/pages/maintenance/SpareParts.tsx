@@ -17,6 +17,9 @@ import { maintenanceApi } from '@/lib/api'
 import { Package, Wrench } from 'lucide-react'
 import type { SparePart } from '@/types'
 
+// API adds computed stock flags; unitCost / stockValue are omitted for non-cost roles
+type SparePartRow = SparePart & { isLowStock?: boolean; stockValue?: number }
+
 const schema = z.object({
   partNo: z.string().min(1, 'Required'),
   name: z.string().min(1, 'Required'),
@@ -64,11 +67,14 @@ export default function SpareParts() {
     onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
   })
 
-  const allParts = data?.items || []
-  const lowStock = allParts.filter((p: SparePart) => p.quantity <= p.minQuantity).length
-  const totalValue = allParts.reduce((sum: number, p: SparePart) => sum + (p.quantity * (p.unitCost || 0)), 0)
+  const allParts: SparePartRow[] = data?.items || []
+  // Counts and stock value are computed by the API over all matching parts
+  const totalParts: number = data?.summary?.totalParts ?? data?.total ?? allParts.length
+  const lowStock: number = data?.summary?.lowStock ?? 0
+  const totalValue: number | undefined = data?.summary?.totalValue
+  const canSeeCost = totalValue !== undefined
 
-  const columns: ColumnDef<SparePart>[] = [
+  const columns: ColumnDef<SparePartRow>[] = [
     { accessorKey: 'partNo', header: 'Part#', cell: ({ getValue }) => <span className="font-mono">{(getValue() as string) || '—'}</span> },
     { accessorKey: 'name', header: 'Name' },
     { accessorKey: 'storageLocation', header: 'Location', cell: ({ getValue }) => (getValue() as string) || '—' },
@@ -77,7 +83,7 @@ export default function SpareParts() {
       accessorKey: 'quantity', header: 'Stock',
       cell: ({ getValue, row }) => {
         const qty = getValue() as number
-        const low = qty <= row.original.minQuantity
+        const low = !!row.original.isLowStock
         return (
           <span className={low ? 'text-red-600 font-medium flex items-center gap-1' : 'font-medium'}>
             {low && <AlertTriangle className="h-3 w-3" />}{qty}
@@ -86,7 +92,9 @@ export default function SpareParts() {
       },
     },
     { accessorKey: 'minQuantity', header: 'Min Stock' },
-    { accessorKey: 'unitCost', header: 'Unit Cost', cell: ({ getValue }) => `₹${Number(getValue() || 0).toLocaleString('en-IN')}` },
+    ...(canSeeCost
+      ? [{ accessorKey: 'unitCost', header: 'Unit Cost', cell: ({ getValue }) => `₹${Number(getValue() || 0).toLocaleString('en-IN')}` } as ColumnDef<SparePartRow>]
+      : []),
     {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
@@ -107,9 +115,9 @@ export default function SpareParts() {
       />
 
       <div className="grid grid-cols-3 gap-4">
-        <KPICard title="Total Parts" value={allParts.length} icon={Package} color="blue" />
+        <KPICard title="Total Parts" value={totalParts} icon={Package} color="blue" />
         <KPICard title="Low Stock Alerts" value={lowStock} icon={AlertTriangle} color="red" />
-        <KPICard title="Total Value" value={`₹${totalValue.toLocaleString('en-IN')}`} icon={Wrench} color="green" />
+        {canSeeCost && <KPICard title="Total Value" value={`₹${(totalValue ?? 0).toLocaleString('en-IN')}`} icon={Wrench} color="green" />}
       </div>
 
       <DataTable

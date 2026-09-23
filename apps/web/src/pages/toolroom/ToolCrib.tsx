@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Wrench, ArrowUpDown, AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Undo2 } from 'lucide-react'
+import { useState } from 'react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -10,68 +10,107 @@ import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { toolroomApi } from '@/lib/api'
-import { formatDateTime } from '@/lib/utils'
-import type { Tool } from '@/types'
+import { formatCurrency, formatDateTime } from '@/lib/utils'
+
+/** Row shape from GET /toolroom/tools — life % and low-life alert are computed by the API. */
+type ToolRow = {
+  id: string
+  code: string
+  name: string
+  toolType?: string | null
+  lifeUnit: 'HOURS' | 'PIECES'
+  totalLife?: string | null
+  currentLifeRemaining?: string | null
+  lifeRemainingPct: number | null
+  lifeLowAlert: boolean
+  /** Only present for cost roles (ADMIN / MANAGER / FINANCE). */
+  costPerUnit?: string | null
+  isActive: boolean
+}
+
+type ToolIssueRow = {
+  id: string
+  toolCode?: string | null
+  toolName?: string | null
+  jcNo?: string | null
+  issuedToName?: string | null
+  issuedQty: number
+  outstandingQty: number
+  issuedAt: string
+}
 
 export default function ToolCrib() {
   const qc = useQueryClient()
-  const [page, setPage] = useState(1)
+  const [issuePage, setIssuePage] = useState(1)
 
   const { data: toolsData, isLoading } = useQuery({
-    queryKey: ['tools-crib', page],
-    queryFn: () => toolroomApi.getToolIssues({ page, limit: 20 }),
+    queryKey: ['toolroom-tools'],
+    queryFn: () => toolroomApi.getTools(),
   })
 
-  const { data: activeIssues } = useQuery({
-    queryKey: ['tool-issues', 'active'],
-    queryFn: () => toolroomApi.getToolIssues({ page: 1, limit: 50 }),
+  const { data: openIssues, isLoading: issuesLoading } = useQuery({
+    queryKey: ['tool-issues', 'open', issuePage],
+    queryFn: () => toolroomApi.getToolIssues({ status: 'open', page: issuePage, limit: 20 }),
   })
 
   const returnMutation = useMutation({
     mutationFn: (id: string) => toolroomApi.returnTool(id, {}),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['tool-issues'] }); toast({ title: 'Tool returned' }) },
+    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
-  const tools: Tool[] = Array.isArray(toolsData) ? toolsData : (toolsData?.items || [])
-  const activeTools = Array.isArray(activeIssues) ? activeIssues : (activeIssues?.items || [])
+  const tools: ToolRow[] = Array.isArray(toolsData) ? toolsData : (toolsData?.items ?? [])
   const lowLifeTools = tools.filter((t) => t.lifeLowAlert)
+  const showCost = tools.some((t) => t.costPerUnit !== undefined)
 
-  const toolColumns: ColumnDef<Tool>[] = [
+  const lifeCell = (t: ToolRow) => (
+    <span className={t.lifeLowAlert ? 'text-red-600 font-medium flex items-center gap-1' : 'font-medium'}>
+      {t.lifeLowAlert && <AlertTriangle className="h-3 w-3" />}
+      {t.currentLifeRemaining != null ? Number(t.currentLifeRemaining) : '—'} {t.lifeUnit}
+      {t.lifeRemainingPct != null && <span className="text-muted-foreground font-normal">({t.lifeRemainingPct}%)</span>}
+    </span>
+  )
+
+  const toolColumns: ColumnDef<ToolRow>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Name' },
     { accessorKey: 'toolType', header: 'Type', cell: ({ getValue }) => (getValue() as string) || '—' },
-    {
-      accessorKey: 'currentLifeRemaining', header: 'Life Remaining',
-      cell: ({ getValue, row }) => {
-        const remaining = Number(getValue() ?? 0)
-        const low = row.original.lifeLowAlert
-        return (
-          <span className={low ? 'text-red-600 font-medium flex items-center gap-1' : 'font-medium'}>
-            {low && <AlertTriangle className="h-3 w-3" />}
-            {remaining} {row.original.lifeUnit}
-          </span>
-        )
-      },
-    },
+    { id: 'life', header: 'Life Remaining', cell: ({ row }) => lifeCell(row.original) },
+    ...(showCost
+      ? [{
+        id: 'cost', header: 'Cost / Unit',
+        cell: ({ row }: { row: { original: ToolRow } }) =>
+          row.original.costPerUnit != null ? formatCurrency(Number(row.original.costPerUnit)) : '—',
+      } as ColumnDef<ToolRow>]
+      : []),
     {
       accessorKey: 'isActive', header: 'Status',
       cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} />,
     },
   ]
 
-  const issueColumns: ColumnDef<any>[] = [
+  const alertColumns: ColumnDef<ToolRow>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Tool Name' },
     { accessorKey: 'toolType', header: 'Type', cell: ({ getValue }) => (getValue() as string) || '—' },
+    { id: 'life', header: 'Life Left', cell: ({ row }) => lifeCell(row.original) },
+    { id: 'alert', header: 'Alert', cell: () => <Badge variant="destructive">Low Life</Badge> },
+  ]
+
+  const issueColumns: ColumnDef<ToolIssueRow>[] = [
+    { id: 'tool', header: 'Tool', cell: ({ row }) => <span className="font-mono">{row.original.toolCode ?? '—'}</span> },
+    { accessorKey: 'toolName', header: 'Name', cell: ({ getValue }) => (getValue() as string) || '—' },
+    { accessorKey: 'jcNo', header: 'Job Card', cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || '—'}</span> },
+    { accessorKey: 'issuedToName', header: 'Issued To', cell: ({ getValue }) => (getValue() as string) || '—' },
+    { accessorKey: 'outstandingQty', header: 'Qty Out' },
+    { accessorKey: 'issuedAt', header: 'Issued At', cell: ({ getValue }) => <span className="text-xs">{formatDateTime(getValue() as string)}</span> },
     {
-      accessorKey: 'currentLifeRemaining', header: 'Life Left',
-      cell: ({ getValue }) => <span className="font-medium">{Number(getValue() ?? 0)}</span>,
-    },
-    {
-      id: 'alert', header: 'Alert',
-      cell: ({ row }) => row.original.lifeLowAlert
-        ? <Badge variant="destructive">Low Life</Badge>
-        : <Badge variant="outline">OK</Badge>,
+      id: 'actions', header: '',
+      cell: ({ row }) => (
+        <Button variant="outline" size="sm" onClick={() => returnMutation.mutate(row.original.id)} disabled={returnMutation.isPending}>
+          <Undo2 className="mr-1 h-3 w-3" />Return
+        </Button>
+      ),
     },
   ]
 
@@ -93,23 +132,22 @@ export default function ToolCrib() {
               </Badge>
             )}
           </TabsTrigger>
+          <TabsTrigger value="issued">Issued ({openIssues?.total ?? 0})</TabsTrigger>
         </TabsList>
         <TabsContent value="tools" className="mt-4">
-          <DataTable
-            columns={toolColumns}
-            data={tools}
-            isLoading={isLoading}
-            pagination={toolsData && !Array.isArray(toolsData)
-              ? { page: toolsData.page, limit: toolsData.pageSize, total: toolsData.total, totalPages: toolsData.totalPages }
-              : undefined}
-            onPageChange={setPage}
-          />
+          <DataTable columns={toolColumns} data={tools} isLoading={isLoading} />
         </TabsContent>
         <TabsContent value="alerts" className="mt-4">
+          <DataTable columns={alertColumns} data={lowLifeTools} emptyMessage="No tools with low life remaining" />
+        </TabsContent>
+        <TabsContent value="issued" className="mt-4">
           <DataTable
             columns={issueColumns}
-            data={lowLifeTools}
-            emptyMessage="No tools with low life remaining"
+            data={openIssues?.items ?? []}
+            isLoading={issuesLoading}
+            pagination={openIssues ? { page: openIssues.page, limit: openIssues.pageSize, total: openIssues.total, totalPages: openIssues.totalPages } : undefined}
+            onPageChange={setIssuePage}
+            emptyMessage="No tools currently issued"
           />
         </TabsContent>
       </Tabs>

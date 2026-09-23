@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
 import { productionApi, salesApi } from '@/lib/api'
-import { formatDate, isOverdue, daysUntil } from '@/lib/utils'
+import { formatDate } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 
 interface WORow {
@@ -33,6 +33,8 @@ interface WORow {
   priority: string
   status: string
   item?: { name: string; code: string } | null
+  progressPct?: number
+  isOverdue?: boolean
   customer?: { name: string } | null
 }
 
@@ -84,13 +86,11 @@ export default function WorkOrders() {
   })
 
   const allWOs: WORow[] = data?.items || []
-  const openWOs = allWOs.filter(wo => ['PLANNED', 'RELEASED', 'IN_PROGRESS'].includes(wo.status)).length
-  const inProgressWOs = allWOs.filter(wo => wo.status === 'IN_PROGRESS').length
-  const dueThisWeek = allWOs.filter(wo => {
-    const days = daysUntil(wo.dueDate)
-    return days !== null && days >= 0 && days <= 7
-  }).length
-  const overdueWOs = allWOs.filter(wo => isOverdue(wo.dueDate) && wo.status !== 'COMPLETED').length
+  // KPI counts cover every matching WO and are computed by the API
+  const openWOs: number = data?.summary?.open ?? 0
+  const inProgressWOs: number = data?.summary?.inProgress ?? 0
+  const dueThisWeek: number = data?.summary?.dueThisWeek ?? 0
+  const overdueWOs: number = data?.summary?.overdue ?? 0
 
   const columns: ColumnDef<WORow>[] = [
     { accessorKey: 'woNo', header: 'WO#', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
@@ -107,7 +107,7 @@ export default function WorkOrders() {
         const wo = row.original
         const qty = Number(wo.qty ?? 0)
         const completed = Number(wo.qtyCompleted ?? 0)
-        const pct = qty > 0 ? Math.round((completed / qty) * 100) : 0
+        const pct = wo.progressPct ?? 0
         return (
           <div className="min-w-[140px]">
             <div className="text-xs mb-1">{completed}/{qty} pcs ({pct}%)</div>
@@ -120,7 +120,7 @@ export default function WorkOrders() {
       accessorKey: 'dueDate', header: 'Due Date',
       cell: ({ getValue, row }) => {
         const d = getValue() as string
-        const overdue = isOverdue(d) && row.original.status !== 'COMPLETED'
+        const overdue = !!row.original.isOverdue
         return (
           <span className={cn('font-medium', overdue && 'text-red-600')}>
             {formatDate(d)}

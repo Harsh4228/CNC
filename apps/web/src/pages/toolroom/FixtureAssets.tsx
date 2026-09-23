@@ -42,7 +42,7 @@ export default function FixtureAssets() {
 
   const { data, isLoading } = useQuery({
     queryKey: ['fixtures', page, search],
-    queryFn: () => toolroomApi.getFixtures({ page, limit: 20, search }),
+    queryFn: () => toolroomApi.getFixtures({ page, limit: 20, search: search || undefined }),
   })
 
   const { register, handleSubmit, reset, setValue, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
@@ -89,9 +89,10 @@ export default function FixtureAssets() {
   }
 
   const allItems = data?.items || []
-  const available = allItems.filter((f: any) => f.status === 'AVAILABLE').length
-  const inUse = allItems.filter((f: any) => f.status === 'IN_USE').length
-  const maintenance = allItems.filter((f: any) => f.status === 'MAINTENANCE').length
+  // Status counts across all fixtures come from the API (not just the current page).
+  const available = data?.summary?.available ?? 0
+  const inUse = data?.summary?.inUse ?? 0
+  const maintenance = data?.summary?.maintenance ?? 0
 
   const columns: ColumnDef<any>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },

@@ -41,10 +41,12 @@ export default function SalesOrderDetail() {
   const canClose = so?.status && ['DISPATCHED', 'INVOICED'].includes(so.status)
   const items: any[] = so?.items ?? []
 
-  const totalAmount = items.reduce((s, i) => s + Number(i.qty ?? 0) * Number(i.unitPrice ?? 0), 0)
-  const totalDispatched = items.reduce((s, i) => s + Number(i.qtyDispatched ?? 0), 0)
-  const totalOrdered = items.reduce((s, i) => s + Number(i.qty ?? 0), 0)
-  const dispatchPct = totalOrdered > 0 ? Math.round((totalDispatched / totalOrdered) * 100) : 0
+  // Totals and progress are computed by the API (so.summary / per-line fields)
+  const totalAmount: number = so?.summary?.totalAmount ?? 0
+  const totalDispatched: number = so?.summary?.dispatchedQty ?? 0
+  const totalOrdered: number = so?.summary?.totalQty ?? 0
+  const totalRemaining: number = so?.summary?.remainingQty ?? 0
+  const dispatchPct: number = so?.summary?.dispatchPct ?? 0
 
   // Add item form
   const { control, register, handleSubmit, reset: resetAdd, formState: { errors: addErrors } } = useForm<AddItemForm>({
@@ -203,8 +205,8 @@ export default function SalesOrderDetail() {
                       {items.map((item: any) => {
                         const qty = Number(item.qty ?? 0)
                         const dispatched = Number(item.qtyDispatched ?? 0)
-                        const remaining = qty - dispatched
-                        const pct = qty > 0 ? Math.round((dispatched / qty) * 100) : 0
+                        const remaining = Number(item.remainingQty ?? 0)
+                        const pct = Number(item.dispatchPct ?? 0)
                         const lineStatus = dispatched >= qty && qty > 0 ? 'COMPLETED' : dispatched > 0 ? 'IN_PROGRESS' : 'PENDING'
                         return (
                           <tr key={item.id}>
@@ -216,8 +218,8 @@ export default function SalesOrderDetail() {
                             <td className="py-2 text-right font-medium">{qty.toLocaleString()}</td>
                             <td className="py-2 text-right text-green-600 font-medium">{dispatched.toLocaleString()}</td>
                             <td className="py-2 text-right text-muted-foreground">{remaining.toLocaleString()}</td>
-                            <td className="py-2 text-right">{formatCurrency(item.unitPrice)}</td>
-                            <td className="py-2 text-right font-medium">{formatCurrency(Number(item.unitPrice) * qty)}</td>
+                            <td className="py-2 text-right">{item.unitPrice != null ? formatCurrency(Number(item.unitPrice)) : '-'}</td>
+                            <td className="py-2 text-right font-medium">{item.lineTotal != null ? formatCurrency(item.lineTotal) : '-'}</td>
                             <td className="py-2 text-muted-foreground">{item.deliveryDate ? formatDate(item.deliveryDate) : '—'}</td>
                             <td className="py-2">
                               <div className="flex items-center gap-2">
@@ -248,7 +250,7 @@ export default function SalesOrderDetail() {
                         <td className="pt-3">Total</td>
                         <td className="pt-3 text-right">{totalOrdered.toLocaleString()}</td>
                         <td className="pt-3 text-right text-green-600">{totalDispatched.toLocaleString()}</td>
-                        <td className="pt-3 text-right text-muted-foreground">{(totalOrdered - totalDispatched).toLocaleString()}</td>
+                        <td className="pt-3 text-right text-muted-foreground">{totalRemaining.toLocaleString()}</td>
                         <td />
                         <td className="pt-3 text-right text-base">{formatCurrency(totalAmount)}</td>
                         <td colSpan={isOpen ? 3 : 2} />
