@@ -2,20 +2,24 @@
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Eye } from 'lucide-react'
+import { Eye, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import type { Routing } from '@/types'
+import { NewRoutingDialog } from './NewRoutingDialog'
 
 export default function Routings() {
   const navigate = useNavigate()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
+  const [newOpen, setNewOpen] = useState(false)
+  const { canEdit } = usePermissions()
 
   const { data, isLoading } = useQuery({
     queryKey: ['routings', page, search],
@@ -44,7 +48,15 @@ export default function Routings() {
           : <span className="text-xs text-amber-600">No operations</span>
       },
     },
-    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+    {
+      accessorKey: 'status', header: 'Status',
+      cell: ({ row }) => (
+        <div className="flex flex-wrap items-center gap-1">
+          <StatusBadge status={row.original.status} />
+          {row.original.needsReview && <Badge variant="outline" className="border-amber-300 text-xs text-amber-700">Drawing changed — review</Badge>}
+        </div>
+      ),
+    },
     {
       id: 'approved',
       header: 'Approved',
@@ -69,6 +81,7 @@ export default function Routings() {
         title="Routings"
         description="Manage production routings and operation sequences"
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Routings' }]}
+        actions={canEdit('master/routings') && <Button onClick={() => setNewOpen(true)}><Plus className="mr-2 h-4 w-4" />New Routing</Button>}
       />
       <DataTable
         columns={columns}
@@ -81,6 +94,7 @@ export default function Routings() {
         searchPlaceholder="Search routings..."
         onRowClick={(row) => navigate(`/master/routings/${row.id}`)}
       />
+      <NewRoutingDialog open={newOpen} onOpenChange={setNewOpen} />
     </div>
   )
 }

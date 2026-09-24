@@ -10,7 +10,7 @@ export const engineeringController = {
 
   listDrawings: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      success(res, await engineeringService.listDrawings(q<{ page?: number; pageSize?: number; itemId?: string; search?: string }>(req)))
+      success(res, await engineeringService.listDrawings(q<{ page?: number; pageSize?: number; itemId?: string; customerId?: string; search?: string }>(req)))
     } catch (err) { next(err) }
   },
 
@@ -20,11 +20,17 @@ export const engineeringController = {
     } catch (err) { next(err) }
   },
 
-  uploadDrawingRevision: async (req: Request, res: Response, next: NextFunction) => {
+  /** New drawing or new revision (multipart, file required). */
+  uploadDrawing: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { itemId, revision, changeNotes } = req.body
-      const result = await engineeringService.uploadDrawingRevision({ itemId, revision, changeNotes, filePath: req.file?.path })
-      success(res, result, 'Drawing revision uploaded', 201)
+      const result = await engineeringService.uploadDrawing({ ...req.body, filePath: req.file?.path })
+      success(res, result, req.body.isRevision ? 'Drawing revision uploaded' : 'Drawing uploaded', 201)
+    } catch (err) { next(err) }
+  },
+
+  updateDrawing: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await engineeringService.updateDrawing(req.params.id, req.body), 'Drawing updated')
     } catch (err) { next(err) }
   },
 

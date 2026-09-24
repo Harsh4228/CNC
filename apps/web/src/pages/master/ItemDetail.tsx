@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, FileCode, GitBranch, Boxes, ClipboardCheck, History, FileImage } from 'lucide-react'
+import { ArrowLeft, Edit, Plus, FileCode, GitBranch, Boxes, ClipboardCheck, History, FileImage } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
@@ -9,10 +10,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { masterApi, engineeringApi, productionApi } from '@/lib/api'
 import { formatDate, getFileUrl } from '@/lib/utils'
+import { usePermissions } from '@/hooks/usePermissions'
+import { NewRoutingDialog } from './NewRoutingDialog'
 
 export default function ItemDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const { canEdit } = usePermissions()
+  const [newRoutingOpen, setNewRoutingOpen] = useState(false)
 
   const { data: item } = useQuery({
     queryKey: ['item', id],
@@ -73,12 +78,16 @@ export default function ItemDetail() {
           { label: 'Items', href: '/master/items' },
           { label: item?.name || '' },
         ]}
-        actions={
+        actions={<>
           <Button variant="outline" onClick={() => navigate('/master/items')}>
             <ArrowLeft className="mr-2 h-4 w-4" />
             Back
           </Button>
-        }
+          <Button onClick={() => navigate(`/master/items/${id}/edit`)}>
+            <Edit className="mr-2 h-4 w-4" />
+            Edit
+          </Button>
+        </>}
       />
 
       <Tabs defaultValue="details">
@@ -148,11 +157,16 @@ export default function ItemDetail() {
         {/* ── Routing ─────────────────────────────────────────── */}
         <TabsContent value="routing" className="mt-4">
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0">
               <CardTitle className="flex items-center gap-2">
                 <GitBranch className="h-5 w-5" />
                 Manufacturing Routings
               </CardTitle>
+              {canEdit('master/routings') && (
+                <Button size="sm" variant="outline" onClick={() => setNewRoutingOpen(true)}>
+                  <Plus className="mr-2 h-4 w-4" />New Routing
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
               {(routings as any[]).length === 0 ? (
@@ -284,6 +298,7 @@ export default function ItemDetail() {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b">
+                        <th className="pb-2 text-left font-medium text-muted-foreground">Drawing No</th>
                         <th className="pb-2 text-left font-medium text-muted-foreground">Current Revision</th>
                         <th className="pb-2 text-left font-medium text-muted-foreground">Last Updated</th>
                         <th className="pb-2 text-left font-medium text-muted-foreground">Approved</th>
@@ -296,6 +311,7 @@ export default function ItemDetail() {
                         const fileUrl = getFileUrl(d.currentRevisionData?.filePath)
                         return (
                           <tr key={d.id}>
+                            <td className="py-2"><p className="font-mono font-medium">{d.drawingNo}{d.isPrimary && <span className="ml-1 text-amber-500" title="Primary drawing">★</span>}</p>{d.title && <p className="text-xs text-muted-foreground">{d.title}</p>}</td>
                             <td className="py-2 font-mono font-medium">{d.currentRevision || '—'}</td>
                             <td className="py-2 text-muted-foreground">{formatDate(d.currentRevisionData?.createdAt)}</td>
                             <td className="py-2">
@@ -517,6 +533,7 @@ export default function ItemDetail() {
           </Card>
         </TabsContent>
       </Tabs>
+      <NewRoutingDialog open={newRoutingOpen} onOpenChange={setNewRoutingOpen} itemId={id} />
     </div>
   )
 }

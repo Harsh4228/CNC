@@ -5,7 +5,7 @@ import { upload } from '@/middleware/upload'
 import { validate } from '@/middleware/validate'
 import {
   emptyQuery, emptyBody,
-  listDrawingsQuery, drawingIdParams, revisionIdParams, uploadDrawingRevisionSchema,
+  listDrawingsQuery, drawingIdParams, revisionIdParams, uploadDrawingSchema, updateDrawingSchema,
   listNcProgramsQuery, ncProgramIdParams, ncVersionParams, uploadNcProgramSchema,
   listPpapQuery, ppapIdParams, createPpapSchema, updatePpapSchema,
 } from './engineering.validators'
@@ -20,8 +20,9 @@ const uploadFile = upload.single('file') as unknown as RequestHandler
 
 router.get('/drawings', requireInternal, validate({ query: listDrawingsQuery }), engineeringController.listDrawings)
 router.get('/drawings/:id', requireInternal, validate({ params: drawingIdParams, query: emptyQuery }), engineeringController.getDrawing)
-// find-or-create drawing + add revision (multipart)
-router.post('/drawings/upload', requireAny('ADMIN', 'MANAGER'), uploadFile, validate({ body: uploadDrawingRevisionSchema }), engineeringController.uploadDrawingRevision)
+// One upload for both a new drawing and a new revision (multipart; file required)
+router.post('/drawings', requireAny('ADMIN', 'MANAGER'), uploadFile, validate({ body: uploadDrawingSchema }), engineeringController.uploadDrawing)
+router.put('/drawings/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: drawingIdParams, body: updateDrawingSchema }), engineeringController.updateDrawing)
 router.put('/drawings/revisions/:revId/approve', requireAny('ADMIN', 'MANAGER', 'QUALITY'), validate({ params: revisionIdParams, body: emptyBody }), engineeringController.approveDrawingRevision)
 
 // ─── NC PROGRAMS ──────────────────────────────────────────────────────────────

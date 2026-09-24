@@ -280,14 +280,16 @@ export const masterApi = {
     api.get('/master/routings', { params }).then((r) => r.data),
   getRouting: (id: string) =>
     api.get(`/master/routings/${id}`).then((r) => r.data),
-  createRouting: (data: unknown) =>
-    api.post('/master/routings', data).then((r) => r.data),
-  updateRouting: (id: string, data: unknown) =>
-    api.put(`/master/routings/${id}`, data).then((r) => r.data),
+  /** New routing revision for an item (becomes active). Empty, or a copy of the current revision's steps. */
+  createItemRouting: (itemId: string, data: { copyFromCurrent?: boolean; operations?: unknown[] } = {}) =>
+    api.post(`/master/items/${itemId}/routing`, data).then((r) => r.data),
   updateRoutingOperations: (id: string, data: unknown) =>
     api.put(`/master/routings/${id}/operations`, data).then((r) => r.data),
   approveRouting: (id: string) =>
     api.post(`/master/routings/${id}/approve`).then((r) => r.data),
+  /** Drawing changed but the process didn't: keep the routing, point it at the current drawing revision. */
+  markRoutingReviewed: (id: string) =>
+    api.post(`/master/routings/${id}/mark-reviewed`).then((r) => r.data),
 
   // Materials
   getMaterials: (params?: Record<string, unknown>) =>
@@ -409,8 +411,15 @@ export const engineeringApi = {
     api.get('/engineering/drawings', { params }).then((r) => r.data),
   getDrawing: (id: string) =>
     api.get(`/engineering/drawings/${id}`).then((r) => r.data),
-  uploadDrawingRevision: (data: FormData) =>
-    api.post('/engineering/drawings/upload', data, {
+  /** Edit drawing details / item link (itemId null = Unassigned); isPrimary makes it the item's primary drawing. */
+  updateDrawing: (id: string, data: { drawingNo?: string; title?: string | null; drawingType?: string; itemId?: string | null; isPrimary?: boolean }) =>
+    api.put(`/engineering/drawings/${id}`, data).then((r) => r.data),
+  /**
+   * The one drawing upload (multipart, file required). New drawing: drawingNo, title?, drawingType?, itemId?, isPrimary?.
+   * Revision: isRevision=true + drawingId (+ itemId). Both: revision, changeNotes?, receivedDate?, customerRef?, file.
+   */
+  uploadDrawing: (data: FormData) =>
+    api.post('/engineering/drawings', data, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }).then((r) => r.data),
   approveDrawingRevision: (revId: string) =>

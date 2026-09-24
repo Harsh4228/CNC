@@ -192,6 +192,14 @@ export const router = createBrowserRouter([
             element: <ProtectedRoute module="master/items">{lp(() => import('@/pages/master/Items'))}</ProtectedRoute>,
           },
           {
+            path: 'master/items/new',
+            element: <ProtectedRoute module="master/items">{lp(() => import('@/pages/master/ItemForm'))}</ProtectedRoute>,
+          },
+          {
+            path: 'master/items/:id/edit',
+            element: <ProtectedRoute module="master/items">{lp(() => import('@/pages/master/ItemForm'))}</ProtectedRoute>,
+          },
+          {
             path: 'master/items/:id',
             element: <ProtectedRoute module="master/items">{lp(() => import('@/pages/master/ItemDetail'))}</ProtectedRoute>,
           },

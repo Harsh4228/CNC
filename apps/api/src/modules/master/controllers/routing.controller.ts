@@ -1,21 +1,31 @@
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges } from '@/db/schema'
+import {
+  items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges,
+  drawings, drawingRevisions,
+} from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { routingCols, type RoutingOperationInput } from '../master.types'
 import { listParams, sendPage, getPagination, whereAll, searchOn, routingStatus } from '../master.helpers'
+import { findPrimaryRevision } from '@/modules/engineering/drawingLinks'
 
 /** Full routing: item, status and every operation with its tools and gauges. Shared with item.controller. */
 export const findRouting = async (id: string) => {
   const [routing] = await db
-    .select({ ...routingCols, itemName: items.name, itemCode: items.code, itemDrawingNo: items.drawingNo })
+    .select({
+      ...routingCols, itemName: items.name, itemCode: items.code, itemDrawingNo: items.drawingNo,
+      builtDrawingNo: drawings.drawingNo, builtRevision: drawingRevisions.revision, builtRevisionApprovedAt: drawingRevisions.approvedAt,
+    })
     .from(itemRoutings)
     .leftJoin(items, eq(itemRoutings.itemId, items.id))
+    .leftJoin(drawingRevisions, eq(itemRoutings.drawingRevisionId, drawingRevisions.id))
+    .leftJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
     .where(eq(itemRoutings.id, id))
     .limit(1)
   if (!routing) throw new AppError('Routing not found', 404)
+  const latestPrimary = await findPrimaryRevision(db, routing.itemId)
 
   const ops = await db
     .select({
@@ -79,11 +89,16 @@ export const findRouting = async (id: string) => {
     }
   })
 
-  const { itemName, itemCode, itemDrawingNo, ...rest } = routing
+  const { itemName, itemCode, itemDrawingNo, builtDrawingNo, builtRevision, builtRevisionApprovedAt, ...rest } = routing
   const fullRouting = {
     ...rest,
     item: itemName ? { name: itemName, code: itemCode, drawingNo: itemDrawingNo } : null,
     status: routingStatus(routing),
+    // Drawing revision this routing was built for, and the item's latest primary revision (they differ → review)
+    builtFor: builtDrawingNo ? { drawingNo: builtDrawingNo, revision: builtRevision, approvedAt: builtRevisionApprovedAt } : null,
+    latestDrawing: latestPrimary
+      ? { drawingNo: latestPrimary.drawingNo, revision: latestPrimary.revision, approvedAt: latestPrimary.approvedAt }
+      : null,
     operations: operationsWithTooling,
   }
   return fullRouting
@@ -176,16 +191,55 @@ export const routingController = {
     } catch (err) { next(err) }
   },
 
+  /**
+   * Approval needs an approved drawing revision: the one the routing was built for (a routing from before
+   * drawing tracking takes the item's current primary revision). Needs-review routings must be reviewed first.
+   */
   approve: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const [existing] = await db
+        .select({ itemId: itemRoutings.itemId, drawingRevisionId: itemRoutings.drawingRevisionId, needsReview: itemRoutings.needsReview })
+        .from(itemRoutings)
+        .where(eq(itemRoutings.id, req.params.id))
+        .limit(1)
+      if (!existing) throw new AppError('Routing not found', 404)
+      if (existing.needsReview) {
+        throw new AppError('The item\'s drawing has a newer revision. Review the routing (or create a new routing revision) before approving', 422)
+      }
+
+      const revisionId = existing.drawingRevisionId ?? (await findPrimaryRevision(db, existing.itemId))?.id
+      if (!revisionId) throw new AppError('The item has no drawing revision to approve this routing against', 422)
+      const [revision] = await db.select({ revision: drawingRevisions.revision, approvedAt: drawingRevisions.approvedAt })
+        .from(drawingRevisions).where(eq(drawingRevisions.id, revisionId)).limit(1)
+      if (!revision?.approvedAt) {
+        throw new AppError(`Drawing revision ${revision?.revision ?? ''} is not approved yet. Approve it in Engineering → Drawings first`, 422)
+      }
+
       const [routing] = await db
         .update(itemRoutings)
-        .set({ approvedBy: req.user!.userId, approvedAt: new Date() })
+        .set({ approvedBy: req.user!.userId, approvedAt: new Date(), drawingRevisionId: revisionId })
         .where(eq(itemRoutings.id, req.params.id))
         .returning(routingCols)
-      if (!routing) throw new AppError('Routing not found', 404)
       const approved = { ...routing, status: routingStatus(routing) }
       success(res, approved, 'Routing approved')
+    } catch (err) { next(err) }
+  },
+
+  /**
+   * The drawing changed but the process does not: keep this routing, re-point it to the current primary
+   * drawing revision and clear the review flag. It needs approving again against that revision.
+   */
+  markReviewed: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const [existing] = await db.select({ itemId: itemRoutings.itemId }).from(itemRoutings)
+        .where(eq(itemRoutings.id, req.params.id)).limit(1)
+      if (!existing) throw new AppError('Routing not found', 404)
+      const current = await findPrimaryRevision(db, existing.itemId)
+      await db.update(itemRoutings)
+        .set({ needsReview: false, drawingRevisionId: current?.id ?? null, approvedBy: null, approvedAt: null })
+        .where(eq(itemRoutings.id, req.params.id))
+      const routing = await findRouting(req.params.id)
+      success(res, routing, 'Routing marked as reviewed')
     } catch (err) { next(err) }
   },
 }

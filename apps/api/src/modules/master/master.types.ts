@@ -39,8 +39,15 @@ export type RejectReasonInsert = typeof rejectReasons.$inferInsert
 export type MachineCostInput = { costHeadId: string; amount: string; notes?: string | null }
 export type MachineWithCosts = MachineInsert & { costs?: MachineCostInput[] }
 export type BomInput = Omit<typeof itemBom.$inferInsert, 'itemId'>
+/** Item create/update body from the item page: fields plus BOM lines and linked library drawings. */
+export type ItemWithLinks = ItemInsert & { bom?: BomInput[]; drawingIds?: string[]; primaryDrawingId?: string | null }
 export type RoutingOperationInput = z.infer<typeof routingOperationLine>
-export type NewRoutingInput = { revision?: number; operations: Omit<RoutingOperationInput, 'tools' | 'gauges'>[] }
+export type NewRoutingInput = {
+  revision?: number
+  operations: Omit<RoutingOperationInput, 'tools' | 'gauges'>[]
+  /** Copy every step (with tools / gauges) from the item's current active routing */
+  copyFromCurrent?: boolean
+}
 
 export type RoutingStatus = 'OBSOLETE' | 'APPROVED' | 'DRAFT'
 export type AgingBucket = '0-30' | '31-60' | '61-90' | '90+'
@@ -182,5 +189,6 @@ export const certCols = {
 export const routingCols = {
   id: itemRoutings.id, itemId: itemRoutings.itemId, revision: itemRoutings.revision,
   isActive: itemRoutings.isActive, approvedBy: itemRoutings.approvedBy, approvedAt: itemRoutings.approvedAt,
+  drawingRevisionId: itemRoutings.drawingRevisionId, needsReview: itemRoutings.needsReview,
   createdAt: itemRoutings.createdAt,
 }

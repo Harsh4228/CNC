@@ -186,8 +186,7 @@ const itemFields = {
   customerId: optUuid,
   isActive: bool.optional(),
 }
-export const createItemSchema = z.object(itemFields)
-export const updateItemSchema = z.object(itemFields).partial()
+// createItemSchema / updateItemSchema are defined after bomLine (they carry the BOM + drawing links)
 
 const toolLine = z.object({
   toolId: uuid,
@@ -234,9 +233,16 @@ export const routingOperationLine = z.object({
   gauges: z.array(gaugeLine).max(50).default([]),
 })
 
+/**
+ * New routing revision for an item (becomes the active one). It may start empty — steps are then added in
+ * the routing editor — or copy every step (with tools / gauges) from the item's current routing.
+ */
 export const createItemRoutingSchema = z.object({
   revision: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(1).optional()),
-  operations: z.array(routingOperationLine.omit({ tools: true, gauges: true })).min(1, 'Add at least one operation').max(100),
+  operations: z.array(routingOperationLine.omit({ tools: true, gauges: true })).max(100).default([]),
+  copyFromCurrent: bool.optional(),
+}).refine(d => !(d.copyFromCurrent && d.operations.length), {
+  message: 'Send either operations or copyFromCurrent, not both', path: ['operations'],
 })
 
 /** Client sends the array directly; `{ operations: [...] }` is accepted too. */
@@ -256,6 +262,22 @@ export const upsertItemBomSchema = z.preprocess(
   v => (Array.isArray(v) ? v : (v as { items?: unknown } | undefined)?.items),
   z.array(bomLine).max(200),
 )
+
+// ── ITEMS (with BOM + drawing links, from the item page) ─────────────────────
+// `bom` / `drawingIds` replace the item's lines / drawings when present; omit (update only) to leave them untouched.
+// Every item needs at least one drawing; `primaryDrawingId` picks the primary one (default: current / oldest).
+// items.drawing_no is not accepted here: it mirrors the primary drawing's number.
+const itemBom = z.array(bomLine).max(200)
+  .refine(lines => new Set(lines.map(l => l.materialId)).size === lines.length, 'Each material can be added only once')
+const itemDrawingIds = z.array(uuid).min(1, 'Add at least one drawing').max(50)
+  .refine(ids => new Set(ids).size === ids.length, 'Each drawing can be added only once')
+const { drawingNo: _drawingNo, ...itemFieldsNoDrawingNo } = itemFields
+export const createItemSchema = z.object({
+  ...itemFieldsNoDrawingNo, bom: itemBom.optional(), drawingIds: itemDrawingIds, primaryDrawingId: optUuid.optional(),
+})
+export const updateItemSchema = z.object(itemFieldsNoDrawingNo).partial().extend({
+  bom: itemBom.optional(), drawingIds: itemDrawingIds.optional(), primaryDrawingId: optUuid.optional(),
+})
 
 // ── OPERATIONS ───────────────────────────────────────────────────────────────
 const operationFields = {

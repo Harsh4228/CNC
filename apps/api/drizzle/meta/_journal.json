@@ -15,6 +15,34 @@
       "when": 1790168887476,
       "tag": "0001_machine_costs",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1790191819269,
+      "tag": "0002_drawing_library",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1790191844741,
+      "tag": "0003_drawings_drop_item_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1790274120158,
+      "tag": "0004_drawings_per_item",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1790274184199,
+      "tag": "0005_drawings_drop_customer_links",
+      "breakpoints": true
     }
   ]
 }

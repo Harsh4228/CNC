@@ -1,10 +1,11 @@
-import { eq, desc, and, count, ilike, or } from 'drizzle-orm'
+import { eq, desc, and, count, ilike, or, sql, isNull } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   drawings, drawingRevisions, ncPrograms, ncProgramVersions,
   ppapDocuments, items, machines, customers,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
+import { syncItemPrimary, flagRoutingForReview } from './drawingLinks'
 
 type PpapStatus = typeof ppapDocuments.$inferSelect['status']
 
@@ -12,7 +13,12 @@ type PpapStatus = typeof ppapDocuments.$inferSelect['status']
 const drawingColumns = {
   id: drawings.id,
   itemId: drawings.itemId,
+  drawingNo: drawings.drawingNo,
+  title: drawings.title,
+  drawingType: drawings.drawingType,
+  isPrimary: drawings.isPrimary,
   currentRevision: drawings.currentRevision,
+  createdAt: drawings.createdAt,
 }
 
 const revisionColumns = {
@@ -20,6 +26,8 @@ const revisionColumns = {
   revision: drawingRevisions.revision,
   filePath: drawingRevisions.filePath,
   changeNotes: drawingRevisions.changeNotes,
+  receivedDate: drawingRevisions.receivedDate,
+  customerRef: drawingRevisions.customerRef,
   approvedBy: drawingRevisions.approvedBy,
   approvedAt: drawingRevisions.approvedAt,
   isCurrent: drawingRevisions.isCurrent,
@@ -58,33 +66,43 @@ const ppapColumns = {
   notes: ppapDocuments.notes,
 }
 
+type DrawingType = typeof drawings.$inferSelect['drawingType']
+
+const assertDrawingNoFree = async (drawingNo: string) => {
+  const [dup] = await db.select({ id: drawings.id }).from(drawings).where(eq(drawings.drawingNo, drawingNo)).limit(1)
+  if (dup) throw new AppError(`Drawing ${drawingNo} already exists — upload it as a revision instead`, 409)
+}
+
+const assertItemExists = async (itemId: string) => {
+  const [item] = await db.select({ id: items.id }).from(items).where(eq(items.id, itemId)).limit(1)
+  if (!item) throw new AppError('Item not found', 404)
+}
+
 export const engineeringService = {
   // ─── DRAWINGS ────────────────────────────────────────────────────────────────
 
-  listDrawings: async (params: { page?: number; pageSize?: number; itemId?: string; search?: string }) => {
+  /** Drawings with their item (and its customer) and current revision. `unassigned` = not linked to an item yet. */
+  listDrawings: async (params: { page?: number; pageSize?: number; itemId?: string; unassigned?: boolean; search?: string }) => {
     const page = params.page ?? 1
     const pageSize = params.pageSize ?? 20
     const offset = (page - 1) * pageSize
 
     const conditions = []
     if (params.itemId) conditions.push(eq(drawings.itemId, params.itemId))
+    if (params.unassigned) conditions.push(isNull(drawings.itemId))
     if (params.search) {
-      const searchCond = or(
-        ilike(items.name, `%${params.search}%`),
-        ilike(items.code, `%${params.search}%`),
-        ilike(drawings.currentRevision, `%${params.search}%`),
-      )
+      const term = `%${params.search}%`
+      const searchCond = or(ilike(drawings.drawingNo, term), ilike(drawings.title, term), ilike(items.code, term), ilike(items.name, term))
       if (searchCond) conditions.push(searchCond)
     }
+    const where = conditions.length ? and(...conditions) : undefined
 
     const rows = await db
       .select({
-        id: drawings.id,
-        itemId: drawings.itemId,
-        currentRevision: drawings.currentRevision,
-        itemName: items.name,
+        ...drawingColumns,
         itemCode: items.code,
-        itemDrawingNo: items.drawingNo,
+        itemName: items.name,
+        customerName: customers.name,
         revisionId: drawingRevisions.id,
         filePath: drawingRevisions.filePath,
         changeNotes: drawingRevisions.changeNotes,
@@ -94,12 +112,10 @@ export const engineeringService = {
       })
       .from(drawings)
       .leftJoin(items, eq(drawings.itemId, items.id))
-      .leftJoin(drawingRevisions, and(
-        eq(drawingRevisions.drawingId, drawings.id),
-        eq(drawingRevisions.isCurrent, true),
-      ))
-      .where(conditions.length ? and(...conditions) : undefined)
-      .orderBy(desc(drawings.id))
+      .leftJoin(customers, eq(items.customerId, customers.id))
+      .leftJoin(drawingRevisions, and(eq(drawingRevisions.drawingId, drawings.id), eq(drawingRevisions.isCurrent, true)))
+      .where(where)
+      .orderBy(desc(drawings.createdAt))
       .limit(pageSize)
       .offset(offset)
 
@@ -107,20 +123,13 @@ export const engineeringService = {
       .select({ total: count() })
       .from(drawings)
       .leftJoin(items, eq(drawings.itemId, items.id))
-      .where(conditions.length ? and(...conditions) : undefined)
+      .where(where)
 
-    const result = rows.map(r => ({
-      id: r.id,
-      itemId: r.itemId,
-      currentRevision: r.currentRevision,
-      item: { name: r.itemName, code: r.itemCode, drawingNo: r.itemDrawingNo },
-      currentRevisionData: r.revisionId ? {
-        id: r.revisionId,
-        filePath: r.filePath,
-        changeNotes: r.changeNotes,
-        approvedBy: r.approvedBy,
-        approvedAt: r.approvedAt,
-        createdAt: r.revCreatedAt,
+    const result = rows.map(({ itemCode, itemName, customerName, revisionId, filePath, changeNotes, approvedBy, approvedAt, revCreatedAt, ...d }) => ({
+      ...d,
+      item: d.itemId ? { id: d.itemId, code: itemCode, name: itemName, customerName } : null,
+      currentRevisionData: revisionId ? {
+        id: revisionId, filePath, changeNotes, approvedBy, approvedAt, createdAt: revCreatedAt,
       } : null,
     }))
 
@@ -129,64 +138,138 @@ export const engineeringService = {
 
   getDrawing: async (id: string) => {
     const [drawing] = await db
-      .select({
-        id: drawings.id,
-        itemId: drawings.itemId,
-        currentRevision: drawings.currentRevision,
-        itemName: items.name,
-        itemCode: items.code,
-        itemDrawingNo: items.drawingNo,
-      })
+      .select({ ...drawingColumns, itemCode: items.code, itemName: items.name, customerName: customers.name })
       .from(drawings)
       .leftJoin(items, eq(drawings.itemId, items.id))
+      .leftJoin(customers, eq(items.customerId, customers.id))
       .where(eq(drawings.id, id))
       .limit(1)
-
     if (!drawing) throw new AppError('Drawing not found', 404)
 
-    const revisions = await db
-      .select(revisionColumns)
-      .from(drawingRevisions)
+    const revisions = await db.select(revisionColumns).from(drawingRevisions)
       .where(eq(drawingRevisions.drawingId, id))
       .orderBy(desc(drawingRevisions.createdAt))
-
-    return {
-      id: drawing.id,
-      itemId: drawing.itemId,
-      currentRevision: drawing.currentRevision,
-      item: { name: drawing.itemName, code: drawing.itemCode, drawingNo: drawing.itemDrawingNo },
+    const { itemCode, itemName, customerName, ...rest } = drawing
+    const result = {
+      ...rest,
+      item: rest.itemId ? { id: rest.itemId, code: itemCode, name: itemName, customerName } : null,
       revisions,
     }
+    return result
   },
 
-  uploadDrawingRevision: async (params: {
-    itemId: string
+  /**
+   * The single upload entry point (Drawings page and item page).
+   * - New drawing: registers it with its first revision; optionally assigned to an item (else Unassigned).
+   * - Revision (`isRevision`): adds a new current revision to an existing drawing; a new revision of a
+   *   primary drawing flags the item's routing for review.
+   * The file is mandatory in both cases.
+   */
+  uploadDrawing: async (params: {
+    isRevision?: boolean
+    drawingId?: string | null
+    drawingNo?: string | null
+    title?: string | null
+    drawingType?: DrawingType
+    itemId?: string | null
+    isPrimary?: boolean
     revision: string
     changeNotes?: string | null
+    receivedDate?: Date | null
+    customerRef?: string | null
     filePath?: string
   }) => {
-    // Find or create drawing record for this item
-    let [drawing] = await db.select(drawingColumns).from(drawings).where(eq(drawings.itemId, params.itemId)).limit(1)
-    if (!drawing) {
-      ;[drawing] = await db.insert(drawings).values({ itemId: params.itemId }).returning(drawingColumns)
+    if (!params.filePath) throw new AppError('Attach the drawing file', 422)
+    const revisionValues = {
+      revision: params.revision,
+      filePath: params.filePath,
+      changeNotes: params.changeNotes ?? null,
+      receivedDate: params.receivedDate ?? null,
+      customerRef: params.customerRef ?? null,
+      isCurrent: true,
     }
 
-    // Deactivate previous current revision
-    await db.update(drawingRevisions).set({ isCurrent: false }).where(eq(drawingRevisions.drawingId, drawing.id))
+    if (params.isRevision) {
+      const [drawing] = await db.select(drawingColumns).from(drawings).where(eq(drawings.id, params.drawingId!)).limit(1)
+      if (!drawing) throw new AppError('Drawing not found', 404)
+      if (params.itemId && drawing.itemId !== params.itemId) throw new AppError('That drawing does not belong to the selected item', 422)
+      const [dupRev] = await db.select({ id: drawingRevisions.id }).from(drawingRevisions)
+        .where(and(eq(drawingRevisions.drawingId, drawing.id), sql`lower(${drawingRevisions.revision}) = lower(${params.revision})`))
+        .limit(1)
+      if (dupRev) throw new AppError(`Revision ${params.revision} already exists for ${drawing.drawingNo}`, 409)
 
-    // Insert new revision as current
-    const [revision] = await db.insert(drawingRevisions).values({
-      drawingId: drawing.id,
-      revision: params.revision,
-      filePath: params.filePath ?? null,
-      changeNotes: params.changeNotes ?? null,
-      isCurrent: true,
-    }).returning(revisionColumns)
+      await db.transaction(async (tx) => {
+        await tx.update(drawingRevisions).set({ isCurrent: false }).where(eq(drawingRevisions.drawingId, drawing.id))
+        await tx.insert(drawingRevisions).values({ ...revisionValues, drawingId: drawing.id })
+        await tx.update(drawings).set({ currentRevision: params.revision }).where(eq(drawings.id, drawing.id))
+        if (drawing.itemId && drawing.isPrimary) await flagRoutingForReview(tx, drawing.itemId)
+      })
+      return engineeringService.getDrawing(drawing.id)
+    }
 
-    // Update drawing current revision label
-    await db.update(drawings).set({ currentRevision: params.revision }).where(eq(drawings.id, drawing.id))
+    if (!params.drawingNo) throw new AppError('Drawing no is required', 422)
+    await assertDrawingNoFree(params.drawingNo)
+    if (params.itemId) await assertItemExists(params.itemId)
 
-    return { drawing, revision }
+    const drawingId = await db.transaction(async (tx) => {
+      const [drawing] = await tx.insert(drawings).values({
+        drawingNo: params.drawingNo!,
+        title: params.title ?? null,
+        drawingType: params.drawingType ?? 'PART',
+        itemId: params.itemId ?? null,
+        currentRevision: params.revision,
+      }).returning({ id: drawings.id })
+      await tx.insert(drawingRevisions).values({ ...revisionValues, drawingId: drawing.id })
+      if (params.itemId) {
+        await syncItemPrimary(tx, params.itemId, params.isPrimary ? drawing.id : undefined)
+        await flagRoutingForReview(tx, params.itemId)
+      }
+      return drawing.id
+    })
+    return engineeringService.getDrawing(drawingId)
+  },
+
+  /**
+   * Edits drawing details and its item link. `itemId: null` returns it to Unassigned; refused when it is
+   * the item's only drawing (every item needs one). `isPrimary: true` makes it the item's primary drawing.
+   */
+  updateDrawing: async (id: string, params: {
+    drawingNo?: string
+    title?: string | null
+    drawingType?: DrawingType
+    itemId?: string | null
+    isPrimary?: boolean
+  }) => {
+    const [drawing] = await db.select(drawingColumns).from(drawings).where(eq(drawings.id, id)).limit(1)
+    if (!drawing) throw new AppError('Drawing not found', 404)
+    if (params.drawingNo && params.drawingNo !== drawing.drawingNo) await assertDrawingNoFree(params.drawingNo)
+    if (params.itemId) await assertItemExists(params.itemId)
+
+    const newItemId = params.itemId === undefined ? drawing.itemId : params.itemId
+    const itemChanged = newItemId !== drawing.itemId
+    if (itemChanged && drawing.itemId) {
+      const [{ n }] = await db.select({ n: count() }).from(drawings).where(eq(drawings.itemId, drawing.itemId))
+      if (Number(n) <= 1) throw new AppError('This is the only drawing of its item. Add another drawing to that item before moving it', 422)
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.update(drawings).set({
+        drawingNo: params.drawingNo,
+        title: params.title,
+        drawingType: params.drawingType,
+        itemId: newItemId,
+        ...(itemChanged ? { isPrimary: false } : {}),
+      }).where(eq(drawings.id, id))
+      if (itemChanged && drawing.itemId) {
+        await syncItemPrimary(tx, drawing.itemId)
+        await flagRoutingForReview(tx, drawing.itemId)
+      }
+      if (newItemId) {
+        await syncItemPrimary(tx, newItemId, params.isPrimary ? id : undefined)
+        await flagRoutingForReview(tx, newItemId)
+      }
+    })
+    return engineeringService.getDrawing(id)
   },
 
   approveDrawingRevision: async (revisionId: string, approvedBy: string) => {

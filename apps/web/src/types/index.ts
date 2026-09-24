@@ -224,6 +224,60 @@ export interface Item {
   customer?: Customer
   isActive: boolean
   createdAt: string
+  /** Detail only (GET /master/items/:id) */
+  bom?: ItemBomLine[]
+  drawings?: ItemDrawing[]
+}
+
+/** BOM line; unitCost / lineCost are omitted for roles without cost access. */
+export interface ItemBomLine {
+  id?: string
+  materialId: string
+  quantityPerPiece: string
+  unit: string
+  notes?: string | null
+  unitCost?: string | null
+  lineCost?: number
+  material?: { code: string; name: string } | null
+}
+
+/** A library drawing linked to an item, with its current revision file. */
+export type DrawingType = 'PART' | 'ASSEMBLY' | 'PROCESS' | 'INSPECTION'
+
+/** A drawing of an item, with its current revision file. */
+export interface ItemDrawing {
+  id: string
+  drawingNo: string
+  title?: string | null
+  drawingType?: DrawingType
+  isPrimary?: boolean
+  currentRevision?: string | null
+  filePath?: string | null
+  approvedAt?: string | null
+}
+
+/**
+ * A drawing belongs to one item (item null = uploaded, not yet assigned). One of an item's drawings is
+ * primary; the customer is the item's customer.
+ */
+export interface Drawing {
+  id: string
+  itemId: string | null
+  item: { id: string; code: string; name: string; customerName: string | null } | null
+  drawingNo: string
+  title?: string | null
+  drawingType: DrawingType
+  isPrimary: boolean
+  currentRevision?: string | null
+  createdAt: string
+  currentRevisionData?: {
+    id: string
+    filePath: string | null
+    changeNotes: string | null
+    approvedBy: string | null
+    approvedAt: string | null
+    createdAt: string
+  } | null
 }
 
 export interface Operation {
@@ -301,6 +355,10 @@ export interface Routing {
   approvedAt?: string
   isActive: boolean
   createdAt: string
+  /** The primary drawing got a newer revision than the one this routing was built for */
+  needsReview?: boolean
+  builtFor?: { drawingNo: string; revision: string | null; approvedAt: string | null } | null
+  latestDrawing?: { drawingNo: string; revision: string; approvedAt: string | null } | null
 }
 
 export interface Material {

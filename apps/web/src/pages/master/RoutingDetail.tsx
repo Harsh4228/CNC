@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, useEffect } from 'react'
 import {
   ArrowLeft, ChevronUp, ChevronDown, Plus, Trash2, CheckCircle, Save,
-  Wrench, Gauge, FileText, Settings2, Eye, EyeOff
+  Wrench, Gauge, FileText, Settings2, Eye, EyeOff, AlertTriangle
 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -18,6 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
+import { NewRoutingDialog } from './NewRoutingDialog'
 import type { RoutingOperation, OperationTool, OperationGauge } from '@/types'
 import { MACHINE_TYPES } from '@/lib/machineCost'
 
@@ -153,6 +154,17 @@ export default function RoutingDetail() {
     onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
   })
 
+  const [newRevisionOpen, setNewRevisionOpen] = useState(false)
+  const reviewMutation = useMutation({
+    mutationFn: () => masterApi.markRoutingReviewed(id!),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['routing', id] })
+      qc.invalidateQueries({ queryKey: ['routings'] })
+      toast({ title: 'Routing marked as reviewed', description: 'It now points at the latest drawing revision. Approve it again when ready.' })
+    },
+    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+  })
+
   function updateOp(index: number, field: string, value: any) {
     setOps(prev => prev.map((op, i) => i === index ? { ...op, [field]: value } : op))
     setDirty(true)
@@ -241,7 +253,7 @@ export default function RoutingDetail() {
                 {saveMutation.isPending ? 'Saving...' : 'Save Changes'}
               </Button>
             )}
-            {routing?.status === 'DRAFT' && !dirty && (
+            {routing?.status === 'DRAFT' && !dirty && !routing?.needsReview && (
               <Button variant="outline" onClick={() => approveMutation.mutate()} disabled={approveMutation.isPending}>
                 <CheckCircle className="mr-2 h-4 w-4" />
                 {approveMutation.isPending ? 'Approving...' : 'Approve Routing'}
@@ -254,12 +266,39 @@ export default function RoutingDetail() {
         }
       />
 
+      {/* Drawing changed since this routing was built */}
+      {routing?.needsReview && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
+          <p className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              Drawing <b className="font-mono">{routing.latestDrawing?.drawingNo}</b> is now <b>Rev {routing.latestDrawing?.revision}</b>
+              {routing.builtFor ? <> but this routing was built for <b>Rev {routing.builtFor.revision}</b></> : null}. Review the process:
+              create a new routing revision if it changes, or mark this one reviewed if it doesn't.
+            </span>
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => setNewRevisionOpen(true)}>New Routing Revision</Button>
+            <Button size="sm" variant="outline" onClick={() => reviewMutation.mutate()} disabled={reviewMutation.isPending}>
+              {reviewMutation.isPending ? 'Saving...' : 'No process change — Mark Reviewed'}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Status bar */}
-      <div className="flex items-center gap-6 rounded-lg border bg-muted/30 px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-center gap-6 rounded-lg border bg-muted/30 px-4 py-3 text-sm">
         <div className="flex items-center gap-2"><span className="text-muted-foreground">Status:</span><StatusBadge status={routing?.status || 'DRAFT'} /></div>
         {routing?.isActive && <Badge variant="outline">Active</Badge>}
         {routing?.approvedAt && <span className="text-muted-foreground">Approved: {formatDate(routing.approvedAt)}</span>}
         <span className="text-muted-foreground">{ops.length} operation{ops.length !== 1 ? 's' : ''}</span>
+        <span className="text-muted-foreground">
+          Built for: {routing?.builtFor
+            ? <span className="font-mono text-foreground">{routing.builtFor.drawingNo} Rev {routing.builtFor.revision}{routing.builtFor.approvedAt ? '' : ' (drawing not approved)'}</span>
+            : routing?.latestDrawing
+              ? <span className="text-foreground">{routing.latestDrawing.drawingNo} Rev {routing.latestDrawing.revision} (set on approval)</span>
+              : <span className="text-destructive">no drawing on the item</span>}
+        </span>
       </div>
 
       {/* Operations */}
@@ -579,6 +618,7 @@ export default function RoutingDetail() {
           )}
         </CardContent>
       </Card>
+      <NewRoutingDialog open={newRevisionOpen} onOpenChange={setNewRevisionOpen} itemId={routing?.itemId} />
     </div>
   )
 }

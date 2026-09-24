@@ -6,10 +6,20 @@ import { items, customers, machines } from './master.schema'
 
 export const ppapStatusEnum = pgEnum('ppap_status', ['PENDING', 'SUBMITTED', 'APPROVED', 'REJECTED'])
 
+export const drawingTypeEnum = pgEnum('drawing_type', ['PART', 'ASSEMBLY', 'PROCESS', 'INSPECTION'])
+
+// A drawing belongs to one item (itemId null = uploaded, not yet assigned). An item can have many drawings;
+// exactly one is primary — the item's routing is built for the primary drawing's revision.
+// The customer comes from the item, never from the drawing.
 export const drawings = pgTable('drawings', {
   id: uuid('id').primaryKey().defaultRandom(),
-  itemId: uuid('item_id').notNull().references(() => items.id),
+  itemId: uuid('item_id').references(() => items.id),
+  drawingNo: varchar('drawing_no', { length: 100 }).notNull().unique(),
+  title: varchar('title', { length: 255 }),
+  drawingType: drawingTypeEnum('drawing_type').notNull().default('PART'),
+  isPrimary: boolean('is_primary').notNull().default(false),
   currentRevision: varchar('current_revision', { length: 20 }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
 export const drawingRevisions = pgTable('drawing_revisions', {
@@ -18,6 +28,9 @@ export const drawingRevisions = pgTable('drawing_revisions', {
   revision: varchar('revision', { length: 20 }).notNull(),
   filePath: varchar('file_path', { length: 500 }),
   changeNotes: text('change_notes'),
+  // When the customer sent this revision, and their reference (ECN / letter no)
+  receivedDate: timestamp('received_date'),
+  customerRef: varchar('customer_ref', { length: 100 }),
   approvedBy: uuid('approved_by'),
   approvedAt: timestamp('approved_at'),
   isCurrent: boolean('is_current').notNull().default(false),
@@ -69,6 +82,7 @@ export const drawingsRelations = relations(drawings, ({ one, many }) => ({
   item: one(items, { fields: [drawings.itemId], references: [items.id] }),
   revisions: many(drawingRevisions),
 }))
+
 
 export const ncProgramsRelations = relations(ncPrograms, ({ one, many }) => ({
   item: one(items, { fields: [ncPrograms.itemId], references: [items.id] }),

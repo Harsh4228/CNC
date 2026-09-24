@@ -205,6 +205,11 @@ export const itemRoutings = pgTable('item_routings', {
   isActive: boolean('is_active').notNull().default(true),
   approvedBy: uuid('approved_by'),
   approvedAt: timestamp('approved_at'),
+  // Primary drawing revision this routing was built for. FK to drawing_revisions is added in the
+  // migration SQL (not here) to avoid a circular import between master and engineering schemas.
+  drawingRevisionId: uuid('drawing_revision_id'),
+  // Set when the primary drawing gets a newer revision; cleared by a new routing revision or "mark reviewed"
+  needsReview: boolean('needs_review').notNull().default(false),
   createdBy: uuid('created_by'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })

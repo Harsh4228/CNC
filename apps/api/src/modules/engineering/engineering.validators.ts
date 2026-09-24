@@ -2,8 +2,8 @@
 // Wire with validate() / validateQuery() / validateParams() from @/middleware/validate
 // Upload routes are multipart: every body field arrives as a string, so run validate() after multer.
 import { z } from 'zod'
-import { ppapStatusEnum } from '@/db/schema'
-import { uuid, reqText, optText, idParams, uuidParams, listQueryWith, emptyObject } from '@/utils/validation'
+import { ppapStatusEnum, drawingTypeEnum } from '@/db/schema'
+import { uuid, reqText, optText, optDate, bool, idParams, uuidParams, listQueryWith, emptyObject } from '@/utils/validation'
 
 const blankToUndef = (v: unknown) => (v === '' || v === null || v === 'ALL' ? undefined : v)
 const optQueryUuid = z.preprocess(blankToUndef, uuid.optional())
@@ -13,14 +13,44 @@ export const emptyQuery = emptyObject
 export const emptyBody = emptyObject
 
 // ── Drawings ──────────────────────────────────────────────────────────────────
-export const listDrawingsQuery = listQueryWith({ itemId: optQueryUuid })
+const optQueryBool = z.preprocess(blankToUndef, bool.optional())
+export const listDrawingsQuery = listQueryWith({ itemId: optQueryUuid, unassigned: optQueryBool })
 export const drawingIdParams = idParams
 export const revisionIdParams = uuidParams('revId')
 
-export const uploadDrawingRevisionSchema = z.object({
-  itemId: uuid,
+// '' / null clear the field (null); omitted = leave unchanged
+const optBodyUuid = z.preprocess(v => (v === '' ? null : v), uuid.nullable().optional())
+const drawingType = z.enum(drawingTypeEnum.enumValues)
+
+/**
+ * Single drawing upload (multipart; the file itself is checked in the service).
+ * - New drawing: drawingNo required; itemId optional (blank = Unassigned until an item is created for it).
+ * - Revision (isRevision=true): drawingId required; itemId, when sent, must be the drawing's item.
+ */
+export const uploadDrawingSchema = z.object({
+  isRevision: bool.optional(),
+  drawingId: optBodyUuid,
+  drawingNo: optText(100),
+  title: optText(255),
+  drawingType: z.preprocess(v => (v === '' ? undefined : v), drawingType.optional()),
+  itemId: optBodyUuid,
+  isPrimary: bool.optional(),
   revision: reqText(20),
   changeNotes: optText(5000),
+  receivedDate: optDate,
+  customerRef: optText(100),
+}).superRefine((d, ctx) => {
+  if (d.isRevision && !d.drawingId) ctx.addIssue({ code: 'custom', path: ['drawingId'], message: 'Select the drawing to revise' })
+  if (!d.isRevision && !d.drawingNo) ctx.addIssue({ code: 'custom', path: ['drawingNo'], message: 'Drawing no is required' })
+})
+
+/** Edit drawing details / item link (JSON). itemId null = back to Unassigned. Revisions are not edited here. */
+export const updateDrawingSchema = z.object({
+  drawingNo: reqText(100).optional(),
+  title: optText(255).optional(),
+  drawingType: drawingType.optional(),
+  itemId: optBodyUuid,
+  isPrimary: bool.optional(),
 })
 
 // ── NC programs ───────────────────────────────────────────────────────────────

@@ -1,83 +1,43 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useForm, Controller } from 'react-hook-form'
 import { ColumnDef } from '@tanstack/react-table'
-import { Upload, CheckCircle, Download, History, Eye } from 'lucide-react'
+import { Upload, CheckCircle, Download, History, Pencil, Star } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
-import { FormField } from '@/components/shared/FormField'
-import { ItemCombobox } from '@/components/shared/ItemCombobox'
+import { UploadDrawingDialog, DRAWING_TYPES } from '@/components/shared/UploadDrawingDialog'
+import { EditDrawingDialog } from '@/components/shared/EditDrawingDialog'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import { formatDate, formatDateTime, getFileUrl } from '@/lib/utils'
+import type { Drawing } from '@/types'
 
-type UploadForm = {
-  itemId: string
-  revision: string
-  changeNotes: string
-  file: FileList | null
-}
-
-type DrawingRow = {
-  id: string
-  itemId: string
-  currentRevision: string | null
-  item: { name: string | null; code: string | null; drawingNo: string | null }
-  currentRevisionData: {
-    id: string
-    filePath: string | null
-    changeNotes: string | null
-    approvedBy: string | null
-    approvedAt: string | null
-    createdAt: string
-  } | null
-}
+const typeLabel = (t: string) => DRAWING_TYPES.find(x => x.value === t)?.label.split(' ')[0] ?? t
 
 export default function Drawings() {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
+  const [tab, setTab] = useState<'all' | 'unassigned'>('all')
   const [uploadOpen, setUploadOpen] = useState(false)
-  const [historyDrawing, setHistoryDrawing] = useState<DrawingRow | null>(null)
-
-  const { register, handleSubmit, control, reset, watch, formState: { errors } } = useForm<UploadForm>({
-    defaultValues: { itemId: '', revision: '', changeNotes: '', file: null },
-  })
-  const itemId = watch('itemId')
+  const [revise, setRevise] = useState<Drawing | null>(null)
+  const [editing, setEditing] = useState<Drawing | null>(null)
+  const [historyDrawing, setHistoryDrawing] = useState<Drawing | null>(null)
 
   const { data, isLoading } = useQuery({
-    queryKey: ['drawings', page, search],
-    queryFn: () => engineeringApi.getDrawings({ page, pageSize: 20, search: search || undefined }),
-    select: (d: any) => d,
+    queryKey: ['drawings', page, search, tab],
+    queryFn: () => engineeringApi.getDrawings({ page, pageSize: 20, search: search || undefined, unassigned: tab === 'unassigned' || undefined }),
   })
 
   const { data: historyData, isLoading: historyLoading } = useQuery({
     queryKey: ['drawing-detail', historyDrawing?.id],
     queryFn: () => engineeringApi.getDrawing(historyDrawing!.id),
     enabled: !!historyDrawing,
-  })
-
-  const uploadMutation = useMutation({
-    mutationFn: (form: UploadForm) => {
-      const fd = new FormData()
-      fd.append('itemId', form.itemId)
-      fd.append('revision', form.revision)
-      if (form.changeNotes) fd.append('changeNotes', form.changeNotes)
-      if (form.file?.[0]) fd.append('file', form.file[0])
-      return engineeringApi.uploadDrawingRevision(fd)
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['drawings'] })
-      toast({ title: 'Drawing revision uploaded successfully' })
-      setUploadOpen(false)
-      reset()
-    },
-    onError: (e: any) => toast({ title: 'Upload failed', description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
   const approveMutation = useMutation({
@@ -90,30 +50,41 @@ export default function Drawings() {
     onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
-  const columns: ColumnDef<DrawingRow>[] = [
+  const columns: ColumnDef<Drawing>[] = [
     {
-      id: 'item',
-      header: 'Part / Item',
+      id: 'drawing',
+      header: 'Drawing',
       cell: ({ row: { original: r } }) => (
         <div>
-          <p className="font-medium">{r.item?.name || '-'}</p>
-          <p className="text-xs text-muted-foreground font-mono">{r.item?.code}{r.item?.drawingNo ? ` • Dwg: ${r.item.drawingNo}` : ''}</p>
+          <p className="flex items-center gap-1.5 font-mono font-medium">
+            {r.drawingNo}
+            {r.isPrimary && <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-label="Primary drawing" />}
+          </p>
+          <p className="text-xs text-muted-foreground">{typeLabel(r.drawingType)}{r.title ? ` • ${r.title}` : ''}</p>
         </div>
       ),
+    },
+    {
+      id: 'item',
+      header: 'Item',
+      cell: ({ row: { original: r } }) => r.item ? (
+        <button type="button" className="text-left hover:underline" onClick={() => navigate(`/master/items/${r.item!.id}`)}>
+          <p className="font-mono text-sm">{r.item.code}</p>
+          <p className="text-xs text-muted-foreground">{r.item.name}{r.item.customerName ? ` • ${r.item.customerName}` : ''}</p>
+        </button>
+      ) : <Badge variant="outline" className="border-amber-300 text-amber-700">Unassigned</Badge>,
     },
     {
       id: 'currentRev',
       header: 'Current Rev',
       cell: ({ row: { original: r } }) => (
         <div className="flex items-center gap-2">
-          {r.currentRevision ? (
-            <Badge variant="outline" className="font-mono">{r.currentRevision}</Badge>
-          ) : (
-            <span className="text-muted-foreground text-xs">No revision</span>
-          )}
-          {r.currentRevisionData?.approvedAt && (
-            <Badge variant="secondary" className="text-xs">Approved</Badge>
-          )}
+          {r.currentRevision
+            ? <Badge variant="outline" className="font-mono">{r.currentRevision}</Badge>
+            : <span className="text-muted-foreground text-xs">No revision</span>}
+          {r.currentRevisionData?.approvedAt
+            ? <Badge variant="secondary" className="text-xs">Approved</Badge>
+            : r.currentRevisionData && <span className="text-xs text-muted-foreground">Pending</span>}
         </div>
       ),
     },
@@ -126,25 +97,14 @@ export default function Drawings() {
           <a href={url} target="_blank" rel="noreferrer">
             <Button variant="ghost" size="sm"><Download className="h-3.5 w-3.5 mr-1" />Download</Button>
           </a>
-        ) : (
-          <span className="text-xs text-muted-foreground">No file</span>
-        )
+        ) : <span className="text-xs text-muted-foreground">No file</span>
       },
     },
     {
       id: 'lastUpdated',
       header: 'Last Updated',
       cell: ({ row: { original: r } }) => (
-        <span className="text-xs text-muted-foreground">{formatDate(r.currentRevisionData?.createdAt)}</span>
-      ),
-    },
-    {
-      id: 'approvedStatus',
-      header: 'Approved',
-      cell: ({ row: { original: r } }) => (
-        r.currentRevisionData?.approvedAt
-          ? <span className="text-xs text-green-600">{formatDate(r.currentRevisionData.approvedAt)}</span>
-          : <span className="text-xs text-muted-foreground">Pending</span>
+        <span className="text-xs text-muted-foreground">{formatDate(r.currentRevisionData?.createdAt ?? r.createdAt)}</span>
       ),
     },
     {
@@ -153,18 +113,13 @@ export default function Drawings() {
       cell: ({ row: { original: r } }) => (
         <div className="flex gap-1 justify-end">
           {r.currentRevisionData && !r.currentRevisionData.approvedAt && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => approveMutation.mutate(r.currentRevisionData!.id)}
-              disabled={approveMutation.isPending}
-            >
+            <Button variant="outline" size="sm" onClick={() => approveMutation.mutate(r.currentRevisionData!.id)} disabled={approveMutation.isPending}>
               <CheckCircle className="h-3.5 w-3.5 mr-1 text-green-600" />Approve
             </Button>
           )}
-          <Button variant="ghost" size="sm" onClick={() => setHistoryDrawing(r)}>
-            <History className="h-3.5 w-3.5 mr-1" />Revisions
-          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setRevise(r)}><Upload className="h-3.5 w-3.5 mr-1" />New Rev</Button>
+          <Button variant="ghost" size="sm" onClick={() => setEditing(r)}><Pencil className="h-3.5 w-3.5 mr-1" />Edit</Button>
+          <Button variant="ghost" size="sm" onClick={() => setHistoryDrawing(r)}><History className="h-3.5 w-3.5 mr-1" />Revisions</Button>
         </div>
       ),
     },
@@ -174,14 +129,17 @@ export default function Drawings() {
     <div>
       <PageHeader
         title="Drawings"
-        description="Manage part drawings and revision history"
+        description="Every drawing belongs to an item. Upload a drawing before creating its item, or add revisions when the customer sends a new one."
         breadcrumbs={[{ label: 'Engineering' }, { label: 'Drawings' }]}
-        actions={
-          <Button onClick={() => setUploadOpen(true)}>
-            <Upload className="mr-2 h-4 w-4" />Upload Revision
-          </Button>
-        }
+        actions={<Button onClick={() => setUploadOpen(true)}><Upload className="mr-2 h-4 w-4" />Upload Drawing</Button>}
       />
+
+      <Tabs value={tab} onValueChange={(v) => { setTab(v as 'all' | 'unassigned'); setPage(1) }} className="mb-4">
+        <TabsList>
+          <TabsTrigger value="all">All Drawings</TabsTrigger>
+          <TabsTrigger value="unassigned">Unassigned</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       <DataTable
         columns={columns}
@@ -191,57 +149,19 @@ export default function Drawings() {
         onPageChange={setPage}
         searchable
         onSearch={setSearch}
-        searchPlaceholder="Search by item name or code..."
+        searchPlaceholder="Search by drawing no, title or item..."
       />
 
-      {/* Upload Revision Modal */}
-      <Modal
-        open={uploadOpen}
-        onOpenChange={(o) => { setUploadOpen(o); if (!o) reset() }}
-        title="Upload Drawing Revision"
-        description="Select a part and upload a new drawing revision. The uploaded file becomes the current revision."
-        footer={
-          <>
-            <Button variant="outline" onClick={() => { setUploadOpen(false); reset() }}>Cancel</Button>
-            <Button
-              onClick={handleSubmit((d) => uploadMutation.mutate(d))}
-              disabled={uploadMutation.isPending || !itemId}
-            >
-              {uploadMutation.isPending ? 'Uploading...' : 'Upload'}
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <FormField label="Part / Item" required error={errors.itemId?.message}>
-            <Controller
-              control={control}
-              name="itemId"
-              rules={{ required: 'Select an item' }}
-              render={({ field }) => <ItemCombobox value={field.value} onChange={field.onChange} />}
-            />
-          </FormField>
-          <FormField label="Revision" required error={errors.revision?.message}>
-            <Input
-              {...register('revision', { required: 'Revision is required' })}
-              placeholder="e.g. A, B, Rev-01"
-            />
-          </FormField>
-          <FormField label="Drawing File (PDF / DXF / DWG)">
-            <Input type="file" accept=".pdf,.dxf,.dwg,.png,.jpg" {...register('file')} />
-          </FormField>
-          <FormField label="Change Notes">
-            <Textarea {...register('changeNotes')} rows={3} placeholder="What changed in this revision?" />
-          </FormField>
-        </div>
-      </Modal>
+      <UploadDrawingDialog open={uploadOpen} onOpenChange={setUploadOpen} />
+      <UploadDrawingDialog open={!!revise} onOpenChange={(o) => { if (!o) setRevise(null) }} reviseDrawing={revise} />
+      <EditDrawingDialog drawing={editing} onOpenChange={(o) => { if (!o) setEditing(null) }} />
 
-      {/* Revision History Modal */}
+      {/* Revision History */}
       <Modal
         open={!!historyDrawing}
         onOpenChange={(o) => { if (!o) setHistoryDrawing(null) }}
-        title={`Revision History — ${historyDrawing?.item?.name ?? ''}`}
-        description={`Part: ${historyDrawing?.item?.code ?? ''}`}
+        title={`Revision History — ${historyDrawing?.drawingNo ?? ''}`}
+        description={historyDrawing?.item ? `${historyDrawing.item.code} — ${historyDrawing.item.name}` : 'Unassigned drawing'}
       >
         {historyLoading ? (
           <p className="text-sm text-muted-foreground py-4 text-center">Loading...</p>
@@ -253,15 +173,10 @@ export default function Drawings() {
               (historyData as any).revisions.map((rev: any) => {
                 const url = getFileUrl(rev.filePath)
                 return (
-                  <div
-                    key={rev.id}
-                    className={`rounded-md border p-3 ${rev.isCurrent ? 'border-primary bg-primary/5' : ''}`}
-                  >
+                  <div key={rev.id} className={`rounded-md border p-3 ${rev.isCurrent ? 'border-primary bg-primary/5' : ''}`}>
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <Badge variant={rev.isCurrent ? 'default' : 'outline'} className="font-mono">
-                          {rev.revision}
-                        </Badge>
+                        <Badge variant={rev.isCurrent ? 'default' : 'outline'} className="font-mono">{rev.revision}</Badge>
                         {rev.approvedAt && <Badge variant="secondary" className="text-xs">Approved</Badge>}
                         {rev.isCurrent && <Badge variant="default" className="text-xs">Current</Badge>}
                       </div>
@@ -272,21 +187,21 @@ export default function Drawings() {
                           </a>
                         )}
                         {!rev.approvedAt && rev.isCurrent && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => approveMutation.mutate(rev.id)}
-                            disabled={approveMutation.isPending}
-                          >
+                          <Button variant="outline" size="sm" onClick={() => approveMutation.mutate(rev.id)} disabled={approveMutation.isPending}>
                             <CheckCircle className="h-3.5 w-3.5 mr-1 text-green-600" />Approve
                           </Button>
                         )}
                       </div>
                     </div>
-                    {rev.changeNotes && (
-                      <p className="text-xs text-muted-foreground mt-1">{rev.changeNotes}</p>
+                    {(rev.receivedDate || rev.customerRef) && (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {rev.receivedDate && `Received ${formatDate(rev.receivedDate)}`}
+                        {rev.receivedDate && rev.customerRef && ' • '}
+                        {rev.customerRef && `Ref ${rev.customerRef}`}
+                      </p>
                     )}
-                    <p className="text-xs text-muted-foreground mt-1">{formatDateTime(rev.createdAt)}</p>
+                    {rev.changeNotes && <p className="text-xs text-muted-foreground mt-1">{rev.changeNotes}</p>}
+                    <p className="text-xs text-muted-foreground mt-1">Uploaded {formatDateTime(rev.createdAt)}</p>
                   </div>
                 )
               })
