@@ -1,31 +1,56 @@
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, FileCode, GitBranch, Boxes, ClipboardCheck, History, FileImage } from 'lucide-react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useForm, Controller } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import {
+  ArrowLeft, FileCode, Boxes, ClipboardCheck, History, FileImage, Edit,
+} from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
+import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
+import { Modal } from '@/components/shared/Modal'
+import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { toast } from '@/components/ui/use-toast'
 import { masterApi, engineeringApi, productionApi } from '@/lib/api'
-import { formatDate, getFileUrl } from '@/lib/utils'
+import { formatDate } from '@/lib/utils'
+import { DrawingExtractionPanel } from './DrawingExtractionPanel'
+import { ItemRoutingPanel } from './ItemRoutingPanel'
+
+// ── Item edit schema ──────────────────────────────────────────────────────────
+
+const itemSchema = z.object({
+  code: z.string().min(1, 'Required'),
+  name: z.string().min(1, 'Required'),
+  category: z.string().optional(),
+  drawingNo: z.string().optional(),
+  materialSpec: z.string().optional(),
+  weightKg: z.string().optional(),
+  unit: z.string().default('PCS'),
+  customerId: z.string().optional(),
+  description: z.string().optional(),
+  isActive: z.boolean().default(true),
+})
+type ItemFormData = z.infer<typeof itemSchema>
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 export default function ItemDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const qc = useQueryClient()
 
   const { data: item } = useQuery({
     queryKey: ['item', id],
     queryFn: () => masterApi.getItem(id!),
     enabled: !!id,
-  })
-
-  const { data: routings = [] } = useQuery({
-    queryKey: ['item-routings', id],
-    queryFn: () => masterApi.getItemRoutings(id!),
-    enabled: !!id,
-    // API returns the active routing (or null)
-    select: (d: any) => (Array.isArray(d) ? d : d?.items ?? (d ? [d] : [])),
   })
 
   const { data: ncPrograms = [] } = useQuery({
@@ -63,15 +88,59 @@ export default function ItemDetail() {
   })
   const analyticsSummary = (productionAnalytics as any)?.summary
 
+  // ── Item edit modal ───────────────────────────────────────────────────────
+
+  const [itemModalOpen, setItemModalOpen] = useState(false)
+
+  const {
+    register: regItem,
+    handleSubmit: handleItem,
+    reset: resetItem,
+    control: ctrlItem,
+    formState: { errors: itemErrors },
+  } = useForm<ItemFormData>({ resolver: zodResolver(itemSchema) })
+
+  function openItemEdit() {
+    if (!item) return
+    resetItem({
+      code: (item as any).code ?? '',
+      name: (item as any).name ?? '',
+      category: (item as any).category ?? '',
+      drawingNo: (item as any).drawingNo ?? '',
+      materialSpec: (item as any).materialSpec ?? '',
+      weightKg: (item as any).weightKg != null ? String((item as any).weightKg) : '',
+      unit: (item as any).unit ?? 'PCS',
+      customerId: (item as any).customerId ?? '',
+      description: (item as any).description ?? '',
+      isActive: (item as any).isActive ?? true,
+    })
+    setItemModalOpen(true)
+  }
+
+  const updateItemMutation = useMutation({
+    mutationFn: (d: ItemFormData) => masterApi.updateItem(id!, {
+      ...d,
+      weightKg: d.weightKg ? Number(d.weightKg) : undefined,
+    }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['item', id] })
+      toast({ title: 'Item updated' })
+      setItemModalOpen(false)
+    },
+    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  // ─────────────────────────────────────────────────────────────────────────
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title={item?.name || ''}
-        description={`Item Code: ${item?.code ?? ''}`}
+        title={(item as any)?.name || ''}
+        description={`Item Code: ${(item as any)?.code ?? ''}`}
         breadcrumbs={[
           { label: 'Master Data' },
           { label: 'Items', href: '/master/items' },
-          { label: item?.name || '' },
+          { label: (item as any)?.name || '' },
         ]}
         actions={
           <Button variant="outline" onClick={() => navigate('/master/items')}>
@@ -95,50 +164,54 @@ export default function ItemDetail() {
         {/* ── Details ────────────────────────────────────────── */}
         <TabsContent value="details" className="mt-4">
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Item Details</CardTitle>
+              <Button size="sm" variant="outline" onClick={openItemEdit}>
+                <Edit className="mr-2 h-4 w-4" />
+                Edit
+              </Button>
             </CardHeader>
             <CardContent className="grid grid-cols-2 gap-x-8 gap-y-4">
               <div>
                 <p className="text-sm text-muted-foreground">Code</p>
-                <p className="font-mono font-medium">{item?.code}</p>
+                <p className="font-mono font-medium">{(item as any)?.code}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Name</p>
-                <p className="font-medium">{item?.name}</p>
+                <p className="font-medium">{(item as any)?.name}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Category</p>
-                <p>{item?.category || '-'}</p>
+                <p>{(item as any)?.category || '-'}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Unit</p>
-                <p>{item?.unit}</p>
+                <p>{(item as any)?.unit}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Drawing No.</p>
-                <p className="font-mono">{item?.drawingNo || '-'}</p>
+                <p className="font-mono">{(item as any)?.drawingNo || '-'}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Material Spec</p>
-                <p>{item?.materialSpec || '-'}</p>
+                <p>{(item as any)?.materialSpec || '-'}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Weight (kg)</p>
-                <p>{item?.weightKg ? Number(item.weightKg).toLocaleString() : '-'}</p>
+                <p>{(item as any)?.weightKg ? Number((item as any).weightKg).toLocaleString() : '-'}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Customer</p>
-                <p>{item?.customer?.name || '-'}</p>
+                <p>{(item as any)?.customer?.name || '-'}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Status</p>
-                <StatusBadge status={item?.isActive ? 'ACTIVE' : 'INACTIVE'} />
+                <StatusBadge status={(item as any)?.isActive ? 'ACTIVE' : 'INACTIVE'} />
               </div>
-              {item?.description && (
+              {(item as any)?.description && (
                 <div className="col-span-2">
                   <p className="text-sm text-muted-foreground">Description</p>
-                  <p className="mt-1 text-sm">{item.description}</p>
+                  <p className="mt-1 text-sm">{(item as any).description}</p>
                 </div>
               )}
             </CardContent>
@@ -147,76 +220,7 @@ export default function ItemDetail() {
 
         {/* ── Routing ─────────────────────────────────────────── */}
         <TabsContent value="routing" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <GitBranch className="h-5 w-5" />
-                Manufacturing Routings
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {(routings as any[]).length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                  <GitBranch className="mb-2 h-8 w-8 opacity-40" />
-                  <p className="text-sm">No routings defined for this item.</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {(routings as any[]).map((routing: any) => (
-                    <div key={routing.id} className="rounded-md border">
-                      <div className="flex items-center justify-between border-b bg-muted/40 px-4 py-2">
-                        <span className="text-sm font-medium">
-                          Revision {routing.revision}
-                          {routing.isActive && (
-                            <Badge variant="outline" className="ml-2 text-xs">Active</Badge>
-                          )}
-                        </span>
-                        <div className="flex gap-4 text-xs text-muted-foreground">
-                          {routing.approvedAt && (
-                            <span>Approved: {formatDate(routing.approvedAt)}</span>
-                          )}
-                        </div>
-                      </div>
-                      {(routing.operations ?? []).length > 0 ? (
-                        <table className="w-full text-sm">
-                          <thead>
-                            <tr className="border-b">
-                              <th className="px-4 py-2 text-left font-medium text-muted-foreground">Seq.</th>
-                              <th className="px-4 py-2 text-left font-medium text-muted-foreground">Operation</th>
-                              <th className="px-4 py-2 text-left font-medium text-muted-foreground">Machine Type</th>
-                              <th className="px-4 py-2 text-right font-medium text-muted-foreground">Setup (min)</th>
-                              <th className="px-4 py-2 text-right font-medium text-muted-foreground">Cycle (min)</th>
-                              <th className="px-4 py-2 text-left font-medium text-muted-foreground">External</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y">
-                            {(routing.operations as any[]).map((op: any) => (
-                              <tr key={op.id}>
-                                <td className="px-4 py-2 font-mono text-xs">{op.sequence}</td>
-                                <td className="px-4 py-2 font-medium">{op.operation?.name ?? '-'}</td>
-                                <td className="px-4 py-2 text-muted-foreground">{op.machineType || '-'}</td>
-                                <td className="px-4 py-2 text-right">{op.setupTimeMin ?? '—'}</td>
-                                <td className="px-4 py-2 text-right">{op.cycleTimeMin ?? '—'}</td>
-                                <td className="px-4 py-2">
-                                  {op.isExternal ? (
-                                    <Badge variant="secondary">External — {op.vendor?.name ?? 'Vendor'}</Badge>
-                                  ) : (
-                                    <span className="text-muted-foreground">In-house</span>
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      ) : (
-                        <p className="px-4 py-3 text-sm text-muted-foreground">No operations defined in this routing.</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {id && <ItemRoutingPanel itemId={id} />}
         </TabsContent>
 
         {/* ── BOM ─────────────────────────────────────────────── */}
@@ -229,7 +233,7 @@ export default function ItemDetail() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {(item?.bom ?? []).length === 0 ? (
+              {((item as any)?.bom ?? []).length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
                   <Boxes className="mb-2 h-8 w-8 opacity-40" />
                   <p className="text-sm">No BOM entries defined for this item.</p>
@@ -247,7 +251,7 @@ export default function ItemDetail() {
                       </tr>
                     </thead>
                     <tbody className="divide-y">
-                      {(item.bom as any[]).map((entry: any) => (
+                      {((item as any).bom as any[]).map((entry: any) => (
                         <tr key={entry.id}>
                           <td className="py-2 font-mono text-xs">{entry.material?.code ?? '-'}</td>
                           <td className="py-2 font-medium">{entry.material?.name ?? '-'}</td>
@@ -266,61 +270,36 @@ export default function ItemDetail() {
 
         {/* ── Drawings ─────────────────────────────────────────── */}
         <TabsContent value="drawings" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <FileImage className="h-5 w-5" />
-                Drawings
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {(drawings as any[]).length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                  <FileImage className="mb-2 h-8 w-8 opacity-40" />
-                  <p className="text-sm">No drawings linked to this item.</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Current Revision</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Last Updated</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Approved</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Change Notes</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">File</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {(drawings as any[]).map((d: any) => {
-                        const fileUrl = getFileUrl(d.currentRevisionData?.filePath)
-                        return (
-                          <tr key={d.id}>
-                            <td className="py-2 font-mono font-medium">{d.currentRevision || '—'}</td>
-                            <td className="py-2 text-muted-foreground">{formatDate(d.currentRevisionData?.createdAt)}</td>
-                            <td className="py-2">
-                              {d.currentRevisionData?.approvedAt
-                                ? <span className="text-green-600 text-xs">{formatDate(d.currentRevisionData.approvedAt)}</span>
-                                : <span className="text-muted-foreground text-xs">Pending</span>
-                              }
-                            </td>
-                            <td className="py-2 text-muted-foreground max-w-xs truncate">{d.currentRevisionData?.changeNotes || '—'}</td>
-                            <td className="py-2">
-                              {fileUrl ? (
-                                <a href={fileUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline text-xs">
-                                  Download
-                                </a>
-                              ) : '—'}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {(drawings as any[]).length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-10 text-muted-foreground">
+                <FileImage className="mb-2 h-8 w-8 opacity-40" />
+                <p className="text-sm">No drawings linked to this item.</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {(drawings as any[]).map((d: any) => (
+                <Card key={d.id}>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm flex items-center gap-2">
+                      <FileImage className="h-4 w-4" />
+                      Drawing
+                      {d.currentRevisionData?.changeNotes && (
+                        <span className="font-normal text-muted-foreground text-xs">— {d.currentRevisionData.changeNotes}</span>
+                      )}
+                      <span className="ml-auto text-xs font-normal text-muted-foreground">
+                        Updated {formatDate(d.currentRevisionData?.createdAt)}
+                      </span>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <DrawingExtractionPanel drawing={d} />
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
         </TabsContent>
 
         {/* ── NC Programs ─────────────────────────────────────── */}
@@ -359,9 +338,7 @@ export default function ItemDetail() {
                             <td className="py-2 font-mono text-xs font-medium">{prog.programNo}</td>
                             <td className="py-2">{prog.machine?.name ?? '-'}</td>
                             <td className="py-2 max-w-xs truncate text-muted-foreground">{prog.description || '—'}</td>
-                            <td className="py-2 font-mono text-xs">
-                              {currentVersion ? `v${currentVersion.version}` : '—'}
-                            </td>
+                            <td className="py-2 font-mono text-xs">{currentVersion ? `v${currentVersion.version}` : '—'}</td>
                             <td className="py-2 text-muted-foreground">{formatDate(prog.createdAt)}</td>
                             <td className="py-2">
                               <Badge variant={prog.isActive ? 'outline' : 'secondary'}>
@@ -414,9 +391,7 @@ export default function ItemDetail() {
                           <td className="py-2 text-muted-foreground">{doc.customer?.name ?? '-'}</td>
                           <td className="py-2 text-muted-foreground">{formatDate(doc.submittedAt) || '—'}</td>
                           <td className="py-2 text-muted-foreground">{formatDate(doc.approvedAt) || '—'}</td>
-                          <td className="py-2">
-                            <StatusBadge status={doc.status} />
-                          </td>
+                          <td className="py-2"><StatusBadge status={doc.status} /></td>
                           <td className="py-2 max-w-xs truncate text-muted-foreground">{doc.notes || '—'}</td>
                         </tr>
                       ))}
@@ -432,32 +407,24 @@ export default function ItemDetail() {
         <TabsContent value="history" className="mt-4">
           {analyticsSummary && (
             <div className="mb-4 grid gap-4 sm:grid-cols-4">
-              <Card>
-                <CardContent className="pt-6">
-                  <p className="text-sm text-muted-foreground">Total Work Orders</p>
-                  <p className="mt-1 text-2xl font-bold">{analyticsSummary.total ?? 0}</p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="pt-6">
-                  <p className="text-sm text-muted-foreground">Total Qty Ordered</p>
-                  <p className="mt-1 text-2xl font-bold">{Number(analyticsSummary.totalQty ?? 0).toLocaleString()}</p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="pt-6">
-                  <p className="text-sm text-muted-foreground">Completed</p>
-                  <p className="mt-1 text-2xl font-bold">{Number(analyticsSummary.totalCompleted ?? 0).toLocaleString()}</p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="pt-6">
-                  <p className="text-sm text-muted-foreground">Yield Rate</p>
-                  <p className={`mt-1 text-2xl font-bold ${Number(analyticsSummary.yieldRate) < 90 ? 'text-destructive' : 'text-green-600'}`}>
-                    {analyticsSummary.yieldRate != null ? `${Number(analyticsSummary.yieldRate).toFixed(1)}%` : '—'}
-                  </p>
-                </CardContent>
-              </Card>
+              <Card><CardContent className="pt-6">
+                <p className="text-sm text-muted-foreground">Total Work Orders</p>
+                <p className="mt-1 text-2xl font-bold">{analyticsSummary.total ?? 0}</p>
+              </CardContent></Card>
+              <Card><CardContent className="pt-6">
+                <p className="text-sm text-muted-foreground">Total Qty Ordered</p>
+                <p className="mt-1 text-2xl font-bold">{Number(analyticsSummary.totalQty ?? 0).toLocaleString()}</p>
+              </CardContent></Card>
+              <Card><CardContent className="pt-6">
+                <p className="text-sm text-muted-foreground">Completed</p>
+                <p className="mt-1 text-2xl font-bold">{Number(analyticsSummary.totalCompleted ?? 0).toLocaleString()}</p>
+              </CardContent></Card>
+              <Card><CardContent className="pt-6">
+                <p className="text-sm text-muted-foreground">Yield Rate</p>
+                <p className={`mt-1 text-2xl font-bold ${Number(analyticsSummary.yieldRate) < 90 ? 'text-destructive' : 'text-green-600'}`}>
+                  {analyticsSummary.yieldRate != null ? `${Number(analyticsSummary.yieldRate).toFixed(1)}%` : '—'}
+                </p>
+              </CardContent></Card>
             </div>
           )}
           <Card>
@@ -500,13 +467,9 @@ export default function ItemDetail() {
                           <td className="py-2 text-right text-destructive">
                             {Number(wo.qtyRejected) > 0 ? Number(wo.qtyRejected).toLocaleString() : '—'}
                           </td>
-                          <td className="py-2">
-                            <StatusBadge status={wo.priority} />
-                          </td>
+                          <td className="py-2"><StatusBadge status={wo.priority} /></td>
                           <td className="py-2 text-muted-foreground">{formatDate(wo.dueDate)}</td>
-                          <td className="py-2">
-                            <StatusBadge status={wo.status} />
-                          </td>
+                          <td className="py-2"><StatusBadge status={wo.status} /></td>
                         </tr>
                       ))}
                     </tbody>
@@ -517,6 +480,76 @@ export default function ItemDetail() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* ── Edit Item Modal ─────────────────────────────────────────────────── */}
+      <Modal
+        open={itemModalOpen}
+        onOpenChange={setItemModalOpen}
+        title="Edit Item"
+        size="md"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setItemModalOpen(false)}>Cancel</Button>
+            <Button
+              onClick={handleItem(d => updateItemMutation.mutate(d))}
+              disabled={updateItemMutation.isPending}
+            >
+              {updateItemMutation.isPending ? 'Saving…' : 'Save'}
+            </Button>
+          </>
+        }
+      >
+        <form className="grid grid-cols-2 gap-4">
+          <FormField label="Code" required error={itemErrors.code?.message}>
+            <Input {...regItem('code')} placeholder="ITEM-001" />
+          </FormField>
+          <FormField label="Name" required error={itemErrors.name?.message}>
+            <Input {...regItem('name')} />
+          </FormField>
+          <FormField label="Category" error={itemErrors.category?.message}>
+            <Input {...regItem('category')} placeholder="MACHINED_PART" />
+          </FormField>
+          <FormField label="Unit" error={itemErrors.unit?.message}>
+            <Input {...regItem('unit')} />
+          </FormField>
+          <FormField label="Drawing No." error={itemErrors.drawingNo?.message}>
+            <Input {...regItem('drawingNo')} />
+          </FormField>
+          <FormField label="Material Spec" error={itemErrors.materialSpec?.message}>
+            <Input {...regItem('materialSpec')} placeholder="EN8 / SS304…" />
+          </FormField>
+          <FormField label="Weight (kg)" error={itemErrors.weightKg?.message}>
+            <Input {...regItem('weightKg')} type="number" step="0.001" placeholder="0.000" />
+          </FormField>
+          <FormField label="Status" error={itemErrors.isActive?.message}>
+            <Controller
+              name="isActive"
+              control={ctrlItem}
+              render={({ field }) => (
+                <Select value={field.value ? 'true' : 'false'} onValueChange={v => field.onChange(v === 'true')}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="true">Active</SelectItem>
+                    <SelectItem value="false">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </FormField>
+          <FormField label="Customer" error={itemErrors.customerId?.message} className="col-span-2">
+            <Controller
+              name="customerId"
+              control={ctrlItem}
+              render={({ field }) => (
+                <CustomerCombobox value={field.value} onChange={field.onChange} placeholder="Link to customer (optional)…" />
+              )}
+            />
+          </FormField>
+          <FormField label="Description" error={itemErrors.description?.message} className="col-span-2">
+            <Input {...regItem('description')} placeholder="Brief description…" />
+          </FormField>
+        </form>
+      </Modal>
     </div>
   )
 }

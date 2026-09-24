@@ -235,8 +235,8 @@ export const routingOperationLine = z.object({
 })
 
 export const createItemRoutingSchema = z.object({
-  revision: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(1).optional()),
-  operations: z.array(routingOperationLine.omit({ tools: true, gauges: true })).min(1, 'Add at least one operation').max(100),
+  revision: z.preprocess(v => (isBlank(v) ? undefined : v), z.union([z.string().min(1), z.coerce.number().int().min(1)]).optional()),
+  operations: z.array(routingOperationLine.omit({ tools: true, gauges: true })).max(100).default([]),
 })
 
 /** Client sends the array directly; `{ operations: [...] }` is accepted too. */

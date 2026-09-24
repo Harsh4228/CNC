@@ -230,8 +230,8 @@ export const router = createBrowserRouter([
           { path: 'sales/complaints',        element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/Complaints'))}</ProtectedRoute> },
 
           // ── Engineering ────────────────────────────────────────────────
-          { path: 'engineering/drawings',   element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/Drawings'))}</ProtectedRoute> },
-          { path: 'engineering/nc-programs',element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/NCPrograms'))}</ProtectedRoute> },
+          { path: 'engineering/drawings',        element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/Drawings'))}</ProtectedRoute> },
+          { path: 'engineering/nc-programs', element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/NCPrograms'))}</ProtectedRoute> },
           { path: 'engineering/ppap',        element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/PPAP'))}</ProtectedRoute> },
 
           // ── Procurement ────────────────────────────────────────────────

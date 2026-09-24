@@ -55,3 +55,34 @@ const ppapFields = {
 export const createPpapSchema = z.object(ppapFields)
 // Partial without the create-time default, so a file-only re-upload doesn't reset status
 export const updatePpapSchema = z.object({ ...ppapFields, status: ppapStatus }).partial()
+
+// ── Drawing Dimensions ────────────────────────────────────────────────────────
+export const dimIdParams = uuidParams('dimId')
+
+const DIMENSION_TYPES = ['DIAMETER', 'RADIUS', 'LENGTH', 'ANGLE', 'THREAD', 'GDT', 'DEPTH', 'CHAMFER', 'OTHER'] as const
+const dimType = z.enum(DIMENSION_TYPES)
+const blankNull = (v: unknown) => (v === '' ? null : v)
+const optNullText = (max: number) => z.preprocess(blankNull, z.string().max(max).nullable().optional())
+const optNullUuid = z.preprocess(blankNull, uuid.nullable().optional())
+
+const dimensionFields = {
+  balloonNo: optNullText(10),
+  dimensionName: reqText(100),
+  dimensionType: dimType,
+  isParametric: z.boolean().optional(),
+  sizeVariant: optNullText(50),
+  sapCode: optNullText(100),
+  nominalValue: optNullText(100),
+  tolerancePlus: optNullText(50),
+  toleranceMinus: optNullText(50),
+  unit: z.string().max(20).optional(),
+  gdtSymbol: optNullText(20),
+  datumReference: optNullText(20),
+  isCritical: z.boolean().optional(),
+  standardReference: optNullText(200),
+  notes: optNullText(2000),
+  routingOperationId: optNullUuid,
+}
+
+export const createDimensionSchema = z.object(dimensionFields)
+export const updateDimensionSchema = z.object(dimensionFields).partial()

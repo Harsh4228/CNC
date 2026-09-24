@@ -130,22 +130,33 @@ export const itemController = {
       await assertItemExists(itemId)
 
       const routingId = await db.transaction(async (tx) => {
-        const [{ maxRev }] = await tx
-          .select({ maxRev: sql<number>`coalesce(max(${itemRoutings.revision}), 0)::int` })
+        const existing = await tx
+          .select({ revision: itemRoutings.revision })
           .from(itemRoutings)
           .where(eq(itemRoutings.itemId, itemId))
+          .orderBy(desc(itemRoutings.createdAt))
+          .limit(1)
         await tx.update(itemRoutings).set({ isActive: false }).where(eq(itemRoutings.itemId, itemId))
+        // Auto-increment numeric revisions; if user provided a string keep it
+        let nextRev: string
+        if (data.revision != null && String(data.revision).trim() !== '') {
+          nextRev = String(data.revision)
+        } else {
+          const lastRev = existing[0]?.revision ?? '0'
+          const lastNum = parseInt(lastRev, 10)
+          nextRev = String(isNaN(lastNum) ? 1 : lastNum + 1)
+        }
         const [routing] = await tx
           .insert(itemRoutings)
-          .values({ itemId, revision: data.revision ?? Number(maxRev) + 1, createdBy: req.user?.userId ?? null })
+          .values({ itemId, revision: nextRev, createdBy: req.user?.userId ?? null })
           .returning({ id: itemRoutings.id })
-        const opValues = data.operations.map((op, i) => ({
+        const opValues = (data.operations ?? []).map((op, i) => ({
           ...op,
           sequence: op.sequence ?? (i + 1) * 10,
           isExternal: op.isExternal ?? false,
           routingId: routing.id,
         }))
-        await tx.insert(routingOperations).values(opValues)
+        if (opValues.length) await tx.insert(routingOperations).values(opValues)
         return routing.id
       })
 

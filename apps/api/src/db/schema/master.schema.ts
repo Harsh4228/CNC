@@ -201,7 +201,7 @@ export const operations = pgTable('operations', {
 export const itemRoutings = pgTable('item_routings', {
   id: uuid('id').primaryKey().defaultRandom(),
   itemId: uuid('item_id').notNull().references(() => items.id),
-  revision: integer('revision').notNull().default(1),
+  revision: varchar('revision', { length: 20 }).notNull().default('1'),
   isActive: boolean('is_active').notNull().default(true),
   approvedBy: uuid('approved_by'),
   approvedAt: timestamp('approved_at'),
