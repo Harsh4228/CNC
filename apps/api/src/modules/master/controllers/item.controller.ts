@@ -11,7 +11,8 @@ import { redact, type RedactRules } from '@/utils/visibility'
 import { itemCols, routingCols, type BomInput, type ItemWithLinks, type NewRoutingInput } from '../master.types'
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n, pct, money, routingStatus } from '../master.helpers'
 import { findRouting } from './routing.controller'
-import { setItemDrawings, syncItemPrimary, flagRoutingForReview, findPrimaryRevision } from '@/modules/engineering/drawingLinks'
+import { setItemDrawings, syncItemPrimary, flagRoutingForReview } from '@/modules/engineering/drawingLinks'
+import { createRoutingRevision } from '../routingRevisions'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
 const bomRules: RedactRules = { cost: ['unitCost', 'lineCost'] }
@@ -79,29 +80,6 @@ const assertMaterialsExist = async (ids: string[]) => {
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
-
-/** Copies every step of one routing (with its tools and gauges) into another. */
-const copyRoutingSteps = async (tx: Tx, fromRoutingId: string, toRoutingId: string) => {
-  const steps = await tx.select().from(routingOperations)
-    .where(eq(routingOperations.routingId, fromRoutingId))
-    .orderBy(asc(routingOperations.sequence))
-  if (!steps.length) return
-
-  const stepValues = steps.map(({ id: _id, routingId: _r, ...step }) => ({ ...step, routingId: toRoutingId }))
-  const inserted = await tx.insert(routingOperations).values(stepValues).returning({ id: routingOperations.id })
-  // Old step id → new step id (insert order is preserved by RETURNING)
-  const newIdOf = new Map(steps.map((s, i) => [s.id, inserted[i].id]))
-  const oldIds = steps.map(s => s.id)
-
-  const [toolRows, gaugeRows] = await Promise.all([
-    tx.select().from(operationTools).where(inArray(operationTools.routingOperationId, oldIds)),
-    tx.select().from(operationGauges).where(inArray(operationGauges.routingOperationId, oldIds)),
-  ])
-  const toolValues = toolRows.map(({ id: _id, routingOperationId, ...t }) => ({ ...t, routingOperationId: newIdOf.get(routingOperationId)! }))
-  const gaugeValues = gaugeRows.map(({ id: _id, routingOperationId, ...g }) => ({ ...g, routingOperationId: newIdOf.get(routingOperationId)! }))
-  if (toolValues.length) await tx.insert(operationTools).values(toolValues)
-  if (gaugeValues.length) await tx.insert(operationGauges).values(gaugeValues)
-}
 
 /**
  * Replaces the item's BOM lines and/or drawings inside a transaction (undefined = leave untouched).
@@ -234,42 +212,14 @@ export const itemController = {
       const data = req.body as NewRoutingInput
       await assertItemExists(itemId)
 
-      const primaryRev = await findPrimaryRevision(db, itemId)
       const routingId = await db.transaction(async (tx) => {
-        const [{ maxRev }] = await tx
-          .select({ maxRev: sql<number>`coalesce(max(${itemRoutings.revision}), 0)::int` })
-          .from(itemRoutings)
-          .where(eq(itemRoutings.itemId, itemId))
-        const [current] = await tx
-          .select({ id: itemRoutings.id })
-          .from(itemRoutings)
-          .where(and(eq(itemRoutings.itemId, itemId), eq(itemRoutings.isActive, true)))
-          .orderBy(desc(itemRoutings.revision))
-          .limit(1)
-        if (data.copyFromCurrent && !current) throw new AppError('This item has no current routing to copy from', 422)
-
-        // The new revision becomes the active one; older revisions stay as history
-        await tx.update(itemRoutings).set({ isActive: false }).where(eq(itemRoutings.itemId, itemId))
-        const [routing] = await tx
-          .insert(itemRoutings)
-          .values({
-            itemId, revision: data.revision ?? Number(maxRev) + 1, createdBy: req.user?.userId ?? null,
-            // Built for the item's current primary drawing revision
-            drawingRevisionId: primaryRev?.id ?? null, needsReview: false,
-          })
-          .returning({ id: itemRoutings.id })
-
-        if (data.copyFromCurrent && current) {
-          await copyRoutingSteps(tx, current.id, routing.id)
-        } else if (data.operations.length) {
-          const opValues = data.operations.map((op, i) => ({
-            ...op,
-            sequence: op.sequence ?? (i + 1) * 10,
-            isExternal: op.isExternal ?? false,
-            routingId: routing.id,
-          }))
-          await tx.insert(routingOperations).values(opValues)
-        }
+        const routing = await createRoutingRevision(tx, {
+          itemId,
+          revision: data.revision,
+          operations: data.operations,
+          copyFromCurrent: data.copyFromCurrent,
+          createdBy: req.user?.userId ?? null,
+        })
         return routing.id
       })
 

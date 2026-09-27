@@ -8,6 +8,7 @@ import {
   listDrawingsQuery, drawingIdParams, revisionIdParams, uploadDrawingSchema, updateDrawingSchema,
   listNcProgramsQuery, ncProgramIdParams, ncVersionParams, uploadNcProgramSchema,
   listPpapQuery, ppapIdParams, createPpapSchema, updatePpapSchema,
+  dimIdParams, routingOpIdParams, createDimensionSchema, updateDimensionSchema,
 } from './engineering.validators'
 
 const router = Router()
@@ -24,6 +25,27 @@ router.get('/drawings/:id', requireInternal, validate({ params: drawingIdParams,
 router.post('/drawings', requireAny('ADMIN', 'MANAGER'), uploadFile, validate({ body: uploadDrawingSchema }), engineeringController.uploadDrawing)
 router.put('/drawings/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: drawingIdParams, body: updateDrawingSchema }), engineeringController.updateDrawing)
 router.put('/drawings/revisions/:revId/approve', requireAny('ADMIN', 'MANAGER', 'QUALITY'), validate({ params: revisionIdParams, body: emptyBody }), engineeringController.approveDrawingRevision)
+
+// ─── DRAWING EXTRACTION ───────────────────────────────────────────────────────
+
+// Trigger PDF extraction for a revision (re-runs and overwrites previous extraction)
+router.post('/drawings/revisions/:revId/extract', requireAny('ADMIN', 'MANAGER'), validate({ params: revisionIdParams, body: emptyBody }), engineeringController.extractRevisionDimensions)
+// Get existing extraction + dimensions for a revision
+router.get('/drawings/revisions/:revId/extraction', requireInternal, validate({ params: revisionIdParams, query: emptyQuery }), engineeringController.getRevisionExtraction)
+// Manually add a dimension to a revision
+router.post('/drawings/revisions/:revId/dimensions', requireAny('ADMIN', 'MANAGER'), validate({ params: revisionIdParams, body: createDimensionSchema }), engineeringController.createDimension)
+// Edit a single dimension (fix extraction errors, map to operation, mark critical, etc.)
+router.put('/drawings/dimensions/:dimId', requireAny('ADMIN', 'MANAGER'), validate({ params: dimIdParams, body: updateDimensionSchema }), engineeringController.updateDimension)
+// Delete an incorrect dimension
+router.delete('/drawings/dimensions/:dimId', requireAny('ADMIN', 'MANAGER'), validate({ params: dimIdParams, body: emptyBody }), engineeringController.deleteDimension)
+// AI: suggest process plan from extracted dimensions
+router.post('/drawings/revisions/:revId/plan-process', requireAny('ADMIN', 'MANAGER'), validate({ params: revisionIdParams, body: emptyBody }), engineeringController.planProcess)
+// AI: confirm the process plan → creates routing + assigns dimensions
+router.post('/drawings/revisions/:revId/confirm-plan', requireAny('ADMIN', 'MANAGER'), validate({ params: revisionIdParams }), engineeringController.confirmPlan)
+// AI: generate NC code for a routing operation
+router.post('/routing-operations/:opId/generate-nc-code', requireAny('ADMIN', 'MANAGER'), validate({ params: routingOpIdParams, body: emptyBody }), engineeringController.generateNcCode)
+// AI availability check
+router.get('/ai-status', requireInternal, engineeringController.getAiStatus)
 
 // ─── NC PROGRAMS ──────────────────────────────────────────────────────────────
 

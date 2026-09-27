@@ -14,6 +14,8 @@ import type { Routing } from '@/types'
 interface NewRoutingDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Called with the new routing instead of opening the routing editor page (e.g. inline editors). */
+  onCreated?: (routing: Routing) => void
   /** Pre-select an item (e.g. when opened from the item page). */
   itemId?: string
 }
@@ -22,7 +24,7 @@ interface NewRoutingDialogProps {
  * Creates a new routing revision for an item and opens it in the routing editor.
  * If the item already has a routing, the new one becomes the next (active) revision and can copy its steps.
  */
-export function NewRoutingDialog({ open, onOpenChange, itemId: initialItemId }: NewRoutingDialogProps) {
+export function NewRoutingDialog({ open, onOpenChange, itemId: initialItemId, onCreated }: NewRoutingDialogProps) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [itemId, setItemId] = useState('')
@@ -48,7 +50,8 @@ export function NewRoutingDialog({ open, onOpenChange, itemId: initialItemId }: 
       qc.invalidateQueries({ queryKey: ['item-routings'] })
       toast({ title: `Routing Rev ${routing.revision} created`, description: 'Add or adjust the operation steps, then approve it.' })
       onOpenChange(false)
-      navigate(`/master/routings/${routing.id}`)
+      if (onCreated) onCreated(routing)
+      else navigate(`/master/routings/${routing.id}`)
     },
     onError: (e: any) => toast({ title: 'Could not create routing', description: e?.response?.data?.message, variant: 'destructive' }),
   })

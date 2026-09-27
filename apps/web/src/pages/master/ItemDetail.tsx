@@ -1,7 +1,6 @@
-import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Edit, Plus, FileCode, GitBranch, Boxes, ClipboardCheck, History, FileImage } from 'lucide-react'
+import { ArrowLeft, Edit, FileCode, Boxes, ClipboardCheck, History, FileImage } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
@@ -10,27 +9,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { masterApi, engineeringApi, productionApi } from '@/lib/api'
 import { formatDate, getFileUrl } from '@/lib/utils'
-import { usePermissions } from '@/hooks/usePermissions'
-import { NewRoutingDialog } from './NewRoutingDialog'
+import { DrawingExtractionPanel } from './DrawingExtractionPanel'
+import { ItemRoutingPanel } from './ItemRoutingPanel'
 
 export default function ItemDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { canEdit } = usePermissions()
-  const [newRoutingOpen, setNewRoutingOpen] = useState(false)
 
   const { data: item } = useQuery({
     queryKey: ['item', id],
     queryFn: () => masterApi.getItem(id!),
     enabled: !!id,
-  })
-
-  const { data: routings = [] } = useQuery({
-    queryKey: ['item-routings', id],
-    queryFn: () => masterApi.getItemRoutings(id!),
-    enabled: !!id,
-    // API returns the active routing (or null)
-    select: (d: any) => (Array.isArray(d) ? d : d?.items ?? (d ? [d] : [])),
   })
 
   const { data: ncPrograms = [] } = useQuery({
@@ -154,83 +143,9 @@ export default function ItemDetail() {
           </Card>
         </TabsContent>
 
-        {/* ── Routing ─────────────────────────────────────────── */}
+        {/* ── Routing (inline editor, dimensions per step, AI NC code) ───────────── */}
         <TabsContent value="routing" className="mt-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0">
-              <CardTitle className="flex items-center gap-2">
-                <GitBranch className="h-5 w-5" />
-                Manufacturing Routings
-              </CardTitle>
-              {canEdit('master/routings') && (
-                <Button size="sm" variant="outline" onClick={() => setNewRoutingOpen(true)}>
-                  <Plus className="mr-2 h-4 w-4" />New Routing
-                </Button>
-              )}
-            </CardHeader>
-            <CardContent>
-              {(routings as any[]).length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                  <GitBranch className="mb-2 h-8 w-8 opacity-40" />
-                  <p className="text-sm">No routings defined for this item.</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {(routings as any[]).map((routing: any) => (
-                    <div key={routing.id} className="rounded-md border">
-                      <div className="flex items-center justify-between border-b bg-muted/40 px-4 py-2">
-                        <span className="text-sm font-medium">
-                          Revision {routing.revision}
-                          {routing.isActive && (
-                            <Badge variant="outline" className="ml-2 text-xs">Active</Badge>
-                          )}
-                        </span>
-                        <div className="flex gap-4 text-xs text-muted-foreground">
-                          {routing.approvedAt && (
-                            <span>Approved: {formatDate(routing.approvedAt)}</span>
-                          )}
-                        </div>
-                      </div>
-                      {(routing.operations ?? []).length > 0 ? (
-                        <table className="w-full text-sm">
-                          <thead>
-                            <tr className="border-b">
-                              <th className="px-4 py-2 text-left font-medium text-muted-foreground">Seq.</th>
-                              <th className="px-4 py-2 text-left font-medium text-muted-foreground">Operation</th>
-                              <th className="px-4 py-2 text-left font-medium text-muted-foreground">Machine Type</th>
-                              <th className="px-4 py-2 text-right font-medium text-muted-foreground">Setup (min)</th>
-                              <th className="px-4 py-2 text-right font-medium text-muted-foreground">Cycle (min)</th>
-                              <th className="px-4 py-2 text-left font-medium text-muted-foreground">External</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y">
-                            {(routing.operations as any[]).map((op: any) => (
-                              <tr key={op.id}>
-                                <td className="px-4 py-2 font-mono text-xs">{op.sequence}</td>
-                                <td className="px-4 py-2 font-medium">{op.operation?.name ?? '-'}</td>
-                                <td className="px-4 py-2 text-muted-foreground">{op.machineType || '-'}</td>
-                                <td className="px-4 py-2 text-right">{op.setupTimeMin ?? '—'}</td>
-                                <td className="px-4 py-2 text-right">{op.cycleTimeMin ?? '—'}</td>
-                                <td className="px-4 py-2">
-                                  {op.isExternal ? (
-                                    <Badge variant="secondary">External — {op.vendor?.name ?? 'Vendor'}</Badge>
-                                  ) : (
-                                    <span className="text-muted-foreground">In-house</span>
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      ) : (
-                        <p className="px-4 py-3 text-sm text-muted-foreground">No operations defined in this routing.</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {id && <ItemRoutingPanel itemId={id} />}
         </TabsContent>
 
         {/* ── BOM ─────────────────────────────────────────────── */}
@@ -278,65 +193,41 @@ export default function ItemDetail() {
           </Card>
         </TabsContent>
 
-        {/* ── Drawings ─────────────────────────────────────────── */}
+        {/* ── Drawings (each with AI extraction / dimensions) ─────────────────── */}
         <TabsContent value="drawings" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <FileImage className="h-5 w-5" />
-                Drawings
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {(drawings as any[]).length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                  <FileImage className="mb-2 h-8 w-8 opacity-40" />
-                  <p className="text-sm">No drawings linked to this item.</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Drawing No</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Current Revision</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Last Updated</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Approved</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Change Notes</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">File</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {(drawings as any[]).map((d: any) => {
-                        const fileUrl = getFileUrl(d.currentRevisionData?.filePath)
-                        return (
-                          <tr key={d.id}>
-                            <td className="py-2"><p className="font-mono font-medium">{d.drawingNo}{d.isPrimary && <span className="ml-1 text-amber-500" title="Primary drawing">★</span>}</p>{d.title && <p className="text-xs text-muted-foreground">{d.title}</p>}</td>
-                            <td className="py-2 font-mono font-medium">{d.currentRevision || '—'}</td>
-                            <td className="py-2 text-muted-foreground">{formatDate(d.currentRevisionData?.createdAt)}</td>
-                            <td className="py-2">
-                              {d.currentRevisionData?.approvedAt
-                                ? <span className="text-green-600 text-xs">{formatDate(d.currentRevisionData.approvedAt)}</span>
-                                : <span className="text-muted-foreground text-xs">Pending</span>
-                              }
-                            </td>
-                            <td className="py-2 text-muted-foreground max-w-xs truncate">{d.currentRevisionData?.changeNotes || '—'}</td>
-                            <td className="py-2">
-                              {fileUrl ? (
-                                <a href={fileUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline text-xs">
-                                  Download
-                                </a>
-                              ) : '—'}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {(drawings as any[]).length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-10 text-muted-foreground">
+                <FileImage className="mb-2 h-8 w-8 opacity-40" />
+                <p className="text-sm">No drawings linked to this item.</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {(drawings as any[]).map((d: any) => (
+                <Card key={d.id}>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm flex flex-wrap items-center gap-2">
+                      <FileImage className="h-4 w-4" />
+                      <span className="font-mono">{d.drawingNo}</span>
+                      {d.isPrimary && <span className="text-amber-500" title="Primary drawing">★</span>}
+                      {d.currentRevision && <Badge variant="outline" className="font-mono text-xs">Rev {d.currentRevision}</Badge>}
+                      {d.currentRevisionData?.approvedAt
+                        ? <Badge variant="secondary" className="text-xs">Approved</Badge>
+                        : <span className="text-xs font-normal text-muted-foreground">Approval pending</span>}
+                      {d.title && <span className="font-normal text-muted-foreground text-xs">— {d.title}</span>}
+                      <span className="ml-auto text-xs font-normal text-muted-foreground">
+                        Updated {formatDate(d.currentRevisionData?.createdAt)}
+                      </span>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <DrawingExtractionPanel drawing={d} />
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
         </TabsContent>
 
         {/* ── NC Programs ─────────────────────────────────────── */}
@@ -533,7 +424,6 @@ export default function ItemDetail() {
           </Card>
         </TabsContent>
       </Tabs>
-      <NewRoutingDialog open={newRoutingOpen} onOpenChange={setNewRoutingOpen} itemId={id} />
     </div>
   )
 }

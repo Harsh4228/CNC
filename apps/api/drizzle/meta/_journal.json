@@ -43,6 +43,13 @@
       "when": 1790274184199,
       "tag": "0005_drawings_drop_customer_links",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1790532501023,
+      "tag": "0006_drawing_extraction",
+      "breakpoints": true
     }
   ]
 }

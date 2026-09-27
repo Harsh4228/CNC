@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Upload, CheckCircle, Download, History, Pencil, Star } from 'lucide-react'
+import { Upload, CheckCircle, Download, History, Pencil, Star, Sparkles } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
 import { UploadDrawingDialog, DRAWING_TYPES } from '@/components/shared/UploadDrawingDialog'
 import { EditDrawingDialog } from '@/components/shared/EditDrawingDialog'
+import { DrawingExtractionPanel } from '@/pages/master/DrawingExtractionPanel'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -28,6 +29,7 @@ export default function Drawings() {
   const [revise, setRevise] = useState<Drawing | null>(null)
   const [editing, setEditing] = useState<Drawing | null>(null)
   const [historyDrawing, setHistoryDrawing] = useState<Drawing | null>(null)
+  const [extracting, setExtracting] = useState<Drawing | null>(null)
 
   const { data, isLoading } = useQuery({
     queryKey: ['drawings', page, search, tab],
@@ -118,6 +120,9 @@ export default function Drawings() {
             </Button>
           )}
           <Button variant="ghost" size="sm" onClick={() => setRevise(r)}><Upload className="h-3.5 w-3.5 mr-1" />New Rev</Button>
+          {r.currentRevisionData?.filePath && (
+            <Button variant="ghost" size="sm" onClick={() => setExtracting(r)}><Sparkles className="h-3.5 w-3.5 mr-1" />AI / Dimensions</Button>
+          )}
           <Button variant="ghost" size="sm" onClick={() => setEditing(r)}><Pencil className="h-3.5 w-3.5 mr-1" />Edit</Button>
           <Button variant="ghost" size="sm" onClick={() => setHistoryDrawing(r)}><History className="h-3.5 w-3.5 mr-1" />Revisions</Button>
         </div>
@@ -155,6 +160,17 @@ export default function Drawings() {
       <UploadDrawingDialog open={uploadOpen} onOpenChange={setUploadOpen} />
       <UploadDrawingDialog open={!!revise} onOpenChange={(o) => { if (!o) setRevise(null) }} reviseDrawing={revise} />
       <EditDrawingDialog drawing={editing} onOpenChange={(o) => { if (!o) setEditing(null) }} />
+
+      {/* AI extraction: title block + dimensions, process plan, routing */}
+      <Modal
+        open={!!extracting}
+        onOpenChange={(o) => { if (!o) setExtracting(null) }}
+        title={`Drawing Analysis — ${extracting?.drawingNo ?? ''} Rev ${extracting?.currentRevision ?? ''}`}
+        description={extracting?.item ? `${extracting.item.code} — ${extracting.item.name}` : 'Unassigned drawing: assign it to an item before creating a routing from the plan'}
+        size="xl"
+      >
+        {extracting && <div className="max-h-[75vh] overflow-y-auto"><DrawingExtractionPanel drawing={extracting} /></div>}
+      </Modal>
 
       {/* Revision History */}
       <Modal

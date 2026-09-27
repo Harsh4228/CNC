@@ -285,6 +285,8 @@ export const masterApi = {
     api.post(`/master/items/${itemId}/routing`, data).then((r) => r.data),
   updateRoutingOperations: (id: string, data: unknown) =>
     api.put(`/master/routings/${id}/operations`, data).then((r) => r.data),
+  getRoutingDimensions: (id: string) =>
+    api.get(`/master/routings/${id}/dimensions`).then((r) => r.data),
   approveRouting: (id: string) =>
     api.post(`/master/routings/${id}/approve`).then((r) => r.data),
   /** Drawing changed but the process didn't: keep the routing, point it at the current drawing revision. */
@@ -424,6 +426,28 @@ export const engineeringApi = {
     }).then((r) => r.data),
   approveDrawingRevision: (revId: string) =>
     api.put(`/engineering/drawings/revisions/${revId}/approve`).then((r) => r.data),
+
+  // Drawing Dimension Extraction
+  extractDrawingDimensions: (revId: string) =>
+    api.post(`/engineering/drawings/revisions/${revId}/extract`).then((r) => r.data),
+  getDrawingExtraction: (revId: string) =>
+    api.get(`/engineering/drawings/revisions/${revId}/extraction`).then((r) => r.data),
+  createDimension: (revId: string, data: Record<string, unknown>) =>
+    api.post(`/engineering/drawings/revisions/${revId}/dimensions`, data).then((r) => r.data),
+  updateDimension: (dimId: string, data: Record<string, unknown>) =>
+    api.put(`/engineering/drawings/dimensions/${dimId}`, data).then((r) => r.data),
+  deleteDimension: (dimId: string) =>
+    api.delete(`/engineering/drawings/dimensions/${dimId}`).then((r) => r.data),
+
+  // AI
+  getAiStatus: () =>
+    api.get('/engineering/ai-status').then((r) => r.data),
+  planProcess: (revId: string) =>
+    api.post(`/engineering/drawings/revisions/${revId}/plan-process`).then((r) => r.data),
+  confirmPlan: (revId: string, data: unknown) =>
+    api.post(`/engineering/drawings/revisions/${revId}/confirm-plan`, data).then((r) => r.data),
+  generateNcCode: (routingOpId: string) =>
+    api.post(`/engineering/routing-operations/${routingOpId}/generate-nc-code`).then((r) => r.data),
 
   // NC Programs
   getNCPrograms: (params?: Record<string, unknown>) =>

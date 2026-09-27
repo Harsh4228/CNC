@@ -100,6 +100,7 @@ router.delete('/operations/:id', requireRole('ADMIN'), byId, operation.remove)
 // ROUTINGS
 router.get('/routings', validate({ query: v.routingListQuery }), routing.list)
 router.get('/routings/:id', byId, routing.get)
+router.get('/routings/:id/dimensions', byId, routing.getDimensions)
 router.put('/routings/:id/operations', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateRoutingOperationsSchema }), routing.updateOperations)
 router.post('/routings/:id/approve', requireAny('ADMIN', 'MANAGER'), noBody, routing.approve)
 router.post('/routings/:id/mark-reviewed', requireAny('ADMIN', 'MANAGER'), noBody, routing.markReviewed)

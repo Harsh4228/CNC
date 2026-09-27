@@ -12,6 +12,7 @@
     "db:seed": "bun run src/db/seed.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.128.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "date-fns": "^3.3.1",
@@ -23,6 +24,7 @@
     "morgan": "^1.10.0",
     "multer": "^1.4.5-lts.1",
     "nodemailer": "^6.9.11",
+    "pdfjs-dist": "^6.3.289",
     "postgres": "^3.4.3",
     "qrcode": "^1.5.3",
     "socket.io": "^4.7.4",

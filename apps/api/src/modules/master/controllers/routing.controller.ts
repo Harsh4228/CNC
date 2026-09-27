@@ -3,7 +3,7 @@ import { eq, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges,
-  drawings, drawingRevisions,
+  drawings, drawingRevisions, drawingDimensions,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
@@ -188,6 +188,49 @@ export const routingController = {
 
       const updated = await findRouting(routingId)
       success(res, updated, 'Routing operations updated')
+    } catch (err) { next(err) }
+  },
+
+  /** Returns all drawing dimensions linked to this routing's operations, grouped by operation. */
+  getDimensions: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const routingId = req.params.id
+      const ops = await db
+        .select({ id: routingOperations.id, sequence: routingOperations.sequence, machineType: routingOperations.machineType })
+        .from(routingOperations)
+        .where(eq(routingOperations.routingId, routingId))
+        .orderBy(asc(routingOperations.sequence))
+
+      if (!ops.length) return success(res, { byOperation: [] })
+
+      const opIds = ops.map(o => o.id)
+      const dims = await db
+        .select({
+          id: drawingDimensions.id,
+          balloonNo: drawingDimensions.balloonNo,
+          dimensionName: drawingDimensions.dimensionName,
+          dimensionType: drawingDimensions.dimensionType,
+          nominalValue: drawingDimensions.nominalValue,
+          tolerancePlus: drawingDimensions.tolerancePlus,
+          toleranceMinus: drawingDimensions.toleranceMinus,
+          unit: drawingDimensions.unit,
+          isCritical: drawingDimensions.isCritical,
+          gdtSymbol: drawingDimensions.gdtSymbol,
+          standardReference: drawingDimensions.standardReference,
+          notes: drawingDimensions.notes,
+          routingOperationId: drawingDimensions.routingOperationId,
+        })
+        .from(drawingDimensions)
+        .where(inArray(drawingDimensions.routingOperationId, opIds))
+        .orderBy(drawingDimensions.balloonNo)
+
+      const byOperation = ops.map(op => ({
+        routingOperationId: op.id,
+        sequence: op.sequence,
+        dimensions: dims.filter(d => d.routingOperationId === op.id),
+      }))
+
+      success(res, { byOperation })
     } catch (err) { next(err) }
   },
 

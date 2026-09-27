@@ -3,12 +3,10 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-# Make sure bun is reachable for the child processes too
+# Always prefer the real bun over any npm wrapper shim
 $bunDir = Join-Path $env:USERPROFILE '.bun\bin'
-if (-not (Get-Command bun -ErrorAction SilentlyContinue)) {
-    if (-not (Test-Path (Join-Path $bunDir 'bun.exe'))) { throw "bun not found. Install it from https://bun.sh" }
-    $env:PATH = "$bunDir;$env:PATH"
-}
+if (-not (Test-Path (Join-Path $bunDir 'bun.exe'))) { throw "bun not found. Install it from https://bun.sh" }
+$env:PATH = "$bunDir;$env:PATH"
 
 # Free the ports from leftover bun/node dev servers; refuse to touch anything else
 foreach ($port in 4000, 3000) {
