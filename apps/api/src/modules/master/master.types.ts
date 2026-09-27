@@ -40,7 +40,7 @@ export type MachineCostInput = { costHeadId: string; amount: string; notes?: str
 export type MachineWithCosts = MachineInsert & { costs?: MachineCostInput[] }
 export type BomInput = Omit<typeof itemBom.$inferInsert, 'itemId'>
 export type RoutingOperationInput = z.infer<typeof routingOperationLine>
-export type NewRoutingInput = { revision?: string | number; operations: Omit<RoutingOperationInput, 'tools' | 'gauges'>[] }
+export type NewRoutingInput = { revision?: string | number; operations: Omit<RoutingOperationInput, 'id' | 'tools' | 'gauges'>[] }
 
 export type RoutingStatus = 'OBSOLETE' | 'APPROVED' | 'DRAFT'
 export type AgingBucket = '0-30' | '31-60' | '61-90' | '90+'
@@ -182,5 +182,6 @@ export const certCols = {
 export const routingCols = {
   id: itemRoutings.id, itemId: itemRoutings.itemId, revision: itemRoutings.revision,
   isActive: itemRoutings.isActive, approvedBy: itemRoutings.approvedBy, approvedAt: itemRoutings.approvedAt,
+  drawingRevisionId: itemRoutings.drawingRevisionId,
   createdAt: itemRoutings.createdAt,
 }

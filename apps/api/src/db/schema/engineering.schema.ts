@@ -1,8 +1,8 @@
 import {
-  pgTable, uuid, varchar, boolean, timestamp, pgEnum, integer, text
+  pgTable, uuid, varchar, boolean, timestamp, pgEnum, integer, text, jsonb
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
-import { items, customers, machines, operations, routingOperations } from './master.schema'
+import { items, customers, machines, operations, routingOperations, gauges } from './master.schema'
 
 export const ppapStatusEnum = pgEnum('ppap_status', ['PENDING', 'SUBMITTED', 'APPROVED', 'REJECTED'])
 
@@ -14,6 +14,10 @@ export const drawings = pgTable('drawings', {
   id: uuid('id').primaryKey().defaultRandom(),
   itemId: uuid('item_id').notNull().references(() => items.id),
   currentRevision: varchar('current_revision', { length: 20 }),
+  // An item can have several drawings (e.g. casting drawing + machining drawing)
+  drawingNo: varchar('drawing_no', { length: 100 }),
+  title: varchar('title', { length: 300 }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
 export const drawingRevisions = pgTable('drawing_revisions', {
@@ -50,6 +54,25 @@ export const drawingExtractions = pgTable('drawing_extractions', {
   balloonCount: integer('balloon_count'),
   notes: text('notes'),          // JSON: string[]
   pageCount: integer('page_count'),
+  // How the data was read and what else the drawing told us
+  method: varchar('method', { length: 10 }).notNull().default('TEXT'),   // AI | TEXT
+  aiModel: varchar('ai_model', { length: 60 }),
+  partType: varchar('part_type', { length: 30 }),                        // TURNED | PRISMATIC | TURN_MILL | SHEET_METAL | OTHER
+  partDescription: text('part_description'),
+  heatTreatment: varchar('heat_treatment', { length: 300 }),
+  surfaceTreatment: varchar('surface_treatment', { length: 300 }),
+  generalSurfaceFinish: varchar('general_surface_finish', { length: 100 }),
+  stockSuggestion: varchar('stock_suggestion', { length: 300 }),
+  warnings: text('warnings'),    // JSON: string[] — what could not be read with confidence
+  // Table ("parametric") drawings: one row per size, e.g. 2" → SAP code + ØA/ØB/PCD… values
+  isParametric: boolean('is_parametric').notNull().default(false),
+  variants: jsonb('variants'),                                            // [{ size, itemCode, values: { ØA: '52.5', … } }]
+  selectedVariant: varchar('selected_variant', { length: 50 }),           // size the item is made in
+  itemCode: varchar('item_code', { length: 100 }),                        // part no / SAP code of the selected size
+  // Engineer-set tolerance for dimensions the drawing gives none for (e.g. '±0.5', '±0.5' for angles)
+  defaultTolerance: varchar('default_tolerance', { length: 40 }),
+  defaultAngleTolerance: varchar('default_angle_tolerance', { length: 40 }),
+  rawResult: jsonb('raw_result'),
   extractedAt: timestamp('extracted_at').notNull().defaultNow(),
 })
 
@@ -60,6 +83,21 @@ export const drawingDimensions = pgTable('drawing_dimensions', {
   revisionId: uuid('revision_id').notNull().references(() => drawingRevisions.id, { onDelete: 'cascade' }),
   balloonNo: varchar('balloon_no', { length: 10 }),
   dimensionName: varchar('dimension_name', { length: 100 }).notNull(),
+  featureDescription: varchar('feature_description', { length: 300 }),  // e.g. 'Bearing seat OD'
+  quantity: integer('quantity').notNull().default(1),                   // '4X' callouts
+  fitClass: varchar('fit_class', { length: 20 }),                       // ISO fit e.g. h6, H7
+  surfaceFinishRa: varchar('surface_finish_ra', { length: 20 }),
+  source: varchar('source', { length: 10 }).notNull().default('MANUAL'), // AI | TEXT | MANUAL — re-extract keeps MANUAL rows
+  // Tolerance as printed and the limits computed from it (server-side, never guessed by the AI)
+  toleranceText: varchar('tolerance_text', { length: 60 }),              // '±0.5', '-1.0', 'h6', 'min'
+  limitType: varchar('limit_type', { length: 12 }),                       // BILATERAL | MIN | MAX | REF | BASIC
+  toleranceSource: varchar('tolerance_source', { length: 20 }),          // DRAWING | ISO286 | ISO2768 | STANDARD | NONE
+  upperLimit: varchar('upper_limit', { length: 40 }),
+  lowerLimit: varchar('lower_limit', { length: 40 }),
+  tableColumn: varchar('table_column', { length: 40 }),                  // size-table column the value comes from
+  featureKind: varchar('feature_kind', { length: 10 }),                  // EXTERNAL | INTERNAL | NA
+  measuringInstrument: varchar('measuring_instrument', { length: 200 }),
+  gaugeId: uuid('gauge_id').references(() => gauges.id, { onDelete: 'set null' }),
   dimensionType: dimensionTypeEnum('dimension_type').notNull().default('OTHER'),
   // Parametric drawings (table-based — one row per size variant)
   isParametric: boolean('is_parametric').notNull().default(false),

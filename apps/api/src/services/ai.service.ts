@@ -1,357 +1,811 @@
 /**
  * AI Service — powered by Claude (Anthropic).
  *
- * Provides three manufacturing-intelligence functions:
- *   1. extractDrawing   — parses raw PDF text → title block + dimensions (better than regex)
- *   2. planProcess      — analyzes dimensions → suggests operation sequence + grouping
- *   3. generateNcCode   — operation + dimensions + machine → G-code program template
+ * The three steps of the drawing → process → machine flow:
+ *   1. extractDrawing   — reads the drawing itself (PDF / image, vision) → title block, part summary, every dimension
+ *   2. planProcess      — drawing + dimensions + shop's operations / machines → routing with parameters
+ *   3. generateNcCode   — one routing operation + its dimensions + target machine → NC program
  *
- * If ANTHROPIC_API_KEY is not set the functions throw a clear error.
- * The PDF text extraction layer (pdfExtract.service.ts) falls back to regex when AI is unavailable.
+ * Every call:
+ *   - sends the drawing file itself, not just its text layer (dimensions drawn as geometry, scanned
+ *     drawings and raster tables are invisible to text extraction)
+ *   - constrains the response with a JSON schema (structured outputs) and re-validates it with zod
+ *   - streams, so long outputs (NC programs) never hit HTTP timeouts
+ *
+ * The key is read from ANTHROPIC_API_KEY in apps/api/.env — never hard-code it.
  */
 
 import Anthropic from '@anthropic-ai/sdk'
+import * as fs from 'fs'
+import * as path from 'path'
+import { z } from 'zod'
+import { AppError } from '@/middleware/errorHandler'
+
+import { azureChatJson, azureDeployment, isAzureConfigured } from './azureOpenAi'
+import { renderPdfForAi, type RenderedPage } from './drawingImages'
+
+// AI_PROVIDER=azure switches to the temporary Azure gpt-4o test provider; anything else (default) = Claude
+const USE_AZURE = (process.env.AI_PROVIDER || '').toLowerCase() === 'azure'
+const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL || 'claude-opus-5'
+export const AI_MODEL = USE_AZURE ? `azure/${azureDeployment()}` : CLAUDE_MODEL
+
+const FALLBACK_MODELS = new Set(['claude-opus-5', 'claude-fable-5-1'])
+
+// Claude request limit is 32 MB; base64 inflates by 4/3
+const MAX_DRAWING_BYTES = 22 * 1024 * 1024
+
+type ContentBlock = Anthropic.Beta.Messages.BetaContentBlockParam
+
+let _client: Anthropic | null = null
+
+export function isAiConfigured(): boolean {
+  if (USE_AZURE) return isAzureConfigured()
+  const key = process.env.ANTHROPIC_API_KEY
+  return !!key && !key.startsWith('your-')
+}
 
 function getClient(): Anthropic {
-  const key = process.env.ANTHROPIC_API_KEY
-  if (!key || key.startsWith('your-')) {
-    throw new Error('ANTHROPIC_API_KEY not configured. Add it to your .env file.')
+  if (!isAiConfigured()) {
+    throw new AppError('AI is not configured. Add ANTHROPIC_API_KEY to apps/api/.env and restart the API.', 503)
   }
-  return new Anthropic({ apiKey: key })
+  _client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 3 })
+  return _client
 }
 
-const MODEL = 'claude-sonnet-4-6'
+// ── Drawing file → content block ──────────────────────────────────────────────
 
-// ── 1. Drawing extraction ─────────────────────────────────────────────────────
-
-export interface AiExtractedDimension {
-  balloonNo?: string
-  dimensionName: string
-  dimensionType: 'DIAMETER' | 'RADIUS' | 'LENGTH' | 'ANGLE' | 'THREAD' | 'GDT' | 'DEPTH' | 'CHAMFER' | 'OTHER'
-  nominalValue?: string
-  tolerancePlus?: string
-  toleranceMinus?: string
-  unit: string
-  gdtSymbol?: string
-  datumReference?: string
-  isCritical?: boolean
-  notes?: string
+const IMAGE_TYPES: Record<string, 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'> = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
 }
 
-export interface AiExtractResult {
-  titleBlock: {
-    documentNo?: string
-    drawingNo?: string
-    title?: string
-    drawnBy?: string
-    checkedBy?: string
-    approvedBy?: string
-    issueDate?: string
-    issueNo?: string
-    material?: string
-    scale?: string
-    company?: string
+export function isAiReadableDrawing(filePath: string): boolean {
+  const ext = path.extname(filePath).toLowerCase()
+  return ext === '.pdf' || ext in IMAGE_TYPES
+}
+
+async function drawingBlock(filePath: string): Promise<ContentBlock> {
+  const ext = path.extname(filePath).toLowerCase()
+  if (!isAiReadableDrawing(filePath)) {
+    throw new AppError(`AI can read PDF, PNG, JPG, GIF and WEBP drawings — "${ext}" is not supported. Export the drawing to PDF and upload that.`, 400)
   }
-  dimensions: AiExtractedDimension[]
-  generalTolerance?: string
-  unit: string
-}
-
-export async function extractDrawing(rawPdfText: string): Promise<AiExtractResult> {
-  const client = getClient()
-
-  const prompt = `You are a precision manufacturing engineering assistant. Analyze the following raw text extracted from a CNC engineering drawing PDF and extract all structured data.
-
-RAW PDF TEXT:
----
-${rawPdfText.slice(0, 12000)}
----
-
-Extract and return JSON in EXACTLY this format (no extra keys, no markdown, pure JSON):
-{
-  "titleBlock": {
-    "documentNo": "string or null",
-    "drawingNo": "string like MC-198 or null",
-    "title": "part name/title or null",
-    "drawnBy": "name or null",
-    "checkedBy": "name or null",
-    "approvedBy": "name or null",
-    "issueDate": "date string or null",
-    "issueNo": "string or null",
-    "material": "material spec like EN8, SS304 or null",
-    "scale": "like 1:1 or null",
-    "company": "company name or null"
-  },
-  "dimensions": [
-    {
-      "balloonNo": "1",
-      "dimensionName": "Ø32 h6",
-      "dimensionType": "DIAMETER",
-      "nominalValue": "32",
-      "tolerancePlus": "+0.000",
-      "toleranceMinus": "-0.016",
-      "unit": "mm",
-      "gdtSymbol": null,
-      "datumReference": null,
-      "isCritical": false,
-      "notes": "ISO fit h6"
-    }
-  ],
-  "generalTolerance": "ISO 2768-m or null",
-  "unit": "mm"
-}
-
-Rules for dimension extraction:
-- dimensionType must be one of: DIAMETER, RADIUS, LENGTH, ANGLE, THREAD, GDT, DEPTH, CHAMFER, OTHER
-- isCritical = true if tolerance is tight (< ±0.010mm) or marked as critical/key characteristic
-- Extract ALL numbered balloon dimensions even if tolerance is missing
-- For GD&T callouts (parallelism, roundness, etc.) use type GDT
-- tolerancePlus must start with + (e.g., "+0.05"), toleranceMinus must start with - (e.g., "-0.05")
-- If symmetric tolerance ±0.05, set tolerancePlus="+0.05" and toleranceMinus="-0.05"
-- nominalValue is a number string (e.g., "32.5"), not a label
-- balloonNo is the circled number on the drawing
-
-Return ONLY valid JSON, nothing else.`
-
-  const message = await client.messages.create({
-    model: MODEL,
-    max_tokens: 4096,
-    messages: [{ role: 'user', content: prompt }],
+  const buf = await fs.promises.readFile(filePath).catch(() => {
+    throw new AppError('Drawing file is missing on the server. Upload the revision again.', 404)
   })
+  if (buf.length > MAX_DRAWING_BYTES) {
+    throw new AppError(`Drawing file is ${(buf.length / 1048576).toFixed(1)} MB — the AI limit is ${MAX_DRAWING_BYTES / 1048576} MB. Reduce the PDF size and upload again.`, 413)
+  }
+  const data = buf.toString('base64')
+  if (ext === '.pdf') {
+    return { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data } }
+  }
+  return { type: 'image', source: { type: 'base64', media_type: IMAGE_TYPES[ext], data } }
+}
 
-  const text = (message.content[0] as any).text as string
+// ── Core call: stream → schema-constrained JSON → zod ────────────────────────
 
-  // Strip any markdown fences Claude might add
-  const jsonStr = text.replace(/^```json?\n?/m, '').replace(/\n?```$/m, '').trim()
+async function callJson<T>(opts: {
+  task: string
+  system: string
+  content: ContentBlock[]
+  jsonSchema: Record<string, unknown>
+  zod: z.ZodType<T>
+  maxTokens: number
+  effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+}): Promise<T> {
+  if (USE_AZURE) {
+    return parseJson(await azureChatJson(opts), opts.task, opts.zod)
+  }
 
+  const client = getClient()
+  let message: Anthropic.Beta.Messages.BetaMessage
   try {
-    return JSON.parse(jsonStr) as AiExtractResult
+    const stream = client.beta.messages.stream({
+      model: CLAUDE_MODEL,
+      max_tokens: opts.maxTokens,
+      // If a safety classifier declines, the API re-runs the request on a fallback model
+      // (routed by refusal category) inside the same call instead of failing the step.
+      ...(FALLBACK_MODELS.has(CLAUDE_MODEL)
+        ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
+        : {}),
+      thinking: { type: 'adaptive' },
+      output_config: {
+        effort: opts.effort,
+        format: { type: 'json_schema', schema: opts.jsonSchema },
+      },
+      system: opts.system,
+      messages: [{ role: 'user', content: opts.content }],
+    })
+    message = await stream.finalMessage()
+  } catch (err) {
+    throw toAppError(err, opts.task)
+  }
+
+  if (message.stop_reason === 'refusal') {
+    throw new AppError(`AI declined the ${opts.task} request. Review the drawing content and try again.`, 422)
+  }
+  if (message.stop_reason === 'max_tokens') {
+    throw new AppError(`AI output for ${opts.task} was too long and got cut off. Try again, or split the work into smaller steps.`, 502)
+  }
+
+  const text = message.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('')
+  console.log(`[ai] ${opts.task}: ${message.usage.input_tokens} in / ${message.usage.output_tokens} out tokens (${CLAUDE_MODEL})`)
+  return parseJson(text, opts.task, opts.zod)
+}
+
+function parseJson<T>(text: string, task: string, schema: z.ZodType<T>): T {
+  const opts = { task, zod: schema }
+  let json: unknown
+  try {
+    json = JSON.parse(text)
   } catch {
-    throw new Error('AI returned invalid JSON for drawing extraction: ' + text.slice(0, 200))
+    throw new AppError(`AI returned an unreadable response for ${opts.task}. Please retry.`, 502)
+  }
+  const parsed = opts.zod.safeParse(json)
+  if (!parsed.success) {
+    console.error(`[ai] ${opts.task} schema mismatch`, parsed.error.flatten())
+    throw new AppError(`AI response for ${opts.task} did not match the expected format. Please retry.`, 502)
+  }
+  return parsed.data
+}
+
+function toAppError(err: unknown, task: string): Error {
+  if (err instanceof AppError) return err
+  if (err instanceof Anthropic.AuthenticationError) {
+    return new AppError('Anthropic API key was rejected. Check ANTHROPIC_API_KEY in apps/api/.env.', 502)
+  }
+  if (err instanceof Anthropic.PermissionDeniedError) {
+    return new AppError(`Anthropic API key has no access to model ${AI_MODEL}. Set ANTHROPIC_MODEL in apps/api/.env to a model your key can use.`, 502)
+  }
+  if (err instanceof Anthropic.NotFoundError) {
+    return new AppError(`AI model "${AI_MODEL}" was not found. Check ANTHROPIC_MODEL in apps/api/.env.`, 502)
+  }
+  if (err instanceof Anthropic.RateLimitError) {
+    return new AppError('AI rate limit reached. Wait a minute and try again.', 429)
+  }
+  if (err instanceof Anthropic.BadRequestError && /credit balance/i.test(err.message)) {
+    return new AppError('The Anthropic account has no credits left. Add credits at console.anthropic.com → Plans & Billing, then retry.', 402)
+  }
+  if (err instanceof Anthropic.BadRequestError) {
+    // Most common cause: an encrypted / corrupt PDF or credit balance too low
+    return new AppError(`AI could not process the ${task} request: ${err.message}`, 400)
+  }
+  if (err instanceof Anthropic.APIError) {
+    return new AppError(`AI service error during ${task} (${err.status ?? 'network'}). Please retry.`, 502)
+  }
+  return err instanceof Error ? err : new Error(String(err))
+}
+
+// JSON-schema helpers (structured outputs require additionalProperties:false and every key listed in required)
+const S = {
+  str: { type: 'string' },
+  nstr: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+  num: { type: 'number' },
+  nnum: { anyOf: [{ type: 'number' }, { type: 'null' }] },
+  int: { type: 'integer' },
+  nint: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
+  bool: { type: 'boolean' },
+  strArr: { type: 'array', items: { type: 'string' } },
+  enum: (values: readonly string[]) => ({ type: 'string', enum: [...values] }),
+  obj: (properties: Record<string, unknown>) => ({
+    type: 'object', properties, required: Object.keys(properties), additionalProperties: false,
+  }),
+  arr: (items: unknown) => ({ type: 'array', items }),
+}
+const nullableStr = z.string().nullable()
+const nullableNum = z.number().nullable()
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 1. DRAWING EXTRACTION
+// ═════════════════════════════════════════════════════════════════════════════
+//
+// The model TRANSCRIBES (callouts, tolerance text as printed, size-table cells, which balloon uses
+// which table column). drawingNormalize.ts does all arithmetic (limits, fits, general tolerances).
+// A second pass audits the first against the drawing before anything is saved.
+
+export const DIMENSION_TYPES = ['DIAMETER', 'RADIUS', 'LENGTH', 'ANGLE', 'THREAD', 'GDT', 'DEPTH', 'CHAMFER', 'OTHER'] as const
+export const PART_TYPES = ['TURNED', 'PRISMATIC', 'TURN_MILL', 'CASTING', 'FORGING', 'SHEET_METAL', 'OTHER'] as const
+const LIMIT_TYPES = ['BILATERAL', 'MIN', 'MAX', 'REF', 'NONE'] as const
+const FEATURE_KINDS = ['EXTERNAL', 'INTERNAL', 'NA'] as const
+
+const extractedDimensionZ = z.object({
+  balloonNo: nullableStr,
+  featureDescription: nullableStr,
+  dimensionName: z.string(),
+  dimensionType: z.enum(DIMENSION_TYPES),
+  tableColumn: nullableStr,
+  nominalValue: nullableStr,
+  toleranceText: nullableStr,
+  limitType: z.enum(LIMIT_TYPES),
+  appliesToSizes: z.array(z.string()),
+  quantity: z.number().int(),
+  featureKind: z.enum(FEATURE_KINDS),
+  unit: z.string(),
+  gdtSymbol: nullableStr,
+  datumReference: nullableStr,
+  surfaceFinishRa: nullableStr,
+  markedSpecial: z.boolean(),
+  measuringInstrument: nullableStr,
+  notes: nullableStr,
+})
+
+export const drawingExtractionZ = z.object({
+  titleBlock: z.object({
+    drawingNo: nullableStr,
+    documentNo: nullableStr,
+    partNumber: nullableStr,
+    title: nullableStr,
+    revision: nullableStr,
+    customer: nullableStr,
+    company: nullableStr,
+    drawnBy: nullableStr,
+    checkedBy: nullableStr,
+    approvedBy: nullableStr,
+    issueDate: nullableStr,
+    issueNo: nullableStr,
+    scale: nullableStr,
+  }),
+  part: z.object({
+    partType: z.enum(PART_TYPES),
+    description: z.string(),
+    material: nullableStr,
+    heatTreatment: nullableStr,
+    surfaceTreatment: nullableStr,
+    generalTolerance: nullableStr,
+    generalSurfaceFinish: nullableStr,
+    maxDiameterMm: nullableNum,
+    overallLengthMm: nullableNum,
+    overallWidthMm: nullableNum,
+    overallHeightMm: nullableNum,
+    stockSuggestion: nullableStr,
+    estimatedWeightKg: nullableNum,
+  }),
+  sizeTable: z.object({
+    isParametric: z.boolean(),
+    columns: z.array(z.string()),
+    rows: z.array(z.object({ size: z.string(), itemCode: nullableStr, values: z.array(z.object({ column: z.string(), value: z.string() })) })),
+  }),
+  unit: z.string(),
+  dimensions: z.array(extractedDimensionZ),
+  notes: z.array(z.string()),
+  warnings: z.array(z.string()),
+  pageCount: z.number().int(),
+})
+
+export type AiExtractedDimension = z.infer<typeof extractedDimensionZ>
+export type AiExtractResult = z.infer<typeof drawingExtractionZ>
+
+const extractionJsonSchema = S.obj({
+  titleBlock: S.obj({
+    drawingNo: S.nstr, documentNo: S.nstr, partNumber: S.nstr, title: S.nstr, revision: S.nstr,
+    customer: S.nstr, company: S.nstr, drawnBy: S.nstr, checkedBy: S.nstr, approvedBy: S.nstr,
+    issueDate: S.nstr, issueNo: S.nstr, scale: S.nstr,
+  }),
+  part: S.obj({
+    partType: S.enum(PART_TYPES),
+    description: S.str,
+    material: S.nstr,
+    heatTreatment: S.nstr,
+    surfaceTreatment: S.nstr,
+    generalTolerance: S.nstr,
+    generalSurfaceFinish: S.nstr,
+    maxDiameterMm: S.nnum,
+    overallLengthMm: S.nnum,
+    overallWidthMm: S.nnum,
+    overallHeightMm: S.nnum,
+    stockSuggestion: S.nstr,
+    estimatedWeightKg: S.nnum,
+  }),
+  sizeTable: S.obj({
+    isParametric: S.bool,
+    columns: S.strArr,
+    rows: S.arr(S.obj({ size: S.str, itemCode: S.nstr, values: S.arr(S.obj({ column: S.str, value: S.str })) })),
+  }),
+  unit: S.str,
+  dimensions: S.arr(S.obj({
+    balloonNo: S.nstr,
+    featureDescription: S.nstr,
+    dimensionName: S.str,
+    dimensionType: S.enum(DIMENSION_TYPES),
+    tableColumn: S.nstr,
+    nominalValue: S.nstr,
+    toleranceText: S.nstr,
+    limitType: S.enum(LIMIT_TYPES),
+    appliesToSizes: S.strArr,
+    quantity: S.int,
+    featureKind: S.enum(FEATURE_KINDS),
+    unit: S.str,
+    gdtSymbol: S.nstr,
+    datumReference: S.nstr,
+    surfaceFinishRa: S.nstr,
+    markedSpecial: S.bool,
+    measuringInstrument: S.nstr,
+    notes: S.nstr,
+  })),
+  notes: S.strArr,
+  warnings: S.strArr,
+  pageCount: S.int,
+})
+
+const EXTRACTION_RULES = `Your job is to TRANSCRIBE the drawing exactly. Do not calculate limits, convert fits or apply general tolerances — the system does that from what you transcribe. Never invent a value; if something is illegible or ambiguous leave it null and explain in "warnings".
+
+You receive each page as a full-page overview plus zoomed tiles (for PDFs also the PDF itself and its text layer). Read small text (tolerances, table cells, balloon numbers) from the zoomed tiles; tiles overlap, so do not double-count a feature that appears in two tiles.
+
+TITLE BLOCK
+- drawingNo: the drawing number (e.g. "MC-198"). documentNo: the document number line if present.
+- partNumber: the part / item / SAP / customer part number when the drawing states ONE for the whole drawing; null for size-table drawings (the codes go in sizeTable.rows[].itemCode).
+- customer: the company the part is made for (often in the header/"customer" field); company: the drawing owner / drafting company if different.
+
+SIZE TABLE (parametric drawings)
+- If the drawing has a table giving values per size / variant (e.g. SIZE 2", 3"… with columns ØA, ØB, PCD, H…), set sizeTable.isParametric = true.
+- columns: every column header exactly as printed, left to right (e.g. "SAP CODE", "SIZE", "ØA", "No. of Holes L x Ød", "K (Min)").
+- rows: one per table row. size = the size / variant label exactly as printed (e.g. 2"). itemCode = that row's part / SAP / item code if the table has one.
+- values: one {column, value} pair for EVERY other column of that row (not the size or code columns), column = the header exactly as in columns, value = the cell as printed ("52.5", "4 x 19.0", "22.5"). Go across the row cell by cell and name each cell's own header — never shift values between columns, never put a header name in a value; use "" for an empty cell.
+- Transcribe every digit exactly; re-read each cell in the zoomed tile. A table image is common — read it from the image.
+- Not a table drawing → isParametric false, columns [] and rows [].
+
+DIMENSIONS — one entry per balloon / inspected characteristic
+- Include every balloon number on the drawing (balloons are circled numbers; they usually run 1..N — find all of them). Without balloons, include every toleranced or inspectable dimension.
+- dimensionName: the callout as printed next to the balloon ("ØE", "H", "Ø25 h6", "M16x1.5-6g", "4X Ø8.5 THRU", "C1 x 45°", "K min.", "TL (Ref)").
+- tableColumn: when the value comes from the size table, the column header exactly as in sizeTable.columns (e.g. "ØE", "PCD", "K (Min)"); otherwise null.
+- nominalValue: the number printed in the view for fixed dimensions ("6", "R2" → "2", "90°" → "90"); null when the value comes from the table.
+- toleranceText: the tolerance EXACTLY as printed next to that dimension: "±0.5", "-1.0", "-0.0", "+0.2/-0.1", "+0.000/-0.013", "h6", "H7", "25.02/25.00". For GD&T frames the tolerance value ("1.0", "0.3"). For "min"/"max" callouts write "min"/"max"; for reference dimensions "Ref". null if nothing is printed (a general tolerance may apply — do NOT copy it here).
+- limitType: BILATERAL for normal toleranced sizes, MIN / MAX for min / max callouts, REF for reference / basic / "(Ref)" dimensions, NONE when no tolerance is printed.
+- appliesToSizes: when a view or detail is only for some sizes (e.g. "Detail 'A' for 2\\" to 6\\"") list those sizes exactly as the table labels them (["2\\"","3\\"","4\\"","6\\""]); [] when it applies to all.
+- quantity: number of identical features (4X → 4); for a "No. of holes L x Ød" table column use 1 (the system reads the count from the table).
+- featureKind: EXTERNAL (shaft, outer diameter, boss, outer length), INTERNAL (bore, hole, slot, groove width, inner diameter), NA (angle, GD&T, finish, general).
+- GD&T frames: dimensionType GDT, gdtSymbol as a word (POSITION, FLATNESS, PARALLELISM, PERPENDICULARITY, CONCENTRICITY, RUNOUT, TOTAL_RUNOUT, CIRCULARITY, CYLINDRICITY, PROFILE, SYMMETRY, STRAIGHTNESS, ANGULARITY), toleranceText the zone value, datumReference ("A", "A-B").
+- Threads: dimensionType THREAD, dimensionName the full thread callout, toleranceText the class ("6g", "6H") if printed.
+- surfaceFinishRa: an Ra value tied to that feature. A standalone surface-finish callout is its own entry (dimensionType OTHER).
+- markedSpecial: true only when the drawing marks it as a special / critical / key characteristic (◇, ◆, <>, CC, SC, KC, "critical").
+- measuringInstrument: the instrument a quality inspector would use for THIS feature at its size and tolerance, specific enough to pick from a gauge crib: e.g. "Outside micrometer 25-50 mm", "Vernier caliper 0-300 mm", "Plug gauge Ø25 H7 GO/NO-GO", "Thread ring gauge M16x1.5-6g", "Dial indicator on V-blocks", "Height gauge on surface plate", "Universal bevel protractor", "Radius gauge", "Surface roughness tester", "CMM". Use "Not inspected (reference)" for Ref dimensions.
+- unit: "mm", "inch" or "deg".
+
+PART
+- partType: TURNED (lathe), PRISMATIC (milling), TURN_MILL, CASTING (machined from a casting), FORGING, SHEET_METAL, OTHER.
+- generalTolerance: the general / default tolerance statement exactly as printed ("ISO 2768-m", "As per ANSI B16.5 #150", "±0.1 unless stated").
+- stockSuggestion: raw stock with allowance (bar size), or "Casting as per <spec>" / "Forging" when the part is cast / forged.
+- notes: every general / manufacturing note verbatim. pageCount: pages read.`
+
+const EXTRACTION_SYSTEM = `You are a senior manufacturing and quality engineer reading customer engineering drawings for a CNC machine shop. Your output becomes the shop's master data: the dimension list drives process planning, NC programming and inspection, so a wrong or missing value produces scrap.
+
+${EXTRACTION_RULES}`
+
+const VERIFY_SYSTEM = `You are the senior quality engineer who checks drawing transcriptions before they are released to production. You get the drawing and a draft transcription made by a colleague. Audit it line by line against the drawing and return the COMPLETE corrected transcription (same format), not a list of changes.
+
+Check specifically:
+1. Every balloon number on the drawing is present exactly once (compare against the balloons you can see; add any that are missing, remove duplicates / invented ones).
+2. Every size-table value sits under its own column header (compare a few rows cell by cell with the drawing — values shifted one or two columns is a common mistake) and matches the drawing digit by digit.
+3. toleranceText is copied exactly as printed next to each dimension (sign, digits, ± vs one-sided, fits); nothing is copied from the general tolerance.
+4. tableColumn names exactly match a header in sizeTable.columns; appliesToSizes is set for size-specific details.
+5. dimensionType, featureKind, limitType (MIN / MAX / REF) and GD&T symbol + datums are right.
+6. measuringInstrument suits the feature, its size and its tolerance band.
+7. Title block: drawing number, part / item codes, material, revision.
+Put anything that stays uncertain after your check in "warnings".
+
+The transcription rules the draft had to follow:
+${EXTRACTION_RULES}`
+
+/** Drawing content for the AI: PDF (Claude) or page overviews (Azure) + zoomed tiles; images as-is. */
+async function drawingContent(filePath: string, withTiles: boolean): Promise<ContentBlock[]> {
+  const base = await drawingBlock(filePath)
+  if (base.type !== 'document' || base.source.type !== 'base64') return [base]
+  let pages: RenderedPage[] = []
+  try {
+    pages = await renderPdfForAi(new Uint8Array(Buffer.from(base.source.data, 'base64')), { maxPages: USE_AZURE ? 2 : 4, tiles: withTiles })
+  } catch (err) {
+    console.warn('[ai] drawing tiles unavailable, sending the PDF only:', (err as Error)?.message)
+    return [base]
+  }
+  const blocks: ContentBlock[] = USE_AZURE ? [] : [base]
+  for (const p of pages) {
+    if (USE_AZURE) {
+      blocks.push({ type: 'text', text: `Page ${p.page} — full page:` })
+      blocks.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: p.overview } })
+    }
+    p.tiles.forEach((t, i) => {
+      blocks.push({ type: 'text', text: `Page ${p.page} — zoomed tile ${i + 1}/${p.tiles.length} (${p.tiles.length === 6 ? ['top-left', 'top-centre', 'top-right', 'bottom-left', 'bottom-centre', 'bottom-right'][i] : `part ${i + 1}`}):` })
+      blocks.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: t } })
+    })
+  }
+  return blocks
+}
+
+/** Cheap structural checks on a draft, fed to the verification pass. */
+function draftIssues(x: AiExtractResult): string[] {
+  const issues: string[] = []
+  const nums = x.dimensions.map(d => parseInt(d.balloonNo ?? '', 10)).filter(n => n > 0)
+  if (nums.length) {
+    const max = Math.max(...nums)
+    const missing = Array.from({ length: max }, (_, i) => i + 1).filter(n => !nums.includes(n))
+    if (missing.length) issues.push(`Balloons ${missing.join(', ')} are missing (the draft goes up to ${max}); there may also be balloons above ${max}.`)
+    const dup = nums.filter((n, i) => nums.indexOf(n) !== i)
+    if (dup.length) issues.push(`Balloons listed more than once: ${[...new Set(dup)].join(', ')}.`)
+  }
+  const t = x.sizeTable
+  if (t.isParametric) {
+    const headers = new Set(t.columns.map(c => c.toUpperCase().replace(/\s/g, '')))
+    t.rows.forEach(r => {
+      const junk = r.values.filter(v => headers.has(v.value.toUpperCase().replace(/\s/g, '')))
+      if (junk.length) issues.push(`Size-table row ${r.size}: value(s) ${junk.map(v => `"${v.value}"`).join(', ')} are header names — values are probably shifted between columns.`)
+      const missing = t.columns.filter(c => !/SIZE|CODE|PART|ITEM/i.test(c) && !r.values.some(v => v.column.toUpperCase().replace(/\s/g, '') === c.toUpperCase().replace(/\s/g, '')))
+      if (missing.length) issues.push(`Size-table row ${r.size}: no value for column(s) ${missing.join(', ')}.`)
+    })
+    const keys = new Set(t.columns.map(c => c.toUpperCase().replace(/\s/g, '')))
+    x.dimensions.filter(d => d.tableColumn && !keys.has(d.tableColumn.toUpperCase().replace(/\s/g, '')))
+      .forEach(d => issues.push(`Balloon ${d.balloonNo ?? d.dimensionName}: tableColumn "${d.tableColumn}" is not a table header.`))
+  }
+  x.dimensions.filter(d => !d.tableColumn && !d.nominalValue && d.dimensionType !== 'GDT' && d.limitType !== 'REF')
+    .forEach(d => issues.push(`Balloon ${d.balloonNo ?? d.dimensionName}: no value and no table column.`))
+  return issues
+}
+
+export async function extractDrawing(params: { filePath: string; textLayer?: string | null; verify?: boolean }): Promise<AiExtractResult> {
+  const drawing = await drawingContent(params.filePath, true)
+  const hint = params.textLayer?.trim()
+  const textLayer = hint
+    ? `\n\nThe PDF's embedded text layer, one printed row per line (" | " separates items on the same row). It is exact where present but can miss text that is part of an image (tables are often images) — the drawing itself is authoritative:\n<text_layer>\n${hint}\n</text_layer>`
+    : ''
+
+  const draft = await callJson({
+    task: 'drawing extraction',
+    system: EXTRACTION_SYSTEM,
+    content: [...drawing, { type: 'text', text: `Transcribe this drawing.${textLayer}` }],
+    jsonSchema: extractionJsonSchema,
+    zod: drawingExtractionZ,
+    maxTokens: 32000,
+    effort: 'high',
+  })
+  if (params.verify === false) return draft
+
+  const issues = draftIssues(draft)
+  try {
+    const verified = await callJson({
+      task: 'drawing verification',
+      system: VERIFY_SYSTEM,
+      content: [
+        ...drawing,
+        {
+          type: 'text',
+          text: `Draft transcription to audit:\n<draft>\n${JSON.stringify(draft)}\n</draft>${issues.length ? `\n\nAutomatic checks found:\n${issues.map(i => `- ${i}`).join('\n')}` : ''}${textLayer}\n\nReturn the complete corrected transcription.`,
+        },
+      ],
+      jsonSchema: extractionJsonSchema,
+      zod: drawingExtractionZ,
+      maxTokens: 32000,
+      effort: 'high',
+    })
+    // Never let the audit silently drop most of the content
+    return verified.dimensions.length >= draft.dimensions.length * 0.7 ? verified : draft
+  } catch (err) {
+    console.warn('[ai] verification pass failed, keeping the first pass:', (err as Error)?.message)
+    return { ...draft, warnings: [...draft.warnings, 'The automatic second check could not run — review every value.'] }
   }
 }
 
-// ── 2. Process planning ───────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
+// 2. PROCESS PLANNING
+// ═════════════════════════════════════════════════════════════════════════════
 
-export interface ProcessPlanOperation {
-  sequence: number             // 10, 20, 30...
-  operationName: string        // "Rough Turning", "Face Milling", "Drilling", "Cylindrical Grinding"
-  machineType: string          // "LATHE", "VMC", "HMC", "GRINDING", "DRILLING"
-  setupTimeMin: number         // estimated setup time in minutes
-  cycleTimeMin: number         // estimated cycle time per piece in minutes
-  dimensionBalloonNos: string[]   // which balloon numbers are achieved in this op
-  reasoning: string            // why this grouping was chosen
-  fixtureNote?: string         // clamping/fixturing suggestion
-  qualityCheckType?: string    // "100%" or "SAMPLING"
+export const MACHINE_TYPES = [
+  'VMC', 'HMC', 'VTL', 'LATHE', 'TURNING_CENTER', 'TURN_MILL', 'MILLING', 'BORING',
+  'DRILLING', 'TAPPING', 'GRINDING', 'EDM', 'WIRE_CUT', 'SAWING', 'WELDING', 'INSPECTION', 'OTHER',
+] as const
+export const OPERATION_TYPES = ['MACHINING', 'INSPECTION', 'QUALITY_CHECK', 'EXTERNAL', 'DEBURRING', 'ASSEMBLY'] as const
+
+const plannedOperationZ = z.object({
+  sequence: z.number().int(),
+  operationName: z.string(),
+  existingOperationCode: nullableStr,
+  operationType: z.enum(OPERATION_TYPES),
+  machineType: z.enum(MACHINE_TYPES),
+  isExternal: z.boolean(),
+  setupTimeMin: z.number(),
+  cycleTimeMin: z.number(),
+  dimensionRefs: z.array(z.string()),
+  fixtureNote: nullableStr,
+  cuttingSpeedMmin: nullableNum,
+  feedMmRev: nullableNum,
+  depthOfCutMm: nullableNum,
+  spindleRpm: z.number().int().nullable(),
+  coolantType: nullableStr,
+  surfaceFinishRa: nullableNum,
+  qualityCheckType: z.enum(['FIRST_PIECE', 'SAMPLING', '100%']),
+  inspectionFrequency: z.number().int().nullable(),
+  tools: z.array(z.string()),
+  workInstructions: z.string(),
+  reasoning: z.string(),
+})
+
+const processPlanZ = z.object({
+  summary: z.string(),
+  rawMaterial: z.string(),
+  operations: z.array(plannedOperationZ),
+  assumptions: z.array(z.string()),
+})
+
+export type PlannedOperation = z.infer<typeof plannedOperationZ>
+export type ProcessPlanResult = z.infer<typeof processPlanZ>
+
+const processPlanJsonSchema = S.obj({
+  summary: S.str,
+  rawMaterial: S.str,
+  operations: S.arr(S.obj({
+    sequence: S.int,
+    operationName: S.str,
+    existingOperationCode: S.nstr,
+    operationType: S.enum(OPERATION_TYPES),
+    machineType: S.enum(MACHINE_TYPES),
+    isExternal: S.bool,
+    setupTimeMin: S.num,
+    cycleTimeMin: S.num,
+    dimensionRefs: S.strArr,
+    fixtureNote: S.nstr,
+    cuttingSpeedMmin: S.nnum,
+    feedMmRev: S.nnum,
+    depthOfCutMm: S.nnum,
+    spindleRpm: S.nint,
+    coolantType: S.nstr,
+    surfaceFinishRa: S.nnum,
+    qualityCheckType: S.enum(['FIRST_PIECE', 'SAMPLING', '100%']),
+    inspectionFrequency: S.nint,
+    tools: S.strArr,
+    workInstructions: S.str,
+    reasoning: S.str,
+  })),
+  assumptions: S.strArr,
+})
+
+const PLANNING_SYSTEM = `You are a senior CNC process-planning engineer. You turn a customer drawing into the routing a job shop will actually run: the sequence of operations (each one machine setup), what each achieves, how long it takes, and how it is checked.
+
+Rules:
+- Plan for the machines this shop has (listed below). Prefer the fewest setups that still hold the tolerances. Use machine types from the list; if a step genuinely needs a capability the shop lacks (heat treatment, plating, cylindrical grinding without a grinder), make it an external operation (isExternal true, operationType EXTERNAL).
+- Start with raw-material preparation when needed (sawing/facing), end with deburring and final inspection.
+- Rough before finish; finish critical fits last in their setup; plan datum features first so later setups locate on them.
+- Limits are already computed from the drawing; do not reinterpret tolerances. REF dimensions are not produced to size; MIN / MAX dimensions (e.g. casting wall thickness) are checks, usually on the as-cast / as-forged surface — assign them to inspection unless they are machined.
+- For castings / forgings plan from the supplied blank: machine only the surfaces that carry toleranced dimensions, GD&T or finish callouts; do not plan bar-stock turning of the whole part.
+- Every dimension ref (D1, D2, ...) must appear in exactly one operation's dimensionRefs: the operation where the feature is finally produced. Inspection-only characteristics go to the inspection operation.
+- existingOperationCode: the code of the shop's operation master entry that matches, otherwise null (a new master entry is then created from operationName).
+- Cutting data: realistic values for the material and tooling (carbide unless the material needs otherwise). spindleRpm follows from cutting speed and the governing diameter. Use null where a value does not apply (e.g. inspection).
+- Times in minutes: setupTimeMin per batch, cycleTimeMin per piece, realistic for a job shop.
+- qualityCheckType: 100% for operations producing critical characteristics, otherwise FIRST_PIECE or SAMPLING with inspectionFrequency (every N pieces).
+- tools: one line per tool (e.g. "T01 CNMG 120408 roughing insert, PCLNR 2525 holder").
+- workInstructions: numbered step-by-step instructions an operator can follow at the machine: clamping/datum, sequence of cuts, in-process checks with the gauge to use, deburr and handling notes.
+- reasoning: one or two sentences on why this grouping and machine.
+- assumptions: anything you had to assume (stock size, batch size, missing tolerances).`
+
+/** A reviewed, resolved drawing dimension as stored in drawing_dimensions. */
+export interface ProcessDimension {
+  balloonNo: string | null
+  dimensionName: string
+  featureDescription: string | null
+  dimensionType: string
+  nominalValue: string | null
+  toleranceText: string | null
+  limitType: string | null
+  upperLimit: string | null
+  lowerLimit: string | null
+  unit: string
+  quantity: number
+  isCritical: boolean
+  gdtSymbol: string | null
+  datumReference: string | null
+  surfaceFinishRa: string | null
+  measuringInstrument: string | null
 }
 
-export interface ProcessPlanResult {
-  operations: ProcessPlanOperation[]
-  summary: string              // overall process plan summary
-  materialNotes?: string       // material handling notes
+/** One line per dimension with its computed limits and machining target — the model never recomputes them. */
+function dimensionLine(d: ProcessDimension, prefix: string) {
+  const u = d.upperLimit != null ? parseFloat(d.upperLimit) : NaN
+  const l = d.lowerLimit != null ? parseFloat(d.lowerLimit) : NaN
+  let limits: string
+  switch (d.limitType) {
+    case 'REF': limits = 'REFERENCE ONLY (not machined to size, not inspected)'; break
+    case 'MIN': limits = `minimum ${d.lowerLimit ?? d.nominalValue} (no upper limit)`; break
+    case 'MAX': limits = d.dimensionType === 'GDT' ? `tolerance zone ${d.upperLimit}` : `maximum ${d.upperLimit ?? d.nominalValue}`; break
+    default:
+      limits = !isNaN(u) && !isNaN(l)
+        ? `limits ${d.lowerLimit} … ${d.upperLimit} → machine to ${+((u + l) / 2).toFixed(4)}`
+        : d.toleranceText ? `tolerance ${d.toleranceText} (limits not computed)` : 'no tolerance given'
+  }
+  const extra = [
+    d.featureDescription && `feature: ${d.featureDescription}`,
+    d.quantity > 1 && `qty ${d.quantity}`,
+    d.gdtSymbol && `GD&T ${d.gdtSymbol}${d.datumReference ? ` to datum ${d.datumReference}` : ''}`,
+    d.surfaceFinishRa && `Ra ${d.surfaceFinishRa}`,
+    d.measuringInstrument && `checked with ${d.measuringInstrument}`,
+    d.isCritical && 'CRITICAL',
+  ].filter(Boolean).join(', ')
+  return `${prefix}${d.balloonNo ? `[balloon ${d.balloonNo}] ` : ''}${d.dimensionName} (${d.dimensionType}) nominal ${d.nominalValue ?? '-'} ${d.unit}; ${limits}${extra ? ` — ${extra}` : ''}`
 }
 
 export async function planProcess(params: {
+  filePath?: string | null
   itemName: string
-  material: string
-  dimensions: Array<{
-    balloonNo?: string | null
-    dimensionName: string
-    dimensionType: string
-    nominalValue?: string | null
-    tolerancePlus?: string | null
-    toleranceMinus?: string | null
-    unit: string
-    isCritical?: boolean | null
-  }>
-  generalTolerance?: string | null
+  material: string | null
+  partType: string | null
+  partDescription: string | null
+  stockSuggestion: string | null
+  generalTolerance: string | null
+  notes: string[]
+  sizeVariant: string | null
+  dimensions: Array<{ ref: string } & ProcessDimension>
+  operationMaster: Array<{ code: string; name: string; operationType: string }>
+  machines: Array<{ code: string; name: string; machineType: string; controllerMake: string | null; axes: number | null; maxRpm: number | null; maxTurningDiaMm: string | null; travels: string | null }>
 }): Promise<ProcessPlanResult> {
-  const client = getClient()
+  const dimLines = params.dimensions.map(d => dimensionLine(d, `${d.ref}: `)).join('\n')
 
-  const dimList = params.dimensions
-    .map((d, i) => {
-      const tol = d.tolerancePlus && d.toleranceMinus
-        ? `${d.tolerancePlus}/${d.toleranceMinus}`
-        : d.tolerancePlus || d.toleranceMinus || 'unspecified'
-      const critical = d.isCritical ? ' [CRITICAL]' : ''
-      return `  Balloon ${d.balloonNo ?? (i + 1)}: ${d.dimensionName} | Type: ${d.dimensionType} | ${d.nominalValue ?? '?'} ${d.unit} | Tol: ${tol}${critical}`
-    })
-    .join('\n')
+  const machineLines = params.machines.length
+    ? params.machines.map(m => `- ${m.code} ${m.name}: ${m.machineType}${m.controllerMake ? `, ${m.controllerMake} control` : ''}${m.axes ? `, ${m.axes}-axis` : ''}${m.maxRpm ? `, max ${m.maxRpm} rpm` : ''}${m.maxTurningDiaMm ? `, max turning Ø${m.maxTurningDiaMm}` : ''}${m.travels ? `, travels ${m.travels}` : ''}`).join('\n')
+    : '(no machines registered — assume a typical job shop: CNC lathe, VMC, drilling, saw)'
 
-  const prompt = `You are a senior CNC/VMC manufacturing process planning engineer with 20+ years experience. Create a process plan (routing) for the following part.
+  const opLines = params.operationMaster.length
+    ? params.operationMaster.map(o => `- ${o.code}: ${o.name} (${o.operationType})`).join('\n')
+    : '(empty)'
 
-PART: ${params.itemName}
-MATERIAL: ${params.material || 'not specified'}
-GENERAL TOLERANCE: ${params.generalTolerance || 'not specified'}
+  const text = `PART: ${params.itemName}
+PART TYPE: ${params.partType ?? 'unknown'}
+DESCRIPTION: ${params.partDescription ?? '-'}
+MATERIAL: ${params.material ?? 'not specified'}
+${params.sizeVariant ? `SIZE (from the drawing's size table): ${params.sizeVariant}\n` : ''}SUGGESTED STOCK: ${params.stockSuggestion ?? '-'}
+GENERAL TOLERANCE: ${params.generalTolerance ?? 'not specified'}
+DRAWING NOTES:
+${params.notes.length ? params.notes.map(n => `- ${n}`).join('\n') : '-'}
 
-DRAWING DIMENSIONS:
-${dimList}
+DIMENSIONS (reviewed by an engineer; limits are computed — use them as given; use these refs):
+${dimLines}
 
-TASK: Group these dimensions into manufacturing operations in the correct sequence. Each operation should be achievable on a single machine setup.
+SHOP MACHINES:
+${machineLines}
 
-Process planning rules:
-1. TURNING (LATHE): All cylindrical diameters (OD/ID), radii on axis, facing, grooving, threading on diameter
-2. MILLING (VMC/HMC): Flat faces, slots, keyways, holes (drilled/bored), pockets, non-cylindrical features
-3. DRILLING/TAPPING: Bolt holes, threaded holes (separate op if many holes or different machines)
-4. GRINDING: OD/ID dimensions with very tight tolerances (< ±0.010mm), Ra requirements < 0.8µm
-5. INSPECTION: All critical/key characteristics must be listed for 100% inspection
-6. Sequence rough operations before finish operations on same machine
-7. Estimate setup time (15-60 min for lathe, 30-90 min for VMC) and cycle time per piece
+OPERATION MASTER:
+${opLines}
 
-Return ONLY valid JSON in this format:
-{
-  "operations": [
-    {
-      "sequence": 10,
-      "operationName": "Rough Turning",
-      "machineType": "LATHE",
-      "setupTimeMin": 20,
-      "cycleTimeMin": 8,
-      "dimensionBalloonNos": ["1","2","3"],
-      "reasoning": "OD and length dimensions achieved on lathe in first setup",
-      "fixtureNote": "Chuck on raw OD",
-      "qualityCheckType": "SAMPLING"
-    }
-  ],
-  "summary": "3-operation process: turning → VMC → inspection",
-  "materialNotes": "EN8 - standard machining speeds, good chip control"
-}
+Create the process plan.`
 
-If balloon number is unknown for a dimension, use its index number. Include ALL dimensions in at least one operation.`
+  const content: ContentBlock[] = []
+  if (params.filePath) content.push(await drawingBlock(params.filePath))
+  content.push({ type: 'text', text })
 
-  const message = await client.messages.create({
-    model: MODEL,
-    max_tokens: 3000,
-    messages: [{ role: 'user', content: prompt }],
+  return callJson({
+    task: 'process planning',
+    system: PLANNING_SYSTEM,
+    content,
+    jsonSchema: processPlanJsonSchema,
+    zod: processPlanZ,
+    maxTokens: 48000,
+    effort: 'high',
   })
-
-  const text = (message.content[0] as any).text as string
-  const jsonStr = text.replace(/^```json?\n?/m, '').replace(/\n?```$/m, '').trim()
-
-  try {
-    return JSON.parse(jsonStr) as ProcessPlanResult
-  } catch {
-    throw new Error('AI returned invalid JSON for process planning: ' + text.slice(0, 200))
-  }
 }
 
-// ── 3. NC code generation ─────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
+// 3. NC PROGRAM GENERATION
+// ═════════════════════════════════════════════════════════════════════════════
 
-export interface NcCodeResult {
-  programNo: string        // e.g. "O0001"
-  controller: string       // e.g. "FANUC 0i-MF"
-  code: string             // full G-code program as a string
-  toolList: string[]       // tool summary lines
-  notes: string[]          // important programmer notes
-}
+export const CONTROLLERS = ['FANUC', 'SIEMENS', 'HAAS', 'MAZAK', 'MITSUBISHI', 'HEIDENHAIN', 'OKUMA', 'OTHER'] as const
+
+const ncResultZ = z.object({
+  programNo: z.string(),
+  controller: z.string(),
+  code: z.string(),
+  toolList: z.array(z.object({
+    toolNo: z.string(),
+    description: z.string(),
+    offset: nullableStr,
+    speed: nullableStr,
+    feed: nullableStr,
+  })),
+  workOffset: z.string(),
+  setupNotes: z.array(z.string()),
+  estimatedCycleTimeMin: nullableNum,
+  warnings: z.array(z.string()),
+})
+
+export type NcCodeResult = z.infer<typeof ncResultZ>
+
+const ncJsonSchema = S.obj({
+  programNo: S.str,
+  controller: S.str,
+  code: S.str,
+  toolList: S.arr(S.obj({ toolNo: S.str, description: S.str, offset: S.nstr, speed: S.nstr, feed: S.nstr })),
+  workOffset: S.str,
+  setupNotes: S.strArr,
+  estimatedCycleTimeMin: S.nnum,
+  warnings: S.strArr,
+})
+
+const NC_SYSTEM = `You are an expert CNC programmer. You write NC programs that a setter loads, proves out with single-block and reduced rapid, and then runs in production.
+
+Program requirements:
+- Exact dialect of the named controller (FANUC/HAAS: % O-number, G-codes; SIEMENS 840D: MPF, ; comments, CYCLE calls where standard; HEIDENHAIN: conversational/ISO as appropriate; MAZAK/OKUMA/MITSUBISHI: their EIA/ISO dialect).
+- Units: metric (G21; Siemens G71) whenever the drawing is in mm — inch mode (G20/G70) only for inch drawings. A wrong unit mode crashes the machine.
+- Safe start block (cancel comp/cycles, units, plane, absolute), tool change at a safe position, spindle and coolant on/off, return home and M30 at the end.
+- Lathe: G96 constant surface speed ALWAYS preceded by a spindle clamp (G50 S<max> / LIMS=) at or below the machine max rpm, G99 feed per rev, G41/G42 nose compensation on finish passes, roughing cycles (G71/G70 or CYCLE95) where they fit.
+- Milling: G54 work offset, G43 tool length comp, G41/G42 on finish contours, canned cycles (G81/G83/G84 etc.) for holes, helical/ramp entry rather than plunging end mills.
+- Coordinates must follow the drawing geometry exactly (diameters, shoulder positions measured from the part zero, lengths); remove stock in realistic passes from the raw stock size, not in one cut.
+- Machine every feature listed for this operation to its given "machine to" value (the mid-tolerance target computed from the limits), roughing then finishing. Never machine REF dimensions to size and never violate a MIN wall / thickness. Use the drawing for geometry (positions, contours, depths) — do not invent features that are not on it.
+- Comment every tool and every feature with its balloon/dimension so the setter can follow along. Add an M00/M01 optional stop with a comment before finishing critical characteristics so they can be gauged.
+- Respect the machine's limits (max rpm, travels, turning diameter).
+- Anything you had to assume (stock, zero point, clamping, unknown geometry) must be listed in warnings; the program must be proved out before production.
+- code: the full program as plain text with real newlines.`
 
 export async function generateNcCode(params: {
-  programNo?: string
-  operationName: string
-  machineType: string       // LATHE, VMC, HMC, GRINDING
-  controller?: string       // FANUC, SIEMENS, MAZATROL
-  itemName: string
-  material: string
-  dimensions: Array<{
-    balloonNo?: string | null
-    dimensionName: string
-    dimensionType: string
-    nominalValue?: string | null
-    tolerancePlus?: string | null
-    toleranceMinus?: string | null
-    unit: string
-    isCritical?: boolean | null
-  }>
-  cuttingSpeedMmin?: number | null
-  feedMmRev?: number | null
-  depthOfCutMm?: number | null
-  spindleRpm?: number | null
-  coolantType?: string | null
-  fixtureCode?: string | null
-  workInstructions?: string | null
-}): Promise<NcCodeResult> {
-  const client = getClient()
-
-  const controller = params.controller?.toUpperCase() || 'FANUC'
-  const isLathe = ['LATHE', 'TURNING_CENTER', 'TURN_MILL'].includes(params.machineType?.toUpperCase())
-  const isVmc = ['VMC', 'HMC', 'MILLING'].includes(params.machineType?.toUpperCase())
-
-  const dimList = params.dimensions
-    .map(d => {
-      const tol = d.tolerancePlus && d.toleranceMinus
-        ? `${d.tolerancePlus}/${d.toleranceMinus}`
-        : 'general tolerance'
-      return `  [${d.balloonNo ?? '?'}] ${d.dimensionName}: ${d.nominalValue ?? '?'} ${d.unit} tol ${tol}${d.isCritical ? ' ★CRITICAL' : ''}`
-    })
-    .join('\n')
-
-  const params_str = [
-    params.cuttingSpeedMmin ? `Cutting speed: ${params.cuttingSpeedMmin} m/min` : '',
-    params.feedMmRev ? `Feed: ${params.feedMmRev} mm/rev` : '',
-    params.depthOfCutMm ? `Depth of cut: ${params.depthOfCutMm} mm` : '',
-    params.spindleRpm ? `Spindle RPM: ${params.spindleRpm}` : '',
-    params.coolantType ? `Coolant: ${params.coolantType}` : '',
-    params.fixtureCode ? `Fixture: ${params.fixtureCode}` : '',
-  ].filter(Boolean).join('\n')
-
-  const prompt = `You are an expert CNC NC programmer specializing in ${controller} controller. Generate a complete NC program for the following operation.
-
-OPERATION: ${params.operationName}
-MACHINE TYPE: ${params.machineType}
-CONTROLLER: ${controller}
-PART: ${params.itemName}
-MATERIAL: ${params.material || 'steel'}
-PROGRAM NUMBER: ${params.programNo || 'O0001'}
-
-DIMENSIONS TO ACHIEVE:
-${dimList}
-
-CUTTING PARAMETERS:
-${params_str || 'Use standard parameters for this material and operation'}
-
-WORK INSTRUCTIONS:
-${params.workInstructions || 'Standard machining setup'}
-
-Generate a complete, production-ready NC program that:
-1. Has proper program header with O-number, part name, date
-2. Tool setup calls (T01 M06 etc.) with tool comments
-3. Safety positions (G28, G53 home moves)
-4. ${isLathe ? 'Constant surface speed (G96) and feed per revolution (G99)' : 'Absolute coordinates (G90), cutter radius compensation where needed'}
-5. Cutting moves for EACH listed dimension with comments
-6. Quality checkpoints for critical dimensions (★ marked)
-7. Program end (M30)
-
-${controller === 'FANUC' ? 'Use Fanuc format: % sign at start/end, O-number, N-blocks optional' : ''}
-${controller === 'SIEMENS' ? 'Use Siemens 840D format: ; comments, MPF extension' : ''}
-
-Return ONLY valid JSON:
-{
-  "programNo": "O0001",
-  "controller": "${controller}",
-  "code": "% (full program here, use \\n for newlines)",
-  "toolList": ["T01 - Face Mill Ø80mm INSERT: SEKN1203", "T02 - Drill Ø10mm"],
-  "notes": ["Verify workpiece clamping torque", "Check Z-datum before running"]
-}`
-
-  const message = await client.messages.create({
-    model: MODEL,
-    max_tokens: 6000,
-    messages: [{ role: 'user', content: prompt }],
-  })
-
-  const text = (message.content[0] as any).text as string
-  const jsonStr = text.replace(/^```json?\n?/m, '').replace(/\n?```$/m, '').trim()
-
-  try {
-    return JSON.parse(jsonStr) as NcCodeResult
-  } catch {
-    throw new Error('AI returned invalid JSON for NC code generation: ' + text.slice(0, 200))
+  filePath?: string | null
+  programRef: string
+  programNo: string
+  controller: string
+  machine: { code: string; name: string; machineType: string; controllerMake: string | null; axes: number | null; maxRpm: number | null; maxTurningDiaMm: string | null; travels: string | null } | null
+  machineType: string
+  operation: {
+    sequence: number
+    name: string
+    fixtureCode: string | null
+    workInstructions: string | null
+    cuttingSpeedMmin: string | null
+    feedMmRev: string | null
+    depthOfCutMm: string | null
+    spindleRpm: number | null
+    coolantType: string | null
+    surfaceFinishRa: string | null
+    notes: string | null
   }
-}
+  previousOperations: Array<{ sequence: number; name: string; machineType: string | null }>
+  itemName: string
+  itemCode: string
+  drawingNo: string | null
+  material: string | null
+  stock: string | null
+  sizeVariant: string | null
+  dimensions: ProcessDimension[]
+}): Promise<NcCodeResult> {
+  const m = params.machine
+  const machineLine = m
+    ? `${m.code} ${m.name} — ${m.machineType}${m.controllerMake ? `, ${m.controllerMake}` : ''}${m.axes ? `, ${m.axes}-axis` : ''}${m.maxRpm ? `, max ${m.maxRpm} rpm` : ''}${m.maxTurningDiaMm ? `, max turning Ø${m.maxTurningDiaMm}` : ''}${m.travels ? `, travels ${m.travels}` : ''}`
+    : `generic ${params.machineType}`
+  const op = params.operation
+  const cutting = [
+    op.cuttingSpeedMmin && `cutting speed ${op.cuttingSpeedMmin} m/min`,
+    op.feedMmRev && `feed ${op.feedMmRev} mm/rev`,
+    op.depthOfCutMm && `depth of cut ${op.depthOfCutMm} mm`,
+    op.spindleRpm && `spindle ${op.spindleRpm} rpm`,
+    op.coolantType && `coolant ${op.coolantType}`,
+    op.surfaceFinishRa && `surface finish Ra ${op.surfaceFinishRa} µm`,
+  ].filter(Boolean).join(', ')
+  const dimLines = params.dimensions.length
+    ? params.dimensions.map(d => dimensionLine(d, '- ')).join('\n')
+    : '(no dimensions assigned to this operation — derive the features for this operation from the drawing and the work instructions)'
 
-// ── Availability check ────────────────────────────────────────────────────────
+  const text = `MES PROGRAM REF: ${params.programRef} (put it in the header comment)
+CONTROLLER PROGRAM NUMBER: ${params.programNo} (adapt the format if this controller names programs differently)
+CONTROLLER: ${params.controller}
+MACHINE: ${machineLine}
 
-export function isAiConfigured(): boolean {
-  const key = process.env.ANTHROPIC_API_KEY
-  return !!key && !key.startsWith('your-')
+PART: ${params.itemName} (${params.itemCode})${params.drawingNo ? `, drawing ${params.drawingNo}` : ''}
+MATERIAL: ${params.material ?? 'not specified'}
+${params.sizeVariant ? `SIZE: ${params.sizeVariant}\n` : ''}RAW STOCK: ${params.stock ?? 'not specified'}
+
+THIS OPERATION: Op ${op.sequence} — ${op.name}
+ALREADY DONE BEFORE THIS OP: ${params.previousOperations.length ? params.previousOperations.map(p => `Op ${p.sequence} ${p.name}${p.machineType ? ` (${p.machineType})` : ''}`).join('; ') : 'nothing (first operation)'}
+FIXTURE / CLAMPING: ${op.fixtureCode ?? 'not specified'}
+CUTTING DATA FROM ROUTING: ${cutting || 'not specified — choose suitable values'}
+WORK INSTRUCTIONS:
+${op.workInstructions ?? '-'}
+${op.notes ? `NOTES:\n${op.notes}\n` : ''}
+FEATURES TO PRODUCE IN THIS OPERATION:
+${dimLines}
+
+Write the NC program for this operation only.`
+
+  const content: ContentBlock[] = []
+  if (params.filePath) content.push(await drawingBlock(params.filePath))
+  content.push({ type: 'text', text })
+
+  return callJson({
+    task: 'NC program generation',
+    system: NC_SYSTEM,
+    content,
+    jsonSchema: ncJsonSchema,
+    zod: ncResultZ,
+    maxTokens: 64000,
+    effort: 'high',
+  })
 }

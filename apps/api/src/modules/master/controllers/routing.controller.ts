@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges, drawingDimensions } from '@/db/schema'
+import { items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges, drawingDimensions, jobCards, drawings, drawingRevisions } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { routingCols, type RoutingOperationInput } from '../master.types'
@@ -110,10 +110,13 @@ export const routingController = {
           ...routingCols,
           itemName: items.name, itemCode: items.code, itemDrawingNo: items.drawingNo,
           operationCount: sql<number>`coalesce(${opCount.n}, 0)::int`,
+          sourceRevision: drawingRevisions.revision, sourceDrawingNo: drawings.drawingNo, sourceDrawingId: drawings.id,
         })
           .from(itemRoutings)
           .leftJoin(items, eq(itemRoutings.itemId, items.id))
           .leftJoin(opCount, eq(opCount.routingId, itemRoutings.id))
+          .leftJoin(drawingRevisions, eq(itemRoutings.drawingRevisionId, drawingRevisions.id))
+          .leftJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
           .where(where)
           .orderBy(desc(itemRoutings.createdAt))
           .limit(pageSize)
@@ -121,8 +124,9 @@ export const routingController = {
         db.select({ total: count() }).from(itemRoutings).leftJoin(items, eq(itemRoutings.itemId, items.id)).where(where),
       ])
 
-      const routings = rows.map(({ itemName, itemCode, itemDrawingNo, ...r }) => ({
+      const routings = rows.map(({ itemName, itemCode, itemDrawingNo, sourceRevision, sourceDrawingNo, sourceDrawingId, ...r }) => ({
         ...r,
+        source: sourceRevision ? { drawingId: sourceDrawingId, drawingNo: sourceDrawingNo, revision: sourceRevision } : null,
         item: itemName ? { name: itemName, code: itemCode, drawingNo: itemDrawingNo } : null,
         status: routingStatus(r),
       }))
@@ -137,7 +141,12 @@ export const routingController = {
     } catch (err) { next(err) }
   },
 
-  /** Replaces all operations (and their tools / gauges) of a routing in one transaction. */
+  /**
+   * Saves the full operation list of a routing in one transaction.
+   * Lines with an id update that operation in place (so drawing dimensions, NC programs and job cards
+   * stay linked); lines without one are inserted; operations left out are deleted unless job cards use them.
+   * Tools and gauges of each saved operation are replaced.
+   */
   updateOperations: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const routingId = req.params.id
@@ -152,23 +161,39 @@ export const routingController = {
         if (missing.length) throw new AppError(`Operation ${missing[0]} not found`, 404)
       }
 
+      const current = await db.select({ id: routingOperations.id, sequence: routingOperations.sequence })
+        .from(routingOperations).where(eq(routingOperations.routingId, routingId))
+      const currentIds = new Set(current.map(c => c.id))
+      const foreign = ops.find(o => o.id && !currentIds.has(o.id))
+      if (foreign) throw new AppError('An operation in the list does not belong to this routing. Reload and try again.', 409)
+
+      const keep = new Set(ops.flatMap(o => (o.id ? [o.id] : [])))
+      const removed = current.filter(c => !keep.has(c.id))
+      if (removed.length) {
+        const used = await db.select({ routingOperationId: jobCards.routingOperationId }).from(jobCards)
+          .where(inArray(jobCards.routingOperationId, removed.map(r => r.id))).limit(1)
+        if (used.length) {
+          const seq = removed.find(r => r.id === used[0].routingOperationId)?.sequence
+          throw new AppError(`Op ${seq} is used by job cards and cannot be removed. Create a new routing revision instead.`, 409)
+        }
+      }
+
       await db.transaction(async (tx) => {
-        // Cascade removes operationTools and operationGauges via FK
-        await tx.delete(routingOperations).where(eq(routingOperations.routingId, routingId))
-        if (!ops.length) return
+        if (removed.length) await tx.delete(routingOperations).where(inArray(routingOperations.id, removed.map(r => r.id)))
 
-        const opValues = ops.map(({ tools: _t, gauges: _g, ...op }, i) => ({
-          ...op,
-          routingId,
-          sequence: op.sequence ?? (i + 1) * 10,
-          isExternal: op.isExternal ?? false,
-        }))
-        const inserted = await tx.insert(routingOperations).values(opValues).returning({ id: routingOperations.id })
-
-        const toolValues = ops.flatMap((op, i) => op.tools.map(t => ({ ...t, routingOperationId: inserted[i].id })))
-        const gaugeValues = ops.flatMap((op, i) => op.gauges.map(g => ({ ...g, routingOperationId: inserted[i].id })))
-        if (toolValues.length) await tx.insert(operationTools).values(toolValues)
-        if (gaugeValues.length) await tx.insert(operationGauges).values(gaugeValues)
+        for (const [i, { id, tools: opTools, gauges: opGauges, ...op }] of ops.entries()) {
+          const values = { ...op, routingId, sequence: op.sequence ?? (i + 1) * 10, isExternal: op.isExternal ?? false }
+          let opId = id
+          if (opId) {
+            await tx.update(routingOperations).set(values).where(eq(routingOperations.id, opId))
+            await tx.delete(operationTools).where(eq(operationTools.routingOperationId, opId))
+            await tx.delete(operationGauges).where(eq(operationGauges.routingOperationId, opId))
+          } else {
+            ;[{ id: opId }] = await tx.insert(routingOperations).values(values).returning({ id: routingOperations.id })
+          }
+          if (opTools.length) await tx.insert(operationTools).values(opTools.map(t => ({ ...t, routingOperationId: opId! })))
+          if (opGauges.length) await tx.insert(operationGauges).values(opGauges.map(g => ({ ...g, routingOperationId: opId! })))
+        }
       })
 
       const updated = await findRouting(routingId)
@@ -198,6 +223,13 @@ export const routingController = {
           nominalValue: drawingDimensions.nominalValue,
           tolerancePlus: drawingDimensions.tolerancePlus,
           toleranceMinus: drawingDimensions.toleranceMinus,
+          toleranceText: drawingDimensions.toleranceText,
+          limitType: drawingDimensions.limitType,
+          upperLimit: drawingDimensions.upperLimit,
+          lowerLimit: drawingDimensions.lowerLimit,
+          measuringInstrument: drawingDimensions.measuringInstrument,
+          quantity: drawingDimensions.quantity,
+          featureDescription: drawingDimensions.featureDescription,
           unit: drawingDimensions.unit,
           isCritical: drawingDimensions.isCritical,
           gdtSymbol: drawingDimensions.gdtSymbol,
@@ -216,6 +248,19 @@ export const routingController = {
       }))
 
       success(res, { byOperation })
+    } catch (err) { next(err) }
+  },
+
+  /** Makes this routing revision the item's active one (the others become inactive). */
+  activate: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const [routing] = await db.select({ id: itemRoutings.id, itemId: itemRoutings.itemId }).from(itemRoutings).where(eq(itemRoutings.id, req.params.id)).limit(1)
+      if (!routing) throw new AppError('Routing not found', 404)
+      await db.transaction(async tx => {
+        await tx.update(itemRoutings).set({ isActive: false }).where(eq(itemRoutings.itemId, routing.itemId))
+        await tx.update(itemRoutings).set({ isActive: true }).where(eq(itemRoutings.id, routing.id))
+      })
+      success(res, await findRouting(routing.id), 'Routing activated')
     } catch (err) { next(err) }
   },
 

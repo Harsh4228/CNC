@@ -27,7 +27,15 @@ VITE_API_URL=http://localhost:4000/api/v1
 CREATE DATABASE cnc_mes;
 ```
 
-### 4. Run database migrations
+### 4. One-command setup (recommended)
+```
+bun run setup
+```
+Checks the DB login, creates the database if missing, applies all migrations (works for DBs created with
+`db:push` too), seeds demo data on an empty DB and verifies the Claude key. Safe to re-run.
+Steps 4b–5 below are the manual equivalent.
+
+### 4b. Run database migrations
 ```
 bun db:push
 ```
@@ -97,3 +105,20 @@ cnc-mes/
 - Traceability: finished part → material lot → vendor GRN
 - Offline queuing on operator tablets (jobs queue locally, sync on reconnect)
 - Customer portal: read-only order tracking
+
+## AI engineering flow (Claude)
+Add your Anthropic API key to `apps/api/.env` (never commit it or paste it in chat):
+```
+ANTHROPIC_API_KEY=sk-ant-...
+```
+Restart the API. Then, per item:
+1. **Items → New Item → Start from the drawing**: upload the PDF/image; AI reads the title block and
+   every dimension and prefills the item. Saving creates the item, the drawing revision and the dimension sheet.
+2. **Item → Drawing & Dimensions**: review / correct dimensions (click a cell to edit, ★ marks critical).
+3. **Plan Process with AI**: review the proposed operations, machines, times, cutting data and work
+   instructions; confirm to create the routing with every dimension linked to its operation.
+4. **Routing → NC Program** on each operation: choose machine + controller, generate, review, save as a
+   versioned NC program (or download). Always prove out AI programs before production.
+
+Database: run `bun db:migrate` (or `bun db:push`) after pulling — migration `0002_drawing_ai_flow` adds the
+drawing extraction tables/columns.

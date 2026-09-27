@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import {
-  ArrowLeft, FileCode, Boxes, ClipboardCheck, History, FileImage, Edit,
+  ArrowLeft, FileCode, Boxes, ClipboardCheck, History, Edit, Download,
+  FileUp, Ruler, GitBranch, Cpu, CheckCircle2, Circle, ChevronRight,
 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -20,8 +21,8 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi, engineeringApi, productionApi } from '@/lib/api'
-import { formatDate } from '@/lib/utils'
-import { DrawingExtractionPanel } from './DrawingExtractionPanel'
+import { formatDate, getFileUrl } from '@/lib/utils'
+import { ItemDrawings } from './ItemDrawings'
 import { ItemRoutingPanel } from './ItemRoutingPanel'
 
 // ── Item edit schema ──────────────────────────────────────────────────────────
@@ -40,12 +41,70 @@ const itemSchema = z.object({
 })
 type ItemFormData = z.infer<typeof itemSchema>
 
+// ── Engineering flow strip: drawing → dimensions → routing → NC ──────────────
+
+function FlowStep({ done, active, icon: Icon, title, detail, onClick }: {
+  done: boolean; active: boolean; icon: typeof FileUp; title: string; detail: string; onClick: () => void
+}) {
+  return (
+    <button type="button" onClick={onClick}
+      className={`flex flex-1 items-center gap-2 rounded-md border px-3 py-2 text-left transition-colors hover:bg-muted/40 ${active ? 'border-primary bg-primary/5' : ''}`}>
+      {done
+        ? <CheckCircle2 className="h-5 w-5 shrink-0 text-green-600" />
+        : active ? <Icon className="h-5 w-5 shrink-0 text-primary" /> : <Circle className="h-5 w-5 shrink-0 text-muted-foreground/40" />}
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">{title}</span>
+        <span className="block truncate text-xs text-muted-foreground">{detail}</span>
+      </span>
+    </button>
+  )
+}
+
+function EngineeringFlow({ status, onGo }: { status: any; onGo: (tab: string) => void }) {
+  if (!status) return null
+  const { drawing, extraction, routing, nc } = status
+  const s1 = !!drawing?.hasFile
+  const s2 = !!extraction && extraction.dimensionCount > 0
+  const s3 = !!routing && routing.operationCount > 0
+  const s4 = s3 && nc.machiningOps > 0 && nc.withProgram >= nc.machiningOps
+  const next = !s1 ? 1 : !s2 ? 2 : !s3 ? 3 : !s4 ? 4 : 0
+  const sep = <ChevronRight className="hidden h-4 w-4 shrink-0 self-center text-muted-foreground sm:block" />
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row">
+      <FlowStep done={s1} active={next === 1} icon={FileUp} title="1. Drawing" onClick={() => onGo('drawings')}
+        detail={s1 ? `${drawing.drawingNo ?? ''} Rev ${drawing.revision}${drawing.approved ? ' · approved' : ' · pending approval'}`.trim() : 'Upload the customer drawing'} />
+      {sep}
+      <FlowStep done={s2} active={next === 2} icon={Ruler} title="2. Dimensions" onClick={() => onGo('drawings')}
+        detail={s2 ? `${extraction.dimensionCount} dims · ${extraction.criticalCount} critical` : 'Read the drawing'} />
+      {sep}
+      <FlowStep done={s3} active={next === 3} icon={GitBranch} title="3. Operations" onClick={() => onGo(s3 ? 'routing' : 'drawings')}
+        detail={s3 ? `${routing.operationCount} ops · ${extraction?.assignedCount ?? 0}/${extraction?.dimensionCount ?? 0} dims linked` : 'Plan the process'} />
+      {sep}
+      <FlowStep done={s4} active={next === 4} icon={Cpu} title="4. NC Programs" onClick={() => onGo('routing')}
+        detail={s3 ? `${nc.withProgram}/${nc.machiningOps} machining ops programmed` : 'After the routing'} />
+    </div>
+  )
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function ItemDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = searchParams.get('tab') ?? 'details'
+  const setTab = (t: string) => {
+    const next = new URLSearchParams(searchParams)
+    if (t === 'details') next.delete('tab'); else next.set('tab', t)
+    setSearchParams(next, { replace: true })
+  }
+
+  const { data: flowStatus } = useQuery({
+    queryKey: ['item-flow-status', id],
+    queryFn: () => engineeringApi.getItemFlowStatus(id!),
+    enabled: !!id,
+  })
 
   const { data: item } = useQuery({
     queryKey: ['item', id],
@@ -150,12 +209,14 @@ export default function ItemDetail() {
         }
       />
 
-      <Tabs defaultValue="details">
+      <EngineeringFlow status={flowStatus} onGo={setTab} />
+
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="details">Details</TabsTrigger>
           <TabsTrigger value="routing">Routing</TabsTrigger>
           <TabsTrigger value="bom">BOM</TabsTrigger>
-          <TabsTrigger value="drawings">Drawings</TabsTrigger>
+          <TabsTrigger value="drawings">Drawings & Dimensions</TabsTrigger>
           <TabsTrigger value="nc-programs">NC Programs</TabsTrigger>
           <TabsTrigger value="ppap">PPAP</TabsTrigger>
           <TabsTrigger value="history">Production History</TabsTrigger>
@@ -220,7 +281,7 @@ export default function ItemDetail() {
 
         {/* ── Routing ─────────────────────────────────────────── */}
         <TabsContent value="routing" className="mt-4">
-          {id && <ItemRoutingPanel itemId={id} />}
+          {id && <ItemRoutingPanel itemId={id} itemCode={(item as any)?.code ?? 'ITEM'} />}
         </TabsContent>
 
         {/* ── BOM ─────────────────────────────────────────────── */}
@@ -268,38 +329,13 @@ export default function ItemDetail() {
           </Card>
         </TabsContent>
 
-        {/* ── Drawings ─────────────────────────────────────────── */}
+        {/* ── Drawings & dimensions (one item can have several drawings) ── */}
         <TabsContent value="drawings" className="mt-4">
-          {(drawings as any[]).length === 0 ? (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                <FileImage className="mb-2 h-8 w-8 opacity-40" />
-                <p className="text-sm">No drawings linked to this item.</p>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="space-y-4">
-              {(drawings as any[]).map((d: any) => (
-                <Card key={d.id}>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm flex items-center gap-2">
-                      <FileImage className="h-4 w-4" />
-                      Drawing
-                      {d.currentRevisionData?.changeNotes && (
-                        <span className="font-normal text-muted-foreground text-xs">— {d.currentRevisionData.changeNotes}</span>
-                      )}
-                      <span className="ml-auto text-xs font-normal text-muted-foreground">
-                        Updated {formatDate(d.currentRevisionData?.createdAt)}
-                      </span>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <DrawingExtractionPanel drawing={d} />
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
+          <Card>
+            <CardContent className="pt-6">
+              {id && <ItemDrawings itemId={id} onOpenRouting={() => setTab('routing')} />}
+            </CardContent>
+          </Card>
         </TabsContent>
 
         {/* ── NC Programs ─────────────────────────────────────── */}
@@ -332,13 +368,21 @@ export default function ItemDetail() {
                     </thead>
                     <tbody className="divide-y">
                       {(ncPrograms as any[]).map((prog: any) => {
-                        const currentVersion = (prog.versions ?? []).find((v: any) => v.isCurrent)
+                        const currentVersion = prog.currentVersion
+                        const fileUrl = getFileUrl(currentVersion?.filePath)
                         return (
                           <tr key={prog.id}>
                             <td className="py-2 font-mono text-xs font-medium">{prog.programNo}</td>
                             <td className="py-2">{prog.machine?.name ?? '-'}</td>
                             <td className="py-2 max-w-xs truncate text-muted-foreground">{prog.description || '—'}</td>
-                            <td className="py-2 font-mono text-xs">{currentVersion ? `v${currentVersion.version}` : '—'}</td>
+                            <td className="py-2 font-mono text-xs">
+                              {currentVersion ? `v${currentVersion.version}` : '—'}
+                              {fileUrl && (
+                                <a href={fileUrl} target="_blank" rel="noreferrer" className="ml-2 inline-flex text-primary hover:underline">
+                                  <Download className="h-3.5 w-3.5" />
+                                </a>
+                              )}
+                            </td>
                             <td className="py-2 text-muted-foreground">{formatDate(prog.createdAt)}</td>
                             <td className="py-2">
                               <Badge variant={prog.isActive ? 'outline' : 'secondary'}>

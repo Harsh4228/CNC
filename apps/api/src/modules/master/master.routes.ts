@@ -103,6 +103,7 @@ router.get('/routings/:id', byId, routing.get)
 router.get('/routings/:id/dimensions', byId, routing.getDimensions)
 router.put('/routings/:id/operations', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateRoutingOperationsSchema }), routing.updateOperations)
 router.post('/routings/:id/approve', requireAny('ADMIN', 'MANAGER'), noBody, routing.approve)
+router.post('/routings/:id/activate', requireAny('ADMIN', 'MANAGER'), noBody, routing.activate)
 
 // MATERIALS
 router.get('/materials', list, material.list)

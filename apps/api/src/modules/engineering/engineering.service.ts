@@ -3,12 +3,8 @@ import { db } from '@/config/database'
 import {
   drawings, drawingRevisions, ncPrograms, ncProgramVersions,
   ppapDocuments, items, machines, customers,
-  drawingExtractions, drawingDimensions,
 } from '@/db/schema'
-import { operations, routingOperations, itemRoutings } from '@/db/schema/master.schema'
 import { AppError } from '@/middleware/errorHandler'
-import { extractFromPdf, getRawPdfText } from '@/services/pdfExtract.service'
-import { isAiConfigured, extractDrawing, planProcess as aiPlanProcess, generateNcCode as aiGenerateNcCode } from '@/services/ai.service'
 
 type PpapStatus = typeof ppapDocuments.$inferSelect['status']
 
@@ -17,6 +13,8 @@ const drawingColumns = {
   id: drawings.id,
   itemId: drawings.itemId,
   currentRevision: drawings.currentRevision,
+  drawingNo: drawings.drawingNo,
+  title: drawings.title,
 }
 
 const revisionColumns = {
@@ -86,6 +84,9 @@ export const engineeringService = {
         id: drawings.id,
         itemId: drawings.itemId,
         currentRevision: drawings.currentRevision,
+        drawingNo: drawings.drawingNo,
+        title: drawings.title,
+        createdAt: drawings.createdAt,
         itemName: items.name,
         itemCode: items.code,
         itemDrawingNo: items.drawingNo,
@@ -103,7 +104,7 @@ export const engineeringService = {
         eq(drawingRevisions.isCurrent, true),
       ))
       .where(conditions.length ? and(...conditions) : undefined)
-      .orderBy(desc(drawings.id))
+      .orderBy(params.itemId ? drawings.createdAt : desc(drawings.createdAt))
       .limit(pageSize)
       .offset(offset)
 
@@ -117,6 +118,9 @@ export const engineeringService = {
       id: r.id,
       itemId: r.itemId,
       currentRevision: r.currentRevision,
+      drawingNo: r.drawingNo,
+      title: r.title,
+      createdAt: r.createdAt,
       item: { name: r.itemName, code: r.itemCode, drawingNo: r.itemDrawingNo },
       currentRevisionData: r.revisionId ? {
         id: r.revisionId,
@@ -137,6 +141,8 @@ export const engineeringService = {
         id: drawings.id,
         itemId: drawings.itemId,
         currentRevision: drawings.currentRevision,
+        drawingNo: drawings.drawingNo,
+        title: drawings.title,
         itemName: items.name,
         itemCode: items.code,
         itemDrawingNo: items.drawingNo,
@@ -158,39 +164,75 @@ export const engineeringService = {
       id: drawing.id,
       itemId: drawing.itemId,
       currentRevision: drawing.currentRevision,
+      drawingNo: drawing.drawingNo,
+      title: drawing.title,
       item: { name: drawing.itemName, code: drawing.itemCode, drawingNo: drawing.itemDrawingNo },
       revisions,
     }
   },
 
+  /**
+   * drawingId → new revision of that drawing; newDrawing → an additional drawing for the item;
+   * neither → revision of the item's first drawing (created when the item has none).
+   */
   uploadDrawingRevision: async (params: {
     itemId: string
     revision: string
     changeNotes?: string | null
     filePath?: string
+    drawingId?: string | null
+    newDrawing?: boolean
+    drawingNo?: string | null
+    title?: string | null
   }) => {
-    // Find or create drawing record for this item
-    let [drawing] = await db.select(drawingColumns).from(drawings).where(eq(drawings.itemId, params.itemId)).limit(1)
-    if (!drawing) {
-      ;[drawing] = await db.insert(drawings).values({ itemId: params.itemId }).returning(drawingColumns)
+    let drawing: typeof drawings.$inferSelect | undefined
+    if (params.drawingId) {
+      ;[drawing] = await db.select().from(drawings).where(and(eq(drawings.id, params.drawingId), eq(drawings.itemId, params.itemId))).limit(1)
+      if (!drawing) throw new AppError('Drawing not found for this item', 404)
+    } else if (!params.newDrawing) {
+      ;[drawing] = await db.select().from(drawings).where(eq(drawings.itemId, params.itemId)).orderBy(drawings.createdAt).limit(1)
     }
 
-    // Deactivate previous current revision
-    await db.update(drawingRevisions).set({ isCurrent: false }).where(eq(drawingRevisions.drawingId, drawing.id))
+    return db.transaction(async tx => {
+      if (!drawing) {
+        ;[drawing] = await tx.insert(drawings).values({
+          itemId: params.itemId, drawingNo: params.drawingNo ?? null, title: params.title ?? null,
+        }).returning()
+      } else {
+        const dup = await tx.select({ id: drawingRevisions.id }).from(drawingRevisions)
+          .where(and(eq(drawingRevisions.drawingId, drawing.id), eq(drawingRevisions.revision, params.revision))).limit(1)
+        if (dup.length) throw new AppError(`Revision ${params.revision} already exists for this drawing`, 409)
+      }
+      await tx.update(drawingRevisions).set({ isCurrent: false }).where(eq(drawingRevisions.drawingId, drawing!.id))
+      const [revision] = await tx.insert(drawingRevisions).values({
+        drawingId: drawing!.id,
+        revision: params.revision,
+        filePath: params.filePath ?? null,
+        changeNotes: params.changeNotes ?? null,
+        isCurrent: true,
+      }).returning(revisionColumns)
+      await tx.update(drawings).set({ currentRevision: params.revision }).where(eq(drawings.id, drawing!.id))
+      return { drawing: { id: drawing!.id, itemId: drawing!.itemId, drawingNo: drawing!.drawingNo, title: drawing!.title }, revision }
+    })
+  },
 
-    // Insert new revision as current
-    const [revision] = await db.insert(drawingRevisions).values({
-      drawingId: drawing.id,
-      revision: params.revision,
-      filePath: params.filePath ?? null,
-      changeNotes: params.changeNotes ?? null,
-      isCurrent: true,
-    }).returning(revisionColumns)
+  /** Makes an older (or newer) revision the current one again. */
+  setCurrentRevision: async (revisionId: string) => {
+    const [rev] = await db.select({ id: drawingRevisions.id, drawingId: drawingRevisions.drawingId, revision: drawingRevisions.revision })
+      .from(drawingRevisions).where(eq(drawingRevisions.id, revisionId)).limit(1)
+    if (!rev) throw new AppError('Revision not found', 404)
+    await db.transaction(async tx => {
+      await tx.update(drawingRevisions).set({ isCurrent: false }).where(eq(drawingRevisions.drawingId, rev.drawingId))
+      await tx.update(drawingRevisions).set({ isCurrent: true }).where(eq(drawingRevisions.id, revisionId))
+      await tx.update(drawings).set({ currentRevision: rev.revision }).where(eq(drawings.id, rev.drawingId))
+    })
+    return rev
+  },
 
-    // Update drawing current revision label
-    await db.update(drawings).set({ currentRevision: params.revision }).where(eq(drawings.id, drawing.id))
-
-    return { drawing, revision }
+  updateDrawing: async (id: string, data: { drawingNo?: string | null; title?: string | null }) => {
+    const [d] = await db.update(drawings).set(data).where(eq(drawings.id, id)).returning(drawingColumns)
+    if (!d) throw new AppError('Drawing not found', 404)
+    return d
   },
 
   approveDrawingRevision: async (revisionId: string, approvedBy: string) => {
@@ -334,6 +376,10 @@ export const engineeringService = {
   }) => {
     // Check if program already exists for this item+machine (by programNo)
     let [prog] = await db.select(programColumns).from(ncPrograms).where(eq(ncPrograms.programNo, params.programNo)).limit(1)
+
+    if (prog && prog.itemId !== params.itemId) {
+      throw new AppError(`Program number "${params.programNo}" already belongs to another item`, 409)
+    }
 
     if (prog) {
       // Add a new version to existing program
@@ -494,501 +540,5 @@ export const engineeringService = {
     const [doc] = await db.update(ppapDocuments).set(updates).where(eq(ppapDocuments.id, id)).returning(ppapColumns)
     if (!doc) throw new AppError('PPAP document not found', 404)
     return doc
-  },
-
-  // ─── DRAWING EXTRACTION ───────────────────────────────────────────────────────
-
-  extractRevisionDimensions: async (revisionId: string) => {
-    // Load revision to get file path
-    const [rev] = await db
-      .select({ id: drawingRevisions.id, filePath: drawingRevisions.filePath })
-      .from(drawingRevisions)
-      .where(eq(drawingRevisions.id, revisionId))
-      .limit(1)
-
-    if (!rev) throw new AppError('Drawing revision not found', 404)
-    if (!rev.filePath) throw new AppError('No file attached to this revision', 400)
-
-    // Run extraction: use AI when configured, fall back to regex parser
-    let extracted
-    if (isAiConfigured()) {
-      try {
-        const rawText = await getRawPdfText(rev.filePath)
-        const aiResult = await extractDrawing(rawText)
-        extracted = {
-          titleBlock: aiResult.titleBlock,
-          dimensions: aiResult.dimensions.map(d => ({
-            ...d,
-            gdtSymbol: d.gdtSymbol ?? undefined,
-            datumReference: d.datumReference ?? undefined,
-            notes: d.notes ?? undefined,
-          })),
-          balloonNumbers: aiResult.dimensions.map(d => d.balloonNo).filter(Boolean) as string[],
-          notes: [],
-          generalTolerance: aiResult.generalTolerance ?? undefined,
-          unit: aiResult.unit ?? 'mm',
-          pageCount: 1,
-        }
-      } catch (aiErr: any) {
-        console.warn('[AI extraction failed, falling back to regex]', aiErr.message)
-        extracted = await extractFromPdf(rev.filePath)
-      }
-    } else {
-      extracted = await extractFromPdf(rev.filePath)
-    }
-
-    return db.transaction(async tx => {
-      // Upsert extraction record (one per revision)
-      await tx
-        .delete(drawingExtractions)
-        .where(eq(drawingExtractions.revisionId, revisionId))
-
-      const [extraction] = await tx.insert(drawingExtractions).values({
-        revisionId,
-        documentNo: extracted.titleBlock.documentNo ?? null,
-        drawingNo: extracted.titleBlock.drawingNo ?? null,
-        drawingTitle: extracted.titleBlock.title ?? null,
-        drawnBy: extracted.titleBlock.drawnBy ?? null,
-        checkedBy: extracted.titleBlock.checkedBy ?? null,
-        approvedByName: extracted.titleBlock.approvedBy ?? null,
-        issueDate: extracted.titleBlock.issueDate ?? null,
-        issueNo: extracted.titleBlock.issueNo ?? null,
-        material: extracted.titleBlock.material ?? null,
-        scale: extracted.titleBlock.scale ?? null,
-        company: extracted.titleBlock.company ?? null,
-        unit: extracted.unit,
-        generalTolerance: extracted.generalTolerance ?? null,
-        balloonCount: extracted.balloonNumbers.length,
-        notes: extracted.notes.length ? JSON.stringify(extracted.notes) : null,
-        pageCount: extracted.pageCount,
-        extractedAt: new Date(),
-      }).returning()
-
-      // Remove previous auto-extracted dimensions (keep manually created ones)
-      await tx
-        .delete(drawingDimensions)
-        .where(eq(drawingDimensions.revisionId, revisionId))
-
-      // Insert extracted dimensions
-      if (extracted.dimensions.length > 0) {
-        await tx.insert(drawingDimensions).values(
-          extracted.dimensions.map((d: any) => ({
-            revisionId,
-            balloonNo: d.balloonNo ?? null,
-            dimensionName: d.dimensionName,
-            dimensionType: d.dimensionType,
-            nominalValue: d.nominalValue ?? null,
-            tolerancePlus: d.tolerancePlus ?? null,
-            toleranceMinus: d.toleranceMinus ?? null,
-            unit: d.unit,
-            gdtSymbol: d.gdtSymbol ?? null,
-            datumReference: d.datumReference ?? null,
-            isCritical: d.isCritical ?? false,
-            notes: d.notes ?? null,
-          }))
-        )
-      }
-
-      // Also create placeholder dimensions for any balloon numbers not yet covered
-      const coveredBalloons = new Set(extracted.dimensions.map(d => d.balloonNo).filter(Boolean))
-      const uncoveredBalloons = extracted.balloonNumbers.filter(b => !coveredBalloons.has(b))
-
-      if (uncoveredBalloons.length > 0) {
-        await tx.insert(drawingDimensions).values(
-          uncoveredBalloons.map(b => ({
-            revisionId,
-            balloonNo: b,
-            dimensionName: `Balloon ${b}`,
-            dimensionType: 'OTHER' as const,
-            unit: 'mm',
-          }))
-        )
-      }
-
-      const dims = await tx
-        .select()
-        .from(drawingDimensions)
-        .where(eq(drawingDimensions.revisionId, revisionId))
-        .orderBy(drawingDimensions.balloonNo, drawingDimensions.dimensionName)
-
-      return { extraction, dimensions: dims, balloonNumbers: extracted.balloonNumbers }
-    })
-  },
-
-  getRevisionExtraction: async (revisionId: string) => {
-    const [extraction] = await db
-      .select()
-      .from(drawingExtractions)
-      .where(eq(drawingExtractions.revisionId, revisionId))
-      .limit(1)
-
-    const dims = await db
-      .select({
-        id: drawingDimensions.id,
-        revisionId: drawingDimensions.revisionId,
-        balloonNo: drawingDimensions.balloonNo,
-        dimensionName: drawingDimensions.dimensionName,
-        dimensionType: drawingDimensions.dimensionType,
-        isParametric: drawingDimensions.isParametric,
-        sizeVariant: drawingDimensions.sizeVariant,
-        sapCode: drawingDimensions.sapCode,
-        nominalValue: drawingDimensions.nominalValue,
-        tolerancePlus: drawingDimensions.tolerancePlus,
-        toleranceMinus: drawingDimensions.toleranceMinus,
-        unit: drawingDimensions.unit,
-        gdtSymbol: drawingDimensions.gdtSymbol,
-        datumReference: drawingDimensions.datumReference,
-        isCritical: drawingDimensions.isCritical,
-        standardReference: drawingDimensions.standardReference,
-        notes: drawingDimensions.notes,
-        routingOperationId: drawingDimensions.routingOperationId,
-        createdAt: drawingDimensions.createdAt,
-        updatedAt: drawingDimensions.updatedAt,
-        // Routing operation fields
-        ropSequence: routingOperations.sequence,
-        ropMachineType: routingOperations.machineType,
-        ropOperationId: routingOperations.operationId,
-        opName: operations.name,
-        opCode: operations.code,
-      })
-      .from(drawingDimensions)
-      .leftJoin(routingOperations, eq(drawingDimensions.routingOperationId, routingOperations.id))
-      .leftJoin(operations, eq(routingOperations.operationId, operations.id))
-      .where(eq(drawingDimensions.revisionId, revisionId))
-      .orderBy(drawingDimensions.balloonNo, drawingDimensions.dimensionName)
-
-    return {
-      extraction: extraction ?? null,
-      dimensions: dims.map(d => ({
-        id: d.id,
-        revisionId: d.revisionId,
-        balloonNo: d.balloonNo,
-        dimensionName: d.dimensionName,
-        dimensionType: d.dimensionType,
-        isParametric: d.isParametric,
-        sizeVariant: d.sizeVariant,
-        sapCode: d.sapCode,
-        nominalValue: d.nominalValue,
-        tolerancePlus: d.tolerancePlus,
-        toleranceMinus: d.toleranceMinus,
-        unit: d.unit,
-        gdtSymbol: d.gdtSymbol,
-        datumReference: d.datumReference,
-        isCritical: d.isCritical,
-        standardReference: d.standardReference,
-        notes: d.notes,
-        routingOperationId: d.routingOperationId,
-        createdAt: d.createdAt,
-        updatedAt: d.updatedAt,
-        routingOperation: d.routingOperationId ? {
-          id: d.routingOperationId,
-          sequence: d.ropSequence,
-          machineType: d.ropMachineType,
-          operation: d.ropOperationId ? { id: d.ropOperationId, name: d.opName, code: d.opCode } : null,
-        } : null,
-      })),
-    }
-  },
-
-  updateDimension: async (
-    id: string,
-    data: Partial<{
-      balloonNo: string | null
-      dimensionName: string
-      dimensionType: typeof drawingDimensions.$inferSelect['dimensionType']
-      isParametric: boolean
-      sizeVariant: string | null
-      sapCode: string | null
-      nominalValue: string | null
-      tolerancePlus: string | null
-      toleranceMinus: string | null
-      unit: string
-      gdtSymbol: string | null
-      datumReference: string | null
-      isCritical: boolean
-      standardReference: string | null
-      notes: string | null
-      routingOperationId: string | null
-    }>,
-  ) => {
-    if (Object.keys(data).length === 0) throw new AppError('Nothing to update', 400)
-
-    const [dim] = await db
-      .update(drawingDimensions)
-      .set({ ...data, updatedAt: new Date() })
-      .where(eq(drawingDimensions.id, id))
-      .returning()
-
-    if (!dim) throw new AppError('Dimension not found', 404)
-    return dim
-  },
-
-  deleteDimension: async (id: string) => {
-    const [dim] = await db
-      .delete(drawingDimensions)
-      .where(eq(drawingDimensions.id, id))
-      .returning({ id: drawingDimensions.id })
-    if (!dim) throw new AppError('Dimension not found', 404)
-    return dim
-  },
-
-  // ─── AI: PLAN PROCESS ────────────────────────────────────────────────────────
-
-  /**
-   * Uses Claude to analyze extracted dimensions and suggest a routing (process plan).
-   * Returns suggested operations with their dimension groupings.
-   * The caller (controller) can then create the routing + assign dimensions.
-   */
-  planProcessForRevision: async (revisionId: string) => {
-    if (!isAiConfigured()) throw new AppError('AI not configured. Add ANTHROPIC_API_KEY to .env', 503)
-
-    // Get extraction + dimensions + item info
-    const [extraction] = await db
-      .select()
-      .from(drawingExtractions)
-      .where(eq(drawingExtractions.revisionId, revisionId))
-      .limit(1)
-
-    const [revInfo] = await db
-      .select({
-        itemId: drawingRevisions.drawingId,
-        itemName: items.name,
-        material: items.materialSpec,
-      })
-      .from(drawingRevisions)
-      .leftJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
-      .leftJoin(items, eq(drawings.itemId, items.id))
-      .where(eq(drawingRevisions.id, revisionId))
-      .limit(1)
-
-    const dims = await db
-      .select({
-        id: drawingDimensions.id,
-        balloonNo: drawingDimensions.balloonNo,
-        dimensionName: drawingDimensions.dimensionName,
-        dimensionType: drawingDimensions.dimensionType,
-        nominalValue: drawingDimensions.nominalValue,
-        tolerancePlus: drawingDimensions.tolerancePlus,
-        toleranceMinus: drawingDimensions.toleranceMinus,
-        unit: drawingDimensions.unit,
-        isCritical: drawingDimensions.isCritical,
-      })
-      .from(drawingDimensions)
-      .where(eq(drawingDimensions.revisionId, revisionId))
-
-    if (dims.length === 0) throw new AppError('No dimensions extracted yet. Extract the drawing first.', 400)
-
-    const plan = await aiPlanProcess({
-      itemName: revInfo?.itemName ?? 'Unknown Part',
-      material: revInfo?.material ?? extraction?.material ?? 'Steel',
-      dimensions: dims,
-      generalTolerance: extraction?.generalTolerance,
-    })
-
-    return {
-      ...plan,
-      revisionId,
-      itemId: revInfo?.itemId,
-      dimensions: dims,
-    }
-  },
-
-  /**
-   * After user confirms the process plan:
-   * 1. Creates a routing for the item
-   * 2. Creates routing operations from the plan
-   * 3. Assigns each dimension to its routing operation
-   */
-  confirmProcessPlan: async (params: {
-    revisionId: string
-    itemId: string
-    revision: string
-    operations: Array<{
-      sequence: number
-      operationName: string
-      machineType: string
-      setupTimeMin?: number
-      cycleTimeMin?: number
-      dimensionBalloonNos: string[]
-      fixtureNote?: string
-      qualityCheckType?: string
-    }>
-    operationMasterMap: Record<string, string>  // operationName → operationId from master
-  }) => {
-    const { revisionId, itemId, revision, operations: ops, operationMasterMap } = params
-
-    return db.transaction(async tx => {
-      // Deactivate existing routings
-      const { itemRoutings: itemRoutingsTable, routingOperations: routingOpsTable } = await import('@/db/schema/master.schema').then(m => ({
-        itemRoutings: m.itemRoutings,
-        routingOperations: m.routingOperations,
-      }))
-
-      await tx.update(itemRoutingsTable).set({ isActive: false }).where(eq(itemRoutingsTable.itemId, itemId))
-
-      // Create new routing
-      const [routing] = await tx.insert(itemRoutingsTable).values({
-        itemId,
-        revision,
-        isActive: true,
-      }).returning()
-
-      // Create operations + collect opId → balloonNos mapping
-      const opInserts = ops.map(op => ({
-        routingId: routing.id,
-        sequence: op.sequence,
-        operationId: operationMasterMap[op.operationName] ?? null,
-        machineType: op.machineType,
-        setupTimeMin: op.setupTimeMin?.toString(),
-        cycleTimeMin: op.cycleTimeMin?.toString(),
-        fixtureCode: op.fixtureNote ?? null,
-        qualityCheckType: op.qualityCheckType ?? null,
-        isExternal: false,
-      }))
-
-      const insertedOps = await tx.insert(routingOpsTable).values(opInserts).returning()
-
-      // Assign dimensions: for each operation, update dimensions with matching balloon nos
-      for (let i = 0; i < ops.length; i++) {
-        const op = ops[i]
-        const routingOpId = insertedOps[i].id
-        if (op.dimensionBalloonNos.length === 0) continue
-
-        // Get dimension IDs for these balloon numbers in this revision
-        const dimIds = await tx
-          .select({ id: drawingDimensions.id })
-          .from(drawingDimensions)
-          .where(
-            and(
-              eq(drawingDimensions.revisionId, revisionId),
-              // Match balloon nos (stored as strings)
-            )
-          )
-
-        // Update each matching dimension
-        for (const balloonNo of op.dimensionBalloonNos) {
-          await tx
-            .update(drawingDimensions)
-            .set({ routingOperationId: routingOpId })
-            .where(
-              and(
-                eq(drawingDimensions.revisionId, revisionId),
-                eq(drawingDimensions.balloonNo, balloonNo)
-              )
-            )
-        }
-      }
-
-      return routing
-    })
-  },
-
-  // ─── AI: GENERATE NC CODE ─────────────────────────────────────────────────────
-
-  generateNcCodeForOperation: async (routingOperationId: string) => {
-    if (!isAiConfigured()) throw new AppError('AI not configured. Add ANTHROPIC_API_KEY to .env', 503)
-
-    // Get operation details
-    const [op] = await db
-      .select({
-        id: routingOperations.id,
-        sequence: routingOperations.sequence,
-        machineType: routingOperations.machineType,
-        cuttingSpeedMmin: routingOperations.cuttingSpeedMmin,
-        feedMmRev: routingOperations.feedMmRev,
-        depthOfCutMm: routingOperations.depthOfCutMm,
-        spindleRpm: routingOperations.spindleRpm,
-        coolantType: routingOperations.coolantType,
-        fixtureCode: routingOperations.fixtureCode,
-        workInstructions: routingOperations.workInstructions,
-        ncProgramRef: routingOperations.ncProgramRef,
-        operationName: operations.name,
-        itemName: items.name,
-        material: items.materialSpec,
-        routingId: routingOperations.routingId,
-      })
-      .from(routingOperations)
-      .leftJoin(operations, eq(routingOperations.operationId, operations.id))
-      .leftJoin(itemRoutings, eq(routingOperations.routingId, itemRoutings.id))
-      .leftJoin(items, eq(itemRoutings.itemId, items.id))
-      .where(eq(routingOperations.id, routingOperationId))
-      .limit(1)
-
-    if (!op) throw new AppError('Routing operation not found', 404)
-
-    // Get dimensions linked to this operation
-    const dims = await db
-      .select({
-        balloonNo: drawingDimensions.balloonNo,
-        dimensionName: drawingDimensions.dimensionName,
-        dimensionType: drawingDimensions.dimensionType,
-        nominalValue: drawingDimensions.nominalValue,
-        tolerancePlus: drawingDimensions.tolerancePlus,
-        toleranceMinus: drawingDimensions.toleranceMinus,
-        unit: drawingDimensions.unit,
-        isCritical: drawingDimensions.isCritical,
-      })
-      .from(drawingDimensions)
-      .where(eq(drawingDimensions.routingOperationId, routingOperationId))
-
-    const ncResult = await aiGenerateNcCode({
-      programNo: op.ncProgramRef ?? `O${String(op.sequence).padStart(4, '0')}`,
-      operationName: op.operationName ?? 'Operation',
-      machineType: op.machineType ?? 'VMC',
-      controller: 'FANUC',
-      itemName: op.itemName ?? 'Part',
-      material: op.material ?? 'Steel',
-      dimensions: dims,
-      cuttingSpeedMmin: op.cuttingSpeedMmin ? Number(op.cuttingSpeedMmin) : null,
-      feedMmRev: op.feedMmRev ? Number(op.feedMmRev) : null,
-      depthOfCutMm: op.depthOfCutMm ? Number(op.depthOfCutMm) : null,
-      spindleRpm: op.spindleRpm,
-      coolantType: op.coolantType,
-      fixtureCode: op.fixtureCode,
-      workInstructions: op.workInstructions,
-    })
-
-    return { ...ncResult, operationId: routingOperationId, dimensionCount: dims.length }
-  },
-
-  createDimension: async (data: {
-    revisionId: string
-    balloonNo?: string | null
-    dimensionName: string
-    dimensionType: typeof drawingDimensions.$inferSelect['dimensionType']
-    isParametric?: boolean
-    sizeVariant?: string | null
-    sapCode?: string | null
-    nominalValue?: string | null
-    tolerancePlus?: string | null
-    toleranceMinus?: string | null
-    unit?: string
-    gdtSymbol?: string | null
-    datumReference?: string | null
-    isCritical?: boolean
-    standardReference?: string | null
-    notes?: string | null
-    operationId?: string | null
-  }) => {
-    const [dim] = await db.insert(drawingDimensions).values({
-      revisionId: data.revisionId,
-      balloonNo: data.balloonNo ?? null,
-      dimensionName: data.dimensionName,
-      dimensionType: data.dimensionType,
-      isParametric: data.isParametric ?? false,
-      sizeVariant: data.sizeVariant ?? null,
-      sapCode: data.sapCode ?? null,
-      nominalValue: data.nominalValue ?? null,
-      tolerancePlus: data.tolerancePlus ?? null,
-      toleranceMinus: data.toleranceMinus ?? null,
-      unit: data.unit ?? 'mm',
-      gdtSymbol: data.gdtSymbol ?? null,
-      datumReference: data.datumReference ?? null,
-      isCritical: data.isCritical ?? false,
-      standardReference: data.standardReference ?? null,
-      notes: data.notes ?? null,
-      operationId: data.operationId ?? null,
-    }).returning()
-    return dim
   },
 }

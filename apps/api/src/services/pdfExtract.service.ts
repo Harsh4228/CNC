@@ -73,6 +73,10 @@ export interface PdfExtractResult {
 
 // ─── Raw text export (for AI extraction) ────────────────────────────────────────
 
+/**
+ * The PDF text layer laid out as rows: items on the same baseline are joined left→right with " | ",
+ * rows run top→bottom. Keeps size tables and title blocks readable (row/column intact) for the AI.
+ */
 export async function getRawPdfText(filePath: string): Promise<string> {
   const buffer = await fs.promises.readFile(filePath)
   const pdf = await pdfjsLib.getDocument({
@@ -82,18 +86,33 @@ export async function getRawPdfText(filePath: string): Promise<string> {
     verbosity: 0,
   }).promise
 
-  const lines: string[] = []
+  const out: string[] = []
   for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
     const page = await pdf.getPage(pageNum)
+    const vp = page.getViewport({ scale: 1 })
     const tc = await page.getTextContent()
-    lines.push(`--- Page ${pageNum} ---`)
-    for (const item of tc.items) {
-      if ('str' in item && item.str.trim().length > 0) {
-        lines.push(item.str.trim())
-      }
+    const items = tc.items
+      .filter((i): i is typeof i & { str: string; transform: number[]; height: number } => 'str' in i && i.str.trim().length > 0)
+      .map(i => {
+        // Apply the page viewport so rotated pages come out in reading orientation
+        const [a, b, , , e, f] = pdfjsLib.Util.transform(vp.transform, i.transform)
+        return { str: i.str.trim(), x: e, y: f, h: Math.max(4, Math.hypot(a, b) || i.height || 8) }
+      })
+      .sort((a, b) => a.y - b.y || a.x - b.x)
+
+    // Group into rows: same row when baselines are within 40% of the text height
+    const rows: Array<{ y: number; h: number; cells: typeof items }> = []
+    for (const it of items) {
+      const row = rows.find(r => Math.abs(r.y - it.y) <= Math.min(r.h, it.h) * 0.4)
+      if (row) row.cells.push(it)
+      else rows.push({ y: it.y, h: it.h, cells: [it] })
+    }
+    out.push(`--- Page ${pageNum} (${Math.round(vp.width)}x${Math.round(vp.height)} pt) ---`)
+    for (const r of rows.sort((a, b) => a.y - b.y)) {
+      out.push(r.cells.sort((a, b) => a.x - b.x).map(c => c.str).join(' | '))
     }
   }
-  return lines.join('\n')
+  return out.join('\n')
 }
 
 // ─── Main entry point ─────────────────────────────────────────────────────────

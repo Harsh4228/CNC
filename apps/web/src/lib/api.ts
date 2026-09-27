@@ -138,6 +138,40 @@ api.interceptors.response.use(
 
 export default api
 
+// ─── AI jobs ──────────────────────────────────────────────────────────────────
+// Never auto-retry AI calls: every retry is another paid run.
+
+const NO_RETRY = { 'axios-retry': { retries: 0 } }
+const AI_UPLOAD = { ...NO_RETRY, headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120_000 }
+
+export type AiJobStart = { jobId: string; kind: string; status: string }
+type AiJobState = { jobId: string; status: 'running' | 'done' | 'failed'; elapsedSec: number; result?: unknown; error?: string }
+
+/** Starts an AI job and resolves with its result; rejects with the server's message (as err.response.data.message). */
+export async function runAiJob<T>(
+  start: () => Promise<AiJobStart>,
+  onProgress?: (elapsedSec: number) => void,
+): Promise<T> {
+  const { jobId } = await start()
+  const begun = Date.now()
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 2500))
+    let state: AiJobState
+    try {
+      state = await api.get(`/engineering/ai-jobs/${jobId}`).then((r) => r.data as AiJobState)
+    } catch (err) {
+      // Ride out network blips while polling; a 404 means the job is gone (server restart)
+      if ((err as AxiosError)?.response?.status === 404 || Date.now() - begun > 20 * 60_000) throw err
+      continue
+    }
+    onProgress?.(state.elapsedSec)
+    if (state.status === 'done') return state.result as T
+    if (state.status === 'failed') {
+      throw Object.assign(new Error(state.error), { response: { data: { message: state.error } } })
+    }
+  }
+}
+
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 
 export const authApi = {
@@ -280,14 +314,16 @@ export const masterApi = {
     api.get('/master/routings', { params }).then((r) => r.data),
   getRouting: (id: string) =>
     api.get(`/master/routings/${id}`).then((r) => r.data),
-  createRouting: (data: unknown) =>
-    api.post('/master/routings', data).then((r) => r.data),
+  createItemRouting: (itemId: string, data: unknown) =>
+    api.post(`/master/items/${itemId}/routing`, data).then((r) => r.data),
   updateRouting: (id: string, data: unknown) =>
     api.put(`/master/routings/${id}`, data).then((r) => r.data),
   updateRoutingOperations: (id: string, data: unknown) =>
     api.put(`/master/routings/${id}/operations`, data).then((r) => r.data),
   getRoutingDimensions: (id: string) =>
     api.get(`/master/routings/${id}/dimensions`).then((r) => r.data),
+  activateRouting: (id: string) =>
+    api.post(`/master/routings/${id}/activate`).then((r) => r.data),
   approveRouting: (id: string) =>
     api.post(`/master/routings/${id}/approve`).then((r) => r.data),
 
@@ -418,9 +454,31 @@ export const engineeringApi = {
   approveDrawingRevision: (revId: string) =>
     api.put(`/engineering/drawings/revisions/${revId}/approve`).then((r) => r.data),
 
-  // Drawing Dimension Extraction
+  // Engineering flow: drawing → dimensions → routing → NC.
+  // AI steps return { jobId } at once — wrap them in runAiJob() to wait for the result.
+  getAiStatus: () =>
+    api.get('/engineering/ai-status').then((r) => r.data),
+  getItemFlowStatus: (itemId: string) =>
+    api.get(`/engineering/items/${itemId}/flow-status`).then((r) => r.data),
+
+  analyzeDrawing: (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post('/engineering/drawings/analyze', fd, AI_UPLOAD).then((r) => r.data as AiJobStart)
+  },
+  createItemFromDrawing: (data: unknown) =>
+    api.post('/engineering/items-from-drawing', data, NO_RETRY).then((r) => r.data),
+
   extractDrawingDimensions: (revId: string) =>
-    api.post(`/engineering/drawings/revisions/${revId}/extract`).then((r) => r.data),
+    api.post(`/engineering/drawings/revisions/${revId}/extract`, undefined, NO_RETRY).then((r) => r.data as AiJobStart),
+  setDrawingVariant: (revId: string, size: string) =>
+    api.put(`/engineering/drawings/revisions/${revId}/variant`, { size }).then((r) => r.data),
+  setDrawingDefaultTolerance: (revId: string, data: { linear: string; angular: string }) =>
+    api.put(`/engineering/drawings/revisions/${revId}/default-tolerance`, data).then((r) => r.data),
+  setCurrentDrawingRevision: (revId: string) =>
+    api.put(`/engineering/drawings/revisions/${revId}/set-current`).then((r) => r.data),
+  getRevisionRoutings: (revId: string) =>
+    api.get(`/engineering/drawings/revisions/${revId}/routings`).then((r) => r.data),
   getDrawingExtraction: (revId: string) =>
     api.get(`/engineering/drawings/revisions/${revId}/extraction`).then((r) => r.data),
   createDimension: (revId: string, data: Record<string, unknown>) =>
@@ -430,15 +488,14 @@ export const engineeringApi = {
   deleteDimension: (dimId: string) =>
     api.delete(`/engineering/drawings/dimensions/${dimId}`).then((r) => r.data),
 
-  // AI
-  getAiStatus: () =>
-    api.get('/engineering/ai-status').then((r) => r.data),
   planProcess: (revId: string) =>
-    api.post(`/engineering/drawings/revisions/${revId}/plan-process`).then((r) => r.data),
+    api.post(`/engineering/drawings/revisions/${revId}/plan-process`, undefined, NO_RETRY).then((r) => r.data as AiJobStart),
   confirmPlan: (revId: string, data: unknown) =>
-    api.post(`/engineering/drawings/revisions/${revId}/confirm-plan`, data).then((r) => r.data),
-  generateNcCode: (routingOpId: string) =>
-    api.post(`/engineering/routing-operations/${routingOpId}/generate-nc-code`).then((r) => r.data),
+    api.post(`/engineering/drawings/revisions/${revId}/confirm-plan`, data, NO_RETRY).then((r) => r.data),
+  generateNcCode: (routingOpId: string, data: { machineId?: string | null; controller?: string | null; programRef?: string | null }) =>
+    api.post(`/engineering/routing-operations/${routingOpId}/generate-nc-code`, data, NO_RETRY).then((r) => r.data as AiJobStart),
+  saveNcProgram: (routingOpId: string, data: unknown) =>
+    api.post(`/engineering/routing-operations/${routingOpId}/nc-program`, data, NO_RETRY).then((r) => r.data),
 
   // NC Programs
   getNCPrograms: (params?: Record<string, unknown>) =>

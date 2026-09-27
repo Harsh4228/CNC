@@ -203,6 +203,8 @@ export const itemRoutings = pgTable('item_routings', {
   itemId: uuid('item_id').notNull().references(() => items.id),
   revision: varchar('revision', { length: 20 }).notNull().default('1'),
   isActive: boolean('is_active').notNull().default(true),
+  // Drawing revision the routing was planned from (engineering schema; no FK to avoid a schema import cycle)
+  drawingRevisionId: uuid('drawing_revision_id'),
   approvedBy: uuid('approved_by'),
   approvedAt: timestamp('approved_at'),
   createdBy: uuid('created_by'),

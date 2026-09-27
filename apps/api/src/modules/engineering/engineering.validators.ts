@@ -3,7 +3,9 @@
 // Upload routes are multipart: every body field arrives as a string, so run validate() after multer.
 import { z } from 'zod'
 import { ppapStatusEnum } from '@/db/schema'
-import { uuid, reqText, optText, idParams, uuidParams, listQueryWith, emptyObject } from '@/utils/validation'
+import { uuid, optUuid, reqText, optText, idParams, uuidParams, listQueryWith, emptyObject } from '@/utils/validation'
+import { createItemSchema } from '@/modules/master/master.validation'
+import { CONTROLLERS, MACHINE_TYPES, OPERATION_TYPES, drawingExtractionZ } from '@/services/ai.service'
 
 const blankToUndef = (v: unknown) => (v === '' || v === null || v === 'ALL' ? undefined : v)
 const optQueryUuid = z.preprocess(blankToUndef, uuid.optional())
@@ -21,7 +23,12 @@ export const uploadDrawingRevisionSchema = z.object({
   itemId: uuid,
   revision: reqText(20),
   changeNotes: optText(5000),
+  drawingId: optUuid.optional(),
+  newDrawing: z.preprocess(v => v === 'true' || v === true, z.boolean()).optional(),
+  drawingNo: optText(100).optional(),
+  title: optText(300).optional(),
 })
+export const updateDrawingSchema = z.object({ drawingNo: optText(100).optional(), title: optText(300).optional() })
 
 // ── NC programs ───────────────────────────────────────────────────────────────
 export const listNcProgramsQuery = listQueryWith({ itemId: optQueryUuid, machineId: optQueryUuid })
@@ -68,6 +75,14 @@ const optNullUuid = z.preprocess(blankNull, uuid.nullable().optional())
 const dimensionFields = {
   balloonNo: optNullText(10),
   dimensionName: reqText(100),
+  featureDescription: optNullText(300),
+  quantity: z.coerce.number().int().min(1).max(9999).optional(),
+  fitClass: optNullText(20),
+  surfaceFinishRa: optNullText(20),
+  toleranceText: optNullText(60),
+  limitType: z.preprocess(blankNull, z.enum(['BILATERAL', 'MIN', 'MAX', 'REF', 'NONE']).nullable().optional()),
+  featureKind: z.preprocess(blankNull, z.enum(['EXTERNAL', 'INTERNAL', 'NA']).nullable().optional()),
+  measuringInstrument: optNullText(200),
   dimensionType: dimType,
   isParametric: z.boolean().optional(),
   sizeVariant: optNullText(50),
@@ -86,3 +101,67 @@ const dimensionFields = {
 
 export const createDimensionSchema = z.object(dimensionFields)
 export const updateDimensionSchema = z.object(dimensionFields).partial()
+
+// ── AI flow ───────────────────────────────────────────────────────────────────
+export const opIdParams = uuidParams('opId')
+export const jobIdParams = uuidParams('jobId')
+export const itemIdParams = uuidParams('itemId')
+
+const nullNum = z.preprocess(v => (v === '' || v === undefined ? null : v), z.coerce.number().min(0).nullable())
+
+export const confirmPlanSchema = z.object({
+  operations: z.array(z.object({
+    sequence: z.coerce.number().int().min(0),
+    operationName: reqText(255),
+    existingOperationCode: z.string().max(50).nullable().optional().transform(v => v ?? null),
+    operationType: z.enum(OPERATION_TYPES),
+    machineType: z.enum(MACHINE_TYPES),
+    isExternal: z.boolean().default(false),
+    setupTimeMin: nullNum,
+    cycleTimeMin: nullNum,
+    dimensionIds: z.array(uuid).max(500).default([]),
+    fixtureNote: z.string().max(2000).nullable().default(null),
+    cuttingSpeedMmin: nullNum,
+    feedMmRev: nullNum,
+    depthOfCutMm: nullNum,
+    spindleRpm: z.preprocess(v => (v === '' || v === undefined ? null : v), z.coerce.number().int().min(0).nullable()),
+    coolantType: z.string().max(200).nullable().default(null),
+    surfaceFinishRa: nullNum,
+    qualityCheckType: z.enum(['FIRST_PIECE', 'SAMPLING', '100%']).default('FIRST_PIECE'),
+    inspectionFrequency: z.preprocess(v => (v === '' || v === undefined ? null : v), z.coerce.number().int().min(1).nullable()),
+    tools: z.array(z.string().max(500)).max(60).default([]),
+    workInstructions: z.string().max(20_000).default(''),
+    reasoning: z.string().max(5000).nullable().optional(),
+  })).min(1, 'The plan has no operations').max(60),
+})
+
+export const generateNcSchema = z.object({
+  machineId: optUuid.optional(),
+  controller: z.enum(CONTROLLERS).nullable().optional(),
+  programRef: optText(100).optional(),
+})
+
+export const saveNcSchema = z.object({
+  machineId: uuid,
+  programRef: reqText(100),
+  code: z.string().min(1, 'Program is empty').max(2_000_000),
+  controller: z.enum(CONTROLLERS).nullable().optional(),
+  description: optText(5000).optional(),
+  notes: optText(5000).optional(),
+})
+
+export const createItemFromDrawingSchema = z.object({
+  item: createItemSchema,
+  revision: reqText(20),
+  changeNotes: optText(5000).optional(),
+  fileName: reqText(80),
+  method: z.enum(['AI', 'TEXT']),
+  extraction: drawingExtractionZ,
+  selectedVariant: z.string().max(50).nullable().optional(),
+})
+
+export const setVariantSchema = z.object({ size: reqText(50) })
+
+// '±0.5', '+0.2/-0.1', '-0.5' — parsed like a printed tolerance; blank clears it
+const tolText = z.preprocess(v => (v === '' ? null : v), z.string().trim().max(40).regex(/^(±|\+|-)\s*\d|^\+.*\/.*-/, 'Use a tolerance like ±0.5 or +0.2/-0.1').nullable().optional())
+export const defaultToleranceSchema = z.object({ linear: tolText, angular: tolText })

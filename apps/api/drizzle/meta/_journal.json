@@ -15,6 +15,34 @@
       "when": 1790168887476,
       "tag": "0001_machine_costs",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1790276048685,
+      "tag": "0002_drawing_ai_flow",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1790351960086,
+      "tag": "0003_dimension_limits_variants",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1790355279089,
+      "tag": "0004_default_tolerances",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1790362618629,
+      "tag": "0005_multi_drawing_routing_source",
+      "breakpoints": true
     }
   ]
 }
