@@ -1,0 +1,257 @@
+// Quote costing engine: the cost of ONE piece of an item, built from its BOM and active routing.
+//   material  = Σ BOM qty/piece × material unit cost
+//   machining = Σ per step (setup min ÷ lot size + cycle min) × machine-TYPE rate ÷ 60
+//               (the job runs on whichever machine of the type is free, so the type rate is used — machineRates.ts)
+//   tooling   = Σ per step tool cost × qty ÷ pieces per tool life
+//   outsource = Σ external steps: vendor rate per piece, or per kg × item weight
+//   scrap %   = rejection history of the item's job cards (enough pieces), else the shop default
+// Routing readiness: needs review → error; not approved → estimate (can't be sent); none → machining not costed.
+import { eq, and, inArray, isNotNull, asc, sql } from 'drizzle-orm'
+import { db } from '@/config/database'
+import {
+  items, itemBom, materials, itemRoutings, routingOperations, operations, vendors, operationTools, tools,
+  drawings, drawingRevisions, jobCards, workOrders,
+} from '@/db/schema'
+import { AppError } from '@/middleware/errorHandler'
+import { getMachineTypeRates, type MachineTypeRate } from '@/modules/master/machineRates'
+import { findPrimaryRevision } from '@/modules/engineering/drawingLinks'
+import { getCostingSettings, type CostingSettings } from '@/services/costingSettings'
+import type { ItemCostEstimate, MaterialCostLine, OperationCostLine, ToolCostLine } from './sales.types'
+
+const round = (n: number, dp = 4) => Math.round((n + Number.EPSILON) * 10 ** dp) / 10 ** dp
+const numOrNull = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v))
+
+export interface CostItemOptions {
+  qty: number
+  /** Pieces per setup; default = qty */
+  lotSize?: number | null
+  /** Pass when costing several lines so rates / settings are read once */
+  typeRates?: MachineTypeRate[]
+  settings?: CostingSettings
+}
+
+/** The item's active routing with its approval / review state. */
+export const activeRouting = async (itemId: string) => {
+  const [routing] = await db
+    .select({
+      id: itemRoutings.id, revision: itemRoutings.revision, approvedAt: itemRoutings.approvedAt,
+      needsReview: itemRoutings.needsReview, drawingRevisionId: itemRoutings.drawingRevisionId,
+    })
+    .from(itemRoutings)
+    .where(and(eq(itemRoutings.itemId, itemId), eq(itemRoutings.isActive, true)))
+    .limit(1)
+  return routing ?? null
+}
+
+/** Shop-floor actuals per operation of the item: run minutes per piece, setup minutes, rejection. */
+const itemActuals = async (itemId: string) => {
+  const rows = await db
+    .select({
+      operationId: jobCards.operationId,
+      jobs: sql<string>`count(*)`,
+      good: sql<string>`coalesce(sum(${jobCards.goodQty}), 0)`,
+      reject: sql<string>`coalesce(sum(${jobCards.rejectQty}), 0)`,
+      runMin: sql<string>`coalesce(sum(greatest(extract(epoch from (${jobCards.completedAt} - ${jobCards.startedAt})) / 60 - coalesce(${jobCards.setupTimeActualMin}, 0), 0)), 0)`,
+      setupMin: sql<string>`avg(${jobCards.setupTimeActualMin})`,
+    })
+    .from(jobCards)
+    .innerJoin(workOrders, eq(jobCards.woId, workOrders.id))
+    .where(and(
+      eq(workOrders.itemId, itemId), eq(jobCards.isExternal, false),
+      isNotNull(jobCards.startedAt), isNotNull(jobCards.completedAt),
+    ))
+    .groupBy(jobCards.operationId)
+  const actuals = rows.map(r => {
+    const pieces = Number(r.good) + Number(r.reject)
+    return {
+      operationId: r.operationId,
+      jobs: Number(r.jobs),
+      pieces,
+      rejectRate: pieces > 0 ? Number(r.reject) / pieces : 0,
+      cycleMin: pieces > 0 ? round(Number(r.runMin) / pieces, 2) : null,
+      setupMin: numOrNull(r.setupMin) === null ? null : round(Number(r.setupMin), 1),
+    }
+  })
+  return actuals
+}
+
+/** Drawing revision the quote is for: the one the routing was built on, else the item's current primary. */
+const quotedDrawing = async (itemId: string, routingDrawingRevisionId: string | null) => {
+  if (routingDrawingRevisionId) {
+    const [rev] = await db
+      .select({ id: drawingRevisions.id, revision: drawingRevisions.revision, drawingNo: drawings.drawingNo })
+      .from(drawingRevisions)
+      .innerJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
+      .where(eq(drawingRevisions.id, routingDrawingRevisionId))
+      .limit(1)
+    if (rev) return rev
+  }
+  const primary = await findPrimaryRevision(db, itemId)
+  return primary ? { id: primary.id, revision: primary.revision, drawingNo: primary.drawingNo } : null
+}
+
+/** Pieces one tool lasts: the step's expected life, else the tool's life (hours converted with the cycle time). */
+const toolLifePieces = (expected: number | null, lifeUnit: string | null, totalLife: number | null, cycleMin: number) => {
+  if (expected && expected > 0) return expected
+  if (!totalLife || totalLife <= 0) return null
+  if (lifeUnit === 'PIECES') return totalLife
+  if (lifeUnit === 'HOURS' && cycleMin > 0) return (totalLife * 60) / cycleMin
+  return null
+}
+
+export const costItem = async (itemId: string, opts: CostItemOptions): Promise<ItemCostEstimate> => {
+  const [item] = await db.select({ id: items.id, code: items.code, weightKg: items.weightKg })
+    .from(items).where(eq(items.id, itemId)).limit(1)
+  if (!item) throw new AppError('Item not found', 404)
+
+  const qty = Math.max(opts.qty || 1, 0.001)
+  const lotSize = Math.max(Math.round(opts.lotSize || qty), 1)
+  const [typeRates, settings] = await Promise.all([
+    opts.typeRates ?? getMachineTypeRates(),
+    opts.settings ?? getCostingSettings(),
+  ])
+  const rateByType = new Map(typeRates.map(r => [r.machineType as string, r]))
+  const weightKg = numOrNull(item.weightKg)
+  const warnings: string[] = []
+
+  // ── Material ──
+  const bomRows = await db
+    .select({
+      materialId: itemBom.materialId, qtyPerPiece: itemBom.quantityPerPiece, unit: itemBom.unit,
+      code: materials.code, name: materials.name, unitCost: materials.unitCost,
+    })
+    .from(itemBom)
+    .leftJoin(materials, eq(itemBom.materialId, materials.id))
+    .where(eq(itemBom.itemId, itemId))
+  const material = bomRows.map((b): MaterialCostLine => {
+    const unitCost = numOrNull(b.unitCost)
+    if (unitCost === null) warnings.push(`Material ${b.code ?? ''} has no unit cost`)
+    return {
+      materialId: b.materialId, code: b.code, name: b.name, qtyPerPiece: Number(b.qtyPerPiece), unit: b.unit,
+      unitCost, cost: round(Number(b.qtyPerPiece) * (unitCost ?? 0)),
+    }
+  })
+  if (!material.length) warnings.push('No BOM — material not costed')
+
+  // ── Routing readiness ──
+  const routing = await activeRouting(itemId)
+  if (routing?.needsReview) {
+    throw new AppError(`Routing R${routing.revision} of ${item.code} needs review (the drawing changed) — review it before quoting`, 422)
+  }
+  if (!routing) warnings.push('No routing — machining not costed')
+  else if (!routing.approvedAt) warnings.push(`Routing R${routing.revision} is not approved — this is an estimate`)
+
+  // ── Operations ──
+  const opRows = routing
+    ? await db
+      .select({
+        id: routingOperations.id, sequence: routingOperations.sequence, operationId: routingOperations.operationId,
+        machineType: routingOperations.machineType, setupTimeMin: routingOperations.setupTimeMin,
+        cycleTimeMin: routingOperations.cycleTimeMin, isExternal: routingOperations.isExternal,
+        externalRate: routingOperations.externalRate, externalRateUnit: routingOperations.externalRateUnit,
+        operationCode: operations.code, operationName: operations.name, vendorName: vendors.name,
+      })
+      .from(routingOperations)
+      .leftJoin(operations, eq(routingOperations.operationId, operations.id))
+      .leftJoin(vendors, eq(routingOperations.vendorId, vendors.id))
+      .where(eq(routingOperations.routingId, routing.id))
+      .orderBy(asc(routingOperations.sequence))
+    : []
+  if (routing && !opRows.length) warnings.push(`Routing R${routing.revision} has no steps — machining not costed`)
+
+  const opIds = opRows.map(o => o.id)
+  const toolRows = opIds.length
+    ? await db
+      .select({
+        routingOperationId: operationTools.routingOperationId, toolId: operationTools.toolId,
+        quantity: operationTools.quantity, expectedLifePieces: operationTools.expectedLifePieces,
+        code: tools.code, name: tools.name, costPerUnit: tools.costPerUnit, lifeUnit: tools.lifeUnit, totalLife: tools.totalLife,
+      })
+      .from(operationTools)
+      .leftJoin(tools, eq(operationTools.toolId, tools.id))
+      .where(inArray(operationTools.routingOperationId, opIds))
+    : []
+
+  const actuals = await itemActuals(itemId)
+  const actualByOp = new Map(actuals.map(a => [a.operationId, a]))
+
+  const operationLines = opRows.map((o): OperationCostLine => {
+    const label = `Step ${o.sequence} ${o.operationName ?? ''}`.trim()
+    const setupMin = Number(o.setupTimeMin ?? 0)
+    const cycleMin = Number(o.cycleTimeMin ?? 0)
+    const unit = o.externalRateUnit === 'KG' || o.externalRateUnit === 'PIECE' ? o.externalRateUnit : null
+    const externalRate = numOrNull(o.externalRate)
+
+    let rate: number | null = null
+    let rateSource: OperationCostLine['rateSource'] = null
+    let outsourcingCost = 0
+    if (o.isExternal) {
+      if (externalRate === null) warnings.push(`${label}: outsourced, but no vendor rate`)
+      else if (unit === 'KG' && weightKg === null) warnings.push(`${label}: rate is per kg, but the item has no weight`)
+      else outsourcingCost = externalRate * (unit === 'KG' ? (weightKg ?? 0) : 1)
+    } else if (setupMin || cycleMin) {
+      const typeRate = o.machineType ? rateByType.get(o.machineType) : undefined
+      if (!o.machineType) warnings.push(`${label}: no machine type — time not costed`)
+      else if (!typeRate || typeRate.rate === null) warnings.push(`${label}: no ${o.machineType} machines or rate — time not costed`)
+      rate = typeRate?.rate ?? null
+      rateSource = typeRate?.source ?? null
+    }
+    const perMin = (rate ?? 0) / 60
+
+    const toolLines = toolRows.filter(t => t.routingOperationId === o.id).map((t): ToolCostLine => {
+      const costPerUnit = numOrNull(t.costPerUnit)
+      const lifePieces = toolLifePieces(t.expectedLifePieces, t.lifeUnit, numOrNull(t.totalLife), cycleMin)
+      if (costPerUnit === null || lifePieces === null) warnings.push(`${label}: tool ${t.code ?? ''} has no cost or life — not costed`)
+      const costPerPiece = costPerUnit !== null && lifePieces ? (costPerUnit * t.quantity) / lifePieces : 0
+      return {
+        toolId: t.toolId, code: t.code, name: t.name, quantity: t.quantity, costPerUnit,
+        lifePieces: lifePieces === null ? null : round(lifePieces, 1), costPerPiece: round(costPerPiece),
+      }
+    })
+
+    const actual = actualByOp.get(o.operationId)
+    return {
+      routingOperationId: o.id, sequence: o.sequence, operationCode: o.operationCode, operationName: o.operationName,
+      machineType: o.machineType, rate, rateSource, setupMin, cycleMin,
+      setupCost: o.isExternal ? 0 : round((setupMin * perMin) / lotSize),
+      cycleCost: o.isExternal ? 0 : round(cycleMin * perMin),
+      toolingCost: round(toolLines.reduce((s, t) => s + t.costPerPiece, 0)),
+      tools: toolLines,
+      isExternal: o.isExternal, vendorName: o.vendorName, externalRate, externalRateUnit: unit,
+      outsourcingCost: round(outsourcingCost),
+      actual: actual ? { cycleMin: actual.cycleMin, setupMin: actual.setupMin, jobs: actual.jobs, pieces: actual.pieces } : null,
+    }
+  })
+
+  // ── Scrap: yield over all steps from history, once enough pieces were made ──
+  const historyPieces = actuals.reduce((m, a) => Math.max(m, a.pieces), 0)
+  const fromHistory = historyPieces >= settings.scrapHistoryMinPieces
+  const scrapPct = fromHistory
+    ? round((1 - actuals.reduce((y, a) => y * (1 - a.rejectRate), 1)) * 100, 2)
+    : settings.defaultScrapPercent
+
+  const drawing = await quotedDrawing(itemId, routing?.drawingRevisionId ?? null)
+  if (!drawing) warnings.push('Item has no primary drawing')
+
+  const estimate: ItemCostEstimate = {
+    materialCost: round(material.reduce((s, m) => s + m.cost, 0)),
+    machineCost: round(operationLines.reduce((s, o) => s + o.setupCost + o.cycleCost, 0)),
+    toolingCost: round(operationLines.reduce((s, o) => s + o.toolingCost, 0)),
+    outsourcingCost: round(operationLines.reduce((s, o) => s + o.outsourcingCost, 0)),
+    scrapPct: Math.min(scrapPct, 50),
+    lotSize,
+    routingId: routing?.id ?? null,
+    routingRevision: routing?.revision ?? null,
+    isEstimate: !!routing && !routing.approvedAt,
+    drawingRevisionId: drawing?.id ?? null,
+    drawingNo: drawing?.drawingNo ?? null,
+    drawingRevision: drawing?.revision ?? null,
+    breakdown: {
+      qty, lotSize, weightKg, material, operations: operationLines,
+      scrap: { pct: Math.min(scrapPct, 50), source: fromHistory ? 'HISTORY' : 'DEFAULT', pieces: historyPieces },
+      routing: routing ? { id: routing.id, revision: routing.revision, status: routing.approvedAt ? 'APPROVED' : 'DRAFT' } : null,
+      warnings,
+    },
+  }
+  return estimate
+}

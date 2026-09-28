@@ -67,6 +67,9 @@ export interface MachineRateInput {
   salvageValue?: unknown
   usefulLifeYears?: unknown
   depreciationRate?: unknown
+  /** Machine's own utilization %; blank → defaultUtilizationPercent → 80 */
+  utilizationPercent?: unknown
+  defaultUtilizationPercent?: unknown
 }
 
 export interface CostLineInput {
@@ -79,6 +82,8 @@ export interface MachineRate {
   depreciation: number
   total: number
   hoursPerMonth: number
+  utilizationPercent: number
+  productiveHoursPerMonth: number
 }
 
 export type CalculateRateInput = MachineRateInput & { costs: { costHeadId: string; amount: string }[] }
@@ -124,7 +129,7 @@ export const machineDetailCols = {
   tableSize: machines.tableSize, maxJobWeightKg: machines.maxJobWeightKg, maxTurningDiaMm: machines.maxTurningDiaMm,
   purchaseCost: machines.purchaseCost, installationCost: machines.installationCost,
   usefulLifeYears: machines.usefulLifeYears, salvageValue: machines.salvageValue,
-  avgLoadPercent: machines.avgLoadPercent, notes: machines.notes,
+  avgLoadPercent: machines.avgLoadPercent, utilizationPercent: machines.utilizationPercent, notes: machines.notes,
 }
 
 export const costHeadCols = {

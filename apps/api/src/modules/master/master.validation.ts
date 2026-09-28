@@ -114,6 +114,8 @@ const machineRateFields = {
   salvageValue: amount,
   usefulLifeYears: optPosInt,
   depreciationRate: optNum,
+  // Productive share of available hours; blank = shop default
+  utilizationPercent: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().min(1).max(100).nullable().transform(v => (v === null ? null : String(v)))),
 }
 
 const machineFields = {
@@ -214,11 +216,18 @@ export const routingOperationLine = z.object({
   id: uuid.optional(),
   sequence: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(0).optional()),
   operationId: uuid,
-  machineType: optText(100),
+  // A machine TYPE (the job runs on whichever machine of the type is free); its rate prices the quote
+  machineType: z.preprocess(
+    v => (isBlank(v) ? null : typeof v === 'string' ? v.trim().toUpperCase().replace(/[\s-]+/g, '_') : v),
+    z.enum(machineTypeEnum.enumValues, { errorMap: () => ({ message: 'Pick a machine type from the list' }) }).nullable(),
+  ).optional(),
   setupTimeMin: optNum,
   cycleTimeMin: optNum,
   isExternal: bool.optional(),
   vendorId: optUuid,
+  // Outsourced step price: per piece, or per kg of the item's weight
+  externalRate: optNum,
+  externalRateUnit: z.preprocess(v => (isBlank(v) ? null : v), z.enum(['PIECE', 'KG']).nullable()).optional(),
   notes: optText(2000),
   cuttingSpeedMmin: optNum,
   feedMmRev: optNum,
@@ -370,4 +379,11 @@ export const createRejectReasonSchema = z.object({
   description: reqText(2000),
   category: reqText(50),
   isActive: bool.optional(),
+})
+
+// ── MACHINE TYPE RATES (quoting rate per machine type) ───────────────────────
+export const machineTypeParams = z.object({ machineType: z.enum(machineTypeEnum.enumValues) })
+/** null / blank = no fixed rate → the average of the type's machines is used */
+export const setMachineTypeRateSchema = z.object({
+  hourlyRate: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().min(0).nullable()),
 })

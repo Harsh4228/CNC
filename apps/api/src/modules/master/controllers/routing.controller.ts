@@ -39,6 +39,7 @@ export const findRouting = async (id: string) => {
       surfaceFinishRa: routingOperations.surfaceFinishRa, workInstructions: routingOperations.workInstructions,
       qualityCheckType: routingOperations.qualityCheckType, inspectionFrequency: routingOperations.inspectionFrequency,
       ncProgramRef: routingOperations.ncProgramRef,
+      externalRate: routingOperations.externalRate, externalRateUnit: routingOperations.externalRateUnit,
       operationName: operations.name, operationCode: operations.code, operationType: operations.operationType,
     })
     .from(routingOperations)

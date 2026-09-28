@@ -272,6 +272,11 @@ export const masterApi = {
     api.get(`/master/machines/${id}/oee`, { params }).then((r) => r.data),
   calculateMachineRate: (data: unknown) =>
     api.post('/master/machines/calculate-rate', data).then((r) => r.data),
+  /** Quoting rate per machine type: fixed, else the average of the type's active machines */
+  getMachineTypeRates: () =>
+    api.get('/master/machine-type-rates').then((r) => r.data),
+  setMachineTypeRate: (machineType: string, hourlyRate: number | null) =>
+    api.put(`/master/machine-type-rates/${machineType}`, { hourlyRate }).then((r) => r.data),
 
   // Items
   getItems: (params?: Record<string, unknown>) =>
@@ -398,8 +403,22 @@ export const salesApi = {
     api.post(`/sales/quotations/${id}/send`).then((r) => r.data),
   acceptQuotation: (id: string) =>
     api.post(`/sales/quotations/${id}/accept`).then((r) => r.data),
-  rejectQuotation: (id: string) =>
-    api.post(`/sales/quotations/${id}/reject`).then((r) => r.data),
+  /** Lost: { reason: PRICE|DELIVERY|TECHNICAL|NO_RESPONSE|OTHER, note?, competitorPrice? } */
+  rejectQuotation: (id: string, data: unknown) =>
+    api.post(`/sales/quotations/${id}/reject`, data).then((r) => r.data),
+  /** New revision R(n+1); the current one becomes SUPERSEDED */
+  reviseQuotation: (id: string) =>
+    api.post(`/sales/quotations/${id}/revise`).then((r) => r.data),
+  /** Re-cost every routing-costed line from today's rates / routing / tools */
+  recostQuotation: (id: string) =>
+    api.post(`/sales/quotations/${id}/recost`).then((r) => r.data),
+  /** Routing cost build-up of an item for a qty / lot size (preview) */
+  estimateItem: (params: { itemId: string; qty: number; lotSize?: number }) =>
+    api.get('/sales/quotations/estimate', { params }).then((r) => r.data),
+  getCostingSettings: () =>
+    api.get('/sales/costing-settings').then((r) => r.data),
+  updateCostingSettings: (data: unknown) =>
+    api.put('/sales/costing-settings', data).then((r) => r.data),
   addQuotationItem: (id: string, data: unknown) =>
     api.post(`/sales/quotations/${id}/items`, data).then((r) => r.data),
   updateQuotationItem: (quotId: string, itemId: string, data: unknown) =>

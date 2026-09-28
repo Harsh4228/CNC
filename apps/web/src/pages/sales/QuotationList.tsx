@@ -16,9 +16,12 @@ import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
-import type { Quotation } from '@/types'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import type { Quotation, QuotationStatus } from '@/types'
 
 type NewQuotForm = { customerId: string; validUntil: string; notes: string }
+
+const QUOTATION_STATUSES: QuotationStatus[] = ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'SUPERSEDED']
 
 export default function QuotationList() {
   const navigate = useNavigate()
@@ -26,10 +29,11 @@ export default function QuotationList() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
+  const [status, setStatus] = useState<string>('ALL')
 
   const { data, isLoading } = useQuery({
-    queryKey: ['quotations', page, search],
-    queryFn: () => salesApi.getQuotations({ page, limit: 20, search }),
+    queryKey: ['quotations', page, search, status],
+    queryFn: () => salesApi.getQuotations({ page, limit: 20, search, ...(status !== 'ALL' && { status }) }),
   })
 
   const { register, handleSubmit, reset, control, formState: { errors } } = useForm<NewQuotForm>({
@@ -69,10 +73,11 @@ export default function QuotationList() {
     {
       accessorKey: 'validUntil',
       header: 'Valid Until',
-      cell: ({ getValue }) => {
+      cell: ({ getValue, row }) => {
         const v = getValue() as string
         if (!v) return <span className="text-muted-foreground">-</span>
-        const expired = new Date(v) < new Date()
+        // The API reports DRAFT / SENT quotes past their validity as EXPIRED
+        const expired = row.original.status === 'EXPIRED'
         return <span className={expired ? 'text-red-600 font-medium' : ''}>{formatDate(v)}</span>
       },
     },
@@ -121,6 +126,15 @@ export default function QuotationList() {
         searchable
         onSearch={setSearch}
         searchPlaceholder="Search quotations..."
+        toolbar={
+          <Select value={status} onValueChange={(v) => { setStatus(v); setPage(1) }}>
+            <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All statuses</SelectItem>
+              {QUOTATION_STATUSES.map(s => <SelectItem key={s} value={s}>{s.charAt(0) + s.slice(1).toLowerCase()}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        }
         onRowClick={(row) => navigate(`/sales/quotations/${row.id}`)}
       />
       <Modal

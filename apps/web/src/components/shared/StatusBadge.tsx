@@ -46,6 +46,7 @@ const statusConfig: Record<string, { label: string; className: string }> = {
   INVOICED: { label: 'Invoiced', className: 'bg-gray-100 text-gray-700 border-gray-200' },
   DISPOSITIONED: { label: 'Dispositioned', className: 'bg-gray-100 text-gray-700 border-gray-200' },
   EXPIRED: { label: 'Expired', className: 'bg-gray-100 text-gray-700 border-gray-200' },
+  SUPERSEDED: { label: 'Superseded', className: 'bg-gray-100 text-gray-500 border-gray-200' },
 
   // Red - errors / critical
   BREAKDOWN: { label: 'Breakdown', className: 'bg-red-100 text-red-800 border-red-200' },

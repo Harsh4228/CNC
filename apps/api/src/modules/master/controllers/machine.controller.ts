@@ -6,6 +6,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { redact, type RedactRules } from '@/utils/visibility'
 import { withRate } from '../machineCost'
+import { getCostingSettings } from '@/services/costingSettings'
 import {
   machineListCols, machineDetailCols, pmScheduleCols,
   type MachineWithCosts, type PmScheduleInsert, type CalculateRateInput,
@@ -32,7 +33,8 @@ const findMachine = async (id: string) => {
     .innerJoin(costHeads, eq(machineCosts.costHeadId, costHeads.id))
     .where(eq(machineCosts.machineId, id))
     .orderBy(asc(costHeads.category), asc(costHeads.name))
-  const machineWithRate = { ...machine, ...withRate(machine, lines) }
+  const { defaultUtilizationPercent } = await getCostingSettings()
+  const machineWithRate = { ...machine, ...withRate({ ...machine, defaultUtilizationPercent }, lines) }
   return machineWithRate
 }
 
@@ -69,7 +71,8 @@ export const machineController = {
       const missing = ids.filter(id => !basisById.has(id))
       if (missing.length) throw new AppError(`Cost head not found: ${missing.join(', ')}`, 422)
       const lines = input.costs.map(c => ({ ...c, basis: basisById.get(c.costHeadId)! }))
-      const { costs, rate } = withRate(input, lines)
+      const { defaultUtilizationPercent } = await getCostingSettings()
+      const { costs, rate } = withRate({ ...input, defaultUtilizationPercent }, lines)
       const costsPerHour = costs.map(({ costHeadId, amount, perHour }) => ({ costHeadId, amount, perHour }))
       success(res, { rate, costs: costsPerHour })
     } catch (err) { next(err) }

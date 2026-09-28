@@ -2,7 +2,7 @@
 // Totals / prices derived from costs are always recomputed on the server; clients can't send them.
 import { z } from 'zod'
 import { soStatusEnum, rfqStatusEnum, quotationStatusEnum, complaintSeverityEnum, complaintStatusEnum } from '@/db/schema/sales.schema'
-import { uuid, optUuid, optText, amount, optDate, idParams, uuidParams, listQueryWith, emptyObject } from '@/utils/validation'
+import { uuid, optUuid, optText, amount, optDate, bool, idParams, uuidParams, listQueryWith, emptyObject } from '@/utils/validation'
 
 // ── Local primitives ─────────────────────────────────────────────────────────
 const isBlank = (v: unknown) => v === '' || v === undefined || v === null
@@ -12,6 +12,8 @@ const qty = z.coerce.number().positive('Must be greater than 0').transform(Strin
 const optPct = z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().min(0).max(100).optional())
 /** Cost / money input as a plain number (blank → undefined). */
 const optMoney = z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().min(0).optional())
+/** Pieces per setup (blank → undefined: the line qty is used). */
+const optLotSize = z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(1).optional())
 
 export { idParams, emptyObject }
 export const rfqItemParams = uuidParams('id', 'itemId')
@@ -26,6 +28,8 @@ export const rfqListQuery = listQueryWith({
 const rfqItemFields = z.object({
   itemId: uuid,
   qty,
+  // Pieces per setup when quoted (default = qty)
+  lotSize: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().int().min(1).nullable()).optional(),
   drawingNo: optText(100),
   notes: optText(2000),
 })
@@ -76,6 +80,13 @@ const quotationCostFields = {
   materialCost: optMoney,
   machineCost: optMoney,
   toolingCost: optMoney,
+  outsourcingCost: optMoney,
+  /** Packing, freight, inspection certificates… per piece */
+  otherCost: optMoney,
+  /** Expected rejection %; the price is grossed up so the good pieces carry the scrap */
+  scrapPct: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().min(0).max(50).optional()),
+  /** One-time cost (fixtures, programming, first article) spread over the line qty */
+  nreCost: optMoney,
   overheadPct: optPct,
   marginPct: optPct,
   /** Optional override of the computed unit price */
@@ -83,9 +94,34 @@ const quotationCostFields = {
 }
 
 export const calculateQuotationItemSchema = z.object(quotationCostFields)
-export const createQuotationItemSchema = z.object({ itemId: uuid, ...quotationCostFields })
-export const updateQuotationItemSchema = createQuotationItemSchema.partial()
+/**
+ * New line. By default costs come from the item's routing (quoteCosting.ts) and any cost sent here overrides
+ * the calculated one; autoCost: false keeps only what is sent (manual line).
+ */
+export const createQuotationItemSchema = z.object({ itemId: uuid, lotSize: optLotSize, autoCost: bool.optional(), ...quotationCostFields })
+/** recost: true re-reads material / machining / tooling / outsourcing from the item's current routing. */
+export const updateQuotationItemSchema = createQuotationItemSchema.omit({ autoCost: true }).partial()
+  .extend({ recost: bool.optional() })
 export const quotationItemParams = uuidParams('id', 'itemId')
+
+export const LOST_REASONS = ['PRICE', 'DELIVERY', 'TECHNICAL', 'NO_RESPONSE', 'OTHER'] as const
+export const rejectQuotationSchema = z.object({
+  reason: z.enum(LOST_REASONS, { errorMap: () => ({ message: 'Pick why the quote was lost' }) }),
+  note: optText(2000),
+  competitorPrice: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().min(0).nullable()).optional(),
+}).refine(d => d.reason !== 'OTHER' || !!d.note, { message: 'Add a note for "Other"', path: ['note'] })
+
+// ── COSTING SETTINGS (shop defaults used by quotes) ──────────────────────────
+const settingNum = (min: number, max: number) =>
+  z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().min(min).max(max).optional())
+export const updateCostingSettingsSchema = z.object({
+  defaultUtilizationPercent: settingNum(1, 100),
+  quoteValidityDays: settingNum(1, 365),
+  defaultScrapPercent: settingNum(0, 50),
+  defaultOverheadPercent: settingNum(0, 100),
+  defaultMarginPercent: settingNum(0, 100),
+  scrapHistoryMinPieces: settingNum(1, 1_000_000),
+})
 
 // ── SALES ORDERS ─────────────────────────────────────────────────────────────
 export const salesOrderListQuery = listQueryWith({
@@ -152,9 +188,18 @@ export type UpdateQuotation = z.infer<typeof updateQuotationSchema>
 export type QuotationCostInput = z.infer<typeof calculateQuotationItemSchema>
 export type CreateQuotationItem = z.infer<typeof createQuotationItemSchema>
 export type UpdateQuotationItem = z.infer<typeof updateQuotationItemSchema>
+export type RejectQuotation = z.infer<typeof rejectQuotationSchema>
+export type UpdateCostingSettings = z.infer<typeof updateCostingSettingsSchema>
 export type CreateSalesOrder = z.infer<typeof createSalesOrderSchema>
 export type UpdateSalesOrder = z.infer<typeof updateSalesOrderSchema>
 export type SoItemInput = z.infer<typeof soItemFields>
 export type CreateComplaint = z.infer<typeof createComplaintSchema>
 export type UpdateComplaint = z.infer<typeof updateComplaintSchema>
 export type ListParams = { page?: number; pageSize?: number; search?: string; status?: string; customerId?: string; severity?: string }
+
+/** GET /quotations/estimate — cost build-up of one item for a qty / lot size. */
+export const estimateQuerySchema = z.object({
+  itemId: uuid,
+  qty: z.preprocess(v => (isBlank(v) ? 1 : v), z.coerce.number().positive()),
+  lotSize: optLotSize,
+})

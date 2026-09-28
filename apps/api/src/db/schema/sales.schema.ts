@@ -1,12 +1,13 @@
 import {
   pgTable, uuid, varchar, boolean, timestamp, pgEnum,
-  integer, numeric, text
+  integer, numeric, text, jsonb
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { customers, items } from './master.schema'
 
 export const rfqStatusEnum = pgEnum('rfq_status', ['OPEN', 'QUOTED', 'ACCEPTED', 'REJECTED', 'CANCELLED'])
-export const quotationStatusEnum = pgEnum('quotation_status', ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED'])
+// SUPERSEDED = replaced by a newer revision (R1, R2 …). EXPIRED is derived from valid_until on read.
+export const quotationStatusEnum = pgEnum('quotation_status', ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'SUPERSEDED'])
 export const soStatusEnum = pgEnum('so_status', ['OPEN', 'IN_PROGRESS', 'DISPATCHED', 'INVOICED', 'CLOSED', 'CANCELLED'])
 export const complaintSeverityEnum = pgEnum('complaint_severity', ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'])
 export const complaintStatusEnum = pgEnum('complaint_status', ['OPEN', 'IN_PROGRESS', 'CLOSED'])
@@ -28,6 +29,8 @@ export const rfqItems = pgTable('rfq_items', {
   rfqId: uuid('rfq_id').notNull().references(() => rfqs.id),
   itemId: uuid('item_id').notNull().references(() => items.id),
   qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
+  // Pieces made per setup (e.g. 1000/yr in monthly call-offs → 100); null = the whole qty
+  lotSize: integer('lot_size'),
   drawingNo: varchar('drawing_no', { length: 100 }),
   notes: text('notes'),
 })
@@ -43,6 +46,13 @@ export const quotations = pgTable('quotations', {
   discountPct: numeric('discount_pct', { precision: 5, scale: 2 }).default('0'),
   taxPct: numeric('tax_pct', { precision: 5, scale: 2 }).default('18'),
   notes: text('notes'),
+  // Revisions: R0 is the original; each revise copies the quote to R(n+1) and supersedes the old one
+  revisionNo: integer('revision_no').notNull().default(0),
+  rootQuotationId: uuid('root_quotation_id'),
+  // Why a quote was lost (set on reject): PRICE | DELIVERY | TECHNICAL | NO_RESPONSE | OTHER
+  lostReason: varchar('lost_reason', { length: 20 }),
+  lostNote: text('lost_note'),
+  competitorPrice: numeric('competitor_price', { precision: 14, scale: 2 }),
   createdBy: uuid('created_by'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
@@ -55,10 +65,30 @@ export const quotationItems = pgTable('quotation_items', {
   materialCost: numeric('material_cost', { precision: 12, scale: 4 }).default('0'),
   machineCost: numeric('machine_cost', { precision: 12, scale: 4 }).default('0'),
   toolingCost: numeric('tooling_cost', { precision: 12, scale: 4 }).default('0'),
+  outsourcingCost: numeric('outsourcing_cost', { precision: 12, scale: 4 }).notNull().default('0'),
+  // Packing / freight / other per piece
+  otherCost: numeric('other_cost', { precision: 12, scale: 4 }).notNull().default('0'),
+  // Expected rejection: cost ÷ (1 − scrap%)
+  scrapPct: numeric('scrap_pct', { precision: 5, scale: 2 }).notNull().default('0'),
+  // One-time cost (CAM programming, fixture, first-article) spread over the quoted qty
+  nreCost: numeric('nre_cost', { precision: 14, scale: 2 }).notNull().default('0'),
   overheadPct: numeric('overhead_pct', { precision: 5, scale: 2 }).default('15'),
   marginPct: numeric('margin_pct', { precision: 5, scale: 2 }).default('20'),
   unitPrice: numeric('unit_price', { precision: 12, scale: 4 }),
   totalPrice: numeric('total_price', { precision: 14, scale: 2 }),
+  // Pieces per setup used for the setup share; null = qty
+  lotSize: integer('lot_size'),
+  // What the price was built from (frozen at costing time)
+  routingId: uuid('routing_id'),
+  routingRevision: integer('routing_revision'),
+  drawingRevisionId: uuid('drawing_revision_id'),
+  drawingNo: varchar('drawing_no', { length: 100 }),
+  drawingRevision: varchar('drawing_revision', { length: 20 }),
+  // Priced from a routing that was not approved yet → quote cannot be sent
+  isEstimate: boolean('is_estimate').notNull().default(false),
+  // Per-operation cost build-up: rates, setup / cycle, tooling, outsourcing, warnings
+  costBreakdown: jsonb('cost_breakdown'),
+  costedAt: timestamp('costed_at'),
 })
 
 export const salesOrders = pgTable('sales_orders', {
@@ -83,6 +113,9 @@ export const soItems = pgTable('so_items', {
   qtyDispatched: numeric('qty_dispatched', { precision: 12, scale: 3 }).notNull().default('0'),
   unitPrice: numeric('unit_price', { precision: 12, scale: 4 }).notNull(),
   drawingRev: varchar('drawing_rev', { length: 20 }),
+  // Carried from the accepted quote line: production makes the quoted drawing / routing revision
+  drawingRevisionId: uuid('drawing_revision_id'),
+  routingId: uuid('routing_id'),
   deliveryDate: timestamp('delivery_date'),
 })
 

@@ -2,32 +2,49 @@ import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
-import { ArrowLeft, Send, Check, X, Plus, Edit2, Trash2, Calculator } from 'lucide-react'
+import {
+  ArrowLeft, Send, Check, X, Plus, Edit2, Trash2, Calculator, RefreshCw, GitBranch, CalendarClock,
+  AlertTriangle, ListTree,
+} from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
 import { FormField } from '@/components/shared/FormField'
 import { Modal } from '@/components/shared/Modal'
+import { CostBreakdownModal } from '@/components/sales/CostBreakdownModal'
+import { LostQuoteDialog, ValidityDialog, LOST_REASON_LABEL, type LostQuoteInput } from '@/components/sales/QuotationDialogs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
+import type { CostingSettings, ItemCostEstimate, Quotation, QuotationItem } from '@/types'
 
 type ItemFormData = {
   id?: string
   itemId: string
   qty: string
+  lotSize: string
   materialCost: string
   machineCost: string
   toolingCost: string
+  outsourcingCost: string
+  otherCost: string
+  scrapPct: string
+  nreCost: string
   overheadPct: string
   marginPct: string
   unitPrice: string
 }
+
+/** Costs that come from the routing when a line is costed automatically */
+const ROUTING_COSTS = ['materialCost', 'machineCost', 'toolingCost', 'outsourcingCost'] as const
+
+const errMsg = (err: any) => err?.response?.data?.message
 
 export default function QuotationDetail() {
   const { id } = useParams<{ id: string }>()
@@ -35,37 +52,86 @@ export default function QuotationDetail() {
   const qc = useQueryClient()
   const [confirmSend, setConfirmSend] = useState(false)
   const [confirmAccept, setConfirmAccept] = useState(false)
-  const [confirmReject, setConfirmReject] = useState(false)
+  const [confirmRevise, setConfirmRevise] = useState(false)
+  const [lostOpen, setLostOpen] = useState(false)
+  const [validityOpen, setValidityOpen] = useState(false)
   const [itemModal, setItemModal] = useState(false)
   const [removeItemId, setRemoveItemId] = useState<string | null>(null)
+  const [breakdownLine, setBreakdownLine] = useState<QuotationItem | null>(null)
+  // Line form: costs from the routing (auto) vs typed in; recost = re-read the routing on save
+  const [autoCost, setAutoCost] = useState(true)
+  const [recost, setRecost] = useState(false)
+  const [editingCosted, setEditingCosted] = useState(false)
 
-  const { data: quot, isLoading } = useQuery({
+  const { data: quot, isLoading } = useQuery<Quotation>({
     queryKey: ['quotation', id],
     queryFn: () => salesApi.getQuotation(id!),
     enabled: !!id,
   })
+  const { data: settings } = useQuery<CostingSettings>({
+    queryKey: ['costing-settings'],
+    queryFn: salesApi.getCostingSettings,
+    staleTime: 5 * 60_000,
+  })
 
-  const isDraft = quot?.status === 'DRAFT'
-  const isSent = quot?.status === 'SENT'
-  const items: any[] = quot?.items ?? []
+  const status = quot?.status
+  const stored = quot?.storedStatus ?? status
+  const isDraft = status === 'DRAFT'
+  const isSent = status === 'SENT'
+  const isExpired = status === 'EXPIRED'
+  const items: QuotationItem[] = quot?.items ?? []
+  const blockers = quot?.blockers ?? []
+  const revisions = quot?.revisions ?? []
+  const latest = revisions[revisions.length - 1]
+  const canRevise = quot?.isLatestRevision && (stored === 'SENT' || stored === 'REJECTED' || stored === 'EXPIRED')
+  const canExtend = stored === 'DRAFT' || stored === 'SENT'
+  const canMarkLost = isSent || (isExpired && stored !== 'EXPIRED') || stored === 'EXPIRED'
 
   // Totals are computed by the API (quot.summary); the page only displays them.
   const summary = quot?.summary
   // Cost breakdown columns are only sent to cost roles (ADMIN / MANAGER / FINANCE)
   const showCosts = items.some((i) => i.materialCost !== undefined)
+  const defaultOh = String(settings?.defaultOverheadPercent ?? 15)
+  const defaultMargin = String(settings?.defaultMarginPercent ?? 20)
 
-  // Item form
-  const { control, register, watch, handleSubmit, reset: resetItem, formState: { errors: itemErrors } } = useForm<ItemFormData>({
-    defaultValues: { itemId: '', qty: '1', materialCost: '0', machineCost: '0', toolingCost: '0', overheadPct: '15', marginPct: '20', unitPrice: '' },
+  // ── Line form ──
+  const emptyLine = (): ItemFormData => ({
+    itemId: '', qty: '1', lotSize: '', materialCost: '', machineCost: '', toolingCost: '', outsourcingCost: '',
+    otherCost: '', scrapPct: '', nreCost: '', overheadPct: defaultOh, marginPct: defaultMargin, unitPrice: '',
   })
-  const watchedFields = watch(['qty', 'materialCost', 'machineCost', 'toolingCost', 'overheadPct', 'marginPct'])
-  const [wQty, wMat, wMac, wTool, wOh, wMargin] = watchedFields
+  const { control, register, watch, handleSubmit, reset: resetItem, formState: { errors: itemErrors, dirtyFields } } = useForm<ItemFormData>({
+    defaultValues: emptyLine(),
+  })
+  const form = watch()
+  const usesRouting = editingCosted || (!form.id && autoCost)
+
+  // Routing build-up for the picked item (new line in auto mode, or recalculating an edited one)
+  const wantEstimate = itemModal && !!form.itemId && (form.id ? recost : autoCost)
+  const { data: estimate, isFetching: estimating, error: estimateError } = useQuery<ItemCostEstimate>({
+    queryKey: ['quote-estimate', form.itemId, form.qty, form.lotSize],
+    queryFn: () => salesApi.estimateItem({ itemId: form.itemId, qty: Number(form.qty) || 1, lotSize: form.lotSize ? Number(form.lotSize) : undefined }),
+    enabled: wantEstimate,
+    retry: false,
+    staleTime: 30_000,
+  })
+  const routingValues = wantEstimate && estimate ? estimate : null
+
   // Live price preview from the server (same formula used when the line is saved)
+  const previewInput = {
+    qty: form.qty,
+    materialCost: routingValues ? routingValues.materialCost : form.materialCost,
+    machineCost: routingValues ? routingValues.machineCost : form.machineCost,
+    toolingCost: routingValues ? routingValues.toolingCost : form.toolingCost,
+    outsourcingCost: routingValues ? routingValues.outsourcingCost : form.outsourcingCost,
+    otherCost: form.otherCost,
+    scrapPct: form.scrapPct !== '' ? form.scrapPct : routingValues?.scrapPct,
+    nreCost: form.nreCost,
+    overheadPct: form.overheadPct,
+    marginPct: form.marginPct,
+  }
   const { data: preview } = useQuery({
-    queryKey: ['quotation-calc', wQty, wMat, wMac, wTool, wOh, wMargin],
-    queryFn: () => salesApi.calculateQuotationItem({
-      qty: wQty, materialCost: wMat, machineCost: wMac, toolingCost: wTool, overheadPct: wOh, marginPct: wMargin,
-    }),
+    queryKey: ['quotation-calc', previewInput],
+    queryFn: () => salesApi.calculateQuotationItem(previewInput),
     enabled: itemModal,
     placeholderData: (prev) => prev,
     staleTime: 60_000,
@@ -73,38 +139,61 @@ export default function QuotationDetail() {
   const previewUnitPrice: number | undefined = preview?.unitPrice
 
   const openAddItem = () => {
-    resetItem({ itemId: '', qty: '1', materialCost: '0', machineCost: '0', toolingCost: '0', overheadPct: '15', marginPct: '20', unitPrice: '' })
+    resetItem(emptyLine())
+    setAutoCost(true)
+    setRecost(false)
+    setEditingCosted(false)
     setItemModal(true)
   }
 
-  const openEditItem = (item: any) => {
+  const openEditItem = (item: QuotationItem) => {
+    const s = (v: unknown, fallback = '') => (v === null || v === undefined ? fallback : String(v))
     resetItem({
       id: item.id,
       itemId: item.itemId,
-      qty: String(item.qty),
-      materialCost: String(item.materialCost ?? 0),
-      machineCost: String(item.machineCost ?? 0),
-      toolingCost: String(item.toolingCost ?? 0),
-      overheadPct: String(item.overheadPct ?? 15),
-      marginPct: String(item.marginPct ?? 20),
-      unitPrice: String(item.unitPrice ?? ''),
+      qty: s(item.qty),
+      lotSize: s(item.lotSize),
+      materialCost: s(item.materialCost, '0'),
+      machineCost: s(item.machineCost, '0'),
+      toolingCost: s(item.toolingCost, '0'),
+      outsourcingCost: s(item.outsourcingCost, '0'),
+      otherCost: s(item.otherCost, '0'),
+      scrapPct: s(item.scrapPct, '0'),
+      nreCost: s(item.nreCost, '0'),
+      overheadPct: s(item.overheadPct, defaultOh),
+      marginPct: s(item.marginPct, defaultMargin),
+      // The stored price is not kept as an override: leave blank to recalculate, type to override
+      unitPrice: '',
     })
+    setEditingCosted(!!item.costedAt)
+    setRecost(false)
     setItemModal(true)
   }
 
   const upsertItemMutation = useMutation({
     mutationFn: (data: ItemFormData) => {
       if (data.id) {
-        return salesApi.updateQuotationItem(id!, data.id, data)
+        // Send what changed; the server merges it over the stored line (qty / lot size changes re-cost a routing line)
+        const changed = Object.fromEntries(
+          (Object.keys(dirtyFields) as (keyof ItemFormData)[])
+            .filter(k => !(editingCosted && (ROUTING_COSTS as readonly string[]).includes(k)))
+            .map(k => [k, data[k]]),
+        )
+        return salesApi.updateQuotationItem(id!, data.id, { ...changed, qty: data.qty, unitPrice: data.unitPrice, ...(recost && { recost: true }) })
       }
-      return salesApi.addQuotationItem(id!, data)
+      const { id: _id, ...line } = data
+      const payload = autoCost
+        ? { ...line, materialCost: undefined, machineCost: undefined, toolingCost: undefined, outsourcingCost: undefined, autoCost: true }
+        : { ...line, autoCost: false }
+      return salesApi.addQuotationItem(id!, payload)
     },
-    onSuccess: () => {
+    onSuccess: (res: any) => {
       qc.invalidateQueries({ queryKey: ['quotation', id] })
       setItemModal(false)
-      toast({ title: 'Line item saved' })
+      const warnings: string[] = res?.warnings ?? []
+      toast({ title: 'Line item saved', description: warnings.length ? warnings.join(' · ') : undefined })
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: any) => toast({ title: 'Error', description: errMsg(err), variant: 'destructive' }),
   })
 
   const removeItemMutation = useMutation({
@@ -114,33 +203,79 @@ export default function QuotationDetail() {
       setRemoveItemId(null)
       toast({ title: 'Line item removed' })
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: any) => toast({ title: 'Error', description: errMsg(err), variant: 'destructive' }),
+  })
+
+  const recostMutation = useMutation({
+    mutationFn: () => salesApi.recostQuotation(id!),
+    onSuccess: (res: any) => {
+      qc.invalidateQueries({ queryKey: ['quotation', id] })
+      const r = res
+      toast({
+        title: `${r?.recosted ?? 0} line(s) recalculated`,
+        description: [r?.manual ? `${r.manual} manual line(s) kept` : '', ...(r?.warnings ?? [])].filter(Boolean).join(' · ') || undefined,
+      })
+    },
+    onError: (err: any) => toast({ title: 'Cannot recalculate', description: errMsg(err), variant: 'destructive' }),
   })
 
   const sendMutation = useMutation({
     mutationFn: () => salesApi.sendQuotation(id!),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['quotation', id] }); setConfirmSend(false); toast({ title: 'Quotation sent to customer' }) },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: any) => { setConfirmSend(false); toast({ title: 'Cannot send', description: errMsg(err), variant: 'destructive' }) },
   })
 
   const acceptMutation = useMutation({
     mutationFn: () => salesApi.acceptQuotation(id!),
-    onSuccess: (so: any) => {
+    onSuccess: (res: any) => {
       qc.invalidateQueries({ queryKey: ['quotation', id] })
       setConfirmAccept(false)
       toast({ title: 'Quotation accepted — Sales Order created' })
+      const so = res
       if (so?.id) navigate(`/sales/orders/${so.id}`)
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: any) => { setConfirmAccept(false); toast({ title: 'Cannot accept', description: errMsg(err), variant: 'destructive' }) },
   })
 
-  const rejectMutation = useMutation({
-    mutationFn: () => salesApi.rejectQuotation(id!),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['quotation', id] }); setConfirmReject(false); toast({ title: 'Quotation rejected' }) },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+  const lostMutation = useMutation({
+    mutationFn: (data: LostQuoteInput) => salesApi.rejectQuotation(id!, data),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['quotation', id] }); setLostOpen(false); toast({ title: 'Quotation marked lost' }) },
+    onError: (err: any) => toast({ title: 'Error', description: errMsg(err), variant: 'destructive' }),
+  })
+
+  const reviseMutation = useMutation({
+    mutationFn: () => salesApi.reviseQuotation(id!),
+    onSuccess: (res: any) => {
+      const created = res
+      qc.invalidateQueries({ queryKey: ['quotation'] })
+      qc.invalidateQueries({ queryKey: ['quotations'] })
+      setConfirmRevise(false)
+      toast({ title: `Revision ${created?.quotNo ?? ''} created` })
+      if (created?.id) navigate(`/sales/quotations/${created.id}`)
+    },
+    onError: (err: any) => { setConfirmRevise(false); toast({ title: 'Cannot revise', description: errMsg(err), variant: 'destructive' }) },
+  })
+
+  const validityMutation = useMutation({
+    mutationFn: (validUntil: string) => salesApi.updateQuotation(id!, { validUntil }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['quotation', id] }); setValidityOpen(false); toast({ title: 'Validity updated' }) },
+    onError: (err: any) => toast({ title: 'Error', description: errMsg(err), variant: 'destructive' }),
   })
 
   if (isLoading) return <div className="flex h-48 items-center justify-center text-muted-foreground">Loading…</div>
+
+  const costCell = (v: unknown) => <td className="py-2 text-right">{formatCurrency(Number(v ?? 0))}</td>
+  const costInput = (name: keyof ItemFormData, label: string, fromRouting?: number) => (
+    <FormField label={label}>
+      <Input
+        {...register(name)}
+        type="number" step="0.01" min="0"
+        disabled={usesRouting && fromRouting !== undefined}
+        {...(usesRouting && routingValues && fromRouting !== undefined ? { value: String(fromRouting) } : {})}
+        placeholder="0"
+      />
+    </FormField>
+  )
 
   return (
     <div className="space-y-6">
@@ -153,32 +288,61 @@ export default function QuotationDetail() {
           { label: quot?.quotNo || '' },
         ]}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => navigate('/sales/quotations')}>
               <ArrowLeft className="mr-2 h-4 w-4" />Back
             </Button>
-            {isDraft && (
-              <>
-                {items.length > 0 && (
-                  <Button variant="outline" onClick={() => setConfirmSend(true)}>
-                    <Send className="mr-2 h-4 w-4" />Send to Customer
-                  </Button>
-                )}
-              </>
+            {isDraft && items.length > 0 && (
+              <Button variant="outline" onClick={() => recostMutation.mutate()} disabled={recostMutation.isPending}>
+                <RefreshCw className={`mr-2 h-4 w-4 ${recostMutation.isPending ? 'animate-spin' : ''}`} />Recalculate
+              </Button>
+            )}
+            {isDraft && items.length > 0 && (
+              <Button variant="outline" onClick={() => setConfirmSend(true)} disabled={blockers.length > 0}
+                title={blockers.length ? blockers.join('\n') : undefined}>
+                <Send className="mr-2 h-4 w-4" />Send to Customer
+              </Button>
             )}
             {isSent && (
-              <>
-                <Button variant="outline" onClick={() => setConfirmAccept(true)}>
-                  <Check className="mr-2 h-4 w-4" />Accept
-                </Button>
-                <Button variant="destructive" onClick={() => setConfirmReject(true)}>
-                  <X className="mr-2 h-4 w-4" />Reject
-                </Button>
-              </>
+              <Button variant="outline" onClick={() => setConfirmAccept(true)} disabled={blockers.length > 0}
+                title={blockers.length ? blockers.join('\n') : undefined}>
+                <Check className="mr-2 h-4 w-4" />Accept
+              </Button>
+            )}
+            {canExtend && (isSent || isExpired) && (
+              <Button variant="outline" onClick={() => setValidityOpen(true)}>
+                <CalendarClock className="mr-2 h-4 w-4" />Extend Validity
+              </Button>
+            )}
+            {canRevise && (
+              <Button variant="outline" onClick={() => setConfirmRevise(true)}>
+                <GitBranch className="mr-2 h-4 w-4" />Revise
+              </Button>
+            )}
+            {canMarkLost && (
+              <Button variant="destructive" onClick={() => setLostOpen(true)}>
+                <X className="mr-2 h-4 w-4" />Mark Lost
+              </Button>
             )}
           </div>
         }
       />
+
+      {status === 'SUPERSEDED' && latest && latest.id !== quot?.id && (
+        <div className="flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-sm">
+          <span>This revision was superseded by <b className="font-mono">{latest.quotNo}</b>. Only the latest revision can be sent or accepted.</span>
+          <Button size="sm" variant="outline" onClick={() => navigate(`/sales/quotations/${latest.id}`)}>Open latest</Button>
+        </div>
+      )}
+
+      {blockers.length > 0 && (
+        <div className="rounded-md border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-900">
+          <p className="mb-1 flex items-center gap-2 font-medium"><AlertTriangle className="h-4 w-4" />
+            {isDraft ? 'Cannot send yet' : 'Cannot accept yet'}
+          </p>
+          <ul className="ml-6 list-disc space-y-0.5">{blockers.map((b, i) => <li key={i}>{b}</li>)}</ul>
+        </div>
+      )}
 
       {/* Summary */}
       <div className="grid gap-4 md:grid-cols-2">
@@ -187,7 +351,7 @@ export default function QuotationDetail() {
           <CardContent className="space-y-3 text-sm">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Quot No.</span>
-              <span className="font-mono font-medium">{quot?.quotNo}</span>
+              <span className="font-mono font-medium">{quot?.quotNo}{quot?.revisionNo ? <Badge variant="outline" className="ml-2">R{quot.revisionNo}</Badge> : null}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Customer</span>
@@ -196,24 +360,31 @@ export default function QuotationDetail() {
             {quot?.rfqId && (
               <div className="flex justify-between">
                 <span className="text-muted-foreground">RFQ</span>
-                <button
-                  className="text-primary hover:underline text-xs font-mono"
-                  onClick={() => navigate(`/sales/rfq/${quot.rfqId}`)}
-                >
+                <button className="text-primary hover:underline text-xs font-mono" onClick={() => navigate(`/sales/rfq/${quot.rfqId}`)}>
                   View RFQ →
                 </button>
               </div>
             )}
             <div className="flex justify-between">
               <span className="text-muted-foreground">Valid Until</span>
-              <span className={quot?.validUntil && new Date(quot.validUntil) < new Date() ? 'text-destructive font-medium' : ''}>
+              <span className={isExpired ? 'text-destructive font-medium' : ''}>
                 {quot?.validUntil ? formatDate(quot.validUntil) : <span className="text-muted-foreground">—</span>}
+                {isDraft && (
+                  <button className="ml-2 text-xs text-primary hover:underline" onClick={() => setValidityOpen(true)}>change</button>
+                )}
               </span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Status</span>
-              <StatusBadge status={quot?.status || ''} />
+              <StatusBadge status={status || ''} />
             </div>
+            {status === 'REJECTED' && quot?.lostReason && (
+              <div className="rounded-md bg-red-50 p-2 text-xs text-red-900">
+                <p><b>Lost:</b> {LOST_REASON_LABEL[quot.lostReason]}
+                  {quot.competitorPrice ? ` · competitor ${formatCurrency(Number(quot.competitorPrice))}` : ''}</p>
+                {quot.lostNote && <p className="mt-0.5">{quot.lostNote}</p>}
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -270,54 +441,87 @@ export default function QuotationDetail() {
                         <th className="pb-2 text-right font-medium text-muted-foreground">Material</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">Machine</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">Tooling</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">Outsourced</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">Other</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">Scrap%</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">OH%</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">Margin%</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">NRE</th>
                       </>
                     )}
                     <th className="pb-2 text-right font-medium text-muted-foreground">Unit Price</th>
                     <th className="pb-2 text-right font-medium text-muted-foreground">Total</th>
-                    {isDraft && <th className="pb-2 w-16" />}
+                    <th className="pb-2 w-24" />
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {items.map((item: any) => (
-                    <tr key={item.id}>
-                      <td className="py-2">
-                        <p className="font-medium">{item.item?.name || item.itemId}</p>
-                        <p className="text-xs text-muted-foreground">{item.item?.code}</p>
-                      </td>
-                      <td className="py-2 text-right">{Number(item.qty).toLocaleString()}</td>
-                      {showCosts && (
-                        <>
-                          <td className="py-2 text-right">{formatCurrency(Number(item.materialCost ?? 0))}</td>
-                          <td className="py-2 text-right">{formatCurrency(Number(item.machineCost ?? 0))}</td>
-                          <td className="py-2 text-right">{formatCurrency(Number(item.toolingCost ?? 0))}</td>
-                          <td className="py-2 text-right">{item.overheadPct ?? '-'}%</td>
-                          <td className="py-2 text-right">{item.marginPct ?? '-'}%</td>
-                        </>
-                      )}
-                      <td className="py-2 text-right font-medium">{formatCurrency(Number(item.unitPrice ?? 0))}</td>
-                      <td className="py-2 text-right font-bold">{formatCurrency(Number(item.totalPrice ?? 0))}</td>
-                      {isDraft && (
+                  {items.map((item) => {
+                    const check = item.check
+                    return (
+                      <tr key={item.id} className="align-top">
                         <td className="py-2">
-                          <div className="flex gap-1 justify-end">
-                            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEditItem(item)}>
-                              <Edit2 className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => setRemoveItemId(item.id)}>
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
+                          <p className="font-medium">{item.item?.name || item.itemId}</p>
+                          <p className="text-xs text-muted-foreground">{item.item?.code}</p>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {item.drawingNo && <Badge variant="outline" className="text-[10px]">Dwg {item.drawingNo} rev {item.drawingRevision ?? '—'}</Badge>}
+                            {item.routingRevision != null
+                              ? <Badge variant="outline" className="text-[10px]">Routing R{item.routingRevision}</Badge>
+                              : !item.costedAt && <Badge variant="secondary" className="text-[10px]">Manual price</Badge>}
+                            {check?.isEstimate && <Badge variant="warning" className="text-[10px]">Estimate — routing not approved</Badge>}
+                            {check?.needsReview && <Badge variant="error" className="text-[10px]">Routing needs review</Badge>}
+                            {check?.drawingChanged && <Badge variant="warning" className="text-[10px]">Drawing now rev {check.currentDrawingRevision}</Badge>}
+                            {check?.routingChanged && <Badge variant="warning" className="text-[10px]">Routing now R{check.currentRoutingRevision ?? '—'}</Badge>}
                           </div>
                         </td>
-                      )}
-                    </tr>
-                  ))}
+                        <td className="py-2 text-right">
+                          {Number(item.qty).toLocaleString()}
+                          {item.lotSize && Number(item.lotSize) !== Number(item.qty) && (
+                            <p className="text-xs text-muted-foreground">lot {item.lotSize}</p>
+                          )}
+                        </td>
+                        {showCosts && (
+                          <>
+                            {costCell(item.materialCost)}
+                            {costCell(item.machineCost)}
+                            {costCell(item.toolingCost)}
+                            {costCell(item.outsourcingCost)}
+                            {costCell(item.otherCost)}
+                            <td className="py-2 text-right">{Number(item.scrapPct ?? 0)}%</td>
+                            <td className="py-2 text-right">{item.overheadPct ?? '-'}%</td>
+                            <td className="py-2 text-right">{item.marginPct ?? '-'}%</td>
+                            {costCell(item.nreCost)}
+                          </>
+                        )}
+                        <td className="py-2 text-right font-medium">{formatCurrency(Number(item.unitPrice ?? 0))}</td>
+                        <td className="py-2 text-right font-bold">{formatCurrency(Number(item.totalPrice ?? 0))}</td>
+                        <td className="py-2">
+                          <div className="flex gap-1 justify-end">
+                            {showCosts && item.costBreakdown && (
+                              <Button variant="ghost" size="icon" className="h-7 w-7" title="Cost build-up" onClick={() => setBreakdownLine(item)}>
+                                <ListTree className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            {isDraft && (
+                              <>
+                                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEditItem(item)}>
+                                  <Edit2 className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => setRemoveItemId(item.id)}>
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
                 <tfoot>
                   <tr className="border-t font-semibold">
-                    <td colSpan={showCosts ? 8 : 3} className="pt-3 text-right">Subtotal</td>
+                    <td colSpan={showCosts ? 13 : 3} className="pt-3 text-right">Subtotal</td>
                     <td className="pt-3 text-right">{formatCurrency(summary?.subtotal)}</td>
-                    {isDraft && <td />}
+                    <td />
                   </tr>
                 </tfoot>
               </table>
@@ -326,15 +530,48 @@ export default function QuotationDetail() {
         </CardContent>
       </Card>
 
+      {/* Revision history */}
+      {revisions.length > 1 && (
+        <Card>
+          <CardHeader><CardTitle>Revisions</CardTitle></CardHeader>
+          <CardContent>
+            <table className="w-full text-sm">
+              <thead><tr className="border-b text-muted-foreground">
+                <th className="pb-2 text-left font-medium">Quotation</th>
+                <th className="pb-2 text-left font-medium">Created</th>
+                <th className="pb-2 text-left font-medium">Valid until</th>
+                <th className="pb-2 text-left font-medium">Status</th>
+                <th className="pb-2 text-right font-medium">Amount</th>
+              </tr></thead>
+              <tbody className="divide-y">
+                {revisions.map(r => (
+                  <tr key={r.id} className={r.id === quot?.id ? 'bg-muted/50' : ''}>
+                    <td className="py-2">
+                      <button className="font-mono text-primary hover:underline" onClick={() => navigate(`/sales/quotations/${r.id}`)}>{r.quotNo}</button>
+                      <span className="ml-2 text-xs text-muted-foreground">R{r.revisionNo}</span>
+                    </td>
+                    <td className="py-2">{formatDate(r.createdAt)}</td>
+                    <td className="py-2">{r.validUntil ? formatDate(r.validUntil) : '—'}</td>
+                    <td className="py-2"><StatusBadge status={r.status} /></td>
+                    <td className="py-2 text-right">{formatCurrency(Number(r.totalAmount ?? 0))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Add/Edit Item Modal */}
       <Modal
         open={itemModal}
         onOpenChange={setItemModal}
         title="Line Item Cost Breakdown"
+        size="lg"
         footer={
           <>
             <Button variant="outline" onClick={() => setItemModal(false)}>Cancel</Button>
-            <Button onClick={handleSubmit((d) => upsertItemMutation.mutate(d))} disabled={upsertItemMutation.isPending}>
+            <Button onClick={handleSubmit((d) => upsertItemMutation.mutate(d))} disabled={upsertItemMutation.isPending || (wantEstimate && !!estimateError)}>
               {upsertItemMutation.isPending ? 'Saving…' : 'Save Item'}
             </Button>
           </>
@@ -352,35 +589,82 @@ export default function QuotationDetail() {
             />
           </FormField>
 
-          <FormField label="Quantity (pcs)" required error={itemErrors.qty?.message}>
-            <Input {...register('qty', { required: 'Qty required' })} type="number" min="1" />
-          </FormField>
+          <div className="grid grid-cols-2 gap-3">
+            <FormField label="Quantity (pcs)" required error={itemErrors.qty?.message}>
+              <Input {...register('qty', { required: 'Qty required' })} type="number" min="1" />
+            </FormField>
+            <FormField label="Lot size (pcs per setup)">
+              <Input {...register('lotSize')} type="number" min="1" placeholder={`= qty (${form.qty || 1})`} />
+            </FormField>
+          </div>
+
+          {!form.id ? (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={autoCost} onCheckedChange={v => setAutoCost(!!v)} />
+              Cost from routing (material, machining, tooling, outsourcing)
+            </label>
+          ) : editingCosted ? (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={recost} onCheckedChange={v => setRecost(!!v)} />
+              Recalculate from the current routing, rates and tools
+              <span className="text-xs text-muted-foreground">(changing qty or lot size does this too)</span>
+            </label>
+          ) : null}
+
+          {wantEstimate && (
+            <div className="rounded-md border px-3 py-2 text-xs">
+              {estimating && <p className="text-muted-foreground">Costing from routing…</p>}
+              {estimateError && <p className="text-destructive">{errMsg(estimateError) ?? 'Cannot cost this item'}</p>}
+              {estimate && !estimateError && (
+                <div className="space-y-1">
+                  <p>
+                    {estimate.routingRevision != null ? `Routing R${estimate.routingRevision}` : 'No routing'}
+                    {estimate.isEstimate && <Badge variant="warning" className="ml-2 text-[10px]">Estimate — routing not approved</Badge>}
+                    {estimate.drawingNo && <span className="ml-2 text-muted-foreground">Dwg {estimate.drawingNo} rev {estimate.drawingRevision}</span>}
+                    <span className="ml-2 text-muted-foreground">Scrap {estimate.scrapPct}% ({estimate.breakdown?.scrap.source === 'HISTORY' ? 'history' : 'default'})</span>
+                  </p>
+                  {estimate.breakdown?.warnings.map((w, i) => (
+                    <p key={i} className="flex items-start gap-1 text-yellow-800"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />{w}</p>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-4 gap-3">
+            {costInput('materialCost', 'Material (₹/pc)', routingValues?.materialCost ?? (usesRouting ? Number(form.materialCost) : undefined))}
+            {costInput('machineCost', 'Machining (₹/pc)', routingValues?.machineCost ?? (usesRouting ? Number(form.machineCost) : undefined))}
+            {costInput('toolingCost', 'Tooling (₹/pc)', routingValues?.toolingCost ?? (usesRouting ? Number(form.toolingCost) : undefined))}
+            {costInput('outsourcingCost', 'Outsourced (₹/pc)', routingValues?.outsourcingCost ?? (usesRouting ? Number(form.outsourcingCost) : undefined))}
+          </div>
+          {usesRouting && !form.id && !form.itemId && (
+            <p className="-mt-2 text-xs text-muted-foreground">Pick an item — these come from its routing and BOM.</p>
+          )}
 
           <div className="grid grid-cols-3 gap-3">
-            <FormField label="Material Cost (₹)">
-              <Input {...register('materialCost')} type="number" step="0.01" min="0" placeholder="0" />
+            {costInput('otherCost', 'Other (₹/pc)')}
+            <FormField label="Scrap %">
+              <Input {...register('scrapPct')} type="number" step="0.1" min="0" max="50"
+                placeholder={routingValues ? String(routingValues.scrapPct) : String(settings?.defaultScrapPercent ?? 0)} />
             </FormField>
-            <FormField label="Machine Cost (₹)">
-              <Input {...register('machineCost')} type="number" step="0.01" min="0" placeholder="0" />
-            </FormField>
-            <FormField label="Tooling Cost (₹)">
-              <Input {...register('toolingCost')} type="number" step="0.01" min="0" placeholder="0" />
+            <FormField label="NRE — one-time (₹)">
+              <Input {...register('nreCost')} type="number" step="0.01" min="0" placeholder="Fixture, CAM…" />
             </FormField>
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <FormField label="Overhead %">
-              <Input {...register('overheadPct')} type="number" step="0.1" min="0" max="100" placeholder="15" />
+              <Input {...register('overheadPct')} type="number" step="0.1" min="0" max="100" placeholder={defaultOh} />
             </FormField>
             <FormField label="Margin %">
-              <Input {...register('marginPct')} type="number" step="0.1" min="0" max="100" placeholder="20" />
+              <Input {...register('marginPct')} type="number" step="0.1" min="0" max="100" placeholder={defaultMargin} />
             </FormField>
             <FormField label="Override Unit Price (₹)">
               <Input {...register('unitPrice')} type="number" step="0.01" min="0" placeholder="Auto" />
             </FormField>
           </div>
 
-          <div className="flex items-center gap-2 rounded-md bg-muted px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted px-3 py-2">
             <Calculator className="h-4 w-4 text-muted-foreground" />
             <span className="text-sm text-muted-foreground">Calculated unit price:</span>
             <span className="font-bold">{previewUnitPrice !== undefined ? formatCurrency(previewUnitPrice) : '-'}</span>
@@ -388,15 +672,29 @@ export default function QuotationDetail() {
             {preview?.totalPrice !== undefined && (
               <span className="ml-auto text-xs text-muted-foreground">Line total: {formatCurrency(preview.totalPrice)}</span>
             )}
+            {preview && (
+              <p className="w-full text-xs text-muted-foreground">
+                Base {formatCurrency(preview.baseCost)} + scrap {formatCurrency(preview.scrapAmount)} + overhead {formatCurrency(preview.overheadAmount)}
+                {' '}+ margin {formatCurrency(preview.marginAmount)}{preview.nrePerPiece ? ` + NRE ${formatCurrency(preview.nrePerPiece)}/pc` : ''}
+              </p>
+            )}
           </div>
         </form>
       </Modal>
+
+      <CostBreakdownModal
+        open={!!breakdownLine}
+        onOpenChange={(v) => { if (!v) setBreakdownLine(null) }}
+        title={`Cost build-up — ${breakdownLine?.item?.code ?? ''}`}
+        breakdown={breakdownLine?.costBreakdown}
+        costedAt={breakdownLine?.costedAt}
+      />
 
       <ConfirmDialog
         open={confirmSend}
         onOpenChange={setConfirmSend}
         title="Send Quotation"
-        description="This will mark the quotation as SENT and share it with the customer. You will no longer be able to edit line items."
+        description="This will mark the quotation as SENT and share it with the customer. You will no longer be able to edit line items (use Revise for changes)."
         onConfirm={() => sendMutation.mutate()}
         isLoading={sendMutation.isPending}
         confirmLabel="Send to Customer"
@@ -407,7 +705,7 @@ export default function QuotationDetail() {
         open={confirmAccept}
         onOpenChange={setConfirmAccept}
         title="Accept Quotation"
-        description="This will accept the quotation and automatically create a Sales Order. You will be redirected to the new sales order."
+        description="This will accept the quotation and create a Sales Order. Each order line keeps the drawing revision and routing it was priced on."
         onConfirm={() => acceptMutation.mutate()}
         isLoading={acceptMutation.isPending}
         confirmLabel="Accept & Create SO"
@@ -415,13 +713,25 @@ export default function QuotationDetail() {
       />
 
       <ConfirmDialog
-        open={confirmReject}
-        onOpenChange={setConfirmReject}
-        title="Reject Quotation"
-        description="The quotation will be marked as REJECTED. If it was linked to an RFQ, the RFQ will revert to OPEN so a new quotation can be created."
-        onConfirm={() => rejectMutation.mutate()}
-        isLoading={rejectMutation.isPending}
-        confirmLabel="Reject"
+        open={confirmRevise}
+        onOpenChange={setConfirmRevise}
+        title="Revise Quotation"
+        description={`A new draft revision R${(latest?.revisionNo ?? quot?.revisionNo ?? 0) + 1} will be created with the same lines and a fresh validity. This one becomes SUPERSEDED.`}
+        onConfirm={() => reviseMutation.mutate()}
+        isLoading={reviseMutation.isPending}
+        confirmLabel="Create Revision"
+        variant="default"
+      />
+
+      <LostQuoteDialog open={lostOpen} onOpenChange={setLostOpen} onSubmit={(d) => lostMutation.mutate(d)} isLoading={lostMutation.isPending} />
+
+      <ValidityDialog
+        open={validityOpen}
+        onOpenChange={setValidityOpen}
+        current={quot?.validUntil}
+        defaultDays={settings?.quoteValidityDays ?? 30}
+        onSubmit={(d) => validityMutation.mutate(d)}
+        isLoading={validityMutation.isPending}
       />
 
       <ConfirmDialog

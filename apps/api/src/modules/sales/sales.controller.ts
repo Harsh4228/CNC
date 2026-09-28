@@ -7,10 +7,12 @@ import type { ListParams } from './sales.validators'
 // Internal cost build-up and margins on quotations are COST_ROLES only;
 // unitPrice / totalPrice / totals are customer-facing and stay visible to sales roles.
 const QUOTE_COST_FIELDS = [
-  'materialCost', 'machineCost', 'toolingCost', 'overheadPct', 'marginPct',
-  'baseCost', 'overheadAmount', 'calculatedUnitPrice', 'marginAmount',
+  'materialCost', 'machineCost', 'toolingCost', 'outsourcingCost', 'otherCost', 'scrapPct', 'nreCost',
+  'overheadPct', 'marginPct', 'baseCost', 'scrapAmount', 'overheadAmount', 'nrePerPiece',
+  'calculatedUnitPrice', 'marginAmount',
 ] as const
-const quotationLineRules: RedactRules = { cost: QUOTE_COST_FIELDS }
+const quotationLineRules: RedactRules = { cost: QUOTE_COST_FIELDS, costOnly: ['costBreakdown'] }
+const estimateRules: RedactRules = { costOnly: ['materialCost', 'machineCost', 'toolingCost', 'outsourcingCost', 'breakdown'] }
 const quotationRules: RedactRules = { nested: { items: quotationLineRules } }
 
 export const salesController = {
@@ -102,13 +104,48 @@ export const salesController = {
 
   rejectQuotation: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      success(res, await salesService.rejectQuotation(req.params.id), 'Quotation rejected')
+      success(res, await salesService.rejectQuotation(req.params.id, req.body), 'Quotation marked lost')
+    } catch (err) { next(err) }
+  },
+
+  reviseQuotation: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const quot = await salesService.reviseQuotation(req.params.id, req.user!.userId)
+      success(res, quot, `Revision ${quot.quotNo} created`, 201)
+    } catch (err) { next(err) }
+  },
+
+  recostQuotation: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await salesService.recostQuotation(req.params.id)
+      success(res, result, `${result.recosted} line(s) recalculated`)
     } catch (err) { next(err) }
   },
 
   calculateQuotationItem: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      success(res, redact(req.user?.role, salesService.calculateQuotationItem(req.body), quotationLineRules))
+      success(res, redact(req.user?.role, await salesService.calculateQuotationItem(req.body), quotationLineRules))
+    } catch (err) { next(err) }
+  },
+
+  /** GET /quotations/estimate?itemId=&qty=&lotSize= — routing cost build-up of an item. */
+  estimateItem: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { itemId, qty, lotSize } = req.query as unknown as { itemId: string; qty: number; lotSize?: number }
+      const estimate = await salesService.estimateItem(itemId, qty, lotSize)
+      success(res, redact(req.user?.role, estimate, estimateRules))
+    } catch (err) { next(err) }
+  },
+
+  getCostingSettings: async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await salesService.getCostingSettings())
+    } catch (err) { next(err) }
+  },
+
+  updateCostingSettings: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await salesService.updateCostingSettings(req.body, req.user!.userId), 'Costing settings saved')
     } catch (err) { next(err) }
   },
 

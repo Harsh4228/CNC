@@ -17,7 +17,7 @@ import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 
-type AddItemForm = { itemId: string; qty: string; drawingNo: string; notes: string }
+type AddItemForm = { itemId: string; qty: string; lotSize: string; drawingNo: string; notes: string }
 
 export default function RFQDetail() {
   const { id } = useParams<{ id: string }>()
@@ -36,15 +36,15 @@ export default function RFQDetail() {
 
   // Add item form
   const { control, register, handleSubmit, reset: resetAdd, formState: { errors: addErrors } } = useForm<AddItemForm>({
-    defaultValues: { itemId: '', qty: '', drawingNo: '', notes: '' },
+    defaultValues: { itemId: '', qty: '', lotSize: '', drawingNo: '', notes: '' },
   })
 
   const addItemMutation = useMutation({
     mutationFn: (data: AddItemForm) =>
-      salesApi.addRfqItems(id!, [{ itemId: data.itemId, qty: data.qty, drawingNo: data.drawingNo || undefined, notes: data.notes || undefined }]),
+      salesApi.addRfqItems(id!, [{ itemId: data.itemId, qty: data.qty, lotSize: data.lotSize || undefined, drawingNo: data.drawingNo || undefined, notes: data.notes || undefined }]),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['rfq', id] })
-      resetAdd({ itemId: '', qty: '', drawingNo: '', notes: '' })
+      resetAdd({ itemId: '', qty: '', lotSize: '', drawingNo: '', notes: '' })
       toast({ title: 'Item added to RFQ' })
     },
     onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
@@ -64,7 +64,7 @@ export default function RFQDetail() {
     mutationFn: () => salesApi.createQuotationFromRfq(id!),
     onSuccess: (quot: any) => {
       qc.invalidateQueries({ queryKey: ['rfq', id] })
-      toast({ title: 'Quotation created from RFQ' })
+      toast({ title: 'Quotation created from RFQ', description: quot?.warnings?.length ? quot.warnings.join(' · ') : undefined })
       setCreatingQuot(false)
       if (quot?.id) navigate(`/sales/quotations/${quot.id}`)
     },
@@ -162,7 +162,7 @@ export default function RFQDetail() {
                       {item.notes && <p className="text-xs text-muted-foreground">{item.notes}</p>}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-medium text-sm">{Number(item.qty).toLocaleString()} pcs</span>
+                      <span className="font-medium text-sm">{Number(item.qty).toLocaleString()} pcs{item.lotSize ? <span className="ml-1 text-xs font-normal text-muted-foreground">(lot {item.lotSize})</span> : null}</span>
                       {isOpen && (
                         <Button
                           variant="ghost"

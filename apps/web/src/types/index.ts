@@ -153,6 +153,30 @@ export interface MachineRate {
   depreciation: number
   total: number
   hoursPerMonth: number
+  /** Productive share of available hours used for the rate */
+  utilizationPercent: number
+  productiveHoursPerMonth: number
+}
+
+/** GET /master/machine-type-rates — the rate quotes use per machine type */
+export interface MachineTypeRate {
+  machineType: MachineType
+  rate: number | null
+  source: 'FIXED' | 'AVERAGE' | 'NONE'
+  averageRate: number | null
+  fixedRate: number | null
+  machineCount: number
+  machines: { id: string; code: string; name: string; rate: number }[]
+}
+
+/** GET /sales/costing-settings — shop defaults for quoting */
+export interface CostingSettings {
+  defaultUtilizationPercent: number
+  quoteValidityDays: number
+  defaultScrapPercent: number
+  defaultOverheadPercent: number
+  defaultMarginPercent: number
+  scrapHistoryMinPieces: number
 }
 
 /** POST /master/machines/calculate-rate */
@@ -200,6 +224,7 @@ export interface Machine {
   usefulLifeYears?: number | null
   salvageValue?: string
   avgLoadPercent?: string | null
+  utilizationPercent?: string | null
   hourlyRate?: string | null
   notes?: string | null
   costs?: MachineCost[]
@@ -327,6 +352,9 @@ export interface RoutingOperation {
   cycleTimeMin?: number | string
   isExternal: boolean
   vendorId?: string
+  /** Outsourced step: vendor price per piece or per kg of item weight */
+  externalRate?: string | number | null
+  externalRateUnit?: 'PIECE' | 'KG' | null
   notes?: string
   cuttingSpeedMmin?: string | number
   feedMmRev?: string | number
@@ -437,11 +465,24 @@ export interface RFQItem {
   itemId: string
   item?: { name: string; code: string; drawingNo?: string }
   qty: string | number
+  /** Pieces per setup for quoting (null = qty) */
+  lotSize?: number | null
   drawingNo?: string
   notes?: string
 }
 
-export type QuotationStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED'
+export type QuotationStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED' | 'SUPERSEDED'
+export type LostReason = 'PRICE' | 'DELIVERY' | 'TECHNICAL' | 'NO_RESPONSE' | 'OTHER'
+
+export interface QuotationRevision {
+  id: string
+  quotNo: string
+  revisionNo: number
+  status: QuotationStatus
+  validUntil?: string | null
+  totalAmount?: string | null
+  createdAt: string
+}
 
 export interface Quotation {
   id: string
@@ -450,13 +491,90 @@ export interface Quotation {
   customerId: string
   customer?: { id: string; name: string; code: string }
   validUntil?: string
+  /** Effective status (DRAFT / SENT past validity reads EXPIRED) */
   status: QuotationStatus
+  storedStatus?: QuotationStatus
+  revisionNo?: number
+  rootQuotationId?: string | null
   totalAmount?: string | number
   discountPct?: string | number
   taxPct?: string | number
   notes?: string
+  lostReason?: LostReason | null
+  lostNote?: string | null
+  competitorPrice?: string | null
   items?: QuotationItem[]
+  /** Detail only */
+  revisions?: QuotationRevision[]
+  isLatestRevision?: boolean
+  /** Why it can't be sent / accepted right now */
+  blockers?: string[]
+  summary?: {
+    subtotal: number; discountPct: number; discountAmount: number; taxableAmount: number
+    taxPct: number; taxAmount: number; grandTotal: number
+  }
   createdAt: string
+}
+
+/** Per-operation cost build-up frozen on a quotation line (see API sales.types.ts) */
+export interface OperationCostLine {
+  routingOperationId: string
+  sequence: number
+  operationCode: string | null
+  operationName: string | null
+  machineType: string | null
+  rate: number | null
+  rateSource: 'FIXED' | 'AVERAGE' | 'NONE' | null
+  setupMin: number
+  cycleMin: number
+  setupCost: number
+  cycleCost: number
+  toolingCost: number
+  tools: { toolId: string; code: string | null; name: string | null; quantity: number; costPerUnit: number | null; lifePieces: number | null; costPerPiece: number }[]
+  isExternal: boolean
+  vendorName: string | null
+  externalRate: number | null
+  externalRateUnit: 'PIECE' | 'KG' | null
+  outsourcingCost: number
+  actual: { cycleMin: number | null; setupMin: number | null; jobs: number; pieces: number } | null
+}
+
+export interface CostBreakdown {
+  qty: number
+  lotSize: number
+  weightKg: number | null
+  material: { materialId: string; code: string | null; name: string | null; qtyPerPiece: number; unit: string; unitCost: number | null; cost: number }[]
+  operations: OperationCostLine[]
+  scrap: { pct: number; source: 'HISTORY' | 'DEFAULT'; pieces: number }
+  routing: { id: string; revision: number; status: 'APPROVED' | 'DRAFT' } | null
+  warnings: string[]
+}
+
+
+/** GET /sales/quotations/estimate — routing cost of one piece (see API quoteCosting.ts) */
+export interface ItemCostEstimate {
+  materialCost: number
+  machineCost: number
+  toolingCost: number
+  outsourcingCost: number
+  scrapPct: number
+  lotSize: number
+  routingId: string | null
+  routingRevision: number | null
+  isEstimate: boolean
+  drawingRevisionId: string | null
+  drawingNo: string | null
+  drawingRevision: string | null
+  breakdown?: CostBreakdown
+}
+export interface QuotationLineCheck {
+  needsReview: boolean
+  isEstimate: boolean
+  drawingChanged: boolean
+  routingChanged: boolean
+  currentDrawingRevision: string | null
+  currentRoutingRevision: number | null
+  warnings: string[]
 }
 
 export interface QuotationItem {
@@ -465,13 +583,27 @@ export interface QuotationItem {
   itemId: string
   item?: { name: string; code: string }
   qty: string | number
+  lotSize?: number | null
   materialCost?: string | number
   machineCost?: string | number
   toolingCost?: string | number
+  outsourcingCost?: string | number
+  otherCost?: string | number
+  scrapPct?: string | number
+  nreCost?: string | number
   overheadPct?: string | number
   marginPct?: string | number
   unitPrice?: string | number
   totalPrice?: string | number
+  routingId?: string | null
+  routingRevision?: number | null
+  drawingRevisionId?: string | null
+  drawingNo?: string | null
+  drawingRevision?: string | null
+  isEstimate?: boolean
+  costBreakdown?: CostBreakdown | null
+  costedAt?: string | null
+  check?: QuotationLineCheck
 }
 
 export type SOStatus = 'OPEN' | 'IN_PROGRESS' | 'DISPATCHED' | 'INVOICED' | 'CLOSED' | 'CANCELLED'

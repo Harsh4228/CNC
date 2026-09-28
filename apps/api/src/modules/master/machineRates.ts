@@ -1,0 +1,82 @@
+// Quoting rate per machine type. A routing step names a machine TYPE (the job goes to whichever machine
+// of that type is free), so quotes use the type's rate: a fixed rate from machine_type_rates when set,
+// else the average hour rate of the active machines of that type. A machine's own hourly_rate override
+// counts as its rate; otherwise its rate is calculated from cost heads + depreciation (machineCost.ts).
+import { eq, inArray } from 'drizzle-orm'
+import { db } from '@/config/database'
+import { machines, machineCosts, costHeads, machineTypeRates, machineTypeEnum } from '@/db/schema'
+import { getCostingSettings } from '@/services/costingSettings'
+import { machineHourRate } from './machineCost'
+
+export type MachineType = (typeof machineTypeEnum.enumValues)[number]
+
+export interface MachineTypeRate {
+  machineType: MachineType
+  /** Rate the quote uses (₹ per productive hour) or null when the type has no machines and no fixed rate */
+  rate: number | null
+  source: 'FIXED' | 'AVERAGE' | 'NONE'
+  averageRate: number | null
+  fixedRate: number | null
+  machineCount: number
+  machines: { id: string; code: string; name: string; rate: number }[]
+}
+
+const money = (v: number) => Math.round(v * 100) / 100
+
+/** Hour rate of every active machine (own fixed rate, else calculated). */
+export const activeMachineRates = async () => {
+  const { defaultUtilizationPercent } = await getCostingSettings()
+  const rows = await db.select().from(machines).where(eq(machines.isActive, true))
+  const ids = rows.map(m => m.id)
+  const lines = ids.length
+    ? await db
+      .select({ machineId: machineCosts.machineId, amount: machineCosts.amount, basis: costHeads.basis })
+      .from(machineCosts)
+      .innerJoin(costHeads, eq(machineCosts.costHeadId, costHeads.id))
+      .where(inArray(machineCosts.machineId, ids))
+    : []
+  const rates = rows.map(m => {
+    const own = m.hourlyRate === null ? null : Number(m.hourlyRate)
+    const computed = machineHourRate({ ...m, defaultUtilizationPercent }, lines.filter(l => l.machineId === m.id)).total
+    return { id: m.id, code: m.code, name: m.name, machineType: m.machineType, rate: own ?? computed }
+  })
+  return rates
+}
+
+/** One row per machine type (all enum values), with the rate quotes will use. */
+export const getMachineTypeRates = async (): Promise<MachineTypeRate[]> => {
+  const [perMachine, fixed] = await Promise.all([
+    activeMachineRates(),
+    db.select({ machineType: machineTypeRates.machineType, hourlyRate: machineTypeRates.hourlyRate }).from(machineTypeRates),
+  ])
+  const fixedByType = new Map(fixed.map(f => [f.machineType, Number(f.hourlyRate)]))
+  const typeRates = machineTypeEnum.enumValues.map((machineType): MachineTypeRate => {
+    const ofType = perMachine.filter(m => m.machineType === machineType)
+    const averageRate = ofType.length ? money(ofType.reduce((s, m) => s + m.rate, 0) / ofType.length) : null
+    const fixedRate = fixedByType.get(machineType) ?? null
+    const rate = fixedRate ?? averageRate
+    return {
+      machineType,
+      rate,
+      source: fixedRate !== null ? 'FIXED' : averageRate !== null ? 'AVERAGE' : 'NONE',
+      averageRate,
+      fixedRate,
+      machineCount: ofType.length,
+      machines: ofType.map(({ id, code, name, rate: r }) => ({ id, code, name, rate: r })),
+    }
+  })
+  return typeRates
+}
+
+/** Sets (or with null clears) the fixed quoting rate of a machine type. */
+export const setMachineTypeRate = async (machineType: MachineType, hourlyRate: number | null) => {
+  if (hourlyRate === null) {
+    await db.delete(machineTypeRates).where(eq(machineTypeRates.machineType, machineType))
+  } else {
+    await db.insert(machineTypeRates)
+      .values({ machineType, hourlyRate: String(hourlyRate) })
+      .onConflictDoUpdate({ target: machineTypeRates.machineType, set: { hourlyRate: String(hourlyRate), updatedAt: new Date() } })
+  }
+  const all = await getMachineTypeRates()
+  return all.find(r => r.machineType === machineType)!
+}

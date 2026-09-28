@@ -11,6 +11,7 @@ import { itemController as item } from './controllers/item.controller'
 import { routingController as routing } from './controllers/routing.controller'
 import { operationController as operation } from './controllers/operation.controller'
 import { costHeadController as costHead } from './controllers/costHead.controller'
+import { machineTypeRateController as machineTypeRate } from './controllers/machineTypeRate.controller'
 import { materialController as material } from './controllers/material.controller'
 import { toolController as tool } from './controllers/tool.controller'
 import { gaugeController as gauge } from './controllers/gauge.controller'
@@ -86,6 +87,10 @@ router.post('/items/:id/bom', requireAny('ADMIN', 'MANAGER'), validate({ params:
 router.get('/items/:id/production-analytics', byId, item.getProductionAnalytics)
 
 // COST HEADS — cost data: COST_ROLES only, including reads
+// MACHINE TYPE RATES — quoting rate per machine type (average of its machines, or fixed). Cost data.
+router.get('/machine-type-rates', costRoles, validate({ query: v.emptyObject }), machineTypeRate.list)
+router.put('/machine-type-rates/:machineType', requireAny('ADMIN', 'MANAGER'), validate({ params: v.machineTypeParams, body: v.setMachineTypeRateSchema }), machineTypeRate.set)
+
 router.get('/cost-heads', costRoles, list, costHead.list)
 router.post('/cost-heads', requireAny('ADMIN', 'MANAGER'), validate({ body: v.createCostHeadSchema }), costHead.create)
 router.put('/cost-heads/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateCostHeadSchema }), costHead.update)

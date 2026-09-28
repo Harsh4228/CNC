@@ -105,6 +105,8 @@ export const machines = pgTable('machines', {
   salvageValue: numeric('salvage_value', { precision: 14, scale: 2 }).notNull().default('0'),
   // Share of rated kW actually drawn; used with PER_KWH cost heads
   avgLoadPercent: numeric('avg_load_percent', { precision: 5, scale: 2 }),
+  // Productive share of available hours (setups, waiting, breakdowns excluded); null = shop default (80%)
+  utilizationPercent: numeric('utilization_percent', { precision: 5, scale: 2 }),
   // Fixed rate charged to customers; null = use the computed machine hour rate
   hourlyRate: numeric('hourly_rate', { precision: 10, scale: 2 }),
 
@@ -150,6 +152,14 @@ export const machinePmSchedules = pgTable('machine_pm_schedules', {
   nextDueAt: timestamp('next_due_at'),
   checklistJson: json('checklist_json'),
   isActive: boolean('is_active').notNull().default(true),
+})
+
+// Quoting rate per machine type (routing steps name a type, not a machine). Without a row the rate is
+// the average of the active machines of that type; a row fixes it.
+export const machineTypeRates = pgTable('machine_type_rates', {
+  machineType: machineTypeEnum('machine_type').primaryKey(),
+  hourlyRate: numeric('hourly_rate', { precision: 10, scale: 2 }).notNull(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
 })
 
 export const costHeads = pgTable('cost_heads', {
@@ -237,6 +247,9 @@ export const routingOperations = pgTable('routing_operations', {
   cycleTimeMin: numeric('cycle_time_min', { precision: 8, scale: 2 }),
   isExternal: boolean('is_external').notNull().default(false),
   vendorId: uuid('vendor_id').references(() => vendors.id),
+  // Outsourced step: vendor price per piece or per kg (kg uses the item's weight)
+  externalRate: numeric('external_rate', { precision: 12, scale: 2 }),
+  externalRateUnit: varchar('external_rate_unit', { length: 10 }),
   notes: text('notes'),
   cuttingSpeedMmin: numeric('cutting_speed_m_min', { precision: 8, scale: 2 }),
   feedMmRev: numeric('feed_mm_rev', { precision: 8, scale: 4 }),
