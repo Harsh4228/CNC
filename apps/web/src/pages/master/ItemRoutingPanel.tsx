@@ -24,7 +24,7 @@ import { z } from 'zod'
 import {
   ChevronDown, ChevronRight, Plus, Trash2, Save, X, Check,
   GitBranch, Wrench, Gauge, BookOpen, Star,
-  Cpu, Ruler, Sparkles, Copy,
+  Cpu, Ruler, Sparkles, FileCode,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -35,7 +35,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
 import { toast } from '@/components/ui/use-toast'
-import { masterApi, engineeringApi } from '@/lib/api'
+import { masterApi } from '@/lib/api'
+import { NcProgramDialog } from './NcProgramDialog'
 import { formatDate } from '@/lib/utils'
 import { NewRoutingDialog } from './NewRoutingDialog'
 
@@ -72,6 +73,7 @@ function InfoPill({ label, value }: { label: string; value: string | null | unde
 let _key = 0
 interface OpRow {
   _key: number
+  id?: string
   sequence: number
   operationId: string
   machineType: string
@@ -95,6 +97,7 @@ interface OpRow {
 function fromApiOp(op: any): OpRow {
   return {
     _key: ++_key,
+    id: op.id,
     sequence: op.sequence ?? 10,
     operationId: op.operationId ?? op.operation?.id ?? '',
     machineType: op.machineType ?? '',
@@ -118,6 +121,7 @@ function fromApiOp(op: any): OpRow {
 
 function toApiPayload(row: OpRow) {
   return {
+    id: row.id,
     sequence: Number(row.sequence),
     operationId: row.operationId || undefined,
     machineType: row.machineType || undefined,
@@ -149,24 +153,14 @@ function toApiPayload(row: OpRow) {
 function OperationCard({
   op,
   dimensions,
+  itemCode,
 }: {
   op: any
   dimensions: any[]
+  itemCode: string
 }) {
   const [open, setOpen] = useState(false)
-  const [ncModalOpen, setNcModalOpen] = useState(false)
-  const [ncData, setNcData] = useState<any>(null)
-  const [ncCopied, setNcCopied] = useState(false)
-
-  const ncMutation = useMutation({
-    mutationFn: () => engineeringApi.generateNcCode(op.id),
-    onSuccess: (data: any) => {
-      setNcData(data)
-      setNcModalOpen(true)
-    },
-    onError: (e: any) =>
-      toast({ title: 'NC generation failed', description: e?.response?.data?.message, variant: 'destructive' }),
-  })
+  const [ncOpen, setNcOpen] = useState(false)
 
   const hasMachining = op.cuttingSpeedMmin || op.feedMmRev || op.depthOfCutMm || op.spindleRpm || op.coolantType || op.surfaceFinishRa
   const hasTools = (op.tools ?? []).length > 0
@@ -214,16 +208,22 @@ function OperationCard({
               {op.tools.length}
             </Badge>
           )}
-          {op.machineType && (
-            <Button
-              size="sm" variant="outline"
-              className="h-6 text-xs gap-1 bg-purple-50 border-purple-200 text-purple-700 hover:bg-purple-100"
-              onClick={(e) => { e.stopPropagation(); ncMutation.mutate() }}
-              disabled={ncMutation.isPending}
+          {op.ncProgramRef && (
+            <Badge variant="outline" className="text-xs font-mono">
+              <FileCode className="mr-1 h-3 w-3" />{op.ncProgramRef}
+            </Badge>
+          )}
+          {!op.isExternal && (
+            <span
+              role="button"
+              tabIndex={0}
+              className="inline-flex h-6 items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 text-xs text-purple-700 hover:bg-purple-100"
+              onClick={(e) => { e.stopPropagation(); setNcOpen(true) }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setNcOpen(true) } }}
             >
-              <Sparkles className={`h-3 w-3 ${ncMutation.isPending ? 'animate-spin' : ''}`} />
-              {ncMutation.isPending ? 'Generating…' : 'NC Code'}
-            </Button>
+              <Sparkles className="h-3 w-3" />
+              {op.ncProgramRef ? 'New NC Version' : 'NC Program'}
+            </span>
           )}
         </span>
       </button>
@@ -276,6 +276,14 @@ function OperationCard({
             </div>
           )}
 
+          {/* Tools + planning notes from the process plan */}
+          {op.notes && (
+            <div className="px-4 py-3">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Notes</p>
+              <p className="whitespace-pre-wrap text-sm text-muted-foreground">{op.notes}</p>
+            </div>
+          )}
+
           {/* Drawing dimensions */}
           {hasDims && (
             <div className="px-4 py-3">
@@ -288,6 +296,7 @@ function OperationCard({
                     <tr className="border-b">
                       <th className="pb-1 text-left font-medium text-muted-foreground w-8">#</th>
                       <th className="pb-1 text-left font-medium text-muted-foreground">Feature</th>
+                      <th className="pb-1 text-right font-medium text-muted-foreground">Qty</th>
                       <th className="pb-1 text-left font-medium text-muted-foreground">Type</th>
                       <th className="pb-1 text-right font-medium text-muted-foreground">Nominal</th>
                       <th className="pb-1 text-right font-medium text-muted-foreground">+Tol</th>
@@ -295,11 +304,13 @@ function OperationCard({
                       <th className="pb-1 text-right font-medium text-muted-foreground text-green-700">UL</th>
                       <th className="pb-1 text-right font-medium text-muted-foreground text-red-700">LL</th>
                       <th className="pb-1 text-left font-medium text-muted-foreground">Unit</th>
+                      <th className="pb-1 text-left font-medium text-muted-foreground">Instrument</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
                     {dimensions.map((dim: any) => {
-                      const { ul, ll } = computeLimits(dim.nominalValue, dim.tolerancePlus, dim.toleranceMinus)
+                      const ul = dim.limitType === 'REF' ? 'REF' : dim.limitType === 'MIN' ? null : dim.upperLimit ?? computeLimits(dim.nominalValue, dim.tolerancePlus, dim.toleranceMinus).ul
+                      const ll = dim.limitType === 'REF' ? 'REF' : dim.limitType === 'MAX' ? null : dim.lowerLimit ?? computeLimits(dim.nominalValue, dim.tolerancePlus, dim.toleranceMinus).ll
                       return (
                         <tr
                           key={dim.id}
@@ -310,15 +321,17 @@ function OperationCard({
                             {dim.balloonNo ?? '—'}
                           </td>
                           <td className="py-1 font-medium">{dim.dimensionName}</td>
+                          <td className="py-1 text-right font-mono">{dim.quantity > 1 ? `${dim.quantity}X` : '1'}</td>
                           <td className="py-1">
                             <Badge variant="outline" className="text-[10px] px-1 py-0">{dim.dimensionType}</Badge>
                           </td>
                           <td className="py-1 text-right font-mono">{dim.nominalValue ?? '—'}</td>
-                          <td className="py-1 text-right font-mono text-muted-foreground">{dim.tolerancePlus ?? '—'}</td>
-                          <td className="py-1 text-right font-mono text-muted-foreground">{dim.toleranceMinus ?? '—'}</td>
+                          <td className="py-1 text-right font-mono text-muted-foreground">{dim.toleranceText ?? dim.tolerancePlus ?? '—'}</td>
+                          <td className="py-1 text-right font-mono text-muted-foreground">{dim.limitType && dim.limitType !== 'BILATERAL' && dim.limitType !== 'NONE' ? dim.limitType : dim.toleranceMinus ?? '—'}</td>
                           <td className="py-1 text-right font-mono text-green-700">{ul ?? '—'}</td>
                           <td className="py-1 text-right font-mono text-red-700">{ll ?? '—'}</td>
                           <td className="py-1 text-muted-foreground">{dim.unit ?? '—'}</td>
+                          <td className="py-1 text-muted-foreground">{dim.measuringInstrument ?? '—'}</td>
                         </tr>
                       )
                     })}
@@ -411,57 +424,7 @@ function OperationCard({
         </div>
       )}
 
-      {/* NC Code Modal */}
-      <Modal open={ncModalOpen} onOpenChange={(v) => { setNcModalOpen(v); if (!v) setNcCopied(false) }} title={`NC Code — Op ${op.sequence} ${op.operation?.name ?? ''}`} size="lg">
-        {ncData && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm">
-                {ncData.programNo && <span className="font-mono bg-muted rounded px-2 py-0.5">{ncData.programNo}</span>}
-                {ncData.controller && <span className="text-muted-foreground">Controller: {ncData.controller}</span>}
-              </div>
-              <Button
-                variant="outline" size="sm" className="h-7 text-xs gap-1"
-                onClick={() => {
-                  navigator.clipboard.writeText(ncData.code ?? '')
-                  setNcCopied(true)
-                  setTimeout(() => setNcCopied(false), 2000)
-                }}
-              >
-                {ncCopied ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
-                {ncCopied ? 'Copied!' : 'Copy'}
-              </Button>
-            </div>
-            <pre className="bg-gray-950 text-green-300 rounded-md p-4 text-xs font-mono overflow-auto max-h-96 whitespace-pre leading-relaxed">
-              {ncData.code}
-            </pre>
-            {(ncData.toolList ?? []).length > 0 && (
-              <div>
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Tool List</p>
-                <div className="space-y-1">
-                  {ncData.toolList.map((t: any, i: number) => (
-                    <div key={i} className="text-xs flex gap-2">
-                      <span className="font-mono bg-muted px-1 rounded">{t.toolNo ?? t.tool_no ?? `T${i + 1}`}</span>
-                      <span>{t.description ?? t.desc ?? String(t)}</span>
-                      {t.diameter && <span className="text-muted-foreground">Ø{t.diameter}</span>}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-            {(ncData.notes ?? []).length > 0 && (
-              <div>
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Programmer Notes</p>
-                <ul className="space-y-0.5">
-                  {ncData.notes.map((n: string, i: number) => (
-                    <li key={i} className="text-xs text-muted-foreground">• {n}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
+      <NcProgramDialog op={op} itemCode={itemCode} open={ncOpen} onOpenChange={setNcOpen} />
     </div>
   )
 }
@@ -657,14 +620,30 @@ function WorkInstructionsModal({
 
 // ── Main panel ────────────────────────────────────────────────────────────────
 
-export function ItemRoutingPanel({ itemId }: { itemId: string }) {
+export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCode: string }) {
   const qc = useQueryClient()
 
-  // Basic list (routing IDs, revisions, status)
-  const { data: routingList = [] } = useQuery({
+  // Every routing revision of the item (active first), each with the drawing revision it was planned from
+  const { data: allRoutings = [] } = useQuery({
     queryKey: ['item-routings', itemId],
-    queryFn: () => masterApi.getItemRoutings(itemId),
-    select: (d: any) => (Array.isArray(d) ? d : d?.items ?? (d ? [d] : [])),
+    queryFn: () => masterApi.getRoutings({ itemId, limit: 100 }),
+    select: (d: any) => ((Array.isArray(d) ? d : d?.items ?? []) as any[])
+      .sort((a, b) => Number(b.isActive) - Number(a.isActive) || +new Date(b.createdAt) - +new Date(a.createdAt)),
+  })
+  const [shownId, setShownId] = useState<string | null>(null)
+  const shown = allRoutings.find((r: any) => r.id === shownId) ?? allRoutings[0]
+  const routingList = shown ? [shown] : []
+
+  const activateMutation = useMutation({
+    mutationFn: (routingId: string) => masterApi.activateRouting(routingId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['item-routings', itemId] })
+      qc.invalidateQueries({ queryKey: ['item-routing-ops', itemId] })
+      qc.invalidateQueries({ queryKey: ['revision-routings'] })
+      qc.invalidateQueries({ queryKey: ['item-flow-status', itemId] })
+      toast({ title: 'Routing activated', description: 'Production now uses this routing.' })
+    },
+    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
   // Operations master (for dropdowns)
@@ -744,7 +723,7 @@ export function ItemRoutingPanel({ itemId }: { itemId: string }) {
       const existingOps = fullDataMap[routingId]?.ops ?? []
       return masterApi.updateRoutingOperations(routingId, {
         operations: opRows.map(row => {
-          const existing = existingOps.find((op: any) => op.operationId === row.operationId && op.sequence === row.sequence)
+          const existing = row.id ? existingOps.find((op: any) => op.id === row.id) : undefined
           return {
             ...toApiPayload(row),
             tools: (existing?.tools ?? []).map((t: any) => ({ toolId: t.toolId, quantity: t.quantity, expectedLifePieces: t.expectedLifePieces, toolPosition: t.toolPosition, insertGrade: t.insertGrade, cuttingSpeedMmin: t.cuttingSpeedMmin, feedMmRev: t.feedMmRev })),
@@ -753,9 +732,11 @@ export function ItemRoutingPanel({ itemId }: { itemId: string }) {
         }),
       })
     },
-    onSuccess: (_, routingId) => {
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['item-routings', itemId] })
       qc.invalidateQueries({ queryKey: ['routing-full-bulk'] })
+      qc.invalidateQueries({ queryKey: ['item-routing-ops', itemId] })
+      qc.invalidateQueries({ queryKey: ['item-flow-status', itemId] })
       toast({ title: 'Operations saved' })
       cancelEdit()
     },
@@ -783,6 +764,22 @@ export function ItemRoutingPanel({ itemId }: { itemId: string }) {
         </Button>
       </div>
 
+      {allRoutings.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">Routing revisions:</span>
+          {allRoutings.map((r: any) => (
+            <button key={r.id} type="button" onClick={() => setShownId(r.id)}
+              className={`rounded-md border px-2.5 py-1 text-left text-xs transition-colors ${r.id === shown?.id ? 'border-primary bg-primary/10' : 'hover:bg-muted/50'}`}>
+              <span className="font-semibold">Rev {r.revision}</span>
+              {r.isActive && <span className="ml-1 text-green-700">● active</span>}
+              <span className="block text-[10px] text-muted-foreground">
+                {r.source ? `from ${r.source.drawingNo ?? 'drawing'} Rev ${r.source.revision}` : 'manual'} · {r.operationCount ?? 0} ops · {formatDate(r.createdAt)}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {(routingList as any[]).length === 0 && (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-10 text-muted-foreground">
@@ -807,7 +804,17 @@ export function ItemRoutingPanel({ itemId }: { itemId: string }) {
                 <div className="flex items-center gap-2 flex-wrap">
                   <GitBranch className="h-4 w-4 text-muted-foreground" />
                   <span className="font-semibold">Revision {routing.revision}</span>
-                  {routing.isActive && <Badge variant="outline" className="text-xs">Active</Badge>}
+                  {routing.isActive
+                    ? <Badge variant="outline" className="text-xs text-green-700 border-green-300">Active — used in production</Badge>
+                    : <Button size="sm" variant="outline" className="h-6 text-xs" disabled={activateMutation.isPending}
+                        onClick={() => window.confirm(`Make routing Rev ${routing.revision} the active routing for production?`) && activateMutation.mutate(routing.id)}>
+                        Activate
+                      </Button>}
+                  {routing.source && (
+                    <Badge variant="secondary" className="text-xs font-normal">
+                      from drawing {routing.source.drawingNo ?? ''} Rev {routing.source.revision}
+                    </Badge>
+                  )}
                   {routing.approvedAt ? (
                     <Badge className="text-xs bg-green-100 text-green-700 border-green-200">
                       <Check className="mr-1 h-3 w-3" />
@@ -878,6 +885,7 @@ export function ItemRoutingPanel({ itemId }: { itemId: string }) {
                         key={op.id}
                         op={op}
                         dimensions={dimMap.get(op.id) ?? []}
+                        itemCode={itemCode}
                       />
                     ))}
                   </div>

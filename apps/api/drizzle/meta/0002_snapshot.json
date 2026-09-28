@@ -1,5 +1,5 @@
 {
-  "id": "8c2ca9c0-9c92-4291-bd7e-4fcb657855f5",
+  "id": "7f05cd33-b9f4-4987-b582-591143ee7d2f",
   "prevId": "b87d2a5c-a457-4a56-a444-3b720cab395e",
   "version": "6",
   "dialect": "postgresql",
@@ -622,6 +622,19 @@
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false
+        },
+        "drawing_revision_id": {
+          "name": "drawing_revision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "needs_review": {
+          "name": "needs_review",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_by": {
           "name": "created_by",
@@ -2120,6 +2133,517 @@
         }
       }
     },
+    "public.drawing_dimensions": {
+      "name": "drawing_dimensions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "revision_id": {
+          "name": "revision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "balloon_no": {
+          "name": "balloon_no",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dimension_name": {
+          "name": "dimension_name",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "feature_description": {
+          "name": "feature_description",
+          "type": "varchar(300)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "fit_class": {
+          "name": "fit_class",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "surface_finish_ra": {
+          "name": "surface_finish_ra",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'MANUAL'"
+        },
+        "tolerance_text": {
+          "name": "tolerance_text",
+          "type": "varchar(60)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "limit_type": {
+          "name": "limit_type",
+          "type": "varchar(12)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tolerance_source": {
+          "name": "tolerance_source",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "upper_limit": {
+          "name": "upper_limit",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lower_limit": {
+          "name": "lower_limit",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "table_column": {
+          "name": "table_column",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "feature_kind": {
+          "name": "feature_kind",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "measuring_instrument": {
+          "name": "measuring_instrument",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gauge_id": {
+          "name": "gauge_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dimension_type": {
+          "name": "dimension_type",
+          "type": "dimension_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'OTHER'"
+        },
+        "is_parametric": {
+          "name": "is_parametric",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "size_variant": {
+          "name": "size_variant",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sap_code": {
+          "name": "sap_code",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nominal_value": {
+          "name": "nominal_value",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tolerance_plus": {
+          "name": "tolerance_plus",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tolerance_minus": {
+          "name": "tolerance_minus",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unit": {
+          "name": "unit",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'mm'"
+        },
+        "gdt_symbol": {
+          "name": "gdt_symbol",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "datum_reference": {
+          "name": "datum_reference",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_critical": {
+          "name": "is_critical",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "standard_reference": {
+          "name": "standard_reference",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "routing_operation_id": {
+          "name": "routing_operation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "drawing_dimensions_revision_id_drawing_revisions_id_fk": {
+          "name": "drawing_dimensions_revision_id_drawing_revisions_id_fk",
+          "tableFrom": "drawing_dimensions",
+          "tableTo": "drawing_revisions",
+          "columnsFrom": [
+            "revision_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "drawing_dimensions_gauge_id_gauges_id_fk": {
+          "name": "drawing_dimensions_gauge_id_gauges_id_fk",
+          "tableFrom": "drawing_dimensions",
+          "tableTo": "gauges",
+          "columnsFrom": [
+            "gauge_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "drawing_dimensions_routing_operation_id_routing_operations_id_fk": {
+          "name": "drawing_dimensions_routing_operation_id_routing_operations_id_fk",
+          "tableFrom": "drawing_dimensions",
+          "tableTo": "routing_operations",
+          "columnsFrom": [
+            "routing_operation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {}
+    },
+    "public.drawing_extractions": {
+      "name": "drawing_extractions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "revision_id": {
+          "name": "revision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "document_no": {
+          "name": "document_no",
+          "type": "varchar(300)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "drawing_no": {
+          "name": "drawing_no",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "drawing_title": {
+          "name": "drawing_title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "drawn_by": {
+          "name": "drawn_by",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checked_by": {
+          "name": "checked_by",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_by_name": {
+          "name": "approved_by_name",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issue_date": {
+          "name": "issue_date",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issue_no": {
+          "name": "issue_no",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "material": {
+          "name": "material",
+          "type": "varchar(300)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scale": {
+          "name": "scale",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "company": {
+          "name": "company",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unit": {
+          "name": "unit",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'mm'"
+        },
+        "general_tolerance": {
+          "name": "general_tolerance",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "balloon_count": {
+          "name": "balloon_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "page_count": {
+          "name": "page_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "method": {
+          "name": "method",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'TEXT'"
+        },
+        "ai_model": {
+          "name": "ai_model",
+          "type": "varchar(60)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "part_type": {
+          "name": "part_type",
+          "type": "varchar(30)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "part_description": {
+          "name": "part_description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "heat_treatment": {
+          "name": "heat_treatment",
+          "type": "varchar(300)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "surface_treatment": {
+          "name": "surface_treatment",
+          "type": "varchar(300)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "general_surface_finish": {
+          "name": "general_surface_finish",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stock_suggestion": {
+          "name": "stock_suggestion",
+          "type": "varchar(300)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "warnings": {
+          "name": "warnings",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_parametric": {
+          "name": "is_parametric",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "variants": {
+          "name": "variants",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "selected_variant": {
+          "name": "selected_variant",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "item_code": {
+          "name": "item_code",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "default_tolerance": {
+          "name": "default_tolerance",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "default_angle_tolerance": {
+          "name": "default_angle_tolerance",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "raw_result": {
+          "name": "raw_result",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "extracted_at": {
+          "name": "extracted_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "drawing_extractions_revision_id_drawing_revisions_id_fk": {
+          "name": "drawing_extractions_revision_id_drawing_revisions_id_fk",
+          "tableFrom": "drawing_extractions",
+          "tableTo": "drawing_revisions",
+          "columnsFrom": [
+            "revision_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "drawing_extractions_revision_id_unique": {
+          "name": "drawing_extractions_revision_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "revision_id"
+          ]
+        }
+      }
+    },
     "public.drawing_revisions": {
       "name": "drawing_revisions",
       "schema": "",
@@ -2152,6 +2676,18 @@
         "change_notes": {
           "name": "change_notes",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "received_date": {
+          "name": "received_date",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "customer_ref": {
+          "name": "customer_ref",
+          "type": "varchar(100)",
           "primaryKey": false,
           "notNull": false
         },
@@ -2216,7 +2752,7 @@
           "name": "item_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "drawing_no": {
           "name": "drawing_no",
@@ -2226,15 +2762,24 @@
         },
         "title": {
           "name": "title",
-          "type": "varchar(255)",
+          "type": "varchar(300)",
           "primaryKey": false,
           "notNull": false
         },
-        "customer_id": {
-          "name": "customer_id",
-          "type": "uuid",
+        "drawing_type": {
+          "name": "drawing_type",
+          "type": "drawing_type",
+          "typeSchema": "public",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "'PART'"
+        },
+        "is_primary": {
+          "name": "is_primary",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "current_revision": {
           "name": "current_revision",
@@ -2264,19 +2809,6 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "drawings_customer_id_customers_id_fk": {
-          "name": "drawings_customer_id_customers_id_fk",
-          "tableFrom": "drawings",
-          "tableTo": "customers",
-          "columnsFrom": [
-            "customer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2286,71 +2818,6 @@
           "nullsNotDistinct": false,
           "columns": [
             "drawing_no"
-          ]
-        }
-      }
-    },
-    "public.item_drawings": {
-      "name": "item_drawings",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "item_id": {
-          "name": "item_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "drawing_id": {
-          "name": "drawing_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "item_drawings_item_id_items_id_fk": {
-          "name": "item_drawings_item_id_items_id_fk",
-          "tableFrom": "item_drawings",
-          "tableTo": "items",
-          "columnsFrom": [
-            "item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "item_drawings_drawing_id_drawings_id_fk": {
-          "name": "item_drawings_drawing_id_drawings_id_fk",
-          "tableFrom": "item_drawings",
-          "tableTo": "drawings",
-          "columnsFrom": [
-            "drawing_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "item_drawings_unique": {
-          "name": "item_drawings_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "item_id",
-            "drawing_id"
           ]
         }
       }
@@ -2453,6 +2920,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "routing_operation_id": {
+          "name": "routing_operation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "program_no": {
           "name": "program_no",
           "type": "varchar(100)",
@@ -2506,6 +2979,19 @@
             "id"
           ],
           "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "nc_programs_routing_operation_id_routing_operations_id_fk": {
+          "name": "nc_programs_routing_operation_id_routing_operations_id_fk",
+          "tableFrom": "nc_programs",
+          "tableTo": "routing_operations",
+          "columnsFrom": [
+            "routing_operation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -8645,6 +9131,31 @@
         "HR",
         "SAFETY",
         "CUSTOMER"
+      ]
+    },
+    "public.dimension_type": {
+      "name": "dimension_type",
+      "schema": "public",
+      "values": [
+        "DIAMETER",
+        "RADIUS",
+        "LENGTH",
+        "ANGLE",
+        "THREAD",
+        "GDT",
+        "DEPTH",
+        "CHAMFER",
+        "OTHER"
+      ]
+    },
+    "public.drawing_type": {
+      "name": "drawing_type",
+      "schema": "public",
+      "values": [
+        "PART",
+        "ASSEMBLY",
+        "PROCESS",
+        "INSPECTION"
       ]
     },
     "public.ppap_status": {

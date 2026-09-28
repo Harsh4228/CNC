@@ -6,6 +6,7 @@ import rateLimit from 'express-rate-limit'
 import { createServer } from 'http'
 import { Server as SocketIOServer } from 'socket.io'
 import path from 'path'
+import fs from 'fs'
 
 import { env } from '@/config/env'
 import { errorHandler } from '@/middleware/errorHandler'
@@ -55,7 +56,8 @@ const authLimiter = rateLimit({
 app.use('/api/v1/auth/login', authLimiter)
 app.use('/api/v1/auth/refresh', authLimiter)
 
-// Static file serving for uploads
+// Static file serving for uploads (multer does not create the folder itself)
+fs.mkdirSync(path.resolve(env.UPLOAD_DIR), { recursive: true })
 app.use('/uploads', express.static(path.resolve(env.UPLOAD_DIR)))
 
 // API Routes

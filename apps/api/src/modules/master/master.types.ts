@@ -44,7 +44,7 @@ export type ItemWithLinks = ItemInsert & { bom?: BomInput[]; drawingIds?: string
 export type RoutingOperationInput = z.infer<typeof routingOperationLine>
 export type NewRoutingInput = {
   revision?: number
-  operations: Omit<RoutingOperationInput, 'tools' | 'gauges'>[]
+  operations: Omit<RoutingOperationInput, 'id' | 'tools' | 'gauges'>[]
   /** Copy every step (with tools / gauges) from the item's current active routing */
   copyFromCurrent?: boolean
 }

@@ -13,6 +13,14 @@ const envSchema = z.object({
   COMPANY_NAME: z.string().default('CNC Machine Shop Pvt Ltd'),
   COMPANY_GST: z.string().default(''),
   COMPANY_ADDRESS: z.string().default(''),
+  // Optional: AI features are disabled (with a clear message) when the key is missing
+  ANTHROPIC_API_KEY: z.string().optional(),
+  ANTHROPIC_MODEL: z.string().optional(),
+  // Temporary Azure gpt-4o test provider (AI_PROVIDER=azure)
+  AI_PROVIDER: z.string().optional(),
+  AZURE_AI_RESOURCE: z.string().optional(),
+  AZURE_AI_KEY: z.string().optional(),
+  AZURE_AI_DEPLOYMENT: z.string().optional(),
 })
 
 const parsed = envSchema.safeParse(process.env)

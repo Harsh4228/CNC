@@ -26,6 +26,18 @@ foreach ($port in 4000, 3000) {
 
 if (-not (Test-Path 'node_modules')) { bun install }
 
+# Private Postgres for this project (created by setup in .pgdata, port 5433) — start it if it is not running
+$pgData = Join-Path $PSScriptRoot '.pgdata'
+$pgCtl = 'C:\Program Files\PostgreSQL\18\bin\pg_ctl.exe'
+if ((Test-Path $pgData) -and (Test-Path $pgCtl)) {
+    & $pgCtl status -D $pgData *> $null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Starting project database (port 5433)..." -ForegroundColor Cyan
+        Start-Process -FilePath $pgCtl -ArgumentList 'start', '-D', $pgData, '-l', (Join-Path $pgData 'server.log') -WindowStyle Hidden
+        Start-Sleep -Seconds 4
+    }
+}
+
 Write-Host ""
 Write-Host "Starting CNC MES..." -ForegroundColor Green
 Write-Host "  API : http://localhost:4000/api/v1"

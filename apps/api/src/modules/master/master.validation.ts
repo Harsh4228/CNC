@@ -210,6 +210,8 @@ const gaugeLine = z.object({
 })
 
 export const routingOperationLine = z.object({
+  // Present when editing an existing operation — keeps its id so drawing dimensions, NC programs and job cards stay linked
+  id: uuid.optional(),
   sequence: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(0).optional()),
   operationId: uuid,
   machineType: optText(100),
@@ -239,7 +241,7 @@ export const routingOperationLine = z.object({
  */
 export const createItemRoutingSchema = z.object({
   revision: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(1).optional()),
-  operations: z.array(routingOperationLine.omit({ tools: true, gauges: true })).max(100).default([]),
+  operations: z.array(routingOperationLine.omit({ id: true, tools: true, gauges: true })).max(100).default([]),
   copyFromCurrent: bool.optional(),
 }).refine(d => !(d.copyFromCurrent && d.operations.length), {
   message: 'Send either operations or copyFromCurrent, not both', path: ['operations'],
