@@ -1,8 +1,8 @@
 import {
   pgTable, uuid, varchar, boolean, timestamp, pgEnum,
-  integer, numeric, text, time, json, unique
+  integer, numeric, text, time, json, unique, uniqueIndex
 } from 'drizzle-orm/pg-core'
-import { relations } from 'drizzle-orm'
+import { relations, sql } from 'drizzle-orm'
 
 export const vendorTypeEnum = pgEnum('vendor_type', ['MATERIAL', 'SERVICE', 'BOTH'])
 export const machineTypeEnum = pgEnum('machine_type', [
@@ -208,21 +208,26 @@ export const operations = pgTable('operations', {
   isActive: boolean('is_active').notNull().default(true),
 })
 
+// One routing per item, edited in place (the active row). Inactive rows are older routings kept only
+// because existing job cards point at their steps; they are never shown or edited.
 export const itemRoutings = pgTable('item_routings', {
   id: uuid('id').primaryKey().defaultRandom(),
   itemId: uuid('item_id').notNull().references(() => items.id),
-  revision: integer('revision').notNull().default(1),
   isActive: boolean('is_active').notNull().default(true),
   approvedBy: uuid('approved_by'),
   approvedAt: timestamp('approved_at'),
   // Primary drawing revision this routing was built for. FK to drawing_revisions is added in the
   // migration SQL (not here) to avoid a circular import between master and engineering schemas.
   drawingRevisionId: uuid('drawing_revision_id'),
-  // Set when the primary drawing gets a newer revision; cleared by a new routing revision or "mark reviewed"
+  // Set when the primary drawing gets a newer revision; cleared by "mark reviewed" or a new AI process plan
   needsReview: boolean('needs_review').notNull().default(false),
   createdBy: uuid('created_by'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-})
+  // Last change to the steps — quote lines costed before it are stale
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, (t) => ({
+  oneActivePerItem: uniqueIndex('item_routings_one_active_per_item').on(t.itemId).where(sql`${t.isActive}`),
+}))
 
 export const tools = pgTable('tools', {
   id: uuid('id').primaryKey().defaultRandom(),

@@ -4,7 +4,7 @@ import { authenticate } from '@/middleware/auth'
 import { requireRole } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
-  loginSchema, refreshSchema, logoutSchema, changePasswordSchema,
+  loginSchema, refreshSchema, logoutSchema, changePasswordSchema, setInitialPasswordSchema,
   createUserSchema, updateUserSchema, listUsersQuery, userIdParams, emptyQuery,
 } from './auth.validators'
 
@@ -17,6 +17,8 @@ router.get('/me', authenticate, validate({ query: emptyQuery }), authController.
 // The web client POSTs; PUT kept for API compatibility
 router.put('/change-password', authenticate, validate({ body: changePasswordSchema }), authController.changePassword)
 router.post('/change-password', authenticate, validate({ body: changePasswordSchema }), authController.changePassword)
+// First login / after an HR reset: only the new password (allowed while the account has an initial password)
+router.post('/set-initial-password', authenticate, validate({ body: setInitialPasswordSchema }), authController.setInitialPassword)
 router.post('/users', authenticate, requireRole('ADMIN'), validate({ body: createUserSchema }), authController.createUser)
 router.get('/users', authenticate, requireRole('ADMIN'), validate({ query: listUsersQuery }), authController.listUsers)
 router.put('/users/:id', authenticate, requireRole('ADMIN'), validate({ params: userIdParams, body: updateUserSchema }), authController.updateUser)

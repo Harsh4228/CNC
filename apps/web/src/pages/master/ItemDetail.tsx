@@ -1,20 +1,44 @@
 import { useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useForm, Controller } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
 import {
   ArrowLeft, FileCode, Boxes, ClipboardCheck, History, Edit, Download,
   FileUp, Ruler, GitBranch, Cpu, CheckCircle2, Circle, ChevronRight,
 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
+import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
+import { Modal } from '@/components/shared/Modal'
+import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { toast } from '@/components/ui/use-toast'
 import { masterApi, engineeringApi, productionApi } from '@/lib/api'
 import { formatDate, getFileUrl } from '@/lib/utils'
 import { ItemDrawings } from './ItemDrawings'
 import { ItemRoutingPanel } from './ItemRoutingPanel'
+
+// ── Item edit schema ──────────────────────────────────────────────────────────
+
+const itemSchema = z.object({
+  code: z.string().min(1, 'Required'),
+  name: z.string().min(1, 'Required'),
+  category: z.string().optional(),
+  materialSpec: z.string().optional(),
+  weightKg: z.string().optional(),
+  unit: z.string().default('PCS'),
+  customerId: z.string().optional(),
+  description: z.string().optional(),
+  isActive: z.boolean().default(true),
+})
+type ItemFormData = z.infer<typeof itemSchema>
 
 // ── Engineering flow strip: drawing → dimensions → routing → NC ──────────────
 
@@ -122,6 +146,48 @@ export default function ItemDetail() {
   })
   const analyticsSummary = (productionAnalytics as any)?.summary
 
+  // ── Item edit modal ───────────────────────────────────────────────────────
+
+  const [itemModalOpen, setItemModalOpen] = useState(false)
+
+  const {
+    register: regItem,
+    handleSubmit: handleItem,
+    reset: resetItem,
+    control: ctrlItem,
+    formState: { errors: itemErrors },
+  } = useForm<ItemFormData>({ resolver: zodResolver(itemSchema) })
+
+  function openItemEdit() {
+    if (!item) return
+    resetItem({
+      code: (item as any).code ?? '',
+      name: (item as any).name ?? '',
+      category: (item as any).category ?? '',
+      materialSpec: (item as any).materialSpec ?? '',
+      weightKg: (item as any).weightKg != null ? String((item as any).weightKg) : '',
+      unit: (item as any).unit ?? 'PCS',
+      customerId: (item as any).customerId ?? '',
+      description: (item as any).description ?? '',
+      isActive: (item as any).isActive ?? true,
+    })
+    setItemModalOpen(true)
+  }
+
+  const updateItemMutation = useMutation({
+    mutationFn: (d: ItemFormData) => masterApi.updateItem(id!, {
+      ...d,
+      weightKg: d.weightKg ? Number(d.weightKg) : undefined,
+    }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['item', id] })
+      toast({ title: 'Item updated' })
+      setItemModalOpen(false)
+    },
+    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  // ─────────────────────────────────────────────────────────────────────────
 
   return (
     <div className="space-y-6">
@@ -133,17 +199,12 @@ export default function ItemDetail() {
           { label: 'Items', href: '/master/items' },
           { label: (item as any)?.name || '' },
         ]}
-        actions={<>
+        actions={
           <Button variant="outline" onClick={() => navigate('/master/items')}>
             <ArrowLeft className="mr-2 h-4 w-4" />
             Back
           </Button>
-          {/* Full item page: details, BOM, drawings (required, one primary) */}
-          <Button onClick={() => navigate(`/master/items/${id}/edit`)}>
-            <Edit className="mr-2 h-4 w-4" />
-            Edit
-          </Button>
-        </>}
+        }
       />
 
       <EngineeringFlow status={flowStatus} onGo={setTab} />
@@ -164,7 +225,7 @@ export default function ItemDetail() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Item Details</CardTitle>
-              <Button size="sm" variant="outline" onClick={() => navigate(`/master/items/${id}/edit`)}>
+              <Button size="sm" variant="outline" onClick={openItemEdit}>
                 <Edit className="mr-2 h-4 w-4" />
                 Edit
               </Button>
@@ -462,6 +523,72 @@ export default function ItemDetail() {
         </TabsContent>
       </Tabs>
 
+      {/* ── Edit Item Modal ─────────────────────────────────────────────────── */}
+      <Modal
+        open={itemModalOpen}
+        onOpenChange={setItemModalOpen}
+        title="Edit Item"
+        size="md"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setItemModalOpen(false)}>Cancel</Button>
+            <Button
+              onClick={handleItem(d => updateItemMutation.mutate(d))}
+              disabled={updateItemMutation.isPending}
+            >
+              {updateItemMutation.isPending ? 'Saving…' : 'Save'}
+            </Button>
+          </>
+        }
+      >
+        <form className="grid grid-cols-2 gap-4">
+          <FormField label="Code" required error={itemErrors.code?.message}>
+            <Input {...regItem('code')} placeholder="ITEM-001" />
+          </FormField>
+          <FormField label="Name" required error={itemErrors.name?.message}>
+            <Input {...regItem('name')} />
+          </FormField>
+          <FormField label="Category" error={itemErrors.category?.message}>
+            <Input {...regItem('category')} placeholder="MACHINED_PART" />
+          </FormField>
+          <FormField label="Unit" error={itemErrors.unit?.message}>
+            <Input {...regItem('unit')} />
+          </FormField>
+          <FormField label="Material Spec" error={itemErrors.materialSpec?.message}>
+            <Input {...regItem('materialSpec')} placeholder="EN8 / SS304…" />
+          </FormField>
+          <FormField label="Weight (kg)" error={itemErrors.weightKg?.message}>
+            <Input {...regItem('weightKg')} type="number" step="0.001" placeholder="0.000" />
+          </FormField>
+          <FormField label="Status" error={itemErrors.isActive?.message}>
+            <Controller
+              name="isActive"
+              control={ctrlItem}
+              render={({ field }) => (
+                <Select value={field.value ? 'true' : 'false'} onValueChange={v => field.onChange(v === 'true')}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="true">Active</SelectItem>
+                    <SelectItem value="false">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </FormField>
+          <FormField label="Customer" error={itemErrors.customerId?.message} className="col-span-2">
+            <Controller
+              name="customerId"
+              control={ctrlItem}
+              render={({ field }) => (
+                <CustomerCombobox value={field.value} onChange={field.onChange} placeholder="Link to customer (optional)…" />
+              )}
+            />
+          </FormField>
+          <FormField label="Description" error={itemErrors.description?.message} className="col-span-2">
+            <Input {...regItem('description')} placeholder="Brief description…" />
+          </FormField>
+        </form>
+      </Modal>
     </div>
   )
 }

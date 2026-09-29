@@ -13,9 +13,13 @@ export type UserRole =
 
 export interface User {
   id: string
-  email: string
+  /** Employee ID used to log in (e.g. OPI323232); null for email-only accounts (customer portal, older users) */
+  username?: string | null
+  email: string | null
   role: UserRole
   employeeId?: string
+  /** Logged in with an initial password — must set their own before using the app */
+  mustChangePassword?: boolean
   name?: string | null
   isActive: boolean
   createdAt: string
@@ -84,6 +88,7 @@ export interface Vendor {
 
 export interface Employee {
   id: string
+  /** Employee ID — also the login username for employees added in HR (e.g. OPI323232) */
   code: string
   name: string
   department: string
@@ -94,8 +99,29 @@ export interface Employee {
   email?: string
   dateOfJoining: string
   isActive: boolean
+  aadharNo?: string | null
+  bankAccount?: string | null
+  ifsc?: string | null
+  /** HR endpoints only: the employee's login (never the password) */
+  login?: EmployeeLogin | null
   certifications?: Certification[]
   createdAt: string
+}
+
+export interface EmployeeLogin {
+  userId: string
+  username: string | null
+  role: UserRole
+  isActive: boolean
+  /** Still on the initial password from HR */
+  mustChangePassword: boolean
+}
+
+/** GET /hr/roles — roles offered when adding an employee, with the employee ID prefix */
+export interface RoleOption {
+  role: UserRole
+  label: string
+  prefix: string
 }
 
 export interface Certification {
@@ -375,7 +401,7 @@ export interface Routing {
   id: string
   itemId: string
   item?: Item
-  revision: string
+  /** One routing per item (no revisions); old inactive rows exist only for job-card history */
   status: 'DRAFT' | 'APPROVED' | 'OBSOLETE'
   operationCount?: number
   operations?: RoutingOperation[]
@@ -383,6 +409,8 @@ export interface Routing {
   approvedAt?: string
   isActive: boolean
   createdAt: string
+  /** Last change to the steps */
+  updatedAt?: string
   /** The primary drawing got a newer revision than the one this routing was built for */
   needsReview?: boolean
   builtFor?: { drawingNo: string; revision: string | null; approvedAt: string | null } | null
@@ -546,7 +574,7 @@ export interface CostBreakdown {
   material: { materialId: string; code: string | null; name: string | null; qtyPerPiece: number; unit: string; unitCost: number | null; cost: number }[]
   operations: OperationCostLine[]
   scrap: { pct: number; source: 'HISTORY' | 'DEFAULT'; pieces: number }
-  routing: { id: string; revision: number; status: 'APPROVED' | 'DRAFT' } | null
+  routing: { id: string; status: 'APPROVED' | 'DRAFT' } | null
   warnings: string[]
 }
 
@@ -560,7 +588,6 @@ export interface ItemCostEstimate {
   scrapPct: number
   lotSize: number
   routingId: string | null
-  routingRevision: number | null
   isEstimate: boolean
   drawingRevisionId: string | null
   drawingNo: string | null
@@ -573,7 +600,6 @@ export interface QuotationLineCheck {
   drawingChanged: boolean
   routingChanged: boolean
   currentDrawingRevision: string | null
-  currentRoutingRevision: number | null
   warnings: string[]
 }
 
@@ -596,7 +622,6 @@ export interface QuotationItem {
   unitPrice?: string | number
   totalPrice?: string | number
   routingId?: string | null
-  routingRevision?: number | null
   drawingRevisionId?: string | null
   drawingNo?: string | null
   drawingRevision?: string | null

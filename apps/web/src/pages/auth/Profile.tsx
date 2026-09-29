@@ -1,7 +1,8 @@
+import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { User, Lock, Save } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { FormField } from '@/components/shared/FormField'
@@ -13,6 +14,9 @@ import { Separator } from '@/components/ui/separator'
 import { toast } from '@/components/ui/use-toast'
 import { authApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
+import { useAuthStore } from '@/stores/auth.store'
+import { getInitials } from '@/lib/utils'
+import type { User as UserType } from '@/types'
 
 const pwSchema = z
   .object({
@@ -28,7 +32,15 @@ const pwSchema = z
 type PwForm = z.infer<typeof pwSchema>
 
 export default function Profile() {
-  const { user } = useAuth()
+  const { user: storedUser } = useAuth()
+  const { setTokens, setUser } = useAuthStore()
+
+  // Fresh account details from the server (the copy saved at login can be older)
+  const { data: me } = useQuery<UserType>({ queryKey: ['auth-me'], queryFn: authApi.me, staleTime: 60_000 })
+  useEffect(() => {
+    if (me && storedUser) setUser({ ...storedUser, ...me })
+  }, [me]) // eslint-disable-line react-hooks/exhaustive-deps
+  const user = me ?? storedUser
 
   const { register, handleSubmit, reset, formState: { errors } } = useForm<PwForm>({
     resolver: zodResolver(pwSchema),
@@ -37,17 +49,19 @@ export default function Profile() {
   const changePwMutation = useMutation({
     mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) =>
       authApi.changePassword(currentPassword, newPassword),
-    onSuccess: () => {
-      toast({ title: 'Password changed successfully' })
+    // The server ends every other session and returns a fresh token pair for this one
+    onSuccess: (tokens: { accessToken: string; refreshToken: string }) => {
+      setTokens(tokens.accessToken, tokens.refreshToken)
+      toast({ title: 'Password changed successfully', description: 'You were signed out on other devices.' })
       reset()
     },
     onError: (e: any) =>
       toast({ title: 'Error', description: e?.response?.data?.message || 'Incorrect current password', variant: 'destructive' }),
   })
 
-  const emailInitials = user?.email
-    ? user.email.split('@')[0].slice(0, 2).toUpperCase()
-    : '??'
+  const loginName = user?.username ?? user?.email ?? ''
+  // Same initials as the top bar
+  const emailInitials = getInitials(user?.name ?? loginName) || '??'
 
   return (
     <div className="space-y-6 max-w-2xl">
@@ -70,8 +84,10 @@ export default function Profile() {
               {emailInitials}
             </div>
             <div>
-              <p className="text-lg font-semibold">{user?.email}</p>
-              <p className="text-muted-foreground text-sm">{user?.role}</p>
+              <p className="text-lg font-semibold">{user?.name ?? loginName}</p>
+              <p className="text-muted-foreground text-sm">
+                {user?.username ? <>Username <span className="font-mono">{user.username}</span> · </> : null}{user?.role}
+              </p>
             </div>
           </div>
           <Separator className="mb-4" />
@@ -82,14 +98,15 @@ export default function Profile() {
             </div>
             <div>
               <p className="text-muted-foreground">Status</p>
-              <Badge variant={user?.isActive ? 'default' : 'destructive'} className="mt-1">
-                {user?.isActive ? 'Active' : 'Inactive'}
+              {/* Signed in means the account is active; only an explicit false reads as inactive */}
+              <Badge variant={user?.isActive === false ? 'destructive' : 'success'} className="mt-1">
+                {user?.isActive === false ? 'Inactive' : 'Active'}
               </Badge>
             </div>
-            {user?.employeeId && (
+            {user?.username && (
               <div className="col-span-2">
                 <p className="text-muted-foreground">Employee ID</p>
-                <p className="font-mono font-medium mt-1">{user.employeeId}</p>
+                <p className="font-mono font-medium mt-1">{user.username}</p>
               </div>
             )}
           </div>

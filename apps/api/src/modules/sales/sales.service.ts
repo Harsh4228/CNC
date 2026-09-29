@@ -121,12 +121,11 @@ export const computeQuotationLine = (i: QuotationCostInput, defaults: PricingDef
 
 /** What a line's price was built from — frozen on the line (see quoteCosting.ts). */
 type LineSnapshot = Pick<typeof quotationItems.$inferInsert,
-  'lotSize' | 'routingId' | 'routingRevision' | 'drawingRevisionId' | 'drawingNo' | 'drawingRevision' | 'isEstimate' | 'costBreakdown' | 'costedAt'>
+  'lotSize' | 'routingId' | 'drawingRevisionId' | 'drawingNo' | 'drawingRevision' | 'isEstimate' | 'costBreakdown' | 'costedAt'>
 
 const snapshotOf = (e: ItemCostEstimate): LineSnapshot => ({
   lotSize: e.lotSize,
   routingId: e.routingId,
-  routingRevision: e.routingRevision,
   drawingRevisionId: e.drawingRevisionId,
   drawingNo: e.drawingNo,
   drawingRevision: e.drawingRevision,
@@ -139,7 +138,7 @@ const snapshotOf = (e: ItemCostEstimate): LineSnapshot => ({
 const manualSnapshot = async (itemId: string, lotSize: number | null): Promise<LineSnapshot> => {
   const drawing = await findPrimaryRevision(db, itemId)
   return {
-    lotSize, routingId: null, routingRevision: null, isEstimate: false, costBreakdown: null, costedAt: null,
+    lotSize, routingId: null, isEstimate: false, costBreakdown: null, costedAt: null,
     drawingRevisionId: drawing?.id ?? null, drawingNo: drawing?.drawingNo ?? null, drawingRevision: drawing?.revision ?? null,
   }
 }
@@ -269,39 +268,46 @@ const currentItemState = async (itemIds: string[]) => {
 }
 
 interface LineForCheck {
-  id: string; itemId: string; itemCode: string | null; routingId: string | null; routingRevision: number | null
-  drawingRevisionId: string | null; isEstimate: boolean
+  id: string; itemId: string; itemCode: string | null; routingId: string | null
+  drawingRevisionId: string | null; isEstimate: boolean; costedAt: Date | null
 }
 
 /**
  * Readiness of each line against today's routing / drawing:
- *  - blockers stop Send / Accept (routing needs review, estimate on a routing that is still not approved)
+ *  - blockers stop Send / Accept (routing needs review, estimate on a routing that is still not approved
+ *    or was changed after costing)
  *  - warnings only inform (drawing or routing changed since costing → recalculate)
- *  - estimateResolved: estimate lines whose same routing got approved since (the flag can be cleared)
+ *  - estimateResolved: estimate lines whose routing got approved since, unchanged (the flag can be cleared)
  */
 const checkLines = async (lines: LineForCheck[]) => {
   const state = await currentItemState(lines.map(l => l.itemId))
   const perLine = lines.map(l => {
     const { routing, drawing } = state.get(l.itemId)!
     const code = l.itemCode ?? 'Item'
-    const sameRouting = !!routing && routing.id === l.routingId
-    const estimateResolved = l.isEstimate && sameRouting && !!routing?.approvedAt
+    // The steps were edited after this line was costed (or the item's routing is a different one)
+    const routingChanged = !!l.routingId && (
+      !routing || routing.id !== l.routingId || (!!l.costedAt && routing.updatedAt > l.costedAt)
+    )
+    const estimateResolved = l.isEstimate && !routingChanged && !!routing?.approvedAt
     const flags = {
       id: l.id,
       needsReview: !!routing?.needsReview,
       isEstimate: l.isEstimate && !estimateResolved,
       estimateResolved,
       drawingChanged: !!drawing && !!l.drawingRevisionId && drawing.id !== l.drawingRevisionId,
-      routingChanged: !!l.routingId && !sameRouting,
+      routingChanged,
       currentDrawingRevision: drawing?.revision ?? null,
-      currentRoutingRevision: routing?.revision ?? null,
       blockers: [] as string[],
       warnings: [] as string[],
     }
-    if (flags.needsReview) flags.blockers.push(`${code}: routing R${routing!.revision} needs review (drawing changed)`)
-    if (flags.isEstimate) flags.blockers.push(`${code}: priced from routing R${l.routingRevision} that is not approved yet`)
+    if (flags.needsReview) flags.blockers.push(`${code}: routing needs review (drawing changed)`)
+    if (flags.isEstimate) {
+      flags.blockers.push(routingChanged
+        ? `${code}: routing changed after costing — recalculate`
+        : `${code}: priced from a routing that is not approved yet`)
+    }
     if (flags.drawingChanged) flags.warnings.push(`${code}: drawing is now rev ${drawing!.revision} — recalculate`)
-    if (flags.routingChanged) flags.warnings.push(`${code}: routing is now R${routing?.revision ?? '—'} — recalculate`)
+    if (routingChanged && !flags.isEstimate) flags.warnings.push(`${code}: routing changed since costing — recalculate`)
     return flags
   })
   return perLine
@@ -309,8 +315,7 @@ const checkLines = async (lines: LineForCheck[]) => {
 
 const lineCheckCols = {
   id: quotationItems.id, itemId: quotationItems.itemId, itemCode: items.code, routingId: quotationItems.routingId,
-  routingRevision: quotationItems.routingRevision, drawingRevisionId: quotationItems.drawingRevisionId,
-  isEstimate: quotationItems.isEstimate,
+  drawingRevisionId: quotationItems.drawingRevisionId, isEstimate: quotationItems.isEstimate, costedAt: quotationItems.costedAt,
 }
 
 /** Why a quote can't go out (send / accept); clears estimate flags whose routing got approved meanwhile. */
@@ -554,7 +559,6 @@ export const salesService = {
         unitPrice: quotationItems.unitPrice,
         totalPrice: quotationItems.totalPrice,
         routingId: quotationItems.routingId,
-        routingRevision: quotationItems.routingRevision,
         drawingRevisionId: quotationItems.drawingRevisionId,
         drawingNo: quotationItems.drawingNo,
         drawingRevision: quotationItems.drawingRevision,

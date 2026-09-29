@@ -3,8 +3,11 @@ import { env } from '../config/env'
 
 export interface JwtPayload {
   userId: string
-  email: string
+  email: string | null
+  username?: string | null
   role: string
+  /** Logged in with an initial password: only /auth/me, change-password and logout are allowed */
+  mustChangePassword?: boolean
 }
 
 export const generateAccessToken = (payload: JwtPayload): string =>

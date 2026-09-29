@@ -2,17 +2,16 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  items, customers, itemRoutings, routingOperations, operations, vendors, itemBom, materials, workOrders,
-  drawings, drawingRevisions, operationTools, operationGauges,
+  items, customers, itemBom, materials, workOrders, drawings, drawingRevisions,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { redact, type RedactRules } from '@/utils/visibility'
-import { itemCols, routingCols, type BomInput, type ItemWithLinks, type NewRoutingInput } from '../master.types'
-import { listParams, role, sendPage, paginate, whereAll, searchOn, n, pct, money, routingStatus } from '../master.helpers'
+import { itemCols, type BomInput, type ItemWithLinks } from '../master.types'
+import { listParams, role, sendPage, paginate, whereAll, searchOn, n, pct, money } from '../master.helpers'
 import { findRouting } from './routing.controller'
 import { setItemDrawings, syncItemPrimary, flagRoutingForReview } from '@/modules/engineering/drawingLinks'
-import { createRoutingRevision } from '../routingRevisions'
+import { ensureItemRouting } from '../itemRouting'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
 const bomRules: RedactRules = { cost: ['unitCost', 'lineCost'] }
@@ -172,59 +171,13 @@ export const itemController = {
     } catch (err) { next(err) }
   },
 
-  /** The item's active routing with operation / vendor names, or null. */
+  /** The item's one routing with every step, tool and gauge — created empty (DRAFT) the first time. */
   getRouting: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const [routing] = await db
-        .select(routingCols)
-        .from(itemRoutings)
-        .where(and(eq(itemRoutings.itemId, req.params.id), eq(itemRoutings.isActive, true)))
-        .orderBy(desc(itemRoutings.revision))
-        .limit(1)
-      if (!routing) return success(res, null)
-
-      const ops = await db
-        .select({
-          id: routingOperations.id, sequence: routingOperations.sequence, operationId: routingOperations.operationId,
-          machineType: routingOperations.machineType, setupTimeMin: routingOperations.setupTimeMin,
-          cycleTimeMin: routingOperations.cycleTimeMin, isExternal: routingOperations.isExternal,
-          vendorId: routingOperations.vendorId, operationName: operations.name, vendorName: vendors.name,
-        })
-        .from(routingOperations)
-        .leftJoin(operations, eq(routingOperations.operationId, operations.id))
-        .leftJoin(vendors, eq(routingOperations.vendorId, vendors.id))
-        .where(eq(routingOperations.routingId, routing.id))
-        .orderBy(asc(routingOperations.sequence))
-
-      const routingOps = ops.map(({ operationName, vendorName, ...op }) => ({
-        ...op,
-        operation: operationName ? { name: operationName } : null,
-        vendor: vendorName ? { name: vendorName } : null,
-      }))
-      const activeRouting = { ...routing, status: routingStatus(routing), operations: routingOps }
-      success(res, activeRouting)
-    } catch (err) { next(err) }
-  },
-
-  createRouting: async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const itemId = req.params.id
-      const data = req.body as NewRoutingInput
-      await assertItemExists(itemId)
-
-      const routingId = await db.transaction(async (tx) => {
-        const routing = await createRoutingRevision(tx, {
-          itemId,
-          revision: data.revision,
-          operations: data.operations,
-          copyFromCurrent: data.copyFromCurrent,
-          createdBy: req.user?.userId ?? null,
-        })
-        return routing.id
-      })
-
+      await assertItemExists(req.params.id)
+      const routingId = await ensureItemRouting(db, req.params.id, req.user?.userId ?? null)
       const routing = await findRouting(routingId)
-      success(res, routing, 'Routing created', 201)
+      success(res, routing)
     } catch (err) { next(err) }
   },
 

@@ -33,8 +33,16 @@ export const authController = {
   changePassword: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { currentPassword, newPassword } = req.body
-      await authService.changePassword(req.user!.userId, currentPassword, newPassword)
-      success(res, null, 'Password changed successfully')
+      // New tokens: the old ones may carry the must-change flag, and other sessions were ended
+      const tokens = await authService.changePassword(req.user!.userId, currentPassword, newPassword)
+      success(res, tokens, 'Password changed successfully')
+    } catch (err) { next(err) }
+  },
+
+  setInitialPassword: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const tokens = await authService.setInitialPassword(req.user!.userId, req.body.newPassword)
+      success(res, tokens, 'Password set')
     } catch (err) { next(err) }
   },
 

@@ -13,7 +13,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { randomUUID } from 'crypto'
-import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, lte, ne, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { env } from '@/config/env'
 import {
@@ -22,8 +22,8 @@ import {
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { findRouting } from '@/modules/master/controllers/routing.controller'
-import { createRoutingRevision } from '@/modules/master/routingRevisions'
-import { syncItemPrimary } from './drawingLinks'
+import { ensureItemRouting, assertStepsRemovable, markRoutingEdited, routingSteps } from '@/modules/master/itemRouting'
+import { syncItemPrimary, findPrimaryRevision } from './drawingLinks'
 import type { PdfExtractResult } from '@/services/pdfExtract.service'
 import {
   AI_MODEL, CONTROLLERS, isAiConfigured, isAiReadableDrawing,
@@ -236,7 +236,7 @@ async function saveExtraction(tx: Tx, revisionId: string, itemId: string | null,
     .from(drawingRevisions).where(eq(drawingRevisions.id, revisionId)).limit(1)
   const [older] = thisRev
     ? await tx.select({ id: drawingRevisions.id }).from(drawingRevisions)
-      .where(and(eq(drawingRevisions.drawingId, thisRev.drawingId), ne(drawingRevisions.id, revisionId), sql`${drawingRevisions.createdAt} <= ${thisRev.createdAt}`))
+      .where(and(eq(drawingRevisions.drawingId, thisRev.drawingId), ne(drawingRevisions.id, revisionId), lte(drawingRevisions.createdAt, thisRev.createdAt)))
       .orderBy(desc(drawingRevisions.createdAt)).limit(1)
     : []
 
@@ -648,7 +648,7 @@ export const engineeringFlowService = {
     }
   },
 
-  /** Creates a new active routing revision from the (engineer-edited) plan and links each dimension to its operation. */
+  /** Replaces the item's routing steps with the (engineer-edited) plan and links each dimension to its operation. */
   confirmProcessPlan: async (revisionId: string, userId: string, body: {
     operations: Array<Omit<PlannedOperation, 'dimensionRefs' | 'reasoning'> & { dimensionIds: string[]; reasoning?: string | null }>
   }) => {
@@ -679,13 +679,15 @@ export const engineeringFlowService = {
         operationIds.push(created.id)
       }
 
-      // Next numeric routing revision, active, via the shared rule (master/routingRevisions). It is built for
-      // this revision when it is the primary drawing's current one; otherwise for the primary's.
-      const routing = await createRoutingRevision(tx, {
-        itemId,
-        createdBy: userId,
-        drawingRevisionId: rev.isPrimary && rev.isCurrent ? revisionId : undefined,
-      })
+      // The item's one routing (master/itemRouting): the plan replaces its steps — refused when job cards use
+      // them — and the routing goes back to DRAFT, reviewed for this revision when it is the primary drawing's
+      // current one, otherwise for the primary's.
+      const routing = { id: await ensureItemRouting(tx, itemId, userId) }
+      await assertStepsRemovable(tx, await routingSteps(tx, routing.id))
+      await tx.delete(routingOperations).where(eq(routingOperations.routingId, routing.id))
+      await markRoutingEdited(tx, routing.id)
+      const builtFor = rev.isPrimary && rev.isCurrent ? revisionId : (await findPrimaryRevision(tx, itemId))?.id ?? null
+      await tx.update(itemRoutings).set({ needsReview: false, drawingRevisionId: builtFor }).where(eq(itemRoutings.id, routing.id))
 
       const num = (v: number | null | undefined) => (v == null || !isFinite(v) ? null : String(v))
       const inserted = await tx.insert(routingOperations).values(body.operations.map((op, i) => {
@@ -901,10 +903,10 @@ export const engineeringFlowService = {
     }
   },
 
-  /** Routings planned from a drawing revision (newest first) with operation / NC counts. */
+  /** The item's routing when it is built for this drawing revision (none or one), with operation / NC counts. */
   getRevisionRoutings: async (revisionId: string) => {
-    const rows = await db.select({ id: itemRoutings.id, revision: itemRoutings.revision, isActive: itemRoutings.isActive, approvedAt: itemRoutings.approvedAt, createdAt: itemRoutings.createdAt })
-      .from(itemRoutings).where(eq(itemRoutings.drawingRevisionId, revisionId)).orderBy(desc(itemRoutings.createdAt))
+    const rows = await db.select({ id: itemRoutings.id, isActive: itemRoutings.isActive, approvedAt: itemRoutings.approvedAt, needsReview: itemRoutings.needsReview, createdAt: itemRoutings.createdAt })
+      .from(itemRoutings).where(and(eq(itemRoutings.drawingRevisionId, revisionId), eq(itemRoutings.isActive, true))).orderBy(desc(itemRoutings.createdAt))
     return Promise.all(rows.map(async r => {
       const ops = await db.select({ id: routingOperations.id, isExternal: routingOperations.isExternal })
         .from(routingOperations).where(eq(routingOperations.routingId, r.id))
@@ -935,7 +937,7 @@ export const engineeringFlowService = {
         .from(drawingDimensions).where(eq(drawingDimensions.revisionId, rev.id))
       : []
 
-    const [routing] = await db.select({ id: itemRoutings.id, revision: itemRoutings.revision, approvedAt: itemRoutings.approvedAt })
+    const [routing] = await db.select({ id: itemRoutings.id, approvedAt: itemRoutings.approvedAt, needsReview: itemRoutings.needsReview })
       .from(itemRoutings).where(and(eq(itemRoutings.itemId, itemId), eq(itemRoutings.isActive, true)))
       .orderBy(desc(itemRoutings.createdAt)).limit(1)
     const ops = routing
@@ -958,7 +960,7 @@ export const engineeringFlowService = {
         criticalCount: dims.filter(d => d.isCritical).length,
         assignedCount: dims.filter(d => d.routingOperationId && opIdSet.has(d.routingOperationId)).length,
       } : null,
-      routing: routing ? { id: routing.id, revision: routing.revision, approved: !!routing.approvedAt, operationCount: ops.length } : null,
+      routing: routing ? { id: routing.id, approved: !!routing.approvedAt, needsReview: routing.needsReview, operationCount: ops.length } : null,
       nc: {
         machiningOps: ops.filter(o => !o.isExternal).length,
         withProgram: new Set(programs.map(p => p.routingOperationId)).size,

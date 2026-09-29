@@ -54,7 +54,7 @@ export interface CostBreakdown {
   material: MaterialCostLine[]
   operations: OperationCostLine[]
   scrap: { pct: number; source: 'HISTORY' | 'DEFAULT'; pieces: number }
-  routing: { id: string; revision: number; status: 'APPROVED' | 'DRAFT' } | null
+  routing: { id: string; status: 'APPROVED' | 'DRAFT' } | null
   warnings: string[]
 }
 
@@ -66,7 +66,6 @@ export interface ItemCostEstimate {
   scrapPct: number
   lotSize: number
   routingId: string | null
-  routingRevision: number | null
   /** Routing not approved yet — the quote can be drafted but not sent */
   isEstimate: boolean
   drawingRevisionId: string | null

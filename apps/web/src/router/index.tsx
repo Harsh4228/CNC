@@ -43,6 +43,12 @@ export const router = createBrowserRouter([
         element: <AuthLayout />,
         children: [{ index: true, element: lp(() => import('@/pages/auth/Login')) }],
       },
+      // Forced after logging in with an initial password (the API allows nothing else until it is changed)
+      {
+        path: '/change-password',
+        element: <AuthLayout />,
+        children: [{ index: true, element: lp(() => import('@/pages/auth/ChangePassword')) }],
+      },
 
       // ── Customer portal ─────────────────────────────────────────────────
       {
@@ -160,11 +166,12 @@ export const router = createBrowserRouter([
           },
           {
             path: 'master/employees',
-            element: <ProtectedRoute module="master/employees">{lp(() => import('@/pages/master/Employees'))}</ProtectedRoute>,
+            // Employees moved to HR
+            element: <Navigate to="/hr/employees" replace />,
           },
           {
-            path: 'master/employees/:id',
-            element: <ProtectedRoute module="master/employees">{lp(() => import('@/pages/master/EmployeeDetail'))}</ProtectedRoute>,
+            path: 'hr/employees/:id',
+            element: <ProtectedRoute module="hr/employees">{lp(() => import('@/pages/hr/EmployeeDetail'))}</ProtectedRoute>,
           },
           {
             path: 'master/machines',
@@ -190,14 +197,6 @@ export const router = createBrowserRouter([
           {
             path: 'master/items',
             element: <ProtectedRoute module="master/items">{lp(() => import('@/pages/master/Items'))}</ProtectedRoute>,
-          },
-          {
-            path: 'master/items/new',
-            element: <ProtectedRoute module="master/items">{lp(() => import('@/pages/master/ItemForm'))}</ProtectedRoute>,
-          },
-          {
-            path: 'master/items/:id/edit',
-            element: <ProtectedRoute module="master/items">{lp(() => import('@/pages/master/ItemForm'))}</ProtectedRoute>,
           },
           {
             path: 'master/items/:id',
@@ -290,6 +289,7 @@ export const router = createBrowserRouter([
           { path: 'finance/cost-analysis', element: <ProtectedRoute module="finance">{lp(() => import('@/pages/finance/CostAnalysis'))}</ProtectedRoute> },
 
           // ── HR ─────────────────────────────────────────────────────────
+          { path: 'hr/employees',    element: <ProtectedRoute module="hr/employees">{lp(() => import('@/pages/hr/Employees'))}</ProtectedRoute> },
           { path: 'hr/productivity', element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/EmployeeProductivity'))}</ProtectedRoute> },
           { path: 'hr/incentives',   element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/IncentiveCalculation'))}</ProtectedRoute> },
           { path: 'hr/training',     element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/TrainingRecords'))}</ProtectedRoute> },

@@ -9,10 +9,15 @@ export const roleEnum = pgEnum('role', [
 
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
-  email: varchar('email', { length: 255 }).notNull().unique(),
+  // Staff log in with the username (= their employee ID, e.g. OPI323232); email is optional
+  // (customer portal logins and older accounts still sign in with it)
+  username: varchar('username', { length: 50 }).unique(),
+  email: varchar('email', { length: 255 }).unique(),
   passwordHash: varchar('password_hash', { length: 255 }).notNull(),
   role: roleEnum('role').notNull(),
   employeeId: uuid('employee_id').references(() => employees.id),
+  // Set for an initial password (new account or HR reset): the user must choose their own before using the app
+  mustChangePassword: boolean('must_change_password').notNull().default(false),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),

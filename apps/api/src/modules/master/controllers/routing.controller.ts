@@ -3,13 +3,14 @@ import { eq, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges,
-  drawings, drawingRevisions, drawingDimensions, jobCards,
+  drawings, drawingRevisions, drawingDimensions,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { routingCols, type RoutingOperationInput } from '../master.types'
 import { listParams, sendPage, getPagination, whereAll, searchOn, routingStatus } from '../master.helpers'
-import { findPrimaryRevision, flagRoutingForReview } from '@/modules/engineering/drawingLinks'
+import { findPrimaryRevision } from '@/modules/engineering/drawingLinks'
+import { assertStepsRemovable, markRoutingEdited, routingSteps } from '../itemRouting'
 
 /** Full routing: item, status and every operation with its tools and gauges. Shared with item.controller. */
 export const findRouting = async (id: string) => {
@@ -113,7 +114,8 @@ export const routingController = {
       const where = whereAll([
         searchOn(params.search, items.name, items.code, items.drawingNo),
         params.itemId ? eq(itemRoutings.itemId, params.itemId) : undefined,
-        params.isActive !== undefined ? eq(itemRoutings.isActive, params.isActive) : undefined,
+        // One routing per item: older (inactive) rows exist only for job-card history and are never listed
+        eq(itemRoutings.isActive, true),
       ])
       const opCount = db
         .select({ routingId: routingOperations.routingId, n: sql<number>`count(*)::int`.as('n') })
@@ -161,14 +163,17 @@ export const routingController = {
    * Saves the full operation list of a routing in one transaction.
    * Lines with an id update that operation in place (so drawing dimensions, NC programs and job cards
    * stay linked); lines without one are inserted; operations left out are deleted unless job cards use them.
-   * Tools and gauges of each saved operation are replaced.
+   * Tools and gauges of each saved operation are replaced. The routing goes back to DRAFT, and — as the
+   * engineer has now worked on it — counts as reviewed for the item's current primary drawing.
    */
   updateOperations: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const routingId = req.params.id
       const ops = req.body as RoutingOperationInput[]
-      const [routing] = await db.select({ id: itemRoutings.id }).from(itemRoutings).where(eq(itemRoutings.id, routingId)).limit(1)
+      const [routing] = await db.select({ id: itemRoutings.id, itemId: itemRoutings.itemId, isActive: itemRoutings.isActive })
+        .from(itemRoutings).where(eq(itemRoutings.id, routingId)).limit(1)
       if (!routing) throw new AppError('Routing not found', 404)
+      if (!routing.isActive) throw new AppError('This is an old routing kept for job-card history — edit the item\'s current routing', 409)
 
       const opIds = [...new Set(ops.map(o => o.operationId))]
       if (opIds.length) {
@@ -177,24 +182,19 @@ export const routingController = {
         if (missing.length) throw new AppError(`Operation ${missing[0]} not found`, 404)
       }
 
-      const current = await db.select({ id: routingOperations.id, sequence: routingOperations.sequence })
-        .from(routingOperations).where(eq(routingOperations.routingId, routingId))
+      const current = await routingSteps(db, routingId)
       const currentIds = new Set(current.map(c => c.id))
       const foreign = ops.find(o => o.id && !currentIds.has(o.id))
       if (foreign) throw new AppError('An operation in the list does not belong to this routing. Reload and try again.', 409)
 
       const keep = new Set(ops.flatMap(o => (o.id ? [o.id] : [])))
       const removed = current.filter(c => !keep.has(c.id))
-      if (removed.length) {
-        const used = await db.select({ routingOperationId: jobCards.routingOperationId }).from(jobCards)
-          .where(inArray(jobCards.routingOperationId, removed.map(r => r.id))).limit(1)
-        if (used.length) {
-          const seq = removed.find(r => r.id === used[0].routingOperationId)?.sequence
-          throw new AppError(`Op ${seq} is used by job cards and cannot be removed. Create a new routing revision instead.`, 409)
-        }
-      }
+      await assertStepsRemovable(db, removed)
+      const primary = await findPrimaryRevision(db, routing.itemId)
 
       await db.transaction(async (tx) => {
+        await markRoutingEdited(tx, routingId)
+        await tx.update(itemRoutings).set({ needsReview: false, drawingRevisionId: primary?.id ?? null }).where(eq(itemRoutings.id, routingId))
         if (removed.length) await tx.delete(routingOperations).where(inArray(routingOperations.id, removed.map(r => r.id)))
 
         for (const [i, { id, tools: opTools, gauges: opGauges, ...op }] of ops.entries()) {
@@ -267,21 +267,6 @@ export const routingController = {
     } catch (err) { next(err) }
   },
 
-  /** Makes this routing revision the item's active one (the others become inactive). */
-  activate: async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const [routing] = await db.select({ id: itemRoutings.id, itemId: itemRoutings.itemId }).from(itemRoutings).where(eq(itemRoutings.id, req.params.id)).limit(1)
-      if (!routing) throw new AppError('Routing not found', 404)
-      await db.transaction(async tx => {
-        await tx.update(itemRoutings).set({ isActive: false }).where(eq(itemRoutings.itemId, routing.itemId))
-        await tx.update(itemRoutings).set({ isActive: true }).where(eq(itemRoutings.id, routing.id))
-        // An older revision may be built for an older drawing revision → flag it for review
-        await flagRoutingForReview(tx, routing.itemId)
-      })
-      success(res, await findRouting(routing.id), 'Routing activated')
-    } catch (err) { next(err) }
-  },
-
   /**
    * Approval needs an approved drawing revision: the one the routing was built for (a routing from before
    * drawing tracking takes the item's current primary revision). Needs-review routings must be reviewed first.
@@ -289,14 +274,20 @@ export const routingController = {
   approve: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const [existing] = await db
-        .select({ itemId: itemRoutings.itemId, drawingRevisionId: itemRoutings.drawingRevisionId, needsReview: itemRoutings.needsReview })
+        .select({
+          itemId: itemRoutings.itemId, drawingRevisionId: itemRoutings.drawingRevisionId,
+          needsReview: itemRoutings.needsReview, isActive: itemRoutings.isActive,
+        })
         .from(itemRoutings)
         .where(eq(itemRoutings.id, req.params.id))
         .limit(1)
       if (!existing) throw new AppError('Routing not found', 404)
+      if (!existing.isActive) throw new AppError('This is an old routing kept for job-card history', 409)
       if (existing.needsReview) {
-        throw new AppError('The item\'s drawing has a newer revision. Review the routing (or create a new routing revision) before approving', 422)
+        throw new AppError('The item\'s drawing has a newer revision. Update the steps or click "Mark reviewed" before approving', 422)
       }
+      const [{ steps }] = await db.select({ steps: count() }).from(routingOperations).where(eq(routingOperations.routingId, req.params.id))
+      if (!Number(steps)) throw new AppError('Add at least one step before approving the routing', 422)
 
       const revisionId = existing.drawingRevisionId ?? (await findPrimaryRevision(db, existing.itemId))?.id
       if (!revisionId) throw new AppError('The item has no drawing revision to approve this routing against', 422)

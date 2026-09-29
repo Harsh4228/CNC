@@ -34,7 +34,7 @@ export interface CostItemOptions {
 export const activeRouting = async (itemId: string) => {
   const [routing] = await db
     .select({
-      id: itemRoutings.id, revision: itemRoutings.revision, approvedAt: itemRoutings.approvedAt,
+      id: itemRoutings.id, approvedAt: itemRoutings.approvedAt, updatedAt: itemRoutings.updatedAt,
       needsReview: itemRoutings.needsReview, drawingRevisionId: itemRoutings.drawingRevisionId,
     })
     .from(itemRoutings)
@@ -136,10 +136,10 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
   // ── Routing readiness ──
   const routing = await activeRouting(itemId)
   if (routing?.needsReview) {
-    throw new AppError(`Routing R${routing.revision} of ${item.code} needs review (the drawing changed) — review it before quoting`, 422)
+    throw new AppError(`The routing of ${item.code} needs review (the drawing changed) — update it or mark it reviewed before quoting`, 422)
   }
   if (!routing) warnings.push('No routing — machining not costed')
-  else if (!routing.approvedAt) warnings.push(`Routing R${routing.revision} is not approved — this is an estimate`)
+  else if (!routing.approvedAt) warnings.push('Routing is not approved yet — this is an estimate')
 
   // ── Operations ──
   const opRows = routing
@@ -157,7 +157,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       .where(eq(routingOperations.routingId, routing.id))
       .orderBy(asc(routingOperations.sequence))
     : []
-  if (routing && !opRows.length) warnings.push(`Routing R${routing.revision} has no steps — machining not costed`)
+  if (routing && !opRows.length) warnings.push('Routing has no steps — machining not costed')
 
   const opIds = opRows.map(o => o.id)
   const toolRows = opIds.length
@@ -241,7 +241,6 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     scrapPct: Math.min(scrapPct, 50),
     lotSize,
     routingId: routing?.id ?? null,
-    routingRevision: routing?.revision ?? null,
     isEstimate: !!routing && !routing.approvedAt,
     drawingRevisionId: drawing?.id ?? null,
     drawingNo: drawing?.drawingNo ?? null,
@@ -249,7 +248,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     breakdown: {
       qty, lotSize, weightKg, material, operations: operationLines,
       scrap: { pct: Math.min(scrapPct, 50), source: fromHistory ? 'HISTORY' : 'DEFAULT', pieces: historyPieces },
-      routing: routing ? { id: routing.id, revision: routing.revision, status: routing.approvedAt ? 'APPROVED' : 'DRAFT' } : null,
+      routing: routing ? { id: routing.id, status: routing.approvedAt ? 'APPROVED' : 'DRAFT' } : null,
       warnings,
     },
   }

@@ -18,7 +18,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
-import { NewRoutingDialog } from './NewRoutingDialog'
 import type { RoutingOperation, OperationTool, OperationGauge } from '@/types'
 import { MACHINE_TYPES } from '@/lib/machineCost'
 
@@ -98,6 +97,8 @@ export default function RoutingDetail() {
 
   const saveMutation = useMutation({
     mutationFn: () => masterApi.updateRoutingOperations(id!, ops.map((op, i) => ({
+      // Existing steps keep their id so drawing dimensions, NC programs and job cards stay linked
+      id: op.id || undefined,
       operationId: op.operationId,
       machineType: op.machineType,
       setupTimeMin: op.setupTimeMin !== '' ? Number(op.setupTimeMin) : undefined,
@@ -154,7 +155,6 @@ export default function RoutingDetail() {
     onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
   })
 
-  const [newRevisionOpen, setNewRevisionOpen] = useState(false)
   const reviewMutation = useMutation({
     mutationFn: () => masterApi.markRoutingReviewed(id!),
     onSuccess: () => {
@@ -237,13 +237,14 @@ export default function RoutingDetail() {
 
   if (isLoading) return <div className="p-8 text-center text-muted-foreground">Loading...</div>
 
-  const isApproved = routing?.status === 'APPROVED'
+  // Only an old routing (kept for job-card history) is read-only; an approved one can be edited — saving puts it back to Draft
+  const readOnly = !routing?.isActive
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={`Routing: ${routing?.item?.name || ''}`}
-        description={`Rev ${routing?.revision ?? ''} — ${routing?.item?.code ?? ''} ${routing?.item?.drawingNo ? '| Dwg: ' + routing.item.drawingNo : ''}`}
+        description={`${routing?.item?.code ?? ''} ${routing?.item?.drawingNo ? '| Dwg: ' + routing.item.drawingNo : ''}`}
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Routings', href: '/master/routings' }, { label: 'Detail' }]}
         actions={
           <div className="flex gap-2">
@@ -274,11 +275,10 @@ export default function RoutingDetail() {
             <span>
               Drawing <b className="font-mono">{routing.latestDrawing?.drawingNo}</b> is now <b>Rev {routing.latestDrawing?.revision}</b>
               {routing.builtFor ? <> but this routing was built for <b>Rev {routing.builtFor.revision}</b></> : null}. Review the process:
-              create a new routing revision if it changes, or mark this one reviewed if it doesn't.
+              update the steps below if it changes, or mark it reviewed if it doesn't.
             </span>
           </p>
           <div className="flex gap-2">
-            <Button size="sm" onClick={() => setNewRevisionOpen(true)}>New Routing Revision</Button>
             <Button size="sm" variant="outline" onClick={() => reviewMutation.mutate()} disabled={reviewMutation.isPending}>
               {reviewMutation.isPending ? 'Saving...' : 'No process change — Mark Reviewed'}
             </Button>
@@ -289,7 +289,8 @@ export default function RoutingDetail() {
       {/* Status bar */}
       <div className="flex flex-wrap items-center gap-6 rounded-lg border bg-muted/30 px-4 py-3 text-sm">
         <div className="flex items-center gap-2"><span className="text-muted-foreground">Status:</span><StatusBadge status={routing?.status || 'DRAFT'} /></div>
-        {routing?.isActive && <Badge variant="outline">Active</Badge>}
+        {routing && !routing.isActive && <Badge variant="outline">Old routing — read only</Badge>}
+        {routing?.approvedAt && dirty && <span className="text-amber-700">Saving puts it back to Draft</span>}
         {routing?.approvedAt && <span className="text-muted-foreground">Approved: {formatDate(routing.approvedAt)}</span>}
         <span className="text-muted-foreground">{ops.length} operation{ops.length !== 1 ? 's' : ''}</span>
         <span className="text-muted-foreground">
@@ -305,7 +306,7 @@ export default function RoutingDetail() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between pb-3">
           <CardTitle>Process Sheet</CardTitle>
-          <Button size="sm" onClick={addOp} disabled={isApproved}>
+          <Button size="sm" onClick={addOp} disabled={readOnly}>
             <Plus className="mr-2 h-4 w-4" />Add Operation
           </Button>
         </CardHeader>
@@ -322,7 +323,7 @@ export default function RoutingDetail() {
                 {/* Operation header row */}
                 <div className="flex items-center gap-3 p-3">
                   {/* Reorder */}
-                  {!isApproved && (
+                  {!readOnly && (
                     <div className="flex flex-col gap-0.5">
                       <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => moveOp(opIndex, 'up')} disabled={opIndex === 0}><ChevronUp className="h-3 w-3" /></Button>
                       <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => moveOp(opIndex, 'down')} disabled={opIndex === ops.length - 1}><ChevronDown className="h-3 w-3" /></Button>
@@ -334,7 +335,7 @@ export default function RoutingDetail() {
 
                   {/* Op name / selector */}
                   <div className="flex-1 flex items-center gap-3 flex-wrap">
-                    {isApproved ? (
+                    {readOnly ? (
                       <span className="font-medium">{opName || op.operationId || 'Unknown'}</span>
                     ) : (
                       <Select value={op.operationId || ''} onValueChange={v => updateOp(opIndex, 'operationId', v)}>
@@ -362,7 +363,7 @@ export default function RoutingDetail() {
                       {isOpen ? <EyeOff className="h-3 w-3 mr-1" /> : <Eye className="h-3 w-3 mr-1" />}
                       {isOpen ? 'Collapse' : 'Details'}
                     </Button>
-                    {!isApproved && (
+                    {!readOnly && (
                       <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => removeOp(opIndex)}>
                         <Trash2 className="h-3 w-3" />
                       </Button>
@@ -386,63 +387,63 @@ export default function RoutingDetail() {
                         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                           <div>
                             <p className="text-xs text-muted-foreground mb-1">Machine Type</p>
-                            <Select value={op.machineType || ''} onValueChange={v => updateOp(opIndex, 'machineType', v)} disabled={isApproved}>
+                            <Select value={op.machineType || ''} onValueChange={v => updateOp(opIndex, 'machineType', v)} disabled={readOnly}>
                               <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Any" /></SelectTrigger>
                               <SelectContent>{MACHINE_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
                             </Select>
                           </div>
                           <div>
                             <p className="text-xs text-muted-foreground mb-1">Setup Time (min)</p>
-                            <Input className="h-8 text-xs" type="number" value={op.setupTimeMin ?? ''} onChange={e => updateOp(opIndex, 'setupTimeMin', e.target.value)} disabled={isApproved} />
+                            <Input className="h-8 text-xs" type="number" value={op.setupTimeMin ?? ''} onChange={e => updateOp(opIndex, 'setupTimeMin', e.target.value)} disabled={readOnly} />
                           </div>
                           <div>
                             <p className="text-xs text-muted-foreground mb-1">Cycle Time (min)</p>
-                            <Input className="h-8 text-xs" type="number" value={op.cycleTimeMin ?? ''} onChange={e => updateOp(opIndex, 'cycleTimeMin', e.target.value)} disabled={isApproved} />
+                            <Input className="h-8 text-xs" type="number" value={op.cycleTimeMin ?? ''} onChange={e => updateOp(opIndex, 'cycleTimeMin', e.target.value)} disabled={readOnly} />
                           </div>
                           <div>
                             <p className="text-xs text-muted-foreground mb-1">NC Program Ref</p>
-                            <Input className="h-8 text-xs font-mono" value={op.ncProgramRef ?? ''} onChange={e => updateOp(opIndex, 'ncProgramRef', e.target.value)} placeholder="O1234" disabled={isApproved} />
+                            <Input className="h-8 text-xs font-mono" value={op.ncProgramRef ?? ''} onChange={e => updateOp(opIndex, 'ncProgramRef', e.target.value)} placeholder="O1234" disabled={readOnly} />
                           </div>
                           <div>
                             <p className="text-xs text-muted-foreground mb-1">Cutting Speed (m/min)</p>
-                            <Input className="h-8 text-xs" type="number" value={op.cuttingSpeedMmin ?? ''} onChange={e => updateOp(opIndex, 'cuttingSpeedMmin', e.target.value)} disabled={isApproved} />
+                            <Input className="h-8 text-xs" type="number" value={op.cuttingSpeedMmin ?? ''} onChange={e => updateOp(opIndex, 'cuttingSpeedMmin', e.target.value)} disabled={readOnly} />
                           </div>
                           <div>
                             <p className="text-xs text-muted-foreground mb-1">Spindle RPM</p>
-                            <Input className="h-8 text-xs" type="number" value={op.spindleRpm ?? ''} onChange={e => updateOp(opIndex, 'spindleRpm', e.target.value)} disabled={isApproved} />
+                            <Input className="h-8 text-xs" type="number" value={op.spindleRpm ?? ''} onChange={e => updateOp(opIndex, 'spindleRpm', e.target.value)} disabled={readOnly} />
                           </div>
                           <div>
                             <p className="text-xs text-muted-foreground mb-1">Feed (mm/rev)</p>
-                            <Input className="h-8 text-xs" type="number" step="0.001" value={op.feedMmRev ?? ''} onChange={e => updateOp(opIndex, 'feedMmRev', e.target.value)} disabled={isApproved} />
+                            <Input className="h-8 text-xs" type="number" step="0.001" value={op.feedMmRev ?? ''} onChange={e => updateOp(opIndex, 'feedMmRev', e.target.value)} disabled={readOnly} />
                           </div>
                           <div>
                             <p className="text-xs text-muted-foreground mb-1">Depth of Cut (mm)</p>
-                            <Input className="h-8 text-xs" type="number" step="0.1" value={op.depthOfCutMm ?? ''} onChange={e => updateOp(opIndex, 'depthOfCutMm', e.target.value)} disabled={isApproved} />
+                            <Input className="h-8 text-xs" type="number" step="0.1" value={op.depthOfCutMm ?? ''} onChange={e => updateOp(opIndex, 'depthOfCutMm', e.target.value)} disabled={readOnly} />
                           </div>
                           <div>
                             <p className="text-xs text-muted-foreground mb-1">Coolant</p>
-                            <Select value={op.coolantType || ''} onValueChange={v => updateOp(opIndex, 'coolantType', v)} disabled={isApproved}>
+                            <Select value={op.coolantType || ''} onValueChange={v => updateOp(opIndex, 'coolantType', v)} disabled={readOnly}>
                               <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select..." /></SelectTrigger>
                               <SelectContent>{COOLANT_TYPES.map(t => <SelectItem key={t} value={t}>{t.replace('_', ' ')}</SelectItem>)}</SelectContent>
                             </Select>
                           </div>
                           <div>
                             <p className="text-xs text-muted-foreground mb-1">Surface Finish Ra (µm)</p>
-                            <Input className="h-8 text-xs" type="number" step="0.1" value={op.surfaceFinishRa ?? ''} onChange={e => updateOp(opIndex, 'surfaceFinishRa', e.target.value)} disabled={isApproved} />
+                            <Input className="h-8 text-xs" type="number" step="0.1" value={op.surfaceFinishRa ?? ''} onChange={e => updateOp(opIndex, 'surfaceFinishRa', e.target.value)} disabled={readOnly} />
                           </div>
                           <div>
                             <p className="text-xs text-muted-foreground mb-1">Fixture / Jig Code</p>
-                            <Input className="h-8 text-xs" value={op.fixtureCode ?? ''} onChange={e => updateOp(opIndex, 'fixtureCode', e.target.value)} placeholder="JIG-001" disabled={isApproved} />
+                            <Input className="h-8 text-xs" value={op.fixtureCode ?? ''} onChange={e => updateOp(opIndex, 'fixtureCode', e.target.value)} placeholder="JIG-001" disabled={readOnly} />
                           </div>
                           <div className="flex items-center gap-2 pt-4">
-                            <Checkbox checked={op.isExternal} onCheckedChange={v => updateOp(opIndex, 'isExternal', !!v)} disabled={isApproved} />
+                            <Checkbox checked={op.isExternal} onCheckedChange={v => updateOp(opIndex, 'isExternal', !!v)} disabled={readOnly} />
                             <span className="text-xs">External Operation</span>
                           </div>
                         </div>
                         {op.isExternal && (
                           <div className="mt-2">
                             <p className="text-xs text-muted-foreground mb-1">Notes / External Vendor Instructions</p>
-                            <Input className="h-8 text-xs" value={op.notes ?? ''} onChange={e => updateOp(opIndex, 'notes', e.target.value)} placeholder="Vendor instructions..." disabled={isApproved} />
+                            <Input className="h-8 text-xs" value={op.notes ?? ''} onChange={e => updateOp(opIndex, 'notes', e.target.value)} placeholder="Vendor instructions..." disabled={readOnly} />
                           </div>
                         )}
                       </TabsContent>
@@ -460,17 +461,17 @@ export default function RoutingDetail() {
                                 <th className="px-2 py-2 text-left font-medium">Life (pcs)</th>
                                 <th className="px-2 py-2 text-left font-medium">Speed (m/min)</th>
                                 <th className="px-2 py-2 text-left font-medium">Feed (mm/rev)</th>
-                                {!isApproved && <th className="px-2 py-2"></th>}
+                                {!readOnly && <th className="px-2 py-2"></th>}
                               </tr>
                             </thead>
                             <tbody className="divide-y">
                               {op.tools.map((tool, ti) => (
                                 <tr key={ti}>
                                   <td className="px-2 py-1">
-                                    <Input className="h-7 w-14 text-xs font-mono" value={tool.toolPosition ?? ''} onChange={e => updateTool(opIndex, ti, 'toolPosition', e.target.value)} placeholder="T01" disabled={isApproved} />
+                                    <Input className="h-7 w-14 text-xs font-mono" value={tool.toolPosition ?? ''} onChange={e => updateTool(opIndex, ti, 'toolPosition', e.target.value)} placeholder="T01" disabled={readOnly} />
                                   </td>
                                   <td className="px-2 py-1">
-                                    <Select value={tool.toolId ?? ''} onValueChange={v => updateTool(opIndex, ti, 'toolId', v)} disabled={isApproved}>
+                                    <Select value={tool.toolId ?? ''} onValueChange={v => updateTool(opIndex, ti, 'toolId', v)} disabled={readOnly}>
                                       <SelectTrigger className="h-7 w-40 text-xs"><SelectValue placeholder="Select tool..." /></SelectTrigger>
                                       <SelectContent>
                                         {(allTools as any[]).map((t: any) => (
@@ -480,21 +481,21 @@ export default function RoutingDetail() {
                                     </Select>
                                   </td>
                                   <td className="px-2 py-1">
-                                    <Input className="h-7 text-xs" value={tool.insertGrade ?? ''} onChange={e => updateTool(opIndex, ti, 'insertGrade', e.target.value)} placeholder="TNMG 160408 P30" disabled={isApproved} />
+                                    <Input className="h-7 text-xs" value={tool.insertGrade ?? ''} onChange={e => updateTool(opIndex, ti, 'insertGrade', e.target.value)} placeholder="TNMG 160408 P30" disabled={readOnly} />
                                   </td>
                                   <td className="px-2 py-1">
-                                    <Input className="h-7 w-12 text-xs" type="number" value={tool.quantity ?? 1} onChange={e => updateTool(opIndex, ti, 'quantity', e.target.value)} disabled={isApproved} />
+                                    <Input className="h-7 w-12 text-xs" type="number" value={tool.quantity ?? 1} onChange={e => updateTool(opIndex, ti, 'quantity', e.target.value)} disabled={readOnly} />
                                   </td>
                                   <td className="px-2 py-1">
-                                    <Input className="h-7 w-16 text-xs" type="number" value={tool.expectedLifePieces ?? ''} onChange={e => updateTool(opIndex, ti, 'expectedLifePieces', e.target.value)} placeholder="500" disabled={isApproved} />
+                                    <Input className="h-7 w-16 text-xs" type="number" value={tool.expectedLifePieces ?? ''} onChange={e => updateTool(opIndex, ti, 'expectedLifePieces', e.target.value)} placeholder="500" disabled={readOnly} />
                                   </td>
                                   <td className="px-2 py-1">
-                                    <Input className="h-7 w-16 text-xs" type="number" value={tool.cuttingSpeedMmin ?? ''} onChange={e => updateTool(opIndex, ti, 'cuttingSpeedMmin', e.target.value)} disabled={isApproved} />
+                                    <Input className="h-7 w-16 text-xs" type="number" value={tool.cuttingSpeedMmin ?? ''} onChange={e => updateTool(opIndex, ti, 'cuttingSpeedMmin', e.target.value)} disabled={readOnly} />
                                   </td>
                                   <td className="px-2 py-1">
-                                    <Input className="h-7 w-16 text-xs" type="number" step="0.001" value={tool.feedMmRev ?? ''} onChange={e => updateTool(opIndex, ti, 'feedMmRev', e.target.value)} disabled={isApproved} />
+                                    <Input className="h-7 w-16 text-xs" type="number" step="0.001" value={tool.feedMmRev ?? ''} onChange={e => updateTool(opIndex, ti, 'feedMmRev', e.target.value)} disabled={readOnly} />
                                   </td>
-                                  {!isApproved && (
+                                  {!readOnly && (
                                     <td className="px-2 py-1">
                                       <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => removeTool(opIndex, ti)}><Trash2 className="h-3 w-3" /></Button>
                                     </td>
@@ -505,7 +506,7 @@ export default function RoutingDetail() {
                           </table>
                           {op.tools.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">No tools added</p>}
                         </div>
-                        {!isApproved && (
+                        {!readOnly && (
                           <Button size="sm" variant="outline" className="mt-2 h-7 text-xs" onClick={() => addTool(opIndex)}>
                             <Plus className="h-3 w-3 mr-1" />Add Tool
                           </Button>
@@ -517,14 +518,14 @@ export default function RoutingDetail() {
                         <div className="mb-3 grid grid-cols-2 gap-3">
                           <div>
                             <p className="text-xs text-muted-foreground mb-1">Quality Check Type</p>
-                            <Select value={op.qualityCheckType || ''} onValueChange={v => updateOp(opIndex, 'qualityCheckType', v)} disabled={isApproved}>
+                            <Select value={op.qualityCheckType || ''} onValueChange={v => updateOp(opIndex, 'qualityCheckType', v)} disabled={readOnly}>
                               <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select..." /></SelectTrigger>
                               <SelectContent>{QUALITY_CHECK_TYPES.map(t => <SelectItem key={t} value={t}>{t.replace('_', ' ')}</SelectItem>)}</SelectContent>
                             </Select>
                           </div>
                           <div>
                             <p className="text-xs text-muted-foreground mb-1">Inspection Frequency (every N pcs)</p>
-                            <Input className="h-8 text-xs" type="number" value={op.inspectionFrequency ?? ''} onChange={e => updateOp(opIndex, 'inspectionFrequency', e.target.value)} placeholder="e.g. 10" disabled={isApproved} />
+                            <Input className="h-8 text-xs" type="number" value={op.inspectionFrequency ?? ''} onChange={e => updateOp(opIndex, 'inspectionFrequency', e.target.value)} placeholder="e.g. 10" disabled={readOnly} />
                           </div>
                         </div>
                         <div className="rounded-md border">
@@ -538,29 +539,29 @@ export default function RoutingDetail() {
                                 <th className="px-2 py-2 text-left font-medium">Unit</th>
                                 <th className="px-2 py-2 text-left font-medium">Gauge</th>
                                 <th className="px-2 py-2 text-left font-medium">Frequency</th>
-                                {!isApproved && <th className="px-2 py-2"></th>}
+                                {!readOnly && <th className="px-2 py-2"></th>}
                               </tr>
                             </thead>
                             <tbody className="divide-y">
                               {op.gauges.map((g, gi) => (
                                 <tr key={gi}>
                                   <td className="px-2 py-1">
-                                    <Input className="h-7 text-xs" value={g.parameter} onChange={e => updateGauge(opIndex, gi, 'parameter', e.target.value)} placeholder="OD / ID / Length..." disabled={isApproved} />
+                                    <Input className="h-7 text-xs" value={g.parameter} onChange={e => updateGauge(opIndex, gi, 'parameter', e.target.value)} placeholder="OD / ID / Length..." disabled={readOnly} />
                                   </td>
                                   <td className="px-2 py-1">
-                                    <Input className="h-7 w-16 text-xs" type="number" step="0.001" value={g.nominalMm ?? ''} onChange={e => updateGauge(opIndex, gi, 'nominalMm', e.target.value)} disabled={isApproved} />
+                                    <Input className="h-7 w-16 text-xs" type="number" step="0.001" value={g.nominalMm ?? ''} onChange={e => updateGauge(opIndex, gi, 'nominalMm', e.target.value)} disabled={readOnly} />
                                   </td>
                                   <td className="px-2 py-1">
-                                    <Input className="h-7 w-14 text-xs" type="number" step="0.001" value={g.tolerancePlusMm ?? ''} onChange={e => updateGauge(opIndex, gi, 'tolerancePlusMm', e.target.value)} placeholder="0.02" disabled={isApproved} />
+                                    <Input className="h-7 w-14 text-xs" type="number" step="0.001" value={g.tolerancePlusMm ?? ''} onChange={e => updateGauge(opIndex, gi, 'tolerancePlusMm', e.target.value)} placeholder="0.02" disabled={readOnly} />
                                   </td>
                                   <td className="px-2 py-1">
-                                    <Input className="h-7 w-14 text-xs" type="number" step="0.001" value={g.toleranceMinusMm ?? ''} onChange={e => updateGauge(opIndex, gi, 'toleranceMinusMm', e.target.value)} placeholder="0.02" disabled={isApproved} />
+                                    <Input className="h-7 w-14 text-xs" type="number" step="0.001" value={g.toleranceMinusMm ?? ''} onChange={e => updateGauge(opIndex, gi, 'toleranceMinusMm', e.target.value)} placeholder="0.02" disabled={readOnly} />
                                   </td>
                                   <td className="px-2 py-1">
-                                    <Input className="h-7 w-14 text-xs" value={g.unit ?? 'mm'} onChange={e => updateGauge(opIndex, gi, 'unit', e.target.value)} disabled={isApproved} />
+                                    <Input className="h-7 w-14 text-xs" value={g.unit ?? 'mm'} onChange={e => updateGauge(opIndex, gi, 'unit', e.target.value)} disabled={readOnly} />
                                   </td>
                                   <td className="px-2 py-1">
-                                    <Select value={g.gaugeId ?? ''} onValueChange={v => updateGauge(opIndex, gi, 'gaugeId', v)} disabled={isApproved}>
+                                    <Select value={g.gaugeId ?? ''} onValueChange={v => updateGauge(opIndex, gi, 'gaugeId', v)} disabled={readOnly}>
                                       <SelectTrigger className="h-7 w-36 text-xs"><SelectValue placeholder="Select gauge..." /></SelectTrigger>
                                       <SelectContent>
                                         <SelectItem value="">— None —</SelectItem>
@@ -571,9 +572,9 @@ export default function RoutingDetail() {
                                     </Select>
                                   </td>
                                   <td className="px-2 py-1">
-                                    <Input className="h-7 w-24 text-xs" value={g.checkFrequency ?? ''} onChange={e => updateGauge(opIndex, gi, 'checkFrequency', e.target.value)} placeholder="1st+every 10" disabled={isApproved} />
+                                    <Input className="h-7 w-24 text-xs" value={g.checkFrequency ?? ''} onChange={e => updateGauge(opIndex, gi, 'checkFrequency', e.target.value)} placeholder="1st+every 10" disabled={readOnly} />
                                   </td>
-                                  {!isApproved && (
+                                  {!readOnly && (
                                     <td className="px-2 py-1">
                                       <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => removeGauge(opIndex, gi)}><Trash2 className="h-3 w-3" /></Button>
                                     </td>
@@ -584,7 +585,7 @@ export default function RoutingDetail() {
                           </table>
                           {op.gauges.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">No inspection checks defined</p>}
                         </div>
-                        {!isApproved && (
+                        {!readOnly && (
                           <Button size="sm" variant="outline" className="mt-2 h-7 text-xs" onClick={() => addGauge(opIndex)}>
                             <Plus className="h-3 w-3 mr-1" />Add Check
                           </Button>
@@ -598,7 +599,7 @@ export default function RoutingDetail() {
                           value={op.workInstructions ?? ''}
                           onChange={e => updateOp(opIndex, 'workInstructions', e.target.value)}
                           placeholder={'Step 1: Clamp part in fixture JIG-001 with reference face down\nStep 2: Load program O1234\nStep 3: Run dry cycle first\nStep 4: Check first piece...'}
-                          disabled={isApproved}
+                          disabled={readOnly}
                           className="text-sm"
                         />
                       </TabsContent>
@@ -618,7 +619,6 @@ export default function RoutingDetail() {
           )}
         </CardContent>
       </Card>
-      <NewRoutingDialog open={newRevisionOpen} onOpenChange={setNewRevisionOpen} itemId={routing?.itemId} />
     </div>
   )
 }

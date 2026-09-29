@@ -51,6 +51,8 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 // ─── Response Interceptor ────────────────────────────────────────────────────
 
 let isRefreshing = false
+/** Server message (middleware/auth.ts) while the user still has an initial password */
+const PASSWORD_CHANGE_REQUIRED = 'Password change required'
 let refreshQueue: Array<(token: string) => void> = []
 
 api.interceptors.response.use(
@@ -123,6 +125,20 @@ api.interceptors.response.use(
     }
 
     if (error.response?.status === 403) {
+      const message = (error.response.data as { message?: string } | undefined)?.message
+      if (message === PASSWORD_CHANGE_REQUIRED) {
+        // Initial password still in use: flag the session and open the set-password screen
+        try {
+          const raw = localStorage.getItem('auth-store')
+          if (raw) {
+            const parsed = JSON.parse(raw)
+            if (parsed.state?.user) parsed.state.user.mustChangePassword = true
+            localStorage.setItem('auth-store', JSON.stringify(parsed))
+          }
+        } catch { /* ignore */ }
+        if (window.location.pathname !== '/change-password') window.location.replace('/change-password')
+        return Promise.reject(error)
+      }
       // Forbidden — user does not have permission
       window.dispatchEvent(new CustomEvent('app:forbidden'))
     }
@@ -175,13 +191,18 @@ export async function runAiJob<T>(
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 
 export const authApi = {
-  login: (email: string, password: string) =>
-    api.post('/auth/login', { email, password }).then((r) => r.data),
+  /** Username = employee ID (e.g. OPI323232); an email also works (customer portal / older accounts) */
+  login: (username: string, password: string) =>
+    api.post('/auth/login', { username, password }).then((r) => r.data),
   logout: () => api.post('/auth/logout').then((r) => r.data),
   me: () => api.get('/auth/me').then((r) => r.data),
   refresh: () => api.post('/auth/refresh').then((r) => r.data),
+  /** Returns a fresh { accessToken, refreshToken } — store them (other sessions were ended) */
   changePassword: (currentPassword: string, newPassword: string) =>
     api.post('/auth/change-password', { currentPassword, newPassword }).then((r) => r.data),
+  /** First login / after an HR reset: only the new password; returns fresh { accessToken, refreshToken } */
+  setInitialPassword: (newPassword: string) =>
+    api.post('/auth/set-initial-password', { newPassword }).then((r) => r.data),
   forgotPassword: (email: string) =>
     api.post('/auth/forgot-password', { email }).then((r) => r.data),
   resetPassword: (token: string, password: string) =>
@@ -237,25 +258,11 @@ export const masterApi = {
   getVendorSummary: (id: string) =>
     api.get(`/master/vendors/${id}/summary`).then((r) => r.data),
 
-  // Employees
+  // Employees — read-only lookup for pickers; adding / editing employees and logins is in hrApi
   getEmployees: (params?: Record<string, unknown>) =>
     api.get('/master/employees', { params }).then((r) => r.data),
   getEmployee: (id: string) =>
     api.get(`/master/employees/${id}`).then((r) => r.data),
-  createEmployee: (data: unknown) =>
-    api.post('/master/employees', data).then((r) => r.data),
-  updateEmployee: (id: string, data: unknown) =>
-    api.put(`/master/employees/${id}`, data).then((r) => r.data),
-  deactivateEmployee: (id: string) =>
-    api.post(`/master/employees/${id}/deactivate`).then((r) => r.data),
-  getEmployeeCertifications: (id: string) =>
-    api.get(`/master/employees/${id}/certifications`).then((r) => r.data),
-  addCertification: (id: string, data: unknown) =>
-    api.post(`/master/employees/${id}/certifications`, data).then((r) => r.data),
-  deleteCertification: (employeeId: string, certId: string) =>
-    api.delete(`/master/employees/${employeeId}/certifications/${certId}`).then((r) => r.data),
-  getEmployeeProductivity: (id: string) =>
-    api.get(`/master/employees/${id}/productivity`).then((r) => r.data),
 
   // Machines
   getMachines: (params?: Record<string, unknown>) =>
@@ -289,7 +296,8 @@ export const masterApi = {
     api.put(`/master/items/${id}`, data).then((r) => r.data),
   deleteItem: (id: string) =>
     api.delete(`/master/items/${id}`).then((r) => r.data),
-  getItemRoutings: (id: string) =>
+  /** The item's one routing (created empty as Draft the first time), with steps, tools and gauges */
+  getItemRouting: (id: string) =>
     api.get(`/master/items/${id}/routing`).then((r) => r.data),
   getItemProductionAnalytics: (id: string) =>
     api.get(`/master/items/${id}/production-analytics`).then((r) => r.data),
@@ -319,15 +327,10 @@ export const masterApi = {
     api.get('/master/routings', { params }).then((r) => r.data),
   getRouting: (id: string) =>
     api.get(`/master/routings/${id}`).then((r) => r.data),
-  /** New routing revision for an item (becomes active). Empty, or a copy of the current revision's steps. */
-  createItemRouting: (itemId: string, data: { copyFromCurrent?: boolean; operations?: unknown[] } = {}) =>
-    api.post(`/master/items/${itemId}/routing`, data).then((r) => r.data),
   updateRoutingOperations: (id: string, data: unknown) =>
     api.put(`/master/routings/${id}/operations`, data).then((r) => r.data),
   getRoutingDimensions: (id: string) =>
     api.get(`/master/routings/${id}/dimensions`).then((r) => r.data),
-  activateRouting: (id: string) =>
-    api.post(`/master/routings/${id}/activate`).then((r) => r.data),
   approveRouting: (id: string) =>
     api.post(`/master/routings/${id}/approve`).then((r) => r.data),
   /** Drawing changed but the process didn't: keep the routing, point it at the current drawing revision. */
@@ -918,6 +921,34 @@ export const financeApi = {
 // ─── HR ───────────────────────────────────────────────────────────────────────
 
 export const hrApi = {
+  // Employees + logins (username = employee ID; HR sets the initial password, changed at first login)
+  /** Roles for the Add Employee dropdown (static for now) */
+  getRoles: () => api.get('/hr/roles').then((r) => r.data),
+  getEmployees: (params?: Record<string, unknown>) =>
+    api.get('/hr/employees', { params }).then((r) => r.data),
+  getEmployee: (id: string) =>
+    api.get(`/hr/employees/${id}`).then((r) => r.data),
+  createEmployee: (data: unknown) =>
+    api.post('/hr/employees', data).then((r) => r.data),
+  updateEmployee: (id: string, data: unknown) =>
+    api.put(`/hr/employees/${id}`, data).then((r) => r.data),
+  deactivateEmployee: (id: string) =>
+    api.post(`/hr/employees/${id}/deactivate`).then((r) => r.data),
+  /** Login for an employee added before logins were issued (username = their code) */
+  createEmployeeLogin: (id: string, data: { role: string; password: string }) =>
+    api.post(`/hr/employees/${id}/login`, data).then((r) => r.data),
+  /** Forgot password: new initial password, changed at next login */
+  setEmployeePassword: (id: string, password: string) =>
+    api.post(`/hr/employees/${id}/set-password`, { password }).then((r) => r.data),
+  getEmployeeCertifications: (id: string) =>
+    api.get(`/hr/employees/${id}/certifications`).then((r) => r.data),
+  addCertification: (id: string, data: unknown) =>
+    api.post(`/hr/employees/${id}/certifications`, data).then((r) => r.data),
+  deleteCertification: (employeeId: string, certId: string) =>
+    api.delete(`/hr/employees/${employeeId}/certifications/${certId}`).then((r) => r.data),
+  getEmployeeProductivity: (id: string) =>
+    api.get(`/hr/employees/${id}/productivity`).then((r) => r.data),
+
   getProductivity: (params?: Record<string, unknown>) =>
     api.get('/hr/productivity', { params }).then((r) => r.data),
 

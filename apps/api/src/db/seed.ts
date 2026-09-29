@@ -8,6 +8,7 @@
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import bcrypt from 'bcryptjs'
+import crypto from 'crypto'
 import * as schema from './schema'
 import { eq } from 'drizzle-orm'
 
@@ -494,7 +495,7 @@ export async function seed() {
     if (opMap['OP001'] && machineMap['LAT-001']) {
       const [routing1] = await db
         .insert(schema.itemRoutings)
-        .values({ itemId: item1.id, revision: 1, isActive: true })
+        .values({ itemId: item1.id, isActive: true })
         .returning()
 
       const routingOps1 = [
@@ -558,7 +559,7 @@ export async function seed() {
     if (opMap['OP001'] && opMap['OP003']) {
       const [routing2] = await db
         .insert(schema.itemRoutings)
-        .values({ itemId: item2.id, revision: 1, isActive: true })
+        .values({ itemId: item2.id, isActive: true })
         .returning()
 
       const routingOps2 = [
@@ -675,34 +676,28 @@ export async function seed() {
   // ── 11. Users ──────────────────────────────────────────────────────────────
   log('Seeding users...')
   const existingUsers = await db.select().from(schema.users)
+  let adminUsername: string | null = null
 
   if (existingUsers.length === 0) {
-    const userDefs = [
-      { email: 'admin@cnc.local', password: 'Admin@123', role: 'ADMIN' as const, employeeCode: null },
-      { email: 'manager@cnc.local', password: 'Manager@123', role: 'MANAGER' as const, employeeCode: null },
-      { email: 'operator1@cnc.local', password: 'Op@123', role: 'OPERATOR' as const, employeeCode: 'EMP001' },
-      { email: 'operator2@cnc.local', password: 'Op@123', role: 'OPERATOR' as const, employeeCode: 'EMP002' },
-      { email: 'quality@cnc.local', password: 'Quality@123', role: 'QUALITY' as const, employeeCode: 'EMP003' },
-      { email: 'store@cnc.local', password: 'Store@123', role: 'STORE_KEEPER' as const, employeeCode: 'EMP004' },
-    ]
-
-    for (const u of userDefs) {
-      const passwordHash = await hashPassword(u.password)
-      const employeeId = u.employeeCode ? employeeMap[u.employeeCode] : undefined
-      const [createdUser] = await db
-        .insert(schema.users)
-        .values({ email: u.email, passwordHash, role: u.role, employeeId, isActive: true })
-        .returning()
-
-      // Link user ID back to employee record
-      if (employeeId) {
-        await db
-          .update(schema.employees)
-          .set({ userId: createdUser.id })
-          .where(eq(schema.employees.id, employeeId))
-      }
-    }
-    log(`  Created ${userDefs.length} users.`)
+    // One Admin only. Staff log in with their employee ID as username (role prefix + 6 random digits, see
+    // modules/hr/roles.ts); everyone else is added by HR → Employees. The password is initial: changed at first login.
+    adminUsername = `ADI${String(crypto.randomInt(0, 1_000_000)).padStart(6, '0')}`
+    const [adminEmployee] = await db.insert(schema.employees)
+      .values({ code: adminUsername, name: 'Administrator', designation: 'System Admin', isActive: true })
+      .returning()
+    const [adminUser] = await db
+      .insert(schema.users)
+      .values({
+        username: adminUsername,
+        passwordHash: await hashPassword('Admin@123'),
+        role: 'ADMIN',
+        employeeId: adminEmployee.id,
+        mustChangePassword: true,
+        isActive: true,
+      })
+      .returning()
+    await db.update(schema.employees).set({ userId: adminUser.id }).where(eq(schema.employees.id, adminEmployee.id))
+    log(`  Created the Admin login (username ${adminUsername}).`)
   } else {
     log('  Users already exist, skipping.')
   }
@@ -817,13 +812,10 @@ export async function seed() {
   log('')
   log('Seed completed successfully!')
   log('')
-  log('Default login credentials:')
-  log('  admin@cnc.local      / Admin@123    (ADMIN)')
-  log('  manager@cnc.local    / Manager@123  (MANAGER)')
-  log('  operator1@cnc.local  / Op@123       (OPERATOR)')
-  log('  operator2@cnc.local  / Op@123       (OPERATOR)')
-  log('  quality@cnc.local    / Quality@123  (QUALITY)')
-  log('  store@cnc.local      / Store@123    (STORE_KEEPER)')
+  if (adminUsername) {
+    log('Admin login (change the password at first login):')
+    log(`  Username: ${adminUsername}   Password: Admin@123`)
+  }
 }
 
 // ─── Entry Point ──────────────────────────────────────────────────────────────

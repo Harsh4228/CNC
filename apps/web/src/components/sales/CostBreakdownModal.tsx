@@ -36,7 +36,7 @@ export function CostBreakdownModal({ open, onOpenChange, title, breakdown, coste
 
           <div className="flex flex-wrap gap-2 text-xs">
             {b.routing
-              ? <Badge variant={b.routing.status === 'APPROVED' ? 'success' : 'warning'}>Routing R{b.routing.revision} · {b.routing.status === 'APPROVED' ? 'Approved' : 'Draft (estimate)'}</Badge>
+              ? <Badge variant={b.routing.status === 'APPROVED' ? 'success' : 'warning'}>Routing · {b.routing.status === 'APPROVED' ? 'Approved' : 'Draft (estimate)'}</Badge>
               : <Badge variant="error">No routing</Badge>}
             <Badge variant="outline">Qty {b.qty}</Badge>
             <Badge variant="outline">Lot size {b.lotSize}</Badge>

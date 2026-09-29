@@ -6,15 +6,21 @@ import { optUuid, bool, listQueryWith, idParams } from '@/utils/validation'
 
 export const PASSWORD_MIN = 8
 
+/** A password someone types for another user (initial / reset) or for themselves — same rule. */
+export const newPasswordRule = z.string().min(PASSWORD_MIN, `Password must be at least ${PASSWORD_MIN} characters`).max(128)
+
 const email = z.string().trim().toLowerCase().email('Valid email required').max(255)
 const password = z.string().min(PASSWORD_MIN, `Password must be at least ${PASSWORD_MIN} characters`).max(128)
 export const role = z.enum(roleEnum.enumValues)
 
 // Login keeps a loose password rule so legacy accounts with shorter passwords can still sign in.
+// `username` is the employee ID (OPI323232) or an email (customer portal / older accounts); `email` is still accepted.
 export const loginSchema = z.object({
-  email,
+  username: z.string().trim().min(1, 'Username is required').max(255).optional(),
+  email: z.string().trim().max(255).optional(),
   password: z.string().min(1, 'Password is required').max(128),
-})
+}).refine(d => !!(d.username || d.email), { message: 'Username is required', path: ['username'] })
+  .transform(({ username, email: legacyEmail, password }) => ({ login: (username || legacyEmail)!, password }))
 
 export const refreshSchema = z.object({
   refreshToken: z.string().min(1, 'Refresh token required').max(2048),
@@ -32,6 +38,9 @@ export const changePasswordSchema = z.object({
   message: 'New password must differ from the current password',
   path: ['newPassword'],
 })
+
+/** Forced first-login change: only the new password (the initial one was proven at login). */
+export const setInitialPasswordSchema = z.object({ newPassword: password })
 
 export const createUserSchema = z.object({
   email,

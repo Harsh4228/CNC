@@ -80,7 +80,6 @@ export const quotationItems = pgTable('quotation_items', {
   lotSize: integer('lot_size'),
   // What the price was built from (frozen at costing time)
   routingId: uuid('routing_id'),
-  routingRevision: integer('routing_revision'),
   drawingRevisionId: uuid('drawing_revision_id'),
   drawingNo: varchar('drawing_no', { length: 100 }),
   drawingRevision: varchar('drawing_revision', { length: 20 }),
@@ -113,7 +112,7 @@ export const soItems = pgTable('so_items', {
   qtyDispatched: numeric('qty_dispatched', { precision: 12, scale: 3 }).notNull().default('0'),
   unitPrice: numeric('unit_price', { precision: 12, scale: 4 }).notNull(),
   drawingRev: varchar('drawing_rev', { length: 20 }),
-  // Carried from the accepted quote line: production makes the quoted drawing / routing revision
+  // Carried from the accepted quote line: production makes the quoted drawing revision on the item's routing
   drawingRevisionId: uuid('drawing_revision_id'),
   routingId: uuid('routing_id'),
   deliveryDate: timestamp('delivery_date'),

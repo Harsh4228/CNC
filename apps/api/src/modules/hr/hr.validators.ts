@@ -3,8 +3,10 @@
 import { z } from 'zod'
 import { incentiveStatusEnum } from '@/db/schema/hr.schema'
 import {
-  uuid, reqText, optText, reqDate, optDate, idParams, uuidParams, listQueryWith, emptyObject,
+  uuid, optUuid, reqText, optText, reqDate, optDate, idParams, uuidParams, listQuery, listQueryWith, emptyObject,
 } from '@/utils/validation'
+import { newPasswordRule } from '@/modules/auth/auth.validators'
+import { EMPLOYEE_ROLE_VALUES } from './roles'
 
 /** Query-string date: blank → undefined, otherwise coerced to Date. */
 const queryDate = z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.date().optional())
@@ -84,3 +86,47 @@ export type IncentiveListQuery = z.infer<typeof incentiveListQuery>
 export type TrainingListQuery = z.infer<typeof trainingListQuery>
 export type CreateTrainingInput = z.infer<typeof createTrainingSchema>
 export type UpdateTrainingInput = z.infer<typeof updateTrainingSchema>
+
+// ── Employees (HR → Employees) ───────────────────────────────────────────────
+const isBlank = (v: unknown) => v === '' || v === undefined || v === null
+const optEmail = z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().toLowerCase().email('Invalid email').max(255).nullable())
+/** Indian mobile: 10 digits starting 6-9, optional +91 / 0 prefix (spaces and dashes ignored). */
+const mobile = z.string().trim()
+  .transform(v => v.replace(/[\s-]/g, ''))
+  .refine(v => /^(\+91|0)?[6-9]\d{9}$/.test(v), 'Enter a valid 10-digit mobile number')
+const loginRole = z.enum(EMPLOYEE_ROLE_VALUES, { errorMap: () => ({ message: 'Pick a role' }) })
+
+const employeeFields = {
+  name: reqText(255),
+  phone: mobile,
+  department: optText(100),
+  designation: optText(100),
+  shiftId: optUuid,
+  dateOfJoining: optDate,
+  email: optEmail,
+  aadharNo: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().regex(/^\d{4} ?\d{4} ?\d{4}$/, 'Aadhaar must be 12 digits').nullable()),
+  bankAccount: optText(50),
+  ifsc: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Invalid IFSC').nullable()),
+}
+
+export const employeeListQuery = listQuery
+export const certParams = uuidParams('id', 'certId')
+
+/** The employee ID / username is generated from the role; `password` is the initial password HR hands over. */
+export const createEmployeeSchema = z.object({ ...employeeFields, role: loginRole, password: newPasswordRule })
+export const updateEmployeeSchema = z.object(employeeFields).partial()
+  .extend({ role: loginRole.optional(), isActive: z.boolean().optional() })
+export const createEmployeeLoginSchema = z.object({ role: loginRole, password: newPasswordRule })
+export const setEmployeePasswordSchema = z.object({ password: newPasswordRule })
+
+export const createCertificationSchema = z.object({
+  machineId: optUuid,
+  operationId: optUuid,
+  certifiedAt: reqDate,
+  expiryDate: optDate,
+  notes: optText(2000),
+})
+
+export type CreateEmployee = z.infer<typeof createEmployeeSchema>
+export type UpdateEmployee = z.infer<typeof updateEmployeeSchema>
+export type CreateEmployeeLogin = z.infer<typeof createEmployeeLoginSchema>

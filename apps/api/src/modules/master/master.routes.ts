@@ -51,16 +51,9 @@ router.get('/vendors/:id/purchase-orders', byId, vendor.getPurchaseOrders)
 router.get('/vendors/:id/grns', byId, vendor.getGRNs)
 
 // EMPLOYEES
+// Employees: read-only lookup for pickers on other screens — adding / editing employees and logins is in HR (/hr/employees)
 router.get('/employees', list, employee.list)
 router.get('/employees/:id', byId, employee.get)
-router.post('/employees', requireAny('ADMIN', 'MANAGER', 'HR'), validate({ body: v.createEmployeeSchema }), employee.create)
-router.put('/employees/:id', requireAny('ADMIN', 'MANAGER', 'HR'), validate({ params: v.idParams, body: v.updateEmployeeSchema }), employee.update)
-router.delete('/employees/:id', requireRole('ADMIN'), byId, employee.remove)
-router.post('/employees/:id/deactivate', requireAny('ADMIN', 'MANAGER', 'HR'), noBody, employee.remove)
-router.get('/employees/:id/certifications', byId, employee.getCertifications)
-router.post('/employees/:id/certifications', requireAny('ADMIN', 'MANAGER', 'HR'), validate({ params: v.idParams, body: v.createCertificationSchema }), employee.createCertification)
-router.delete('/employees/:id/certifications/:certId', requireAny('ADMIN', 'MANAGER', 'HR'), validate({ params: v.certParams }), employee.removeCertification)
-router.get('/employees/:id/productivity', byId, employee.getProductivity)
 
 // MACHINES — reads open to all roles (machine pickers); cost fields are redacted per role
 router.get('/machines', list, machine.list)
@@ -81,7 +74,6 @@ router.post('/items', requireAny('ADMIN', 'MANAGER'), validate({ body: v.createI
 router.put('/items/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateItemSchema }), item.update)
 router.delete('/items/:id', requireRole('ADMIN'), byId, item.remove)
 router.get('/items/:id/routing', byId, item.getRouting)
-router.post('/items/:id/routing', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.createItemRoutingSchema }), item.createRouting)
 router.get('/items/:id/bom', byId, item.getBom)
 router.post('/items/:id/bom', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.upsertItemBomSchema }), item.upsertBom)
 router.get('/items/:id/production-analytics', byId, item.getProductionAnalytics)
@@ -109,7 +101,6 @@ router.get('/routings/:id/dimensions', byId, routing.getDimensions)
 router.put('/routings/:id/operations', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateRoutingOperationsSchema }), routing.updateOperations)
 router.post('/routings/:id/approve', requireAny('ADMIN', 'MANAGER'), noBody, routing.approve)
 router.post('/routings/:id/mark-reviewed', requireAny('ADMIN', 'MANAGER'), noBody, routing.markReviewed)
-router.post('/routings/:id/activate', requireAny('ADMIN', 'MANAGER'), noBody, routing.activate)
 
 // MATERIALS
 router.get('/materials', list, material.list)

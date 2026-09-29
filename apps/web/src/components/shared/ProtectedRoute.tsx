@@ -33,6 +33,11 @@ export function ProtectedRoute({
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 
+  // Still on an initial password (new account / reset by HR): only the set-password screen is allowed
+  if (user?.mustChangePassword) {
+    return <Navigate to="/change-password" replace />
+  }
+
   if (roles && user && !roles.includes(user.role)) {
     return <Navigate to={redirectTo} replace />
   }

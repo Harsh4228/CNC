@@ -100,7 +100,7 @@ export default function UserManagement() {
 
   const openEdit = (user: User) => {
     setEditUser(user)
-    setValue('email', user.email)
+    setValue('email', user.email ?? '')
     setValue('role', user.role)
     setValue('employeeId', user.employeeId || '')
     setModalOpen(true)
@@ -111,7 +111,11 @@ export default function UserManagement() {
     editUser ? updateMutation.mutate({ id: editUser.id, data: { role: d.role, employeeId: d.employeeId } }) : createMutation.mutate(d)
 
   const columns: ColumnDef<User>[] = [
-    { accessorKey: 'email', header: 'Email', cell: ({ getValue }) => <span className="font-medium">{getValue() as string}</span> },
+    {
+      id: 'login', header: 'Login',
+      // Staff log in with their username (employee ID); email-only accounts show the email
+      cell: ({ row }) => <span className="font-medium font-mono">{row.original.username ?? row.original.email ?? '-'}</span>,
+    },
     {
       accessorKey: 'role', header: 'Role',
       cell: ({ getValue }) => {

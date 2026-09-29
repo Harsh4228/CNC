@@ -13,8 +13,8 @@
  * Edit flow:
  *   • "Edit Operations" button → inline row table (basic + advanced fields) per op
  *   • Save All → PUT /routings/:id/operations (bulk replace)
- *   • New Routing → modal (revision field only)
- *   • Approve → POST /routings/:id/approve
+ *   • One routing per item — edited in place; saving puts an approved routing back to Draft
+ *   • Approve → POST /routings/:id/approve; Mark reviewed when the drawing changed
  */
 import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -38,7 +38,7 @@ import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { NcProgramDialog } from './NcProgramDialog'
 import { formatDate } from '@/lib/utils'
-import { NewRoutingDialog } from './NewRoutingDialog'
+
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -585,7 +585,7 @@ function WorkInstructionsModal({
       })),
     }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['routing-full', routingId] })
+      qc.invalidateQueries({ queryKey: ['routing-full-bulk'] })
       toast({ title: 'Work instructions saved' })
       onDone()
     },
@@ -623,28 +623,29 @@ function WorkInstructionsModal({
 export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCode: string }) {
   const qc = useQueryClient()
 
-  // Every routing revision of the item (active first), each with the drawing revision it was planned from
-  const { data: allRoutings = [] } = useQuery({
-    queryKey: ['item-routings', itemId],
-    queryFn: () => masterApi.getRoutings({ itemId, limit: 100 }),
-    select: (d: any) => ((Array.isArray(d) ? d : d?.items ?? []) as any[])
-      .sort((a, b) => Number(b.isActive) - Number(a.isActive) || +new Date(b.createdAt) - +new Date(a.createdAt)),
-  })
-  const [shownId, setShownId] = useState<string | null>(null)
-  const shown = allRoutings.find((r: any) => r.id === shownId) ?? allRoutings[0]
-  const routingList = shown ? [shown] : []
-
-  const activateMutation = useMutation({
-    mutationFn: (routingId: string) => masterApi.activateRouting(routingId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['item-routings', itemId] })
-      qc.invalidateQueries({ queryKey: ['item-routing-ops', itemId] })
-      qc.invalidateQueries({ queryKey: ['revision-routings'] })
-      qc.invalidateQueries({ queryKey: ['item-flow-status', itemId] })
-      toast({ title: 'Routing activated', description: 'Production now uses this routing.' })
+  // The item's one routing (created empty as Draft the first time) with its dimensions per operation.
+  // Query key starts with 'routing-full-bulk' so NC / drawing screens refresh it when they change steps.
+  const { data, isLoading } = useQuery({
+    queryKey: ['routing-full-bulk', 'item', itemId],
+    queryFn: async () => {
+      const routing = await masterApi.getItemRouting(itemId)
+      const dims = await masterApi.getRoutingDimensions(routing.id)
+      const dimMap = new Map<string, any[]>()
+      ;(dims?.byOperation ?? []).forEach((group: any) => dimMap.set(group.routingOperationId, group.dimensions ?? []))
+      return { routing, dimMap }
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    staleTime: 30_000,
   })
+  const routing: any = data?.routing
+  const ops: any[] = routing?.operations ?? []
+  const dimMap = data?.dimMap ?? new Map<string, any[]>()
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['routing-full-bulk'] })
+    qc.invalidateQueries({ queryKey: ['item-routing-ops', itemId] })
+    qc.invalidateQueries({ queryKey: ['item-flow-status', itemId] })
+    qc.invalidateQueries({ queryKey: ['revision-routings'] })
+  }
 
   // Operations master (for dropdowns)
   const { data: opMaster = [] } = useQuery({
@@ -653,60 +654,23 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
     select: (d: any) => (Array.isArray(d) ? d : d?.items ?? []),
   })
 
-  // ── Per-routing full detail + dimensions ──────────────────────────────────
-
-  // We typically have 1 active routing. Fetch full details for each.
-  // Map routingId → { fullOps, dimsByOpId }
-  const [fullDataMap, setFullDataMap] = useState<Record<string, { ops: any[]; dimMap: Map<string, any[]> }>>({})
-
-  // Fetch full routing data when we have routing IDs
-  useQuery({
-    queryKey: ['routing-full-bulk', routingList.map((r: any) => r.id).join(',')],
-    queryFn: async () => {
-      const results: Record<string, { ops: any[]; dimMap: Map<string, any[]> }> = {}
-      await Promise.all(
-        (routingList as any[]).map(async (r: any) => {
-          const [full, dims] = await Promise.all([
-            masterApi.getRouting(r.id),
-            masterApi.getRoutingDimensions(r.id),
-          ])
-          const dimMap = new Map<string, any[]>()
-          ;(dims?.byOperation ?? []).forEach((group: any) => {
-            dimMap.set(group.routingOperationId, group.dimensions ?? [])
-          })
-          results[r.id] = { ops: (full as any).operations ?? [], dimMap }
-        })
-      )
-      setFullDataMap(results)
-      return results
-    },
-    enabled: (routingList as any[]).length > 0,
-    staleTime: 30_000,
-  })
-
-  // ── New routing modal ──────────────────────────────────────────────────────
-
-  const [routingModalOpen, setRoutingModalOpen] = useState(false)
-
   // ── Operations inline editor ───────────────────────────────────────────────
 
-  const [editingRoutingId, setEditingRoutingId] = useState<string | null>(null)
+  const [isEditing, setIsEditing] = useState(false)
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [opRows, setOpRows] = useState<OpRow[]>([])
   const [wiModalOpen, setWiModalOpen] = useState(false)
-  const [wiRoutingId, setWiRoutingId] = useState<string | null>(null)
 
-  function startEdit(routing: any) {
-    const ops = fullDataMap[routing.id]?.ops ?? []
+  function startEdit() {
     const rows = ops.length > 0
       ? ops.map(fromApiOp)
       : [{ ...(fromApiOp({})), _key: ++_key, sequence: 10 }]
     setOpRows(rows)
-    setEditingRoutingId(routing.id)
+    setIsEditing(true)
     setShowAdvanced(false)
   }
 
-  function cancelEdit() { setEditingRoutingId(null); setOpRows([]) }
+  function cancelEdit() { setIsEditing(false); setOpRows([]) }
 
   function updateRow(key: number, field: keyof OpRow, value: any) {
     setOpRows(prev => prev.map(r => r._key === key ? { ...r, [field]: value } : r))
@@ -718,12 +682,11 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
   }
 
   const saveOpsMutation = useMutation({
-    mutationFn: (routingId: string) => {
-      // Preserve existing tools + gauges from full data
-      const existingOps = fullDataMap[routingId]?.ops ?? []
-      return masterApi.updateRoutingOperations(routingId, {
+    mutationFn: () => {
+      // Preserve existing tools + gauges of each kept operation
+      return masterApi.updateRoutingOperations(routing.id, {
         operations: opRows.map(row => {
-          const existing = row.id ? existingOps.find((op: any) => op.id === row.id) : undefined
+          const existing = row.id ? ops.find((op: any) => op.id === row.id) : undefined
           return {
             ...toApiPayload(row),
             tools: (existing?.tools ?? []).map((t: any) => ({ toolId: t.toolId, quantity: t.quantity, expectedLifePieces: t.expectedLifePieces, toolPosition: t.toolPosition, insertGrade: t.insertGrade, cuttingSpeedMmin: t.cuttingSpeedMmin, feedMmRev: t.feedMmRev })),
@@ -733,164 +696,147 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
       })
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['item-routings', itemId] })
-      qc.invalidateQueries({ queryKey: ['routing-full-bulk'] })
-      qc.invalidateQueries({ queryKey: ['item-routing-ops', itemId] })
-      qc.invalidateQueries({ queryKey: ['item-flow-status', itemId] })
-      toast({ title: 'Operations saved' })
+      refresh()
+      toast({ title: 'Operations saved', description: routing?.approvedAt ? 'The routing is back to Draft — approve it again.' : undefined })
       cancelEdit()
     },
     onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
   const approveMutation = useMutation({
-    mutationFn: (routingId: string) => masterApi.approveRouting(routingId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['item-routings', itemId] })
-      toast({ title: 'Routing approved' })
-    },
+    mutationFn: () => masterApi.approveRouting(routing.id),
+    onSuccess: () => { refresh(); toast({ title: 'Routing approved' }) },
+    onError: (e: any) => toast({ title: 'Cannot approve', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const reviewedMutation = useMutation({
+    mutationFn: () => masterApi.markRoutingReviewed(routing.id),
+    onSuccess: () => { refresh(); toast({ title: 'Marked as reviewed', description: 'Approve the routing again for the new drawing revision.' }) },
     onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
   // ─────────────────────────────────────────────────────────────────────────
 
+  if (isLoading || !routing) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center justify-center py-10 text-muted-foreground">
+          <GitBranch className="mb-2 h-8 w-8 opacity-40" />
+          <p className="text-sm">Loading routing…</p>
+        </CardContent>
+      </Card>
+    )
+  }
+
   return (
     <div className="space-y-4">
-      {/* Toolbar */}
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium text-muted-foreground">Manufacturing Routings</h3>
-        <Button size="sm" onClick={() => setRoutingModalOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" /> New Routing
-        </Button>
-      </div>
-
-      {allRoutings.length > 1 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Routing revisions:</span>
-          {allRoutings.map((r: any) => (
-            <button key={r.id} type="button" onClick={() => setShownId(r.id)}
-              className={`rounded-md border px-2.5 py-1 text-left text-xs transition-colors ${r.id === shown?.id ? 'border-primary bg-primary/10' : 'hover:bg-muted/50'}`}>
-              <span className="font-semibold">Rev {r.revision}</span>
-              {r.isActive && <span className="ml-1 text-green-700">● active</span>}
-              <span className="block text-[10px] text-muted-foreground">
-                {r.source ? `from ${r.source.drawingNo ?? 'drawing'} Rev ${r.source.revision}` : 'manual'} · {r.operationCount ?? 0} ops · {formatDate(r.createdAt)}
-              </span>
-            </button>
-          ))}
+      {routing.needsReview && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-900">
+          <span>
+            The drawing changed{routing.latestDrawing ? ` (now ${routing.latestDrawing.drawingNo ?? ''} Rev ${routing.latestDrawing.revision})` : ''}
+            {routing.builtFor ? ` — this routing was made for Rev ${routing.builtFor.revision}` : ''}.
+            Update the steps, or mark it reviewed if the process stays the same. Quotes can&apos;t be costed until then.
+          </span>
+          <Button size="sm" variant="outline" disabled={reviewedMutation.isPending} onClick={() => reviewedMutation.mutate()}>
+            Mark reviewed
+          </Button>
         </div>
       )}
 
-      {(routingList as any[]).length === 0 && (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-            <GitBranch className="mb-2 h-8 w-8 opacity-40" />
-            <p className="text-sm">No routings defined for this item.</p>
-            <p className="text-xs mt-1">Create a routing to define the manufacturing process sequence.</p>
-          </CardContent>
-        </Card>
-      )}
-
-      {(routingList as any[]).map((routing: any) => {
-        const data = fullDataMap[routing.id]
-        const ops: any[] = data?.ops ?? []
-        const dimMap = data?.dimMap ?? new Map()
-        const isEditing = editingRoutingId === routing.id
-
-        return (
-          <Card key={routing.id}>
-            {/* ── Routing header ────────────────────────────────────────── */}
-            <CardHeader className="pb-0">
-              <div className="flex flex-wrap items-center gap-2 justify-between">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <GitBranch className="h-4 w-4 text-muted-foreground" />
-                  <span className="font-semibold">Revision {routing.revision}</span>
-                  {routing.isActive
-                    ? <Badge variant="outline" className="text-xs text-green-700 border-green-300">Active — used in production</Badge>
-                    : <Button size="sm" variant="outline" className="h-6 text-xs" disabled={activateMutation.isPending}
-                        onClick={() => window.confirm(`Make routing Rev ${routing.revision} the active routing for production?`) && activateMutation.mutate(routing.id)}>
-                        Activate
-                      </Button>}
-                  {routing.source && (
-                    <Badge variant="secondary" className="text-xs font-normal">
-                      from drawing {routing.source.drawingNo ?? ''} Rev {routing.source.revision}
-                    </Badge>
-                  )}
-                  {routing.approvedAt ? (
-                    <Badge className="text-xs bg-green-100 text-green-700 border-green-200">
-                      <Check className="mr-1 h-3 w-3" />
-                      Approved {formatDate(routing.approvedAt)}
-                    </Badge>
-                  ) : (
-                    <Badge variant="secondary" className="text-xs">Draft</Badge>
-                  )}
-                  <span className="text-xs text-muted-foreground">
-                    {ops.length} operation{ops.length !== 1 ? 's' : ''}
-                  </span>
-                </div>
-
-                <div className="flex gap-2 flex-wrap">
-                  {!routing.approvedAt && !isEditing && (
-                    <Button size="sm" variant="outline"
-                      className="text-green-600 border-green-300 hover:bg-green-50"
-                      onClick={() => approveMutation.mutate(routing.id)}
-                      disabled={approveMutation.isPending}>
-                      <Check className="mr-1 h-3 w-3" /> Approve
-                    </Button>
-                  )}
-
-                  {/* Work instructions button */}
-                  {!isEditing && ops.length > 0 && (
-                    <Button size="sm" variant="outline"
-                      onClick={() => { setWiRoutingId(routing.id); setWiModalOpen(true) }}>
-                      <BookOpen className="mr-1 h-3 w-3" /> Work Instructions
-                    </Button>
-                  )}
-
-                  {isEditing ? (
-                    <>
-                      <Button size="sm" variant="ghost"
-                        onClick={() => setShowAdvanced(v => !v)}>
-                        {showAdvanced ? 'Basic' : 'Advanced'} fields
-                      </Button>
-                      <Button size="sm"
-                        onClick={() => saveOpsMutation.mutate(routing.id)}
-                        disabled={saveOpsMutation.isPending}>
-                        <Save className="mr-1 h-3 w-3" />
-                        {saveOpsMutation.isPending ? 'Saving…' : 'Save'}
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={cancelEdit}>
-                        <X className="mr-1 h-3 w-3" /> Cancel
-                      </Button>
-                    </>
-                  ) : (
-                    <Button size="sm" variant="outline" onClick={() => startEdit(routing)}>
-                      Edit Operations
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </CardHeader>
-
-            <CardContent className="p-0 mt-3">
-              {/* ── Read-only operations ──────────────────────────────── */}
-              {!isEditing && (
-                ops.length === 0 ? (
-                  <p className="px-4 pb-4 text-sm text-muted-foreground">
-                    No operations defined. Click "Edit Operations" to add manufacturing steps.
-                  </p>
+      <Card>
+        {/* ── Routing header ────────────────────────────────────────── */}
+        <CardHeader className="pb-0">
+          <div className="flex flex-wrap items-center gap-2 justify-between">
+            <div className="flex items-center gap-2 flex-wrap">
+              <GitBranch className="h-4 w-4 text-muted-foreground" />
+              <span className="font-semibold">Routing</span>
+              {routing.needsReview
+                ? <Badge variant="warning" className="text-xs">Needs review</Badge>
+                : routing.approvedAt ? (
+                  <Badge className="text-xs bg-green-100 text-green-700 border-green-200">
+                    <Check className="mr-1 h-3 w-3" />
+                    Approved {formatDate(routing.approvedAt)}
+                  </Badge>
                 ) : (
-                  <div className="divide-y border-t">
-                    {ops.map((op: any) => (
-                      <OperationCard
-                        key={op.id}
-                        op={op}
-                        dimensions={dimMap.get(op.id) ?? []}
-                        itemCode={itemCode}
-                      />
-                    ))}
-                  </div>
-                )
+                  <Badge variant="secondary" className="text-xs">Draft</Badge>
+                )}
+              {routing.builtFor && (
+                <Badge variant="outline" className="text-xs font-normal">
+                  for drawing {routing.builtFor.drawingNo ?? ''} Rev {routing.builtFor.revision}
+                </Badge>
               )}
+              <span className="text-xs text-muted-foreground">
+                {ops.length} operation{ops.length !== 1 ? 's' : ''}
+                {routing.updatedAt ? ` · changed ${formatDate(routing.updatedAt)}` : ''}
+              </span>
+            </div>
+
+            <div className="flex gap-2 flex-wrap">
+              {!routing.approvedAt && !isEditing && ops.length > 0 && (
+                <Button size="sm" variant="outline"
+                  className="text-green-600 border-green-300 hover:bg-green-50"
+                  onClick={() => approveMutation.mutate()}
+                  disabled={approveMutation.isPending || routing.needsReview}
+                  title={routing.needsReview ? 'Review the routing first' : undefined}>
+                  <Check className="mr-1 h-3 w-3" /> Approve
+                </Button>
+              )}
+
+              {/* Work instructions button */}
+              {!isEditing && ops.length > 0 && (
+                <Button size="sm" variant="outline" onClick={() => setWiModalOpen(true)}>
+                  <BookOpen className="mr-1 h-3 w-3" /> Work Instructions
+                </Button>
+              )}
+
+              {isEditing ? (
+                <>
+                  <Button size="sm" variant="ghost"
+                    onClick={() => setShowAdvanced(v => !v)}>
+                    {showAdvanced ? 'Basic' : 'Advanced'} fields
+                  </Button>
+                  <Button size="sm"
+                    onClick={() => saveOpsMutation.mutate()}
+                    disabled={saveOpsMutation.isPending}>
+                    <Save className="mr-1 h-3 w-3" />
+                    {saveOpsMutation.isPending ? 'Saving…' : 'Save'}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={cancelEdit}>
+                    <X className="mr-1 h-3 w-3" /> Cancel
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" variant="outline" onClick={startEdit}>
+                  {ops.length ? 'Edit Operations' : <><Plus className="mr-1 h-3 w-3" /> Add Operations</>}
+                </Button>
+              )}
+            </div>
+          </div>
+          {isEditing && routing.approvedAt && (
+            <p className="mt-2 text-xs text-muted-foreground">Saving changes puts this approved routing back to Draft — it needs approving again.</p>
+          )}
+        </CardHeader>
+
+        <CardContent className="p-0 mt-3">
+          {/* ── Read-only operations ──────────────────────────────── */}
+          {!isEditing && (
+            ops.length === 0 ? (
+              <p className="px-4 pb-4 text-sm text-muted-foreground">
+                No operations yet. Click &quot;Add Operations&quot;, or plan the process from the drawing (Drawings &amp; Dimensions tab).
+              </p>
+            ) : (
+              <div className="divide-y border-t">
+                {ops.map((op: any) => (
+                  <OperationCard
+                    key={op.id}
+                    op={op}
+                    dimensions={dimMap.get(op.id) ?? []}
+                    itemCode={itemCode}
+                  />
+                ))}
+              </div>
+            )
+          )}
 
               {/* ── Inline edit mode ──────────────────────────────────── */}
               {isEditing && (
@@ -944,18 +890,8 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
                   </p>
                 </div>
               )}
-            </CardContent>
-          </Card>
-        )
-      })}
-
-      {/* ── New Routing (next revision number; optional copy of the current steps) ── */}
-      <NewRoutingDialog
-        open={routingModalOpen}
-        onOpenChange={setRoutingModalOpen}
-        itemId={itemId}
-        onCreated={(routing) => { qc.invalidateQueries({ queryKey: ['item-routings', itemId] }); setEditingRoutingId(routing.id) }}
-      />
+        </CardContent>
+      </Card>
 
       {/* ── Work Instructions Modal ───────────────────────────────────────── */}
       <Modal
@@ -964,13 +900,11 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
         title="Work Instructions"
         size="lg"
       >
-        {wiRoutingId && (
-          <WorkInstructionsModal
-            routingId={wiRoutingId}
-            ops={fullDataMap[wiRoutingId]?.ops ?? []}
-            onDone={() => setWiModalOpen(false)}
-          />
-        )}
+        <WorkInstructionsModal
+          routingId={routing.id}
+          ops={ops}
+          onDone={() => setWiModalOpen(false)}
+        />
       </Modal>
     </div>
   )

@@ -752,7 +752,7 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
     queryFn: () => engineeringApi.getDrawing(drawing.id),
   })
 
-  // Routings planned from the revision being viewed
+  // The item's routing when it is built for the revision being viewed
   const { data: revRoutings = [] } = useQuery({
     queryKey: ['revision-routings', revId],
     queryFn: () => engineeringApi.getRevisionRoutings(revId!),
@@ -762,7 +762,7 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
 
   const { data: routingOps = [] } = useQuery({
     queryKey: ['item-routing-ops', drawing.itemId],
-    queryFn: () => masterApi.getItemRoutings(drawing.itemId!),
+    queryFn: () => masterApi.getItemRouting(drawing.itemId!),
     select: (d: any) => ((d?.operations ?? []) as any[]).slice().sort((a, b) => a.sequence - b.sequence),
     enabled: !!drawing.itemId,
   })
@@ -783,19 +783,6 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
       qc.invalidateQueries({ queryKey: ['item-flow-status', drawing.itemId] })
       setViewRevId(null)
       toast({ title: 'Revision is now current' })
-    },
-    onError: (e: any) => toast({ title: 'Error', description: errMsg(e), variant: 'destructive' }),
-  })
-
-  const activateRoutingMutation = useMutation({
-    mutationFn: (routingId: string) => masterApi.activateRouting(routingId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['revision-routings'] })
-      qc.invalidateQueries({ queryKey: ['item-routings', drawing.itemId] })
-      qc.invalidateQueries({ queryKey: ['item-routing-ops', drawing.itemId] })
-      qc.invalidateQueries({ queryKey: ['routing-full-bulk'] })
-      qc.invalidateQueries({ queryKey: ['item-flow-status', drawing.itemId] })
-      toast({ title: 'Routing activated', description: 'Production now uses this routing.' })
     },
     onError: (e: any) => toast({ title: 'Error', description: errMsg(e), variant: 'destructive' }),
   })
@@ -866,13 +853,12 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
   const confirmPlanMutation = useMutation({
     mutationFn: (ops: PlanOp[]) => engineeringApi.confirmPlan(revId!, { operations: ops }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['item-routings', drawing.itemId] })
       qc.invalidateQueries({ queryKey: ['item-routing-ops', drawing.itemId] })
       qc.invalidateQueries({ queryKey: ['routing-full-bulk'] })
       qc.invalidateQueries({ queryKey: ['operations-master'] })
       qc.invalidateQueries({ queryKey: ['revision-routings'] })
       invalidateFlow()
-      toast({ title: 'Routing created', description: 'Every dimension is linked to the operation that produces it. Next: NC programs per operation.' })
+      toast({ title: 'Routing updated from the plan', description: 'It is a Draft until approved. Every dimension is linked to the operation that produces it. Next: NC programs per operation.' })
       setPlan(null)
       onRoutingCreated?.()
     },
@@ -1011,20 +997,18 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
         </div>
       )}
 
-      {/* ── Routing planned from this revision ───────────────────── */}
+      {/* ── The item's routing, when it is built for this revision ─────────────── */}
       {revRoutings.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs">
-          <span className="font-medium">Routing from this revision:</span>
+          <span className="font-medium">Routing for this revision:</span>
           {revRoutings.map((r: any) => (
             <span key={r.id} className="inline-flex items-center gap-1.5 rounded-md border bg-muted/30 px-2 py-1">
-              <span className="font-mono">Rev {r.revision}</span>
               <span className="text-muted-foreground">{r.operationCount} ops · NC {r.withProgram}/{r.machiningOps}</span>
-              {r.isActive
-                ? <Badge className="h-5 bg-green-100 text-[10px] text-green-700 border-green-200">active</Badge>
-                : <Button size="sm" variant="outline" className="h-5 px-1.5 text-[10px]" disabled={activateRoutingMutation.isPending}
-                    onClick={() => window.confirm(`Make routing Rev ${r.revision} the active routing for production?`) && activateRoutingMutation.mutate(r.id)}>
-                    activate
-                  </Button>}
+              {r.needsReview
+                ? <Badge className="h-5 bg-yellow-100 text-[10px] text-yellow-800 border-yellow-200">needs review</Badge>
+                : r.approvedAt
+                  ? <Badge className="h-5 bg-green-100 text-[10px] text-green-700 border-green-200">approved</Badge>
+                  : <Badge variant="secondary" className="h-5 text-[10px]">draft</Badge>}
             </span>
           ))}
           {onRoutingCreated && <button type="button" className="ml-auto text-primary hover:underline" onClick={onRoutingCreated}>Open routing & NC →</button>}
@@ -1192,7 +1176,7 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
         footer={plan ? (
           <>
             <span className="mr-auto text-xs text-muted-foreground">
-              {routingOps.length ? 'Creates a new routing revision; the current one becomes inactive.' : 'Creates the item routing.'}
+              {routingOps.length ? 'Replaces the steps of the item routing (it goes back to Draft).' : 'Creates the item routing.'}
             </span>
             <Button variant="outline" size="sm" onClick={() => setPlan(null)}>Cancel</Button>
             <Button

@@ -27,7 +27,6 @@ const navItems: NavItem[] = [
     children: [
       { label: 'Customers', href: '/master/customers', icon: Users, module: 'master/customers' },
       { label: 'Vendors', href: '/master/vendors', icon: Truck, module: 'master/vendors' },
-      { label: 'Employees', href: '/master/employees', icon: UserCheck, module: 'master/employees' },
       { label: 'Machines', href: '/master/machines', icon: Cpu, module: 'master/machines' },
       { label: 'Items', href: '/master/items', icon: Package, module: 'master/items' },
       { label: 'Operations', href: '/master/operations', icon: Cog, module: 'master/operations' },
@@ -123,6 +122,7 @@ const navItems: NavItem[] = [
   {
     label: 'HR', icon: UserCog, module: 'hr',
     children: [
+      { label: 'Employees', href: '/hr/employees', icon: UserCheck, module: 'hr/employees' },
       { label: 'Productivity', href: '/hr/productivity', icon: TrendingUp, module: 'hr' },
       { label: 'Incentives', href: '/hr/incentives', icon: DollarSign, module: 'hr' },
       { label: 'Training', href: '/hr/training', icon: BookOpen, module: 'hr' },

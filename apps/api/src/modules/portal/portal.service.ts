@@ -165,6 +165,7 @@ export const portalService = {
       if (!id) throw new AppError('Customer account is inactive', 403)
       return id
     }
+    if (!user.email) throw new AppError('No customer account is linked to this login', 403)
     const matches = await db.select({ id: customers.id }).from(customers)
       .where(and(sql`lower(${customers.email}) = ${user.email.toLowerCase()}`, eq(customers.isActive, true)))
       .limit(2)

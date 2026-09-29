@@ -7,7 +7,7 @@ import {
 } from '@/db/schema/master.schema'
 import {
   uuid, optUuid, reqText, optText, optPosInt, optNum, amount, reqDate, optDate, bool,
-  idParams, uuidParams, listQuery, listQueryWith, emptyObject,
+  idParams, listQuery, listQueryWith, emptyObject,
 } from '@/utils/validation'
 
 // ── Local primitives ─────────────────────────────────────────────────────────
@@ -22,7 +22,6 @@ const optEmail = z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().em
 const timeOfDay = z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, 'Use HH:MM')
 
 export { idParams }
-export const certParams = uuidParams('id', 'certId')
 export { listQuery, emptyObject }
 
 // Routings list can filter by item
@@ -64,32 +63,7 @@ const vendorFields = {
 export const createVendorSchema = z.object(vendorFields)
 export const updateVendorSchema = z.object(vendorFields).partial()
 
-// ── EMPLOYEES ────────────────────────────────────────────────────────────────
-const employeeFields = {
-  code: reqText(50),
-  name: reqText(255),
-  userId: optUuid,
-  department: optText(100),
-  designation: optText(100),
-  shiftId: optUuid,
-  dateOfJoining: optDate,
-  phone: optText(20),
-  email: optEmail,
-  aadharNo: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().regex(/^\d{4} ?\d{4} ?\d{4}$/,'Aadhaar must be 12 digits').nullable()),
-  bankAccount: optText(50),
-  ifsc: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Invalid IFSC').nullable()),
-  isActive: bool.optional(),
-}
-export const createEmployeeSchema = z.object(employeeFields)
-export const updateEmployeeSchema = z.object(employeeFields).partial()
-
-export const createCertificationSchema = z.object({
-  machineId: optUuid,
-  operationId: optUuid,
-  certifiedAt: reqDate,
-  expiryDate: optDate,
-  notes: optText(2000),
-})
+// Employees are added / edited in HR (modules/hr/hr.validators.ts)
 
 // ── MACHINES ─────────────────────────────────────────────────────────────────
 const machineCostLine = z.object({
@@ -244,18 +218,6 @@ export const routingOperationLine = z.object({
   gauges: z.array(gaugeLine).max(50).default([]),
 })
 
-/**
- * New routing revision for an item (becomes the active one). It may start empty — steps are then added in
- * the routing editor — or copy every step (with tools / gauges) from the item's current routing.
- */
-export const createItemRoutingSchema = z.object({
-  revision: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(1).optional()),
-  operations: z.array(routingOperationLine.omit({ id: true, tools: true, gauges: true })).max(100).default([]),
-  copyFromCurrent: bool.optional(),
-}).refine(d => !(d.copyFromCurrent && d.operations.length), {
-  message: 'Send either operations or copyFromCurrent, not both', path: ['operations'],
-})
-
 /** Client sends the array directly; `{ operations: [...] }` is accepted too. */
 export const updateRoutingOperationsSchema = z.preprocess(
   v => (Array.isArray(v) ? v : (v as { operations?: unknown } | undefined)?.operations),
@@ -276,7 +238,8 @@ export const upsertItemBomSchema = z.preprocess(
 
 // ── ITEMS (with BOM + drawing links, from the item page) ─────────────────────
 // `bom` / `drawingIds` replace the item's lines / drawings when present; omit (update only) to leave them untouched.
-// Every item needs at least one drawing; `primaryDrawingId` picks the primary one (default: current / oldest).
+// Drawings are optional (usually uploaded from the item's Drawings tab); when sent, `primaryDrawingId` picks the
+// primary one (default: current / oldest).
 // items.drawing_no is not accepted here: it mirrors the primary drawing's number.
 const itemBom = z.array(bomLine).max(200)
   .refine(lines => new Set(lines.map(l => l.materialId)).size === lines.length, 'Each material can be added only once')
@@ -284,7 +247,7 @@ const itemDrawingIds = z.array(uuid).min(1, 'Add at least one drawing').max(50)
   .refine(ids => new Set(ids).size === ids.length, 'Each drawing can be added only once')
 const { drawingNo: _drawingNo, ...itemFieldsNoDrawingNo } = itemFields
 export const createItemSchema = z.object({
-  ...itemFieldsNoDrawingNo, bom: itemBom.optional(), drawingIds: itemDrawingIds, primaryDrawingId: optUuid.optional(),
+  ...itemFieldsNoDrawingNo, bom: itemBom.optional(), drawingIds: itemDrawingIds.optional(), primaryDrawingId: optUuid.optional(),
 })
 export const updateItemSchema = z.object(itemFieldsNoDrawingNo).partial().extend({
   bom: itemBom.optional(), drawingIds: itemDrawingIds.optional(), primaryDrawingId: optUuid.optional(),

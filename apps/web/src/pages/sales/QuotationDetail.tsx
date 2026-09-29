@@ -464,13 +464,13 @@ export default function QuotationDetail() {
                           <p className="text-xs text-muted-foreground">{item.item?.code}</p>
                           <div className="mt-1 flex flex-wrap gap-1">
                             {item.drawingNo && <Badge variant="outline" className="text-[10px]">Dwg {item.drawingNo} rev {item.drawingRevision ?? '—'}</Badge>}
-                            {item.routingRevision != null
-                              ? <Badge variant="outline" className="text-[10px]">Routing R{item.routingRevision}</Badge>
+                            {item.routingId
+                              ? <Badge variant="outline" className="text-[10px]">From routing</Badge>
                               : !item.costedAt && <Badge variant="secondary" className="text-[10px]">Manual price</Badge>}
                             {check?.isEstimate && <Badge variant="warning" className="text-[10px]">Estimate — routing not approved</Badge>}
                             {check?.needsReview && <Badge variant="error" className="text-[10px]">Routing needs review</Badge>}
                             {check?.drawingChanged && <Badge variant="warning" className="text-[10px]">Drawing now rev {check.currentDrawingRevision}</Badge>}
-                            {check?.routingChanged && <Badge variant="warning" className="text-[10px]">Routing now R{check.currentRoutingRevision ?? '—'}</Badge>}
+                            {check?.routingChanged && <Badge variant="warning" className="text-[10px]">Routing changed — recalculate</Badge>}
                           </div>
                         </td>
                         <td className="py-2 text-right">
@@ -618,7 +618,7 @@ export default function QuotationDetail() {
               {estimate && !estimateError && (
                 <div className="space-y-1">
                   <p>
-                    {estimate.routingRevision != null ? `Routing R${estimate.routingRevision}` : 'No routing'}
+                    {estimate.routingId ? 'From routing' : 'No routing'}
                     {estimate.isEstimate && <Badge variant="warning" className="ml-2 text-[10px]">Estimate — routing not approved</Badge>}
                     {estimate.drawingNo && <span className="ml-2 text-muted-foreground">Dwg {estimate.drawingNo} rev {estimate.drawingRevision}</span>}
                     <span className="ml-2 text-muted-foreground">Scrap {estimate.scrapPct}% ({estimate.breakdown?.scrap.source === 'HISTORY' ? 'history' : 'default'})</span>

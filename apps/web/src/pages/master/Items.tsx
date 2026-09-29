@@ -108,20 +108,23 @@ export default function Items() {
 
   const mutation = useMutation({
     mutationFn: async (d: FormData) => {
-      // This pop-up is the drawing-first path: every item needs a drawing, so the file is required.
-      // drawingNo becomes the primary drawing's number (the item's drawing no is copied from it).
+      // items.drawing_no mirrors the item's primary drawing, so it is never saved on the item itself:
+      // with a drawing upload it becomes that drawing's number; otherwise drawings are added in the Drawings tab
       const { revision, drawingNo, ...item } = d
-      if (!analysis) throw new Error('Upload the drawing first. Use "New Item" to create an item without AI.')
-      return engineeringApi.createItemFromDrawing({
-        item,
-        drawingNo: drawingNo || null,
-        revision: revision || 'A',
-        changeNotes: 'Initial drawing',
-        fileName: analysis.fileName,
-        method: analysis.method,
-        extraction: analysis.extraction,
-        selectedVariant: size || null,
-      })
+      if (editing) return masterApi.updateItem(editing.id, item)
+      if (analysis) {
+        return engineeringApi.createItemFromDrawing({
+          item,
+          drawingNo: drawingNo || null,
+          revision: revision || 'A',
+          changeNotes: 'Initial drawing',
+          fileName: analysis.fileName,
+          method: analysis.method,
+          extraction: analysis.extraction,
+          selectedVariant: size || null,
+        })
+      }
+      return masterApi.createItem(item)
     },
     onSuccess: (res: any) => {
       qc.invalidateQueries({ queryKey: ['items'] })
@@ -134,7 +137,7 @@ export default function Items() {
       }
       closeModal()
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message ?? error?.message, variant: 'destructive' }),
+    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
   })
 
   /** Table drawings: the size row gives the item code (SAP / part no.) and completes the name. */
@@ -182,6 +185,21 @@ export default function Items() {
     setModalOpen(true)
   }
 
+  function openEdit(item: Item) {
+    setEditing(item)
+    setAnalysis(null)
+    reset({
+      code: item.code,
+      name: item.name,
+      category: item.category,
+      drawingNo: item.drawingNo,
+      materialSpec: item.materialSpec,
+      unit: item.unit,
+      customerId: item.customerId,
+    })
+    setModalOpen(true)
+  }
+
   function onPickFile(file: File | undefined) {
     if (!file) return
     setDrawingFile(file)
@@ -204,7 +222,7 @@ export default function Items() {
           <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => navigate(`/master/items/${row.original.id}`)}><Eye className="mr-2 h-4 w-4" />View</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => navigate(`/master/items/${row.original.id}/edit`)}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => openEdit(row.original)}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       ),
@@ -222,12 +240,7 @@ export default function Items() {
         title="Items"
         description="Manage parts and items master data"
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Items' }]}
-        actions={<>
-          {/* Drawing-first with AI: upload → prefill → item + primary drawing + extraction in one step */}
-          <Button variant="outline" onClick={openNew}><Sparkles className="mr-2 h-4 w-4" />New Item from Drawing (AI)</Button>
-          {/* Full page: details, BOM, drawings (pick unassigned or upload) */}
-          <Button onClick={() => navigate('/master/items/new')}><Plus className="mr-2 h-4 w-4" />New Item</Button>
-        </>}
+        actions={<Button onClick={openNew}><Plus className="mr-2 h-4 w-4" />New Item</Button>}
       />
       <DataTable
         columns={columns}
@@ -240,10 +253,10 @@ export default function Items() {
         searchPlaceholder="Search items..."
         onRowClick={(row) => navigate(`/master/items/${row.id}`)}
       />
-      <Modal open={modalOpen} onOpenChange={(v) => { if (!v) closeModal() }} title="New Item from Drawing" size="lg"
+      <Modal open={modalOpen} onOpenChange={(v) => { if (!v) closeModal() }} title={editing ? 'Edit Item' : 'New Item'} size="lg"
         footer={<>
           <Button variant="outline" onClick={closeModal}>Cancel</Button>
-          <Button onClick={handleSubmit((d) => mutation.mutate(d))} disabled={mutation.isPending || analyzeMutation.isPending || needsSize || !analysis}
+          <Button onClick={handleSubmit((d) => mutation.mutate(d))} disabled={mutation.isPending || analyzeMutation.isPending || needsSize}
             title={needsSize ? 'Choose the size first' : undefined}>
             {mutation.isPending ? 'Saving...' : analysis && !editing ? 'Create Item with Drawing' : 'Save'}
           </Button>
@@ -318,7 +331,9 @@ export default function Items() {
             <FormField label="Name" required error={errors.name?.message}><Input {...register('name')} /></FormField>
             <FormField label="Category" error={errors.category?.message}><Input {...register('category')} placeholder="MACHINED_PART" /></FormField>
             <FormField label="Unit" error={errors.unit?.message}><Input {...register('unit')} defaultValue="PCS" /></FormField>
-            <FormField label="Drawing No" error={errors.drawingNo?.message}><Input {...register('drawingNo')} /></FormField>
+            {analysis && !editing && (
+              <FormField label="Drawing No" error={errors.drawingNo?.message}><Input {...register('drawingNo')} /></FormField>
+            )}
             <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>
             {analysis && !editing && (
               <FormField label="Drawing Revision" error={errors.revision?.message}><Input {...register('revision')} placeholder="A" /></FormField>

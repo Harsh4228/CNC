@@ -81,7 +81,7 @@ async function database(): Promise<boolean> {
       console.log('    Seeding demo data…')
       const proc = spawnSync(process.execPath, ['run', 'src/db/seed.ts'], { cwd: path.resolve(HERE, '../..'), stdio: 'inherit' })
       if (proc.status !== 0) { fail('Seeding failed (see output above)'); return false }
-      ok('Demo data seeded — log in as admin@cnc.local / Admin@123')
+      ok('Demo data seeded — log in with the Admin username printed above / Admin@123')
     } else {
       ok(`${users} users already present (seed skipped)`)
     }
