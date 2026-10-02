@@ -3,8 +3,9 @@ import {
   numeric, integer, text, boolean, jsonb
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
-import { employees, machines, shifts, operations } from './master.schema'
+import { employees, machines, shifts, operations, items, routingOperations } from './master.schema'
 import { jobCards } from './production.schema'
+import { users } from './auth.schema'
 
 export const inspectionTypeEnum = pgEnum('inspection_type', ['FIRST_PIECE', 'PATROL', 'FINAL', 'INCOMING'])
 export const inspectionStatusEnum = pgEnum('inspection_status', ['PENDING', 'APPROVED', 'REJECTED', 'CONDITIONAL'])
@@ -88,6 +89,9 @@ export const settingApprovals = pgTable('setting_approvals', {
   id: uuid('id').primaryKey().defaultRandom(),
   approvalNo: varchar('approval_no', { length: 50 }).notNull().unique(),
   jobCardId: uuid('job_card_id').references(() => jobCards.id),
+  // Item / routing step the report was filled from (prefill); item code / name below stay as printed
+  itemId: uuid('item_id').references(() => items.id, { onDelete: 'set null' }),
+  routingOperationId: uuid('routing_operation_id').references(() => routingOperations.id, { onDelete: 'set null' }),
   itemCode: varchar('item_code', { length: 100 }),
   itemName: varchar('item_name', { length: 255 }),
   partNo: varchar('part_no', { length: 100 }),
@@ -107,6 +111,10 @@ export const settingApprovals = pgTable('setting_approvals', {
   rejectedBy: uuid('rejected_by').references(() => employees.id),
   rejectedAt: timestamp('rejected_at'),
   rejectionReason: text('rejection_reason'),
+  // Login that approved / rejected — the name shown when that login has no employee record (e.g. Admin)
+  inspectorUserId: uuid('inspector_user_id').references(() => users.id, { onDelete: 'set null' }),
+  qualityUserId: uuid('quality_user_id').references(() => users.id, { onDelete: 'set null' }),
+  rejectedByUserId: uuid('rejected_by_user_id').references(() => users.id, { onDelete: 'set null' }),
   remarks: text('remarks'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })

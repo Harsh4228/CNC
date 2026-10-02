@@ -9,6 +9,7 @@ import { getCostingSettings, updateCostingSettings, type CostingSettings } from 
 import { getMachineTypeRates, type MachineTypeRate } from '@/modules/master/machineRates'
 import { findPrimaryRevision, type Db } from '@/modules/engineering/drawingLinks'
 import { costItem, activeRouting } from './quoteCosting'
+import { assertItemsReleased } from '@/modules/master/itemRelease'
 import type { ItemCostEstimate } from './sales.types'
 import type {
   CreateRfq, UpdateRfq, RfqItemInput, CreateQuotation, UpdateQuotation, QuotationCostInput,
@@ -656,6 +657,7 @@ export const salesService = {
     const rfqItemList = await db.select({ itemId: rfqItems.itemId, qty: rfqItems.qty, lotSize: rfqItems.lotSize })
       .from(rfqItems).where(eq(rfqItems.rfqId, rfqId))
     if (!rfqItemList.length) throw new AppError('RFQ has no items to quote', 400)
+    await assertItemsReleased(rfqItemList.map(i => i.itemId), 'quote them')
 
     const [defaults, typeRates, settings] = await Promise.all([pricingDefaults(), getMachineTypeRates(), getCostingSettings()])
     const costed = await Promise.all(rfqItemList.map(async rfqItem => ({
@@ -798,6 +800,7 @@ export const salesService = {
 
   addQuotationItem: async (quotationId: string, data: CreateQuotationItem) => {
     await assertDraftQuotation(quotationId)
+    await assertItemsReleased([data.itemId], 'quote them')
     const { itemId, lotSize, autoCost, ...input } = data
     const defaults = await pricingDefaults()
     const { line, snapshot, warnings } = autoCost === false
@@ -826,6 +829,7 @@ export const salesService = {
     const lot = lotSize ?? existing.lotSize
     const costedFromRouting = existing.costedAt !== null
     const itemChanged = itemId !== existing.itemId
+    if (itemChanged) await assertItemsReleased([itemId], 'quote them')
     const needsRecost = !!recost || (costedFromRouting && (itemChanged || patch.qty !== undefined || lotSize !== undefined))
 
     const stored: QuotationCostInput = {

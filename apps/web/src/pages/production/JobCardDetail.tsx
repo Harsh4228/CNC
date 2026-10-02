@@ -1,6 +1,6 @@
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, QrCode } from 'lucide-react'
+import { ArrowLeft, QrCode, ClipboardCheck } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,12 @@ export default function JobCardDetail() {
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => navigate('/production/job-cards')}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
             <Button variant="outline"><QrCode className="mr-2 h-4 w-4" />Print QR</Button>
+            {/* Setting approval before production: filled from this job card's routing step, machine and operator */}
+            {jc?.id && !jc?.isExternal && (
+              <Button variant="outline" onClick={() => navigate(`/quality/setting-approval?jobCardId=${jc.id}`)}>
+                <ClipboardCheck className="mr-2 h-4 w-4" />Setting approval
+              </Button>
+            )}
           </div>
         }
       />

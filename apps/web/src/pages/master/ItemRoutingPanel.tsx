@@ -10,42 +10,34 @@
  *   • Inspection gauges list
  *   • NC program reference
  *
- * Edit flow:
- *   • "Edit Operations" button → inline row table (basic + advanced fields) per op
- *   • Save All → PUT /routings/:id/operations (bulk replace)
+ * Edit flow (page in Edit mode):
+ *   • The full process sheet (RoutingProcessEditor): steps, parameters, tooling, quality checks, instructions
+ *   • Save changes → PUT /routings/:id/operations; existing steps keep their ids (dimension / NC links stay)
  *   • One routing per item — edited in place; saving puts an approved routing back to Draft
  *   • Approve → POST /routings/:id/approve; Mark reviewed when the drawing changed
  */
-import { useState, useMemo } from 'react'
+import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
 import {
-  ChevronDown, ChevronRight, Plus, Trash2, Save, X, Check,
-  GitBranch, Wrench, Gauge, BookOpen, Star,
-  Cpu, Ruler, Sparkles, FileCode,
+  ChevronDown, ChevronRight, X, Check,
+  GitBranch, Wrench, Gauge, BookOpen, Star, History,
+  Cpu, Ruler, Sparkles, FileCode, ClipboardCheck,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Modal } from '@/components/shared/Modal'
-import { FormField } from '@/components/shared/FormField'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { NcProgramDialog } from './NcProgramDialog'
+import { RoutingHistoryDialog } from './RoutingHistoryDialog'
+import { PlanWithAiButton, DimensionLinksCard } from './RoutingPlanAndLinks'
+import { RevertButton, useEditMode } from '@/components/shared/EditMode'
+import { RoutingProcessEditor } from './RoutingProcessEditor'
 import { formatDate } from '@/lib/utils'
 
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function num(v: string | null | undefined, decimals = 3) {
-  const n = parseFloat(v ?? '')
-  return isNaN(n) ? null : n.toFixed(decimals)
-}
 
 function computeLimits(nominal: string | null, plus: string | null, minus: string | null) {
   const n = parseFloat(nominal ?? '')
@@ -68,86 +60,6 @@ function InfoPill({ label, value }: { label: string; value: string | null | unde
   )
 }
 
-// ── Routing operation edit row ────────────────────────────────────────────────
-
-let _key = 0
-interface OpRow {
-  _key: number
-  id?: string
-  sequence: number
-  operationId: string
-  machineType: string
-  setupTimeMin: string
-  cycleTimeMin: string
-  cuttingSpeedMmin: string
-  feedMmRev: string
-  depthOfCutMm: string
-  spindleRpm: string
-  coolantType: string
-  fixtureCode: string
-  surfaceFinishRa: string
-  qualityCheckType: string
-  inspectionFrequency: string
-  ncProgramRef: string
-  workInstructions: string
-  isExternal: boolean
-  notes: string
-}
-
-function fromApiOp(op: any): OpRow {
-  return {
-    _key: ++_key,
-    id: op.id,
-    sequence: op.sequence ?? 10,
-    operationId: op.operationId ?? op.operation?.id ?? '',
-    machineType: op.machineType ?? '',
-    setupTimeMin: op.setupTimeMin != null ? String(op.setupTimeMin) : '',
-    cycleTimeMin: op.cycleTimeMin != null ? String(op.cycleTimeMin) : '',
-    cuttingSpeedMmin: op.cuttingSpeedMmin != null ? String(op.cuttingSpeedMmin) : '',
-    feedMmRev: op.feedMmRev != null ? String(op.feedMmRev) : '',
-    depthOfCutMm: op.depthOfCutMm != null ? String(op.depthOfCutMm) : '',
-    spindleRpm: op.spindleRpm != null ? String(op.spindleRpm) : '',
-    coolantType: op.coolantType ?? '',
-    fixtureCode: op.fixtureCode ?? '',
-    surfaceFinishRa: op.surfaceFinishRa != null ? String(op.surfaceFinishRa) : '',
-    qualityCheckType: op.qualityCheckType ?? '',
-    inspectionFrequency: op.inspectionFrequency != null ? String(op.inspectionFrequency) : '',
-    ncProgramRef: op.ncProgramRef ?? '',
-    workInstructions: op.workInstructions ?? '',
-    isExternal: op.isExternal ?? false,
-    notes: op.notes ?? '',
-  }
-}
-
-function toApiPayload(row: OpRow) {
-  return {
-    id: row.id,
-    sequence: Number(row.sequence),
-    operationId: row.operationId || undefined,
-    machineType: row.machineType || undefined,
-    setupTimeMin: row.setupTimeMin ? Number(row.setupTimeMin) : undefined,
-    cycleTimeMin: row.cycleTimeMin ? Number(row.cycleTimeMin) : undefined,
-    cuttingSpeedMmin: row.cuttingSpeedMmin ? Number(row.cuttingSpeedMmin) : undefined,
-    feedMmRev: row.feedMmRev ? Number(row.feedMmRev) : undefined,
-    depthOfCutMm: row.depthOfCutMm ? Number(row.depthOfCutMm) : undefined,
-    spindleRpm: row.spindleRpm ? Number(row.spindleRpm) : undefined,
-    coolantType: row.coolantType || undefined,
-    fixtureCode: row.fixtureCode || undefined,
-    surfaceFinishRa: row.surfaceFinishRa ? Number(row.surfaceFinishRa) : undefined,
-    qualityCheckType: row.qualityCheckType || undefined,
-    inspectionFrequency: row.inspectionFrequency ? Number(row.inspectionFrequency) : undefined,
-    ncProgramRef: row.ncProgramRef || undefined,
-    workInstructions: row.workInstructions || undefined,
-    isExternal: row.isExternal,
-    notes: row.notes || undefined,
-    tools: [],
-    gauges: [],
-  }
-}
-
-// ── New-routing modal form ────────────────────────────────────────────────────
-
-
 // ── Operation accordion card (read-only) ──────────────────────────────────────
 
 function OperationCard({
@@ -161,6 +73,9 @@ function OperationCard({
 }) {
   const [open, setOpen] = useState(false)
   const [ncOpen, setNcOpen] = useState(false)
+  const navigate = useNavigate()
+  // New Setting Approval Report (F-QA-11) filled from this step: tooling + linked dimensions
+  const settingApproval = () => navigate(`/quality/setting-approval?routingOperationId=${op.id}`)
 
   const hasMachining = op.cuttingSpeedMmin || op.feedMmRev || op.depthOfCutMm || op.spindleRpm || op.coolantType || op.surfaceFinishRa
   const hasTools = (op.tools ?? []).length > 0
@@ -223,6 +138,19 @@ function OperationCard({
             >
               <Sparkles className="h-3 w-3" />
               {op.ncProgramRef ? 'New NC Version' : 'NC Program'}
+            </span>
+          )}
+          {!op.isExternal && (
+            <span
+              role="button"
+              tabIndex={0}
+              title="New setting approval report for this step, filled with its tooling and dimensions"
+              className="inline-flex h-6 items-center gap-1 rounded-md border border-teal-200 bg-teal-50 px-2 text-xs text-teal-800 hover:bg-teal-100"
+              onClick={(e) => { e.stopPropagation(); settingApproval() }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); settingApproval() } }}
+            >
+              <ClipboardCheck className="h-3 w-3" />
+              Setting approval
             </span>
           )}
         </span>
@@ -429,199 +357,11 @@ function OperationCard({
   )
 }
 
-// ── Edit operation row (inline table row) ─────────────────────────────────────
-
-function EditOpRow({
-  row,
-  operations,
-  onChange,
-  onRemove,
-  showAdvanced,
-}: {
-  row: OpRow
-  operations: any[]
-  onChange: (field: keyof OpRow, value: any) => void
-  onRemove: () => void
-  showAdvanced: boolean
-}) {
-  return (
-    <tr className="border-b align-top">
-      {/* Sequence */}
-      <td className="py-1 pr-1">
-        <Input type="number" value={row.sequence}
-          onChange={e => onChange('sequence', Number(e.target.value))}
-          className="h-8 w-16 text-center font-mono text-xs" />
-      </td>
-      {/* Operation */}
-      <td className="py-1 pr-1 min-w-[160px]">
-        <Select value={row.operationId} onValueChange={v => onChange('operationId', v)}>
-          <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Operation…" /></SelectTrigger>
-          <SelectContent>
-            {operations.map((op: any) => (
-              <SelectItem key={op.id} value={op.id} className="text-xs">
-                {op.name} {op.code ? `(${op.code})` : ''}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </td>
-      {/* Machine type */}
-      <td className="py-1 pr-1">
-        <Input value={row.machineType}
-          onChange={e => onChange('machineType', e.target.value)}
-          placeholder="VMC / Lathe…"
-          className="h-8 text-xs w-28" />
-      </td>
-      {/* Setup */}
-      <td className="py-1 pr-1">
-        <Input type="number" value={row.setupTimeMin}
-          onChange={e => onChange('setupTimeMin', e.target.value)}
-          placeholder="—" className="h-8 w-16 text-right text-xs" />
-      </td>
-      {/* Cycle */}
-      <td className="py-1 pr-1">
-        <Input type="number" value={row.cycleTimeMin}
-          onChange={e => onChange('cycleTimeMin', e.target.value)}
-          placeholder="—" className="h-8 w-16 text-right text-xs" />
-      </td>
-
-      {showAdvanced && (
-        <>
-          <td className="py-1 pr-1">
-            <Input type="number" value={row.cuttingSpeedMmin}
-              onChange={e => onChange('cuttingSpeedMmin', e.target.value)}
-              placeholder="—" className="h-8 w-20 text-right text-xs" />
-          </td>
-          <td className="py-1 pr-1">
-            <Input type="number" value={row.feedMmRev}
-              onChange={e => onChange('feedMmRev', e.target.value)}
-              placeholder="—" className="h-8 w-20 text-right text-xs" />
-          </td>
-          <td className="py-1 pr-1">
-            <Input type="number" value={row.depthOfCutMm}
-              onChange={e => onChange('depthOfCutMm', e.target.value)}
-              placeholder="—" className="h-8 w-20 text-right text-xs" />
-          </td>
-          <td className="py-1 pr-1">
-            <Input type="number" value={row.spindleRpm}
-              onChange={e => onChange('spindleRpm', e.target.value)}
-              placeholder="—" className="h-8 w-20 text-right text-xs" />
-          </td>
-          <td className="py-1 pr-1">
-            <Input value={row.coolantType}
-              onChange={e => onChange('coolantType', e.target.value)}
-              placeholder="Oil / Water…" className="h-8 w-24 text-xs" />
-          </td>
-          <td className="py-1 pr-1">
-            <Input value={row.fixtureCode}
-              onChange={e => onChange('fixtureCode', e.target.value)}
-              placeholder="FXT-001" className="h-8 w-24 text-xs" />
-          </td>
-          <td className="py-1 pr-1">
-            <Input type="number" value={row.surfaceFinishRa}
-              onChange={e => onChange('surfaceFinishRa', e.target.value)}
-              placeholder="µm" className="h-8 w-16 text-right text-xs" />
-          </td>
-          <td className="py-1 pr-1">
-            <Input value={row.qualityCheckType}
-              onChange={e => onChange('qualityCheckType', e.target.value)}
-              placeholder="100% / SAMPLING" className="h-8 w-28 text-xs" />
-          </td>
-          <td className="py-1 pr-1">
-            <Input type="number" value={row.inspectionFrequency}
-              onChange={e => onChange('inspectionFrequency', e.target.value)}
-              placeholder="n" className="h-8 w-16 text-right text-xs" />
-          </td>
-          <td className="py-1 pr-1">
-            <Input value={row.ncProgramRef}
-              onChange={e => onChange('ncProgramRef', e.target.value)}
-              placeholder="PRG-001" className="h-8 w-24 text-xs" />
-          </td>
-        </>
-      )}
-
-      {/* External */}
-      <td className="py-1 pr-1 text-center pt-2.5">
-        <input type="checkbox" checked={row.isExternal}
-          onChange={e => onChange('isExternal', e.target.checked)}
-          className="h-4 w-4 cursor-pointer" />
-      </td>
-      {/* Delete */}
-      <td className="py-1">
-        <Button size="icon" variant="ghost"
-          className="h-8 w-8 text-destructive hover:text-destructive"
-          onClick={onRemove}
-          type="button">
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
-      </td>
-    </tr>
-  )
-}
-
-// ── Work instructions edit modal ──────────────────────────────────────────────
-
-function WorkInstructionsModal({
-  routingId,
-  ops,
-  onDone,
-}: {
-  routingId: string
-  ops: any[]
-  onDone: () => void
-}) {
-  const qc = useQueryClient()
-  const [texts, setTexts] = useState<Record<string, string>>(
-    Object.fromEntries(ops.map(op => [op.id, op.workInstructions ?? '']))
-  )
-
-  const saveMutation = useMutation({
-    mutationFn: () => masterApi.updateRoutingOperations(routingId, {
-      operations: ops.map(op => ({
-        ...toApiPayload(fromApiOp(op)),
-        workInstructions: texts[op.id] || undefined,
-        tools: (op.tools ?? []).map((t: any) => ({ toolId: t.toolId, quantity: t.quantity, expectedLifePieces: t.expectedLifePieces, toolPosition: t.toolPosition, insertGrade: t.insertGrade, cuttingSpeedMmin: t.cuttingSpeedMmin, feedMmRev: t.feedMmRev })),
-        gauges: (op.gauges ?? []).map((g: any) => ({ gaugeId: g.gaugeId, parameter: g.parameter, nominalMm: g.nominalMm, tolerancePlusMm: g.tolerancePlusMm, toleranceMinusMm: g.toleranceMinusMm, unit: g.unit, checkFrequency: g.checkFrequency, notes: g.notes })),
-      })),
-    }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['routing-full-bulk'] })
-      toast({ title: 'Work instructions saved' })
-      onDone()
-    },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
-  })
-
-  return (
-    <div className="space-y-4">
-      {ops.map(op => (
-        <div key={op.id}>
-          <p className="text-sm font-medium mb-1">
-            Op {op.sequence} — {op.operation?.name ?? 'Operation'}
-          </p>
-          <Textarea
-            value={texts[op.id] ?? ''}
-            onChange={e => setTexts(prev => ({ ...prev, [op.id]: e.target.value }))}
-            placeholder="Enter step-by-step work instructions for the machinist…"
-            rows={4}
-            className="text-sm"
-          />
-        </div>
-      ))}
-      <div className="flex justify-end gap-2 pt-2">
-        <Button variant="outline" onClick={onDone}>Cancel</Button>
-        <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
-          {saveMutation.isPending ? 'Saving…' : 'Save Instructions'}
-        </Button>
-      </div>
-    </div>
-  )
-}
-
 // ── Main panel ────────────────────────────────────────────────────────────────
 
 export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCode: string }) {
   const qc = useQueryClient()
+  const { editing } = useEditMode()
 
   // The item's one routing (created empty as Draft the first time) with its dimensions per operation.
   // Query key starts with 'routing-full-bulk' so NC / drawing screens refresh it when they change steps.
@@ -641,67 +381,16 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
   const dimMap = data?.dimMap ?? new Map<string, any[]>()
 
   const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['item', itemId] })  // release blockers depend on the routing
     qc.invalidateQueries({ queryKey: ['routing-full-bulk'] })
     qc.invalidateQueries({ queryKey: ['item-routing-ops', itemId] })
     qc.invalidateQueries({ queryKey: ['item-flow-status', itemId] })
     qc.invalidateQueries({ queryKey: ['revision-routings'] })
   }
 
-  // Operations master (for dropdowns)
-  const { data: opMaster = [] } = useQuery({
-    queryKey: ['operations-master'],
-    queryFn: () => masterApi.getOperations({ pageSize: 200 }),
-    select: (d: any) => (Array.isArray(d) ? d : d?.items ?? []),
-  })
-
-  // ── Operations inline editor ───────────────────────────────────────────────
-
-  const [isEditing, setIsEditing] = useState(false)
-  const [showAdvanced, setShowAdvanced] = useState(false)
-  const [opRows, setOpRows] = useState<OpRow[]>([])
-  const [wiModalOpen, setWiModalOpen] = useState(false)
-
-  function startEdit() {
-    const rows = ops.length > 0
-      ? ops.map(fromApiOp)
-      : [{ ...(fromApiOp({})), _key: ++_key, sequence: 10 }]
-    setOpRows(rows)
-    setIsEditing(true)
-    setShowAdvanced(false)
-  }
-
-  function cancelEdit() { setIsEditing(false); setOpRows([]) }
-
-  function updateRow(key: number, field: keyof OpRow, value: any) {
-    setOpRows(prev => prev.map(r => r._key === key ? { ...r, [field]: value } : r))
-  }
-
-  function addRow() {
-    const maxSeq = opRows.length > 0 ? Math.max(...opRows.map(r => r.sequence)) : 0
-    setOpRows(prev => [...prev, { ...fromApiOp({}), _key: ++_key, sequence: maxSeq + 10 }])
-  }
-
-  const saveOpsMutation = useMutation({
-    mutationFn: () => {
-      // Preserve existing tools + gauges of each kept operation
-      return masterApi.updateRoutingOperations(routing.id, {
-        operations: opRows.map(row => {
-          const existing = row.id ? ops.find((op: any) => op.id === row.id) : undefined
-          return {
-            ...toApiPayload(row),
-            tools: (existing?.tools ?? []).map((t: any) => ({ toolId: t.toolId, quantity: t.quantity, expectedLifePieces: t.expectedLifePieces, toolPosition: t.toolPosition, insertGrade: t.insertGrade, cuttingSpeedMmin: t.cuttingSpeedMmin, feedMmRev: t.feedMmRev })),
-            gauges: (existing?.gauges ?? []).map((g: any) => ({ gaugeId: g.gaugeId, parameter: g.parameter, nominalMm: g.nominalMm, tolerancePlusMm: g.tolerancePlusMm, toleranceMinusMm: g.toleranceMinusMm, unit: g.unit, checkFrequency: g.checkFrequency, notes: g.notes })),
-          }
-        }),
-      })
-    },
-    onSuccess: () => {
-      refresh()
-      toast({ title: 'Operations saved', description: routing?.approvedAt ? 'The routing is back to Draft — approve it again.' : undefined })
-      cancelEdit()
-    },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
-  })
+  const [historyOpen, setHistoryOpen] = useState(false)
+  // Unsaved changes in the process sheet: approve / AI planning wait until they are saved or discarded
+  const [opsDirty, setOpsDirty] = useState(false)
 
   const approveMutation = useMutation({
     mutationFn: () => masterApi.approveRouting(routing.id),
@@ -709,11 +398,21 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
     onError: (e: any) => toast({ title: 'Cannot approve', description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
+  // Admin only: Approved → Draft (reason in the audit log)
+  const revertMutation = useMutation({
+    mutationFn: (reason: string) => masterApi.revertRoutingApproval(routing.id, reason),
+    onSuccess: () => { refresh(); toast({ title: 'Approval reverted — the routing is a draft again' }) },
+    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
+
   const reviewedMutation = useMutation({
     mutationFn: () => masterApi.markRoutingReviewed(routing.id),
     onSuccess: () => { refresh(); toast({ title: 'Marked as reviewed', description: 'Approve the routing again for the new drawing revision.' }) },
     onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
   })
+
+  // Leaving edit mode unmounts the editor (its unsaved changes are dropped)
+  useEffect(() => { if (!editing) setOpsDirty(false) }, [editing])
 
   // ─────────────────────────────────────────────────────────────────────────
 
@@ -737,9 +436,12 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
             {routing.builtFor ? ` — this routing was made for Rev ${routing.builtFor.revision}` : ''}.
             Update the steps, or mark it reviewed if the process stays the same. Quotes can&apos;t be costed until then.
           </span>
-          <Button size="sm" variant="outline" disabled={reviewedMutation.isPending} onClick={() => reviewedMutation.mutate()}>
-            Mark reviewed
-          </Button>
+          {editing && (
+            <Button size="sm" variant="outline" disabled={reviewedMutation.isPending || opsDirty}
+              onClick={() => window.confirm('Keep the steps as they are for the new drawing revision? The routing then needs approving again.') && reviewedMutation.mutate()}>
+              Mark reviewed
+            </Button>
+          )}
         </div>
       )}
 
@@ -772,140 +474,66 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
             </div>
 
             <div className="flex gap-2 flex-wrap">
-              {!routing.approvedAt && !isEditing && ops.length > 0 && (
+              {editing && !opsDirty && <PlanWithAiButton itemId={itemId} hasOps={ops.length > 0} />}
+
+              {editing && !routing.approvedAt && !opsDirty && ops.length > 0 && (
                 <Button size="sm" variant="outline"
                   className="text-green-600 border-green-300 hover:bg-green-50"
-                  onClick={() => approveMutation.mutate()}
+                  onClick={() => window.confirm('Approve the routing? Quotes and production then use these steps.') && approveMutation.mutate()}
                   disabled={approveMutation.isPending || routing.needsReview}
                   title={routing.needsReview ? 'Review the routing first' : undefined}>
                   <Check className="mr-1 h-3 w-3" /> Approve
                 </Button>
               )}
 
-              {/* Work instructions button */}
-              {!isEditing && ops.length > 0 && (
-                <Button size="sm" variant="outline" onClick={() => setWiModalOpen(true)}>
-                  <BookOpen className="mr-1 h-3 w-3" /> Work Instructions
-                </Button>
+              {routing.approvedAt && !opsDirty && (
+                <RevertButton what="routing approval" isPending={revertMutation.isPending}
+                  consequence="The routing goes back to Draft (its steps stay as they are; the approval stays in History). Quotes from it can't be sent until it is approved again."
+                  onRevert={(reason) => revertMutation.mutate(reason)} />
               )}
 
-              {isEditing ? (
-                <>
-                  <Button size="sm" variant="ghost"
-                    onClick={() => setShowAdvanced(v => !v)}>
-                    {showAdvanced ? 'Basic' : 'Advanced'} fields
-                  </Button>
-                  <Button size="sm"
-                    onClick={() => saveOpsMutation.mutate()}
-                    disabled={saveOpsMutation.isPending}>
-                    <Save className="mr-1 h-3 w-3" />
-                    {saveOpsMutation.isPending ? 'Saving…' : 'Save'}
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={cancelEdit}>
-                    <X className="mr-1 h-3 w-3" /> Cancel
-                  </Button>
-                </>
-              ) : (
-                <Button size="sm" variant="outline" onClick={startEdit}>
-                  {ops.length ? 'Edit Operations' : <><Plus className="mr-1 h-3 w-3" /> Add Operations</>}
-                </Button>
-              )}
+              {/* Approved versions (read-only snapshots taken at each approval) */}
+              <Button size="sm" variant="outline" onClick={() => setHistoryOpen(true)}>
+                <History className="mr-1 h-3 w-3" /> History
+              </Button>
             </div>
           </div>
-          {isEditing && routing.approvedAt && (
-            <p className="mt-2 text-xs text-muted-foreground">Saving changes puts this approved routing back to Draft — it needs approving again.</p>
+          {editing && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Open a step&apos;s <b>Edit details</b> for its parameters, tooling, quality checks and work instructions. Save changes when done.
+            </p>
           )}
         </CardHeader>
 
         <CardContent className="p-0 mt-3">
-          {/* ── Read-only operations ──────────────────────────────── */}
-          {!isEditing && (
-            ops.length === 0 ? (
-              <p className="px-4 pb-4 text-sm text-muted-foreground">
-                No operations yet. Click &quot;Add Operations&quot;, or plan the process from the drawing (Drawings &amp; Dimensions tab).
-              </p>
-            ) : (
-              <div className="divide-y border-t">
-                {ops.map((op: any) => (
-                  <OperationCard
-                    key={op.id}
-                    op={op}
-                    dimensions={dimMap.get(op.id) ?? []}
-                    itemCode={itemCode}
-                  />
-                ))}
-              </div>
-            )
+          {editing ? (
+            // ── Edit mode: the full process sheet (same editor as Master → Routings) ──
+            <div className="px-4 pb-4">
+              <RoutingProcessEditor routing={routing} readOnly={false} onSaved={refresh} onDirtyChange={setOpsDirty} itemCode={itemCode} />
+            </div>
+          ) : ops.length === 0 ? (
+            <p className="px-4 pb-4 text-sm text-muted-foreground">
+              No operations yet. Click &quot;Edit&quot; at the top to add them — by hand or with AI.
+            </p>
+          ) : (
+            // ── View mode: read-only operations with their dimensions, tools, gauges and NC ──
+            <div className="divide-y border-t">
+              {ops.map((op: any) => (
+                <OperationCard
+                  key={op.id}
+                  op={op}
+                  dimensions={dimMap.get(op.id) ?? []}
+                  itemCode={itemCode}
+                />
+              ))}
+            </div>
           )}
-
-              {/* ── Inline edit mode ──────────────────────────────────── */}
-              {isEditing && (
-                <div className="px-4 pb-4 pt-2 space-y-3">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm border-collapse">
-                      <thead>
-                        <tr className="border-b text-xs">
-                          <th className="pb-1 text-left font-medium text-muted-foreground w-16">Seq.</th>
-                          <th className="pb-1 text-left font-medium text-muted-foreground min-w-[150px]">Operation</th>
-                          <th className="pb-1 text-left font-medium text-muted-foreground">Machine</th>
-                          <th className="pb-1 text-right font-medium text-muted-foreground">Setup</th>
-                          <th className="pb-1 text-right font-medium text-muted-foreground">Cycle</th>
-                          {showAdvanced && (
-                            <>
-                              <th className="pb-1 text-right font-medium text-muted-foreground">Speed</th>
-                              <th className="pb-1 text-right font-medium text-muted-foreground">Feed</th>
-                              <th className="pb-1 text-right font-medium text-muted-foreground">DoC</th>
-                              <th className="pb-1 text-right font-medium text-muted-foreground">RPM</th>
-                              <th className="pb-1 text-left font-medium text-muted-foreground">Coolant</th>
-                              <th className="pb-1 text-left font-medium text-muted-foreground">Fixture</th>
-                              <th className="pb-1 text-right font-medium text-muted-foreground">Ra µm</th>
-                              <th className="pb-1 text-left font-medium text-muted-foreground">QC</th>
-                              <th className="pb-1 text-right font-medium text-muted-foreground">Freq</th>
-                              <th className="pb-1 text-left font-medium text-muted-foreground">NC Prog</th>
-                            </>
-                          )}
-                          <th className="pb-1 text-center font-medium text-muted-foreground w-16">Ext.</th>
-                          <th className="pb-1 w-8"></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {opRows.map(row => (
-                          <EditOpRow
-                            key={row._key}
-                            row={row}
-                            operations={opMaster as any[]}
-                            onChange={(f, v) => updateRow(row._key, f, v)}
-                            onRemove={() => setOpRows(prev => prev.filter(r => r._key !== row._key))}
-                            showAdvanced={showAdvanced}
-                          />
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <Button size="sm" variant="outline" onClick={addRow} type="button">
-                    <Plus className="mr-1 h-3 w-3" /> Add Operation
-                  </Button>
-                  <p className="text-xs text-muted-foreground">
-                    Setup/Cycle in minutes. Speed in m/min. Feed in mm/rev. Depth of cut (DoC) in mm. Surface finish Ra in µm.
-                  </p>
-                </div>
-              )}
         </CardContent>
       </Card>
+      {/* Which operation makes / checks each dimension of the primary drawing (saved steps only) */}
+      {!opsDirty && <DimensionLinksCard itemId={itemId} ops={ops} />}
 
-      {/* ── Work Instructions Modal ───────────────────────────────────────── */}
-      <Modal
-        open={wiModalOpen}
-        onOpenChange={setWiModalOpen}
-        title="Work Instructions"
-        size="lg"
-      >
-        <WorkInstructionsModal
-          routingId={routing.id}
-          ops={ops}
-          onDone={() => setWiModalOpen(false)}
-        />
-      </Modal>
+      <RoutingHistoryDialog routingId={routing.id} open={historyOpen} onOpenChange={setHistoryOpen} />
     </div>
   )
 }

@@ -135,6 +135,7 @@ export const costHeadCols = {
 export const itemCols = {
   id: items.id, code: items.code, name: items.name, category: items.category, drawingNo: items.drawingNo,
   materialSpec: items.materialSpec, unit: items.unit, customerId: items.customerId, isActive: items.isActive,
+  customerPartNo: items.customerPartNo, status: items.status,
 }
 
 export const operationCols = {

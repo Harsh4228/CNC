@@ -13,17 +13,21 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { randomUUID } from 'crypto'
-import { and, asc, desc, eq, inArray, lte, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, lte, ne, notInArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { env } from '@/config/env'
 import {
-  drawings, drawingRevisions, drawingExtractions, drawingDimensions, ncPrograms, ncProgramVersions,
+  drawings, drawingRevisions, drawingExtractions, drawingExtractionRuns, drawingDimensions, ncPrograms, ncProgramVersions,
   items, machines, operations, itemRoutings, routingOperations, gauges, operationGauges,
 } from '@/db/schema'
+import { pipelineEnabled, runDrawingPipeline, saveRun, type PipelineRun } from '@/services/drawingPipeline/pipeline'
+import { pipelineConfigured } from '@/services/llm/config'
 import { AppError } from '@/middleware/errorHandler'
 import { findRouting } from '@/modules/master/controllers/routing.controller'
 import { ensureItemRouting, assertStepsRemovable, markRoutingEdited, routingSteps } from '@/modules/master/itemRouting'
 import { syncItemPrimary, findPrimaryRevision } from './drawingLinks'
+import { revisionChecks, assertDimensionsVerified } from './drawingQuality.service'
+import { addNcVersion, findNcStep } from './ncProgramVersions'
 import type { PdfExtractResult } from '@/services/pdfExtract.service'
 import {
   AI_MODEL, CONTROLLERS, isAiConfigured, isAiReadableDrawing,
@@ -38,7 +42,7 @@ import {
 const pdfText = () => import('@/services/pdfExtract.service')
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
-type DimensionType = typeof drawingDimensions.$inferSelect['dimensionType']
+export type DimensionType = typeof drawingDimensions.$inferSelect['dimensionType']
 
 /** Fit strings to their varchar columns — AI text can run long and must never fail the insert. */
 const cut = (v: string | null | undefined, max: number) => {
@@ -54,7 +58,10 @@ const balloonOrder = (a: { balloonNo: string | null; dimensionName: string }, b:
   return a.dimensionName.localeCompare(b.dimensionName)
 }
 
-const dimensionColumns = {
+/** Dimension sources a re-read of the drawing keeps (entered by a person or imported from the Excel template) */
+const KEPT_SOURCES = ['MANUAL', 'EXCEL']
+
+export const dimensionColumns = {
   id: drawingDimensions.id,
   revisionId: drawingDimensions.revisionId,
   balloonNo: drawingDimensions.balloonNo,
@@ -86,6 +93,9 @@ const dimensionColumns = {
   standardReference: drawingDimensions.standardReference,
   notes: drawingDimensions.notes,
   source: drawingDimensions.source,
+  verifiedAt: drawingDimensions.verifiedAt,
+  verifiedBy: drawingDimensions.verifiedBy,
+  reviewFlags: drawingDimensions.reviewFlags,
   routingOperationId: drawingDimensions.routingOperationId,
   createdAt: drawingDimensions.createdAt,
   updatedAt: drawingDimensions.updatedAt,
@@ -197,11 +207,16 @@ function fromTextParser(r: PdfExtractResult): AiExtractResult {
   }
 }
 
-/** Reads a drawing file. AI when configured (errors surface to the user), text parser otherwise. */
-async function readDrawing(filePath: string): Promise<{ result: AiExtractResult; method: 'AI' | 'TEXT' }> {
+/**
+ * Reads a drawing file. AI when configured (errors surface to the user), text parser otherwise.
+ * EXTRACTION_PIPELINE=v2 → the provider-neutral pipeline (drawingPipeline/); its run (providers, prompt versions,
+ * review flags) is returned for saving with the extraction.
+ */
+async function readDrawing(filePath: string): Promise<{ result: AiExtractResult; method: 'AI' | 'TEXT'; run?: PipelineRun }> {
   const isPdf = path.extname(filePath).toLowerCase() === '.pdf'
+  const v2 = pipelineEnabled()
 
-  if (isAiConfigured()) {
+  if (v2 ? pipelineConfigured() : isAiConfigured()) {
     if (!isAiReadableDrawing(filePath)) {
       throw new AppError('AI can read PDF and image drawings (PNG/JPG/WEBP). Export DXF/DWG drawings to PDF and upload that file.', 400)
     }
@@ -212,6 +227,10 @@ async function readDrawing(filePath: string): Promise<{ result: AiExtractResult;
         return null
       })
       : null
+    if (v2) {
+      const run = await runDrawingPipeline({ filePath, textLayer })
+      return { result: run.legacy, method: 'AI', run }
+    }
     const result = await extractDrawing({ filePath, textLayer: textLayer?.slice(0, 40_000) })
     return { result, method: 'AI' }
   }
@@ -226,10 +245,20 @@ async function readDrawing(filePath: string): Promise<{ result: AiExtractResult;
 /**
  * Stores a transcription for a revision and (re)builds its non-manual dimensions from it.
  * Operation links survive a re-read / size change (matched on balloon + callout).
+ * runId: the v2 pipeline run of this reading (null = none); undefined (re-resolve) keeps the stored one.
  */
-async function saveExtraction(tx: Tx, revisionId: string, itemId: string | null, x: AiExtractResult, method: 'AI' | 'TEXT', opts: { variant?: string | null; defaults?: DefaultTolerances } = {}) {
+async function saveExtraction(tx: Tx, revisionId: string, itemId: string | null, x: AiExtractResult, method: 'AI' | 'TEXT', opts: { variant?: string | null; defaults?: DefaultTolerances; runId?: string | null } = {}) {
   const tb = x.titleBlock
   const p = x.part
+
+  // Review flags per balloon come from the run (server-side), also when the size / default tolerance changes
+  const [stored] = await tx.select({ runId: drawingExtractions.runId }).from(drawingExtractions).where(eq(drawingExtractions.revisionId, revisionId)).limit(1)
+  const runId = opts.runId !== undefined ? opts.runId : stored?.runId ?? null
+  const [run] = runId
+    ? await tx.select({ flags: drawingExtractionRuns.flagsByBalloon }).from(drawingExtractionRuns).where(eq(drawingExtractionRuns.id, runId)).limit(1)
+    : []
+  const flagsByBalloon = (run?.flags ?? {}) as Record<string, unknown[]>
+  if (runId && opts.runId) await tx.update(drawingExtractionRuns).set({ revisionId }).where(eq(drawingExtractionRuns.id, runId))
 
   // The revision this one replaces (same drawing, older) — a new revision inherits its decisions and links
   const [thisRev] = await tx.select({ drawingId: drawingRevisions.drawingId, createdAt: drawingRevisions.createdAt })
@@ -293,15 +322,32 @@ async function saveExtraction(tx: Tx, revisionId: string, itemId: string | null,
     defaultAngleTolerance: cut(defaults.angular, 40),
     itemCode: cut(resolved.itemCode ?? tb.partNumber, 100),
     rawResult: x,
+    runId: run ? runId : null,
     extractedAt: new Date(),
   }).returning()
 
   // Keep operation links of rows that are re-created (same balloon + callout)
-  const previous = await tx.select({ balloonNo: drawingDimensions.balloonNo, dimensionName: drawingDimensions.dimensionName, routingOperationId: drawingDimensions.routingOperationId })
+  const previous = await tx.select({
+    balloonNo: drawingDimensions.balloonNo, dimensionName: drawingDimensions.dimensionName, routingOperationId: drawingDimensions.routingOperationId,
+    nominalValue: drawingDimensions.nominalValue, upperLimit: drawingDimensions.upperLimit, lowerLimit: drawingDimensions.lowerLimit,
+    verifiedAt: drawingDimensions.verifiedAt, verifiedBy: drawingDimensions.verifiedBy,
+  })
     .from(drawingDimensions)
-    .where(and(eq(drawingDimensions.revisionId, revisionId), ne(drawingDimensions.source, 'MANUAL')))
+    .where(and(eq(drawingDimensions.revisionId, revisionId), notInArray(drawingDimensions.source, KEPT_SOURCES)))
+  // A rebuild of THIS revision (size chosen, default tolerance, re-read) keeps the ✓ of rows whose value did not
+  // change; a changed value — or a new revision — has to be checked again
+  const sameValue = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').trim() === (b ?? '').trim()
+  const verifiedBefore = new Map(previous.filter(r => r.verifiedAt).map(r => [
+    `${r.balloonNo ?? ''}|${r.dimensionName.trim().toUpperCase()}`, r,
+  ]))
+  const carriedVerification = (row: { balloonNo?: string | null; dimensionName: string; nominalValue?: string | null; upperLimit?: string | null; lowerLimit?: string | null }) => {
+    const before = verifiedBefore.get(`${row.balloonNo ?? ''}|${row.dimensionName.trim().toUpperCase()}`)
+    return before && sameValue(before.nominalValue, row.nominalValue) && sameValue(before.upperLimit, row.upperLimit) && sameValue(before.lowerLimit, row.lowerLimit)
+      ? { verifiedAt: before.verifiedAt, verifiedBy: before.verifiedBy }
+      : {}
+  }
   const linkKey = (b: string | null, n: string) => `${b ?? ''}|${n.trim().toUpperCase()}`
-  let carried = previous
+  let carried: { balloonNo: string | null; dimensionName: string; routingOperationId: string | null }[] = previous
   if (!previous.length) {
     // First reading of a new revision: take over the operation links of the revision it replaces
     if (older) {
@@ -311,15 +357,21 @@ async function saveExtraction(tx: Tx, revisionId: string, itemId: string | null,
   }
   const links = new Map(carried.filter(r => r.routingOperationId).map(r => [linkKey(r.balloonNo, r.dimensionName), r.routingOperationId]))
 
-  // Manually added rows survive; everything previously extracted is replaced
-  await tx.delete(drawingDimensions).where(and(eq(drawingDimensions.revisionId, revisionId), ne(drawingDimensions.source, 'MANUAL')))
+  // Manually added and Excel-imported rows survive; everything previously read by AI / text is replaced
+  await tx.delete(drawingDimensions).where(and(eq(drawingDimensions.revisionId, revisionId), notInArray(drawingDimensions.source, KEPT_SOURCES)))
   if (resolved.dimensions.length) {
-    await tx.insert(drawingDimensions).values(resolved.dimensions.map(d => ({
-      ...toRow(d),
-      revisionId,
-      source: method,
-      routingOperationId: links.get(linkKey(d.balloonNo, d.dimensionName)) ?? null,
-    })))
+    await tx.insert(drawingDimensions).values(resolved.dimensions.map(d => {
+      const row = toRow(d)
+      const flags = d.balloonNo ? flagsByBalloon[d.balloonNo] : undefined
+      return {
+        ...row,
+        ...carriedVerification(row),
+        revisionId,
+        source: method,
+        reviewFlags: flags?.length ? flags : null,
+        routingOperationId: links.get(linkKey(d.balloonNo, d.dimensionName)) ?? null,
+      }
+    }))
   }
 
   // Drawing record: number / title from the title block when not set yet
@@ -333,20 +385,14 @@ async function saveExtraction(tx: Tx, revisionId: string, itemId: string | null,
     }).where(eq(drawings.id, drw.id))
   }
 
-  // Item master: fill what is still blank, never overwrite what the user entered
-  if (item) {
-    const fill: Partial<typeof items.$inferInsert> = {}
-    if (!item.materialSpec && p.material) fill.materialSpec = cut(p.material, 255)!
-    if (!item.description && p.description) fill.description = p.description.trim()
-    if (!item.weightKg && p.estimatedWeightKg) fill.weightKg = p.estimatedWeightKg.toFixed(3)
-    // items.drawing_no is not filled here: it mirrors the primary drawing (see drawingLinks)
-    if (Object.keys(fill).length && itemId) await tx.update(items).set(fill).where(eq(items.id, itemId))
-  }
+  // The item master is never changed by a reading: the primary drawing's values are offered in the
+  // "Drawing vs Item" review (drawingQuality.service) and the user picks what to take over.
+  // items.drawing_no mirrors the primary drawing (see drawingLinks).
 
   return extraction
 }
 
-async function loadRevision(revisionId: string) {
+export async function loadRevision(revisionId: string) {
   const [rev] = await db
     .select({
       id: drawingRevisions.id, filePath: drawingRevisions.filePath, revision: drawingRevisions.revision,
@@ -360,6 +406,16 @@ async function loadRevision(revisionId: string) {
     .limit(1)
   if (!rev) throw new AppError('Drawing revision not found', 404)
   return rev
+}
+
+/**
+ * The routing is planned only from the item's PRIMARY drawing, current revision (a casting / assembly /
+ * inspection drawing must never replace the machining routing), and only once every dimension is verified.
+ */
+async function assertPlanSource(rev: Awaited<ReturnType<typeof loadRevision>>, action: string) {
+  if (!rev.isPrimary) throw new AppError(`This is not the item's primary drawing — ${action} from the primary drawing`, 422)
+  if (!rev.isCurrent) throw new AppError(`Rev ${rev.revision} is not the current revision — ${action} from the current one`, 422)
+  await assertDimensionsVerified(db, rev.id, action)
 }
 
 /** An uploaded file name handed back to the client — only a bare generated name inside UPLOAD_DIR is accepted. */
@@ -389,10 +445,10 @@ function controllerFor(make: string | null | undefined): (typeof CONTROLLERS)[nu
   return CONTROLLERS.find(c => c !== 'OTHER' && upper.includes(c)) ?? (upper.includes('SINUMERIK') ? 'SIEMENS' : upper.includes('MAZATROL') ? 'MAZAK' : 'FANUC')
 }
 
-type DimensionInput = Partial<typeof drawingDimensions.$inferInsert>
+export type DimensionInput = Partial<typeof drawingDimensions.$inferInsert>
 
 /** Recomputes limits / criticality / gauge for one dimension as entered or edited by an engineer. */
-async function recompute(revisionId: string, d: DimensionInput & { dimensionName?: string; dimensionType?: DimensionType }) {
+export async function recompute(revisionId: string, d: DimensionInput & { dimensionName?: string; dimensionType?: DimensionType }) {
   const [ext] = await db.select({ generalTolerance: drawingExtractions.generalTolerance, lin: drawingExtractions.defaultTolerance, ang: drawingExtractions.defaultAngleTolerance })
     .from(drawingExtractions).where(eq(drawingExtractions.revisionId, revisionId)).limit(1)
   const warnings: string[] = []
@@ -436,16 +492,21 @@ export const engineeringFlowService = {
   extractRevision: async (revisionId: string) => {
     const rev = await loadRevision(revisionId)
     if (!rev.filePath) throw new AppError('No file attached to this revision', 400)
-    const { result, method } = await readDrawing(rev.filePath)
-    await db.transaction(tx => saveExtraction(tx, revisionId, rev.itemId, result, method))
+    const { result, method, run } = await readDrawing(rev.filePath)
+    await db.transaction(async tx => {
+      const runId = run ? await saveRun(tx, run, { revisionId, fileName: path.basename(rev.filePath!) }) : null
+      await saveExtraction(tx, revisionId, rev.itemId, result, method, { runId })
+    })
     return engineeringFlowService.getRevisionExtraction(revisionId)
   },
 
   /** Step 1 of "new item from drawing": read the drawing before the item exists, to prefill the form. */
   analyzeUpload: async (filePath: string) => {
     try {
-      const { result, method } = await readDrawing(filePath)
-      return { fileName: path.basename(filePath), method, extraction: result }
+      const { result, method, run } = await readDrawing(filePath)
+      // v2: the run is stored now and linked to the revision when the item is created
+      const runId = run ? await saveRun(db, run, { fileName: path.basename(filePath) }) : null
+      return { fileName: path.basename(filePath), method, extraction: result, runId }
     } catch (err) {
       await fs.promises.unlink(filePath).catch(() => {})
       throw err
@@ -463,6 +524,8 @@ export const engineeringFlowService = {
     method: 'AI' | 'TEXT'
     extraction: AiExtractResult
     selectedVariant?: string | null
+    /** v2 pipeline run returned by analyzeUpload */
+    runId?: string | null
   }) => {
     const filePath = resolveUploadedFile(data.fileName)
     const drawingNo = cut(data.drawingNo || data.extraction.titleBlock.drawingNo || data.extraction.titleBlock.partNumber || data.item.code, 100)!
@@ -480,7 +543,12 @@ export const engineeringFlowService = {
       const [revision] = await tx.insert(drawingRevisions).values({
         drawingId: drawing.id, revision: data.revision, filePath, changeNotes: data.changeNotes ?? null, isCurrent: true,
       }).returning({ id: drawingRevisions.id })
-      await saveExtraction(tx, revision.id, item.id, data.extraction, data.method, { variant: data.selectedVariant })
+      // Only a run of this same upload that is not linked to a drawing yet
+      const [run] = data.runId
+        ? await tx.select({ id: drawingExtractionRuns.id }).from(drawingExtractionRuns)
+          .where(and(eq(drawingExtractionRuns.id, data.runId), eq(drawingExtractionRuns.fileName, data.fileName), sql`${drawingExtractionRuns.revisionId} IS NULL`)).limit(1)
+        : []
+      await saveExtraction(tx, revision.id, item.id, data.extraction, data.method, { variant: data.selectedVariant, runId: run?.id ?? null })
       return { item, drawingId: drawing.id, revisionId: revision.id }
     })
   },
@@ -524,9 +592,22 @@ export const engineeringFlowService = {
       try { return s ? JSON.parse(s) : [] } catch { return [] }
     }
 
+    // v2 pipeline: who read it (providers / models / prompt versions) and the run-level flags
+    const [run] = extraction?.runId
+      ? await db.select({
+        id: drawingExtractionRuns.id, status: drawingExtractionRuns.status,
+        extractProvider: drawingExtractionRuns.extractProvider, extractModel: drawingExtractionRuns.extractModel,
+        extractPromptVersion: drawingExtractionRuns.extractPromptVersion,
+        verifyProvider: drawingExtractionRuns.verifyProvider, verifyModel: drawingExtractionRuns.verifyModel,
+        verifyPromptVersion: drawingExtractionRuns.verifyPromptVersion,
+        runFlags: drawingExtractionRuns.runFlags, flaggedCount: drawingExtractionRuns.flaggedCount,
+        durationMs: drawingExtractionRuns.durationMs, createdAt: drawingExtractionRuns.createdAt,
+      }).from(drawingExtractionRuns).where(eq(drawingExtractionRuns.id, extraction.runId)).limit(1)
+      : []
+
     return {
       extraction: extraction
-        ? { ...extraction, rawResult: undefined, notesList: parseList(extraction.notes), warningsList: parseList(extraction.warnings) }
+        ? { ...extraction, rawResult: undefined, notesList: parseList(extraction.notes), warningsList: parseList(extraction.warnings), run: run ?? null }
         : null,
       dimensions: dims.sort(balloonOrder).map(({ ropSequence, ropMachineType, ropOperationId, opName, opCode, gaugeCode, gaugeName, ...d }) => ({
         ...d,
@@ -538,17 +619,24 @@ export const engineeringFlowService = {
           operation: ropOperationId ? { id: ropOperationId, name: opName, code: opCode } : null,
         } : null,
       })),
+      // Balloon / tolerance / verification checks (see dimensionChecks.ts)
+      checks: await revisionChecks(db, revisionId),
     }
   },
 
-  createDimension: async (revisionId: string, data: DimensionInput & { dimensionName: string; dimensionType: DimensionType }) => {
+  /** Entered by a person → counts as verified. */
+  createDimension: async (revisionId: string, data: DimensionInput & { dimensionName: string; dimensionType: DimensionType }, userId?: string) => {
     await loadRevision(revisionId)
     const values = await recompute(revisionId, data)
-    const [dim] = await db.insert(drawingDimensions).values({ ...values, revisionId, source: 'MANUAL' }).returning(dimensionColumns)
+    const [dim] = await db.insert(drawingDimensions)
+      .values({ ...values, revisionId, source: 'MANUAL', verifiedAt: new Date(), verifiedBy: userId ?? null })
+      .returning(dimensionColumns)
     return dim
   },
 
-  updateDimension: async (id: string, data: DimensionInput) => {
+  /** Editing a value / tolerance / instrument means a person checked the row → it becomes verified. */
+  updateDimension: async (id: string, data: DimensionInput, userId?: string) => {
+    const checkedByPerson = Object.keys(data).some(k => !['routingOperationId', 'gaugeId'].includes(k))
     if (Object.keys(data).length === 0) throw new AppError('Nothing to update', 400)
     const [current] = await db.select(dimensionColumns).from(drawingDimensions).where(eq(drawingDimensions.id, id)).limit(1)
     if (!current) throw new AppError('Dimension not found', 404)
@@ -571,7 +659,8 @@ export const engineeringFlowService = {
     const values = affectsLimits
       ? { ...(await recompute(current.revisionId, { ...current, ...data })), routingOperationId: data.routingOperationId ?? current.routingOperationId }
       : data
-    const [dim] = await db.update(drawingDimensions).set({ ...values, updatedAt: new Date() })
+    const verified = checkedByPerson ? { verifiedAt: new Date(), verifiedBy: userId ?? null } : {}
+    const [dim] = await db.update(drawingDimensions).set({ ...values, ...verified, updatedAt: new Date() })
       .where(eq(drawingDimensions.id, id)).returning(dimensionColumns)
     return dim
   },
@@ -587,6 +676,7 @@ export const engineeringFlowService = {
   planProcessForRevision: async (revisionId: string) => {
     if (!isAiConfigured()) throw new AppError('AI is not configured. Add ANTHROPIC_API_KEY to apps/api/.env', 503)
     const rev = await loadRevision(revisionId)
+    await assertPlanSource(rev, 'plan the process')
     const [extraction] = await db.select().from(drawingExtractions).where(eq(drawingExtractions.revisionId, revisionId)).limit(1)
     const dims = (await db.select(dimensionColumns).from(drawingDimensions).where(eq(drawingDimensions.revisionId, revisionId))).sort(balloonOrder)
     if (!dims.length) throw new AppError('No dimensions on this drawing yet. Extract the drawing (or add dimensions) first.', 400)
@@ -655,6 +745,7 @@ export const engineeringFlowService = {
     const rev = await loadRevision(revisionId)
     if (!body.operations.length) throw new AppError('The plan has no operations', 400)
     if (!rev.itemId) throw new AppError('Assign this drawing to an item before creating its routing', 422)
+    await assertPlanSource(rev, 'create the routing')
     const itemId = rev.itemId
 
     const routingId = await db.transaction(async tx => {
@@ -853,50 +944,22 @@ export const engineeringFlowService = {
 
   /** Saves reviewed NC code as a new version of the operation's program (creating the program on first save). */
   saveNcProgram: async (routingOperationId: string, userId: string, data: {
-    machineId: string; programRef: string; code: string; description?: string | null; notes?: string | null; controller?: string | null
+    machineId?: string | null; programRef: string; code: string; description?: string | null; notes?: string | null; controller?: string | null
+    /** AI = generated (default), MANUAL = written / pasted in the editor */
+    source?: 'AI' | 'MANUAL'
   }) => {
-    const [op] = await db
-      .select({ sequence: routingOperations.sequence, itemId: itemRoutings.itemId, operationName: operations.name })
-      .from(routingOperations)
-      .innerJoin(itemRoutings, eq(routingOperations.routingId, itemRoutings.id))
-      .leftJoin(operations, eq(routingOperations.operationId, operations.id))
-      .where(eq(routingOperations.id, routingOperationId)).limit(1)
-    if (!op) throw new AppError('Routing operation not found', 404)
-    const [machine] = await db.select({ id: machines.id }).from(machines).where(eq(machines.id, data.machineId)).limit(1)
-    if (!machine) throw new AppError('Machine not found', 404)
-
-    const [existing] = await db.select({ id: ncPrograms.id, itemId: ncPrograms.itemId })
-      .from(ncPrograms).where(eq(ncPrograms.programNo, data.programRef)).limit(1)
-    if (existing && existing.itemId !== op.itemId) {
-      throw new AppError(`Program number "${data.programRef}" already belongs to another item. Choose a different program number.`, 409)
-    }
-
+    // Fails early (before writing the file) for an unknown / external step
+    await findNcStep(db, routingOperationId)
     const ext = data.controller?.toUpperCase() === 'SIEMENS' ? '.mpf' : data.controller?.toUpperCase() === 'HEIDENHAIN' ? '.h' : '.nc'
     const filePath = path.join(env.UPLOAD_DIR, `${randomUUID()}${ext}`)
     await fs.promises.writeFile(filePath, data.code.replace(/\r?\n/g, '\r\n'), 'utf8')
 
     try {
-      return await db.transaction(async tx => {
-        let programId = existing?.id
-        if (programId) {
-          await tx.update(ncPrograms).set({ machineId: data.machineId, routingOperationId, isActive: true }).where(eq(ncPrograms.id, programId))
-        } else {
-          const [created] = await tx.insert(ncPrograms).values({
-            itemId: op.itemId, machineId: data.machineId, routingOperationId, programNo: data.programRef,
-            description: data.description ?? `Op ${op.sequence} ${op.operationName ?? ''}`.trim(), isActive: true,
-          }).returning({ id: ncPrograms.id })
-          programId = created.id
-        }
-        const [latest] = await tx.select({ version: ncProgramVersions.version }).from(ncProgramVersions)
-          .where(eq(ncProgramVersions.ncProgramId, programId)).orderBy(desc(ncProgramVersions.version)).limit(1)
-        await tx.update(ncProgramVersions).set({ isCurrent: false }).where(eq(ncProgramVersions.ncProgramId, programId))
-        const [version] = await tx.insert(ncProgramVersions).values({
-          ncProgramId: programId, version: (latest?.version ?? 0) + 1, filePath,
-          notes: data.notes ?? 'AI-generated — prove out before production', createdBy: userId, isCurrent: true,
-        }).returning()
-        await tx.update(routingOperations).set({ ncProgramRef: data.programRef }).where(eq(routingOperations.id, routingOperationId))
-        return { programId, programNo: data.programRef, version }
-      })
+      return await db.transaction(tx => addNcVersion(tx, {
+        routingOperationId, programNo: data.programRef, filePath, userId,
+        machineId: data.machineId ?? null, controller: data.controller ?? null, description: data.description,
+        notes: data.notes ?? (data.source === 'MANUAL' ? 'Written in the editor — prove out before release' : 'AI-generated — prove out before release'),
+      }))
     } catch (err) {
       await fs.promises.unlink(filePath).catch(() => {})
       throw err

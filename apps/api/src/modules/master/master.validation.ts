@@ -149,6 +149,12 @@ export const createPmScheduleSchema = z.object({
   isActive: bool.optional(),
 })
 
+export const STOCK_SHAPES = ['ROUND_BAR', 'HEX_BAR', 'SQUARE_BAR', 'FLAT_BAR', 'PLATE', 'TUBE', 'CASTING', 'FORGING', 'OTHER'] as const
+/** GET /items/duplicates — warning on the item form */
+export const itemDuplicatesQuery = z.object({
+  code: optText(50).optional(), customerPartNo: optText(100).optional(), drawingNo: optText(100).optional(), excludeId: uuid.optional(),
+})
+
 // ── ITEMS ────────────────────────────────────────────────────────────────────
 const itemFields = {
   code: reqText(50),
@@ -160,6 +166,13 @@ const itemFields = {
   weightKg: optNum,
   unit: z.preprocess(v => (isBlank(v) ? undefined : v), z.string().trim().max(20).optional()),
   customerId: optUuid,
+  customerPartNo: optText(100),
+  // Raw stock per piece (status is changed only through release / unrelease)
+  stockShape: z.preprocess(v => (isBlank(v) ? null : v), z.enum(STOCK_SHAPES).nullable()).optional(),
+  stockSizeMm: optNum,
+  stockWidthMm: optNum,
+  stockLengthMm: optNum,
+  stockWeightKg: optNum,
   isActive: bool.optional(),
 }
 // createItemSchema / updateItemSchema are defined after bomLine (they carry the BOM + drawing links)

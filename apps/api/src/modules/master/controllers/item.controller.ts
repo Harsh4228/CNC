@@ -12,6 +12,7 @@ import { listParams, role, sendPage, paginate, whereAll, searchOn, n, pct, money
 import { findRouting } from './routing.controller'
 import { setItemDrawings, syncItemPrimary, flagRoutingForReview } from '@/modules/engineering/drawingLinks'
 import { ensureItemRouting } from '../itemRouting'
+import { releaseItem, unreleaseItem, releaseBlockers, findDuplicateItems } from '../itemRelease'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
 const bomRules: RedactRules = { cost: ['unitCost', 'lineCost'] }
@@ -53,15 +54,23 @@ const findDrawings = async (itemId: string) => {
 
 const findItem = async (id: string) => {
   const [row] = await db
-    .select({ ...itemCols, description: items.description, weightKg: items.weightKg, customerName: customers.name })
+    .select({
+      ...itemCols, description: items.description, weightKg: items.weightKg, customerName: customers.name,
+      stockShape: items.stockShape, stockSizeMm: items.stockSizeMm, stockWidthMm: items.stockWidthMm,
+      stockLengthMm: items.stockLengthMm, stockWeightKg: items.stockWeightKg, releasedAt: items.releasedAt,
+    })
     .from(items)
     .leftJoin(customers, eq(items.customerId, customers.id))
     .where(eq(items.id, id))
     .limit(1)
   if (!row) throw new AppError('Item not found', 404)
   const { customerName, ...rest } = row
-  const [bom, itemDrawingList] = await Promise.all([findBom(id), findDrawings(id)])
-  const item = { ...rest, customer: customerName ? { name: customerName } : null, bom, drawings: itemDrawingList }
+  const [bom, itemDrawingList, blockers] = await Promise.all([findBom(id), findDrawings(id), releaseBlockers(id)])
+  const item = {
+    ...rest, customer: customerName ? { name: customerName } : null, bom, drawings: itemDrawingList,
+    // What still stops a DRAFT item from being released
+    releaseBlockers: rest.status === 'RELEASED' ? [] : blockers,
+  }
   return item
 }
 
@@ -117,7 +126,8 @@ export const itemController = {
           .from(items)
           .leftJoin(customers, eq(items.customerId, customers.id))
           .where(where)
-          .orderBy(asc(items.code))
+          // Newest first (code as a tie-breaker so paging stays stable)
+          .orderBy(desc(items.createdAt), asc(items.code))
           .limit(limit)
           .offset(offset))
       const rows = result.items.map(({ customerName, ...r }) => ({ ...r, customer: customerName ? { name: customerName } : null }))
@@ -168,6 +178,35 @@ export const itemController = {
     try {
       await db.update(items).set({ isActive: false }).where(eq(items.id, req.params.id))
       success(res, null, 'Item deactivated')
+    } catch (err) { next(err) }
+  },
+
+  /** DRAFT → RELEASED (needs an approved primary drawing + approved routing); only released items are quoted / made. */
+  release: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await releaseItem(req.params.id, req.user!.userId)
+      const item = await findItem(req.params.id)
+      success(res, redact(role(req), item, itemRules), 'Item released — it can now be quoted and produced')
+    } catch (err) { next(err) }
+  },
+
+  unrelease: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await unreleaseItem(req.params.id, req.user!.userId, req.body.reason)
+      const item = await findItem(req.params.id)
+      success(res, redact(role(req), item, itemRules), 'Item is back to draft')
+    } catch (err) { next(err) }
+  },
+
+  /** Items already using this code / customer part no / drawing no (warning on the item form). */
+  duplicates: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const qy = req.query as { code?: string | null; customerPartNo?: string | null; drawingNo?: string | null; excludeId?: string }
+      const duplicates = await findDuplicateItems({
+        code: qy.code ?? undefined, customerPartNo: qy.customerPartNo ?? undefined,
+        drawingNo: qy.drawingNo ?? undefined, excludeId: qy.excludeId,
+      })
+      success(res, duplicates)
     } catch (err) { next(err) }
   },
 

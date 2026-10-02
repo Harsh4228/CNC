@@ -13,6 +13,9 @@ const storage = multer.diskStorage({
   },
 })
 
+/** NC program files from CAM software (Fanuc / Siemens / Heidenhain / generic G-code). */
+export const NC_EXTENSIONS = ['.nc', '.mpf', '.spf', '.h', '.tap', '.ngc', '.cnc', '.eia', '.iso', '.min', '.ptp', '.txt']
+
 const fileFilter = (_req: Express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   const allowed = [
     'image/jpeg', 'image/png', 'image/gif', 'image/webp',
@@ -22,7 +25,9 @@ const fileFilter = (_req: Express.Request, file: Express.Multer.File, cb: multer
     'text/plain',
     'application/octet-stream',
   ]
-  if (allowed.includes(file.mimetype)) {
+  // CAM output (G-code) has no registered type: browsers send it empty or as octet-stream → allow by extension
+  const ncFile = NC_EXTENSIONS.includes(path.extname(file.originalname).toLowerCase())
+  if (allowed.includes(file.mimetype) || (ncFile && (!file.mimetype || file.mimetype.startsWith('text/')))) {
     cb(null, true)
   } else {
     cb(new Error(`File type ${file.mimetype} not allowed`))

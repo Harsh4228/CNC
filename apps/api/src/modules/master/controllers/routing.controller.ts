@@ -3,7 +3,7 @@ import { eq, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges,
-  drawings, drawingRevisions, drawingDimensions,
+  drawings, drawingRevisions, drawingDimensions, routingSnapshots, users, employees,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
@@ -11,6 +11,7 @@ import { routingCols, type RoutingOperationInput } from '../master.types'
 import { listParams, sendPage, getPagination, whereAll, searchOn, routingStatus } from '../master.helpers'
 import { findPrimaryRevision } from '@/modules/engineering/drawingLinks'
 import { assertStepsRemovable, markRoutingEdited, routingSteps } from '../itemRouting'
+import { writeAudit } from '@/services/auditLog'
 
 /** Full routing: item, status and every operation with its tools and gauges. Shared with item.controller. */
 export const findRouting = async (id: string) => {
@@ -297,13 +298,69 @@ export const routingController = {
         throw new AppError(`Drawing revision ${revision?.revision ?? ''} is not approved yet. Approve it in Engineering → Drawings first`, 422)
       }
 
-      const [routing] = await db
-        .update(itemRoutings)
-        .set({ approvedBy: req.user!.userId, approvedAt: new Date(), drawingRevisionId: revisionId })
-        .where(eq(itemRoutings.id, req.params.id))
-        .returning(routingCols)
+      // Approval + a read-only snapshot of the approved steps (history without user-managed revisions)
+      const full = await findRouting(req.params.id)
+      const routing = await db.transaction(async (tx) => {
+        const [updated] = await tx
+          .update(itemRoutings)
+          .set({ approvedBy: req.user!.userId, approvedAt: new Date(), drawingRevisionId: revisionId })
+          .where(eq(itemRoutings.id, req.params.id))
+          .returning(routingCols)
+        await tx.insert(routingSnapshots).values({
+          routingId: req.params.id, drawingRevisionId: revisionId, approvedBy: req.user!.userId,
+          stepCount: full.operations.length, steps: full.operations,
+        })
+        return updated
+      })
       const approved = { ...routing, status: routingStatus(routing) }
       success(res, approved, 'Routing approved')
+    } catch (err) { next(err) }
+  },
+
+  /**
+   * Admin only (route): APPROVED → DRAFT, with a reason in the audit log. The approval snapshot stays in the
+   * history; the steps are untouched (so quote costs are not flagged stale).
+   */
+  revertApproval: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await db.transaction(async (tx) => {
+        const [before] = await tx.select({ approvedAt: itemRoutings.approvedAt, approvedBy: itemRoutings.approvedBy })
+          .from(itemRoutings).where(eq(itemRoutings.id, req.params.id)).limit(1)
+        if (!before) throw new AppError('Routing not found', 404)
+        if (!before.approvedAt) throw new AppError('The routing is not approved', 400)
+        await tx.update(itemRoutings).set({ approvedAt: null, approvedBy: null }).where(eq(itemRoutings.id, req.params.id))
+        await writeAudit(tx, {
+          userId: req.user!.userId, action: 'REVERT_APPROVAL', entityType: 'routing', entityId: req.params.id,
+          oldValues: before, newValues: { status: 'DRAFT', reason: req.body.reason },
+        })
+      })
+      const routing = await findRouting(req.params.id)
+      success(res, routing, 'Routing approval reverted — it is a draft again')
+    } catch (err) { next(err) }
+  },
+
+  /** Approved versions of the routing, newest first (steps frozen at each approval). */
+  history: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const rows = await db
+        .select({
+          id: routingSnapshots.id, approvedAt: routingSnapshots.approvedAt, approvedBy: routingSnapshots.approvedBy,
+          stepCount: routingSnapshots.stepCount, steps: routingSnapshots.steps,
+          drawingNo: drawings.drawingNo, drawingRevision: drawingRevisions.revision, approverName: employees.name,
+        })
+        .from(routingSnapshots)
+        .leftJoin(drawingRevisions, eq(routingSnapshots.drawingRevisionId, drawingRevisions.id))
+        .leftJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
+        .leftJoin(users, eq(routingSnapshots.approvedBy, users.id))
+        .leftJoin(employees, eq(users.employeeId, employees.id))
+        .where(eq(routingSnapshots.routingId, req.params.id))
+        .orderBy(desc(routingSnapshots.approvedAt))
+      const history = rows.map(({ drawingNo, drawingRevision, approverName, ...r }) => ({
+        ...r,
+        drawing: drawingNo ? { drawingNo, revision: drawingRevision } : null,
+        approvedByName: approverName,
+      }))
+      success(res, history)
     } catch (err) { next(err) }
   },
 

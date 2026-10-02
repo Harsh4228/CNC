@@ -81,6 +81,19 @@ const summarise = (results: (Verdict | null | undefined)[]) => {
 }
 
 /** Resolves the employee linked to a login; FK columns like inspectorId reference employees, not users. */
+/** Name of an approver: the employee's name, else the login (username / e-mail and role). */
+const approverName = async (employeeId: string | null, userId: string | null) => {
+  if (employeeId) {
+    const [e] = await db.select({ name: employees.name }).from(employees).where(eq(employees.id, employeeId)).limit(1)
+    if (e?.name) return e.name
+  }
+  if (!userId) return null
+  const [u] = await db.select({ username: users.username, email: users.email, role: users.role, name: employees.name })
+    .from(users).leftJoin(employees, eq(users.employeeId, employees.id)).where(eq(users.id, userId)).limit(1)
+  if (!u) return null
+  return u.name ?? `${u.username ?? u.email ?? 'User'} (${u.role})`
+}
+
 const employeeIdOf = async (userId?: string) => {
   if (!userId) return null
   const [u] = await db.select({ employeeId: users.employeeId }).from(users).where(eq(users.id, userId)).limit(1)
@@ -873,6 +886,9 @@ export const qualityService = {
         rejectedBy: settingApprovals.rejectedBy,
         rejectedAt: settingApprovals.rejectedAt,
         rejectionReason: settingApprovals.rejectionReason,
+        inspectorUserId: settingApprovals.inspectorUserId,
+        qualityUserId: settingApprovals.qualityUserId,
+        rejectedByUserId: settingApprovals.rejectedByUserId,
         remarks: settingApprovals.remarks,
         createdAt: settingApprovals.createdAt,
         machineName: machines.name,
@@ -886,6 +902,11 @@ export const qualityService = {
       .limit(1)
 
     if (!sa) throw new AppError('Setting approval not found', 404)
+    const [inspectorName, qualityName, rejectedByName] = await Promise.all([
+      sa.inspectorApprovedAt ? approverName(sa.inspectorId, sa.inspectorUserId) : null,
+      sa.qualityApprovedAt ? approverName(sa.qualityId, sa.qualityUserId) : null,
+      sa.rejectedAt ? approverName(sa.rejectedBy, sa.rejectedByUserId) : null,
+    ])
 
     const machineParams = await db
       .select(machineParamColumns)
@@ -901,6 +922,9 @@ export const qualityService = {
     const verdicts = summarise(productParams.flatMap(p => p.observationResults))
     return {
       ...sa,
+      inspectorName,
+      qualityName,
+      rejectedByName,
       machineParams,
       productParams,
       summary: {
@@ -965,6 +989,7 @@ export const qualityService = {
     qualityService.transitionSettingApproval(id, ['PENDING'], {
       status: 'INSPECTOR_APPROVED',
       inspectorId: inspectorId ?? await employeeIdOf(userId),
+      inspectorUserId: userId,
       inspectorApprovedAt: new Date(),
     }),
 
@@ -972,6 +997,7 @@ export const qualityService = {
     qualityService.transitionSettingApproval(id, ['INSPECTOR_APPROVED'], {
       status: 'QUALITY_APPROVED',
       qualityId: qualityId ?? await employeeIdOf(userId),
+      qualityUserId: userId,
       qualityApprovedAt: new Date(),
     }),
 
@@ -979,6 +1005,7 @@ export const qualityService = {
     qualityService.transitionSettingApproval(id, ['PENDING', 'INSPECTOR_APPROVED'], {
       status: 'REJECTED',
       rejectedBy: await employeeIdOf(userId),
+      rejectedByUserId: userId,
       rejectedAt: new Date(),
       rejectionReason,
     }),

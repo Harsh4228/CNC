@@ -31,3 +31,11 @@ export const useAuthStore = create<AuthState>()(
     }
   )
 )
+
+// Several tabs share one login: when another tab renews the tokens (sliding session) or logs out, take its
+// state — otherwise this tab would later save its stale tokens over the fresh ones
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'auth-store') void useAuthStore.persist.rehydrate()
+  })
+}

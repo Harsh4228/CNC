@@ -3,8 +3,9 @@ import { useForm } from 'react-hook-form'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Download, RefreshCw, Trash2, CheckCircle, AlertTriangle, Plus, FileUp,
-  Upload, ChevronDown, ChevronUp, History, Printer, Star, Sparkles, X,
+  Upload, ChevronDown, ChevronUp, History, Printer, Star, Sparkles, X, Circle, FileSpreadsheet, ShieldCheck,
 } from 'lucide-react'
+import { DimensionImportDialog, downloadDimensionTemplate } from './DimensionImportDialog'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -324,6 +325,7 @@ function OperationGroup({
   routingOps,
   updateMutation,
   deleteMutation,
+  verifyMutation,
 }: {
   routingOp: { id: string; sequence: number; operationName: string; machineType: string } | null
   dimensions: any[]
@@ -332,6 +334,8 @@ function OperationGroup({
   routingOps: any[]
   updateMutation: any
   deleteMutation: any
+  /** Toggle a row between Suggested and Verified ({ dimId, verified }) */
+  verifyMutation: any
 }) {
   const [activeCell, setActiveCell] = useState<{ dimId: string; field: string } | null>(null)
   const [cellValue, setCellValue] = useState('')
@@ -417,6 +421,7 @@ function OperationGroup({
         <table className="w-full text-xs border-collapse">
           <thead>
             <tr className="border-b bg-muted/20 text-left">
+              <th className="px-2 py-1 font-medium text-muted-foreground w-6 text-center" title="Verified by a person — AI / text / Excel rows are suggestions until ticked">✓</th>
               <th className="px-2 py-1 font-medium text-muted-foreground w-6 text-center">★</th>
               <th className="px-2 py-1 font-medium text-muted-foreground w-8 text-center">Bal</th>
               <th className="px-2 py-1 font-medium text-muted-foreground">Feature / Characteristic</th>
@@ -438,6 +443,15 @@ function OperationGroup({
               return (
                 <tr key={dim.id} className={`hover:bg-muted/10 ${dim.isCritical ? 'bg-amber-50/60' : ''} ${missing.length ? 'shadow-[inset_3px_0_0_0_rgb(239,68,68)]' : ''}`}
                   title={missing.length ? `Missing: ${missing.join(', ')}` : undefined}>
+                  <td className="px-1 py-1.5 text-center">
+                    <button
+                      title={dim.verifiedAt ? 'Verified — click to mark as not checked' : 'Not verified yet — click after checking it against the drawing'}
+                      onClick={() => verifyMutation.mutate({ dimId: dim.id, verified: !dim.verifiedAt })}
+                      className={`transition-colors ${dim.verifiedAt ? 'text-green-600' : 'text-muted-foreground/40 hover:text-green-500'}`}
+                    >
+                      {dim.verifiedAt ? <CheckCircle className="h-3.5 w-3.5" /> : <Circle className="h-3.5 w-3.5" />}
+                    </button>
+                  </td>
                   <td className="px-1 py-1.5 text-center">
                     <button
                       title={dim.isCritical ? 'Mark non-critical' : 'Mark critical'}
@@ -473,7 +487,7 @@ function OperationGroup({
                         <option value="INTERNAL">inside</option>
                       </select>
                     )}
-                    {dim.source === 'MANUAL' && <span className="ml-1 text-[10px] text-muted-foreground">manual</span>}
+                    {dim.source !== 'AI' && dim.source !== 'TEXT' && <span className="ml-1 text-[10px] text-muted-foreground">{dim.source === 'EXCEL' ? 'excel' : 'manual'}</span>}
                   </td>
                   <td className="px-2 py-1.5 w-14 text-right font-mono" title="Number of identical features (4X = 4)">
                     {activeCell?.dimId === dim.id && activeCell?.field === 'quantity'
@@ -611,7 +625,7 @@ function AddDimensionRow({ revId, onDone }: { revId: string; onDone: () => void 
 
 // ── AI process plan review ────────────────────────────────────────────────────
 
-type PlanOp = {
+export type PlanOp = {
   sequence: number
   operationName: string
   existingOperationCode: string | null
@@ -634,7 +648,7 @@ type PlanOp = {
   workInstructions: string
   reasoning: string
 }
-type Plan = {
+export type Plan = {
   summary: string
   rawMaterial: string
   assumptions: string[]
@@ -642,7 +656,7 @@ type Plan = {
   dimensions: Array<{ id: string; ref: string; balloonNo: string | null; dimensionName: string; isCritical: boolean }>
 }
 
-function PlanReview({ plan, onChange }: { plan: Plan; onChange: (ops: PlanOp[]) => void }) {
+export function PlanReview({ plan, onChange }: { plan: Plan; onChange: (ops: PlanOp[]) => void }) {
   const [open, setOpen] = useState<number | null>(null)
   const dimById = new Map(plan.dimensions.map(d => [d.id, d]))
   const update = (i: number, patch: Partial<PlanOp>) => onChange(plan.operations.map((op, j) => (j === i ? { ...op, ...patch } : op)))
@@ -737,6 +751,7 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
 
   const [showUpload, setShowUpload] = useState(false)
   const [showAddDim, setShowAddDim] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [elapsed, setElapsed] = useState(0)
 
   // ── Queries ────────────────────────────────────────────────────────
@@ -773,6 +788,9 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
   const invalidateFlow = () => {
     qc.invalidateQueries({ queryKey: ['drawing-extraction', revId] })
     qc.invalidateQueries({ queryKey: ['item-flow-status', drawing.itemId] })
+    // Release blockers (drawing approval) and the Drawing vs Item review depend on this revision
+    qc.invalidateQueries({ queryKey: ['item', drawing.itemId] })
+    qc.invalidateQueries({ queryKey: ['drawing-conflicts', drawing.itemId] })
   }
 
   const setCurrentMutation = useMutation({
@@ -794,6 +812,7 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
       qc.invalidateQueries({ queryKey: ['item-drawings'] })
       qc.invalidateQueries({ queryKey: ['drawing-detail', drawing.id] })
       qc.invalidateQueries({ queryKey: ['item-flow-status', drawing.itemId] })
+      qc.invalidateQueries({ queryKey: ['item', drawing.itemId] })
       toast({ title: 'Revision approved' })
     },
     onError: (e: any) => toast({ title: 'Error', description: errMsg(e), variant: 'destructive' }),
@@ -830,6 +849,20 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
     mutationFn: ({ dimId, data }: { dimId: string; data: Record<string, unknown> }) => engineeringApi.updateDimension(dimId, data),
     onSuccess: () => { invalidateFlow(); qc.invalidateQueries({ queryKey: ['routing-full-bulk'] }) },
     onError: (e: any) => toast({ title: 'Save failed', description: errMsg(e), variant: 'destructive' }),
+  })
+
+  // A person checked the row against the drawing (AI / text / Excel rows are suggestions until then)
+  const verifyMutation = useMutation({
+    mutationFn: ({ dimId, verified }: { dimId: string; verified: boolean }) =>
+      verified ? engineeringApi.verifyDimensions(revId!, [dimId]) : engineeringApi.unverifyDimensions(revId!, [dimId]),
+    onSuccess: () => invalidateFlow(),
+    onError: (e: any) => toast({ title: 'Error', description: errMsg(e), variant: 'destructive' }),
+  })
+
+  const verifyAllMutation = useMutation({
+    mutationFn: () => engineeringApi.verifyDimensions(revId!),
+    onSuccess: (r: any) => { invalidateFlow(); toast({ title: `${r?.verified ?? 0} dimension(s) verified` }) },
+    onError: (e: any) => toast({ title: 'Error', description: errMsg(e), variant: 'destructive' }),
   })
 
   const deleteMutation = useMutation({
@@ -894,7 +927,10 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
   const assignedGroups = [...groupMap.entries()].filter(([k]) => k !== null).map(([, g]) => g)
     .sort((a, b) => (a.routingOp?.sequence ?? 0) - (b.routingOp?.sequence ?? 0))
   const unassigned = groupMap.get(null)!.dims
-  const commonProps = { titleBlock, drawing, routingOps, updateMutation, deleteMutation }
+  const commonProps = { titleBlock, drawing, routingOps, updateMutation, deleteMutation, verifyMutation }
+  // Balloon / tolerance / verification checks from the API (dimensionChecks.ts)
+  const checks: { total: number; verified: number; unverified: number; messages: string[]; readyForApproval: boolean } | undefined = ext?.checks
+  const unverified = checks?.unverified ?? 0
   const totalAssigned = dimensions.length - unassigned.length
   const criticalTotal = dimensions.filter(d => d.isCritical).length
 
@@ -927,7 +963,8 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
               <Badge variant="outline" className="text-xs text-orange-600 border-orange-300">Pending Approval</Badge>
               <Button variant="outline" size="sm" className="h-7 text-xs"
                 onClick={() => approveMutation.mutate(viewRev.id)}
-                disabled={approveMutation.isPending}
+                disabled={approveMutation.isPending || unverified > 0}
+                title={unverified ? `Verify all dimensions first (${unverified} not verified)` : undefined}
               >
                 <CheckCircle className="h-3.5 w-3.5 mr-1 text-green-600" />Approve
               </Button>
@@ -952,12 +989,14 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
               {titleBlock ? 'Re-read Drawing' : 'Read Drawing'}
             </Button>
           )}
-          {revId && dimensions.length > 0 && aiAvailable && !isOldRev && (
+          {/* The routing is planned only from the primary drawing (never a casting / assembly / inspection drawing) */}
+          {revId && dimensions.length > 0 && aiAvailable && !isOldRev && drawing.isPrimary && (
             <Button
               variant="outline" size="sm"
               className="h-7 text-xs bg-purple-50 border-purple-200 text-purple-700 hover:bg-purple-100"
               onClick={() => planMutation.mutate()}
-              disabled={aiBusy}
+              disabled={aiBusy || unverified > 0}
+              title={unverified ? `Verify all dimensions first (${unverified} not verified)` : undefined}
             >
               <Sparkles className="h-3.5 w-3.5 mr-1" />
               {routingOps.length ? 'Re-plan Process with AI' : 'Plan Process with AI'}
@@ -1119,8 +1158,35 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
                   <Plus className="h-3 w-3 mr-1" />Add Dimension
                 </Button>
               )}
+              {revId && (
+                <Button variant="outline" size="sm" className="h-6 text-xs" onClick={() => setImportOpen(true)}>
+                  <FileSpreadsheet className="h-3 w-3 mr-1 text-green-700" />Excel
+                </Button>
+              )}
             </div>
           </div>
+
+          {/* Checks: balloons, tolerances, critical instruments, verification */}
+          {checks && checks.total > 0 && (
+            <div className={`flex flex-wrap items-start justify-between gap-2 rounded-md border px-3 py-2 text-xs ${checks.readyForApproval && checks.messages.length === 0 ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+              <div className="space-y-0.5">
+                <p className="flex items-center gap-1 font-medium">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  {checks.verified}/{checks.total} verified
+                  {unverified ? ' — check each row against the drawing (✓ column) before approving or planning' : ' — ready to approve'}
+                </p>
+                {checks.messages.filter(m => !m.includes('not verified')).map((m, i) => (
+                  <p key={i} className="flex items-start gap-1"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />{m}</p>
+                ))}
+              </div>
+              {unverified > 0 && (
+                <Button size="sm" variant="outline" className="h-6 text-xs" disabled={verifyAllMutation.isPending}
+                  onClick={() => window.confirm(`Mark all ${unverified} remaining dimensions as verified? Only do this after checking them against the drawing.`) && verifyAllMutation.mutate()}>
+                  <CheckCircle className="h-3 w-3 mr-1 text-green-600" />Verify all
+                </Button>
+              )}
+            </div>
+          )}
 
           {showAddDim && revId && <AddDimensionRow revId={revId} onDone={() => setShowAddDim(false)} />}
 
@@ -1165,6 +1231,11 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
           ))}
           {unassigned.length > 0 && <OperationGroup routingOp={null} dimensions={unassigned} {...commonProps} />}
         </div>
+      )}
+
+      {revId && (
+        <DimensionImportDialog open={importOpen} onOpenChange={setImportOpen} revId={revId}
+          label={`${drawing.drawingNo ?? 'drawing'}-rev${viewRev?.revision ?? ''}`} onImported={invalidateFlow} />
       )}
 
       {/* ── AI Plan review ───────────────────────────────────────── */}

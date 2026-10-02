@@ -2,7 +2,7 @@ import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
 import morgan from 'morgan'
-import rateLimit from 'express-rate-limit'
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
 import { createServer } from 'http'
 import { Server as SocketIOServer } from 'socket.io'
 import path from 'path'
@@ -45,16 +45,32 @@ app.use(morgan(env.NODE_ENV === 'development' ? 'dev' : 'combined'))
 app.use(express.json({ limit: '5mb' }))
 app.use(express.urlencoded({ extended: true, limit: '5mb' }))
 
-// Rate limiting — auth endpoints only (login brute-force protection)
-const authLimiter = rateLimit({
+// Rate limiting — login brute-force protection.
+// Only FAILED sign-ins count, per username + IP: a successful login never adds up, and one person's typos on a
+// shared shop-floor network (many tablets, one IP) do not lock out everyone else.
+const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 20,                   // 20 attempts per window
+  limit: 10,                 // 10 wrong passwords per username per window
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => {
+    const login = String(req.body?.username ?? req.body?.email ?? '').trim().toLowerCase()
+    return `${ipKeyGenerator(req.ip ?? '')}|${login}`
+  },
   standardHeaders: true,
   legacyHeaders: false,
-  message: { success: false, message: 'Too many attempts, please try again in 15 minutes' },
+  message: { success: false, message: 'Too many wrong passwords for this username — try again in 15 minutes, or ask HR to set a new password' },
 })
-app.use('/api/v1/auth/login', authLimiter)
-app.use('/api/v1/auth/refresh', authLimiter)
+// Token refresh runs silently in the background (every tab, about once an hour) and needs a valid refresh
+// token anyway — a loose limit only stops floods
+const refreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests, please try again shortly' },
+})
+app.use('/api/v1/auth/login', loginLimiter)
+app.use('/api/v1/auth/refresh', refreshLimiter)
 
 // Static file serving for uploads (multer does not create the folder itself)
 fs.mkdirSync(path.resolve(env.UPLOAD_DIR), { recursive: true })

@@ -2,9 +2,17 @@ import { Request, Response, NextFunction } from 'express'
 import { engineeringService } from './engineering.service'
 import { engineeringFlowService } from './engineeringFlow.service'
 import { AI_MODEL, isAiConfigured } from '@/services/ai.service'
+import { pipelineEnabled } from '@/services/drawingPipeline/pipeline'
+import { pipelineConfigured, pipelineDescription } from '@/services/llm/config'
 import { startAiJob, getAiJob } from '@/services/aiJobs'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
+import { NC_EXTENSIONS } from '@/middleware/upload'
+import * as fs from 'fs'
+import * as path from 'path'
+import { drawingQualityService } from './drawingQuality.service'
+import { buildDimensionTemplate, importDimensions } from './dimensionExcel'
+import { saveDimensionBatch } from './dimensionBatch'
 
 // req.query / req.body / req.params are already parsed and typed by validate() — see engineering.validators.ts
 const q = <T>(req: Request) => req.query as unknown as T
@@ -62,7 +70,7 @@ export const engineeringController = {
   listNcPrograms: async (req: Request, res: Response, next: NextFunction) => {
     try {
       success(res, await engineeringService.listNcPrograms(
-        q<{ page?: number; pageSize?: number; itemId?: string; machineId?: string; search?: string }>(req),
+        q<{ page?: number; pageSize?: number; itemId?: string; machineId?: string; routingOperationId?: string; search?: string }>(req),
       ))
     } catch (err) { next(err) }
   },
@@ -73,22 +81,122 @@ export const engineeringController = {
     } catch (err) { next(err) }
   },
 
+  /** Upload the CAM file for a routing step → new DRAFT version. */
   uploadNcProgram: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { itemId, machineId, programNo, description, notes } = req.body
-      const result = await engineeringService.uploadNcProgram({
-        itemId, machineId, programNo, description, notes,
-        filePath: req.file?.path,
-        createdBy: req.user?.userId,
-      })
-      success(res, result, 'NC program uploaded', 201)
+      if (!req.file) throw new AppError('Choose the NC program file to upload', 400)
+      const ext = path.extname(req.file.originalname).toLowerCase()
+      if (!NC_EXTENSIONS.includes(ext)) {
+        await fs.promises.unlink(req.file.path).catch(() => {})
+        throw new AppError(`"${ext || 'no extension'}" is not an NC program file (${NC_EXTENSIONS.join(' ')})`, 400)
+      }
+      const { routingOperationId, programNo, machineId, controller, description, notes } = req.body
+      try {
+        const result = await engineeringService.uploadNcProgram({
+          routingOperationId, programNo, machineId, controller, description, notes,
+          filePath: req.file.path,
+          createdBy: req.user!.userId,
+        })
+        success(res, result, 'NC program uploaded as a draft — prove it out, then release', 201)
+      } catch (err) {
+        await fs.promises.unlink(req.file.path).catch(() => {})
+        throw err
+      }
     } catch (err) { next(err) }
   },
 
-  setCurrentNcVersion: async (req: Request, res: Response, next: NextFunction) => {
+  /** Admin only: RELEASED → PROVEN (operators no longer get it). */
+  revertNcRelease: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const version = await engineeringService.setCurrentNcVersion(req.params.vId, req.params.id)
-      success(res, version, 'Version set as current')
+      const version = await engineeringService.revertNcRelease(req.params.id, req.params.vId, req.user!.userId, req.body.reason)
+      success(res, version, 'Release reverted — release the right version again')
+    } catch (err) { next(err) }
+  },
+
+  /** Admin only: approved → pending approval. */
+  revertDrawingApproval: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const revision = await engineeringService.revertDrawingApproval(req.params.revId, req.user!.userId, req.body.reason)
+      success(res, revision, 'Drawing approval reverted')
+    } catch (err) { next(err) }
+  },
+
+  /** Dimensions tab "Save": all pending edits / new rows / deleted rows of a revision. */
+  saveDimensionBatch: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await saveDimensionBatch(req.params.revId, req.body, req.user!.userId)
+      success(res, result, 'Dimensions saved')
+    } catch (err) { next(err) }
+  },
+
+  /** First piece OK with this version (DRAFT → PROVEN). */
+  proveNcVersion: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const version = await engineeringService.proveNcVersion(req.params.id, req.params.vId, req.user!.userId)
+      success(res, version, 'Version marked as proven')
+    } catch (err) { next(err) }
+  },
+
+  /** PROVEN → RELEASED: the version operators get; the previous release becomes obsolete. */
+  releaseNcVersion: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const version = await engineeringService.releaseNcVersion(req.params.id, req.params.vId, req.user!.userId)
+      success(res, version, 'Version released to the shop floor')
+    } catch (err) { next(err) }
+  },
+
+  // ─── DRAWING QUALITY (verify dimensions, Excel, Drawing vs Item) ─────────────
+
+  verifyDimensions: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await drawingQualityService.verifyDimensions(req.params.revId, req.user!.userId, req.body.ids)
+      success(res, result, `${result.verified} dimension(s) verified`)
+    } catch (err) { next(err) }
+  },
+
+  unverifyDimensions: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await drawingQualityService.unverifyDimensions(req.params.revId, req.body.ids))
+    } catch (err) { next(err) }
+  },
+
+  /** GET …/dimensions/template.xlsx */
+  dimensionTemplate: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      // ?current=true → the revision's dimensions to edit and upload again; otherwise the blank template
+      const { buffer, fileName } = await buildDimensionTemplate(req.params.revId, (req.query as { current?: boolean }).current === true)
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`)
+      res.send(buffer)
+    } catch (err) { next(err) }
+  },
+
+  /** POST …/dimensions/import (multipart `file`, `confirm` = true to save; otherwise preview only) */
+  importDimensions: async (req: Request, res: Response, next: NextFunction) => {
+    const filePath = req.file?.path
+    try {
+      if (!req.file || !filePath) throw new AppError('Choose the filled-in Excel template', 400)
+      if (path.extname(req.file.originalname).toLowerCase() !== '.xlsx') throw new AppError('Upload the .xlsx template', 400)
+      const buffer = await fs.promises.readFile(filePath)
+      const result = await importDimensions(req.params.revId, buffer, req.body.confirm === true)
+      const c = result.counts
+      success(res, result, result.applied
+        ? `Saved: ${c.new} added, ${c.updated} updated, ${c.removed} removed — verify the new and changed rows`
+        : 'Preview ready')
+    } catch (err) { next(err) } finally {
+      if (filePath) await fs.promises.unlink(filePath).catch(() => {})
+    }
+  },
+
+  getDrawingConflicts: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await drawingQualityService.getDrawingConflicts(req.params.itemId))
+    } catch (err) { next(err) }
+  },
+
+  applyDrawingFields: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await drawingQualityService.applyDrawingFields(req.params.itemId, req.body.fields), 'Item updated from the drawing')
     } catch (err) { next(err) }
   },
 
@@ -160,13 +268,13 @@ export const engineeringController = {
 
   createDimension: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      success(res, await engineeringFlowService.createDimension(req.params.revId, req.body), 'Dimension created', 201)
+      success(res, await engineeringFlowService.createDimension(req.params.revId, req.body, req.user!.userId), 'Dimension created', 201)
     } catch (err) { next(err) }
   },
 
   updateDimension: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      success(res, await engineeringFlowService.updateDimension(req.params.dimId, req.body), 'Dimension updated')
+      success(res, await engineeringFlowService.updateDimension(req.params.dimId, req.body, req.user!.userId), 'Dimension updated')
     } catch (err) { next(err) }
   },
 
@@ -219,7 +327,13 @@ export const engineeringController = {
 
   getAiStatus: async (_req: Request, res: Response, next: NextFunction) => {
     try {
-      success(res, { configured: isAiConfigured(), model: AI_MODEL })
+      // Drawing reading uses the v2 pipeline when EXTRACTION_PIPELINE=v2 (planning / NC stay on ai.service)
+      const v2 = pipelineEnabled()
+      success(res, {
+        configured: isAiConfigured() || (v2 && pipelineConfigured()),
+        model: AI_MODEL,
+        drawingPipeline: v2 ? { version: 'v2', configured: pipelineConfigured(), ...pipelineDescription() } : { version: 'v1', configured: isAiConfigured(), extract: AI_MODEL },
+      })
     } catch (err) { next(err) }
   },
 }

@@ -439,6 +439,7 @@ export async function seed() {
       .insert(schema.items)
       .values({
         code: 'ITEM001',
+        status: 'RELEASED', // demo items are ready to quote / produce
         name: 'Shaft Assembly Type A',
         description: 'Precision turned shaft for automotive application',
         category: 'Shaft',
@@ -456,6 +457,7 @@ export async function seed() {
       .insert(schema.items)
       .values({
         code: 'ITEM002',
+        status: 'RELEASED',
         name: 'Bracket Component B',
         description: 'Milled bracket with heat treatment',
         category: 'Bracket',

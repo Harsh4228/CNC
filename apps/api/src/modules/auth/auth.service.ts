@@ -1,9 +1,10 @@
-import { and, count, desc, eq, ilike, or, SQL } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, lt, or, SQL } from 'drizzle-orm'
 import crypto from 'crypto'
 import { db } from '@/config/database'
 import { users, refreshTokens, employees, type Role } from '@/db/schema'
 import { hashPassword, comparePassword } from '@/utils/password'
-import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '@/utils/jwt'
+import { generateAccessToken, generateRefreshToken, verifyRefreshToken, durationMs } from '@/utils/jwt'
+import { env } from '@/config/env'
 import { AppError } from '@/middleware/errorHandler'
 import type { Db } from '@/modules/engineering/drawingLinks'
 
@@ -34,7 +35,10 @@ export interface ListUsersParams {
   isActive?: boolean
 }
 
-const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000
+// Refresh tokens live as long as the refresh JWT (JWT_REFRESH_EXPIRES_IN, default 7d) and are renewed on every refresh
+const REFRESH_TTL_MS = durationMs(env.JWT_REFRESH_EXPIRES_IN, 7 * 24 * 60 * 60 * 1000)
+/** How long a just-replaced refresh token still works (another tab refreshing at the same moment) */
+const REFRESH_GRACE_MS = 60 * 1000
 
 const hashToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex')
 
@@ -124,11 +128,21 @@ export const authService = {
     return { ...tokens, user: profile }
   },
 
+  /**
+   * Sliding session: every refresh issues a NEW refresh token (valid for JWT_REFRESH_EXPIRES_IN again), so a
+   * user who opens the app at least once in that window stays signed in. The used token stays valid for a short
+   * grace period only (another tab may be refreshing with it at the same moment), then it is dead.
+   */
   refresh: async (refreshToken: string) => {
-    const payload = verifyRefreshToken(refreshToken)
+    let payload: ReturnType<typeof verifyRefreshToken>
+    try {
+      payload = verifyRefreshToken(refreshToken)
+    } catch {
+      throw new AppError('Invalid or expired refresh token', 401)
+    }
 
     const [stored] = await db
-      .select({ expiresAt: refreshTokens.expiresAt })
+      .select({ id: refreshTokens.id, expiresAt: refreshTokens.expiresAt })
       .from(refreshTokens)
       .where(eq(refreshTokens.tokenHash, hashToken(refreshToken)))
       .limit(1)
@@ -148,7 +162,14 @@ export const authService = {
 
     if (!user || !user.isActive) throw new AppError('User not found or deactivated', 401)
 
-    return { accessToken: generateAccessToken(tokenPayload(user)) }
+    // Retire the used token (grace period), clean up this user's dead tokens, issue a fresh pair
+    const graceEnd = new Date(Date.now() + REFRESH_GRACE_MS)
+    if (stored.expiresAt > graceEnd) {
+      await db.update(refreshTokens).set({ expiresAt: graceEnd }).where(eq(refreshTokens.id, stored.id))
+    }
+    await db.delete(refreshTokens).where(and(eq(refreshTokens.userId, user.id), lt(refreshTokens.expiresAt, new Date())))
+    const tokens = await issueTokens(user)
+    return tokens
   },
 
   logout: async (refreshToken: string) => {

@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { requireRole, requireAny } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
+import { revertReasonSchema } from '@/utils/validation'
 import { COST_ROLES } from '@/utils/visibility'
 import * as v from './master.validation'
 import { customerController as customer } from './controllers/customer.controller'
@@ -69,11 +70,16 @@ router.get('/machines/:id/oee', byId, machine.getOEE)
 
 // ITEMS
 router.get('/items', list, item.list)
+// Before /items/:id (otherwise 'duplicates' would be read as an id)
+router.get('/items/duplicates', validate({ query: v.itemDuplicatesQuery }), item.duplicates)
 router.get('/items/:id', byId, item.get)
 router.post('/items', requireAny('ADMIN', 'MANAGER'), validate({ body: v.createItemSchema }), item.create)
 router.put('/items/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateItemSchema }), item.update)
 router.delete('/items/:id', requireRole('ADMIN'), byId, item.remove)
 router.get('/items/:id/routing', byId, item.getRouting)
+router.post('/items/:id/release', requireAny('ADMIN', 'MANAGER'), noBody, item.release)
+// Reverting a release / approval is Admin-only and needs a reason (kept in the audit log)
+router.post('/items/:id/unrelease', requireRole('ADMIN'), validate({ params: v.idParams, body: revertReasonSchema }), item.unrelease)
 router.get('/items/:id/bom', byId, item.getBom)
 router.post('/items/:id/bom', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.upsertItemBomSchema }), item.upsertBom)
 router.get('/items/:id/production-analytics', byId, item.getProductionAnalytics)
@@ -101,6 +107,8 @@ router.get('/routings/:id/dimensions', byId, routing.getDimensions)
 router.put('/routings/:id/operations', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateRoutingOperationsSchema }), routing.updateOperations)
 router.post('/routings/:id/approve', requireAny('ADMIN', 'MANAGER'), noBody, routing.approve)
 router.post('/routings/:id/mark-reviewed', requireAny('ADMIN', 'MANAGER'), noBody, routing.markReviewed)
+router.post('/routings/:id/revert-approval', requireRole('ADMIN'), validate({ params: v.idParams, body: revertReasonSchema }), routing.revertApproval)
+router.get('/routings/:id/history', byId, routing.history)
 
 // MATERIALS
 router.get('/materials', list, material.list)

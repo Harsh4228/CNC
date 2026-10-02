@@ -167,6 +167,8 @@ export type ProductParamInput = z.infer<typeof productParam>
 
 const settingApprovalFields = {
   jobCardId: optUuid.optional(),
+  itemId: optUuid.optional(),
+  routingOperationId: optUuid.optional(),
   itemCode: optText(100).optional(),
   itemName: optText(255).optional(),
   partNo: optText(100).optional(),
@@ -183,6 +185,9 @@ const settingApprovalFields = {
   productParams: z.array(productParam).max(100).optional(),
 }
 export const createSettingApprovalBody = z.object(settingApprovalFields)
+/** Prefill a new report from a routing step, or from a job card (its step, machine, operator, lot) */
+export const settingApprovalPrefillQuery = z.object({ routingOperationId: optQueryUuid, jobCardId: optQueryUuid })
+  .refine(q => q.routingOperationId || q.jobCardId, { message: 'Give a routing step or a job card' })
 export const updateSettingApprovalBody = z.object(settingApprovalFields).partial()
 export type SettingApprovalInput = z.infer<typeof createSettingApprovalBody>
 

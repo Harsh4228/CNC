@@ -6,6 +6,9 @@ import {
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { syncItemPrimary, flagRoutingForReview } from './drawingLinks'
+import { assertDimensionsVerified } from './drawingQuality.service'
+import { addNcVersion, proveNcVersion, releaseNcVersion, revertNcRelease } from './ncProgramVersions'
+import { writeAudit } from '@/services/auditLog'
 
 type PpapStatus = typeof ppapDocuments.$inferSelect['status']
 
@@ -38,6 +41,9 @@ const programColumns = {
   id: ncPrograms.id,
   itemId: ncPrograms.itemId,
   machineId: ncPrograms.machineId,
+  machineType: ncPrograms.machineType,
+  controller: ncPrograms.controller,
+  routingOperationId: ncPrograms.routingOperationId,
   programNo: ncPrograms.programNo,
   description: ncPrograms.description,
   isActive: ncPrograms.isActive,
@@ -51,6 +57,9 @@ const versionColumns = {
   filePath: ncProgramVersions.filePath,
   notes: ncProgramVersions.notes,
   isCurrent: ncProgramVersions.isCurrent,
+  status: ncProgramVersions.status,
+  provenAt: ncProgramVersions.provenAt,
+  releasedAt: ncProgramVersions.releasedAt,
   createdAt: ncProgramVersions.createdAt,
 }
 
@@ -294,7 +303,9 @@ export const engineeringService = {
     return current
   },
 
+  /** Approval needs every dimension verified by a person (AI / text / Excel rows are only suggestions). */
   approveDrawingRevision: async (revisionId: string, approvedBy: string) => {
+    await assertDimensionsVerified(db, revisionId, 'approve this drawing revision')
     const [revision] = await db
       .update(drawingRevisions)
       .set({ approvedBy, approvedAt: new Date() })
@@ -304,9 +315,29 @@ export const engineeringService = {
     return revision
   },
 
+  /** Admin only (route): approved → pending approval, with a reason in the audit log. */
+  revertDrawingApproval: async (revisionId: string, userId: string, reason: string) => {
+    return db.transaction(async (tx) => {
+      const [before] = await tx.select({ approvedAt: drawingRevisions.approvedAt, approvedBy: drawingRevisions.approvedBy })
+        .from(drawingRevisions).where(eq(drawingRevisions.id, revisionId)).limit(1)
+      if (!before) throw new AppError('Revision not found', 404)
+      if (!before.approvedAt) throw new AppError('This revision is not approved', 400)
+      const [revision] = await tx.update(drawingRevisions).set({ approvedAt: null, approvedBy: null })
+        .where(eq(drawingRevisions.id, revisionId)).returning(revisionColumns)
+      await writeAudit(tx, {
+        userId, action: 'REVERT_APPROVAL', entityType: 'drawing_revision', entityId: revisionId,
+        oldValues: before, newValues: { approved: false, reason },
+      })
+      return revision
+    })
+  },
+
+  revertNcRelease: (ncProgramId: string, versionId: string, userId: string, reason: string) =>
+    revertNcRelease(ncProgramId, versionId, userId, reason),
+
   // ─── NC PROGRAMS ──────────────────────────────────────────────────────────────
 
-  listNcPrograms: async (params: { page?: number; pageSize?: number; itemId?: string; machineId?: string; search?: string }) => {
+  listNcPrograms: async (params: { page?: number; pageSize?: number; itemId?: string; machineId?: string; routingOperationId?: string; search?: string }) => {
     const page = params.page ?? 1
     const pageSize = params.pageSize ?? 20
     const offset = (page - 1) * pageSize
@@ -314,6 +345,7 @@ export const engineeringService = {
     const conditions = [eq(ncPrograms.isActive, true)]
     if (params.itemId) conditions.push(eq(ncPrograms.itemId, params.itemId))
     if (params.machineId) conditions.push(eq(ncPrograms.machineId, params.machineId))
+    if (params.routingOperationId) conditions.push(eq(ncPrograms.routingOperationId, params.routingOperationId))
     if (params.search) {
       const searchCond = or(
         ilike(ncPrograms.programNo, `%${params.search}%`),
@@ -327,6 +359,9 @@ export const engineeringService = {
         id: ncPrograms.id,
         itemId: ncPrograms.itemId,
         machineId: ncPrograms.machineId,
+        machineType: ncPrograms.machineType,
+        controller: ncPrograms.controller,
+        routingOperationId: ncPrograms.routingOperationId,
         programNo: ncPrograms.programNo,
         description: ncPrograms.description,
         isActive: ncPrograms.isActive,
@@ -363,12 +398,16 @@ export const engineeringService = {
       id: r.id,
       itemId: r.itemId,
       machineId: r.machineId,
+      machineType: r.machineType,
+      routingOperationId: r.routingOperationId,
+      controller: r.controller,
       programNo: r.programNo,
       description: r.description,
       isActive: r.isActive,
       createdAt: r.createdAt,
       item: { name: r.itemName, code: r.itemCode },
-      machine: { name: r.machineName, code: r.machineCode },
+      machine: r.machineName ? { name: r.machineName, code: r.machineCode } : null,
+      // The RELEASED version (what operators get); drafts / proven versions are on the program page
       currentVersion: r.versionId ? {
         id: r.versionId,
         version: r.version,
@@ -387,6 +426,9 @@ export const engineeringService = {
         id: ncPrograms.id,
         itemId: ncPrograms.itemId,
         machineId: ncPrograms.machineId,
+        machineType: ncPrograms.machineType,
+        controller: ncPrograms.controller,
+        routingOperationId: ncPrograms.routingOperationId,
         programNo: ncPrograms.programNo,
         description: ncPrograms.description,
         isActive: ncPrograms.isActive,
@@ -414,100 +456,41 @@ export const engineeringService = {
       id: prog.id,
       itemId: prog.itemId,
       machineId: prog.machineId,
+      machineType: prog.machineType,
+      controller: prog.controller,
+      routingOperationId: prog.routingOperationId,
       programNo: prog.programNo,
       description: prog.description,
       isActive: prog.isActive,
       createdAt: prog.createdAt,
       item: { name: prog.itemName, code: prog.itemCode },
-      machine: { name: prog.machineName, code: prog.machineCode },
+      machine: prog.machineName ? { name: prog.machineName, code: prog.machineCode } : null,
       versions,
     }
   },
 
+  /** Upload the CAM file for a routing step → next DRAFT version of its program (prove out, then release). */
   uploadNcProgram: async (params: {
-    itemId: string
-    machineId: string
+    routingOperationId: string
     programNo: string
+    filePath: string
+    machineId?: string | null
+    controller?: string | null
     description?: string | null
     notes?: string | null
-    filePath?: string
-    createdBy?: string
+    createdBy: string
   }) => {
-    // Check if program already exists for this item+machine (by programNo)
-    let [prog] = await db.select(programColumns).from(ncPrograms).where(eq(ncPrograms.programNo, params.programNo)).limit(1)
-
-    if (prog && prog.itemId !== params.itemId) {
-      throw new AppError(`Program number "${params.programNo}" already belongs to another item`, 409)
-    }
-
-    if (prog) {
-      // Add a new version to existing program
-      const [latest] = await db
-        .select({ version: ncProgramVersions.version })
-        .from(ncProgramVersions)
-        .where(eq(ncProgramVersions.ncProgramId, prog.id))
-        .orderBy(desc(ncProgramVersions.version))
-        .limit(1)
-
-      const nextVersion = (latest?.version ?? 0) + 1
-
-      await db.update(ncProgramVersions).set({ isCurrent: false }).where(eq(ncProgramVersions.ncProgramId, prog.id))
-
-      const [version] = await db.insert(ncProgramVersions).values({
-        ncProgramId: prog.id,
-        version: nextVersion,
-        filePath: params.filePath ?? null,
-        notes: params.notes ?? null,
-        createdBy: params.createdBy ?? null,
-        isCurrent: true,
-      }).returning(versionColumns)
-
-      return { program: prog, version }
-    } else {
-      // Create new program + first version
-      ;[prog] = await db.insert(ncPrograms).values({
-        itemId: params.itemId,
-        machineId: params.machineId,
-        programNo: params.programNo,
-        description: params.description ?? null,
-        isActive: true,
-      }).returning(programColumns)
-
-      const [version] = await db.insert(ncProgramVersions).values({
-        ncProgramId: prog.id,
-        version: 1,
-        filePath: params.filePath ?? null,
-        notes: params.notes ?? null,
-        createdBy: params.createdBy ?? null,
-        isCurrent: true,
-      }).returning(versionColumns)
-
-      return { program: prog, version }
-    }
+    return db.transaction(tx => addNcVersion(tx, {
+      routingOperationId: params.routingOperationId, programNo: params.programNo, filePath: params.filePath,
+      machineId: params.machineId ?? null, controller: params.controller ?? null,
+      description: params.description, notes: params.notes ?? 'Uploaded from CAM — prove out before release',
+      userId: params.createdBy,
+    }))
   },
 
-  setCurrentNcVersion: async (versionId: string, ncProgramId: string) => {
-    // The version must belong to the program in the URL — otherwise we'd clear this
-    // program's current version and flag another program's version as current.
-    const [exists] = await db
-      .select({ id: ncProgramVersions.id })
-      .from(ncProgramVersions)
-      .where(and(eq(ncProgramVersions.id, versionId), eq(ncProgramVersions.ncProgramId, ncProgramId)))
-      .limit(1)
-    if (!exists) throw new AppError('Version not found', 404)
+  proveNcVersion: (ncProgramId: string, versionId: string, userId: string) => proveNcVersion(ncProgramId, versionId, userId),
+  releaseNcVersion: (ncProgramId: string, versionId: string, userId: string) => releaseNcVersion(ncProgramId, versionId, userId),
 
-    return db.transaction(async tx => {
-      await tx.update(ncProgramVersions).set({ isCurrent: false }).where(eq(ncProgramVersions.ncProgramId, ncProgramId))
-      const [version] = await tx
-        .update(ncProgramVersions)
-        .set({ isCurrent: true })
-        .where(eq(ncProgramVersions.id, versionId))
-        .returning(versionColumns)
-      return version
-    })
-  },
-
-  // ─── PPAP ────────────────────────────────────────────────────────────────────
 
   listPpapDocuments: async (params: { page?: number; pageSize?: number; itemId?: string; customerId?: string; status?: PpapStatus }) => {
     const page = params.page ?? 1

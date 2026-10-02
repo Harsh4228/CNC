@@ -273,11 +273,37 @@ export interface Item {
   unit: string
   customerId?: string
   customer?: Customer
+  /** The customer's own part number */
+  customerPartNo?: string | null
+  /** Raw stock per piece */
+  stockShape?: StockShape | null
+  stockSizeMm?: string | null
+  stockWidthMm?: string | null
+  stockLengthMm?: string | null
+  stockWeightKg?: string | null
+  /** DRAFT until released (approved primary drawing + routing); only RELEASED items are quoted / produced */
+  status?: ItemStatus
+  releasedAt?: string | null
   isActive: boolean
   createdAt: string
   /** Detail only (GET /master/items/:id) */
   bom?: ItemBomLine[]
   drawings?: ItemDrawing[]
+  /** Detail only: what still stops a DRAFT item from being released */
+  releaseBlockers?: string[]
+}
+
+export type ItemStatus = 'DRAFT' | 'RELEASED'
+export type StockShape = 'ROUND_BAR' | 'HEX_BAR' | 'SQUARE_BAR' | 'FLAT_BAR' | 'PLATE' | 'TUBE' | 'CASTING' | 'FORGING' | 'OTHER'
+
+/** GET /engineering/items/:id/drawing-conflicts — primary drawing's reading vs the item */
+export interface DrawingConflict {
+  field: 'materialSpec' | 'weightKg' | 'description' | 'name' | 'customerPartNo'
+  label: string
+  itemValue: string | null
+  drawingValue: string
+  /** MISSING = item has no value yet; DIFFERENT = both set and they disagree */
+  kind: 'MISSING' | 'DIFFERENT'
 }
 
 /** BOM line; unitCost / lineCost are omitted for roles without cost access. */

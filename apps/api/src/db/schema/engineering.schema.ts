@@ -41,6 +41,35 @@ export const drawingRevisions = pgTable('drawing_revisions', {
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
+// ─── Drawing Extraction Runs (v2 pipeline) ────────────────────────────────────
+// One row per AI reading: which providers / models / prompt versions produced it, the raw answers of both calls,
+// the final result, review flags and limits per size. Kept as history (a re-read adds a run).
+
+export const drawingExtractionRuns = pgTable('drawing_extraction_runs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  // null until the drawing is saved (new item from drawing: read before the revision exists)
+  revisionId: uuid('revision_id').references(() => drawingRevisions.id, { onDelete: 'cascade' }),
+  fileName: varchar('file_name', { length: 200 }),
+  pipeline: varchar('pipeline', { length: 10 }).notNull().default('v2'),
+  status: varchar('status', { length: 20 }).notNull(),                     // OK | VERIFY_SKIPPED | VERIFY_FAILED | VERIFY_DISCARDED
+  extractProvider: varchar('extract_provider', { length: 20 }).notNull(),
+  extractModel: varchar('extract_model', { length: 100 }).notNull(),
+  extractPromptVersion: varchar('extract_prompt_version', { length: 100 }).notNull(),
+  verifyProvider: varchar('verify_provider', { length: 20 }),
+  verifyModel: varchar('verify_model', { length: 100 }),
+  verifyPromptVersion: varchar('verify_prompt_version', { length: 100 }),
+  calls: jsonb('calls'),                       // per call: mode, temperature, tokens, time, attempts, images / dpi
+  draftResult: jsonb('draft_result'),          // call 1 answer
+  verifiedResult: jsonb('verified_result'),    // call 2 answer (with review_log)
+  finalResult: jsonb('final_result'),          // what was used, in the prompt's shape
+  flagsByBalloon: jsonb('flags_by_balloon'),   // { "12": [{ code, message }] }
+  runFlags: jsonb('run_flags'),                // [{ code, message }]
+  computedLimits: jsonb('computed_limits'),    // { size: [{ balloon, nominal, lsl, usl, … }] }
+  flaggedCount: integer('flagged_count').notNull().default(0),
+  durationMs: integer('duration_ms'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
 // ─── Drawing Extraction ───────────────────────────────────────────────────────
 
 export const drawingExtractions = pgTable('drawing_extractions', {
@@ -82,6 +111,8 @@ export const drawingExtractions = pgTable('drawing_extractions', {
   defaultTolerance: varchar('default_tolerance', { length: 40 }),
   defaultAngleTolerance: varchar('default_angle_tolerance', { length: 40 }),
   rawResult: jsonb('raw_result'),
+  // v2 pipeline run this transcription came from (provider / model / prompt version, review flags)
+  runId: uuid('run_id').references(() => drawingExtractionRuns.id, { onDelete: 'set null' }),
   extractedAt: timestamp('extracted_at').notNull().defaultNow(),
 })
 
@@ -96,7 +127,12 @@ export const drawingDimensions = pgTable('drawing_dimensions', {
   quantity: integer('quantity').notNull().default(1),                   // '4X' callouts
   fitClass: varchar('fit_class', { length: 20 }),                       // ISO fit e.g. h6, H7
   surfaceFinishRa: varchar('surface_finish_ra', { length: 20 }),
-  source: varchar('source', { length: 10 }).notNull().default('MANUAL'), // AI | TEXT | MANUAL — re-extract keeps MANUAL rows
+  source: varchar('source', { length: 10 }).notNull().default('MANUAL'), // AI | TEXT | EXCEL | MANUAL — re-extract keeps MANUAL / EXCEL rows
+  // AI / TEXT / EXCEL rows are suggestions until a person verifies them; manual entry counts as verified
+  verifiedAt: timestamp('verified_at'),
+  verifiedBy: uuid('verified_by'),
+  // v2 pipeline: why this row needs a closer look ([{ code, message }], see drawingPipeline/review.ts)
+  reviewFlags: jsonb('review_flags'),
   // Tolerance as printed and the limits computed from it (server-side, never guessed by the AI)
   toleranceText: varchar('tolerance_text', { length: 60 }),              // '±0.5', '-1.0', 'h6', 'min'
   limitType: varchar('limit_type', { length: 12 }),                       // BILATERAL | MIN | MAX | REF | BASIC
@@ -135,7 +171,11 @@ export const drawingDimensions = pgTable('drawing_dimensions', {
 export const ncPrograms = pgTable('nc_programs', {
   id: uuid('id').primaryKey().defaultRandom(),
   itemId: uuid('item_id').notNull().references(() => items.id),
-  machineId: uuid('machine_id').notNull().references(() => machines.id),
+  // A program is written for a machine TYPE + controller (the job runs on whichever machine is free);
+  // a specific machine is optional (e.g. a program proven only on one machine)
+  machineType: varchar('machine_type', { length: 30 }),
+  controller: varchar('controller', { length: 30 }),
+  machineId: uuid('machine_id').references(() => machines.id),
   // Link to the specific routing operation this program executes
   routingOperationId: uuid('routing_operation_id').references(() => routingOperations.id, { onDelete: 'set null' }),
   programNo: varchar('program_no', { length: 100 }).notNull().unique(),
@@ -152,6 +192,12 @@ export const ncProgramVersions = pgTable('nc_program_versions', {
   notes: text('notes'),
   createdBy: uuid('created_by'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
+  // Prove-out: DRAFT → PROVEN (first piece OK on the machine) → RELEASED (the one operators get; it is current)
+  status: varchar('status', { length: 10 }).notNull().default('DRAFT'),
+  provenAt: timestamp('proven_at'),
+  provenBy: uuid('proven_by'),
+  releasedAt: timestamp('released_at'),
+  releasedBy: uuid('released_by'),
   isCurrent: boolean('is_current').notNull().default(false),
 })
 

@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, boolean, timestamp, pgEnum,
-  integer, numeric, text, time, json, unique, uniqueIndex
+  integer, numeric, text, time, json, jsonb, unique, uniqueIndex
 } from 'drizzle-orm/pg-core'
 import { relations, sql } from 'drizzle-orm'
 
@@ -195,6 +195,18 @@ export const items = pgTable('items', {
   weightKg: numeric('weight_kg', { precision: 10, scale: 3 }),
   unit: varchar('unit', { length: 20 }).notNull().default('pcs'),
   customerId: uuid('customer_id').references(() => customers.id),
+  // The customer's own part number (they quote / order with it)
+  customerPartNo: varchar('customer_part_no', { length: 100 }),
+  // Raw stock per piece: ROUND_BAR | HEX_BAR | SQUARE_BAR | FLAT_BAR | PLATE | TUBE | CASTING | FORGING | OTHER
+  stockShape: varchar('stock_shape', { length: 20 }),
+  stockSizeMm: numeric('stock_size_mm', { precision: 10, scale: 3 }),     // Ø / across flats / thickness
+  stockWidthMm: numeric('stock_width_mm', { precision: 10, scale: 3 }),   // flat / plate width
+  stockLengthMm: numeric('stock_length_mm', { precision: 10, scale: 3 }), // cut length incl. facing / parting
+  stockWeightKg: numeric('stock_weight_kg', { precision: 10, scale: 3 }), // gross input weight per piece
+  // DRAFT until released (needs an approved primary drawing + approved routing); only RELEASED items are quoted / made
+  status: varchar('status', { length: 10 }).notNull().default('DRAFT'),
+  releasedAt: timestamp('released_at'),
+  releasedBy: uuid('released_by'),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
@@ -228,6 +240,18 @@ export const itemRoutings = pgTable('item_routings', {
 }, (t) => ({
   oneActivePerItem: uniqueIndex('item_routings_one_active_per_item').on(t.itemId).where(sql`${t.isActive}`),
 }))
+
+// Read-only history: the full steps (with tools / gauges) of a routing at each approval. Users never manage
+// revisions — this answers "what did we approve / run back then".
+export const routingSnapshots = pgTable('routing_snapshots', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  routingId: uuid('routing_id').notNull().references(() => itemRoutings.id),
+  drawingRevisionId: uuid('drawing_revision_id'),
+  approvedAt: timestamp('approved_at').notNull().defaultNow(),
+  approvedBy: uuid('approved_by'),
+  stepCount: integer('step_count').notNull().default(0),
+  steps: jsonb('steps').notNull(),
+})
 
 export const tools = pgTable('tools', {
   id: uuid('id').primaryKey().defaultRandom(),

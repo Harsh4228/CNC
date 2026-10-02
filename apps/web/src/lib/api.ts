@@ -1,5 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import axiosRetry from 'axios-retry'
+import { useAuthStore } from '@/stores/auth.store'
 
 // ─── Axios Instance ───────────────────────────────────────────────────────────
 
@@ -96,28 +97,26 @@ api.interceptors.response.use(
           { withCredentials: true }
         )
         const newToken: string = data?.data?.accessToken ?? data?.accessToken ?? data?.data?.token ?? data?.token
+        // Sliding session: the server also hands out a new refresh token (the old one stops working shortly)
+        const newRefresh: string | undefined = data?.data?.refreshToken ?? data?.refreshToken
 
-        // Persist new token into Zustand store state
-        try {
-          const raw = localStorage.getItem('auth-store')
-          if (raw && newToken) {
-            const parsed = JSON.parse(raw)
-            parsed.state.token = newToken
-            localStorage.setItem('auth-store', JSON.stringify(parsed))
-          }
-        } catch {
-          /* ignore */
-        }
+        // Into the live store (it persists to localStorage) — the socket and later saves use the fresh tokens
+        if (newToken) useAuthStore.getState().setTokens(newToken, newRefresh ?? storedRefreshToken ?? '')
 
         refreshQueue.forEach((cb) => cb(newToken))
         refreshQueue = []
         originalRequest.headers.Authorization = `Bearer ${newToken}`
         return api(originalRequest)
-      } catch {
-        // Refresh failed — clear session and redirect
+      } catch (refreshError) {
         refreshQueue = []
-        localStorage.removeItem('auth-store')
-        window.location.replace('/login?reason=session_expired')
+        // Only a rejected refresh token ends the session. A network error / server restart must not log the
+        // user out — the request fails and the next one tries the refresh again.
+        const status = (refreshError as AxiosError)?.response?.status
+        if (status === 401 || status === 400) {
+          useAuthStore.getState().logout()
+          localStorage.removeItem('auth-store')
+          window.location.replace('/login?reason=session_expired')
+        }
         return Promise.reject(error)
       } finally {
         isRefreshing = false
@@ -296,6 +295,15 @@ export const masterApi = {
     api.put(`/master/items/${id}`, data).then((r) => r.data),
   deleteItem: (id: string) =>
     api.delete(`/master/items/${id}`).then((r) => r.data),
+  /** DRAFT → RELEASED (approved primary drawing + approved routing); only released items are quoted / made */
+  releaseItem: (id: string) =>
+    api.post(`/master/items/${id}/release`).then((r) => r.data),
+  /** Admin only: Released → Draft, reason kept in the audit log */
+  unreleaseItem: (id: string, reason: string) =>
+    api.post(`/master/items/${id}/unrelease`, { reason }).then((r) => r.data),
+  /** Items already using this code / customer part no / drawing no */
+  findItemDuplicates: (params: { code?: string; customerPartNo?: string; drawingNo?: string; excludeId?: string }) =>
+    api.get('/master/items/duplicates', { params }).then((r) => r.data),
   /** The item's one routing (created empty as Draft the first time), with steps, tools and gauges */
   getItemRouting: (id: string) =>
     api.get(`/master/items/${id}/routing`).then((r) => r.data),
@@ -336,6 +344,12 @@ export const masterApi = {
   /** Drawing changed but the process didn't: keep the routing, point it at the current drawing revision. */
   markRoutingReviewed: (id: string) =>
     api.post(`/master/routings/${id}/mark-reviewed`).then((r) => r.data),
+  /** Approved versions of the routing (steps frozen at each approval), newest first */
+  /** Admin only: Approved → Draft, reason kept in the audit log */
+  revertRoutingApproval: (id: string, reason: string) =>
+    api.post(`/master/routings/${id}/revert-approval`, { reason }).then((r) => r.data),
+  getRoutingHistory: (id: string) =>
+    api.get(`/master/routings/${id}/history`).then((r) => r.data),
 
   // Materials
   getMaterials: (params?: Record<string, unknown>) =>
@@ -484,6 +498,12 @@ export const engineeringApi = {
     }).then((r) => r.data),
   approveDrawingRevision: (revId: string) =>
     api.put(`/engineering/drawings/revisions/${revId}/approve`).then((r) => r.data),
+  /** Admin only: approved → pending approval, reason kept in the audit log */
+  revertDrawingApproval: (revId: string, reason: string) =>
+    api.post(`/engineering/drawings/revisions/${revId}/revert-approval`, { reason }).then((r) => r.data),
+  /** Dimensions tab Save: every pending edit / new row / deleted row / verify tick of a revision */
+  saveDimensionBatch: (revId: string, batch: { updates: { id: string; data: Record<string, unknown> }[]; creates: Record<string, unknown>[]; deletes: string[]; verify: string[]; unverify: string[] }) =>
+    api.post(`/engineering/drawings/revisions/${revId}/dimensions/batch`, batch).then((r) => r.data),
 
   // Engineering flow: drawing → dimensions → routing → NC.
   // AI steps return { jobId } at once — wrap them in runAiJob() to wait for the result.
@@ -518,6 +538,26 @@ export const engineeringApi = {
     api.put(`/engineering/drawings/dimensions/${dimId}`, data).then((r) => r.data),
   deleteDimension: (dimId: string) =>
     api.delete(`/engineering/drawings/dimensions/${dimId}`).then((r) => r.data),
+  /** AI / text / Excel rows are suggestions until verified; no ids = verify all of the revision */
+  verifyDimensions: (revId: string, ids?: string[]) =>
+    api.post(`/engineering/drawings/revisions/${revId}/dimensions/verify`, { ids }).then((r) => r.data),
+  unverifyDimensions: (revId: string, ids: string[]) =>
+    api.post(`/engineering/drawings/revisions/${revId}/dimensions/unverify`, { ids }).then((r) => r.data),
+  /** The .xlsx (Blob): blank template, or with current = true the revision's dimensions to edit and upload again */
+  downloadDimensionTemplate: (revId: string, current = false) =>
+    api.get(`/engineering/drawings/revisions/${revId}/dimensions/template.xlsx`, { params: current ? { current: true } : undefined, responseType: 'blob' }).then((r) => r.data as Blob),
+  /** confirm = false → preview (new / updated / unchanged / removed / errors); true → apply (refused while rows have errors) */
+  importDimensions: (revId: string, file: File, confirm: boolean) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('confirm', String(confirm))
+    return api.post(`/engineering/drawings/revisions/${revId}/dimensions/import`, fd, { ...NO_RETRY, headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data)
+  },
+  /** Drawing vs Item: primary drawing's reading compared with the item */
+  getDrawingConflicts: (itemId: string) =>
+    api.get(`/engineering/items/${itemId}/drawing-conflicts`).then((r) => r.data),
+  applyDrawingFields: (itemId: string, fields: string[]) =>
+    api.post(`/engineering/items/${itemId}/drawing-conflicts/apply`, { fields }).then((r) => r.data),
 
   planProcess: (revId: string) =>
     api.post(`/engineering/drawings/revisions/${revId}/plan-process`, undefined, NO_RETRY).then((r) => r.data as AiJobStart),
@@ -537,8 +577,14 @@ export const engineeringApi = {
     api.post('/engineering/nc-programs/upload', data, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }).then((r) => r.data),
-  setCurrentNcVersion: (programId: string, versionId: string) =>
-    api.put(`/engineering/nc-programs/${programId}/versions/${versionId}/set-current`).then((r) => r.data),
+  /** Prove-out: DRAFT → PROVEN (first piece OK) → RELEASED (operators get it) */
+  proveNcVersion: (programId: string, versionId: string) =>
+    api.put(`/engineering/nc-programs/${programId}/versions/${versionId}/prove`).then((r) => r.data),
+  releaseNcVersion: (programId: string, versionId: string) =>
+    api.put(`/engineering/nc-programs/${programId}/versions/${versionId}/release`).then((r) => r.data),
+  /** Admin only: Released → Proven, reason kept in the audit log */
+  revertNcRelease: (programId: string, versionId: string, reason: string) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/revert-release`, { reason }).then((r) => r.data),
 
   // PPAP Documents
   getPPAPDocuments: (params?: Record<string, unknown>) =>
@@ -744,6 +790,9 @@ export const qualityApi = {
   // Setting Approval Report (F-QA-11)
   getSettingApprovals: (params?: Record<string, unknown>) =>
     api.get('/quality/setting-approvals', { params }).then((r) => r.data),
+  /** A new report filled from a routing step (tooling, linked dimensions) or a job card */
+  getSettingApprovalPrefill: (params: { routingOperationId?: string; jobCardId?: string }) =>
+    api.get('/quality/setting-approvals/prefill', { params }).then((r) => r.data),
   getSettingApproval: (id: string) =>
     api.get(`/quality/setting-approvals/${id}`).then((r) => r.data),
   createSettingApproval: (data: unknown) =>

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express'
 import { qualityService } from './quality.service'
+import { settingApprovalPrefill } from './settingApprovalPrefill'
 import { success, paginated } from '@/utils/response'
 
 // Query / params / body are already parsed and typed by validate() in quality.routes.ts.
@@ -149,6 +150,13 @@ export const qualityController = {
     try {
       const result = await qualityService.listSettingApprovals(q<Parameters<typeof qualityService.listSettingApprovals>[0]>(req))
       paginated(res, result.items, result.total, result.page, result.pageSize)
+    } catch (err) { next(err) }
+  },
+
+  /** A new report filled from the routing step (tooling, linked dimensions) or a job card */
+  prefillSettingApproval: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await settingApprovalPrefill(req.query as { routingOperationId?: string; jobCardId?: string }))
     } catch (err) { next(err) }
   },
 

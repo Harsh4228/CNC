@@ -100,7 +100,7 @@ const toolLifePieces = (expected: number | null, lifeUnit: string | null, totalL
 }
 
 export const costItem = async (itemId: string, opts: CostItemOptions): Promise<ItemCostEstimate> => {
-  const [item] = await db.select({ id: items.id, code: items.code, weightKg: items.weightKg })
+  const [item] = await db.select({ id: items.id, code: items.code, weightKg: items.weightKg, stockWeightKg: items.stockWeightKg, stockShape: items.stockShape })
     .from(items).where(eq(items.id, itemId)).limit(1)
   if (!item) throw new AppError('Item not found', 404)
 
@@ -131,7 +131,12 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       unitCost, cost: round(Number(b.qtyPerPiece) * (unitCost ?? 0)),
     }
   })
-  if (!material.length) warnings.push('No BOM — material not costed')
+  if (!material.length) {
+    // The stock size alone has no price: the raw material belongs in the BOM (qty = stock weight per piece)
+    warnings.push(item.stockWeightKg
+      ? `No BOM — material not costed. Stock is ${item.stockWeightKg} kg/pc (${item.stockShape ?? 'stock'}): add its material to the BOM`
+      : 'No BOM — material not costed')
+  }
 
   // ── Routing readiness ──
   const routing = await activeRouting(itemId)

@@ -43,6 +43,34 @@
       "when": 1790712759426,
       "tag": "0005_username_login",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1790944060980,
+      "tag": "0006_item_quality_gates",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1790972621125,
+      "tag": "0007_drawing_extraction_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1790977198196,
+      "tag": "0008_setting_approval_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1790977908373,
+      "tag": "0009_setting_approval_approvers",
+      "breakpoints": true
     }
   ]
 }

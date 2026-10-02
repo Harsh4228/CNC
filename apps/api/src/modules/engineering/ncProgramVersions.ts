@@ -1,0 +1,135 @@
+// NC program versions and prove-out. Three ways create a version — AI generate, write / paste in the editor,
+// upload the CAM file — and all go through addNcVersion:
+//   DRAFT    — new version, not used on the shop floor
+//   PROVEN   — first piece made OK on the machine with it
+//   RELEASED — the version operators get (is_current); releasing another one makes the previous OBSOLETE
+// A program is written for a routing step's machine TYPE + controller; a specific machine is optional.
+import { and, desc, eq } from 'drizzle-orm'
+import { db } from '@/config/database'
+import { ncPrograms, ncProgramVersions, routingOperations, itemRoutings, operations, machines } from '@/db/schema'
+import { AppError } from '@/middleware/errorHandler'
+import type { Db } from './drawingLinks'
+import { writeAudit } from '@/services/auditLog'
+
+export type NcVersionStatus = 'DRAFT' | 'PROVEN' | 'RELEASED' | 'OBSOLETE'
+
+export interface NewNcVersion {
+  routingOperationId: string
+  programNo: string
+  filePath: string
+  machineId?: string | null
+  controller?: string | null
+  description?: string | null
+  notes?: string | null
+  userId: string
+}
+
+/** The routing step a program belongs to (item, machine type, label). */
+export const findNcStep = async (tx: Db, routingOperationId: string) => {
+  const [op] = await tx
+    .select({
+      sequence: routingOperations.sequence, itemId: itemRoutings.itemId, operationName: operations.name,
+      machineType: routingOperations.machineType, isExternal: routingOperations.isExternal,
+    })
+    .from(routingOperations)
+    .innerJoin(itemRoutings, eq(routingOperations.routingId, itemRoutings.id))
+    .leftJoin(operations, eq(routingOperations.operationId, operations.id))
+    .where(eq(routingOperations.id, routingOperationId)).limit(1)
+  if (!op) throw new AppError('Routing operation not found', 404)
+  if (op.isExternal) throw new AppError('This is an external (subcontracted) operation — it has no NC program.', 400)
+  return op
+}
+
+/** Creates the program on first use, then adds the next version as DRAFT (the released one stays current). */
+export const addNcVersion = async (tx: Db, v: NewNcVersion) => {
+  const op = await findNcStep(tx, v.routingOperationId)
+  if (v.machineId) {
+    const [machine] = await tx.select({ id: machines.id }).from(machines).where(eq(machines.id, v.machineId)).limit(1)
+    if (!machine) throw new AppError('Machine not found', 404)
+  }
+  const [existing] = await tx.select({ id: ncPrograms.id, itemId: ncPrograms.itemId })
+    .from(ncPrograms).where(eq(ncPrograms.programNo, v.programNo)).limit(1)
+  if (existing && existing.itemId !== op.itemId) {
+    throw new AppError(`Program number "${v.programNo}" already belongs to another item. Choose a different program number.`, 409)
+  }
+
+  const target = {
+    routingOperationId: v.routingOperationId,
+    machineType: op.machineType,
+    ...(v.controller !== undefined && { controller: v.controller }),
+    ...(v.machineId !== undefined && { machineId: v.machineId }),
+  }
+  let programId = existing?.id
+  if (programId) {
+    await tx.update(ncPrograms).set({ ...target, isActive: true }).where(eq(ncPrograms.id, programId))
+  } else {
+    const [created] = await tx.insert(ncPrograms).values({
+      ...target, itemId: op.itemId, programNo: v.programNo, isActive: true,
+      description: v.description ?? `Op ${op.sequence} ${op.operationName ?? ''}`.trim(),
+    }).returning({ id: ncPrograms.id })
+    programId = created.id
+  }
+  const [latest] = await tx.select({ version: ncProgramVersions.version }).from(ncProgramVersions)
+    .where(eq(ncProgramVersions.ncProgramId, programId)).orderBy(desc(ncProgramVersions.version)).limit(1)
+  const [version] = await tx.insert(ncProgramVersions).values({
+    ncProgramId: programId, version: (latest?.version ?? 0) + 1, filePath: v.filePath,
+    notes: v.notes ?? null, createdBy: v.userId, status: 'DRAFT', isCurrent: false,
+  }).returning()
+  await tx.update(routingOperations).set({ ncProgramRef: v.programNo }).where(eq(routingOperations.id, v.routingOperationId))
+  return { programId, programNo: v.programNo, version }
+}
+
+const findVersion = async (ncProgramId: string, versionId: string) => {
+  const [version] = await db.select({ id: ncProgramVersions.id, status: ncProgramVersions.status, version: ncProgramVersions.version })
+    .from(ncProgramVersions)
+    .where(and(eq(ncProgramVersions.id, versionId), eq(ncProgramVersions.ncProgramId, ncProgramId)))
+    .limit(1)
+  if (!version) throw new AppError('Version not found', 404)
+  return version
+}
+
+/** First piece made OK with this version. */
+export const proveNcVersion = async (ncProgramId: string, versionId: string, userId: string) => {
+  const version = await findVersion(ncProgramId, versionId)
+  if (version.status !== 'DRAFT') throw new AppError(`Version ${version.version} is ${version.status}, not a draft`, 400)
+  const [proven] = await db.update(ncProgramVersions)
+    .set({ status: 'PROVEN', provenAt: new Date(), provenBy: userId })
+    .where(eq(ncProgramVersions.id, versionId)).returning()
+  return proven
+}
+
+/** Hands a PROVEN version to the shop floor; the previously released one becomes OBSOLETE. */
+export const releaseNcVersion = async (ncProgramId: string, versionId: string, userId: string) => {
+  const version = await findVersion(ncProgramId, versionId)
+  if (version.status === 'RELEASED') throw new AppError(`Version ${version.version} is already released`, 400)
+  if (version.status !== 'PROVEN') throw new AppError(`Prove out version ${version.version} on the machine before releasing it`, 422)
+  return db.transaction(async tx => {
+    await tx.update(ncProgramVersions)
+      .set({ status: 'OBSOLETE', isCurrent: false })
+      .where(and(eq(ncProgramVersions.ncProgramId, ncProgramId), eq(ncProgramVersions.status, 'RELEASED')))
+    await tx.update(ncProgramVersions).set({ isCurrent: false }).where(eq(ncProgramVersions.ncProgramId, ncProgramId))
+    const [released] = await tx.update(ncProgramVersions)
+      .set({ status: 'RELEASED', isCurrent: true, releasedAt: new Date(), releasedBy: userId })
+      .where(eq(ncProgramVersions.id, versionId)).returning()
+    return released
+  })
+}
+
+/**
+ * Admin only (route): a RELEASED version goes back to PROVEN and is no longer given to operators. The version
+ * released before it is not brought back automatically — release the right one again. Reason → audit log.
+ */
+export const revertNcRelease = async (ncProgramId: string, versionId: string, userId: string, reason: string) => {
+  const version = await findVersion(ncProgramId, versionId)
+  if (version.status !== 'RELEASED') throw new AppError(`Version ${version.version} is not released`, 400)
+  return db.transaction(async tx => {
+    const [reverted] = await tx.update(ncProgramVersions)
+      .set({ status: 'PROVEN', isCurrent: false, releasedAt: null, releasedBy: null })
+      .where(eq(ncProgramVersions.id, versionId)).returning()
+    await writeAudit(tx, {
+      userId, action: 'REVERT_RELEASE', entityType: 'nc_program_version', entityId: versionId,
+      oldValues: { status: 'RELEASED' }, newValues: { status: 'PROVEN', reason },
+    })
+    return reverted
+  })
+}
