@@ -2,12 +2,14 @@
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Eye, Plus } from 'lucide-react'
+import { Eye, Edit, MoreHorizontal, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { editUrl } from '@/components/shared/DetailPage'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
@@ -69,11 +71,19 @@ export default function Routings() {
     },
     {
       id: 'actions',
-      header: '',
+      header: 'Actions',
       cell: ({ row }) => (
-        <Button variant="outline" size="sm" onClick={() => navigate(`/master/routings/${row.original.id}`)}>
-          <Eye className="mr-1 h-3 w-3" />View
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" onClick={(e) => e.stopPropagation()}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+          {/* Portal events still bubble through the React tree — keep them off the row's onRowClick */}
+          <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+            <DropdownMenuItem onClick={() => navigate(`/master/routings/${row.original.id}`)}><Eye className="mr-2 h-4 w-4" />View</DropdownMenuItem>
+            {/* Old routings are read-only: they open in view mode */}
+            {canEdit('master/routings') && row.original.isActive !== false && (
+              <DropdownMenuItem onClick={() => navigate(editUrl(`/master/routings/${row.original.id}`))}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       ),
     },
   ]

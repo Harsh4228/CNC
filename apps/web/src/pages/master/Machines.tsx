@@ -13,6 +13,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi } from '@/lib/api'
 import { formatCurrency } from '@/lib/utils'
 import { enumLabel } from '@/lib/machineCost'
+import { editUrl } from '@/components/shared/DetailPage'
 import { CostHeadsPanel, type CostHeadsPanelHandle } from './CostHeadsPanel'
 import type { Machine } from '@/types'
 
@@ -59,7 +60,7 @@ export default function Machines() {
           {/* Portal events still bubble through the React tree — keep them off the row's onRowClick */}
           <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
             <DropdownMenuItem onClick={() => navigate(`/master/machines/${row.original.id}`)}><Eye className="mr-2 h-4 w-4" />View</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => navigate(`/master/machines/${row.original.id}/edit`)}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => navigate(editUrl(`/master/machines/${row.original.id}`))}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       ),

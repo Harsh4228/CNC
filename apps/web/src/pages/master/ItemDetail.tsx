@@ -1,20 +1,19 @@
 import { useEffect } from 'react'
-import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import {
-  ArrowLeft, FileCode, Boxes, ClipboardCheck, History, Download, ChevronRight as Crumb,
+  FileCode, Boxes, ClipboardCheck, History, Download,
   FileUp, Ruler, GitBranch, Cpu, CheckCircle2, Circle, ChevronRight,
 } from 'lucide-react'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { FormField } from '@/components/shared/FormField'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
@@ -24,7 +23,8 @@ import { ItemRoutingPanel } from './ItemRoutingPanel'
 import { ItemDrawingFiles } from './ItemDrawingFiles'
 import { ItemDimensionsPanel } from './ItemDimensionsPanel'
 import { ItemBomPanel } from './ItemBomPanel'
-import { EditModeProvider, EditModeActions, EditingPill, useEditMode, useEditSection, EDITABLE } from '@/components/shared/EditMode'
+import { useEditMode, useEditSection, EDITABLE } from '@/components/shared/EditMode'
+import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
 import { ItemExtraFields, DuplicateItemWarning, extraPayload, STOCK_SHAPE_LABEL } from './ItemExtraFields'
 import { ItemReleaseBar, DrawingConflictsCard } from './ItemQualityCards'
 
@@ -54,18 +54,15 @@ type ItemFormData = z.infer<typeof itemSchema>
  * while scrolling; "Edit" unlocks every tab, the one "Save" saves all changed tabs.
  */
 export default function ItemDetail() {
-  // "Edit" in the item list opens the page with ?mode=edit
-  const [params] = useSearchParams()
   return (
-    <EditModeProvider initialEditing={params.get('mode') === 'edit'}>
+    <DetailPage>
       <ItemDetailPage />
-    </EditModeProvider>
+    </DetailPage>
   )
 }
 
 function ItemDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const navigate = useNavigate()
   const qc = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
   const { editing } = useEditMode()
@@ -73,16 +70,8 @@ function ItemDetailPage() {
   const setTab = (t: string) => {
     const next = new URLSearchParams(searchParams)
     if (t === 'details') next.delete('tab'); else next.set('tab', t)
-    next.delete('mode')
     setSearchParams(next, { replace: true })
   }
-  // ?mode=edit is only the way in: once the page is open, the Edit / View button decides
-  useEffect(() => {
-    if (!searchParams.has('mode')) return
-    const next = new URLSearchParams(searchParams)
-    next.delete('mode')
-    setSearchParams(next, { replace: true })
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const { data: item } = useQuery({
     queryKey: ['item', id],
@@ -188,53 +177,29 @@ function ItemDetailPage() {
 
   return (
     <div className="space-y-4">
-      <nav className="flex items-center gap-1 text-sm text-muted-foreground">
-        <span>Master Data</span><Crumb className="h-3.5 w-3.5" />
-        <Link to="/master/items" className="hover:text-foreground">Items</Link><Crumb className="h-3.5 w-3.5" />
-        <span className="truncate text-foreground">{(item as any)?.name ?? ''}</span>
-      </nav>
-
       <Tabs value={tab} onValueChange={setTab}>
-        {/* Sticky under the app's top bar: who / what, the tabs and Edit ↔ View + Save stay in reach while scrolling */}
-        {/* Same white bar in both modes; edit mode = indigo line underneath + "Edit mode" badge */}
-        <div className={`sticky top-16 z-20 -mx-6 bg-background/95 px-6 pb-2 pt-3 backdrop-blur ${editing ? 'border-b-2 border-indigo-500 shadow-sm' : 'border-b'}`}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-xl font-bold">{(item as any)?.name ?? ''}</h1>
-                {(item as any)?.status && (
-                  <Badge variant={(item as any).status === 'RELEASED' ? 'success' : 'warning'} className="text-xs">
-                    {(item as any).status === 'RELEASED' ? 'Released' : 'Draft'}
-                  </Badge>
-                )}
-                <EditingPill />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Item code <span className="font-mono text-foreground">{(item as any)?.code ?? ''}</span>
-                {(item as any)?.customerPartNo && <> · Customer part <span className="font-mono text-foreground">{(item as any).customerPartNo}</span></>}
-                {(item as any)?.drawingNo && <> · Drawing <span className="font-mono text-foreground">{(item as any).drawingNo}</span></>}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => navigate('/master/items')}>
-                <ArrowLeft className="mr-2 h-4 w-4" />
-                Back
-              </Button>
-              <EditModeActions />
-            </div>
-          </div>
-          {/* Same order as the engineering flow: drawing → dimensions → material → routing → NC programs */}
-          <TabsList className="mt-2">
-          <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="drawings">Drawings</TabsTrigger>
-          <TabsTrigger value="dimensions">Dimensions</TabsTrigger>
-          <TabsTrigger value="bom">BOM</TabsTrigger>
-          <TabsTrigger value="routing">Routing</TabsTrigger>
-          <TabsTrigger value="nc-programs">NC Programs</TabsTrigger>
-          <TabsTrigger value="ppap">PPAP</TabsTrigger>
-          <TabsTrigger value="history">Production History</TabsTrigger>
-          </TabsList>
-        </div>
+        <DetailHeader
+          breadcrumbs={[{ label: 'Master Data' }, { label: 'Items', href: '/master/items' }, { label: (item as any)?.name ?? '' }]}
+          title={(item as any)?.name ?? ''}
+          badges={(item as any)?.status && (
+            <Badge variant={(item as any).status === 'RELEASED' ? 'success' : 'warning'} className="text-xs">
+              {(item as any).status === 'RELEASED' ? 'Released' : 'Draft'}
+            </Badge>
+          )}
+          subtitle={<>
+            Item code <span className="font-mono text-foreground">{(item as any)?.code ?? ''}</span>
+            {(item as any)?.customerPartNo && <> · Customer part <span className="font-mono text-foreground">{(item as any).customerPartNo}</span></>}
+            {(item as any)?.drawingNo && <> · Drawing <span className="font-mono text-foreground">{(item as any).drawingNo}</span></>}
+          </>}
+          backTo="/master/items"
+          // Same order as the engineering flow: drawing → dimensions → material → routing → NC programs
+          tabs={[
+            { value: 'details', label: 'Details' }, { value: 'drawings', label: 'Drawings' },
+            { value: 'dimensions', label: 'Dimensions' }, { value: 'bom', label: 'BOM' },
+            { value: 'routing', label: 'Routing' }, { value: 'nc-programs', label: 'NC Programs' },
+            { value: 'ppap', label: 'PPAP' }, { value: 'history', label: 'Production History' },
+          ]}
+        />
 
         {item && <div className="mt-4"><ItemReleaseBar item={item as any} /></div>}
 

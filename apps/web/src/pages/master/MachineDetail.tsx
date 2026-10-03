@@ -1,23 +1,45 @@
-import { useParams, useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Wrench, Calendar, BarChart2, Layers, Edit, IndianRupee } from 'lucide-react'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { Wrench, Calendar, BarChart2, Layers, IndianRupee } from 'lucide-react'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { masterApi, maintenanceApi, productionApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
-import { COST_BASIS_LABEL, enumLabel } from '@/lib/machineCost'
+import { useAuth } from '@/hooks/useAuth'
+import { COST_BASIS_LABEL, COST_ROLES, enumLabel } from '@/lib/machineCost'
+import { useEditMode, useEditSection } from '@/components/shared/EditMode'
+import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
+import {
+  MachineFields, machineSchema, machineToForm, machinePayload, machineErrorMessage, EMPTY_MACHINE, type MachineFormData,
+} from './MachineFields'
 import type { Machine } from '@/types'
 
+/**
+ * Machine page: opens in VIEW mode. "Edit" (or ?mode=edit from the list) turns the Details and Costs tabs into
+ * the machine's fields; the one "Save" in the sticky top bar saves them.
+ */
 export default function MachineDetail() {
+  return (
+    <DetailPage>
+      <MachineDetailPage />
+    </DetailPage>
+  )
+}
+
+function MachineDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const { editing } = useEditMode()
+  const [tab, setTab] = useState('details')
 
   const { canEdit } = usePermissions()
+  const { hasAnyRole } = useAuth()
 
   const { data: machine } = useQuery<Machine>({
     queryKey: ['machine', id],
@@ -70,42 +92,79 @@ export default function MachineDetail() {
     .sort((a: any, b: any) => new Date(a.nextDueAt).getTime() - new Date(b.nextDueAt).getTime())[0]
     ?.nextDueAt
 
+  // ── Details + Costs: edited in place (edit mode), saved with the page's Save ─────
+  // Cost fields only when the API sent the machine's cost data (cost roles); otherwise they are left untouched
+  const withCosts = hasAnyRole(...COST_ROLES) && !!rate
+
+  const form = useForm<MachineFormData>({ resolver: zodResolver(machineSchema), defaultValues: EMPTY_MACHINE })
+  const { handleSubmit, reset, formState: { isDirty } } = form
+
+  // The form follows the saved machine; fields you changed and haven't saved are kept
+  useEffect(() => {
+    if (machine) reset(machineToForm(machine), isDirty ? { keepDirtyValues: true } : undefined)
+  }, [machine, editing]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const updateMutation = useMutation({
+    mutationFn: (d: MachineFormData) => masterApi.updateMachine(id!, machinePayload(d, withCosts)),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['machines'] })
+      qc.invalidateQueries({ queryKey: ['machine', id] })
+    },
+  })
+
+  useEditSection('details', isDirty, {
+    save: () => new Promise<void>((resolve, reject) => {
+      handleSubmit(
+        async d => {
+          try { await updateMutation.mutateAsync(d); reset(d); resolve() } catch (e) { reject(new Error(machineErrorMessage(e))) }
+        },
+        () => { setTab('details'); reject(new Error('Check the highlighted fields on the Details tab')) },
+      )()
+    }),
+    discard: () => { if (machine) reset(machineToForm(machine)) },
+  })
+
+  const editHint = <p className="text-xs text-indigo-700">Edit the fields below · saved with <b>Save</b> at the top</p>
+
+  // ─────────────────────────────────────────────────────────────────────────
+
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={machine?.name || ''}
-        description={`${machine?.code ?? ''} — ${enumLabel(machine?.controlType)} ${enumLabel(machine?.machineType)}`}
-        breadcrumbs={[
-          { label: 'Master Data' },
-          { label: 'Machines', href: '/master/machines' },
-          { label: machine?.name || '' },
-        ]}
-        actions={<>
-          <Button variant="outline" onClick={() => navigate('/master/machines')}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back
-          </Button>
-          {canEdit('master/machines') && (
-            <Button onClick={() => navigate(`/master/machines/${id}/edit`)}>
-              <Edit className="mr-2 h-4 w-4" />
-              Edit
-            </Button>
-          )}
-        </>}
-      />
+    <div className="space-y-4">
+      <Tabs value={tab} onValueChange={setTab}>
+        <DetailHeader
+          breadcrumbs={[{ label: 'Master Data' }, { label: 'Machines', href: '/master/machines' }, { label: machine?.name ?? '' }]}
+          title={machine?.name ?? ''}
+          badges={machine && <>
+            <StatusBadge status={machine.currentStatus} />
+            {!machine.isActive && <Badge variant="secondary" className="text-xs">Inactive</Badge>}
+          </>}
+          subtitle={machine && <>
+            Machine code <span className="font-mono text-foreground">{machine.code}</span>
+            {' · '}{enumLabel(machine.controlType)} {enumLabel(machine.machineType)}
+            {(machine.manufacturer || machine.model) && <> · {[machine.manufacturer, machine.model].filter(Boolean).join(' ')}</>}
+            {machine.location && <> · {machine.location}</>}
+          </>}
+          backTo="/master/machines"
+          canEdit={canEdit('master/machines')}
+          tabs={[
+            { value: 'details', label: 'Details' },
+            ...(rate ? [{ value: 'costs', label: 'Costs' }] : []),
+            { value: 'pm', label: 'PM Schedule' },
+            { value: 'maintenance', label: 'Maintenance History' },
+            { value: 'oee', label: 'OEE Analytics' },
+            { value: 'current', label: 'Current Job' },
+          ]}
+        />
 
-      <Tabs defaultValue="details">
-        <TabsList>
-          <TabsTrigger value="details">Details</TabsTrigger>
-          {rate && <TabsTrigger value="costs">Costs</TabsTrigger>}
-          <TabsTrigger value="pm">PM Schedule</TabsTrigger>
-          <TabsTrigger value="maintenance">Maintenance History</TabsTrigger>
-          <TabsTrigger value="oee">OEE Analytics</TabsTrigger>
-          <TabsTrigger value="current">Current Job</TabsTrigger>
-        </TabsList>
-
-        {/* ── Details ────────────────────────────────────────── */}
-        <TabsContent value="details" className="mt-4">
+        {/* ── Details: read-only in view mode, the fields themselves in edit mode ── */}
+        {/* Kept mounted (hidden) so unsaved changes survive switching tabs */}
+        <TabsContent value="details" forceMount className="mt-4 data-[state=inactive]:hidden">
+          {editing ? (
+            <form className="space-y-4" onSubmit={e => e.preventDefault()}>
+              {editHint}
+              <MachineFields form={form} showCosts={withCosts} part="details" />
+            </form>
+          ) : <>
           <div className="grid gap-4 md:grid-cols-2">
             <Card>
               <CardHeader>
@@ -217,10 +276,23 @@ export default function MachineDetail() {
               </CardContent>
             </Card>
           </div>
+          {machine?.notes && (
+            <Card className="mt-4">
+              <CardHeader><CardTitle>Notes</CardTitle></CardHeader>
+              <CardContent><p className="whitespace-pre-wrap text-sm">{machine.notes}</p></CardContent>
+            </Card>
+          )}
+          </>}
         </TabsContent>
 
-        {/* ── Costs ──────────────────────────────────────────── */}
-        {rate && <TabsContent value="costs" className="mt-4 space-y-4">
+        {/* ── Costs: read-only in view mode, asset cost / cost heads / rate in edit mode ── */}
+        {rate && <TabsContent value="costs" forceMount className="mt-4 space-y-4 data-[state=inactive]:hidden">
+          {editing && withCosts ? (
+            <form className="space-y-4" onSubmit={e => e.preventDefault()}>
+              {editHint}
+              <MachineFields form={form} showCosts={withCosts} part="costs" />
+            </form>
+          ) : <>
           <div className="grid gap-4 sm:grid-cols-4">
             {[
               { label: 'Running cost / hr', value: rate?.running },
@@ -314,6 +386,7 @@ export default function MachineDetail() {
               </CardContent>
             </Card>
           </div>
+          </>}
         </TabsContent>}
 
         {/* ── PM Schedule ────────────────────────────────────── */}
