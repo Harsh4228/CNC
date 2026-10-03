@@ -2,6 +2,8 @@ import { z } from 'zod'
 
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  // CA certificate of a hosted Postgres (e.g. certs/aiven-ca.pem) — see config/dbSsl.ts
+  DATABASE_CA_CERT: z.string().optional(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
   // Access token: short, renewed silently with the refresh token. Refresh token: the sliding session — renewed

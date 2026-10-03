@@ -7,6 +7,7 @@
 
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
+import { withSsl } from '../config/dbSsl'
 import bcrypt from 'bcryptjs'
 import crypto from 'crypto'
 import * as schema from './schema'
@@ -19,7 +20,7 @@ if (!DATABASE_URL) {
   process.exit(1)
 }
 
-const client = postgres(DATABASE_URL, { max: 5 })
+const client = postgres(DATABASE_URL, withSsl({ max: 5 }))
 const db = drizzle(client, { schema })
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

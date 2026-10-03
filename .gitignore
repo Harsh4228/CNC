@@ -7,6 +7,7 @@ dist/
 uploads/
 backups/
 compare-out/
+certs/
 logs/
 *.log
 .drizzle/

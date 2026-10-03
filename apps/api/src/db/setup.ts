@@ -13,6 +13,7 @@
  * Safe to run repeatedly.
  */
 import postgres from 'postgres'
+import { withSsl } from '../config/dbSsl'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import { migrate } from 'drizzle-orm/postgres-js/migrator'
 import { readMigrationFiles } from 'drizzle-orm/migrator'
@@ -35,20 +36,29 @@ async function database(): Promise<boolean> {
   if (!url) { fail('DATABASE_URL missing in apps/api/.env'); return false }
   const dbName = new URL(url).pathname.slice(1)
 
-  let sql = postgres(url, { connect_timeout: 8, onnotice: () => {}, max: 1 })
+  // Hosted databases (Aiven) need longer to connect and their own CA certificate (DATABASE_CA_CERT)
+  let opts: Record<string, unknown>
+  try { opts = withSsl({ connect_timeout: 20, onnotice: () => {}, max: 1 }) } catch (e: any) { fail(e.message); return false }
+
+  let sql = postgres(url, opts)
   try {
     await sql`select 1`
   } catch (e: any) {
     await sql.end()
     if (e.code === '28P01') { fail('Postgres rejected the user/password in DATABASE_URL (apps/api/.env). Put your real Postgres password there.'); return false }
     if (e.code === 'ECONNREFUSED') { fail('Postgres is not running on the host/port in DATABASE_URL.'); return false }
+    if (e.code === 'ENOTFOUND') { fail('The database host in DATABASE_URL does not exist (yet) — check the service is running and the host is copied exactly.'); return false }
+    if (/SELF_SIGNED_CERT|UNABLE_TO_VERIFY|CERT_/i.test(`${e.code ?? ''} ${e.message ?? ''}`)) {
+      fail('The database server uses its own SSL certificate authority — set DATABASE_CA_CERT to its CA file (Aiven: service Overview → CA certificate).')
+      return false
+    }
     if (e.code !== '3D000') { fail(`Cannot connect: ${e.message}`); return false }
     // Database does not exist yet → create it via the maintenance database
-    const admin = postgres(url.replace(/\/[^/?]+(\?|$)/, '/postgres$1'), { connect_timeout: 8, onnotice: () => {}, max: 1 })
+    const admin = postgres(url.replace(/\/[^/?]+(\?|$)/, '/postgres$1'), opts)
     await admin.unsafe(`CREATE DATABASE "${dbName.replace(/"/g, '')}"`)
     await admin.end()
     ok(`Created database "${dbName}"`)
-    sql = postgres(url, { connect_timeout: 8, onnotice: () => {}, max: 1 })
+    sql = postgres(url, opts)
   }
   ok(`Connected to "${dbName}"`)
 
