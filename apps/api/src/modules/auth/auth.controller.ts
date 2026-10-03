@@ -1,25 +1,50 @@
 import { Request, Response, NextFunction } from 'express'
 import { authService, type ListUsersParams } from './auth.service'
 import { success, paginated } from '@/utils/response'
+import { AppError } from '@/middleware/errorHandler'
+import { readSessionCookie, setSessionCookie, clearSessionCookie } from './sessionCookie'
+import { NO_SESSION } from './session.service'
+
+/** Sets the (rotated) refresh-token cookie and returns the rest for the JSON body — the token never goes in it. */
+const withCookie = <T extends { refreshToken: string | null; session: { expiresAt: string } }>(res: Response, result: T) => {
+  const { refreshToken, ...body } = result
+  if (refreshToken) setSessionCookie(res, refreshToken, new Date(result.session.expiresAt))
+  return body
+}
+
+/** Session of the signed-in request (access tokens of staff logins carry it). */
+const sessionIdOf = (req: Request) => {
+  if (!req.user?.sid) throw new AppError('This action needs a staff sign-in', 400, NO_SESSION)
+  return req.user.sid
+}
 
 export const authController = {
   login: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await authService.login(req.body)
-      success(res, result, 'Login successful')
+      const result = await authService.login(req.body, {
+        userAgent: req.get('user-agent') ?? null,
+        ip: req.ip ?? null,
+        previousRefreshToken: readSessionCookie(req),
+      })
+      success(res, withCookie(res, result), 'Login successful')
     } catch (err) { next(err) }
   },
 
   refresh: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await authService.refresh(req.body.refreshToken)
-      success(res, result, 'Token refreshed')
-    } catch (err) { next(err) }
+      const result = await authService.refresh(readSessionCookie(req))
+      success(res, withCookie(res, result), 'Token refreshed')
+    } catch (err) {
+      // A dead session's cookie is useless — drop it so the browser stops sending it
+      if (err instanceof AppError && err.statusCode === 401) clearSessionCookie(res)
+      next(err)
+    }
   },
 
   logout: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      if (req.body.refreshToken) await authService.logout(req.body.refreshToken)
+      await authService.logout(readSessionCookie(req))
+      clearSessionCookie(res)
       success(res, null, 'Logged out successfully')
     } catch (err) { next(err) }
   },
@@ -33,16 +58,37 @@ export const authController = {
   changePassword: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { currentPassword, newPassword } = req.body
-      // New tokens: the old ones may carry the must-change flag, and other sessions were ended
-      const tokens = await authService.changePassword(req.user!.userId, currentPassword, newPassword)
-      success(res, tokens, 'Password changed successfully')
+      // New access token (the old one may carry the must-change flag); other devices were signed out
+      const result = await authService.changePassword(req.user!.userId, sessionIdOf(req), currentPassword, newPassword)
+      success(res, result, 'Password changed successfully')
     } catch (err) { next(err) }
   },
 
   setInitialPassword: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const tokens = await authService.setInitialPassword(req.user!.userId, req.body.newPassword)
-      success(res, tokens, 'Password set')
+      const result = await authService.setInitialPassword(req.user!.userId, sessionIdOf(req), req.body.newPassword)
+      success(res, result, 'Password set')
+    } catch (err) { next(err) }
+  },
+
+  listSessions: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await authService.listSessions(req.user!.userId, req.user!.sid))
+    } catch (err) { next(err) }
+  },
+
+  revokeSession: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (req.params.id === req.user!.sid) throw new AppError('Use Sign out to end this session', 400)
+      await authService.revokeSession(req.user!.userId, req.params.id)
+      success(res, null, 'Device signed out')
+    } catch (err) { next(err) }
+  },
+
+  revokeOtherSessions: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await authService.revokeOtherSessions(req.user!.userId, sessionIdOf(req))
+      success(res, null, 'Signed out of all other devices')
     } catch (err) { next(err) }
   },
 

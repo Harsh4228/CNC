@@ -25,6 +25,19 @@ export interface User {
   createdAt: string
 }
 
+/** A signed-in browser / device of the current user (Profile → Signed-in devices) */
+export interface UserSession {
+  id: string
+  sharedDevice: boolean
+  userAgent: string | null
+  ip: string | null
+  createdAt: string
+  lastSeenAt: string
+  expiresAt: string
+  /** This browser */
+  current: boolean
+}
+
 // ─── API ─────────────────────────────────────────────────────────────────────
 
 export interface ApiResponse<T> {

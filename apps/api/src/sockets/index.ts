@@ -9,7 +9,10 @@ export const initializeSockets = (io: Server): void => {
   io.on('connection', (socket: Socket) => {
     console.log(`[Socket] Client connected: ${socket.id}`)
 
-    socket.on('authenticate', (token: string) => {
+    // The web client sends its access token in the handshake (and again on every reconnect); the rooms stay
+    // joined for the life of the connection, however often the access token is renewed meanwhile
+    const authenticate = (token: unknown) => {
+      if (typeof token !== 'string' || !token) return
       try {
         const payload = verifyAccessToken(token)
         socket.join(`user:${payload.userId}`)
@@ -19,7 +22,9 @@ export const initializeSockets = (io: Server): void => {
       } catch {
         socket.emit('auth-error', { message: 'Invalid token' })
       }
-    })
+    }
+    authenticate((socket.handshake.auth as { token?: unknown } | undefined)?.token)
+    socket.on('authenticate', authenticate)
 
     socket.on('join-dashboard', () => {
       socket.join('dashboard')

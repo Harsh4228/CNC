@@ -2,14 +2,17 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { useNavigate } from 'react-router-dom'
-import { Cpu, Eye, EyeOff } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Cpu, Eye, EyeOff, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FormField } from '@/components/shared/FormField'
-import { useAuthStore } from '@/stores/auth.store'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { authApi } from '@/lib/api'
+import { startSession } from '@/lib/session'
 import { toast } from '@/components/ui/use-toast'
 
 const schema = z.object({
@@ -20,10 +23,23 @@ const schema = z.object({
 
 type FormData = z.infer<typeof schema>
 
+/** This PC / tablet is shared (shop floor): remembered per device, so nobody has to tick it each time */
+const SHARED_DEVICE_KEY = 'cnc-shared-device'
+const readSharedDevice = () => { try { return localStorage.getItem(SHARED_DEVICE_KEY) === '1' } catch { return false } }
+
+/** Why the previous session ended (lib/session.ts signOut → /login?reason=…) */
+const REASONS: Record<string, string> = {
+  idle: 'You were signed out because this shared device was not used for a while.',
+  expired: 'Your session has ended. Please sign in again.',
+  revoked: 'You were signed out — from another device, after a password change, or by an administrator.',
+}
+
 export default function Login() {
   const navigate = useNavigate()
-  const { login } = useAuthStore()
+  const [params] = useSearchParams()
+  const reason = REASONS[params.get('reason') ?? '']
   const [isLoading, setIsLoading] = useState(false)
+  const [sharedDevice, setSharedDevice] = useState(readSharedDevice)
   const [showPassword, setShowPassword] = useState(false)
 
   const {
@@ -35,8 +51,9 @@ export default function Login() {
   const onSubmit = async (data: FormData) => {
     setIsLoading(true)
     try {
-      const response = await authApi.login(data.username, data.password)
-      login(response.accessToken, response.refreshToken, response.user)
+      const response = await authApi.login(data.username, data.password, sharedDevice)
+      try { localStorage.setItem(SHARED_DEVICE_KEY, sharedDevice ? '1' : '0') } catch { /* ignore */ }
+      startSession(response)
 
       // First login / after a reset by HR: the initial password must be replaced before anything else
       if (response.user.mustChangePassword) {
@@ -77,6 +94,12 @@ export default function Login() {
         <CardDescription className="mt-1">Sign in to your account</CardDescription>
       </CardHeader>
       <CardContent>
+        {reason && (
+          <Alert className="mb-4">
+            <Info className="h-4 w-4" />
+            <AlertDescription>{reason}</AlertDescription>
+          </Alert>
+        )}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <FormField label="Username" required error={errors.username?.message}>
             <Input
@@ -105,6 +128,14 @@ export default function Login() {
               </button>
             </div>
           </FormField>
+
+          <div className="flex items-start gap-2">
+            <Checkbox id="shared-device" checked={sharedDevice} onCheckedChange={(v) => setSharedDevice(v === true)} className="mt-0.5" />
+            <Label htmlFor="shared-device" className="cursor-pointer font-normal leading-snug">
+              Shared device (shop-floor PC / tablet)
+              <span className="block text-xs text-muted-foreground">Signs out by itself when nobody has used it for a while</span>
+            </Label>
+          </div>
 
           <Button type="submit" className="w-full" disabled={isLoading} size="lg">
             {isLoading ? 'Signing in...' : 'Sign In'}

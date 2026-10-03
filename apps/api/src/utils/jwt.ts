@@ -8,6 +8,8 @@ export interface JwtPayload {
   role: string
   /** Logged in with an initial password: only /auth/me, change-password and logout are allowed */
   mustChangePassword?: boolean
+  /** Login session (user_sessions.id); absent on customer-portal tokens */
+  sid?: string
 }
 
 export const generateAccessToken = (payload: JwtPayload): string =>
@@ -15,16 +17,20 @@ export const generateAccessToken = (payload: JwtPayload): string =>
     expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
   })
 
-export const generateRefreshToken = (payload: JwtPayload): string =>
-  jwt.sign(payload, env.JWT_REFRESH_SECRET, {
-    expiresIn: env.JWT_REFRESH_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+/** Customer portal: no session to refresh from, so the token itself lasts the portal visit. */
+export const generatePortalToken = (payload: JwtPayload): string =>
+  jwt.sign(payload, env.JWT_SECRET, {
+    expiresIn: env.PORTAL_TOKEN_EXPIRES_IN as jwt.SignOptions['expiresIn'],
   })
 
 export const verifyAccessToken = (token: string): JwtPayload =>
   jwt.verify(token, env.JWT_SECRET) as JwtPayload
 
-export const verifyRefreshToken = (token: string): JwtPayload =>
-  jwt.verify(token, env.JWT_REFRESH_SECRET) as JwtPayload
+/** Expiry of a token we just signed (ms since epoch), so the browser can renew it ahead of time. */
+export const tokenExpiresAt = (token: string): number => {
+  const decoded = jwt.decode(token) as { exp?: number } | null
+  return (decoded?.exp ?? 0) * 1000
+}
 
 /** '7d' / '12h' / '30m' / '45s' (or plain seconds) → milliseconds; `fallback` when the text is not understood. */
 export const durationMs = (text: string, fallback: number): number => {

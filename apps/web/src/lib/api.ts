@@ -1,6 +1,8 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import axiosRetry from 'axios-retry'
 import { useAuthStore } from '@/stores/auth.store'
+import { getAccessToken, renewSession, signOut, setOffline, SessionEndedError, type SessionResponse } from '@/lib/session'
+import type { UserSession } from '@/types'
 
 // ─── Axios Instance ───────────────────────────────────────────────────────────
 
@@ -11,7 +13,7 @@ const api = axios.create({
     'X-App-Version': import.meta.env.VITE_APP_VERSION || '1.0.0',
   },
   timeout: 30_000,
-  withCredentials: true,          // send HttpOnly refresh-token cookie
+  withCredentials: true,          // the HttpOnly session cookie (login sets it; lib/session.ts renews with it)
 })
 
 // ─── Retry on Network Errors (not 4xx) ───────────────────────────────────────
@@ -26,18 +28,22 @@ axiosRetry(api, {
 
 // ─── Request Interceptor ─────────────────────────────────────────────────────
 
-api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  // Read token from Zustand persisted store (avoids circular dep with store)
-  try {
-    const raw = localStorage.getItem('auth-store')
-    if (raw) {
-      const { state } = JSON.parse(raw) as { state: { token?: string } }
-      if (state?.token) {
-        config.headers.Authorization = `Bearer ${state.token}`
-      }
+/** Endpoints that work without an access token */
+const PUBLIC_PATH = /\/(auth\/(login|refresh|logout)|portal\/auth|health)\/?$/
+
+api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
+  // A valid access token for every signed-in request — renewed first when it is about to run out, so requests
+  // normally never meet an expired token (lib/session.ts)
+  if (!PUBLIC_PATH.test(config.url ?? '') && useAuthStore.getState().isAuthenticated) {
+    let token: string
+    try {
+      token = await getAccessToken()
+    } catch (e) {
+      // A plain error, not the renewal call's AxiosError: axios-retry must not re-send that call
+      if (e instanceof SessionEndedError) throw e
+      throw Object.assign(new Error('Cannot reach the server — check the connection'), { offline: true })
     }
-  } catch {
-    // Silently ignore parse errors
+    config.headers.Authorization = `Bearer ${token}`
   }
 
   // Forward tenant id for multi-tenant SaaS
@@ -51,90 +57,61 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 
 // ─── Response Interceptor ────────────────────────────────────────────────────
 
-let isRefreshing = false
 /** Server message (middleware/auth.ts) while the user still has an initial password */
 const PASSWORD_CHANGE_REQUIRED = 'Password change required'
-let refreshQueue: Array<(token: string) => void> = []
+
+type RetryConfig = InternalAxiosRequestConfig & { _authRetry?: boolean }
 
 api.interceptors.response.use(
   (response) => {
+    setOffline(false)
     // Unwrap `{ success, data }` envelope
     if (response.data && typeof response.data === 'object' && 'data' in response.data) {
       return { ...response, data: response.data.data }
     }
     return response
   },
-  async (error: AxiosError) => {
-    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
+  async (error: AxiosError<{ message?: string; code?: string }>) => {
+    if (error instanceof SessionEndedError) return Promise.reject(error)
+    const originalRequest = error.config as RetryConfig | undefined
+    const status = error.response?.status
+    const code = error.response?.data?.code
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      if (isRefreshing) {
-        // Queue requests while refresh is in-flight
-        return new Promise((resolve) => {
-          refreshQueue.push((token) => {
-            originalRequest.headers.Authorization = `Bearer ${token}`
-            resolve(api(originalRequest))
-          })
-        })
-      }
+    // No answer at all (network down, server restarting — after axios-retry gave up): stay signed in
+    if (!error.response && error.code !== 'ERR_CANCELED') setOffline(true)
 
-      originalRequest._retry = true
-      isRefreshing = true
-
-      try {
-        let storedRefreshToken: string | null = null
-        try {
-          const raw = localStorage.getItem('auth-store')
-          if (raw) {
-            const { state } = JSON.parse(raw) as { state: { refreshToken?: string } }
-            storedRefreshToken = state?.refreshToken ?? null
-          }
-        } catch { /* ignore */ }
-
-        const { data } = await axios.post(
-          `${import.meta.env.VITE_API_URL || '/api/v1'}/auth/refresh`,
-          { refreshToken: storedRefreshToken },
-          { withCredentials: true }
-        )
-        const newToken: string = data?.data?.accessToken ?? data?.accessToken ?? data?.data?.token ?? data?.token
-        // Sliding session: the server also hands out a new refresh token (the old one stops working shortly)
-        const newRefresh: string | undefined = data?.data?.refreshToken ?? data?.refreshToken
-
-        // Into the live store (it persists to localStorage) — the socket and later saves use the fresh tokens
-        if (newToken) useAuthStore.getState().setTokens(newToken, newRefresh ?? storedRefreshToken ?? '')
-
-        refreshQueue.forEach((cb) => cb(newToken))
-        refreshQueue = []
-        originalRequest.headers.Authorization = `Bearer ${newToken}`
-        return api(originalRequest)
-      } catch (refreshError) {
-        refreshQueue = []
-        // Only a rejected refresh token ends the session. A network error / server restart must not log the
-        // user out — the request fails and the next one tries the refresh again.
-        const status = (refreshError as AxiosError)?.response?.status
-        if (status === 401 || status === 400) {
-          useAuthStore.getState().logout()
-          localStorage.removeItem('auth-store')
-          window.location.replace('/login?reason=session_expired')
-        }
+    if (status === 401 && originalRequest && !PUBLIC_PATH.test(originalRequest.url ?? '')) {
+      const { kind, isAuthenticated } = useAuthStore.getState()
+      if (!isAuthenticated) return Promise.reject(error)
+      if (kind === 'portal') {
+        signOut('expired')
         return Promise.reject(error)
-      } finally {
-        isRefreshing = false
       }
+      if (code === 'SESSION_REVOKED') {
+        signOut('revoked')
+        return Promise.reject(error)
+      }
+      // Already retried with a fresh token: report the error, but never sign out over it
+      if (originalRequest._authRetry) return Promise.reject(error)
+
+      // Expired / stale token (role changed) / session timed out: renew (or sign in again over the page) and
+      // send the request once more. Requests arriving meanwhile wait for the same renewal.
+      originalRequest._authRetry = true
+      const failedToken = String(originalRequest.headers.Authorization ?? '').replace(/^Bearer /, '')
+      try {
+        await renewSession({ failedToken })
+      } catch (renewError) {
+        return Promise.reject(renewError instanceof SessionEndedError ? renewError : error)
+      }
+      return api(originalRequest)
     }
 
-    if (error.response?.status === 403) {
-      const message = (error.response.data as { message?: string } | undefined)?.message
+    if (status === 403) {
+      const message = error.response?.data?.message
       if (message === PASSWORD_CHANGE_REQUIRED) {
         // Initial password still in use: flag the session and open the set-password screen
-        try {
-          const raw = localStorage.getItem('auth-store')
-          if (raw) {
-            const parsed = JSON.parse(raw)
-            if (parsed.state?.user) parsed.state.user.mustChangePassword = true
-            localStorage.setItem('auth-store', JSON.stringify(parsed))
-          }
-        } catch { /* ignore */ }
+        const { user, setUser } = useAuthStore.getState()
+        if (user) setUser({ ...user, mustChangePassword: true })
         if (window.location.pathname !== '/change-password') window.location.replace('/change-password')
         return Promise.reject(error)
       }
@@ -142,7 +119,7 @@ api.interceptors.response.use(
       window.dispatchEvent(new CustomEvent('app:forbidden'))
     }
 
-    if (error.response?.status === 429) {
+    if (status === 429) {
       // Rate-limited — notify UI
       window.dispatchEvent(new CustomEvent('app:rate-limited'))
     }
@@ -190,16 +167,22 @@ export async function runAiJob<T>(
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 
 export const authApi = {
-  /** Username = employee ID (e.g. OPI323232); an email also works (customer portal / older accounts) */
-  login: (username: string, password: string) =>
-    api.post('/auth/login', { username, password }).then((r) => r.data),
-  logout: () => api.post('/auth/logout').then((r) => r.data),
+  /**
+   * Username = employee ID (e.g. OPI323232); an email also works (customer portal / older accounts).
+   * Starts a session (HttpOnly cookie) — hand the result to startSession() (lib/session.ts).
+   */
+  login: (username: string, password: string, sharedDevice = false): Promise<SessionResponse> =>
+    api.post('/auth/login', { username, password, sharedDevice }).then((r) => r.data),
   me: () => api.get('/auth/me').then((r) => r.data),
-  refresh: () => api.post('/auth/refresh').then((r) => r.data),
-  /** Returns a fresh { accessToken, refreshToken } — store them (other sessions were ended) */
+  /** Signed-in devices of the current user (Profile) */
+  sessions: (): Promise<UserSession[]> => api.get('/auth/sessions').then((r) => r.data),
+  revokeSession: (id: string) => api.delete(`/auth/sessions/${id}`).then((r) => r.data),
+  /** Keep only this device */
+  revokeOtherSessions: () => api.post('/auth/sessions/revoke-others', {}).then((r) => r.data),
+  /** Returns a fresh { accessToken, accessExpiresIn } for this session — other devices were signed out */
   changePassword: (currentPassword: string, newPassword: string) =>
     api.post('/auth/change-password', { currentPassword, newPassword }).then((r) => r.data),
-  /** First login / after an HR reset: only the new password; returns fresh { accessToken, refreshToken } */
+  /** First login / after an HR reset: only the new password; returns a fresh { accessToken, accessExpiresIn } */
   setInitialPassword: (newPassword: string) =>
     api.post('/auth/set-initial-password', { newPassword }).then((r) => r.data),
   forgotPassword: (email: string) =>

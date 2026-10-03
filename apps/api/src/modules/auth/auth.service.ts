@@ -1,17 +1,22 @@
-import { and, count, desc, eq, ilike, lt, or, SQL } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, or, SQL } from 'drizzle-orm'
 import crypto from 'crypto'
 import { db } from '@/config/database'
-import { users, refreshTokens, employees, type Role } from '@/db/schema'
+import { users, employees, type Role } from '@/db/schema'
 import { hashPassword, comparePassword } from '@/utils/password'
-import { generateAccessToken, generateRefreshToken, verifyRefreshToken, durationMs } from '@/utils/jwt'
-import { env } from '@/config/env'
+import { generateAccessToken, tokenExpiresAt } from '@/utils/jwt'
 import { AppError } from '@/middleware/errorHandler'
 import type { Db } from '@/modules/engineering/drawingLinks'
+import {
+  createSession, rotateSession, forgetUser, revokeByToken, revokeSession, revokeUserSessions, listUserSessions, sessionInfo,
+  type NewSessionContext,
+} from './session.service'
 
 export interface LoginInput {
   /** Username (employee ID) or email */
   login: string
   password: string
+  /** Shop-floor PC / tablet several people use: short idle timeout */
+  sharedDevice?: boolean
 }
 
 export interface CreateUserInput {
@@ -35,13 +40,6 @@ export interface ListUsersParams {
   isActive?: boolean
 }
 
-// Refresh tokens live as long as the refresh JWT (JWT_REFRESH_EXPIRES_IN, default 7d) and are renewed on every refresh
-const REFRESH_TTL_MS = durationMs(env.JWT_REFRESH_EXPIRES_IN, 7 * 24 * 60 * 60 * 1000)
-/** How long a just-replaced refresh token still works (another tab refreshing at the same moment) */
-const REFRESH_GRACE_MS = 60 * 1000
-
-const hashToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex')
-
 /** Columns safe to send to the browser — never passwordHash. */
 const safeUserColumns = {
   id: users.id,
@@ -56,23 +54,17 @@ const safeUserColumns = {
 
 type TokenUser = { id: string; email: string | null; username: string | null; role: string; mustChangePassword: boolean }
 
-const tokenPayload = (u: TokenUser) =>
-  ({ userId: u.id, email: u.email, username: u.username, role: u.role, mustChangePassword: u.mustChangePassword })
-
-/** Access + refresh token pair; the refresh token is stored (hashed) so logout / password resets can revoke it. */
-const issueTokens = async (u: TokenUser) => {
-  const payload = tokenPayload(u)
-  const accessToken = generateAccessToken(payload)
-  const refreshToken = generateRefreshToken(payload)
-  await db.insert(refreshTokens).values({
-    userId: u.id,
-    tokenHash: hashToken(refreshToken),
-    expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+/** Access token for a session; its expiry goes along so the browser renews it ahead of time. */
+const accessFor = (u: TokenUser, sessionId: string) => {
+  const accessToken = generateAccessToken({
+    userId: u.id, email: u.email, username: u.username, role: u.role, mustChangePassword: u.mustChangePassword, sid: sessionId,
   })
-  return { accessToken, refreshToken }
+  const expiresAt = tokenExpiresAt(accessToken)
+  // Seconds left as well: the browser schedules renewal from it, so a wrong PC clock cannot confuse it
+  return { accessToken, accessExpiresAt: new Date(expiresAt).toISOString(), accessExpiresIn: Math.round((expiresAt - Date.now()) / 1000) }
 }
 
-/** Sets a password someone else chose (initial / reset): must be changed at next login; other sessions end. */
+/** Sets a password someone else chose (initial / reset): must be changed at next login; every session ends. */
 export const setInitialPassword = async (tx: Db, userId: string, password: string) => {
   const passwordHash = await hashPassword(password)
   const [user] = await tx.update(users)
@@ -80,7 +72,7 @@ export const setInitialPassword = async (tx: Db, userId: string, password: strin
     .where(eq(users.id, userId))
     .returning({ id: users.id })
   if (!user) throw new AppError('User not found', 404)
-  await tx.delete(refreshTokens).where(eq(refreshTokens.userId, userId))
+  await revokeUserSessions(tx, userId, 'PASSWORD_RESET')
   return user
 }
 
@@ -95,8 +87,12 @@ const findUserById = async (id: string) => {
 }
 
 export const authService = {
-  /** Staff sign in with their username (employee ID, case-insensitive); an "@" means an email login. */
-  login: async (input: LoginInput) => {
+  /**
+   * Staff sign in with their username (employee ID, case-insensitive); an "@" means an email login.
+   * Starts a new session; the session this browser had before (previous cookie) ends — also when another
+   * person signs in on a shared device.
+   */
+  login: async (input: LoginInput, ctx: Omit<NewSessionContext, 'sharedDevice'> & { previousRefreshToken?: string | null }) => {
     const login = input.login.trim()
     const byEmail = login.includes('@')
     const [user] = await db
@@ -122,58 +118,25 @@ export const authService = {
     const valid = await comparePassword(input.password, user.passwordHash)
     if (!valid) throw new AppError('Invalid username or password', 401)
 
-    const tokens = await issueTokens(user)
+    await revokeByToken(ctx.previousRefreshToken, 'REPLACED')
+    const { session, refreshToken } = await createSession(user.id, { ...ctx, sharedDevice: !!input.sharedDevice })
     // Everything but the hash goes to the browser (isActive included — the Profile shows it)
     const { passwordHash: _hash, ...profile } = user
-    return { ...tokens, user: profile }
+    return { ...accessFor(user, session.id), refreshToken, session: sessionInfo(session), user: profile }
   },
 
   /**
-   * Sliding session: every refresh issues a NEW refresh token (valid for JWT_REFRESH_EXPIRES_IN again), so a
-   * user who opens the app at least once in that window stays signed in. The used token stays valid for a short
-   * grace period only (another tab may be refreshing with it at the same moment), then it is dead.
+   * Renews the session from its cookie: a new access token, a rotated refresh token (null when the browser
+   * already holds the newest one) and the user as stored now (role changes reach the browser this way).
    */
-  refresh: async (refreshToken: string) => {
-    let payload: ReturnType<typeof verifyRefreshToken>
-    try {
-      payload = verifyRefreshToken(refreshToken)
-    } catch {
-      throw new AppError('Invalid or expired refresh token', 401)
-    }
-
-    const [stored] = await db
-      .select({ id: refreshTokens.id, expiresAt: refreshTokens.expiresAt })
-      .from(refreshTokens)
-      .where(eq(refreshTokens.tokenHash, hashToken(refreshToken)))
-      .limit(1)
-
-    if (!stored || stored.expiresAt < new Date()) {
-      throw new AppError('Invalid or expired refresh token', 401)
-    }
-
-    const [user] = await db
-      .select({
-        id: users.id, email: users.email, username: users.username, role: users.role,
-        isActive: users.isActive, mustChangePassword: users.mustChangePassword,
-      })
-      .from(users)
-      .where(eq(users.id, payload.userId))
-      .limit(1)
-
-    if (!user || !user.isActive) throw new AppError('User not found or deactivated', 401)
-
-    // Retire the used token (grace period), clean up this user's dead tokens, issue a fresh pair
-    const graceEnd = new Date(Date.now() + REFRESH_GRACE_MS)
-    if (stored.expiresAt > graceEnd) {
-      await db.update(refreshTokens).set({ expiresAt: graceEnd }).where(eq(refreshTokens.id, stored.id))
-    }
-    await db.delete(refreshTokens).where(and(eq(refreshTokens.userId, user.id), lt(refreshTokens.expiresAt, new Date())))
-    const tokens = await issueTokens(user)
-    return tokens
+  refresh: async (refreshToken: string | null) => {
+    const { session, user, refreshToken: nextRefreshToken } = await rotateSession(refreshToken)
+    const profile = await findUserById(user.id)
+    return { ...accessFor(user, session.id), refreshToken: nextRefreshToken, session: sessionInfo(session), user: profile }
   },
 
-  logout: async (refreshToken: string) => {
-    await db.delete(refreshTokens).where(eq(refreshTokens.tokenHash, hashToken(refreshToken)))
+  logout: async (refreshToken: string | null) => {
+    await revokeByToken(refreshToken, 'LOGOUT')
   },
 
   getMe: async (userId: string) => {
@@ -183,10 +146,10 @@ export const authService = {
   },
 
   /**
-   * The user's own new password (Profile, or the forced first-login change). Clears the must-change flag,
-   * ends every other session and returns fresh tokens so this one continues.
+   * The user's own new password (Profile). Clears the must-change flag, signs out every other device and
+   * returns a fresh access token so this session continues.
    */
-  changePassword: async (userId: string, currentPassword: string, newPassword: string) => {
+  changePassword: async (userId: string, sessionId: string, currentPassword: string, newPassword: string) => {
     const [user] = await db
       .select({ passwordHash: users.passwordHash })
       .from(users)
@@ -203,16 +166,15 @@ export const authService = {
       .set({ passwordHash, mustChangePassword: false, updatedAt: new Date() })
       .where(eq(users.id, userId))
       .returning({ id: users.id, email: users.email, username: users.username, role: users.role, mustChangePassword: users.mustChangePassword })
-    await db.delete(refreshTokens).where(eq(refreshTokens.userId, userId))
-    const tokens = await issueTokens(updated)
-    return tokens
+    await revokeUserSessions(db, userId, 'PASSWORD_CHANGED', sessionId)
+    return accessFor(updated, sessionId)
   },
 
   /**
    * First login / after an HR reset: the user proved the initial password at login, so only the new one is asked.
    * Allowed only while the account still has must_change_password; the new password must differ from the initial one.
    */
-  setInitialPassword: async (userId: string, newPassword: string) => {
+  setInitialPassword: async (userId: string, sessionId: string, newPassword: string) => {
     const [user] = await db
       .select({ passwordHash: users.passwordHash, mustChangePassword: users.mustChangePassword })
       .from(users)
@@ -229,9 +191,22 @@ export const authService = {
       .set({ passwordHash, mustChangePassword: false, updatedAt: new Date() })
       .where(eq(users.id, userId))
       .returning({ id: users.id, email: users.email, username: users.username, role: users.role, mustChangePassword: users.mustChangePassword })
-    await db.delete(refreshTokens).where(eq(refreshTokens.userId, userId))
-    const tokens = await issueTokens(updated)
-    return tokens
+    await revokeUserSessions(db, userId, 'PASSWORD_CHANGED', sessionId)
+    return accessFor(updated, sessionId)
+  },
+
+  // ── Signed-in devices (Profile) ─────────────────────────────────────────────
+  listSessions: (userId: string, currentSessionId?: string) => listUserSessions(userId, currentSessionId),
+
+  /** Signs out one of the user's other devices. */
+  revokeSession: async (userId: string, sessionId: string) => {
+    const ended = await revokeSession(db, sessionId, 'SIGNED_OUT_ELSEWHERE', userId)
+    if (!ended) throw new AppError('Session not found or already ended', 404)
+  },
+
+  /** "Keep only this device": signs out every other session of the user. */
+  revokeOtherSessions: async (userId: string, currentSessionId: string) => {
+    await revokeUserSessions(db, userId, 'SIGNED_OUT_ELSEWHERE', currentSessionId)
   },
 
   /** Admin → User Management (email logins, e.g. office staff). The password is initial: changed at first login. */
@@ -306,6 +281,9 @@ export const authService = {
       .returning(safeUserColumns)
 
     if (!user) throw new AppError('User not found', 404)
+    // A role change needs no sign-out: the next request sees it (middleware/auth.ts) and the browser renews its token
+    if (data.isActive === false) await revokeUserSessions(db, id, 'DEACTIVATED')
+    else if (data.role) forgetUser(id)
     return user
   },
 
@@ -317,8 +295,7 @@ export const authService = {
       .where(eq(users.id, id))
       .returning({ id: users.id })
     if (!user) throw new AppError('User not found', 404)
-    // Kill any live sessions of the deactivated user
-    await db.delete(refreshTokens).where(eq(refreshTokens.userId, id))
+    await revokeUserSessions(db, id, 'DEACTIVATED')
     return user
   },
 

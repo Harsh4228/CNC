@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import api from '@/lib/api'
-import { useAuthStore } from '@/stores/auth.store'
+import { startPortalSession } from '@/lib/session'
 
 const schema = z.object({
   customerCode: z.string().min(1, 'Customer code is required'),
@@ -20,7 +20,6 @@ type FormData = z.infer<typeof schema>
 
 export default function PortalLogin() {
   const navigate = useNavigate()
-  const login = useAuthStore((s) => s.login)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -34,10 +33,9 @@ export default function PortalLogin() {
     try {
       const res = await api.post('/portal/auth', data)
       const { token, customer, user } = res.data
-      // The portal token is a CUSTOMER access token bound to this customer server-side;
-      // storing it in the auth store lets the API client send it as the Bearer token.
-      login(token, '', user)
-      sessionStorage.setItem('portal-customer', JSON.stringify(customer))
+      // The portal token is a CUSTOMER access token bound to this customer server-side (valid for the visit);
+      // the API client sends it as the Bearer token
+      startPortalSession(token, user, customer)
       navigate('/portal/orders')
     } catch (err: any) {
       setError(err.response?.data?.message || 'Invalid credentials. Please check your customer code and access token.')

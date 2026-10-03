@@ -6,7 +6,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, desc, asc } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  employees, users, shifts, machines, operations, employeeCertifications, jobCards, routingOperations, refreshTokens,
+  employees, users, shifts, machines, operations, employeeCertifications, jobCards, routingOperations,
   type Role,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -15,6 +15,7 @@ import { redact, type RedactRules } from '@/utils/visibility'
 import { employeeCols, certCols, type CertificationInsert } from '@/modules/master/master.types'
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n, pct } from '@/modules/master/master.helpers'
 import { setInitialPassword } from '@/modules/auth/auth.service'
+import { revokeUserSessions, forgetUser } from '@/modules/auth/session.service'
 import { hashPassword } from '@/utils/password'
 import { EMPLOYEE_ROLES, PRIVILEGED_ROLES, generateEmployeeId } from './roles'
 import type { CreateEmployee, UpdateEmployee, CreateEmployeeLogin } from './hr.validators'
@@ -146,9 +147,11 @@ export const employeeController = {
           await tx.update(users)
             .set({ ...(newRole && { role: newRole }), ...(fields.isActive !== undefined && { isActive: fields.isActive }), updatedAt: new Date() })
             .where(eq(users.id, login.id))
-          if (fields.isActive === false) await tx.delete(refreshTokens).where(eq(refreshTokens.userId, login.id))
+          if (fields.isActive === false) await revokeUserSessions(tx, login.id, 'DEACTIVATED')
         }
       })
+      // A new role reaches the employee's open sessions on their next request (no sign-out)
+      if (login && newRole) forgetUser(login.id)
       const employee = await findEmployee(id)
       success(res, redact(role(req), employee, employeeRules), 'Employee updated')
     } catch (err) { next(err) }
@@ -164,7 +167,7 @@ export const employeeController = {
         await tx.update(employees).set({ isActive: false }).where(eq(employees.id, req.params.id))
         if (login) {
           await tx.update(users).set({ isActive: false, updatedAt: new Date() }).where(eq(users.id, login.id))
-          await tx.delete(refreshTokens).where(eq(refreshTokens.userId, login.id))
+          await revokeUserSessions(tx, login.id, 'DEACTIVATED')
         }
       })
       success(res, null, 'Employee deactivated')

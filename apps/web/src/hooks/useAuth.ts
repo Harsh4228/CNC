@@ -1,11 +1,10 @@
 import { useCallback } from 'react'
 import { useAuthStore } from '@/stores/auth.store'
-import { authApi } from '@/lib/api'
-import { queryClient } from '@/lib/queryClient'
+import { logout as endSession } from '@/lib/session'
 import type { UserRole } from '@/types'
 
 export function useAuth() {
-  const { user, token, isAuthenticated, logout: storeLogout } = useAuthStore()
+  const { user, accessToken, isAuthenticated } = useAuthStore()
 
   const hasRole = (role: UserRole): boolean => user?.role === role
 
@@ -14,20 +13,12 @@ export function useAuth() {
     return roles.includes(user.role)
   }
 
-  const logout = useCallback(async () => {
-    try {
-      await authApi.logout()
-    } catch {
-      // Server-side logout failed — still clear client state
-    } finally {
-      queryClient.clear()
-      storeLogout()
-    }
-  }, [storeLogout])
+  /** Ends the session on the server and in every tab, then opens the login page. */
+  const logout = useCallback(() => endSession(), [])
 
   return {
     user,
-    token,
+    token: accessToken,
     isAuthenticated,
     hasRole,
     hasAnyRole,

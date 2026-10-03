@@ -7,7 +7,7 @@ import {
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { generateNumber } from '@/utils/numberSequence'
-import { generateAccessToken, JwtPayload } from '@/utils/jwt'
+import { generatePortalToken, JwtPayload } from '@/utils/jwt'
 import type { PortalComplaint } from './portal.validators'
 
 /** JWT issued by /portal/auth carries the customer id, signed by the server. */
@@ -138,7 +138,7 @@ export const portalService = {
 
     const email = customer.email ?? `${customer.code.toLowerCase()}@portal`
     const claims: PortalJwt = { userId: access.id, email, role: 'CUSTOMER', customerId: customer.id, portal: true }
-    const token = generateAccessToken(claims)
+    const token = generatePortalToken(claims)
     return {
       token,
       accessToken: token,

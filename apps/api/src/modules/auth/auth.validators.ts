@@ -19,17 +19,14 @@ export const loginSchema = z.object({
   username: z.string().trim().min(1, 'Username is required').max(255).optional(),
   email: z.string().trim().max(255).optional(),
   password: z.string().min(1, 'Password is required').max(128),
+  // Shop-floor PC / tablet several people use: signed out after a short time without use
+  sharedDevice: z.boolean().optional(),
 }).refine(d => !!(d.username || d.email), { message: 'Username is required', path: ['username'] })
-  .transform(({ username, email: legacyEmail, password }) => ({ login: (username || legacyEmail)!, password }))
+  .transform(({ username, email: legacyEmail, password, sharedDevice }) => ({ login: (username || legacyEmail)!, password, sharedDevice }))
 
-export const refreshSchema = z.object({
-  refreshToken: z.string().min(1, 'Refresh token required').max(2048),
-})
-
-// Logout works with or without a token (the web client may not send one).
-export const logoutSchema = z.object({
-  refreshToken: z.string().max(2048).optional(),
-})
+// Refresh / logout read the session from its HttpOnly cookie; the body is empty (older clients may still send
+// a refreshToken field — it is ignored)
+export const sessionBodySchema = z.object({ refreshToken: z.string().max(2048).optional() })
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required').max(128),

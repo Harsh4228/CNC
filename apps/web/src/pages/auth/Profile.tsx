@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { User, Lock, Save } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { FormField } from '@/components/shared/FormField'
@@ -15,6 +15,8 @@ import { toast } from '@/components/ui/use-toast'
 import { authApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { useAuthStore } from '@/stores/auth.store'
+import { applyAccessToken } from '@/lib/session'
+import { SignedInDevices } from './SignedInDevices'
 import { getInitials } from '@/lib/utils'
 import type { User as UserType } from '@/types'
 
@@ -33,7 +35,8 @@ type PwForm = z.infer<typeof pwSchema>
 
 export default function Profile() {
   const { user: storedUser } = useAuth()
-  const { setTokens, setUser } = useAuthStore()
+  const { setUser } = useAuthStore()
+  const qc = useQueryClient()
 
   // Fresh account details from the server (the copy saved at login can be older)
   const { data: me } = useQuery<UserType>({ queryKey: ['auth-me'], queryFn: authApi.me, staleTime: 60_000 })
@@ -49,9 +52,10 @@ export default function Profile() {
   const changePwMutation = useMutation({
     mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) =>
       authApi.changePassword(currentPassword, newPassword),
-    // The server ends every other session and returns a fresh token pair for this one
-    onSuccess: (tokens: { accessToken: string; refreshToken: string }) => {
-      setTokens(tokens.accessToken, tokens.refreshToken)
+    // The server signs out every other device and returns a fresh access token for this session
+    onSuccess: (result: { accessToken: string; accessExpiresIn: number }) => {
+      applyAccessToken(result)
+      void qc.invalidateQueries({ queryKey: ['auth-sessions'] })
       toast({ title: 'Password changed successfully', description: 'You were signed out on other devices.' })
       reset()
     },
@@ -141,6 +145,8 @@ export default function Profile() {
           </form>
         </CardContent>
       </Card>
+
+      <SignedInDevices />
     </div>
   )
 }

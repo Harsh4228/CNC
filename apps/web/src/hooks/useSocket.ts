@@ -1,21 +1,24 @@
 import { useEffect, useRef } from 'react'
 import { io, Socket } from 'socket.io-client'
 import { useAuthStore } from '@/stores/auth.store'
+import { getAccessToken } from '@/lib/session'
 import { useNotificationsStore } from '@/stores/notifications.store'
 import type { Notification } from '@/types'
 
 export function useSocket() {
   const socketRef = useRef<Socket | null>(null)
-  const { token, isAuthenticated } = useAuthStore()
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+  const userId = useAuthStore((s) => s.user?.id)
   const { addNotification, setUnreadCount } = useNotificationsStore()
 
   useEffect(() => {
-    if (!isAuthenticated || !token) return
+    if (!isAuthenticated || !userId) return
 
     const socketUrl = import.meta.env.VITE_SOCKET_URL || 'http://localhost:4000'
 
     socketRef.current = io(socketUrl, {
-      auth: { token },
+      // Asked on every (re)connect, so it is always the current access token — renewals need no reconnect
+      auth: (cb) => { getAccessToken().then((token) => cb({ token }), () => cb({})) },
       transports: ['websocket'],
       reconnection: true,
       reconnectionAttempts: 5,
@@ -58,7 +61,7 @@ export function useSocket() {
     return () => {
       socket.disconnect()
     }
-  }, [isAuthenticated, token, addNotification, setUnreadCount])
+  }, [isAuthenticated, userId, addNotification, setUnreadCount])
 
   return socketRef.current
 }

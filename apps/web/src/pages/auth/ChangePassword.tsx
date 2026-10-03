@@ -12,6 +12,7 @@ import { toast } from '@/components/ui/use-toast'
 import { authApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { useAuthStore } from '@/stores/auth.store'
+import { applyAccessToken } from '@/lib/session'
 
 const schema = z
   .object({
@@ -30,14 +31,14 @@ type FormData = z.infer<typeof schema>
 export default function ChangePassword() {
   const navigate = useNavigate()
   const { user, isAuthenticated, logout } = useAuth()
-  const { setTokens, setUser } = useAuthStore()
+  const { setUser } = useAuthStore()
 
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
 
   const mutation = useMutation({
     mutationFn: (d: FormData) => authApi.setInitialPassword(d.newPassword),
-    onSuccess: (tokens: { accessToken: string; refreshToken: string }) => {
-      setTokens(tokens.accessToken, tokens.refreshToken)
+    onSuccess: (result: { accessToken: string; accessExpiresIn: number }) => {
+      applyAccessToken(result)
       if (user) setUser({ ...user, mustChangePassword: false })
       toast({ title: 'Password set', description: 'Use your new password from now on.' })
       navigate(user?.role === 'OPERATOR' ? '/shopfloor' : '/dashboard', { replace: true })

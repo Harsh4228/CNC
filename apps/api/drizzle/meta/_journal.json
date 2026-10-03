@@ -71,6 +71,13 @@
       "when": 1790977908373,
       "tag": "0009_setting_approval_approvers",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1791057581350,
+      "tag": "0010_user_sessions",
+      "breakpoints": true
     }
   ]
 }

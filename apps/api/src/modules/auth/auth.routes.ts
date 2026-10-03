@@ -4,15 +4,19 @@ import { authenticate } from '@/middleware/auth'
 import { requireRole } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
-  loginSchema, refreshSchema, logoutSchema, changePasswordSchema, setInitialPasswordSchema,
+  loginSchema, sessionBodySchema, changePasswordSchema, setInitialPasswordSchema,
   createUserSchema, updateUserSchema, listUsersQuery, userIdParams, emptyQuery,
 } from './auth.validators'
 
 const router = Router()
 
 router.post('/login', validate({ body: loginSchema }), authController.login)
-router.post('/refresh', validate({ body: refreshSchema }), authController.refresh)
-router.post('/logout', validate({ body: logoutSchema }), authController.logout)
+router.post('/refresh', validate({ body: sessionBodySchema }), authController.refresh)
+router.post('/logout', validate({ body: sessionBodySchema }), authController.logout)
+// Signed-in devices (Profile): list, sign out one, keep only this device
+router.get('/sessions', authenticate, validate({ query: emptyQuery }), authController.listSessions)
+router.post('/sessions/revoke-others', authenticate, validate({ body: sessionBodySchema }), authController.revokeOtherSessions)
+router.delete('/sessions/:id', authenticate, validate({ params: userIdParams }), authController.revokeSession)
 router.get('/me', authenticate, validate({ query: emptyQuery }), authController.me)
 // The web client POSTs; PUT kept for API compatibility
 router.put('/change-password', authenticate, validate({ body: changePasswordSchema }), authController.changePassword)

@@ -5,11 +5,24 @@ const envSchema = z.object({
   // CA certificate of a hosted Postgres (e.g. certs/aiven-ca.pem) — see config/dbSsl.ts
   DATABASE_CA_CERT: z.string().optional(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
-  JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
-  // Access token: short, renewed silently with the refresh token. Refresh token: the sliding session — renewed
-  // on every refresh, so a user is signed out only after this long without using the app.
-  JWT_EXPIRES_IN: z.string().default('1h'),
-  JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+  // No longer used (refresh tokens are opaque session tokens now) — optional so existing .env files still load
+  JWT_REFRESH_SECRET: z.string().optional(),
+  JWT_REFRESH_EXPIRES_IN: z.string().optional(),
+  // Access token: short, kept in browser memory only and renewed silently from the session cookie
+  JWT_EXPIRES_IN: z.string().default('15m'),
+  // Sessions (modules/auth/session.service.ts): signed out after this long without using the app …
+  SESSION_IDLE_TIMEOUT: z.string().default('7d'),
+  // … on a shared shop-floor PC / tablet (ticked at sign-in) after this long without anyone touching it …
+  SESSION_SHARED_IDLE_TIMEOUT: z.string().default('30m'),
+  // … and in any case this long after signing in
+  SESSION_MAX_AGE: z.string().default('30d'),
+  // Session cookie: SameSite=strict works when the web app and API share a site (same domain / subdomains, or
+  // localhost:3000 + localhost:4000); use "none" only when they are on different domains (needs HTTPS).
+  AUTH_COOKIE_SAMESITE: z.enum(['strict', 'lax', 'none']).default('strict'),
+  // HTTPS-only cookie: on in production unless set
+  AUTH_COOKIE_SECURE: z.enum(['true', 'false']).optional(),
+  // Customer portal token (no session / refresh): valid this long
+  PORTAL_TOKEN_EXPIRES_IN: z.string().default('8h'),
   PORT: z.string().default('4000').transform(Number),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),

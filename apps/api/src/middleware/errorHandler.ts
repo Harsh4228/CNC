@@ -4,10 +4,13 @@ import { ZodError } from 'zod'
 export class AppError extends Error {
   statusCode: number
   isOperational: boolean
+  /** Machine-readable reason the web client acts on (e.g. SESSION_EXPIRED) */
+  code?: string
 
-  constructor(message: string, statusCode = 500) {
+  constructor(message: string, statusCode = 500, code?: string) {
     super(message)
     this.statusCode = statusCode
+    this.code = code
     this.isOperational = true
     Error.captureStackTrace(this, this.constructor)
   }
@@ -36,18 +39,19 @@ export const errorHandler = (
     res.status(err.statusCode).json({
       success: false,
       message: err.message,
+      ...(err.code && { code: err.code }),
     })
     return
   }
 
   // JWT errors
   if (err.name === 'JsonWebTokenError') {
-    res.status(401).json({ success: false, message: 'Invalid token' })
+    res.status(401).json({ success: false, message: 'Invalid token', code: 'TOKEN_INVALID' })
     return
   }
 
   if (err.name === 'TokenExpiredError') {
-    res.status(401).json({ success: false, message: 'Token expired' })
+    res.status(401).json({ success: false, message: 'Token expired', code: 'TOKEN_EXPIRED' })
     return
   }
 
