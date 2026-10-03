@@ -15,7 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
-import { EDITABLE, useEditMode } from '@/components/shared/editModeContext'
+import { EDITABLE, useEditMode, useEditSection } from '@/components/shared/editModeContext'
 import { toast } from '@/components/ui/use-toast'
 import { NcProgramDialog } from './NcProgramDialog'
 import { masterApi } from '@/lib/api'
@@ -52,7 +52,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   itemCode?: string
 }) {
   const qc = useQueryClient()
-  const { setDirty: setPageDirty } = useEditMode()
+  const { scoped } = useEditMode()
   const routingId: string = routing.id
 
   const { data: allOperations = [] } = useQuery({
@@ -81,9 +81,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   useEffect(() => { if (!dirty) setOps(fromRouting(routing)) }, [routing]) // eslint-disable-line react-hooks/exhaustive-deps
   // Read-only again (e.g. "Done editing") → drop unsaved edits
   useEffect(() => { if (readOnly) { setOps(fromRouting(routing)); setDirty(false) } }, [readOnly]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setPageDirty('routing', dirty); onDirtyChange?.(dirty) }, [dirty]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Unmounted (e.g. "Done editing" on the item page) → nothing unsaved is left registered
-  useEffect(() => () => setPageDirty('routing', false), []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveMutation = useMutation({
     mutationFn: () => {
@@ -141,10 +139,11 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
       qc.invalidateQueries({ queryKey: ['item-routing-ops'] })
       qc.invalidateQueries({ queryKey: ['routings'] })
       qc.invalidateQueries({ queryKey: ['item', routing.itemId] })
-      toast({ title: 'Routing saved', description: routing.approvedAt ? 'It is a Draft again — approve it when ready.' : undefined })
+      // On the item page the top Save reports it
+      if (!scoped) toast({ title: 'Routing saved', description: routing.approvedAt ? 'It is a Draft again — approve it when ready.' : undefined })
       onSaved?.()
     },
-    onError: (err: any) => toast({ title: 'Could not save', description: err?.response?.data?.message ?? err?.message, variant: 'destructive' }),
+    onError: (err: any) => { if (!scoped) toast({ title: 'Could not save', description: err?.response?.data?.message ?? err?.message, variant: 'destructive' }) },
   })
 
   const change = (updater: (prev: EditableOp[]) => EditableOp[]) => { setOps(updater); setDirty(true) }
@@ -177,6 +176,8 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
     return next
   })
   const discard = () => { setOps(fromRouting(routing)); setDirty(false) }
+  // Item page: saved / discarded with the page's Save (outside it, the bar below does it)
+  useEditSection('routing', dirty && !readOnly, { save: () => saveMutation.mutateAsync(), discard })
 
   const ed = readOnly ? '' : EDITABLE
   const field = (label: string, input: React.ReactNode) => (
@@ -453,7 +454,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
           <NcProgramDialog op={ncOp} itemCode={itemCode ?? routing.item?.code ?? ''} open={!!ncOp} onOpenChange={v => { if (!v) setNcOp(null) }} />
         )}
 
-        {dirty && !readOnly && (
+        {dirty && !readOnly && !scoped && (
           <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-2 rounded-md border border-sky-300 bg-sky-50 px-4 py-2 text-sm shadow-md">
             <span className="text-sky-900">Unsaved routing changes{routing.approvedAt ? ' — saving puts the approved routing back to Draft' : ''}.</span>
             <div className="flex gap-2">

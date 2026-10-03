@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { AiProgress } from '@/components/shared/AiProgress'
-import { EDITABLE, CHANGED, EDIT_ACTION, useEditMode } from '@/components/shared/EditMode'
+import { EDITABLE, CHANGED, EDIT_ACTION, useEditMode, useEditSection } from '@/components/shared/EditMode'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, runAiJob } from '@/lib/api'
 import { getFileUrl } from '@/lib/utils'
@@ -80,6 +80,104 @@ function RunInfo({ run }: { run: { status: string; extractProvider: string; extr
   )
 }
 
+/** Stored default tolerance ('±0.5', '+0.5/-0', '+0.2/-0.1') → the two boxes (magnitudes, sign kept only if unusual) */
+function splitTolerance(text: string | null | undefined): { up: string; low: string } {
+  const s = (text ?? '').replace(/[−–]/g, '-').replace(/°/g, '').replace(/,/g, '.').trim()
+  const pm = s.match(/^±\s*(\d+(?:\.\d+)?)$/)
+  if (pm) return { up: pm[1], low: pm[1] }
+  const m = s.match(/^([+-]?\s*\d+(?:\.\d+)?)\s*\/\s*([+-]?\s*\d+(?:\.\d+)?)$/)
+  if (!m) return { up: '', low: '' }
+  const clean = (v: string) => v.replace(/\s/g, '')
+  const up = clean(m[1]).replace(/^\+/, '')
+  const low = clean(m[2]).replace(/^-/, '')
+  return { up: up === '0' ? '' : up, low: low === '0' ? '' : low }
+}
+
+/** The two boxes → tolerance text the resolver understands. Empty box = 0 on that side; both empty = no default. */
+function joinTolerance(up: string, low: string): string {
+  const u = up.trim().replace(',', '.')
+  const l = low.trim().replace(',', '.')
+  if (!u && !l) return ''
+  const bare = (v: string) => v.replace(/^[+-]/, '')
+  const upper = !u ? '+0' : u.startsWith('-') ? u : `+${bare(u)}`
+  const lower = !l ? '-0' : l.startsWith('+') ? l : `-${bare(l)}`
+  return `${upper}/${lower}`
+}
+
+const TOL_NUMBER = /^[+-]?\d+(?:[.,]\d+)?$/
+
+/**
+ * Tolerance for dimensions the drawing gives none for: pick Length or Angle, enter the upper and / or lower
+ * deviation, Apply. Only the chosen type changes; an empty side stays 0 (e.g. upper 0.5 only → +0.5 / −0).
+ */
+function DefaultToleranceForm({ linear, angular, generalTolerance, disabled, onApply }: {
+  linear: string | null
+  angular: string | null
+  generalTolerance: string | null
+  disabled: boolean
+  onApply: (kind: 'linear' | 'angular', text: string) => void
+}) {
+  const [kind, setKind] = useState<'linear' | 'angular'>('linear')
+  const [up, setUp] = useState(() => splitTolerance(linear).up)
+  const [low, setLow] = useState(() => splitTolerance(linear).low)
+  // Switching type (or a new saved value) shows that type's current tolerance
+  useEffect(() => {
+    const cur = splitTolerance(kind === 'linear' ? linear : angular)
+    setUp(cur.up)
+    setLow(cur.low)
+  }, [kind, linear, angular])
+
+  const bad = [up, low].some(v => v.trim() !== '' && !TOL_NUMBER.test(v.trim()))
+  const text = joinTolerance(up, low)
+  const current = kind === 'linear' ? linear : angular
+  const unit = kind === 'angular' ? '°' : ' mm'
+  const show = (t: string | null) => t || 'none'
+  // "+0.5/-0" → "nominal − 0 … nominal + 0.5"
+  const [upPart = '', lowPart = ''] = text.split('/')
+  const mag = (p: string) => p.replace(/^[+-]/, '')
+  const limitsText = text
+    ? `nominal ${lowPart.startsWith('+') ? '+' : '−'} ${mag(lowPart)} … nominal ${upPart.startsWith('-') ? '−' : '+'} ${mag(upPart)}`
+    : ''
+
+  return (
+    <form onSubmit={e => {
+      e.preventDefault()
+      if (bad) return
+      if (!text && current && !window.confirm(`Remove the default ${kind === 'linear' ? 'length' : 'angle'} tolerance?`)) return
+      onApply(kind, text)
+    }} className="flex flex-wrap items-end gap-2 rounded-md border border-dashed p-3 text-xs">
+      <div className="mr-2">
+        <p className="font-medium">Tolerance for dimensions without one on the drawing</p>
+        {generalTolerance && <p className="text-muted-foreground">Drawing says: “{generalTolerance}”</p>}
+        <p className="text-muted-foreground">Now: length <b className="font-mono text-foreground">{show(linear)}</b> · angle <b className="font-mono text-foreground">{show(angular)}</b></p>
+      </div>
+      <label className="space-y-0.5">
+        <span className="block text-muted-foreground">For</span>
+        <select value={kind} onChange={e => setKind(e.target.value as 'linear' | 'angular')} className={`h-8 rounded-md border px-2 text-xs ${EDITABLE}`}>
+          <option value="linear">Length (mm)</option>
+          <option value="angular">Angle (°)</option>
+        </select>
+      </label>
+      <label className="space-y-0.5">
+        <span className="block font-medium text-green-700">Upper (+)</span>
+        <Input value={up} onChange={e => setUp(e.target.value)} placeholder="0.5" inputMode="decimal" className={`h-8 w-24 text-right text-xs ${EDITABLE}`} />
+      </label>
+      <label className="space-y-0.5">
+        <span className="block font-medium text-red-700">Lower (−)</span>
+        <Input value={low} onChange={e => setLow(e.target.value)} placeholder="0.5" inputMode="decimal" className={`h-8 w-24 text-right text-xs ${EDITABLE}`} />
+      </label>
+      <Button type="submit" size="sm" className="h-8" disabled={disabled || bad || text === (current ?? '')}>Apply</Button>
+      <p className={`w-full ${bad ? 'text-red-600' : 'text-muted-foreground'}`}>
+        {bad
+          ? 'Enter numbers only, e.g. 0.5'
+          : text
+            ? <>Applies <b className="font-mono">{text}</b>{unit} to every {kind === 'linear' ? 'length / diameter' : 'angle'} without a printed tolerance — limits: {limitsText}</>
+            : 'Empty side = 0. Leave both empty to remove the default.'}
+      </p>
+    </form>
+  )
+}
+
 function DrawingViewer({ url }: { url: string | null }) {
   // Hidden until "Show" — the drawing is large and the table is what you work in
   const [open, setOpen] = useState(false)
@@ -105,7 +203,7 @@ function DrawingViewer({ url }: { url: string | null }) {
 
 export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string; onGoToDrawings: () => void }) {
   const qc = useQueryClient()
-  const { editing, setDirty, requestEdit } = useEditMode()
+  const { editing, requestEdit, scoped } = useEditMode()
   const [drawingId, setDrawingId] = useState<string | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [elapsed, setElapsed] = useState(0)
@@ -138,7 +236,6 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
   /** Pending ✓ changes: id → verified (saved with the rest) */
   const [ticks, setTicks] = useState<Record<string, boolean>>({})
   const changeCount = Object.keys(drafts).length + newRows.length + deleted.size + Object.keys(ticks).length
-  useEffect(() => { setDirty('dimensions', changeCount > 0) }, [changeCount]) // eslint-disable-line react-hooks/exhaustive-deps
   const discard = () => { setDrafts({}); setNewRows([]); setDeleted(new Set()); setTicks({}) }
   // Leaving edit mode (Done) or switching drawing drops unsaved drafts
   useEffect(() => { if (!editing) discard() }, [editing])
@@ -198,10 +295,13 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
     onSuccess: (r: any) => {
       discard()
       invalidate()
-      toast({ title: 'Dimensions saved', description: `${r?.updated ?? 0} updated, ${r?.created ?? 0} added, ${r?.deleted ?? 0} deleted, ${r?.verified ?? 0} verified, ${r?.unverified ?? 0} un-verified.` })
+      // On the item page the top Save reports the result
+      if (!scoped) toast({ title: 'Dimensions saved', description: `${r?.updated ?? 0} updated, ${r?.created ?? 0} added, ${r?.deleted ?? 0} deleted, ${r?.verified ?? 0} verified, ${r?.unverified ?? 0} un-verified.` })
     },
-    onError: (e) => toast({ title: 'Could not save', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => { if (!scoped) toast({ title: 'Could not save', description: errMsg(e), variant: 'destructive' }) },
   })
+  // Saved / discarded with the page's Save / unsaved-changes dialog
+  useEditSection('dimensions', changeCount > 0, { save: () => save.mutateAsync(), discard })
 
   /** ✓ as shown: a pending tick wins; an edited row is verified when saved; otherwise the stored state */
   const shownVerified = (d: Dim) => (d.id in ticks ? ticks[d.id] : !!drafts[d.id] || !!d.verifiedAt)
@@ -364,17 +464,19 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
       ))}
 
       {/* ── Default tolerance (drawing-wide setting) ── */}
-      {editing && dims.some(d => d.toleranceSource === 'STANDARD' || d.toleranceSource === 'DEFAULT') && (
-        <form onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); defaultTol.mutate({ linear: String(f.get('linear') ?? ''), angular: String(f.get('angular') ?? '') }) }}
-          className="flex flex-wrap items-end gap-2 rounded-md border border-dashed p-3 text-xs">
-          <div>
-            <p className="font-medium">Tolerance for dimensions without one on the drawing</p>
-            {titleBlock?.generalTolerance && <p className="text-muted-foreground">Drawing says: “{titleBlock.generalTolerance}”</p>}
-          </div>
-          <Input name="linear" defaultValue={titleBlock?.defaultTolerance ?? ''} placeholder="Linear ±0.5" className={`h-8 w-28 text-xs ${EDITABLE}`} />
-          <Input name="angular" defaultValue={titleBlock?.defaultAngleTolerance ?? ''} placeholder="Angles ±0.5°" className={`h-8 w-28 text-xs ${EDITABLE}`} />
-          <Button type="submit" size="sm" className="h-8" disabled={defaultTol.isPending || changeCount > 0}>Apply</Button>
-        </form>
+      {editing && (dims.some(d => d.toleranceSource === 'STANDARD' || d.toleranceSource === 'DEFAULT') || titleBlock?.defaultTolerance || titleBlock?.defaultAngleTolerance) && (
+        <DefaultToleranceForm
+          key={revId}
+          linear={titleBlock?.defaultTolerance ?? null}
+          angular={titleBlock?.defaultAngleTolerance ?? null}
+          generalTolerance={titleBlock?.generalTolerance ?? null}
+          disabled={defaultTol.isPending || changeCount > 0}
+          // Only the chosen type changes; the other keeps its current value
+          onApply={(kind, text) => defaultTol.mutate({
+            linear: kind === 'linear' ? text : titleBlock?.defaultTolerance ?? '',
+            angular: kind === 'angular' ? text : titleBlock?.defaultAngleTolerance ?? '',
+          })}
+        />
       )}
 
       {/* ── Table ── */}
@@ -530,7 +632,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
       </Card>
 
       {/* ── Save bar (only with pending changes) ── */}
-      {editing && changeCount > 0 && (
+      {editing && changeCount > 0 && !scoped && (
         <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-2 rounded-md border border-sky-300 bg-sky-50 px-4 py-2 text-sm shadow-md">
           <span className="text-sky-900">
             <b>{changeCount}</b> unsaved change{changeCount > 1 ? 's' : ''}
