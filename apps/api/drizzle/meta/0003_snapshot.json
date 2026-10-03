@@ -1,6 +1,6 @@
 {
-  "id": "9670fb7f-8b58-4dd3-97ce-ee6185b6876e",
-  "prevId": "f711fbcc-201e-4fbb-879f-288db5ea3da7",
+  "id": "62337dd9-9120-4f69-a5ff-61241104ff25",
+  "prevId": "7f05cd33-b9f4-4987-b582-591143ee7d2f",
   "version": "6",
   "dialect": "postgresql",
   "tables": {
@@ -599,10 +599,10 @@
         },
         "revision": {
           "name": "revision",
-          "type": "varchar(20)",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "default": "'1'"
+          "default": 1
         },
         "is_active": {
           "name": "is_active",
@@ -622,6 +622,19 @@
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false
+        },
+        "drawing_revision_id": {
+          "name": "drawing_revision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "needs_review": {
+          "name": "needs_review",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_by": {
           "name": "created_by",
@@ -916,6 +929,36 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {}
     },
+    "public.machine_type_rates": {
+      "name": "machine_type_rates",
+      "schema": "",
+      "columns": {
+        "machine_type": {
+          "name": "machine_type",
+          "type": "machine_type",
+          "typeSchema": "public",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "hourly_rate": {
+          "name": "hourly_rate",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {}
+    },
     "public.machines": {
       "name": "machines",
       "schema": "",
@@ -1147,6 +1190,12 @@
         },
         "avg_load_percent": {
           "name": "avg_load_percent",
+          "type": "numeric(5, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "utilization_percent": {
+          "name": "utilization_percent",
           "type": "numeric(5, 2)",
           "primaryKey": false,
           "notNull": false
@@ -1622,6 +1671,18 @@
         "vendor_id": {
           "name": "vendor_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "external_rate": {
+          "name": "external_rate",
+          "type": "numeric(12, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "external_rate_unit": {
+          "name": "external_rate_unit",
+          "type": "varchar(10)",
           "primaryKey": false,
           "notNull": false
         },
@@ -2578,6 +2639,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "default_tolerance": {
+          "name": "default_tolerance",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "default_angle_tolerance": {
+          "name": "default_angle_tolerance",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "raw_result": {
           "name": "raw_result",
           "type": "jsonb",
@@ -2654,6 +2727,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "received_date": {
+          "name": "received_date",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "customer_ref": {
+          "name": "customer_ref",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "approved_by": {
           "name": "approved_by",
           "type": "uuid",
@@ -2715,13 +2800,47 @@
           "name": "item_id",
           "type": "uuid",
           "primaryKey": false,
+          "notNull": false
+        },
+        "drawing_no": {
+          "name": "drawing_no",
+          "type": "varchar(100)",
+          "primaryKey": false,
           "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "varchar(300)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "drawing_type": {
+          "name": "drawing_type",
+          "type": "drawing_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'PART'"
+        },
+        "is_primary": {
+          "name": "is_primary",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "current_revision": {
           "name": "current_revision",
           "type": "varchar(20)",
           "primaryKey": false,
           "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
         }
       },
       "indexes": {},
@@ -2741,7 +2860,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {
+        "drawings_drawing_no_unique": {
+          "name": "drawings_drawing_no_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "drawing_no"
+          ]
+        }
+      }
     },
     "public.nc_program_versions": {
       "name": "nc_program_versions",
@@ -3269,6 +3396,34 @@
           "notNull": false,
           "default": "'0'"
         },
+        "outsourcing_cost": {
+          "name": "outsourcing_cost",
+          "type": "numeric(12, 4)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "other_cost": {
+          "name": "other_cost",
+          "type": "numeric(12, 4)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "scrap_pct": {
+          "name": "scrap_pct",
+          "type": "numeric(5, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "nre_cost": {
+          "name": "nre_cost",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
         "overhead_pct": {
           "name": "overhead_pct",
           "type": "numeric(5, 2)",
@@ -3292,6 +3447,61 @@
         "total_price": {
           "name": "total_price",
           "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lot_size": {
+          "name": "lot_size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "routing_id": {
+          "name": "routing_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "routing_revision": {
+          "name": "routing_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "drawing_revision_id": {
+          "name": "drawing_revision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "drawing_no": {
+          "name": "drawing_no",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "drawing_revision": {
+          "name": "drawing_revision",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_estimate": {
+          "name": "is_estimate",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "cost_breakdown": {
+          "name": "cost_breakdown",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "costed_at": {
+          "name": "costed_at",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": false
         }
@@ -3397,6 +3607,37 @@
           "primaryKey": false,
           "notNull": false
         },
+        "revision_no": {
+          "name": "revision_no",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "root_quotation_id": {
+          "name": "root_quotation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lost_reason": {
+          "name": "lost_reason",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lost_note": {
+          "name": "lost_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "competitor_price": {
+          "name": "competitor_price",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "uuid",
@@ -3479,6 +3720,12 @@
           "type": "numeric(12, 3)",
           "primaryKey": false,
           "notNull": true
+        },
+        "lot_size": {
+          "name": "lot_size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "drawing_no": {
           "name": "drawing_no",
@@ -3775,6 +4022,18 @@
         "drawing_rev": {
           "name": "drawing_rev",
           "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "drawing_revision_id": {
+          "name": "drawing_revision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "routing_id": {
+          "name": "routing_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -9069,6 +9328,16 @@
         "OTHER"
       ]
     },
+    "public.drawing_type": {
+      "name": "drawing_type",
+      "schema": "public",
+      "values": [
+        "PART",
+        "ASSEMBLY",
+        "PROCESS",
+        "INSPECTION"
+      ]
+    },
     "public.ppap_status": {
       "name": "ppap_status",
       "schema": "public",
@@ -9106,7 +9375,8 @@
         "SENT",
         "ACCEPTED",
         "REJECTED",
-        "EXPIRED"
+        "EXPIRED",
+        "SUPERSEDED"
       ]
     },
     "public.rfq_status": {

@@ -10,7 +10,7 @@ import {
   listCapaQuery, createCapaBody, updateCapaBody, closeCapaBody,
   qualityReportQuery, traceabilityQuery,
   listSettingApprovalsQuery, createSettingApprovalBody, updateSettingApprovalBody,
-  inspectorApproveBody, qualityApproveBody, rejectSettingApprovalBody,
+  inspectorApproveBody, qualityApproveBody, rejectSettingApprovalBody, settingApprovalPrefillQuery,
 } from './quality.validators'
 import { emptyObject } from '@/utils/validation'
 
@@ -48,6 +48,7 @@ router.post('/capa/:id/close', QA, validate({ params: idParams, body: closeCapaB
 
 // Setting Approval Report (F-QA-11)
 router.get('/setting-approvals', requireInternal, validate({ query: listSettingApprovalsQuery }), qualityController.listSettingApprovals)
+router.get('/setting-approvals/prefill', requireInternal, validate({ query: settingApprovalPrefillQuery }), qualityController.prefillSettingApproval)
 router.post('/setting-approvals', requireAny('ADMIN', 'MANAGER', 'QUALITY', 'OPERATOR'), validate({ body: createSettingApprovalBody }), qualityController.createSettingApproval)
 router.get('/setting-approvals/:id', requireInternal, validate({ params: idParams }), qualityController.getSettingApproval)
 router.put('/setting-approvals/:id', QA, validate({ params: idParams, body: updateSettingApprovalBody }), qualityController.updateSettingApproval)

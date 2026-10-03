@@ -1,0 +1,170 @@
+// A new Setting Approval Report (F-QA-11) filled from the item's routing step:
+//   - header: item code / name / customer part no / material; from a job card also machine, operator, lot
+//   - machine settings: one row per tool of the step (tool, insert, RPM, feed, coolant, cutting speed, fixture)
+//   - product characteristics: the drawing dimensions linked to the step (current revision) with their computed
+//     limits and instrument; the step's inspection checks when no dimension is linked
+// The setter only records the observations; OK / NG is evaluated against the limits when the report is read.
+import { and, asc, eq } from 'drizzle-orm'
+import { db } from '@/config/database'
+import {
+  items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges,
+  drawingDimensions, drawingRevisions, jobCards, workOrders, materialLots, machines, employees,
+} from '@/db/schema'
+import { AppError } from '@/middleware/errorHandler'
+
+const OBSERVATIONS = 8
+
+const cut = (v: string | null | undefined, max: number) => (v?.trim() ? v.trim().slice(0, max) : '')
+const num = (v: string | null | undefined) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+/** "30.0000" → "30" */
+const plain = (v: string | null | undefined) => (num(v) == null ? '' : String(Number(v)))
+const balloonOrder = (a: { balloonNo: string | null }, b: { balloonNo: string | null }) =>
+  String(a.balloonNo ?? '~').localeCompare(String(b.balloonNo ?? '~'), undefined, { numeric: true })
+
+export async function settingApprovalPrefill(params: { routingOperationId?: string; jobCardId?: string }) {
+  // ── Job card (optional): gives the step, machine, operator and material lot ──
+  const [jc] = params.jobCardId
+    ? await db.select({
+      id: jobCards.id, jcNo: jobCards.jcNo, routingOperationId: jobCards.routingOperationId, operationId: jobCards.operationId,
+      machineId: jobCards.machineId, operatorId: jobCards.operatorId, itemId: workOrders.itemId, woNo: workOrders.woNo,
+      lotNo: materialLots.lotNo, machineName: machines.name, machineCode: machines.code, operatorName: employees.name,
+    })
+      .from(jobCards)
+      .innerJoin(workOrders, eq(jobCards.woId, workOrders.id))
+      .leftJoin(materialLots, eq(jobCards.materialLotId, materialLots.id))
+      .leftJoin(machines, eq(jobCards.machineId, machines.id))
+      .leftJoin(employees, eq(jobCards.operatorId, employees.id))
+      .where(eq(jobCards.id, params.jobCardId)).limit(1)
+    : []
+  if (params.jobCardId && !jc) throw new AppError('Job card not found', 404)
+
+  let stepId = params.routingOperationId ?? jc?.routingOperationId ?? null
+  if (!stepId && jc) {
+    // Older job cards without a step link: the item's step with the same operation
+    const [s] = await db.select({ id: routingOperations.id }).from(routingOperations)
+      .innerJoin(itemRoutings, eq(routingOperations.routingId, itemRoutings.id))
+      .where(and(eq(itemRoutings.itemId, jc.itemId), eq(routingOperations.operationId, jc.operationId)))
+      .orderBy(asc(routingOperations.sequence)).limit(1)
+    stepId = s?.id ?? null
+  }
+  if (!stepId) throw new AppError('This job card is not linked to a routing step — fill the report by hand', 422)
+
+  // ── Routing step + item ──
+  const [step] = await db.select({
+    id: routingOperations.id, sequence: routingOperations.sequence, operationId: routingOperations.operationId,
+    operationName: operations.name, machineType: routingOperations.machineType,
+    spindleRpm: routingOperations.spindleRpm, feedMmRev: routingOperations.feedMmRev, cuttingSpeedMmin: routingOperations.cuttingSpeedMmin,
+    coolantType: routingOperations.coolantType, fixtureCode: routingOperations.fixtureCode, itemId: itemRoutings.itemId,
+  })
+    .from(routingOperations)
+    .innerJoin(itemRoutings, eq(routingOperations.routingId, itemRoutings.id))
+    .leftJoin(operations, eq(routingOperations.operationId, operations.id))
+    .where(eq(routingOperations.id, stepId)).limit(1)
+  if (!step) throw new AppError('Routing step not found', 404)
+  const [item] = await db.select({ id: items.id, code: items.code, name: items.name, customerPartNo: items.customerPartNo, materialSpec: items.materialSpec })
+    .from(items).where(eq(items.id, step.itemId)).limit(1)
+
+  // ── Machine settings: one row per tool ──
+  const stepTools = await db.select({
+    toolPosition: operationTools.toolPosition, code: tools.code, name: tools.name, insertGrade: operationTools.insertGrade,
+    cuttingSpeedMmin: operationTools.cuttingSpeedMmin, feedMmRev: operationTools.feedMmRev,
+  }).from(operationTools).innerJoin(tools, eq(operationTools.toolId, tools.id))
+    .where(eq(operationTools.routingOperationId, step.id)).orderBy(asc(operationTools.toolPosition))
+  const rpm = step.spindleRpm != null ? String(step.spindleRpm) : ''
+  const feed = (v: string | null) => (plain(v) ? `${plain(v)} mm/rev` : '')
+  const coolant = step.coolantType ? step.coolantType.replace(/_/g, ' ') : ''
+  const vc = (v: string | null) => (plain(v) ? `Vc ${plain(v)} m/min` : '')
+  const fixture = step.fixtureCode ? `Fixture ${step.fixtureCode}` : ''
+  const machineParams = stepTools.length
+    ? stepTools.map((t, i) => ({
+      seqNo: i + 1,
+      tooling: cut([t.toolPosition, `${t.code} — ${t.name}`, t.insertGrade ? `(${t.insertGrade})` : ''].filter(Boolean).join(' '), 255),
+      rpm,
+      feed: cut(feed(t.feedMmRev ?? step.feedMmRev), 50),
+      coolantRatio: cut(coolant, 50),
+      checkPressure: '',
+      remarks: cut([vc(t.cuttingSpeedMmin ?? step.cuttingSpeedMmin), i === 0 ? fixture : ''].filter(Boolean).join(' · '), 1000),
+    }))
+    : [{ seqNo: 1, tooling: cut(fixture, 255), rpm, feed: cut(feed(step.feedMmRev), 50), coolantRatio: cut(coolant, 50), checkPressure: '', remarks: cut(vc(step.cuttingSpeedMmin), 1000) }]
+
+  // ── Product characteristics: dimensions made / checked in this step (current drawing revision) ──
+  const dims = (await db.select({
+    balloonNo: drawingDimensions.balloonNo, dimensionName: drawingDimensions.dimensionName, featureDescription: drawingDimensions.featureDescription,
+    nominalValue: drawingDimensions.nominalValue, toleranceText: drawingDimensions.toleranceText, upperLimit: drawingDimensions.upperLimit,
+    lowerLimit: drawingDimensions.lowerLimit, measuringInstrument: drawingDimensions.measuringInstrument, gaugeCode: gauges.code,
+    verifiedAt: drawingDimensions.verifiedAt,
+  }).from(drawingDimensions)
+    .innerJoin(drawingRevisions, eq(drawingDimensions.revisionId, drawingRevisions.id))
+    .leftJoin(gauges, eq(drawingDimensions.gaugeId, gauges.id))
+    .where(and(eq(drawingDimensions.routingOperationId, step.id), eq(drawingRevisions.isCurrent, true)))).sort(balloonOrder)
+
+  const blankObs = () => Array<number | null>(OBSERVATIONS).fill(null)
+  let source: 'dimensions' | 'checks' | 'none' = 'dimensions'
+  let productParams = dims.map((d, i) => ({
+    seqNo: i + 1,
+    productCharacteristic: cut(`${d.balloonNo ? `#${d.balloonNo} ` : ''}${d.dimensionName}${d.featureDescription ? ` — ${d.featureDescription}` : ''}`, 255),
+    productSpecification: cut([d.nominalValue, d.toleranceText].filter(Boolean).join(' ') || d.dimensionName, 255),
+    toleranceUpperMm: num(d.upperLimit),
+    toleranceLowerMm: num(d.lowerLimit),
+    instrument: cut([d.measuringInstrument, d.gaugeCode ? `[${d.gaugeCode}]` : ''].filter(Boolean).join(' '), 255),
+    observations: blankObs(),
+  }))
+  if (!productParams.length) {
+    const checks = await db.select({
+      parameter: operationGauges.parameter, nominalMm: operationGauges.nominalMm, plus: operationGauges.tolerancePlusMm,
+      minus: operationGauges.toleranceMinusMm, unit: operationGauges.unit, gaugeCode: gauges.code, gaugeName: gauges.name,
+    }).from(operationGauges).leftJoin(gauges, eq(operationGauges.gaugeId, gauges.id))
+      .where(eq(operationGauges.routingOperationId, step.id))
+    source = checks.length ? 'checks' : 'none'
+    productParams = checks.map((g, i) => {
+      const nominal = num(g.nominalMm)
+      const plus = num(g.plus)
+      const minus = num(g.minus)
+      return {
+        seqNo: i + 1,
+        productCharacteristic: cut(g.parameter, 255),
+        productSpecification: cut([plain(g.nominalMm), plus != null || minus != null ? `+${Math.abs(plus ?? 0)}/-${Math.abs(minus ?? 0)}` : '', g.unit].filter(Boolean).join(' '), 255),
+        toleranceUpperMm: nominal != null && plus != null ? +(nominal + Math.abs(plus)).toFixed(4) : null,
+        toleranceLowerMm: nominal != null && minus != null ? +(nominal - Math.abs(minus)).toFixed(4) : null,
+        instrument: cut(g.gaugeCode ? `${g.gaugeName ?? ''} [${g.gaugeCode}]` : '', 255),
+        observations: blankObs(),
+      }
+    })
+  }
+
+  const unverified = dims.filter(d => !d.verifiedAt).length
+  const warnings = [
+    ...(source === 'none' ? ['No dimension is linked to this step and it has no inspection checks — link dimensions in the item\'s Routing tab, or add the characteristics here.'] : []),
+    ...(source === 'checks' ? ['No drawing dimension is linked to this step — the step\'s inspection checks are used.'] : []),
+    ...(unverified ? [`${unverified} of the step's dimensions are not verified against the drawing yet.`] : []),
+    ...(productParams.some(p => p.toleranceUpperMm == null && p.toleranceLowerMm == null) ? ['Some characteristics have no limits (no tolerance on the drawing) — their observations cannot be judged OK / NG.'] : []),
+  ]
+
+  return {
+    header: {
+      itemId: item?.id ?? null,
+      routingOperationId: step.id,
+      jobCardId: jc?.id ?? null,
+      operationId: step.operationId,
+      machineId: jc?.machineId ?? null,
+      operatorId: jc?.operatorId ?? null,
+      itemCode: item?.code ?? '',
+      itemName: item?.name ?? '',
+      partNo: item?.customerPartNo ?? '',
+      material: item?.materialSpec ?? '',
+      lotNo: jc?.lotNo ?? '',
+      heatNo: '',
+    },
+    context: {
+      step: `Op ${step.sequence} — ${step.operationName ?? 'Operation'}`,
+      machineType: step.machineType,
+      machine: jc?.machineId ? `${jc.machineCode ?? ''} ${jc.machineName ?? ''}`.trim() : null,
+      operator: jc?.operatorName ?? null,
+      jobCard: jc ? `${jc.jcNo} (WO ${jc.woNo})` : null,
+      source,
+    },
+    machineParams,
+    productParams,
+    warnings,
+  }
+}

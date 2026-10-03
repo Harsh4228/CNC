@@ -19,6 +19,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { toast } from '@/components/ui/use-toast'
 import { masterApi, engineeringApi, runAiJob } from '@/lib/api'
 import type { Item } from '@/types'
+import { ItemExtraFields, DuplicateItemWarning, extraPayload } from './ItemExtraFields'
 
 const schema = z.object({
   code: z.string().min(1, 'Required'),
@@ -30,6 +31,12 @@ const schema = z.object({
   customerId: z.string().optional(),
   description: z.string().optional(),
   revision: z.string().optional(),
+  customerPartNo: z.string().optional(),
+  stockShape: z.string().optional(),
+  stockSizeMm: z.string().optional(),
+  stockWidthMm: z.string().optional(),
+  stockLengthMm: z.string().optional(),
+  stockWeightKg: z.string().optional(),
 })
 
 type FormData = z.infer<typeof schema>
@@ -38,6 +45,8 @@ type FormData = z.infer<typeof schema>
 type DrawingAnalysis = {
   fileName: string
   method: 'AI' | 'TEXT'
+  /** v2 pipeline run (review flags, provider / prompt version) — sent back on create */
+  runId?: string | null
   extraction: {
     titleBlock: { title: string | null; drawingNo: string | null; partNumber: string | null; revision: string | null; customer: string | null; company: string | null }
     part: { partType: string; description: string; material: string | null; stockSuggestion: string | null }
@@ -73,7 +82,7 @@ export default function Items() {
   const { data: aiStatus } = useQuery({ queryKey: ['ai-status'], queryFn: engineeringApi.getAiStatus, staleTime: 60_000 })
   const aiReady = (aiStatus as any)?.configured === true
 
-  const { register, handleSubmit, reset, control, setValue, getValues, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
+  const { register, handleSubmit, reset, control, setValue, getValues, watch, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
 
   const analyzeMutation = useMutation({
     mutationFn: (file: File) => {
@@ -108,17 +117,22 @@ export default function Items() {
 
   const mutation = useMutation({
     mutationFn: async (d: FormData) => {
-      const { revision, ...item } = d
+      // items.drawing_no mirrors the item's primary drawing, so it is never saved on the item itself:
+      // with a drawing upload it becomes that drawing's number; otherwise drawings are added in the Drawings tab
+      const { revision, drawingNo, customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, ...rest } = d
+      const item = { ...rest, ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg }) }
       if (editing) return masterApi.updateItem(editing.id, item)
       if (analysis) {
         return engineeringApi.createItemFromDrawing({
           item,
+          drawingNo: drawingNo || null,
           revision: revision || 'A',
           changeNotes: 'Initial drawing',
           fileName: analysis.fileName,
           method: analysis.method,
           extraction: analysis.extraction,
           selectedVariant: size || null,
+          runId: analysis.runId ?? null,
         })
       }
       return masterApi.createItem(item)
@@ -182,7 +196,10 @@ export default function Items() {
     setModalOpen(true)
   }
 
-  function openEdit(item: Item) {
+  async function openEdit(row: Item) {
+    let item: Item = row
+    try { item = await masterApi.getItem(row.id) } catch { /* fall back to the list row */ }
+    const s = (v: unknown) => (v === null || v === undefined ? '' : String(v))
     setEditing(item)
     setAnalysis(null)
     reset({
@@ -193,6 +210,12 @@ export default function Items() {
       materialSpec: item.materialSpec,
       unit: item.unit,
       customerId: item.customerId,
+      customerPartNo: s(item.customerPartNo),
+      stockShape: s(item.stockShape),
+      stockSizeMm: s(item.stockSizeMm),
+      stockWidthMm: s(item.stockWidthMm),
+      stockLengthMm: s(item.stockLengthMm),
+      stockWeightKg: s(item.stockWeightKg),
     })
     setModalOpen(true)
   }
@@ -210,6 +233,12 @@ export default function Items() {
     { accessorKey: 'category', header: 'Category', cell: ({ getValue }) => (getValue() as string) || '-' },
     { accessorKey: 'drawingNo', header: 'Drawing No', cell: ({ getValue }) => (getValue() as string) || '-' },
     { accessorKey: 'materialSpec', header: 'Material Spec', cell: ({ getValue }) => (getValue() as string) || '-' },
+    { accessorKey: 'customerPartNo', header: 'Customer Part No', cell: ({ getValue }) => (getValue() as string) || '-' },
+    {
+      accessorKey: 'status', header: 'Status',
+      // Only RELEASED items can be quoted / produced
+      cell: ({ getValue }) => <StatusBadge status={(getValue() as string) === 'RELEASED' ? 'RELEASED' : 'DRAFT'} />,
+    },
     { id: 'customer', header: 'Customer', cell: ({ row }) => row.original.customer?.name || '-' },
     { accessorKey: 'isActive', header: 'Active', cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> },
     {
@@ -328,11 +357,15 @@ export default function Items() {
             <FormField label="Name" required error={errors.name?.message}><Input {...register('name')} /></FormField>
             <FormField label="Category" error={errors.category?.message}><Input {...register('category')} placeholder="MACHINED_PART" /></FormField>
             <FormField label="Unit" error={errors.unit?.message}><Input {...register('unit')} defaultValue="PCS" /></FormField>
-            <FormField label="Drawing No" error={errors.drawingNo?.message}><Input {...register('drawingNo')} /></FormField>
+            {analysis && !editing && (
+              <FormField label="Drawing No" error={errors.drawingNo?.message}><Input {...register('drawingNo')} /></FormField>
+            )}
             <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>
             {analysis && !editing && (
               <FormField label="Drawing Revision" error={errors.revision?.message}><Input {...register('revision')} placeholder="A" /></FormField>
             )}
+            <ItemExtraFields register={register} watch={watch} setValue={setValue} />
+            <DuplicateItemWarning code={watch('code')} customerPartNo={watch('customerPartNo')} excludeId={editing?.id} />
             <FormField label="Customer" error={errors.customerId?.message} className={analysis && !editing ? '' : 'col-span-2'}>
               <Controller
                 name="customerId"

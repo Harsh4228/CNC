@@ -13,6 +13,7 @@ export function AppLayout() {
   useSocket()
 
   if (!isAuthenticated) return <Navigate to="/login" replace />
+  if (user?.mustChangePassword) return <Navigate to="/change-password" replace />
   if (user?.role === 'OPERATOR') return <Navigate to="/shopfloor" replace />
   if (user?.role === 'CUSTOMER') return <Navigate to="/portal/orders" replace />
 

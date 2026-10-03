@@ -1,15 +1,20 @@
-import { eq, and, count, desc, ilike, or, inArray, sql, SQL } from 'drizzle-orm'
+import { eq, and, asc, count, desc, ilike, or, inArray, isNull, gte, lt, sql, SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  rfqs, rfqItems, quotations, quotationItems, salesOrders, soItems,
-  customerComplaints, itemRoutings, routingOperations, itemBom, materials, items, customers
+  rfqs, rfqItems, quotations, quotationItems, salesOrders, soItems, customerComplaints, items, customers,
 } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { AppError } from '@/middleware/errorHandler'
+import { getCostingSettings, updateCostingSettings, type CostingSettings } from '@/services/costingSettings'
+import { getMachineTypeRates, type MachineTypeRate } from '@/modules/master/machineRates'
+import { findPrimaryRevision, type Db } from '@/modules/engineering/drawingLinks'
+import { costItem, activeRouting } from './quoteCosting'
+import { assertItemsReleased } from '@/modules/master/itemRelease'
+import type { ItemCostEstimate } from './sales.types'
 import type {
   CreateRfq, UpdateRfq, RfqItemInput, CreateQuotation, UpdateQuotation, QuotationCostInput,
-  CreateQuotationItem, UpdateQuotationItem, CreateSalesOrder, UpdateSalesOrder, SoItemInput,
-  CreateComplaint, UpdateComplaint, ListParams,
+  CreateQuotationItem, UpdateQuotationItem, RejectQuotation, UpdateCostingSettings,
+  CreateSalesOrder, UpdateSalesOrder, SoItemInput, CreateComplaint, UpdateComplaint, ListParams,
 } from './sales.validators'
 
 type RfqStatus = typeof rfqs.$inferSelect['status']
@@ -57,50 +62,106 @@ const assertActiveCustomer = async (customerId: string) => {
   if (!customer.isActive) throw new AppError('Customer is inactive', 400)
 }
 
+/** Defaults for fields a line doesn't send (shop costing settings). */
+interface PricingDefaults { overheadPct: number; marginPct: number; scrapPct: number }
+const PRICING_DEFAULTS: PricingDefaults = { overheadPct: DEFAULT_OVERHEAD_PCT, marginPct: DEFAULT_MARGIN_PCT, scrapPct: 0 }
+
+const pricingDefaults = async (): Promise<PricingDefaults> => {
+  const s = await getCostingSettings()
+  return { overheadPct: s.defaultOverheadPercent, marginPct: s.defaultMarginPercent, scrapPct: s.defaultScrapPercent }
+}
+
 /**
- * Single source of truth for quotation line pricing:
- * unitPrice = (material + machine + tooling) × (1 + overhead%) × (1 + margin%), unless overridden.
+ * Single source of truth for quotation line pricing (per piece):
+ *   base       = material + machine + tooling + outsourcing + other
+ *   with scrap = base ÷ (1 − scrap%)            — the good pieces carry the rejected ones
+ *   unitPrice  = with scrap × (1 + overhead%) × (1 + margin%) + NRE ÷ qty   (NRE at cost)
+ * unless overridden.
  */
-export const computeQuotationLine = (i: QuotationCostInput) => {
+export const computeQuotationLine = (i: QuotationCostInput, defaults: PricingDefaults = PRICING_DEFAULTS) => {
   const qty = num(i.qty ?? 1)
   const materialCost = num(i.materialCost)
   const machineCost = num(i.machineCost)
   const toolingCost = num(i.toolingCost)
-  const overheadPct = i.overheadPct ?? DEFAULT_OVERHEAD_PCT
-  const marginPct = i.marginPct ?? DEFAULT_MARGIN_PCT
-  const baseCost = materialCost + machineCost + toolingCost
-  const overheadAmount = baseCost * (overheadPct / 100)
-  const costWithOverhead = baseCost + overheadAmount
-  const calculatedUnitPrice = costWithOverhead * (1 + marginPct / 100)
+  const outsourcingCost = num(i.outsourcingCost)
+  const otherCost = num(i.otherCost)
+  const scrapPct = Math.min(i.scrapPct ?? defaults.scrapPct, 50)
+  const nreCost = num(i.nreCost)
+  const overheadPct = i.overheadPct ?? defaults.overheadPct
+  const marginPct = i.marginPct ?? defaults.marginPct
+  const baseCost = materialCost + machineCost + toolingCost + outsourcingCost + otherCost
+  const scrapAmount = baseCost * (scrapPct / (100 - scrapPct))
+  const costWithScrap = baseCost + scrapAmount
+  const overheadAmount = costWithScrap * (overheadPct / 100)
+  const costWithOverhead = costWithScrap + overheadAmount
+  const nrePerPiece = qty > 0 ? nreCost / qty : 0
+  const calculatedUnitPrice = costWithOverhead * (1 + marginPct / 100) + nrePerPiece
   const unitPrice = round(i.unitPrice ?? calculatedUnitPrice, 4)
   return {
     qty,
     materialCost: round(materialCost, 4),
     machineCost: round(machineCost, 4),
     toolingCost: round(toolingCost, 4),
+    outsourcingCost: round(outsourcingCost, 4),
+    otherCost: round(otherCost, 4),
+    scrapPct,
+    nreCost: round(nreCost, 2),
     overheadPct,
     marginPct,
     baseCost: round(baseCost, 4),
+    scrapAmount: round(scrapAmount, 4),
     overheadAmount: round(overheadAmount, 4),
+    nrePerPiece: round(nrePerPiece, 4),
     calculatedUnitPrice: round(calculatedUnitPrice, 4),
     unitPrice,
-    marginAmount: round(unitPrice - costWithOverhead, 4),
+    marginAmount: round(unitPrice - costWithOverhead - nrePerPiece, 4),
     isOverride: i.unitPrice !== undefined,
     totalPrice: round(unitPrice * qty, 2),
   }
 }
 
-const quotationLineValues = (quotationId: string, itemId: string, line: ReturnType<typeof computeQuotationLine>) => ({
+/** What a line's price was built from — frozen on the line (see quoteCosting.ts). */
+type LineSnapshot = Pick<typeof quotationItems.$inferInsert,
+  'lotSize' | 'routingId' | 'drawingRevisionId' | 'drawingNo' | 'drawingRevision' | 'isEstimate' | 'costBreakdown' | 'costedAt'>
+
+const snapshotOf = (e: ItemCostEstimate): LineSnapshot => ({
+  lotSize: e.lotSize,
+  routingId: e.routingId,
+  drawingRevisionId: e.drawingRevisionId,
+  drawingNo: e.drawingNo,
+  drawingRevision: e.drawingRevision,
+  isEstimate: e.isEstimate,
+  costBreakdown: e.breakdown,
+  costedAt: new Date(),
+})
+
+/** Manual line (costs typed in): no routing, but the drawing revision is still recorded. */
+const manualSnapshot = async (itemId: string, lotSize: number | null): Promise<LineSnapshot> => {
+  const drawing = await findPrimaryRevision(db, itemId)
+  return {
+    lotSize, routingId: null, isEstimate: false, costBreakdown: null, costedAt: null,
+    drawingRevisionId: drawing?.id ?? null, drawingNo: drawing?.drawingNo ?? null, drawingRevision: drawing?.revision ?? null,
+  }
+}
+
+const quotationLineValues = (
+  quotationId: string, itemId: string, line: ReturnType<typeof computeQuotationLine>, snapshot?: LineSnapshot,
+) => ({
   quotationId,
   itemId,
   qty: String(line.qty),
   materialCost: String(line.materialCost),
   machineCost: String(line.machineCost),
   toolingCost: String(line.toolingCost),
+  outsourcingCost: String(line.outsourcingCost),
+  otherCost: String(line.otherCost),
+  scrapPct: String(line.scrapPct),
+  nreCost: String(line.nreCost),
   overheadPct: String(line.overheadPct),
   marginPct: String(line.marginPct),
   unitPrice: String(line.unitPrice),
   totalPrice: line.totalPrice.toFixed(2),
+  ...snapshot,
 })
 
 /** Subtotal → discount → tax → grand total. */
@@ -119,12 +180,12 @@ const quotationSummary = (subtotal: number, discountPct: number, taxPct: number)
   }
 }
 
-const recalcQuotationTotal = async (quotationId: string) => {
-  const [{ total }] = await db
+const recalcQuotationTotal = async (quotationId: string, tx: Db = db) => {
+  const [{ total }] = await tx
     .select({ total: sql<string>`coalesce(sum(${quotationItems.totalPrice}), 0)` })
     .from(quotationItems)
     .where(eq(quotationItems.quotationId, quotationId))
-  await db.update(quotations).set({ totalAmount: num(total).toFixed(2) }).where(eq(quotations.id, quotationId))
+  await tx.update(quotations).set({ totalAmount: num(total).toFixed(2) }).where(eq(quotations.id, quotationId))
 }
 
 const assertDraftQuotation = async (quotationId: string) => {
@@ -155,41 +216,124 @@ const soQtyTotals = async (soIds: string[]) => {
   return new Map(rows.map(r => [r.soId, { itemCount: Number(r.itemCount), totalQty: num(r.totalQty), dispatchedQty: num(r.dispatchedQty) }]))
 }
 
-// Estimation constants used by createQuotationFromRfq (placeholder until machine cost-heads feed this).
-const MACHINE_RATE_PER_MIN = 150 / 60
-const SETUP_AMORTISE_PCS = 10
-const TOOLING_PER_OP = 5
+// ── Quotation costing / life cycle helpers ───────────────────────────────────
+/** Drops undefined keys so a spread doesn't wipe the calculated values. */
+const defined = <T extends Record<string, unknown>>(o: T) =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>
 
-const estimateItemCost = async (itemId: string) => {
-  let materialCost = 0
-  let machineCost = 0
-  let toolingCost = 0
+const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d }
+const daysFromNow = (days: number) => { const d = startOfToday(); d.setDate(d.getDate() + days); return d }
 
-  const bomRows = await db
-    .select({ quantityPerPiece: itemBom.quantityPerPiece, unitCost: materials.unitCost })
-    .from(itemBom)
-    .leftJoin(materials, eq(itemBom.materialId, materials.id))
-    .where(eq(itemBom.itemId, itemId))
-  bomRows.forEach(b => { materialCost += num(b.quantityPerPiece) * num(b.unitCost) })
+/** A DRAFT / SENT quote past its valid-until day reads as EXPIRED (the stored status is left as is). */
+const effectiveStatus = (status: QuotationStatus, validUntil: Date | null): QuotationStatus =>
+  (status === 'DRAFT' || status === 'SENT') && validUntil && validUntil < startOfToday() ? 'EXPIRED' : status
 
-  const [routing] = await db
-    .select({ id: itemRoutings.id })
-    .from(itemRoutings)
-    .where(and(eq(itemRoutings.itemId, itemId), eq(itemRoutings.isActive, true)))
-    .limit(1)
-
-  if (routing) {
-    const ops = await db
-      .select({ cycleTimeMin: routingOperations.cycleTimeMin, setupTimeMin: routingOperations.setupTimeMin })
-      .from(routingOperations)
-      .where(eq(routingOperations.routingId, routing.id))
-    ops.forEach(op => {
-      machineCost += num(op.cycleTimeMin) * MACHINE_RATE_PER_MIN
-      machineCost += (num(op.setupTimeMin) * MACHINE_RATE_PER_MIN) / SETUP_AMORTISE_PCS
-      toolingCost += TOOLING_PER_OP
-    })
+/** List filter matching effectiveStatus. */
+const quotationStatusWhere = (status?: string) => {
+  if (!status) return undefined
+  const today = startOfToday()
+  if (status === 'EXPIRED') {
+    return or(eq(quotations.status, 'EXPIRED'), and(inArray(quotations.status, ['DRAFT', 'SENT']), lt(quotations.validUntil, today)))
   }
-  return { materialCost, machineCost, toolingCost }
+  if (status === 'DRAFT' || status === 'SENT') {
+    return and(eq(quotations.status, status), or(isNull(quotations.validUntil), gte(quotations.validUntil, today)))
+  }
+  return eq(quotations.status, status as QuotationStatus)
+}
+
+/** Costs of one piece from the item's routing; `input` values that are set override the calculated ones. */
+const costedLine = async (
+  itemId: string, input: QuotationCostInput, lotSize: number | null | undefined, defaults: PricingDefaults,
+  shared?: { typeRates: MachineTypeRate[]; settings: CostingSettings },
+) => {
+  const estimate = await costItem(itemId, { qty: input.qty, lotSize, ...shared })
+  const line = computeQuotationLine({
+    materialCost: estimate.materialCost,
+    machineCost: estimate.machineCost,
+    toolingCost: estimate.toolingCost,
+    outsourcingCost: estimate.outsourcingCost,
+    scrapPct: estimate.scrapPct,
+    ...defined(input),
+    qty: input.qty,
+  }, defaults)
+  return { line, snapshot: snapshotOf(estimate), warnings: estimate.breakdown.warnings }
+}
+
+/** Current routing / drawing of each item, to compare with what the lines were priced from. */
+const currentItemState = async (itemIds: string[]) => {
+  const states = await Promise.all([...new Set(itemIds)].map(async itemId => {
+    const [routing, drawing] = await Promise.all([activeRouting(itemId), findPrimaryRevision(db, itemId)])
+    return [itemId, { routing, drawing }] as const
+  }))
+  return new Map(states)
+}
+
+interface LineForCheck {
+  id: string; itemId: string; itemCode: string | null; routingId: string | null
+  drawingRevisionId: string | null; isEstimate: boolean; costedAt: Date | null
+}
+
+/**
+ * Readiness of each line against today's routing / drawing:
+ *  - blockers stop Send / Accept (routing needs review, estimate on a routing that is still not approved
+ *    or was changed after costing)
+ *  - warnings only inform (drawing or routing changed since costing → recalculate)
+ *  - estimateResolved: estimate lines whose routing got approved since, unchanged (the flag can be cleared)
+ */
+const checkLines = async (lines: LineForCheck[]) => {
+  const state = await currentItemState(lines.map(l => l.itemId))
+  const perLine = lines.map(l => {
+    const { routing, drawing } = state.get(l.itemId)!
+    const code = l.itemCode ?? 'Item'
+    // The steps were edited after this line was costed (or the item's routing is a different one)
+    const routingChanged = !!l.routingId && (
+      !routing || routing.id !== l.routingId || (!!l.costedAt && routing.updatedAt > l.costedAt)
+    )
+    const estimateResolved = l.isEstimate && !routingChanged && !!routing?.approvedAt
+    const flags = {
+      id: l.id,
+      needsReview: !!routing?.needsReview,
+      isEstimate: l.isEstimate && !estimateResolved,
+      estimateResolved,
+      drawingChanged: !!drawing && !!l.drawingRevisionId && drawing.id !== l.drawingRevisionId,
+      routingChanged,
+      currentDrawingRevision: drawing?.revision ?? null,
+      blockers: [] as string[],
+      warnings: [] as string[],
+    }
+    if (flags.needsReview) flags.blockers.push(`${code}: routing needs review (drawing changed)`)
+    if (flags.isEstimate) {
+      flags.blockers.push(routingChanged
+        ? `${code}: routing changed after costing — recalculate`
+        : `${code}: priced from a routing that is not approved yet`)
+    }
+    if (flags.drawingChanged) flags.warnings.push(`${code}: drawing is now rev ${drawing!.revision} — recalculate`)
+    if (routingChanged && !flags.isEstimate) flags.warnings.push(`${code}: routing changed since costing — recalculate`)
+    return flags
+  })
+  return perLine
+}
+
+const lineCheckCols = {
+  id: quotationItems.id, itemId: quotationItems.itemId, itemCode: items.code, routingId: quotationItems.routingId,
+  drawingRevisionId: quotationItems.drawingRevisionId, isEstimate: quotationItems.isEstimate, costedAt: quotationItems.costedAt,
+}
+
+/** Why a quote can't go out (send / accept); clears estimate flags whose routing got approved meanwhile. */
+const assertReadyToIssue = async (tx: Db, quot: { id: string; status: QuotationStatus; validUntil: Date | null }, action: string) => {
+  if (quot.status === 'SUPERSEDED') throw new AppError(`Cannot ${action} a superseded quotation — use the latest revision`, 400)
+  if (effectiveStatus(quot.status, quot.validUntil) === 'EXPIRED') {
+    throw new AppError(`Quotation expired on ${quot.validUntil!.toISOString().slice(0, 10)} — extend its validity first`, 400)
+  }
+  const lines = await tx.select(lineCheckCols).from(quotationItems)
+    .leftJoin(items, eq(quotationItems.itemId, items.id))
+    .where(eq(quotationItems.quotationId, quot.id))
+  if (!lines.length) throw new AppError(`Add at least one item before you ${action} the quotation`, 400)
+  const checks = await checkLines(lines)
+  const resolved = checks.filter(c => c.estimateResolved).map(c => c.id)
+  if (resolved.length) await tx.update(quotationItems).set({ isEstimate: false }).where(inArray(quotationItems.id, resolved))
+  const blockers = checks.flatMap(c => c.blockers)
+  if (blockers.length) throw new AppError(`Cannot ${action}: ${blockers.join('; ')}`, 422)
 }
 
 export const salesService = {
@@ -266,6 +410,7 @@ export const salesService = {
         id: rfqItems.id,
         itemId: rfqItems.itemId,
         qty: rfqItems.qty,
+        lotSize: rfqItems.lotSize,
         drawingNo: rfqItems.drawingNo,
         notes: rfqItems.notes,
         itemName: items.name,
@@ -314,7 +459,7 @@ export const salesService = {
     if (!rfq) throw new AppError('RFQ not found', 404)
     if (rfq.status !== 'OPEN') throw new AppError(`Cannot add items to a ${rfq.status} RFQ`, 400)
     return db.insert(rfqItems).values(lines.map(i => ({ ...i, rfqId })))
-      .returning({ id: rfqItems.id, itemId: rfqItems.itemId, qty: rfqItems.qty, drawingNo: rfqItems.drawingNo, notes: rfqItems.notes })
+      .returning({ id: rfqItems.id, itemId: rfqItems.itemId, qty: rfqItems.qty, lotSize: rfqItems.lotSize, drawingNo: rfqItems.drawingNo, notes: rfqItems.notes })
   },
 
   removeRfqItem: async (rfqId: string, rfqItemId: string) => {
@@ -329,7 +474,7 @@ export const salesService = {
   listQuotations: async (params: ListParams) => {
     const { page, pageSize, offset } = pageOf(params)
     const where = whereOf([
-      params.status ? eq(quotations.status, params.status as QuotationStatus) : undefined,
+      quotationStatusWhere(params.status),
       params.customerId ? eq(quotations.customerId, params.customerId) : undefined,
       params.search ? or(ilike(quotations.quotNo, `%${params.search}%`), ilike(customers.name, `%${params.search}%`)) : undefined,
     ])
@@ -342,6 +487,7 @@ export const salesService = {
         customerId: quotations.customerId,
         validUntil: quotations.validUntil,
         status: quotations.status,
+        revisionNo: quotations.revisionNo,
         totalAmount: quotations.totalAmount,
         createdAt: quotations.createdAt,
         customerName: customers.name,
@@ -362,6 +508,7 @@ export const salesService = {
 
     const itemsOut = rows.map(({ customerName, customerCode, ...q }) => ({
       ...q,
+      status: effectiveStatus(q.status, q.validUntil),
       customer: customerRef(q.customerId, customerName, customerCode),
     }))
     return { items: itemsOut, total: Number(total), page, pageSize }
@@ -376,10 +523,15 @@ export const salesService = {
         customerId: quotations.customerId,
         validUntil: quotations.validUntil,
         status: quotations.status,
+        revisionNo: quotations.revisionNo,
+        rootQuotationId: quotations.rootQuotationId,
         totalAmount: quotations.totalAmount,
         discountPct: quotations.discountPct,
         taxPct: quotations.taxPct,
         notes: quotations.notes,
+        lostReason: quotations.lostReason,
+        lostNote: quotations.lostNote,
+        competitorPrice: quotations.competitorPrice,
         createdAt: quotations.createdAt,
         customerName: customers.name,
         customerCode: customers.code,
@@ -395,13 +547,25 @@ export const salesService = {
         id: quotationItems.id,
         itemId: quotationItems.itemId,
         qty: quotationItems.qty,
+        lotSize: quotationItems.lotSize,
         materialCost: quotationItems.materialCost,
         machineCost: quotationItems.machineCost,
         toolingCost: quotationItems.toolingCost,
+        outsourcingCost: quotationItems.outsourcingCost,
+        otherCost: quotationItems.otherCost,
+        scrapPct: quotationItems.scrapPct,
+        nreCost: quotationItems.nreCost,
         overheadPct: quotationItems.overheadPct,
         marginPct: quotationItems.marginPct,
         unitPrice: quotationItems.unitPrice,
         totalPrice: quotationItems.totalPrice,
+        routingId: quotationItems.routingId,
+        drawingRevisionId: quotationItems.drawingRevisionId,
+        drawingNo: quotationItems.drawingNo,
+        drawingRevision: quotationItems.drawingRevision,
+        isEstimate: quotationItems.isEstimate,
+        costBreakdown: quotationItems.costBreakdown,
+        costedAt: quotationItems.costedAt,
         itemName: items.name,
         itemCode: items.code,
       })
@@ -409,31 +573,70 @@ export const salesService = {
       .leftJoin(items, eq(quotationItems.itemId, items.id))
       .where(eq(quotationItems.quotationId, id))
 
+    const rootId = quot.rootQuotationId ?? quot.id
+    const [checks, family] = await Promise.all([
+      checkLines(itemRows),
+      db.select({
+        id: quotations.id, quotNo: quotations.quotNo, revisionNo: quotations.revisionNo, status: quotations.status,
+        validUntil: quotations.validUntil, totalAmount: quotations.totalAmount, createdAt: quotations.createdAt,
+      })
+        .from(quotations)
+        .where(or(eq(quotations.id, rootId), eq(quotations.rootQuotationId, rootId)))
+        .orderBy(asc(quotations.revisionNo)),
+    ])
+    const checkById = new Map(checks.map(c => [c.id, c]))
+    const status = effectiveStatus(quot.status, quot.validUntil)
+    const open = status === 'DRAFT' || status === 'SENT'
+    const blockers = [
+      ...(status === 'EXPIRED' ? ['Quotation has expired — extend its validity'] : []),
+      ...(open && !itemRows.length ? ['No items'] : []),
+      ...(open ? checks.flatMap(c => c.blockers) : []),
+    ]
+
     const subtotal = itemRows.reduce((s, r) => s + num(r.totalPrice), 0)
     const { customerName, customerCode, ...rest } = quot
+    const lines = itemRows.map(({ itemName, itemCode, ...r }) => {
+      const { id: _id, blockers: _b, estimateResolved: _e, ...check } = checkById.get(r.id)!
+      return { ...r, item: itemRef(itemName, itemCode), check }
+    })
+    const revisions = family.map(f => ({ ...f, status: effectiveStatus(f.status, f.validUntil) }))
     return {
       ...rest,
+      status,
+      storedStatus: quot.status,
       customer: customerRef(quot.customerId, customerName, customerCode),
-      items: itemRows.map(({ itemName, itemCode, ...r }) => ({ ...r, item: itemRef(itemName, itemCode) })),
+      items: lines,
+      revisions,
+      isLatestRevision: family[family.length - 1]?.id === quot.id,
+      blockers,
       summary: quotationSummary(subtotal, num(quot.discountPct), quot.taxPct == null ? DEFAULT_TAX_PCT : num(quot.taxPct)),
     }
   },
 
   createQuotation: async (data: CreateQuotation, createdBy: string) => {
     await assertActiveCustomer(data.customerId)
-    const { discountPct, taxPct, ...rest } = data
+    const { discountPct, taxPct, validUntil, ...rest } = data
+    const { quoteValidityDays } = await getCostingSettings()
     const quotNo = await generateNumber('QUOTATION')
     const [quot] = await db.insert(quotations).values({
       ...rest,
       quotNo,
       createdBy,
+      validUntil: validUntil ?? daysFromNow(quoteValidityDays),
       ...(discountPct !== undefined && { discountPct: String(discountPct) }),
       ...(taxPct !== undefined && { taxPct: String(taxPct) }),
     }).returning({ id: quotations.id, quotNo: quotations.quotNo, status: quotations.status })
     return quot
   },
 
+  /** DRAFT: header fields. SENT: only validity (extend) and notes — prices change through a revision. */
   updateQuotation: async (id: string, data: UpdateQuotation) => {
+    const [existing] = await db.select({ status: quotations.status }).from(quotations).where(eq(quotations.id, id)).limit(1)
+    if (!existing) throw new AppError('Quotation not found', 404)
+    if (existing.status !== 'DRAFT' && existing.status !== 'SENT') throw new AppError(`Cannot edit a ${existing.status} quotation`, 400)
+    if (existing.status === 'SENT' && (data.discountPct !== undefined || data.taxPct !== undefined)) {
+      throw new AppError('The quotation was sent — revise it to change discount or tax', 400)
+    }
     const { discountPct, taxPct, ...rest } = data
     const [quot] = await db.update(quotations).set(nonEmpty({
       ...rest,
@@ -441,122 +644,242 @@ export const salesService = {
       ...(taxPct !== undefined && { taxPct: String(taxPct) }),
     })).where(eq(quotations.id, id))
       .returning({ id: quotations.id, quotNo: quotations.quotNo, status: quotations.status })
-    if (!quot) throw new AppError('Quotation not found', 404)
     return quot
   },
 
+  /** Quotes every RFQ line from its item's routing; nothing is saved if any item can't be costed. */
   createQuotationFromRfq: async (rfqId: string, createdBy: string) => {
     const [rfq] = await db.select({ id: rfqs.id, customerId: rfqs.customerId, status: rfqs.status })
       .from(rfqs).where(eq(rfqs.id, rfqId)).limit(1)
     if (!rfq) throw new AppError('RFQ not found', 404)
     if (rfq.status !== 'OPEN') throw new AppError(`Cannot quote a ${rfq.status} RFQ`, 400)
 
-    const rfqItemList = await db.select({ itemId: rfqItems.itemId, qty: rfqItems.qty })
+    const rfqItemList = await db.select({ itemId: rfqItems.itemId, qty: rfqItems.qty, lotSize: rfqItems.lotSize })
       .from(rfqItems).where(eq(rfqItems.rfqId, rfqId))
     if (!rfqItemList.length) throw new AppError('RFQ has no items to quote', 400)
+    await assertItemsReleased(rfqItemList.map(i => i.itemId), 'quote them')
+
+    const [defaults, typeRates, settings] = await Promise.all([pricingDefaults(), getMachineTypeRates(), getCostingSettings()])
+    const costed = await Promise.all(rfqItemList.map(async rfqItem => ({
+      itemId: rfqItem.itemId,
+      ...await costedLine(rfqItem.itemId, { qty: num(rfqItem.qty) }, rfqItem.lotSize, defaults, { typeRates, settings }),
+    })))
 
     const quotNo = await generateNumber('QUOTATION')
-    const [quot] = await db
-      .insert(quotations)
-      .values({ quotNo, rfqId, customerId: rfq.customerId, createdBy, status: 'DRAFT' })
-      .returning({ id: quotations.id, quotNo: quotations.quotNo, status: quotations.status })
-
-    for (const rfqItem of rfqItemList) {
-      const costs = await estimateItemCost(rfqItem.itemId)
-      const line = computeQuotationLine({ qty: num(rfqItem.qty), ...costs })
-      await db.insert(quotationItems).values(quotationLineValues(quot.id, rfqItem.itemId, line))
-    }
-
-    await recalcQuotationTotal(quot.id)
-    await db.update(rfqs).set({ status: 'QUOTED' }).where(eq(rfqs.id, rfqId))
-    return quot
+    const quot = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(quotations)
+        .values({ quotNo, rfqId, customerId: rfq.customerId, createdBy, status: 'DRAFT', validUntil: daysFromNow(settings.quoteValidityDays) })
+        .returning({ id: quotations.id, quotNo: quotations.quotNo, status: quotations.status })
+      await tx.insert(quotationItems).values(costed.map(c => quotationLineValues(created.id, c.itemId, c.line, c.snapshot)))
+      await recalcQuotationTotal(created.id, tx)
+      await tx.update(rfqs).set({ status: 'QUOTED' }).where(eq(rfqs.id, rfqId))
+      return created
+    })
+    const warnings = costed.flatMap(c => c.warnings)
+    return { ...quot, warnings }
   },
 
   sendQuotation: async (id: string) => {
-    const [quot] = await db.select({ status: quotations.status }).from(quotations).where(eq(quotations.id, id)).limit(1)
-    if (!quot) throw new AppError('Quotation not found', 404)
-    if (quot.status !== 'DRAFT') throw new AppError(`Cannot send a ${quot.status} quotation`, 400)
-    const [updated] = await db.update(quotations).set({ status: 'SENT' }).where(eq(quotations.id, id))
-      .returning({ id: quotations.id, quotNo: quotations.quotNo, status: quotations.status })
-    return updated
+    return db.transaction(async (tx) => {
+      const [quot] = await tx.select({ id: quotations.id, status: quotations.status, validUntil: quotations.validUntil })
+        .from(quotations).where(eq(quotations.id, id)).for('update').limit(1)
+      if (!quot) throw new AppError('Quotation not found', 404)
+      if (quot.status !== 'DRAFT') throw new AppError(`Cannot send a ${quot.status} quotation`, 400)
+      await assertReadyToIssue(tx, quot, 'send')
+      const [updated] = await tx.update(quotations).set({ status: 'SENT' }).where(eq(quotations.id, id))
+        .returning({ id: quotations.id, quotNo: quotations.quotNo, status: quotations.status })
+      return updated
+    })
   },
 
+  /**
+   * Customer accepted → sales order, in one transaction (row lock on the quote). Accepting again returns the
+   * same order. Each SO line keeps the drawing revision and routing the price was built on.
+   */
   acceptQuotation: async (id: string, createdBy: string) => {
-    const [quot] = await db.select({ id: quotations.id, customerId: quotations.customerId, status: quotations.status })
-      .from(quotations).where(eq(quotations.id, id)).limit(1)
-    if (!quot) throw new AppError('Quotation not found', 404)
-    if (!['DRAFT', 'SENT'].includes(quot.status)) throw new AppError(`Cannot accept a ${quot.status} quotation`, 400)
+    return db.transaction(async (tx) => {
+      const [quot] = await tx
+        .select({ id: quotations.id, customerId: quotations.customerId, status: quotations.status, validUntil: quotations.validUntil })
+        .from(quotations).where(eq(quotations.id, id)).for('update').limit(1)
+      if (!quot) throw new AppError('Quotation not found', 404)
+      if (quot.status === 'ACCEPTED') {
+        const [existing] = await tx.select({ id: salesOrders.id, soNo: salesOrders.soNo, status: salesOrders.status })
+          .from(salesOrders).where(eq(salesOrders.quotationId, id)).limit(1)
+        if (existing) return existing
+      }
+      if (!['DRAFT', 'SENT', 'SUPERSEDED'].includes(quot.status)) throw new AppError(`Cannot accept a ${quot.status} quotation`, 400)
+      await assertReadyToIssue(tx, quot, 'accept')
 
-    await db.update(quotations).set({ status: 'ACCEPTED' }).where(eq(quotations.id, id))
+      await tx.update(quotations).set({ status: 'ACCEPTED' }).where(eq(quotations.id, id))
+      const soNo = await generateNumber('SALES_ORDER')
+      const [so] = await tx
+        .insert(salesOrders)
+        .values({ soNo, customerId: quot.customerId, quotationId: id, soDate: new Date(), status: 'OPEN', createdBy })
+        .returning({ id: salesOrders.id, soNo: salesOrders.soNo, status: salesOrders.status })
 
-    const soNo = await generateNumber('SALES_ORDER')
-    const [so] = await db
-      .insert(salesOrders)
-      .values({ soNo, customerId: quot.customerId, quotationId: id, soDate: new Date(), status: 'OPEN', createdBy })
-      .returning({ id: salesOrders.id, soNo: salesOrders.soNo, status: salesOrders.status })
-
-    const qItems = await db.select({ itemId: quotationItems.itemId, qty: quotationItems.qty, unitPrice: quotationItems.unitPrice })
-      .from(quotationItems).where(eq(quotationItems.quotationId, id))
-    if (qItems.length) {
-      await db.insert(soItems).values(qItems.map(qi => ({ soId: so.id, itemId: qi.itemId, qty: qi.qty, unitPrice: qi.unitPrice ?? '0' })))
-    }
-    return so
+      const qItems = await tx
+        .select({
+          itemId: quotationItems.itemId, qty: quotationItems.qty, unitPrice: quotationItems.unitPrice,
+          drawingRevision: quotationItems.drawingRevision, drawingRevisionId: quotationItems.drawingRevisionId,
+          routingId: quotationItems.routingId,
+        })
+        .from(quotationItems).where(eq(quotationItems.quotationId, id))
+      const soLines = qItems.map(qi => ({
+        soId: so.id, itemId: qi.itemId, qty: qi.qty, unitPrice: qi.unitPrice ?? '0',
+        drawingRev: qi.drawingRevision, drawingRevisionId: qi.drawingRevisionId, routingId: qi.routingId,
+      }))
+      if (soLines.length) await tx.insert(soItems).values(soLines)
+      return so
+    })
   },
 
-  rejectQuotation: async (id: string) => {
+  /** Lost quote: why (PRICE / DELIVERY / TECHNICAL / NO_RESPONSE / OTHER), a note and the competitor's price. */
+  rejectQuotation: async (id: string, data: RejectQuotation) => {
     const [quot] = await db.select({ id: quotations.id, quotNo: quotations.quotNo, rfqId: quotations.rfqId, status: quotations.status })
       .from(quotations).where(eq(quotations.id, id)).limit(1)
     if (!quot) throw new AppError('Quotation not found', 404)
-    if (!['DRAFT', 'SENT'].includes(quot.status)) throw new AppError(`Cannot reject a ${quot.status} quotation`, 400)
-    await db.update(quotations).set({ status: 'REJECTED' }).where(eq(quotations.id, id))
+    if (!['DRAFT', 'SENT', 'EXPIRED'].includes(quot.status)) throw new AppError(`Cannot reject a ${quot.status} quotation`, 400)
+    await db.update(quotations).set({
+      status: 'REJECTED',
+      lostReason: data.reason,
+      lostNote: data.note ?? null,
+      competitorPrice: data.competitorPrice == null ? null : String(data.competitorPrice),
+    }).where(eq(quotations.id, id))
     if (quot.rfqId) await db.update(rfqs).set({ status: 'OPEN' }).where(eq(rfqs.id, quot.rfqId))
     return { id: quot.id, quotNo: quot.quotNo, status: 'REJECTED' as const }
   },
 
+  /**
+   * New revision (R1, R2 …) of a sent / lost / expired quote: copies the header and lines into a DRAFT with a
+   * fresh validity; the old one becomes SUPERSEDED. Only the latest revision can be revised, sent or accepted.
+   */
+  reviseQuotation: async (id: string, createdBy: string) => {
+    const { quoteValidityDays } = await getCostingSettings()
+    return db.transaction(async (tx) => {
+      const [quot] = await tx.select().from(quotations).where(eq(quotations.id, id)).for('update').limit(1)
+      if (!quot) throw new AppError('Quotation not found', 404)
+      if (quot.status === 'DRAFT') throw new AppError('This revision is still a draft — edit it directly', 400)
+      if (quot.status === 'SUPERSEDED') throw new AppError('A newer revision exists — revise the latest one', 400)
+      if (quot.status === 'ACCEPTED') throw new AppError('An accepted quotation cannot be revised', 400)
+
+      const rootId = quot.rootQuotationId ?? quot.id
+      const [root] = await tx.select({ quotNo: quotations.quotNo }).from(quotations).where(eq(quotations.id, rootId)).limit(1)
+      const [{ maxRev }] = await tx.select({ maxRev: sql<number>`coalesce(max(${quotations.revisionNo}), 0)` })
+        .from(quotations).where(or(eq(quotations.id, rootId), eq(quotations.rootQuotationId, rootId)))
+      const revisionNo = Number(maxRev) + 1
+
+      const [created] = await tx.insert(quotations).values({
+        quotNo: `${root?.quotNo ?? quot.quotNo}-R${revisionNo}`,
+        rfqId: quot.rfqId,
+        customerId: quot.customerId,
+        validUntil: daysFromNow(quoteValidityDays),
+        status: 'DRAFT',
+        totalAmount: quot.totalAmount,
+        discountPct: quot.discountPct,
+        taxPct: quot.taxPct,
+        notes: quot.notes,
+        revisionNo,
+        rootQuotationId: rootId,
+        createdBy,
+      }).returning({ id: quotations.id, quotNo: quotations.quotNo, status: quotations.status, revisionNo: quotations.revisionNo })
+
+      const lines = await tx.select().from(quotationItems).where(eq(quotationItems.quotationId, id))
+      const copies = lines.map(({ id: _id, quotationId: _q, ...line }) => ({ ...line, quotationId: created.id }))
+      if (copies.length) await tx.insert(quotationItems).values(copies)
+      await tx.update(quotations).set({ status: 'SUPERSEDED' }).where(eq(quotations.id, id))
+      return created
+    })
+  },
+
   /** Live pricing preview for the line-item form — nothing is saved. */
-  calculateQuotationItem: (data: QuotationCostInput) => computeQuotationLine(data),
+  calculateQuotationItem: async (data: QuotationCostInput) => computeQuotationLine(data, await pricingDefaults()),
+
+  /** Cost build-up of an item from its routing for a qty / lot size — preview only. */
+  estimateItem: async (itemId: string, qty: number, lotSize?: number) => costItem(itemId, { qty, lotSize }),
 
   addQuotationItem: async (quotationId: string, data: CreateQuotationItem) => {
     await assertDraftQuotation(quotationId)
-    const { itemId, ...costs } = data
-    const line = computeQuotationLine(costs)
-    const [inserted] = await db.insert(quotationItems).values(quotationLineValues(quotationId, itemId, line))
+    await assertItemsReleased([data.itemId], 'quote them')
+    const { itemId, lotSize, autoCost, ...input } = data
+    const defaults = await pricingDefaults()
+    const { line, snapshot, warnings } = autoCost === false
+      ? { line: computeQuotationLine(input, defaults), snapshot: await manualSnapshot(itemId, lotSize ?? null), warnings: [] as string[] }
+      : await costedLine(itemId, input, lotSize, defaults)
+    const [inserted] = await db.insert(quotationItems).values(quotationLineValues(quotationId, itemId, line, snapshot))
       .returning({ id: quotationItems.id })
     await recalcQuotationTotal(quotationId)
-    return { id: inserted.id, itemId, ...line }
+    return { id: inserted.id, itemId, ...line, isEstimate: snapshot.isEstimate, warnings }
   },
 
+  /**
+   * Patch a line. A line costed from the routing is re-costed when the item, qty or lot size changes
+   * (setup share depends on them) or when recost is sent; costs sent in the patch still win.
+   */
   updateQuotationItem: async (quotationId: string, quotItemId: string, data: UpdateQuotationItem) => {
     await assertDraftQuotation(quotationId)
-    const [existing] = await db
-      .select({
-        itemId: quotationItems.itemId,
-        qty: quotationItems.qty,
-        materialCost: quotationItems.materialCost,
-        machineCost: quotationItems.machineCost,
-        toolingCost: quotationItems.toolingCost,
-        overheadPct: quotationItems.overheadPct,
-        marginPct: quotationItems.marginPct,
-      })
-      .from(quotationItems)
+    const [existing] = await db.select().from(quotationItems)
       .where(and(eq(quotationItems.id, quotItemId), eq(quotationItems.quotationId, quotationId)))
       .limit(1)
     if (!existing) throw new AppError('Quotation item not found', 404)
 
-    const itemId = data.itemId ?? existing.itemId
-    // Merge the patch over the stored inputs, then recompute price/total on the server.
-    const line = computeQuotationLine({
-      qty: data.qty ?? num(existing.qty),
-      materialCost: data.materialCost ?? num(existing.materialCost),
-      machineCost: data.machineCost ?? num(existing.machineCost),
-      toolingCost: data.toolingCost ?? num(existing.toolingCost),
-      overheadPct: data.overheadPct ?? num(existing.overheadPct),
-      marginPct: data.marginPct ?? num(existing.marginPct),
-      unitPrice: data.unitPrice,
-    })
-    await db.update(quotationItems).set(quotationLineValues(quotationId, itemId, line)).where(eq(quotationItems.id, quotItemId))
+    const { recost, lotSize, itemId: newItemId, ...patch } = data
+    const itemId = newItemId ?? existing.itemId
+    const qty = patch.qty ?? num(existing.qty)
+    const lot = lotSize ?? existing.lotSize
+    const costedFromRouting = existing.costedAt !== null
+    const itemChanged = itemId !== existing.itemId
+    if (itemChanged) await assertItemsReleased([itemId], 'quote them')
+    const needsRecost = !!recost || (costedFromRouting && (itemChanged || patch.qty !== undefined || lotSize !== undefined))
+
+    const stored: QuotationCostInput = {
+      qty,
+      materialCost: num(existing.materialCost),
+      machineCost: num(existing.machineCost),
+      toolingCost: num(existing.toolingCost),
+      outsourcingCost: num(existing.outsourcingCost),
+      otherCost: num(existing.otherCost),
+      scrapPct: num(existing.scrapPct),
+      nreCost: num(existing.nreCost),
+      overheadPct: num(existing.overheadPct),
+      marginPct: num(existing.marginPct),
+    }
+    const defaults = await pricingDefaults()
+    let result: { line: ReturnType<typeof computeQuotationLine>; snapshot?: LineSnapshot; warnings: string[] }
+    if (needsRecost) {
+      // Fresh routing costs; the line's own other / NRE / overhead / margin stay unless patched
+      const { materialCost: _m, machineCost: _c, toolingCost: _t, outsourcingCost: _o, scrapPct: _s, ...kept } = stored
+      result = await costedLine(itemId, { ...kept, ...defined(patch), qty }, lot, defaults)
+    } else {
+      const snapshot = itemChanged ? await manualSnapshot(itemId, lot ?? null) : lotSize !== undefined ? { lotSize } : undefined
+      result = { line: computeQuotationLine({ ...stored, ...defined(patch), qty }, defaults), snapshot, warnings: [] }
+    }
+    await db.update(quotationItems).set(quotationLineValues(quotationId, itemId, result.line, result.snapshot))
+      .where(eq(quotationItems.id, quotItemId))
     await recalcQuotationTotal(quotationId)
-    return { id: quotItemId, itemId, ...line }
+    return { id: quotItemId, itemId, ...result.line, warnings: result.warnings }
+  },
+
+  /** Re-costs every routing-costed line of a draft from today's rates, routing and tool data. */
+  recostQuotation: async (quotationId: string) => {
+    await assertDraftQuotation(quotationId)
+    const lines = await db.select().from(quotationItems).where(eq(quotationItems.quotationId, quotationId))
+    const [defaults, typeRates, settings] = await Promise.all([pricingDefaults(), getMachineTypeRates(), getCostingSettings()])
+    const updates = await Promise.all(lines.filter(x => x.costedAt !== null).map(async l => {
+      const input: QuotationCostInput = {
+        qty: num(l.qty), otherCost: num(l.otherCost), nreCost: num(l.nreCost),
+        overheadPct: num(l.overheadPct), marginPct: num(l.marginPct),
+      }
+      return { id: l.id, itemId: l.itemId, ...await costedLine(l.itemId, input, l.lotSize, defaults, { typeRates, settings }) }
+    }))
+    await db.transaction(async (tx) => {
+      for (const u of updates) {
+        await tx.update(quotationItems).set(quotationLineValues(quotationId, u.itemId, u.line, u.snapshot)).where(eq(quotationItems.id, u.id))
+      }
+      await recalcQuotationTotal(quotationId, tx)
+    })
+    const warnings = updates.flatMap(u => u.warnings)
+    return { recosted: updates.length, manual: lines.length - updates.length, warnings }
   },
 
   removeQuotationItem: async (quotationId: string, quotItemId: string) => {
@@ -568,6 +891,10 @@ export const salesService = {
     await recalcQuotationTotal(quotationId)
     return deleted
   },
+
+  // ── COSTING SETTINGS ───────────────────────────────────────────────────────
+  getCostingSettings: () => getCostingSettings(),
+  updateCostingSettings: (data: UpdateCostingSettings, updatedBy: string) => updateCostingSettings(data, updatedBy),
 
   // ── SALES ORDERS ───────────────────────────────────────────────────────────
   listSalesOrders: async (params: ListParams) => {

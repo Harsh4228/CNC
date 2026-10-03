@@ -2,24 +2,29 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { ColumnDef } from '@tanstack/react-table'
-import { Upload, Download, History, Star } from 'lucide-react'
+import { Upload, Download, History } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
-import { MachineCombobox } from '@/components/shared/MachineCombobox'
+import { NcVersionList } from '@/components/engineering/NcVersionList'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
-import { engineeringApi } from '@/lib/api'
-import { formatDate, formatDateTime, getFileUrl } from '@/lib/utils'
+import { engineeringApi, masterApi } from '@/lib/api'
+import { formatDate, getFileUrl } from '@/lib/utils'
 
+const CONTROLLERS = ['FANUC', 'SIEMENS', 'HAAS', 'MAZAK', 'MITSUBISHI', 'HEIDENHAIN', 'OKUMA', 'OTHER']
+const NC_ACCEPT = '.nc,.mpf,.spf,.h,.tap,.ngc,.cnc,.eia,.iso,.min,.ptp,.txt'
+
+// A program belongs to a routing step (its machine type); new uploads are DRAFT versions
 type UploadForm = {
   itemId: string
-  machineId: string
+  routingOperationId: string
+  controller: string
   programNo: string
   description: string
   notes: string
@@ -33,7 +38,10 @@ type ProgramRow = {
   isActive: boolean
   createdAt: string
   item: { name: string | null; code: string | null }
-  machine: { name: string | null; code: string | null }
+  machineType: string | null
+  controller: string | null
+  machine: { name: string | null; code: string | null } | null
+  /** The RELEASED version (what operators get) */
   currentVersion: {
     id: string
     version: number
@@ -51,10 +59,18 @@ export default function NCPrograms() {
   const [historyProgram, setHistoryProgram] = useState<ProgramRow | null>(null)
 
   const { register, handleSubmit, control, reset, watch, formState: { errors } } = useForm<UploadForm>({
-    defaultValues: { itemId: '', machineId: '', programNo: '', description: '', notes: '', file: null },
+    defaultValues: { itemId: '', routingOperationId: '', controller: 'FANUC', programNo: '', description: '', notes: '', file: null },
   })
   const itemId = watch('itemId')
-  const machineId = watch('machineId')
+  const routingOperationId = watch('routingOperationId')
+
+  // Machining steps of the chosen item's routing (outsourced steps have no NC program)
+  const { data: steps = [] } = useQuery({
+    queryKey: ['item-routing-ops', itemId],
+    queryFn: () => masterApi.getItemRouting(itemId),
+    enabled: !!itemId && uploadOpen,
+    select: (d: any) => ((d?.operations ?? []) as any[]).filter(o => !o.isExternal).sort((a, b) => a.sequence - b.sequence),
+  })
 
   const { data, isLoading } = useQuery({
     queryKey: ['nc-programs', page, search],
@@ -71,8 +87,8 @@ export default function NCPrograms() {
   const uploadMutation = useMutation({
     mutationFn: (form: UploadForm) => {
       const fd = new FormData()
-      fd.append('itemId', form.itemId)
-      fd.append('machineId', form.machineId)
+      fd.append('routingOperationId', form.routingOperationId)
+      fd.append('controller', form.controller)
       fd.append('programNo', form.programNo)
       if (form.description) fd.append('description', form.description)
       if (form.notes) fd.append('notes', form.notes)
@@ -81,22 +97,11 @@ export default function NCPrograms() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['nc-programs'] })
-      toast({ title: 'NC program uploaded successfully' })
+      toast({ title: 'Uploaded as a draft version', description: 'Prove it out on the machine, then release it (Versions).' })
       setUploadOpen(false)
       reset()
     },
     onError: (e: any) => toast({ title: 'Upload failed', description: e?.response?.data?.message, variant: 'destructive' }),
-  })
-
-  const setCurrentMutation = useMutation({
-    mutationFn: ({ programId, versionId }: { programId: string; versionId: string }) =>
-      engineeringApi.setCurrentNcVersion(programId, versionId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['nc-programs'] })
-      qc.invalidateQueries({ queryKey: ['nc-program-detail'] })
-      toast({ title: 'Active version updated' })
-    },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
   const columns: ColumnDef<ProgramRow>[] = [
@@ -122,21 +127,21 @@ export default function NCPrograms() {
     },
     {
       id: 'machine',
-      header: 'Machine',
+      header: 'Machine type',
       cell: ({ row: { original: r } }) => (
         <div>
-          <p className="text-sm">{r.machine?.name || '-'}</p>
-          <p className="text-xs text-muted-foreground font-mono">{r.machine?.code}</p>
+          <p className="text-sm">{r.machineType || '-'}{r.controller ? <span className="text-xs text-muted-foreground"> · {r.controller}</span> : null}</p>
+          {r.machine?.code && <p className="text-xs text-muted-foreground font-mono">proven on {r.machine.code}</p>}
         </div>
       ),
     },
     {
       id: 'version',
-      header: 'Current Version',
+      header: 'Released',
       cell: ({ row: { original: r } }) => (
         r.currentVersion
-          ? <Badge variant="outline" className="font-mono">v{r.currentVersion.version}</Badge>
-          : <span className="text-xs text-muted-foreground">No version</span>
+          ? <Badge variant="success" className="font-mono">v{r.currentVersion.version}</Badge>
+          : <span className="text-xs text-amber-700">None released</span>
       ),
     },
     {
@@ -175,7 +180,7 @@ export default function NCPrograms() {
     <div>
       <PageHeader
         title="NC Programs"
-        description="CNC machining programs linked to parts and machines"
+        description="Programs per routing step — new versions are drafts until proven out and released"
         breadcrumbs={[{ label: 'Engineering' }, { label: 'NC Programs' }]}
         actions={
           <Button onClick={() => setUploadOpen(true)}>
@@ -200,13 +205,13 @@ export default function NCPrograms() {
         open={uploadOpen}
         onOpenChange={(o) => { setUploadOpen(o); if (!o) reset() }}
         title="Upload NC Program"
-        description="Upload an NC file for a part. If the program number already exists, a new version is added automatically."
+        description="Upload the CAM file for a routing step. An existing program number gets a new draft version."
         footer={
           <>
             <Button variant="outline" onClick={() => { setUploadOpen(false); reset() }}>Cancel</Button>
             <Button
               onClick={handleSubmit((d) => uploadMutation.mutate(d))}
-              disabled={uploadMutation.isPending || !itemId || !machineId}
+              disabled={uploadMutation.isPending || !itemId || !routingOperationId}
             >
               {uploadMutation.isPending ? 'Uploading...' : 'Upload'}
             </Button>
@@ -222,13 +227,20 @@ export default function NCPrograms() {
               render={({ field }) => <ItemCombobox value={field.value} onChange={field.onChange} />}
             />
           </FormField>
-          <FormField label="Machine" required error={errors.machineId?.message}>
-            <Controller
-              control={control}
-              name="machineId"
-              rules={{ required: 'Select a machine' }}
-              render={({ field }) => <MachineCombobox value={field.value} onChange={field.onChange} />}
-            />
+          <FormField label="Routing step" required error={errors.routingOperationId?.message}
+            hint={itemId && !steps.length ? 'This item has no machining steps in its routing yet' : undefined}>
+            <select {...register('routingOperationId', { required: 'Select the step' })} disabled={!itemId}
+              className="h-9 w-full rounded-md border bg-background px-2 text-sm">
+              <option value="">— choose step —</option>
+              {steps.map((s: any) => (
+                <option key={s.id} value={s.id}>Op {s.sequence} — {s.operation?.name ?? '?'}{s.machineType ? ` (${s.machineType})` : ''}</option>
+              ))}
+            </select>
+          </FormField>
+          <FormField label="Controller">
+            <select {...register('controller')} className="h-9 w-full rounded-md border bg-background px-2 text-sm">
+              {CONTROLLERS.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
           </FormField>
           <FormField label="Program No." required error={errors.programNo?.message}>
             <Input
@@ -240,8 +252,8 @@ export default function NCPrograms() {
           <FormField label="Description">
             <Input {...register('description')} placeholder="Brief description of the program" />
           </FormField>
-          <FormField label="NC File (.nc / .txt / .mpf)">
-            <Input type="file" accept=".nc,.txt,.mpf,.cnc,.gcode" {...register('file')} />
+          <FormField label="NC File from CAM" required error={errors.file?.message as string | undefined}>
+            <Input type="file" accept={NC_ACCEPT} {...register('file', { required: 'Choose the file' })} />
           </FormField>
           <FormField label="Version Notes">
             <Textarea {...register('notes')} rows={2} placeholder="What was changed or set up in this version?" />
@@ -254,51 +266,13 @@ export default function NCPrograms() {
         open={!!historyProgram}
         onOpenChange={(o) => { if (!o) setHistoryProgram(null) }}
         title={`Version History — ${historyProgram?.programNo ?? ''}`}
-        description={`${historyProgram?.item?.name ?? ''} on ${historyProgram?.machine?.name ?? ''}`}
+        description={`${historyProgram?.item?.name ?? ''} · ${historyProgram?.machineType ?? ''} — Draft → Mark Proven (first piece OK) → Release`}
       >
         {historyLoading ? (
           <p className="text-sm text-muted-foreground py-4 text-center">Loading...</p>
         ) : (
-          <div className="space-y-2 max-h-96 overflow-y-auto">
-            {((historyData as any)?.versions ?? []).length === 0 ? (
-              <p className="text-sm text-muted-foreground py-4 text-center">No versions yet.</p>
-            ) : (
-              (historyData as any).versions.map((ver: any) => {
-                const url = getFileUrl(ver.filePath)
-                return (
-                  <div
-                    key={ver.id}
-                    className={`rounded-md border p-3 ${ver.isCurrent ? 'border-primary bg-primary/5' : ''}`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Badge variant={ver.isCurrent ? 'default' : 'outline'} className="font-mono">v{ver.version}</Badge>
-                        {ver.isCurrent && <span className="text-xs text-muted-foreground">Current</span>}
-                      </div>
-                      <div className="flex gap-1">
-                        {url && (
-                          <a href={url} target="_blank" rel="noreferrer">
-                            <Button variant="ghost" size="sm"><Download className="h-3.5 w-3.5" /></Button>
-                          </a>
-                        )}
-                        {!ver.isCurrent && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setCurrentMutation.mutate({ programId: historyProgram!.id, versionId: ver.id })}
-                            disabled={setCurrentMutation.isPending}
-                          >
-                            <Star className="h-3.5 w-3.5 mr-1" />Set Current
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                    {ver.notes && <p className="text-xs text-muted-foreground mt-1">{ver.notes}</p>}
-                    <p className="text-xs text-muted-foreground mt-1">{formatDateTime(ver.createdAt)}</p>
-                  </div>
-                )
-              })
-            )}
+          <div className="max-h-96 overflow-y-auto">
+            <NcVersionList programId={historyProgram!.id} versions={(historyData as any)?.versions ?? []} />
           </div>
         )}
       </Modal>

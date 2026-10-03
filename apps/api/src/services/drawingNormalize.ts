@@ -92,7 +92,7 @@ const signed = (v: number, d: number) => (v >= 0 ? '+' : '-') + fmt(Math.abs(v),
 /** '2"', '2 inch', '2 in', 'DN50' → comparable key */
 export const sizeKey = (s: string) => s.toUpperCase().replace(/INCH(ES)?|IN\b|["”″']/g, '').replace(/\s+/g, '')
 /** 'Ø A', '⌀a', 'T (Min)' → comparable key */
-const colKey = (s: string) => s.toUpperCase().replace(/[⌀∅]/g, 'Ø').replace(/\((MIN|MAX|REF)\)|\bMIN\.?|\bMAX\.?|\bREF\b/g, '').replace(/[\s.()]/g, '')
+export const colKey = (s: string) => s.toUpperCase().replace(/[⌀∅]/g, 'Ø').replace(/\((MIN|MAX|REF)\)|\bMIN\.?|\bMAX\.?|\bREF\b/g, '').replace(/[\s.()]/g, '')
 
 // ── ISO 286 fits ──────────────────────────────────────────────────────────────
 

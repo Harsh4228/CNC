@@ -7,7 +7,7 @@ import {
 } from '@/db/schema/master.schema'
 import {
   uuid, optUuid, reqText, optText, optPosInt, optNum, amount, reqDate, optDate, bool,
-  idParams, uuidParams, listQuery, listQueryWith, emptyObject,
+  idParams, listQuery, listQueryWith, emptyObject,
 } from '@/utils/validation'
 
 // ── Local primitives ─────────────────────────────────────────────────────────
@@ -22,7 +22,6 @@ const optEmail = z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().em
 const timeOfDay = z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, 'Use HH:MM')
 
 export { idParams }
-export const certParams = uuidParams('id', 'certId')
 export { listQuery, emptyObject }
 
 // Routings list can filter by item
@@ -64,32 +63,7 @@ const vendorFields = {
 export const createVendorSchema = z.object(vendorFields)
 export const updateVendorSchema = z.object(vendorFields).partial()
 
-// ── EMPLOYEES ────────────────────────────────────────────────────────────────
-const employeeFields = {
-  code: reqText(50),
-  name: reqText(255),
-  userId: optUuid,
-  department: optText(100),
-  designation: optText(100),
-  shiftId: optUuid,
-  dateOfJoining: optDate,
-  phone: optText(20),
-  email: optEmail,
-  aadharNo: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().regex(/^\d{4} ?\d{4} ?\d{4}$/,'Aadhaar must be 12 digits').nullable()),
-  bankAccount: optText(50),
-  ifsc: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Invalid IFSC').nullable()),
-  isActive: bool.optional(),
-}
-export const createEmployeeSchema = z.object(employeeFields)
-export const updateEmployeeSchema = z.object(employeeFields).partial()
-
-export const createCertificationSchema = z.object({
-  machineId: optUuid,
-  operationId: optUuid,
-  certifiedAt: reqDate,
-  expiryDate: optDate,
-  notes: optText(2000),
-})
+// Employees are added / edited in HR (modules/hr/hr.validators.ts)
 
 // ── MACHINES ─────────────────────────────────────────────────────────────────
 const machineCostLine = z.object({
@@ -114,6 +88,8 @@ const machineRateFields = {
   salvageValue: amount,
   usefulLifeYears: optPosInt,
   depreciationRate: optNum,
+  // Productive share of available hours; blank = shop default
+  utilizationPercent: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().min(1).max(100).nullable().transform(v => (v === null ? null : String(v)))),
 }
 
 const machineFields = {
@@ -173,6 +149,12 @@ export const createPmScheduleSchema = z.object({
   isActive: bool.optional(),
 })
 
+export const STOCK_SHAPES = ['ROUND_BAR', 'HEX_BAR', 'SQUARE_BAR', 'FLAT_BAR', 'PLATE', 'TUBE', 'CASTING', 'FORGING', 'OTHER'] as const
+/** GET /items/duplicates — warning on the item form */
+export const itemDuplicatesQuery = z.object({
+  code: optText(50).optional(), customerPartNo: optText(100).optional(), drawingNo: optText(100).optional(), excludeId: uuid.optional(),
+})
+
 // ── ITEMS ────────────────────────────────────────────────────────────────────
 const itemFields = {
   code: reqText(50),
@@ -184,10 +166,16 @@ const itemFields = {
   weightKg: optNum,
   unit: z.preprocess(v => (isBlank(v) ? undefined : v), z.string().trim().max(20).optional()),
   customerId: optUuid,
+  customerPartNo: optText(100),
+  // Raw stock per piece (status is changed only through release / unrelease)
+  stockShape: z.preprocess(v => (isBlank(v) ? null : v), z.enum(STOCK_SHAPES).nullable()).optional(),
+  stockSizeMm: optNum,
+  stockWidthMm: optNum,
+  stockLengthMm: optNum,
+  stockWeightKg: optNum,
   isActive: bool.optional(),
 }
-export const createItemSchema = z.object(itemFields)
-export const updateItemSchema = z.object(itemFields).partial()
+// createItemSchema / updateItemSchema are defined after bomLine (they carry the BOM + drawing links)
 
 const toolLine = z.object({
   toolId: uuid,
@@ -215,11 +203,18 @@ export const routingOperationLine = z.object({
   id: uuid.optional(),
   sequence: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(0).optional()),
   operationId: uuid,
-  machineType: optText(100),
+  // A machine TYPE (the job runs on whichever machine of the type is free); its rate prices the quote
+  machineType: z.preprocess(
+    v => (isBlank(v) ? null : typeof v === 'string' ? v.trim().toUpperCase().replace(/[\s-]+/g, '_') : v),
+    z.enum(machineTypeEnum.enumValues, { errorMap: () => ({ message: 'Pick a machine type from the list' }) }).nullable(),
+  ).optional(),
   setupTimeMin: optNum,
   cycleTimeMin: optNum,
   isExternal: bool.optional(),
   vendorId: optUuid,
+  // Outsourced step price: per piece, or per kg of the item's weight
+  externalRate: optNum,
+  externalRateUnit: z.preprocess(v => (isBlank(v) ? null : v), z.enum(['PIECE', 'KG']).nullable()).optional(),
   notes: optText(2000),
   cuttingSpeedMmin: optNum,
   feedMmRev: optNum,
@@ -234,11 +229,6 @@ export const routingOperationLine = z.object({
   ncProgramRef: optText(100),
   tools: z.array(toolLine).max(50).default([]),
   gauges: z.array(gaugeLine).max(50).default([]),
-})
-
-export const createItemRoutingSchema = z.object({
-  revision: z.preprocess(v => (isBlank(v) ? undefined : v), z.union([z.string().min(1), z.coerce.number().int().min(1)]).optional()),
-  operations: z.array(routingOperationLine.omit({ id: true, tools: true, gauges: true })).max(100).default([]),
 })
 
 /** Client sends the array directly; `{ operations: [...] }` is accepted too. */
@@ -258,6 +248,23 @@ export const upsertItemBomSchema = z.preprocess(
   v => (Array.isArray(v) ? v : (v as { items?: unknown } | undefined)?.items),
   z.array(bomLine).max(200),
 )
+
+// ── ITEMS (with BOM + drawing links, from the item page) ─────────────────────
+// `bom` / `drawingIds` replace the item's lines / drawings when present; omit (update only) to leave them untouched.
+// Drawings are optional (usually uploaded from the item's Drawings tab); when sent, `primaryDrawingId` picks the
+// primary one (default: current / oldest).
+// items.drawing_no is not accepted here: it mirrors the primary drawing's number.
+const itemBom = z.array(bomLine).max(200)
+  .refine(lines => new Set(lines.map(l => l.materialId)).size === lines.length, 'Each material can be added only once')
+const itemDrawingIds = z.array(uuid).min(1, 'Add at least one drawing').max(50)
+  .refine(ids => new Set(ids).size === ids.length, 'Each drawing can be added only once')
+const { drawingNo: _drawingNo, ...itemFieldsNoDrawingNo } = itemFields
+export const createItemSchema = z.object({
+  ...itemFieldsNoDrawingNo, bom: itemBom.optional(), drawingIds: itemDrawingIds.optional(), primaryDrawingId: optUuid.optional(),
+})
+export const updateItemSchema = z.object(itemFieldsNoDrawingNo).partial().extend({
+  bom: itemBom.optional(), drawingIds: itemDrawingIds.optional(), primaryDrawingId: optUuid.optional(),
+})
 
 // ── OPERATIONS ───────────────────────────────────────────────────────────────
 const operationFields = {
@@ -348,4 +355,11 @@ export const createRejectReasonSchema = z.object({
   description: reqText(2000),
   category: reqText(50),
   isActive: bool.optional(),
+})
+
+// ── MACHINE TYPE RATES (quoting rate per machine type) ───────────────────────
+export const machineTypeParams = z.object({ machineType: z.enum(machineTypeEnum.enumValues) })
+/** null / blank = no fixed rate → the average of the type's machines is used */
+export const setMachineTypeRateSchema = z.object({
+  hourlyRate: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().min(0).nullable()),
 })

@@ -9,7 +9,8 @@ import { cn } from '@/lib/utils'
 
 interface ItemComboboxProps {
   value?: string
-  onChange: (itemId: string) => void
+  /** Second argument is the picked item row (code, name, customerId, ...); undefined when cleared. */
+  onChange: (itemId: string, item?: any) => void
   placeholder?: string
   disabled?: boolean
   className?: string
@@ -41,7 +42,7 @@ export function ItemCombobox({ value, onChange, placeholder = 'Select item...', 
   }, [open])
 
   const handleSelect = (id: string) => {
-    onChange(id)
+    onChange(id, itemList.find(i => i.id === id))
     setOpen(false)
   }
 

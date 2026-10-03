@@ -1,0 +1,21 @@
+// Quoting rate per machine type (see machineRates.ts). Cost data: COST_ROLES only (route-level).
+import { Request, Response, NextFunction } from 'express'
+import { success } from '@/utils/response'
+import { getMachineTypeRates, setMachineTypeRate, type MachineType } from '../machineRates'
+
+export const machineTypeRateController = {
+  list: async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      const rates = await getMachineTypeRates()
+      success(res, rates)
+    } catch (err) { next(err) }
+  },
+
+  /** Body { hourlyRate: number | null } — null goes back to the average of the type's machines. */
+  set: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const rate = await setMachineTypeRate(req.params.machineType as MachineType, req.body.hourlyRate ?? null)
+      success(res, rate, rate.source === 'FIXED' ? 'Fixed rate saved' : 'Using the average of the machines')
+    } catch (err) { next(err) }
+  },
+}

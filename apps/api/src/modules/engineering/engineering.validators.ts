@@ -2,10 +2,11 @@
 // Wire with validate() / validateQuery() / validateParams() from @/middleware/validate
 // Upload routes are multipart: every body field arrives as a string, so run validate() after multer.
 import { z } from 'zod'
-import { ppapStatusEnum } from '@/db/schema'
-import { uuid, optUuid, reqText, optText, idParams, uuidParams, listQueryWith, emptyObject } from '@/utils/validation'
+import { ppapStatusEnum, drawingTypeEnum } from '@/db/schema'
+import { uuid, optUuid, reqText, optText, optDate, bool, idParams, uuidParams, listQueryWith, emptyObject } from '@/utils/validation'
 import { createItemSchema } from '@/modules/master/master.validation'
 import { CONTROLLERS, MACHINE_TYPES, OPERATION_TYPES, drawingExtractionZ } from '@/services/ai.service'
+import { DRAWING_ITEM_FIELDS, type DrawingItemField } from './drawingQuality.service'
 
 const blankToUndef = (v: unknown) => (v === '' || v === null || v === 'ALL' ? undefined : v)
 const optQueryUuid = z.preprocess(blankToUndef, uuid.optional())
@@ -15,30 +16,57 @@ export const emptyQuery = emptyObject
 export const emptyBody = emptyObject
 
 // ── Drawings ──────────────────────────────────────────────────────────────────
-export const listDrawingsQuery = listQueryWith({ itemId: optQueryUuid })
+const optQueryBool = z.preprocess(blankToUndef, bool.optional())
+export const listDrawingsQuery = listQueryWith({ itemId: optQueryUuid, unassigned: optQueryBool })
 export const drawingIdParams = idParams
 export const revisionIdParams = uuidParams('revId')
 
-export const uploadDrawingRevisionSchema = z.object({
-  itemId: uuid,
+// '' / null clear the field (null); omitted = leave unchanged
+const optBodyUuid = z.preprocess(v => (v === '' ? null : v), uuid.nullable().optional())
+const drawingType = z.enum(drawingTypeEnum.enumValues)
+
+/**
+ * Single drawing upload (multipart; the file itself is checked in the service).
+ * - New drawing: drawingNo required; itemId optional (blank = Unassigned until an item is created for it).
+ * - Revision (isRevision=true): drawingId required; itemId, when sent, must be the drawing's item.
+ */
+export const uploadDrawingSchema = z.object({
+  isRevision: bool.optional(),
+  drawingId: optBodyUuid,
+  drawingNo: optText(100),
+  title: optText(300),
+  drawingType: z.preprocess(v => (v === '' ? undefined : v), drawingType.optional()),
+  itemId: optBodyUuid,
+  isPrimary: bool.optional(),
   revision: reqText(20),
   changeNotes: optText(5000),
-  drawingId: optUuid.optional(),
-  newDrawing: z.preprocess(v => v === 'true' || v === true, z.boolean()).optional(),
-  drawingNo: optText(100).optional(),
-  title: optText(300).optional(),
+  receivedDate: optDate,
+  customerRef: optText(100),
+}).superRefine((d, ctx) => {
+  if (d.isRevision && !d.drawingId) ctx.addIssue({ code: 'custom', path: ['drawingId'], message: 'Select the drawing to revise' })
+  if (!d.isRevision && !d.drawingNo) ctx.addIssue({ code: 'custom', path: ['drawingNo'], message: 'Drawing no is required' })
 })
-export const updateDrawingSchema = z.object({ drawingNo: optText(100).optional(), title: optText(300).optional() })
+
+/** Edit drawing details / item link (JSON). itemId null = back to Unassigned. Revisions are not edited here. */
+export const updateDrawingSchema = z.object({
+  drawingNo: reqText(100).optional(),
+  title: optText(300).optional(),
+  drawingType: drawingType.optional(),
+  itemId: optBodyUuid,
+  isPrimary: bool.optional(),
+})
 
 // ── NC programs ───────────────────────────────────────────────────────────────
-export const listNcProgramsQuery = listQueryWith({ itemId: optQueryUuid, machineId: optQueryUuid })
+export const listNcProgramsQuery = listQueryWith({ itemId: optQueryUuid, machineId: optQueryUuid, routingOperationId: optQueryUuid })
 export const ncProgramIdParams = idParams
 export const ncVersionParams = uuidParams('id', 'vId')
 
+/** Upload the CAM file for a routing step → a new DRAFT version (the step gives the item and machine type). */
 export const uploadNcProgramSchema = z.object({
-  itemId: uuid,
-  machineId: uuid,
+  routingOperationId: uuid,
   programNo: reqText(100),
+  machineId: optUuid.optional(),
+  controller: z.preprocess(v => (v === '' ? null : v), z.enum(CONTROLLERS).nullable().optional()),
   description: optText(5000),
   notes: optText(5000),
 })
@@ -142,7 +170,10 @@ export const generateNcSchema = z.object({
 })
 
 export const saveNcSchema = z.object({
-  machineId: uuid,
+  // Optional: the program is for the step's machine type + controller; a machine only when proven on one
+  machineId: optUuid.optional(),
+  /** AI = generated, MANUAL = written / pasted in the editor */
+  source: z.enum(['AI', 'MANUAL']).optional(),
   programRef: reqText(100),
   code: z.string().min(1, 'Program is empty').max(2_000_000),
   controller: z.enum(CONTROLLERS).nullable().optional(),
@@ -150,14 +181,22 @@ export const saveNcSchema = z.object({
   notes: optText(5000).optional(),
 })
 
+/**
+ * New item from an analyzed drawing. The drawing is created in the same call (so the item's
+ * drawingIds / primary are not sent); `drawingNo` = the number the user confirmed in the form,
+ * else the one read from the title block.
+ */
 export const createItemFromDrawingSchema = z.object({
-  item: createItemSchema,
+  item: createItemSchema.omit({ drawingIds: true, primaryDrawingId: true }),
+  drawingNo: optText(100).optional(),
   revision: reqText(20),
   changeNotes: optText(5000).optional(),
   fileName: reqText(80),
   method: z.enum(['AI', 'TEXT']),
   extraction: drawingExtractionZ,
   selectedVariant: z.string().max(50).nullable().optional(),
+  // v2 pipeline run returned by the analysis (review flags, provider / prompt version)
+  runId: z.string().uuid().nullable().optional(),
 })
 
 export const setVariantSchema = z.object({ size: reqText(50) })
@@ -165,3 +204,24 @@ export const setVariantSchema = z.object({ size: reqText(50) })
 // '±0.5', '+0.2/-0.1', '-0.5' — parsed like a printed tolerance; blank clears it
 const tolText = z.preprocess(v => (v === '' ? null : v), z.string().trim().max(40).regex(/^(±|\+|-)\s*\d|^\+.*\/.*-/, 'Use a tolerance like ±0.5 or +0.2/-0.1').nullable().optional())
 export const defaultToleranceSchema = z.object({ linear: tolText, angular: tolText })
+
+// ── Drawing quality: verify dimensions, Excel import, Drawing vs Item ────────
+/** No ids = verify every unverified dimension of the revision */
+export const verifyDimensionsSchema = z.object({ ids: z.array(uuid).max(1000).optional() })
+export const unverifyDimensionsSchema = z.object({ ids: z.array(uuid).min(1).max(1000) })
+/** Multipart form: `confirm` = 'true' saves the rows; otherwise preview only */
+export const importDimensionsSchema = z.object({ confirm: bool.optional() })
+/** ?current=true → download the revision's current dimensions (to edit and upload again) */
+export const dimensionTemplateQuery = z.object({ current: bool.optional() })
+export const applyDrawingFieldsSchema = z.object({
+  fields: z.array(z.enum(Object.keys(DRAWING_ITEM_FIELDS) as [DrawingItemField, ...DrawingItemField[]])).min(1),
+})
+
+/** Dimensions tab "Save": every pending change of the revision at once */
+export const dimensionBatchSchema = z.object({
+  updates: z.array(z.object({ id: uuid, data: updateDimensionSchema })).max(1000).default([]),
+  creates: z.array(createDimensionSchema).max(1000).default([]),
+  deletes: z.array(uuid).max(1000).default([]),
+  verify: z.array(uuid).max(1000).default([]),
+  unverify: z.array(uuid).max(1000).default([]),
+}).refine(b => b.updates.length + b.creates.length + b.deletes.length + b.verify.length + b.unverify.length > 0, { message: 'Nothing to save' })

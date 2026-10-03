@@ -61,3 +61,8 @@ export const dateRangeQuery = z.object({
 })
 
 export const emptyObject = z.object({})
+
+/** Admin reverting an approval / release: the reason is required and kept in the audit log. */
+export const revertReasonSchema = z.object({
+  reason: z.string().trim().min(3, 'Give a short reason (it is kept in the audit log)').max(500),
+})

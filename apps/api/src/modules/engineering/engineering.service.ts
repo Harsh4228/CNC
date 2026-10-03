@@ -1,10 +1,14 @@
-import { eq, desc, and, count, ilike, or } from 'drizzle-orm'
+import { eq, desc, and, count, ilike, or, sql, isNull } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   drawings, drawingRevisions, ncPrograms, ncProgramVersions,
   ppapDocuments, items, machines, customers,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
+import { syncItemPrimary, flagRoutingForReview } from './drawingLinks'
+import { assertDimensionsVerified } from './drawingQuality.service'
+import { addNcVersion, proveNcVersion, releaseNcVersion, revertNcRelease } from './ncProgramVersions'
+import { writeAudit } from '@/services/auditLog'
 
 type PpapStatus = typeof ppapDocuments.$inferSelect['status']
 
@@ -12,9 +16,12 @@ type PpapStatus = typeof ppapDocuments.$inferSelect['status']
 const drawingColumns = {
   id: drawings.id,
   itemId: drawings.itemId,
-  currentRevision: drawings.currentRevision,
   drawingNo: drawings.drawingNo,
   title: drawings.title,
+  drawingType: drawings.drawingType,
+  isPrimary: drawings.isPrimary,
+  currentRevision: drawings.currentRevision,
+  createdAt: drawings.createdAt,
 }
 
 const revisionColumns = {
@@ -22,6 +29,8 @@ const revisionColumns = {
   revision: drawingRevisions.revision,
   filePath: drawingRevisions.filePath,
   changeNotes: drawingRevisions.changeNotes,
+  receivedDate: drawingRevisions.receivedDate,
+  customerRef: drawingRevisions.customerRef,
   approvedBy: drawingRevisions.approvedBy,
   approvedAt: drawingRevisions.approvedAt,
   isCurrent: drawingRevisions.isCurrent,
@@ -32,6 +41,9 @@ const programColumns = {
   id: ncPrograms.id,
   itemId: ncPrograms.itemId,
   machineId: ncPrograms.machineId,
+  machineType: ncPrograms.machineType,
+  controller: ncPrograms.controller,
+  routingOperationId: ncPrograms.routingOperationId,
   programNo: ncPrograms.programNo,
   description: ncPrograms.description,
   isActive: ncPrograms.isActive,
@@ -45,6 +57,9 @@ const versionColumns = {
   filePath: ncProgramVersions.filePath,
   notes: ncProgramVersions.notes,
   isCurrent: ncProgramVersions.isCurrent,
+  status: ncProgramVersions.status,
+  provenAt: ncProgramVersions.provenAt,
+  releasedAt: ncProgramVersions.releasedAt,
   createdAt: ncProgramVersions.createdAt,
 }
 
@@ -60,36 +75,43 @@ const ppapColumns = {
   notes: ppapDocuments.notes,
 }
 
+type DrawingType = typeof drawings.$inferSelect['drawingType']
+
+const assertDrawingNoFree = async (drawingNo: string) => {
+  const [dup] = await db.select({ id: drawings.id }).from(drawings).where(eq(drawings.drawingNo, drawingNo)).limit(1)
+  if (dup) throw new AppError(`Drawing ${drawingNo} already exists — upload it as a revision instead`, 409)
+}
+
+const assertItemExists = async (itemId: string) => {
+  const [item] = await db.select({ id: items.id }).from(items).where(eq(items.id, itemId)).limit(1)
+  if (!item) throw new AppError('Item not found', 404)
+}
+
 export const engineeringService = {
   // ─── DRAWINGS ────────────────────────────────────────────────────────────────
 
-  listDrawings: async (params: { page?: number; pageSize?: number; itemId?: string; search?: string }) => {
+  /** Drawings with their item (and its customer) and current revision. `unassigned` = not linked to an item yet. */
+  listDrawings: async (params: { page?: number; pageSize?: number; itemId?: string; unassigned?: boolean; search?: string }) => {
     const page = params.page ?? 1
     const pageSize = params.pageSize ?? 20
     const offset = (page - 1) * pageSize
 
     const conditions = []
     if (params.itemId) conditions.push(eq(drawings.itemId, params.itemId))
+    if (params.unassigned) conditions.push(isNull(drawings.itemId))
     if (params.search) {
-      const searchCond = or(
-        ilike(items.name, `%${params.search}%`),
-        ilike(items.code, `%${params.search}%`),
-        ilike(drawings.currentRevision, `%${params.search}%`),
-      )
+      const term = `%${params.search}%`
+      const searchCond = or(ilike(drawings.drawingNo, term), ilike(drawings.title, term), ilike(items.code, term), ilike(items.name, term))
       if (searchCond) conditions.push(searchCond)
     }
+    const where = conditions.length ? and(...conditions) : undefined
 
     const rows = await db
       .select({
-        id: drawings.id,
-        itemId: drawings.itemId,
-        currentRevision: drawings.currentRevision,
-        drawingNo: drawings.drawingNo,
-        title: drawings.title,
-        createdAt: drawings.createdAt,
-        itemName: items.name,
+        ...drawingColumns,
         itemCode: items.code,
-        itemDrawingNo: items.drawingNo,
+        itemName: items.name,
+        customerName: customers.name,
         revisionId: drawingRevisions.id,
         filePath: drawingRevisions.filePath,
         changeNotes: drawingRevisions.changeNotes,
@@ -99,12 +121,10 @@ export const engineeringService = {
       })
       .from(drawings)
       .leftJoin(items, eq(drawings.itemId, items.id))
-      .leftJoin(drawingRevisions, and(
-        eq(drawingRevisions.drawingId, drawings.id),
-        eq(drawingRevisions.isCurrent, true),
-      ))
-      .where(conditions.length ? and(...conditions) : undefined)
-      .orderBy(params.itemId ? drawings.createdAt : desc(drawings.createdAt))
+      .leftJoin(customers, eq(items.customerId, customers.id))
+      .leftJoin(drawingRevisions, and(eq(drawingRevisions.drawingId, drawings.id), eq(drawingRevisions.isCurrent, true)))
+      .where(where)
+      .orderBy(desc(drawings.createdAt))
       .limit(pageSize)
       .offset(offset)
 
@@ -112,23 +132,13 @@ export const engineeringService = {
       .select({ total: count() })
       .from(drawings)
       .leftJoin(items, eq(drawings.itemId, items.id))
-      .where(conditions.length ? and(...conditions) : undefined)
+      .where(where)
 
-    const result = rows.map(r => ({
-      id: r.id,
-      itemId: r.itemId,
-      currentRevision: r.currentRevision,
-      drawingNo: r.drawingNo,
-      title: r.title,
-      createdAt: r.createdAt,
-      item: { name: r.itemName, code: r.itemCode, drawingNo: r.itemDrawingNo },
-      currentRevisionData: r.revisionId ? {
-        id: r.revisionId,
-        filePath: r.filePath,
-        changeNotes: r.changeNotes,
-        approvedBy: r.approvedBy,
-        approvedAt: r.approvedAt,
-        createdAt: r.revCreatedAt,
+    const result = rows.map(({ itemCode, itemName, customerName, revisionId, filePath, changeNotes, approvedBy, approvedAt, revCreatedAt, ...d }) => ({
+      ...d,
+      item: d.itemId ? { id: d.itemId, code: itemCode, name: itemName, customerName } : null,
+      currentRevisionData: revisionId ? {
+        id: revisionId, filePath, changeNotes, approvedBy, approvedAt, createdAt: revCreatedAt,
       } : null,
     }))
 
@@ -137,105 +147,165 @@ export const engineeringService = {
 
   getDrawing: async (id: string) => {
     const [drawing] = await db
-      .select({
-        id: drawings.id,
-        itemId: drawings.itemId,
-        currentRevision: drawings.currentRevision,
-        drawingNo: drawings.drawingNo,
-        title: drawings.title,
-        itemName: items.name,
-        itemCode: items.code,
-        itemDrawingNo: items.drawingNo,
-      })
+      .select({ ...drawingColumns, itemCode: items.code, itemName: items.name, customerName: customers.name })
       .from(drawings)
       .leftJoin(items, eq(drawings.itemId, items.id))
+      .leftJoin(customers, eq(items.customerId, customers.id))
       .where(eq(drawings.id, id))
       .limit(1)
-
     if (!drawing) throw new AppError('Drawing not found', 404)
 
-    const revisions = await db
-      .select(revisionColumns)
-      .from(drawingRevisions)
+    const revisions = await db.select(revisionColumns).from(drawingRevisions)
       .where(eq(drawingRevisions.drawingId, id))
       .orderBy(desc(drawingRevisions.createdAt))
-
-    return {
-      id: drawing.id,
-      itemId: drawing.itemId,
-      currentRevision: drawing.currentRevision,
-      drawingNo: drawing.drawingNo,
-      title: drawing.title,
-      item: { name: drawing.itemName, code: drawing.itemCode, drawingNo: drawing.itemDrawingNo },
+    const { itemCode, itemName, customerName, ...rest } = drawing
+    const result = {
+      ...rest,
+      item: rest.itemId ? { id: rest.itemId, code: itemCode, name: itemName, customerName } : null,
       revisions,
     }
+    return result
   },
 
   /**
-   * drawingId → new revision of that drawing; newDrawing → an additional drawing for the item;
-   * neither → revision of the item's first drawing (created when the item has none).
+   * The single upload entry point (Drawings page and item page).
+   * - New drawing: registers it with its first revision; optionally assigned to an item (else Unassigned).
+   * - Revision (`isRevision`): adds a new current revision to an existing drawing; a new revision of a
+   *   primary drawing flags the item's routing for review.
+   * The file is mandatory in both cases.
    */
-  uploadDrawingRevision: async (params: {
-    itemId: string
-    revision: string
-    changeNotes?: string | null
-    filePath?: string
+  uploadDrawing: async (params: {
+    isRevision?: boolean
     drawingId?: string | null
-    newDrawing?: boolean
     drawingNo?: string | null
     title?: string | null
+    drawingType?: DrawingType
+    itemId?: string | null
+    isPrimary?: boolean
+    revision: string
+    changeNotes?: string | null
+    receivedDate?: Date | null
+    customerRef?: string | null
+    filePath?: string
   }) => {
-    let drawing: typeof drawings.$inferSelect | undefined
-    if (params.drawingId) {
-      ;[drawing] = await db.select().from(drawings).where(and(eq(drawings.id, params.drawingId), eq(drawings.itemId, params.itemId))).limit(1)
-      if (!drawing) throw new AppError('Drawing not found for this item', 404)
-    } else if (!params.newDrawing) {
-      ;[drawing] = await db.select().from(drawings).where(eq(drawings.itemId, params.itemId)).orderBy(drawings.createdAt).limit(1)
+    if (!params.filePath) throw new AppError('Attach the drawing file', 422)
+    const revisionValues = {
+      revision: params.revision,
+      filePath: params.filePath,
+      changeNotes: params.changeNotes ?? null,
+      receivedDate: params.receivedDate ?? null,
+      customerRef: params.customerRef ?? null,
+      isCurrent: true,
     }
 
-    return db.transaction(async tx => {
-      if (!drawing) {
-        ;[drawing] = await tx.insert(drawings).values({
-          itemId: params.itemId, drawingNo: params.drawingNo ?? null, title: params.title ?? null,
-        }).returning()
-      } else {
-        const dup = await tx.select({ id: drawingRevisions.id }).from(drawingRevisions)
-          .where(and(eq(drawingRevisions.drawingId, drawing.id), eq(drawingRevisions.revision, params.revision))).limit(1)
-        if (dup.length) throw new AppError(`Revision ${params.revision} already exists for this drawing`, 409)
+    if (params.isRevision) {
+      const [drawing] = await db.select(drawingColumns).from(drawings).where(eq(drawings.id, params.drawingId!)).limit(1)
+      if (!drawing) throw new AppError('Drawing not found', 404)
+      if (params.itemId && drawing.itemId !== params.itemId) throw new AppError('That drawing does not belong to the selected item', 422)
+      const [dupRev] = await db.select({ id: drawingRevisions.id }).from(drawingRevisions)
+        .where(and(eq(drawingRevisions.drawingId, drawing.id), sql`lower(${drawingRevisions.revision}) = lower(${params.revision})`))
+        .limit(1)
+      if (dupRev) throw new AppError(`Revision ${params.revision} already exists for ${drawing.drawingNo}`, 409)
+
+      await db.transaction(async (tx) => {
+        await tx.update(drawingRevisions).set({ isCurrent: false }).where(eq(drawingRevisions.drawingId, drawing.id))
+        await tx.insert(drawingRevisions).values({ ...revisionValues, drawingId: drawing.id })
+        await tx.update(drawings).set({ currentRevision: params.revision }).where(eq(drawings.id, drawing.id))
+        if (drawing.itemId && drawing.isPrimary) await flagRoutingForReview(tx, drawing.itemId)
+      })
+      return engineeringService.getDrawing(drawing.id)
+    }
+
+    if (!params.drawingNo) throw new AppError('Drawing no is required', 422)
+    await assertDrawingNoFree(params.drawingNo)
+    if (params.itemId) await assertItemExists(params.itemId)
+
+    const drawingId = await db.transaction(async (tx) => {
+      const [drawing] = await tx.insert(drawings).values({
+        drawingNo: params.drawingNo!,
+        title: params.title ?? null,
+        drawingType: params.drawingType ?? 'PART',
+        itemId: params.itemId ?? null,
+        currentRevision: params.revision,
+      }).returning({ id: drawings.id })
+      await tx.insert(drawingRevisions).values({ ...revisionValues, drawingId: drawing.id })
+      if (params.itemId) {
+        await syncItemPrimary(tx, params.itemId, params.isPrimary ? drawing.id : undefined)
+        await flagRoutingForReview(tx, params.itemId)
       }
-      await tx.update(drawingRevisions).set({ isCurrent: false }).where(eq(drawingRevisions.drawingId, drawing!.id))
-      const [revision] = await tx.insert(drawingRevisions).values({
-        drawingId: drawing!.id,
-        revision: params.revision,
-        filePath: params.filePath ?? null,
-        changeNotes: params.changeNotes ?? null,
-        isCurrent: true,
-      }).returning(revisionColumns)
-      await tx.update(drawings).set({ currentRevision: params.revision }).where(eq(drawings.id, drawing!.id))
-      return { drawing: { id: drawing!.id, itemId: drawing!.itemId, drawingNo: drawing!.drawingNo, title: drawing!.title }, revision }
+      return drawing.id
     })
+    return engineeringService.getDrawing(drawingId)
   },
 
-  /** Makes an older (or newer) revision the current one again. */
+  /**
+   * Edits drawing details and its item link. `itemId: null` returns it to Unassigned; refused when it is
+   * the item's only drawing (every item needs one). `isPrimary: true` makes it the item's primary drawing.
+   */
+  updateDrawing: async (id: string, params: {
+    drawingNo?: string
+    title?: string | null
+    drawingType?: DrawingType
+    itemId?: string | null
+    isPrimary?: boolean
+  }) => {
+    const [drawing] = await db.select(drawingColumns).from(drawings).where(eq(drawings.id, id)).limit(1)
+    if (!drawing) throw new AppError('Drawing not found', 404)
+    if (params.drawingNo && params.drawingNo !== drawing.drawingNo) await assertDrawingNoFree(params.drawingNo)
+    if (params.itemId) await assertItemExists(params.itemId)
+
+    const newItemId = params.itemId === undefined ? drawing.itemId : params.itemId
+    const itemChanged = newItemId !== drawing.itemId
+    if (itemChanged && drawing.itemId) {
+      const [{ n }] = await db.select({ n: count() }).from(drawings).where(eq(drawings.itemId, drawing.itemId))
+      if (Number(n) <= 1) throw new AppError('This is the only drawing of its item. Add another drawing to that item before moving it', 422)
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.update(drawings).set({
+        drawingNo: params.drawingNo,
+        title: params.title,
+        drawingType: params.drawingType,
+        itemId: newItemId,
+        ...(itemChanged ? { isPrimary: false } : {}),
+      }).where(eq(drawings.id, id))
+      if (itemChanged && drawing.itemId) {
+        await syncItemPrimary(tx, drawing.itemId)
+        await flagRoutingForReview(tx, drawing.itemId)
+      }
+      if (newItemId) {
+        await syncItemPrimary(tx, newItemId, params.isPrimary ? id : undefined)
+        await flagRoutingForReview(tx, newItemId)
+      }
+    })
+    return engineeringService.getDrawing(id)
+  },
+
+  /**
+   * Makes an older (or newer) revision the current one again. On a primary drawing this changes the
+   * revision the item is made to, so its routing is flagged for review like a new upload.
+   */
   setCurrentRevision: async (revisionId: string) => {
-    const [rev] = await db.select({ id: drawingRevisions.id, drawingId: drawingRevisions.drawingId, revision: drawingRevisions.revision })
-      .from(drawingRevisions).where(eq(drawingRevisions.id, revisionId)).limit(1)
+    const [rev] = await db
+      .select({ id: drawingRevisions.id, drawingId: drawingRevisions.drawingId, revision: drawingRevisions.revision, itemId: drawings.itemId, isPrimary: drawings.isPrimary })
+      .from(drawingRevisions)
+      .innerJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
+      .where(eq(drawingRevisions.id, revisionId))
+      .limit(1)
     if (!rev) throw new AppError('Revision not found', 404)
     await db.transaction(async tx => {
       await tx.update(drawingRevisions).set({ isCurrent: false }).where(eq(drawingRevisions.drawingId, rev.drawingId))
       await tx.update(drawingRevisions).set({ isCurrent: true }).where(eq(drawingRevisions.id, revisionId))
       await tx.update(drawings).set({ currentRevision: rev.revision }).where(eq(drawings.id, rev.drawingId))
+      if (rev.itemId && rev.isPrimary) await flagRoutingForReview(tx, rev.itemId)
     })
-    return rev
+    const current = { id: rev.id, drawingId: rev.drawingId, revision: rev.revision }
+    return current
   },
 
-  updateDrawing: async (id: string, data: { drawingNo?: string | null; title?: string | null }) => {
-    const [d] = await db.update(drawings).set(data).where(eq(drawings.id, id)).returning(drawingColumns)
-    if (!d) throw new AppError('Drawing not found', 404)
-    return d
-  },
-
+  /** Approval needs every dimension verified by a person (AI / text / Excel rows are only suggestions). */
   approveDrawingRevision: async (revisionId: string, approvedBy: string) => {
+    await assertDimensionsVerified(db, revisionId, 'approve this drawing revision')
     const [revision] = await db
       .update(drawingRevisions)
       .set({ approvedBy, approvedAt: new Date() })
@@ -245,9 +315,29 @@ export const engineeringService = {
     return revision
   },
 
+  /** Admin only (route): approved → pending approval, with a reason in the audit log. */
+  revertDrawingApproval: async (revisionId: string, userId: string, reason: string) => {
+    return db.transaction(async (tx) => {
+      const [before] = await tx.select({ approvedAt: drawingRevisions.approvedAt, approvedBy: drawingRevisions.approvedBy })
+        .from(drawingRevisions).where(eq(drawingRevisions.id, revisionId)).limit(1)
+      if (!before) throw new AppError('Revision not found', 404)
+      if (!before.approvedAt) throw new AppError('This revision is not approved', 400)
+      const [revision] = await tx.update(drawingRevisions).set({ approvedAt: null, approvedBy: null })
+        .where(eq(drawingRevisions.id, revisionId)).returning(revisionColumns)
+      await writeAudit(tx, {
+        userId, action: 'REVERT_APPROVAL', entityType: 'drawing_revision', entityId: revisionId,
+        oldValues: before, newValues: { approved: false, reason },
+      })
+      return revision
+    })
+  },
+
+  revertNcRelease: (ncProgramId: string, versionId: string, userId: string, reason: string) =>
+    revertNcRelease(ncProgramId, versionId, userId, reason),
+
   // ─── NC PROGRAMS ──────────────────────────────────────────────────────────────
 
-  listNcPrograms: async (params: { page?: number; pageSize?: number; itemId?: string; machineId?: string; search?: string }) => {
+  listNcPrograms: async (params: { page?: number; pageSize?: number; itemId?: string; machineId?: string; routingOperationId?: string; search?: string }) => {
     const page = params.page ?? 1
     const pageSize = params.pageSize ?? 20
     const offset = (page - 1) * pageSize
@@ -255,6 +345,7 @@ export const engineeringService = {
     const conditions = [eq(ncPrograms.isActive, true)]
     if (params.itemId) conditions.push(eq(ncPrograms.itemId, params.itemId))
     if (params.machineId) conditions.push(eq(ncPrograms.machineId, params.machineId))
+    if (params.routingOperationId) conditions.push(eq(ncPrograms.routingOperationId, params.routingOperationId))
     if (params.search) {
       const searchCond = or(
         ilike(ncPrograms.programNo, `%${params.search}%`),
@@ -268,6 +359,9 @@ export const engineeringService = {
         id: ncPrograms.id,
         itemId: ncPrograms.itemId,
         machineId: ncPrograms.machineId,
+        machineType: ncPrograms.machineType,
+        controller: ncPrograms.controller,
+        routingOperationId: ncPrograms.routingOperationId,
         programNo: ncPrograms.programNo,
         description: ncPrograms.description,
         isActive: ncPrograms.isActive,
@@ -304,12 +398,16 @@ export const engineeringService = {
       id: r.id,
       itemId: r.itemId,
       machineId: r.machineId,
+      machineType: r.machineType,
+      routingOperationId: r.routingOperationId,
+      controller: r.controller,
       programNo: r.programNo,
       description: r.description,
       isActive: r.isActive,
       createdAt: r.createdAt,
       item: { name: r.itemName, code: r.itemCode },
-      machine: { name: r.machineName, code: r.machineCode },
+      machine: r.machineName ? { name: r.machineName, code: r.machineCode } : null,
+      // The RELEASED version (what operators get); drafts / proven versions are on the program page
       currentVersion: r.versionId ? {
         id: r.versionId,
         version: r.version,
@@ -328,6 +426,9 @@ export const engineeringService = {
         id: ncPrograms.id,
         itemId: ncPrograms.itemId,
         machineId: ncPrograms.machineId,
+        machineType: ncPrograms.machineType,
+        controller: ncPrograms.controller,
+        routingOperationId: ncPrograms.routingOperationId,
         programNo: ncPrograms.programNo,
         description: ncPrograms.description,
         isActive: ncPrograms.isActive,
@@ -355,100 +456,41 @@ export const engineeringService = {
       id: prog.id,
       itemId: prog.itemId,
       machineId: prog.machineId,
+      machineType: prog.machineType,
+      controller: prog.controller,
+      routingOperationId: prog.routingOperationId,
       programNo: prog.programNo,
       description: prog.description,
       isActive: prog.isActive,
       createdAt: prog.createdAt,
       item: { name: prog.itemName, code: prog.itemCode },
-      machine: { name: prog.machineName, code: prog.machineCode },
+      machine: prog.machineName ? { name: prog.machineName, code: prog.machineCode } : null,
       versions,
     }
   },
 
+  /** Upload the CAM file for a routing step → next DRAFT version of its program (prove out, then release). */
   uploadNcProgram: async (params: {
-    itemId: string
-    machineId: string
+    routingOperationId: string
     programNo: string
+    filePath: string
+    machineId?: string | null
+    controller?: string | null
     description?: string | null
     notes?: string | null
-    filePath?: string
-    createdBy?: string
+    createdBy: string
   }) => {
-    // Check if program already exists for this item+machine (by programNo)
-    let [prog] = await db.select(programColumns).from(ncPrograms).where(eq(ncPrograms.programNo, params.programNo)).limit(1)
-
-    if (prog && prog.itemId !== params.itemId) {
-      throw new AppError(`Program number "${params.programNo}" already belongs to another item`, 409)
-    }
-
-    if (prog) {
-      // Add a new version to existing program
-      const [latest] = await db
-        .select({ version: ncProgramVersions.version })
-        .from(ncProgramVersions)
-        .where(eq(ncProgramVersions.ncProgramId, prog.id))
-        .orderBy(desc(ncProgramVersions.version))
-        .limit(1)
-
-      const nextVersion = (latest?.version ?? 0) + 1
-
-      await db.update(ncProgramVersions).set({ isCurrent: false }).where(eq(ncProgramVersions.ncProgramId, prog.id))
-
-      const [version] = await db.insert(ncProgramVersions).values({
-        ncProgramId: prog.id,
-        version: nextVersion,
-        filePath: params.filePath ?? null,
-        notes: params.notes ?? null,
-        createdBy: params.createdBy ?? null,
-        isCurrent: true,
-      }).returning(versionColumns)
-
-      return { program: prog, version }
-    } else {
-      // Create new program + first version
-      ;[prog] = await db.insert(ncPrograms).values({
-        itemId: params.itemId,
-        machineId: params.machineId,
-        programNo: params.programNo,
-        description: params.description ?? null,
-        isActive: true,
-      }).returning(programColumns)
-
-      const [version] = await db.insert(ncProgramVersions).values({
-        ncProgramId: prog.id,
-        version: 1,
-        filePath: params.filePath ?? null,
-        notes: params.notes ?? null,
-        createdBy: params.createdBy ?? null,
-        isCurrent: true,
-      }).returning(versionColumns)
-
-      return { program: prog, version }
-    }
+    return db.transaction(tx => addNcVersion(tx, {
+      routingOperationId: params.routingOperationId, programNo: params.programNo, filePath: params.filePath,
+      machineId: params.machineId ?? null, controller: params.controller ?? null,
+      description: params.description, notes: params.notes ?? 'Uploaded from CAM — prove out before release',
+      userId: params.createdBy,
+    }))
   },
 
-  setCurrentNcVersion: async (versionId: string, ncProgramId: string) => {
-    // The version must belong to the program in the URL — otherwise we'd clear this
-    // program's current version and flag another program's version as current.
-    const [exists] = await db
-      .select({ id: ncProgramVersions.id })
-      .from(ncProgramVersions)
-      .where(and(eq(ncProgramVersions.id, versionId), eq(ncProgramVersions.ncProgramId, ncProgramId)))
-      .limit(1)
-    if (!exists) throw new AppError('Version not found', 404)
+  proveNcVersion: (ncProgramId: string, versionId: string, userId: string) => proveNcVersion(ncProgramId, versionId, userId),
+  releaseNcVersion: (ncProgramId: string, versionId: string, userId: string) => releaseNcVersion(ncProgramId, versionId, userId),
 
-    return db.transaction(async tx => {
-      await tx.update(ncProgramVersions).set({ isCurrent: false }).where(eq(ncProgramVersions.ncProgramId, ncProgramId))
-      const [version] = await tx
-        .update(ncProgramVersions)
-        .set({ isCurrent: true })
-        .where(eq(ncProgramVersions.id, versionId))
-        .returning(versionColumns)
-      return version
-    })
-  },
-
-  // ─── PPAP ────────────────────────────────────────────────────────────────────
 
   listPpapDocuments: async (params: { page?: number; pageSize?: number; itemId?: string; customerId?: string; status?: PpapStatus }) => {
     const page = params.page ?? 1

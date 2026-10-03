@@ -3,13 +3,17 @@ import { engineeringController } from './engineering.controller'
 import { requireAny, requireInternal } from '@/middleware/rbac'
 import { upload } from '@/middleware/upload'
 import { validate } from '@/middleware/validate'
+import { requireRole } from '@/middleware/rbac'
+import { revertReasonSchema } from '@/utils/validation'
 import {
   emptyQuery, emptyBody,
-  listDrawingsQuery, drawingIdParams, revisionIdParams, uploadDrawingRevisionSchema, updateDrawingSchema,
+  listDrawingsQuery, drawingIdParams, revisionIdParams, uploadDrawingSchema, updateDrawingSchema,
   listNcProgramsQuery, ncProgramIdParams, ncVersionParams, uploadNcProgramSchema,
   listPpapQuery, ppapIdParams, createPpapSchema, updatePpapSchema,
   dimIdParams, createDimensionSchema, updateDimensionSchema,
   opIdParams, jobIdParams, itemIdParams, confirmPlanSchema, generateNcSchema, saveNcSchema, createItemFromDrawingSchema, setVariantSchema, defaultToleranceSchema,
+  verifyDimensionsSchema, unverifyDimensionsSchema, importDimensionsSchema, applyDrawingFieldsSchema, dimensionTemplateQuery,
+  dimensionBatchSchema,
 } from './engineering.validators'
 
 const router = Router()
@@ -22,12 +26,14 @@ const uploadFile = upload.single('file') as unknown as RequestHandler
 
 router.get('/drawings', requireInternal, validate({ query: listDrawingsQuery }), engineeringController.listDrawings)
 router.get('/drawings/:id', requireInternal, validate({ params: drawingIdParams, query: emptyQuery }), engineeringController.getDrawing)
-// find-or-create drawing + add revision (multipart)
-router.post('/drawings/upload', requireAny('ADMIN', 'MANAGER'), uploadFile, validate({ body: uploadDrawingRevisionSchema }), engineeringController.uploadDrawingRevision)
+// One upload for both a new drawing and a new revision (multipart; file required)
+router.post('/drawings', requireAny('ADMIN', 'MANAGER'), uploadFile, validate({ body: uploadDrawingSchema }), engineeringController.uploadDrawing)
 router.put('/drawings/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: drawingIdParams, body: updateDrawingSchema }), engineeringController.updateDrawing)
 router.put('/drawings/revisions/:revId/set-current', requireAny('ADMIN', 'MANAGER'), validate({ params: revisionIdParams, body: emptyBody }), engineeringController.setCurrentRevision)
 router.get('/drawings/revisions/:revId/routings', requireInternal, validate({ params: revisionIdParams, query: emptyQuery }), engineeringController.getRevisionRoutings)
 router.put('/drawings/revisions/:revId/approve', requireAny('ADMIN', 'MANAGER', 'QUALITY'), validate({ params: revisionIdParams, body: emptyBody }), engineeringController.approveDrawingRevision)
+// Reverting an approval / release is Admin-only and needs a reason (kept in the audit log)
+router.post('/drawings/revisions/:revId/revert-approval', requireRole('ADMIN'), validate({ params: revisionIdParams, body: revertReasonSchema }), engineeringController.revertDrawingApproval)
 
 // ─── ENGINEERING FLOW: drawing → dimensions → routing → NC ────────────────────
 // AI steps (extract / analyze / plan / nc) answer 202 { jobId }; poll GET /ai-jobs/:jobId for the result.
@@ -50,6 +56,15 @@ router.get('/drawings/revisions/:revId/extraction', requireInternal, validate({ 
 router.post('/drawings/revisions/:revId/dimensions', requireAny('ADMIN', 'MANAGER'), validate({ params: revisionIdParams, body: createDimensionSchema }), engineeringController.createDimension)
 router.put('/drawings/dimensions/:dimId', requireAny('ADMIN', 'MANAGER'), validate({ params: dimIdParams, body: updateDimensionSchema }), engineeringController.updateDimension)
 router.delete('/drawings/dimensions/:dimId', requireAny('ADMIN', 'MANAGER'), validate({ params: dimIdParams, body: emptyBody }), engineeringController.deleteDimension)
+// Verify (AI / text / Excel rows are suggestions until a person ticks them off) and the Excel template
+router.post('/drawings/revisions/:revId/dimensions/batch', requireAny('ADMIN', 'MANAGER'), validate({ params: revisionIdParams, body: dimensionBatchSchema }), engineeringController.saveDimensionBatch)
+router.post('/drawings/revisions/:revId/dimensions/verify', requireAny('ADMIN', 'MANAGER', 'QUALITY'), validate({ params: revisionIdParams, body: verifyDimensionsSchema }), engineeringController.verifyDimensions)
+router.post('/drawings/revisions/:revId/dimensions/unverify', requireAny('ADMIN', 'MANAGER', 'QUALITY'), validate({ params: revisionIdParams, body: unverifyDimensionsSchema }), engineeringController.unverifyDimensions)
+router.get('/drawings/revisions/:revId/dimensions/template.xlsx', requireInternal, validate({ params: revisionIdParams, query: dimensionTemplateQuery }), engineeringController.dimensionTemplate)
+router.post('/drawings/revisions/:revId/dimensions/import', requireAny('ADMIN', 'MANAGER'), uploadFile, validate({ params: revisionIdParams, body: importDimensionsSchema }), engineeringController.importDimensions)
+// Drawing vs Item: the primary drawing's reading compared with the item; the user picks what to take over
+router.get('/items/:itemId/drawing-conflicts', requireInternal, validate({ params: itemIdParams, query: emptyQuery }), engineeringController.getDrawingConflicts)
+router.post('/items/:itemId/drawing-conflicts/apply', requireAny('ADMIN', 'MANAGER'), validate({ params: itemIdParams, body: applyDrawingFieldsSchema }), engineeringController.applyDrawingFields)
 
 // Process plan: AI proposal → engineer edits → confirm creates the routing and links dimensions
 router.post('/drawings/revisions/:revId/plan-process', requireAny('ADMIN', 'MANAGER'), validate({ params: revisionIdParams, body: emptyBody }), engineeringController.planProcess)
@@ -65,7 +80,11 @@ router.get('/nc-programs', requireInternal, validate({ query: listNcProgramsQuer
 router.get('/nc-programs/:id', requireInternal, validate({ params: ncProgramIdParams, query: emptyQuery }), engineeringController.getNcProgram)
 // create program + version (multipart)
 router.post('/nc-programs/upload', requireAny('ADMIN', 'MANAGER'), uploadFile, validate({ body: uploadNcProgramSchema }), engineeringController.uploadNcProgram)
-router.put('/nc-programs/:id/versions/:vId/set-current', requireAny('ADMIN', 'MANAGER'), validate({ params: ncVersionParams, body: emptyBody }), engineeringController.setCurrentNcVersion)
+// Prove-out: DRAFT → PROVEN (first piece OK) → RELEASED (operators get it). set-current = release (older clients)
+router.put('/nc-programs/:id/versions/:vId/prove', requireAny('ADMIN', 'MANAGER', 'QUALITY'), validate({ params: ncVersionParams, body: emptyBody }), engineeringController.proveNcVersion)
+router.put('/nc-programs/:id/versions/:vId/release', requireAny('ADMIN', 'MANAGER'), validate({ params: ncVersionParams, body: emptyBody }), engineeringController.releaseNcVersion)
+router.post('/nc-programs/:id/versions/:vId/revert-release', requireRole('ADMIN'), validate({ params: ncVersionParams, body: revertReasonSchema }), engineeringController.revertNcRelease)
+router.put('/nc-programs/:id/versions/:vId/set-current', requireAny('ADMIN', 'MANAGER'), validate({ params: ncVersionParams, body: emptyBody }), engineeringController.releaseNcVersion)
 
 // ─── PPAP ────────────────────────────────────────────────────────────────────
 

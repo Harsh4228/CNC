@@ -1,35 +1,110 @@
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, BookOpen, BarChart2 } from 'lucide-react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, BookOpen, BarChart2, Edit, KeyRound, UserX, UserPlus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { Modal } from '@/components/shared/Modal'
+import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
-import { masterApi, hrApi } from '@/lib/api'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { toast } from '@/components/ui/use-toast'
+import { hrApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
+import { useAuth } from '@/hooks/useAuth'
+import { usePermissions } from '@/hooks/usePermissions'
+import type { Employee } from '@/types'
+import {
+  EmployeeFormModal, CredentialsModal, useRoleOptions, cleanEmployeePayload, type EmployeeFormData,
+} from './EmployeeForm'
+
+const PRIVILEGED = ['ADMIN', 'HR']
+const errMsg = (e: any) => e?.response?.data?.message
 
 export default function EmployeeDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const qc = useQueryClient()
+  const { user } = useAuth()
+  const { canEdit } = usePermissions()
+  const roles = useRoleOptions()
 
-  const { data: employee } = useQuery({
-    queryKey: ['employee', id],
-    queryFn: () => masterApi.getEmployee(id!),
+  const { data: employee } = useQuery<Employee>({
+    queryKey: ['hr-employee', id],
+    queryFn: () => hrApi.getEmployee(id!),
     enabled: !!id,
   })
 
+  // ── Login management (username = employee ID; HR sets initial passwords) ──
+  const login = employee?.login ?? null
+  const isAdmin = user?.role === 'ADMIN'
+  // Only an Admin manages Admin / HR accounts (the API enforces the same)
+  const mayManageLogin = canEdit('hr/employees') && (isAdmin || !login || !PRIVILEGED.includes(login.role))
+  const isSelf = !!login && login.userId === user?.id
+  const [editOpen, setEditOpen] = useState(false)
+  const [passwordOpen, setPasswordOpen] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [loginRole, setLoginRole] = useState('')
+  const [confirmDeactivate, setConfirmDeactivate] = useState(false)
+  const [credentials, setCredentials] = useState<{ name: string; username: string; password: string } | null>(null)
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['hr-employee', id] })
+    qc.invalidateQueries({ queryKey: ['hr-employees'] })
+    qc.invalidateQueries({ queryKey: ['employees'] })
+  }
+
+  const updateMutation = useMutation({
+    mutationFn: (d: EmployeeFormData) => {
+      const payload = cleanEmployeePayload(d, { withPassword: false })
+      if (!login || payload.role === login.role) delete payload.role
+      return hrApi.updateEmployee(id!, payload)
+    },
+    onSuccess: () => { refresh(); setEditOpen(false); toast({ title: 'Employee updated' }) },
+    onError: (e: any) => toast({ title: 'Error', description: errMsg(e), variant: 'destructive' }),
+  })
+
+  // Forgot password → new initial password; or a first login for an employee that has none
+  const passwordMutation = useMutation({
+    mutationFn: () => login
+      ? hrApi.setEmployeePassword(id!, newPassword)
+      : hrApi.createEmployeeLogin(id!, { role: loginRole, password: newPassword }),
+    onSuccess: (res: any) => {
+      refresh()
+      setPasswordOpen(false)
+      setCredentials({
+        name: employee?.name ?? '',
+        username: login?.username ?? res?.login?.username ?? employee?.code ?? '',
+        password: newPassword,
+      })
+    },
+    onError: (e: any) => toast({ title: 'Error', description: errMsg(e), variant: 'destructive' }),
+  })
+
+  const deactivateMutation = useMutation({
+    mutationFn: () => hrApi.deactivateEmployee(id!),
+    onSuccess: () => { refresh(); setConfirmDeactivate(false); toast({ title: 'Employee deactivated', description: 'Their login is blocked.' }) },
+    onError: (e: any) => { setConfirmDeactivate(false); toast({ title: 'Error', description: errMsg(e), variant: 'destructive' }) },
+  })
+
+  const openPassword = () => { setNewPassword(''); setLoginRole(''); setPasswordOpen(true) }
+  const passwordValid = newPassword.length >= 8 && (!!login || !!loginRole)
+
   const { data: certsData } = useQuery({
     queryKey: ['employee-certs', id],
-    queryFn: () => masterApi.getEmployeeCertifications(id!),
+    queryFn: () => hrApi.getEmployeeCertifications(id!),
     enabled: !!id,
   })
   const certs: any[] = Array.isArray(certsData) ? certsData : (certsData as any)?.items ?? []
 
   const { data: productivityData } = useQuery({
     queryKey: ['employee-productivity', id],
-    queryFn: () => masterApi.getEmployeeProductivity(id!),
+    queryFn: () => hrApi.getEmployeeProductivity(id!),
     enabled: !!id,
   })
   const productivityRecords = (productivityData as any)?.jobCards ?? []
@@ -57,15 +132,32 @@ export default function EmployeeDetail() {
         title={employee?.name || ''}
         description={`${employee?.designation ?? ''} — ${employee?.department ?? ''}`}
         breadcrumbs={[
-          { label: 'Master Data' },
-          { label: 'Employees', href: '/master/employees' },
+          { label: 'HR' },
+          { label: 'Employees', href: '/hr/employees' },
           { label: employee?.name || '' },
         ]}
         actions={
-          <Button variant="outline" onClick={() => navigate('/master/employees')}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => navigate('/hr/employees')}>
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Back
+            </Button>
+            {canEdit('hr/employees') && (
+              <Button variant="outline" onClick={() => setEditOpen(true)}>
+                <Edit className="mr-2 h-4 w-4" />Edit
+              </Button>
+            )}
+            {mayManageLogin && employee?.isActive && (
+              <Button onClick={openPassword}>
+                {login ? <><KeyRound className="mr-2 h-4 w-4" />Set New Password</> : <><UserPlus className="mr-2 h-4 w-4" />Create Login</>}
+              </Button>
+            )}
+            {mayManageLogin && employee?.isActive && !isSelf && (
+              <Button variant="destructive" onClick={() => setConfirmDeactivate(true)}>
+                <UserX className="mr-2 h-4 w-4" />Deactivate
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -80,6 +172,43 @@ export default function EmployeeDetail() {
         {/* ── Profile ─────────────────────────────────────────── */}
         <TabsContent value="profile" className="mt-4">
           <div className="grid gap-4 md:grid-cols-2">
+            <Card className="md:col-span-2">
+              <CardHeader>
+                <CardTitle>Login</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {login ? (
+                  <div className="grid gap-3 text-sm sm:grid-cols-4">
+                    <div>
+                      <p className="text-muted-foreground">Username</p>
+                      <p className="mt-1 font-mono text-base font-semibold">{login.username ?? '-'}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Role</p>
+                      <p className="mt-1">{roles.find(r => r.role === login.role)?.label ?? login.role}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Login status</p>
+                      <div className="mt-1">
+                        {!login.isActive
+                          ? <Badge variant="outline">Blocked</Badge>
+                          : login.mustChangePassword
+                            ? <Badge variant="warning">Initial password — not changed yet</Badge>
+                            : <Badge variant="success">Active</Badge>}
+                      </div>
+                    </div>
+                    <div className="text-xs text-muted-foreground sm:self-end">
+                      Forgot password? Use &quot;Set New Password&quot; — the employee must change it at next login.
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No login yet.{mayManageLogin ? ' Use "Create Login" — the username will be this employee ID.' : ''}
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+
             <Card>
               <CardHeader>
                 <CardTitle>Personal Information</CardTitle>
@@ -324,6 +453,56 @@ export default function EmployeeDetail() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <EmployeeFormModal
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        editing={employee ?? null}
+        onSubmit={(d) => updateMutation.mutate(d)}
+        isPending={updateMutation.isPending}
+      />
+
+      {/* Forgot password (new initial password) / first login for an employee without one */}
+      <Modal open={passwordOpen} onOpenChange={setPasswordOpen} size="sm"
+        title={login ? 'Set New Password' : 'Create Login'}
+        description={login
+          ? `A new initial password for ${login.username ?? employee?.name}. They must change it at next login; their other sessions end now.`
+          : `Username will be ${employee?.code}. The employee must change the password at first login.`}
+        footer={<>
+          <Button variant="outline" onClick={() => setPasswordOpen(false)}>Cancel</Button>
+          <Button disabled={!passwordValid || passwordMutation.isPending} onClick={() => passwordMutation.mutate()}>
+            {passwordMutation.isPending ? 'Saving…' : login ? 'Set Password' : 'Create Login'}
+          </Button>
+        </>}>
+        <div className="space-y-4">
+          {!login && (
+            <FormField label="Role" required>
+              <Select value={loginRole} onValueChange={setLoginRole}>
+                <SelectTrigger><SelectValue placeholder="Select role…" /></SelectTrigger>
+                <SelectContent>
+                  {roles.filter(r => isAdmin || !PRIVILEGED.includes(r.role)).map(r => <SelectItem key={r.role} value={r.role}>{r.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </FormField>
+          )}
+          <FormField label={login ? 'New initial password' : 'Initial password'} required
+            error={newPassword && newPassword.length < 8 ? 'At least 8 characters' : undefined}>
+            <Input type="text" autoComplete="off" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Min 8 characters" />
+          </FormField>
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={confirmDeactivate}
+        onOpenChange={setConfirmDeactivate}
+        title="Deactivate Employee"
+        description="The employee is marked inactive and their login is blocked (signed out everywhere). History stays."
+        onConfirm={() => deactivateMutation.mutate()}
+        isLoading={deactivateMutation.isPending}
+        confirmLabel="Deactivate"
+      />
+
+      <CredentialsModal credentials={credentials} onClose={() => setCredentials(null)} />
     </div>
   )
 }

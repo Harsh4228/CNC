@@ -7,6 +7,7 @@ import {
 import { generateNumber } from '@/utils/numberSequence'
 import { generateJobCardQR } from '@/utils/qrcode'
 import { AppError } from '@/middleware/errorHandler'
+import { assertItemsReleased } from '@/modules/master/itemRelease'
 import { emitToRoom } from '@/sockets'
 import type {
   CreateWorkOrderBody, UpdateWorkOrderBody, UpdateJobCardBody, ListWorkOrdersQuery, ListJobCardsQuery,
@@ -221,6 +222,8 @@ export const productionService = {
   },
 
   createWorkOrder: async (data: CreateWorkOrderBody, createdBy: string) => {
+    // Only released items (approved drawing + routing) go into production
+    await assertItemsReleased([data.itemId], 'make them')
     const woNo = await generateNumber('WORK_ORDER')
     const [wo] = await db
       .insert(workOrders)

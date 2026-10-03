@@ -55,14 +55,15 @@ bun run dev:web # Web only
 ```
 Ctrl+C stops both.
 
-## Default Login Credentials
-| Role | Email | Password |
-|------|-------|----------|
-| Admin | admin@cnc.local | Admin@123 |
-| Manager | manager@cnc.local | Manager@123 |
-| Operator | operator1@cnc.local | Op@123 |
-| Quality | quality@cnc.local | Quality@123 |
-| Store Keeper | store@cnc.local | Store@123 |
+## Default Login
+The seed creates **one Admin**. Its username is `ADI` + 6 random digits (printed at the end of `bun run db:seed` /
+`bun run setup`), and the password is `Admin@123`. The Admin must choose a new password at first login.
+
+Everyone else is added in **HR → Employees**:
+- HR picks the role and types an initial password.
+- The employee ID is generated from the role (e.g. `OPI323232` for an operator) and is also the login username.
+- The employee must change the password at first login.
+- Forgot password: HR → Employee → **Set New Password** (again an initial password).
 
 ## User Roles & Access
 - **Admin**: Full access to all modules
@@ -120,5 +121,7 @@ Restart the API. Then, per item:
 4. **Routing → NC Program** on each operation: choose machine + controller, generate, review, save as a
    versioned NC program (or download). Always prove out AI programs before production.
 
-Database: run `bun db:migrate` (or `bun db:push`) after pulling — migration `0002_drawing_ai_flow` adds the
-drawing extraction tables/columns.
+Database: run `bun run setup` (or `bun db:migrate`) after pulling. Migration `0002_drawings_items_ai_flow` is one idempotent
+step that brings any earlier database (dev-karan or harshbutani migrations, or `db:push`) to the current schema:
+drawings per item (Unassigned / primary), numeric routing revisions linked to the drawing revision, and the
+drawing extraction tables / columns.

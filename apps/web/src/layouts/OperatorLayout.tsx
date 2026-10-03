@@ -17,6 +17,7 @@ export function OperatorLayout() {
   const navigate = useNavigate()
 
   if (!isAuthenticated) return <Navigate to="/login" replace />
+  if (user?.mustChangePassword) return <Navigate to="/change-password" replace />
 
   const handleLogout = () => {
     logout()

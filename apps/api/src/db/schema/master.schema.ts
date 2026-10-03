@@ -1,8 +1,8 @@
 import {
   pgTable, uuid, varchar, boolean, timestamp, pgEnum,
-  integer, numeric, text, time, json, unique
+  integer, numeric, text, time, json, jsonb, unique, uniqueIndex
 } from 'drizzle-orm/pg-core'
-import { relations } from 'drizzle-orm'
+import { relations, sql } from 'drizzle-orm'
 
 export const vendorTypeEnum = pgEnum('vendor_type', ['MATERIAL', 'SERVICE', 'BOTH'])
 export const machineTypeEnum = pgEnum('machine_type', [
@@ -105,6 +105,8 @@ export const machines = pgTable('machines', {
   salvageValue: numeric('salvage_value', { precision: 14, scale: 2 }).notNull().default('0'),
   // Share of rated kW actually drawn; used with PER_KWH cost heads
   avgLoadPercent: numeric('avg_load_percent', { precision: 5, scale: 2 }),
+  // Productive share of available hours (setups, waiting, breakdowns excluded); null = shop default (80%)
+  utilizationPercent: numeric('utilization_percent', { precision: 5, scale: 2 }),
   // Fixed rate charged to customers; null = use the computed machine hour rate
   hourlyRate: numeric('hourly_rate', { precision: 10, scale: 2 }),
 
@@ -152,6 +154,14 @@ export const machinePmSchedules = pgTable('machine_pm_schedules', {
   isActive: boolean('is_active').notNull().default(true),
 })
 
+// Quoting rate per machine type (routing steps name a type, not a machine). Without a row the rate is
+// the average of the active machines of that type; a row fixes it.
+export const machineTypeRates = pgTable('machine_type_rates', {
+  machineType: machineTypeEnum('machine_type').primaryKey(),
+  hourlyRate: numeric('hourly_rate', { precision: 10, scale: 2 }).notNull(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+})
+
 export const costHeads = pgTable('cost_heads', {
   id: uuid('id').primaryKey().defaultRandom(),
   code: varchar('code', { length: 50 }).notNull().unique(),
@@ -185,6 +195,18 @@ export const items = pgTable('items', {
   weightKg: numeric('weight_kg', { precision: 10, scale: 3 }),
   unit: varchar('unit', { length: 20 }).notNull().default('pcs'),
   customerId: uuid('customer_id').references(() => customers.id),
+  // The customer's own part number (they quote / order with it)
+  customerPartNo: varchar('customer_part_no', { length: 100 }),
+  // Raw stock per piece: ROUND_BAR | HEX_BAR | SQUARE_BAR | FLAT_BAR | PLATE | TUBE | CASTING | FORGING | OTHER
+  stockShape: varchar('stock_shape', { length: 20 }),
+  stockSizeMm: numeric('stock_size_mm', { precision: 10, scale: 3 }),     // Ø / across flats / thickness
+  stockWidthMm: numeric('stock_width_mm', { precision: 10, scale: 3 }),   // flat / plate width
+  stockLengthMm: numeric('stock_length_mm', { precision: 10, scale: 3 }), // cut length incl. facing / parting
+  stockWeightKg: numeric('stock_weight_kg', { precision: 10, scale: 3 }), // gross input weight per piece
+  // DRAFT until released (needs an approved primary drawing + approved routing); only RELEASED items are quoted / made
+  status: varchar('status', { length: 10 }).notNull().default('DRAFT'),
+  releasedAt: timestamp('released_at'),
+  releasedBy: uuid('released_by'),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
@@ -198,17 +220,37 @@ export const operations = pgTable('operations', {
   isActive: boolean('is_active').notNull().default(true),
 })
 
+// One routing per item, edited in place (the active row). Inactive rows are older routings kept only
+// because existing job cards point at their steps; they are never shown or edited.
 export const itemRoutings = pgTable('item_routings', {
   id: uuid('id').primaryKey().defaultRandom(),
   itemId: uuid('item_id').notNull().references(() => items.id),
-  revision: varchar('revision', { length: 20 }).notNull().default('1'),
   isActive: boolean('is_active').notNull().default(true),
-  // Drawing revision the routing was planned from (engineering schema; no FK to avoid a schema import cycle)
-  drawingRevisionId: uuid('drawing_revision_id'),
   approvedBy: uuid('approved_by'),
   approvedAt: timestamp('approved_at'),
+  // Primary drawing revision this routing was built for. FK to drawing_revisions is added in the
+  // migration SQL (not here) to avoid a circular import between master and engineering schemas.
+  drawingRevisionId: uuid('drawing_revision_id'),
+  // Set when the primary drawing gets a newer revision; cleared by "mark reviewed" or a new AI process plan
+  needsReview: boolean('needs_review').notNull().default(false),
   createdBy: uuid('created_by'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
+  // Last change to the steps — quote lines costed before it are stale
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, (t) => ({
+  oneActivePerItem: uniqueIndex('item_routings_one_active_per_item').on(t.itemId).where(sql`${t.isActive}`),
+}))
+
+// Read-only history: the full steps (with tools / gauges) of a routing at each approval. Users never manage
+// revisions — this answers "what did we approve / run back then".
+export const routingSnapshots = pgTable('routing_snapshots', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  routingId: uuid('routing_id').notNull().references(() => itemRoutings.id),
+  drawingRevisionId: uuid('drawing_revision_id'),
+  approvedAt: timestamp('approved_at').notNull().defaultNow(),
+  approvedBy: uuid('approved_by'),
+  stepCount: integer('step_count').notNull().default(0),
+  steps: jsonb('steps').notNull(),
 })
 
 export const tools = pgTable('tools', {
@@ -234,6 +276,9 @@ export const routingOperations = pgTable('routing_operations', {
   cycleTimeMin: numeric('cycle_time_min', { precision: 8, scale: 2 }),
   isExternal: boolean('is_external').notNull().default(false),
   vendorId: uuid('vendor_id').references(() => vendors.id),
+  // Outsourced step: vendor price per piece or per kg (kg uses the item's weight)
+  externalRate: numeric('external_rate', { precision: 12, scale: 2 }),
+  externalRateUnit: varchar('external_rate_unit', { length: 10 }),
   notes: text('notes'),
   cuttingSpeedMmin: numeric('cutting_speed_m_min', { precision: 8, scale: 2 }),
   feedMmRev: numeric('feed_mm_rev', { precision: 8, scale: 4 }),

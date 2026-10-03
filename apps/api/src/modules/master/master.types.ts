@@ -39,8 +39,9 @@ export type RejectReasonInsert = typeof rejectReasons.$inferInsert
 export type MachineCostInput = { costHeadId: string; amount: string; notes?: string | null }
 export type MachineWithCosts = MachineInsert & { costs?: MachineCostInput[] }
 export type BomInput = Omit<typeof itemBom.$inferInsert, 'itemId'>
+/** Item create/update body from the item page: fields plus BOM lines and linked library drawings. */
+export type ItemWithLinks = ItemInsert & { bom?: BomInput[]; drawingIds?: string[]; primaryDrawingId?: string | null }
 export type RoutingOperationInput = z.infer<typeof routingOperationLine>
-export type NewRoutingInput = { revision?: string | number; operations: Omit<RoutingOperationInput, 'id' | 'tools' | 'gauges'>[] }
 
 export type RoutingStatus = 'OBSOLETE' | 'APPROVED' | 'DRAFT'
 export type AgingBucket = '0-30' | '31-60' | '61-90' | '90+'
@@ -60,6 +61,9 @@ export interface MachineRateInput {
   salvageValue?: unknown
   usefulLifeYears?: unknown
   depreciationRate?: unknown
+  /** Machine's own utilization %; blank → defaultUtilizationPercent → 80 */
+  utilizationPercent?: unknown
+  defaultUtilizationPercent?: unknown
 }
 
 export interface CostLineInput {
@@ -72,6 +76,8 @@ export interface MachineRate {
   depreciation: number
   total: number
   hoursPerMonth: number
+  utilizationPercent: number
+  productiveHoursPerMonth: number
 }
 
 export type CalculateRateInput = MachineRateInput & { costs: { costHeadId: string; amount: string }[] }
@@ -117,7 +123,7 @@ export const machineDetailCols = {
   tableSize: machines.tableSize, maxJobWeightKg: machines.maxJobWeightKg, maxTurningDiaMm: machines.maxTurningDiaMm,
   purchaseCost: machines.purchaseCost, installationCost: machines.installationCost,
   usefulLifeYears: machines.usefulLifeYears, salvageValue: machines.salvageValue,
-  avgLoadPercent: machines.avgLoadPercent, notes: machines.notes,
+  avgLoadPercent: machines.avgLoadPercent, utilizationPercent: machines.utilizationPercent, notes: machines.notes,
 }
 
 export const costHeadCols = {
@@ -129,6 +135,7 @@ export const costHeadCols = {
 export const itemCols = {
   id: items.id, code: items.code, name: items.name, category: items.category, drawingNo: items.drawingNo,
   materialSpec: items.materialSpec, unit: items.unit, customerId: items.customerId, isActive: items.isActive,
+  customerPartNo: items.customerPartNo, status: items.status,
 }
 
 export const operationCols = {
@@ -180,8 +187,8 @@ export const certCols = {
 }
 
 export const routingCols = {
-  id: itemRoutings.id, itemId: itemRoutings.itemId, revision: itemRoutings.revision,
+  id: itemRoutings.id, itemId: itemRoutings.itemId,
   isActive: itemRoutings.isActive, approvedBy: itemRoutings.approvedBy, approvedAt: itemRoutings.approvedAt,
-  drawingRevisionId: itemRoutings.drawingRevisionId,
-  createdAt: itemRoutings.createdAt,
+  drawingRevisionId: itemRoutings.drawingRevisionId, needsReview: itemRoutings.needsReview,
+  createdAt: itemRoutings.createdAt, updatedAt: itemRoutings.updatedAt,
 }

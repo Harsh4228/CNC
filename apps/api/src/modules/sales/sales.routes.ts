@@ -7,6 +7,7 @@ import {
   rfqListQuery, createRfqSchema, updateRfqSchema, addRfqItemsSchema,
   quotationListQuery, createQuotationSchema, updateQuotationSchema,
   calculateQuotationItemSchema, createQuotationItemSchema, updateQuotationItemSchema,
+  rejectQuotationSchema, estimateQuerySchema, updateCostingSettingsSchema,
   salesOrderListQuery, createSalesOrderSchema, updateSalesOrderSchema, addSoItemSchema,
   complaintListQuery, createComplaintSchema, updateComplaintSchema,
 } from './sales.validators'
@@ -33,15 +34,22 @@ router.delete('/rfq/:id/items/:itemId', SALES_WRITE, validate({ params: rfqItemP
 router.get('/quotations', SALES_READ, validate({ query: quotationListQuery }), salesController.listQuotations)
 router.post('/quotations', SALES_WRITE, validate({ body: createQuotationSchema }), salesController.createQuotation)
 router.post('/quotations/calculate', SALES_WRITE, validate({ body: calculateQuotationItemSchema }), salesController.calculateQuotationItem)
+router.get('/quotations/estimate', SALES_READ, validate({ query: estimateQuerySchema }), salesController.estimateItem)
 router.post('/quotations/from-rfq/:rfqId', SALES_WRITE, validate({ params: rfqIdParams, body: emptyObject }), salesController.createQuotationFromRfq)
 router.get('/quotations/:id', SALES_READ, validate({ params: idParams }), salesController.getQuotation)
 router.put('/quotations/:id', SALES_WRITE, validate({ params: idParams, body: updateQuotationSchema }), salesController.updateQuotation)
 router.post('/quotations/:id/send', SALES_WRITE, validate({ params: idParams, body: emptyObject }), salesController.sendQuotation)
 router.post('/quotations/:id/accept', SALES_WRITE, validate({ params: idParams, body: emptyObject }), salesController.acceptQuotation)
-router.post('/quotations/:id/reject', SALES_WRITE, validate({ params: idParams, body: emptyObject }), salesController.rejectQuotation)
+router.post('/quotations/:id/reject', SALES_WRITE, validate({ params: idParams, body: rejectQuotationSchema }), salesController.rejectQuotation)
+router.post('/quotations/:id/revise', SALES_WRITE, validate({ params: idParams, body: emptyObject }), salesController.reviseQuotation)
+router.post('/quotations/:id/recost', SALES_WRITE, validate({ params: idParams, body: emptyObject }), salesController.recostQuotation)
 router.post('/quotations/:id/items', SALES_WRITE, validate({ params: idParams, body: createQuotationItemSchema }), salesController.addQuotationItem)
 router.put('/quotations/:id/items/:itemId', SALES_WRITE, validate({ params: quotationItemParams, body: updateQuotationItemSchema }), salesController.updateQuotationItem)
 router.delete('/quotations/:id/items/:itemId', SALES_WRITE, validate({ params: quotationItemParams }), salesController.removeQuotationItem)
+
+// COSTING SETTINGS (shop defaults: utilization, validity days, scrap, overhead, margin)
+router.get('/costing-settings', SALES_READ, validate({ query: emptyObject }), salesController.getCostingSettings)
+router.put('/costing-settings', SALES_WRITE, validate({ body: updateCostingSettingsSchema }), salesController.updateCostingSettings)
 
 // SALES ORDERS
 router.get('/orders', STAFF, validate({ query: salesOrderListQuery }), salesController.listSalesOrders)

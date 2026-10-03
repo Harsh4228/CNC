@@ -1,0 +1,75 @@
+// Types of the quote costing engine (quoteCosting.ts). The breakdown is frozen on the quotation line
+// (quotation_items.cost_breakdown) so a sent quote keeps showing how its price was built.
+
+export interface MaterialCostLine {
+  materialId: string
+  code: string | null
+  name: string | null
+  qtyPerPiece: number
+  unit: string
+  unitCost: number | null
+  cost: number
+}
+
+export interface ToolCostLine {
+  toolId: string
+  code: string | null
+  name: string | null
+  quantity: number
+  costPerUnit: number | null
+  /** Pieces one tool lasts (from the step, else the tool's life) */
+  lifePieces: number | null
+  costPerPiece: number
+}
+
+export interface OperationCostLine {
+  routingOperationId: string
+  sequence: number
+  operationCode: string | null
+  operationName: string | null
+  machineType: string | null
+  /** ₹ per productive hour used for this step, and where it came from */
+  rate: number | null
+  rateSource: 'FIXED' | 'AVERAGE' | 'NONE' | null
+  setupMin: number
+  cycleMin: number
+  /** Setup ÷ lot size, per piece */
+  setupCost: number
+  cycleCost: number
+  toolingCost: number
+  tools: ToolCostLine[]
+  isExternal: boolean
+  vendorName: string | null
+  externalRate: number | null
+  externalRateUnit: 'PIECE' | 'KG' | null
+  outsourcingCost: number
+  /** Shop-floor average from completed job cards (info only, not used in the price) */
+  actual: { cycleMin: number | null; setupMin: number | null; jobs: number; pieces: number } | null
+}
+
+export interface CostBreakdown {
+  qty: number
+  lotSize: number
+  weightKg: number | null
+  material: MaterialCostLine[]
+  operations: OperationCostLine[]
+  scrap: { pct: number; source: 'HISTORY' | 'DEFAULT'; pieces: number }
+  routing: { id: string; status: 'APPROVED' | 'DRAFT' } | null
+  warnings: string[]
+}
+
+export interface ItemCostEstimate {
+  materialCost: number
+  machineCost: number
+  toolingCost: number
+  outsourcingCost: number
+  scrapPct: number
+  lotSize: number
+  routingId: string | null
+  /** Routing not approved yet — the quote can be drafted but not sent */
+  isEstimate: boolean
+  drawingRevisionId: string | null
+  drawingNo: string | null
+  drawingRevision: string | null
+  breakdown: CostBreakdown
+}

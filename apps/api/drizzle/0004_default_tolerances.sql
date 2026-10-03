@@ -1,2 +1,0 @@
-ALTER TABLE "drawing_extractions" ADD COLUMN IF NOT EXISTS "default_tolerance" varchar(40);--> statement-breakpoint
-ALTER TABLE "drawing_extractions" ADD COLUMN IF NOT EXISTS "default_angle_tolerance" varchar(40);

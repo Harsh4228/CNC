@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { requireRole, requireAny } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
+import { revertReasonSchema } from '@/utils/validation'
 import { COST_ROLES } from '@/utils/visibility'
 import * as v from './master.validation'
 import { customerController as customer } from './controllers/customer.controller'
@@ -11,6 +12,7 @@ import { itemController as item } from './controllers/item.controller'
 import { routingController as routing } from './controllers/routing.controller'
 import { operationController as operation } from './controllers/operation.controller'
 import { costHeadController as costHead } from './controllers/costHead.controller'
+import { machineTypeRateController as machineTypeRate } from './controllers/machineTypeRate.controller'
 import { materialController as material } from './controllers/material.controller'
 import { toolController as tool } from './controllers/tool.controller'
 import { gaugeController as gauge } from './controllers/gauge.controller'
@@ -50,16 +52,9 @@ router.get('/vendors/:id/purchase-orders', byId, vendor.getPurchaseOrders)
 router.get('/vendors/:id/grns', byId, vendor.getGRNs)
 
 // EMPLOYEES
+// Employees: read-only lookup for pickers on other screens — adding / editing employees and logins is in HR (/hr/employees)
 router.get('/employees', list, employee.list)
 router.get('/employees/:id', byId, employee.get)
-router.post('/employees', requireAny('ADMIN', 'MANAGER', 'HR'), validate({ body: v.createEmployeeSchema }), employee.create)
-router.put('/employees/:id', requireAny('ADMIN', 'MANAGER', 'HR'), validate({ params: v.idParams, body: v.updateEmployeeSchema }), employee.update)
-router.delete('/employees/:id', requireRole('ADMIN'), byId, employee.remove)
-router.post('/employees/:id/deactivate', requireAny('ADMIN', 'MANAGER', 'HR'), noBody, employee.remove)
-router.get('/employees/:id/certifications', byId, employee.getCertifications)
-router.post('/employees/:id/certifications', requireAny('ADMIN', 'MANAGER', 'HR'), validate({ params: v.idParams, body: v.createCertificationSchema }), employee.createCertification)
-router.delete('/employees/:id/certifications/:certId', requireAny('ADMIN', 'MANAGER', 'HR'), validate({ params: v.certParams }), employee.removeCertification)
-router.get('/employees/:id/productivity', byId, employee.getProductivity)
 
 // MACHINES — reads open to all roles (machine pickers); cost fields are redacted per role
 router.get('/machines', list, machine.list)
@@ -75,17 +70,25 @@ router.get('/machines/:id/oee', byId, machine.getOEE)
 
 // ITEMS
 router.get('/items', list, item.list)
+// Before /items/:id (otherwise 'duplicates' would be read as an id)
+router.get('/items/duplicates', validate({ query: v.itemDuplicatesQuery }), item.duplicates)
 router.get('/items/:id', byId, item.get)
 router.post('/items', requireAny('ADMIN', 'MANAGER'), validate({ body: v.createItemSchema }), item.create)
 router.put('/items/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateItemSchema }), item.update)
 router.delete('/items/:id', requireRole('ADMIN'), byId, item.remove)
 router.get('/items/:id/routing', byId, item.getRouting)
-router.post('/items/:id/routing', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.createItemRoutingSchema }), item.createRouting)
+router.post('/items/:id/release', requireAny('ADMIN', 'MANAGER'), noBody, item.release)
+// Reverting a release / approval is Admin-only and needs a reason (kept in the audit log)
+router.post('/items/:id/unrelease', requireRole('ADMIN'), validate({ params: v.idParams, body: revertReasonSchema }), item.unrelease)
 router.get('/items/:id/bom', byId, item.getBom)
 router.post('/items/:id/bom', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.upsertItemBomSchema }), item.upsertBom)
 router.get('/items/:id/production-analytics', byId, item.getProductionAnalytics)
 
 // COST HEADS — cost data: COST_ROLES only, including reads
+// MACHINE TYPE RATES — quoting rate per machine type (average of its machines, or fixed). Cost data.
+router.get('/machine-type-rates', costRoles, validate({ query: v.emptyObject }), machineTypeRate.list)
+router.put('/machine-type-rates/:machineType', requireAny('ADMIN', 'MANAGER'), validate({ params: v.machineTypeParams, body: v.setMachineTypeRateSchema }), machineTypeRate.set)
+
 router.get('/cost-heads', costRoles, list, costHead.list)
 router.post('/cost-heads', requireAny('ADMIN', 'MANAGER'), validate({ body: v.createCostHeadSchema }), costHead.create)
 router.put('/cost-heads/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateCostHeadSchema }), costHead.update)
@@ -103,7 +106,9 @@ router.get('/routings/:id', byId, routing.get)
 router.get('/routings/:id/dimensions', byId, routing.getDimensions)
 router.put('/routings/:id/operations', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateRoutingOperationsSchema }), routing.updateOperations)
 router.post('/routings/:id/approve', requireAny('ADMIN', 'MANAGER'), noBody, routing.approve)
-router.post('/routings/:id/activate', requireAny('ADMIN', 'MANAGER'), noBody, routing.activate)
+router.post('/routings/:id/mark-reviewed', requireAny('ADMIN', 'MANAGER'), noBody, routing.markReviewed)
+router.post('/routings/:id/revert-approval', requireRole('ADMIN'), validate({ params: v.idParams, body: revertReasonSchema }), routing.revertApproval)
+router.get('/routings/:id/history', byId, routing.history)
 
 // MATERIALS
 router.get('/materials', list, material.list)

@@ -1,5 +1,5 @@
 {
-  "id": "f711fbcc-201e-4fbb-879f-288db5ea3da7",
+  "id": "7f05cd33-b9f4-4987-b582-591143ee7d2f",
   "prevId": "b87d2a5c-a457-4a56-a444-3b720cab395e",
   "version": "6",
   "dialect": "postgresql",
@@ -599,10 +599,10 @@
         },
         "revision": {
           "name": "revision",
-          "type": "varchar(20)",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "default": "'1'"
+          "default": 1
         },
         "is_active": {
           "name": "is_active",
@@ -622,6 +622,19 @@
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false
+        },
+        "drawing_revision_id": {
+          "name": "drawing_revision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "needs_review": {
+          "name": "needs_review",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_by": {
           "name": "created_by",
@@ -2181,6 +2194,60 @@
           "notNull": true,
           "default": "'MANUAL'"
         },
+        "tolerance_text": {
+          "name": "tolerance_text",
+          "type": "varchar(60)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "limit_type": {
+          "name": "limit_type",
+          "type": "varchar(12)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tolerance_source": {
+          "name": "tolerance_source",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "upper_limit": {
+          "name": "upper_limit",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lower_limit": {
+          "name": "lower_limit",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "table_column": {
+          "name": "table_column",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "feature_kind": {
+          "name": "feature_kind",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "measuring_instrument": {
+          "name": "measuring_instrument",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gauge_id": {
+          "name": "gauge_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "dimension_type": {
           "name": "dimension_type",
           "type": "dimension_type",
@@ -2298,6 +2365,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "drawing_dimensions_gauge_id_gauges_id_fk": {
+          "name": "drawing_dimensions_gauge_id_gauges_id_fk",
+          "tableFrom": "drawing_dimensions",
+          "tableTo": "gauges",
+          "columnsFrom": [
+            "gauge_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "drawing_dimensions_routing_operation_id_routing_operations_id_fk": {
@@ -2486,6 +2566,43 @@
           "primaryKey": false,
           "notNull": false
         },
+        "is_parametric": {
+          "name": "is_parametric",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "variants": {
+          "name": "variants",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "selected_variant": {
+          "name": "selected_variant",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "item_code": {
+          "name": "item_code",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "default_tolerance": {
+          "name": "default_tolerance",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "default_angle_tolerance": {
+          "name": "default_angle_tolerance",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "raw_result": {
           "name": "raw_result",
           "type": "jsonb",
@@ -2562,6 +2679,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "received_date": {
+          "name": "received_date",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "customer_ref": {
+          "name": "customer_ref",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "approved_by": {
           "name": "approved_by",
           "type": "uuid",
@@ -2623,13 +2752,47 @@
           "name": "item_id",
           "type": "uuid",
           "primaryKey": false,
+          "notNull": false
+        },
+        "drawing_no": {
+          "name": "drawing_no",
+          "type": "varchar(100)",
+          "primaryKey": false,
           "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "varchar(300)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "drawing_type": {
+          "name": "drawing_type",
+          "type": "drawing_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'PART'"
+        },
+        "is_primary": {
+          "name": "is_primary",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "current_revision": {
           "name": "current_revision",
           "type": "varchar(20)",
           "primaryKey": false,
           "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
         }
       },
       "indexes": {},
@@ -2649,7 +2812,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {
+        "drawings_drawing_no_unique": {
+          "name": "drawings_drawing_no_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "drawing_no"
+          ]
+        }
+      }
     },
     "public.nc_program_versions": {
       "name": "nc_program_versions",
@@ -8975,6 +9146,16 @@
         "DEPTH",
         "CHAMFER",
         "OTHER"
+      ]
+    },
+    "public.drawing_type": {
+      "name": "drawing_type",
+      "schema": "public",
+      "values": [
+        "PART",
+        "ASSEMBLY",
+        "PROCESS",
+        "INSPECTION"
       ]
     },
     "public.ppap_status": {

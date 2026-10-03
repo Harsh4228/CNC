@@ -2,20 +2,28 @@
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Eye } from 'lucide-react'
+import { Eye, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import type { Routing } from '@/types'
+import { Modal } from '@/components/shared/Modal'
+import { FormField } from '@/components/shared/FormField'
+import { ItemCombobox } from '@/components/shared/ItemCombobox'
 
 export default function Routings() {
   const navigate = useNavigate()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
+  // Each item has one routing: "New Routing" picks the item and opens its Routing tab (created there on first open)
+  const [newOpen, setNewOpen] = useState(false)
+  const [pickedItemId, setPickedItemId] = useState('')
+  const { canEdit } = usePermissions()
 
   const { data, isLoading } = useQuery({
     queryKey: ['routings', page, search],
@@ -33,7 +41,6 @@ export default function Routings() {
         </div>
       ),
     },
-    { accessorKey: 'revision', header: 'Revision', cell: ({ getValue }) => <Badge variant="outline">Rev {getValue() as string}</Badge> },
     {
       id: 'ops',
       header: 'Operations',
@@ -44,7 +51,15 @@ export default function Routings() {
           : <span className="text-xs text-amber-600">No operations</span>
       },
     },
-    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+    {
+      accessorKey: 'status', header: 'Status',
+      cell: ({ row }) => (
+        <div className="flex flex-wrap items-center gap-1">
+          <StatusBadge status={row.original.status} />
+          {row.original.needsReview && <Badge variant="outline" className="border-amber-300 text-xs text-amber-700">Drawing changed — review</Badge>}
+        </div>
+      ),
+    },
     {
       id: 'approved',
       header: 'Approved',
@@ -67,8 +82,9 @@ export default function Routings() {
     <div>
       <PageHeader
         title="Routings"
-        description="Manage production routings and operation sequences"
+        description="One routing per item — the operation sequence used for quoting and production"
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Routings' }]}
+        actions={canEdit('master/routings') && <Button onClick={() => setNewOpen(true)}><Plus className="mr-2 h-4 w-4" />New Routing</Button>}
       />
       <DataTable
         columns={columns}
@@ -81,6 +97,16 @@ export default function Routings() {
         searchPlaceholder="Search routings..."
         onRowClick={(row) => navigate(`/master/routings/${row.id}`)}
       />
+      <Modal open={newOpen} onOpenChange={(v) => { setNewOpen(v); if (!v) setPickedItemId('') }} title="New Routing" size="sm"
+        description="Pick the item. Its routing opens in the item's Routing tab, where you add the operations."
+        footer={<>
+          <Button variant="outline" onClick={() => setNewOpen(false)}>Cancel</Button>
+          <Button disabled={!pickedItemId} onClick={() => navigate(`/master/items/${pickedItemId}?tab=routing`)}>Open Routing</Button>
+        </>}>
+        <FormField label="Item" required>
+          <ItemCombobox value={pickedItemId} onChange={setPickedItemId} placeholder="Search item..." />
+        </FormField>
+      </Modal>
     </div>
   )
 }

@@ -9,7 +9,8 @@ import { cn } from '@/lib/utils'
 
 interface MaterialComboboxProps {
   value?: string
-  onChange: (materialId: string) => void
+  /** Second argument is the picked material row (unit, unitCost, ...); undefined when cleared. */
+  onChange: (materialId: string, material?: any) => void
   selectedName?: string
   placeholder?: string
   disabled?: boolean
@@ -35,7 +36,7 @@ export function MaterialCombobox({ value, onChange, selectedName, placeholder = 
     : selectedName || (value ? `Material ${value.slice(0, 8)}…` : '')
 
   const handleSelect = (id: string) => {
-    onChange(id)
+    onChange(id, materialList.find(m => m.id === id))
     setOpen(false)
   }
 

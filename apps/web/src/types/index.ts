@@ -13,9 +13,13 @@ export type UserRole =
 
 export interface User {
   id: string
-  email: string
+  /** Employee ID used to log in (e.g. OPI323232); null for email-only accounts (customer portal, older users) */
+  username?: string | null
+  email: string | null
   role: UserRole
   employeeId?: string
+  /** Logged in with an initial password — must set their own before using the app */
+  mustChangePassword?: boolean
   name?: string | null
   isActive: boolean
   createdAt: string
@@ -84,6 +88,7 @@ export interface Vendor {
 
 export interface Employee {
   id: string
+  /** Employee ID — also the login username for employees added in HR (e.g. OPI323232) */
   code: string
   name: string
   department: string
@@ -94,8 +99,29 @@ export interface Employee {
   email?: string
   dateOfJoining: string
   isActive: boolean
+  aadharNo?: string | null
+  bankAccount?: string | null
+  ifsc?: string | null
+  /** HR endpoints only: the employee's login (never the password) */
+  login?: EmployeeLogin | null
   certifications?: Certification[]
   createdAt: string
+}
+
+export interface EmployeeLogin {
+  userId: string
+  username: string | null
+  role: UserRole
+  isActive: boolean
+  /** Still on the initial password from HR */
+  mustChangePassword: boolean
+}
+
+/** GET /hr/roles — roles offered when adding an employee, with the employee ID prefix */
+export interface RoleOption {
+  role: UserRole
+  label: string
+  prefix: string
 }
 
 export interface Certification {
@@ -153,6 +179,30 @@ export interface MachineRate {
   depreciation: number
   total: number
   hoursPerMonth: number
+  /** Productive share of available hours used for the rate */
+  utilizationPercent: number
+  productiveHoursPerMonth: number
+}
+
+/** GET /master/machine-type-rates — the rate quotes use per machine type */
+export interface MachineTypeRate {
+  machineType: MachineType
+  rate: number | null
+  source: 'FIXED' | 'AVERAGE' | 'NONE'
+  averageRate: number | null
+  fixedRate: number | null
+  machineCount: number
+  machines: { id: string; code: string; name: string; rate: number }[]
+}
+
+/** GET /sales/costing-settings — shop defaults for quoting */
+export interface CostingSettings {
+  defaultUtilizationPercent: number
+  quoteValidityDays: number
+  defaultScrapPercent: number
+  defaultOverheadPercent: number
+  defaultMarginPercent: number
+  scrapHistoryMinPieces: number
 }
 
 /** POST /master/machines/calculate-rate */
@@ -200,6 +250,7 @@ export interface Machine {
   usefulLifeYears?: number | null
   salvageValue?: string
   avgLoadPercent?: string | null
+  utilizationPercent?: string | null
   hourlyRate?: string | null
   notes?: string | null
   costs?: MachineCost[]
@@ -222,8 +273,88 @@ export interface Item {
   unit: string
   customerId?: string
   customer?: Customer
+  /** The customer's own part number */
+  customerPartNo?: string | null
+  /** Raw stock per piece */
+  stockShape?: StockShape | null
+  stockSizeMm?: string | null
+  stockWidthMm?: string | null
+  stockLengthMm?: string | null
+  stockWeightKg?: string | null
+  /** DRAFT until released (approved primary drawing + routing); only RELEASED items are quoted / produced */
+  status?: ItemStatus
+  releasedAt?: string | null
   isActive: boolean
   createdAt: string
+  /** Detail only (GET /master/items/:id) */
+  bom?: ItemBomLine[]
+  drawings?: ItemDrawing[]
+  /** Detail only: what still stops a DRAFT item from being released */
+  releaseBlockers?: string[]
+}
+
+export type ItemStatus = 'DRAFT' | 'RELEASED'
+export type StockShape = 'ROUND_BAR' | 'HEX_BAR' | 'SQUARE_BAR' | 'FLAT_BAR' | 'PLATE' | 'TUBE' | 'CASTING' | 'FORGING' | 'OTHER'
+
+/** GET /engineering/items/:id/drawing-conflicts — primary drawing's reading vs the item */
+export interface DrawingConflict {
+  field: 'materialSpec' | 'weightKg' | 'description' | 'name' | 'customerPartNo'
+  label: string
+  itemValue: string | null
+  drawingValue: string
+  /** MISSING = item has no value yet; DIFFERENT = both set and they disagree */
+  kind: 'MISSING' | 'DIFFERENT'
+}
+
+/** BOM line; unitCost / lineCost are omitted for roles without cost access. */
+export interface ItemBomLine {
+  id?: string
+  materialId: string
+  quantityPerPiece: string
+  unit: string
+  notes?: string | null
+  unitCost?: string | null
+  lineCost?: number
+  material?: { code: string; name: string } | null
+}
+
+/** A library drawing linked to an item, with its current revision file. */
+export type DrawingType = 'PART' | 'ASSEMBLY' | 'PROCESS' | 'INSPECTION'
+
+/** A drawing of an item, with its current revision file. */
+export interface ItemDrawing {
+  id: string
+  drawingNo: string
+  title?: string | null
+  drawingType?: DrawingType
+  isPrimary?: boolean
+  currentRevision?: string | null
+  filePath?: string | null
+  approvedAt?: string | null
+}
+
+/**
+ * A drawing belongs to one item (item null = uploaded, not yet assigned). One of an item's drawings is
+ * primary; the customer is the item's customer.
+ */
+export interface Drawing {
+  id: string
+  itemId: string | null
+  item: { id: string; code: string; name: string; customerName: string | null } | null
+  drawingNo: string
+  title?: string | null
+  drawingType: DrawingType
+  isPrimary: boolean
+  currentRevision?: string | null
+  createdAt: string
+  currentRevisionData?: {
+    id: string
+    filePath: string | null
+    changeNotes: string | null
+    approvedBy: string | null
+    approvedAt: string | null
+    createdAt: string
+  } | null
 }
 
 export interface Operation {
@@ -273,6 +404,9 @@ export interface RoutingOperation {
   cycleTimeMin?: number | string
   isExternal: boolean
   vendorId?: string
+  /** Outsourced step: vendor price per piece or per kg of item weight */
+  externalRate?: string | number | null
+  externalRateUnit?: 'PIECE' | 'KG' | null
   notes?: string
   cuttingSpeedMmin?: string | number
   feedMmRev?: string | number
@@ -293,7 +427,7 @@ export interface Routing {
   id: string
   itemId: string
   item?: Item
-  revision: string
+  /** One routing per item (no revisions); old inactive rows exist only for job-card history */
   status: 'DRAFT' | 'APPROVED' | 'OBSOLETE'
   operationCount?: number
   operations?: RoutingOperation[]
@@ -301,6 +435,12 @@ export interface Routing {
   approvedAt?: string
   isActive: boolean
   createdAt: string
+  /** Last change to the steps */
+  updatedAt?: string
+  /** The primary drawing got a newer revision than the one this routing was built for */
+  needsReview?: boolean
+  builtFor?: { drawingNo: string; revision: string | null; approvedAt: string | null } | null
+  latestDrawing?: { drawingNo: string; revision: string; approvedAt: string | null } | null
 }
 
 export interface Material {
@@ -379,11 +519,24 @@ export interface RFQItem {
   itemId: string
   item?: { name: string; code: string; drawingNo?: string }
   qty: string | number
+  /** Pieces per setup for quoting (null = qty) */
+  lotSize?: number | null
   drawingNo?: string
   notes?: string
 }
 
-export type QuotationStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED'
+export type QuotationStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED' | 'SUPERSEDED'
+export type LostReason = 'PRICE' | 'DELIVERY' | 'TECHNICAL' | 'NO_RESPONSE' | 'OTHER'
+
+export interface QuotationRevision {
+  id: string
+  quotNo: string
+  revisionNo: number
+  status: QuotationStatus
+  validUntil?: string | null
+  totalAmount?: string | null
+  createdAt: string
+}
 
 export interface Quotation {
   id: string
@@ -392,13 +545,88 @@ export interface Quotation {
   customerId: string
   customer?: { id: string; name: string; code: string }
   validUntil?: string
+  /** Effective status (DRAFT / SENT past validity reads EXPIRED) */
   status: QuotationStatus
+  storedStatus?: QuotationStatus
+  revisionNo?: number
+  rootQuotationId?: string | null
   totalAmount?: string | number
   discountPct?: string | number
   taxPct?: string | number
   notes?: string
+  lostReason?: LostReason | null
+  lostNote?: string | null
+  competitorPrice?: string | null
   items?: QuotationItem[]
+  /** Detail only */
+  revisions?: QuotationRevision[]
+  isLatestRevision?: boolean
+  /** Why it can't be sent / accepted right now */
+  blockers?: string[]
+  summary?: {
+    subtotal: number; discountPct: number; discountAmount: number; taxableAmount: number
+    taxPct: number; taxAmount: number; grandTotal: number
+  }
   createdAt: string
+}
+
+/** Per-operation cost build-up frozen on a quotation line (see API sales.types.ts) */
+export interface OperationCostLine {
+  routingOperationId: string
+  sequence: number
+  operationCode: string | null
+  operationName: string | null
+  machineType: string | null
+  rate: number | null
+  rateSource: 'FIXED' | 'AVERAGE' | 'NONE' | null
+  setupMin: number
+  cycleMin: number
+  setupCost: number
+  cycleCost: number
+  toolingCost: number
+  tools: { toolId: string; code: string | null; name: string | null; quantity: number; costPerUnit: number | null; lifePieces: number | null; costPerPiece: number }[]
+  isExternal: boolean
+  vendorName: string | null
+  externalRate: number | null
+  externalRateUnit: 'PIECE' | 'KG' | null
+  outsourcingCost: number
+  actual: { cycleMin: number | null; setupMin: number | null; jobs: number; pieces: number } | null
+}
+
+export interface CostBreakdown {
+  qty: number
+  lotSize: number
+  weightKg: number | null
+  material: { materialId: string; code: string | null; name: string | null; qtyPerPiece: number; unit: string; unitCost: number | null; cost: number }[]
+  operations: OperationCostLine[]
+  scrap: { pct: number; source: 'HISTORY' | 'DEFAULT'; pieces: number }
+  routing: { id: string; status: 'APPROVED' | 'DRAFT' } | null
+  warnings: string[]
+}
+
+
+/** GET /sales/quotations/estimate — routing cost of one piece (see API quoteCosting.ts) */
+export interface ItemCostEstimate {
+  materialCost: number
+  machineCost: number
+  toolingCost: number
+  outsourcingCost: number
+  scrapPct: number
+  lotSize: number
+  routingId: string | null
+  isEstimate: boolean
+  drawingRevisionId: string | null
+  drawingNo: string | null
+  drawingRevision: string | null
+  breakdown?: CostBreakdown
+}
+export interface QuotationLineCheck {
+  needsReview: boolean
+  isEstimate: boolean
+  drawingChanged: boolean
+  routingChanged: boolean
+  currentDrawingRevision: string | null
+  warnings: string[]
 }
 
 export interface QuotationItem {
@@ -407,13 +635,26 @@ export interface QuotationItem {
   itemId: string
   item?: { name: string; code: string }
   qty: string | number
+  lotSize?: number | null
   materialCost?: string | number
   machineCost?: string | number
   toolingCost?: string | number
+  outsourcingCost?: string | number
+  otherCost?: string | number
+  scrapPct?: string | number
+  nreCost?: string | number
   overheadPct?: string | number
   marginPct?: string | number
   unitPrice?: string | number
   totalPrice?: string | number
+  routingId?: string | null
+  drawingRevisionId?: string | null
+  drawingNo?: string | null
+  drawingRevision?: string | null
+  isEstimate?: boolean
+  costBreakdown?: CostBreakdown | null
+  costedAt?: string | null
+  check?: QuotationLineCheck
 }
 
 export type SOStatus = 'OPEN' | 'IN_PROGRESS' | 'DISPATCHED' | 'INVOICED' | 'CLOSED' | 'CANCELLED'

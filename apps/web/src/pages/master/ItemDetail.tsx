@@ -22,8 +22,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { masterApi, engineeringApi, productionApi } from '@/lib/api'
 import { formatDate, getFileUrl } from '@/lib/utils'
-import { ItemDrawings } from './ItemDrawings'
 import { ItemRoutingPanel } from './ItemRoutingPanel'
+import { ItemDrawingFiles } from './ItemDrawingFiles'
+import { ItemDimensionsPanel } from './ItemDimensionsPanel'
+import { ItemBomPanel } from './ItemBomPanel'
+import { EditModeProvider, EditModeToggle, EditModeBanner, useEditMode, EDIT_ACTION } from '@/components/shared/EditMode'
+import { ItemExtraFields, DuplicateItemWarning, extraPayload, STOCK_SHAPE_LABEL } from './ItemExtraFields'
+import { ItemReleaseBar, DrawingConflictsCard } from './ItemQualityCards'
 
 // ── Item edit schema ──────────────────────────────────────────────────────────
 
@@ -31,80 +36,42 @@ const itemSchema = z.object({
   code: z.string().min(1, 'Required'),
   name: z.string().min(1, 'Required'),
   category: z.string().optional(),
-  drawingNo: z.string().optional(),
   materialSpec: z.string().optional(),
   weightKg: z.string().optional(),
   unit: z.string().default('PCS'),
   customerId: z.string().optional(),
   description: z.string().optional(),
   isActive: z.boolean().default(true),
+  customerPartNo: z.string().optional(),
+  stockShape: z.string().optional(),
+  stockSizeMm: z.string().optional(),
+  stockWidthMm: z.string().optional(),
+  stockLengthMm: z.string().optional(),
+  stockWeightKg: z.string().optional(),
 })
 type ItemFormData = z.infer<typeof itemSchema>
 
-// ── Engineering flow strip: drawing → dimensions → routing → NC ──────────────
-
-function FlowStep({ done, active, icon: Icon, title, detail, onClick }: {
-  done: boolean; active: boolean; icon: typeof FileUp; title: string; detail: string; onClick: () => void
-}) {
-  return (
-    <button type="button" onClick={onClick}
-      className={`flex flex-1 items-center gap-2 rounded-md border px-3 py-2 text-left transition-colors hover:bg-muted/40 ${active ? 'border-primary bg-primary/5' : ''}`}>
-      {done
-        ? <CheckCircle2 className="h-5 w-5 shrink-0 text-green-600" />
-        : active ? <Icon className="h-5 w-5 shrink-0 text-primary" /> : <Circle className="h-5 w-5 shrink-0 text-muted-foreground/40" />}
-      <span className="min-w-0">
-        <span className="block text-sm font-medium">{title}</span>
-        <span className="block truncate text-xs text-muted-foreground">{detail}</span>
-      </span>
-    </button>
-  )
-}
-
-function EngineeringFlow({ status, onGo }: { status: any; onGo: (tab: string) => void }) {
-  if (!status) return null
-  const { drawing, extraction, routing, nc } = status
-  const s1 = !!drawing?.hasFile
-  const s2 = !!extraction && extraction.dimensionCount > 0
-  const s3 = !!routing && routing.operationCount > 0
-  const s4 = s3 && nc.machiningOps > 0 && nc.withProgram >= nc.machiningOps
-  const next = !s1 ? 1 : !s2 ? 2 : !s3 ? 3 : !s4 ? 4 : 0
-  const sep = <ChevronRight className="hidden h-4 w-4 shrink-0 self-center text-muted-foreground sm:block" />
-  return (
-    <div className="flex flex-col gap-2 sm:flex-row">
-      <FlowStep done={s1} active={next === 1} icon={FileUp} title="1. Drawing" onClick={() => onGo('drawings')}
-        detail={s1 ? `${drawing.drawingNo ?? ''} Rev ${drawing.revision}${drawing.approved ? ' · approved' : ' · pending approval'}`.trim() : 'Upload the customer drawing'} />
-      {sep}
-      <FlowStep done={s2} active={next === 2} icon={Ruler} title="2. Dimensions" onClick={() => onGo('drawings')}
-        detail={s2 ? `${extraction.dimensionCount} dims · ${extraction.criticalCount} critical` : 'Read the drawing'} />
-      {sep}
-      <FlowStep done={s3} active={next === 3} icon={GitBranch} title="3. Operations" onClick={() => onGo(s3 ? 'routing' : 'drawings')}
-        detail={s3 ? `${routing.operationCount} ops · ${extraction?.assignedCount ?? 0}/${extraction?.dimensionCount ?? 0} dims linked` : 'Plan the process'} />
-      {sep}
-      <FlowStep done={s4} active={next === 4} icon={Cpu} title="4. NC Programs" onClick={() => onGo('routing')}
-        detail={s3 ? `${nc.withProgram}/${nc.machiningOps} machining ops programmed` : 'After the routing'} />
-    </div>
-  )
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-
+/** Item page: opens in VIEW mode; "Edit" (with a confirm) unlocks every tab, "Done editing" locks it again. */
 export default function ItemDetail() {
+  return (
+    <EditModeProvider label="this item">
+      <ItemDetailPage />
+    </EditModeProvider>
+  )
+}
+
+function ItemDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
+  const { editing } = useEditMode()
   const tab = searchParams.get('tab') ?? 'details'
   const setTab = (t: string) => {
     const next = new URLSearchParams(searchParams)
     if (t === 'details') next.delete('tab'); else next.set('tab', t)
     setSearchParams(next, { replace: true })
   }
-
-  const { data: flowStatus } = useQuery({
-    queryKey: ['item-flow-status', id],
-    queryFn: () => engineeringApi.getItemFlowStatus(id!),
-    enabled: !!id,
-  })
 
   const { data: item } = useQuery({
     queryKey: ['item', id],
@@ -156,6 +123,8 @@ export default function ItemDetail() {
     handleSubmit: handleItem,
     reset: resetItem,
     control: ctrlItem,
+    watch: watchItem,
+    setValue: setItemValue,
     formState: { errors: itemErrors },
   } = useForm<ItemFormData>({ resolver: zodResolver(itemSchema) })
 
@@ -165,21 +134,27 @@ export default function ItemDetail() {
       code: (item as any).code ?? '',
       name: (item as any).name ?? '',
       category: (item as any).category ?? '',
-      drawingNo: (item as any).drawingNo ?? '',
       materialSpec: (item as any).materialSpec ?? '',
       weightKg: (item as any).weightKg != null ? String((item as any).weightKg) : '',
       unit: (item as any).unit ?? 'PCS',
       customerId: (item as any).customerId ?? '',
       description: (item as any).description ?? '',
       isActive: (item as any).isActive ?? true,
+      customerPartNo: (item as any).customerPartNo ?? '',
+      stockShape: (item as any).stockShape ?? '',
+      stockSizeMm: (item as any).stockSizeMm ?? '',
+      stockWidthMm: (item as any).stockWidthMm ?? '',
+      stockLengthMm: (item as any).stockLengthMm ?? '',
+      stockWeightKg: (item as any).stockWeightKg ?? '',
     })
     setItemModalOpen(true)
   }
 
   const updateItemMutation = useMutation({
-    mutationFn: (d: ItemFormData) => masterApi.updateItem(id!, {
+    mutationFn: ({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, ...d }: ItemFormData) => masterApi.updateItem(id!, {
       ...d,
       weightKg: d.weightKg ? Number(d.weightKg) : undefined,
+      ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg }),
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['item', id] })
@@ -202,35 +177,46 @@ export default function ItemDetail() {
           { label: (item as any)?.name || '' },
         ]}
         actions={
-          <Button variant="outline" onClick={() => navigate('/master/items')}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => navigate('/master/items')}>
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Back
+            </Button>
+            <EditModeToggle />
+          </div>
         }
       />
 
-      <EngineeringFlow status={flowStatus} onGo={setTab} />
+      <EditModeBanner />
+
+      {item && <ItemReleaseBar item={item as any} />}
+
 
       <Tabs value={tab} onValueChange={setTab}>
+        {/* Same order as the engineering flow: drawing → dimensions → material → routing → NC programs */}
         <TabsList>
           <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="routing">Routing</TabsTrigger>
+          <TabsTrigger value="drawings">Drawings</TabsTrigger>
+          <TabsTrigger value="dimensions">Dimensions</TabsTrigger>
           <TabsTrigger value="bom">BOM</TabsTrigger>
-          <TabsTrigger value="drawings">Drawings & Dimensions</TabsTrigger>
+          <TabsTrigger value="routing">Routing</TabsTrigger>
           <TabsTrigger value="nc-programs">NC Programs</TabsTrigger>
           <TabsTrigger value="ppap">PPAP</TabsTrigger>
           <TabsTrigger value="history">Production History</TabsTrigger>
         </TabsList>
 
         {/* ── Details ────────────────────────────────────────── */}
-        <TabsContent value="details" className="mt-4">
+        <TabsContent value="details" className="mt-4 space-y-4">
+          {id && <DrawingConflictsCard itemId={id} />}
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Item Details</CardTitle>
-              <Button size="sm" variant="outline" onClick={openItemEdit}>
-                <Edit className="mr-2 h-4 w-4" />
-                Edit
-              </Button>
+              {editing && (
+                <Button size="sm" variant="outline" className={EDIT_ACTION} onClick={openItemEdit}>
+                  <Edit className="mr-2 h-4 w-4" />
+                  Edit details
+                </Button>
+              )}
             </CardHeader>
             <CardContent className="grid grid-cols-2 gap-x-8 gap-y-4">
               <div>
@@ -266,6 +252,23 @@ export default function ItemDetail() {
                 <p>{(item as any)?.customer?.name || '-'}</p>
               </div>
               <div>
+                <p className="text-sm text-muted-foreground">Customer Part No.</p>
+                <p className="font-mono">{(item as any)?.customerPartNo || '-'}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Raw Stock</p>
+                <p>
+                  {(item as any)?.stockShape
+                    ? <>
+                      {STOCK_SHAPE_LABEL[(item as any).stockShape as keyof typeof STOCK_SHAPE_LABEL] ?? (item as any).stockShape}
+                      {(item as any).stockSizeMm ? ` ${Number((item as any).stockSizeMm)}${(item as any).stockWidthMm ? ` × ${Number((item as any).stockWidthMm)}` : ''}` : ''}
+                      {(item as any).stockLengthMm ? ` × ${Number((item as any).stockLengthMm)} mm` : ''}
+                      {(item as any).stockWeightKg ? <span className="text-muted-foreground"> · {Number((item as any).stockWeightKg)} kg/pc</span> : null}
+                    </>
+                    : '-'}
+                </p>
+              </div>
+              <div>
                 <p className="text-sm text-muted-foreground">Status</p>
                 <StatusBadge status={(item as any)?.isActive ? 'ACTIVE' : 'INACTIVE'} />
               </div>
@@ -285,57 +288,19 @@ export default function ItemDetail() {
         </TabsContent>
 
         {/* ── BOM ─────────────────────────────────────────────── */}
-        <TabsContent value="bom" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Boxes className="h-5 w-5" />
-                Bill of Materials
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {((item as any)?.bom ?? []).length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                  <Boxes className="mb-2 h-8 w-8 opacity-40" />
-                  <p className="text-sm">No BOM entries defined for this item.</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Material Code</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Material Name</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Qty / Piece</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Unit</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Notes</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {((item as any).bom as any[]).map((entry: any) => (
-                        <tr key={entry.id}>
-                          <td className="py-2 font-mono text-xs">{entry.material?.code ?? '-'}</td>
-                          <td className="py-2 font-medium">{entry.material?.name ?? '-'}</td>
-                          <td className="py-2 text-right">{entry.quantityPerPiece}</td>
-                          <td className="py-2 text-muted-foreground">{entry.unit}</td>
-                          <td className="py-2 text-muted-foreground">{entry.notes || '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+        {/* Kept mounted (hidden) so unsaved BOM / dimension edits survive switching tabs */}
+        <TabsContent value="bom" forceMount className="mt-4 data-[state=inactive]:hidden">
+          {item && <ItemBomPanel item={item as any} />}
         </TabsContent>
 
-        {/* ── Drawings & dimensions (one item can have several drawings) ── */}
+        {/* ── Drawings: every drawing and revision (files, primary, approval) ── */}
         <TabsContent value="drawings" className="mt-4">
-          <Card>
-            <CardContent className="pt-6">
-              {id && <ItemDrawings itemId={id} onOpenRouting={() => setTab('routing')} />}
-            </CardContent>
-          </Card>
+          {id && <ItemDrawingFiles itemId={id} />}
+        </TabsContent>
+
+        {/* ── Dimensions: the primary drawing on top, all its dimensions below ── */}
+        <TabsContent value="dimensions" forceMount className="mt-4 data-[state=inactive]:hidden">
+          {id && <ItemDimensionsPanel itemId={id} onGoToDrawings={() => setTab('drawings')} />}
         </TabsContent>
 
         {/* ── NC Programs ─────────────────────────────────────── */}
@@ -556,9 +521,6 @@ export default function ItemDetail() {
           <FormField label="Unit" error={itemErrors.unit?.message}>
             <Input {...regItem('unit')} />
           </FormField>
-          <FormField label="Drawing No." error={itemErrors.drawingNo?.message}>
-            <Input {...regItem('drawingNo')} />
-          </FormField>
           <FormField label="Material Spec" error={itemErrors.materialSpec?.message}>
             <Input {...regItem('materialSpec')} placeholder="EN8 / SS304…" />
           </FormField>
@@ -592,6 +554,8 @@ export default function ItemDetail() {
           <FormField label="Description" error={itemErrors.description?.message} className="col-span-2">
             <Input {...regItem('description')} placeholder="Brief description…" />
           </FormField>
+          <ItemExtraFields register={regItem} watch={watchItem} setValue={setItemValue} />
+          <DuplicateItemWarning code={watchItem('code')} customerPartNo={watchItem('customerPartNo')} excludeId={id} />
         </form>
       </Modal>
     </div>

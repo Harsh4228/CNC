@@ -13,7 +13,8 @@ import { authApi } from '@/lib/api'
 import { toast } from '@/components/ui/use-toast'
 
 const schema = z.object({
-  email: z.string().email('Enter a valid email'),
+  // Employee ID (e.g. OPI323232) — an email also works for older / office accounts
+  username: z.string().trim().min(1, 'Username is required'),
   password: z.string().min(1, 'Password is required'),
 })
 
@@ -34,8 +35,14 @@ export default function Login() {
   const onSubmit = async (data: FormData) => {
     setIsLoading(true)
     try {
-      const response = await authApi.login(data.email, data.password)
+      const response = await authApi.login(data.username, data.password)
       login(response.accessToken, response.refreshToken, response.user)
+
+      // First login / after a reset by HR: the initial password must be replaced before anything else
+      if (response.user.mustChangePassword) {
+        navigate('/change-password')
+        return
+      }
 
       // Redirect based on role
       switch (response.user.role) {
@@ -51,7 +58,7 @@ export default function Login() {
     } catch (error: any) {
       toast({
         title: 'Login failed',
-        description: error?.response?.data?.message || 'Invalid email or password.',
+        description: error?.response?.data?.message || 'Invalid username or password.',
         variant: 'destructive',
       })
     } finally {
@@ -71,12 +78,12 @@ export default function Login() {
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <FormField label="Email" required error={errors.email?.message}>
+          <FormField label="Username" required error={errors.username?.message}>
             <Input
-              type="email"
-              placeholder="you@company.com"
-              autoComplete="email"
-              {...register('email')}
+              placeholder="e.g. OPI323232"
+              autoComplete="username"
+              autoCapitalize="characters"
+              {...register('username')}
             />
           </FormField>
 
@@ -105,7 +112,7 @@ export default function Login() {
         </form>
 
         <p className="mt-4 text-center text-xs text-muted-foreground">
-          Contact your administrator for access
+          Your username and first password come from HR. Forgot your password? Ask HR to set a new one.
         </p>
       </CardContent>
     </Card>

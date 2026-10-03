@@ -1,5 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import axiosRetry from 'axios-retry'
+import { useAuthStore } from '@/stores/auth.store'
 
 // ─── Axios Instance ───────────────────────────────────────────────────────────
 
@@ -51,6 +52,8 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 // ─── Response Interceptor ────────────────────────────────────────────────────
 
 let isRefreshing = false
+/** Server message (middleware/auth.ts) while the user still has an initial password */
+const PASSWORD_CHANGE_REQUIRED = 'Password change required'
 let refreshQueue: Array<(token: string) => void> = []
 
 api.interceptors.response.use(
@@ -94,28 +97,26 @@ api.interceptors.response.use(
           { withCredentials: true }
         )
         const newToken: string = data?.data?.accessToken ?? data?.accessToken ?? data?.data?.token ?? data?.token
+        // Sliding session: the server also hands out a new refresh token (the old one stops working shortly)
+        const newRefresh: string | undefined = data?.data?.refreshToken ?? data?.refreshToken
 
-        // Persist new token into Zustand store state
-        try {
-          const raw = localStorage.getItem('auth-store')
-          if (raw && newToken) {
-            const parsed = JSON.parse(raw)
-            parsed.state.token = newToken
-            localStorage.setItem('auth-store', JSON.stringify(parsed))
-          }
-        } catch {
-          /* ignore */
-        }
+        // Into the live store (it persists to localStorage) — the socket and later saves use the fresh tokens
+        if (newToken) useAuthStore.getState().setTokens(newToken, newRefresh ?? storedRefreshToken ?? '')
 
         refreshQueue.forEach((cb) => cb(newToken))
         refreshQueue = []
         originalRequest.headers.Authorization = `Bearer ${newToken}`
         return api(originalRequest)
-      } catch {
-        // Refresh failed — clear session and redirect
+      } catch (refreshError) {
         refreshQueue = []
-        localStorage.removeItem('auth-store')
-        window.location.replace('/login?reason=session_expired')
+        // Only a rejected refresh token ends the session. A network error / server restart must not log the
+        // user out — the request fails and the next one tries the refresh again.
+        const status = (refreshError as AxiosError)?.response?.status
+        if (status === 401 || status === 400) {
+          useAuthStore.getState().logout()
+          localStorage.removeItem('auth-store')
+          window.location.replace('/login?reason=session_expired')
+        }
         return Promise.reject(error)
       } finally {
         isRefreshing = false
@@ -123,6 +124,20 @@ api.interceptors.response.use(
     }
 
     if (error.response?.status === 403) {
+      const message = (error.response.data as { message?: string } | undefined)?.message
+      if (message === PASSWORD_CHANGE_REQUIRED) {
+        // Initial password still in use: flag the session and open the set-password screen
+        try {
+          const raw = localStorage.getItem('auth-store')
+          if (raw) {
+            const parsed = JSON.parse(raw)
+            if (parsed.state?.user) parsed.state.user.mustChangePassword = true
+            localStorage.setItem('auth-store', JSON.stringify(parsed))
+          }
+        } catch { /* ignore */ }
+        if (window.location.pathname !== '/change-password') window.location.replace('/change-password')
+        return Promise.reject(error)
+      }
       // Forbidden — user does not have permission
       window.dispatchEvent(new CustomEvent('app:forbidden'))
     }
@@ -175,13 +190,18 @@ export async function runAiJob<T>(
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 
 export const authApi = {
-  login: (email: string, password: string) =>
-    api.post('/auth/login', { email, password }).then((r) => r.data),
+  /** Username = employee ID (e.g. OPI323232); an email also works (customer portal / older accounts) */
+  login: (username: string, password: string) =>
+    api.post('/auth/login', { username, password }).then((r) => r.data),
   logout: () => api.post('/auth/logout').then((r) => r.data),
   me: () => api.get('/auth/me').then((r) => r.data),
   refresh: () => api.post('/auth/refresh').then((r) => r.data),
+  /** Returns a fresh { accessToken, refreshToken } — store them (other sessions were ended) */
   changePassword: (currentPassword: string, newPassword: string) =>
     api.post('/auth/change-password', { currentPassword, newPassword }).then((r) => r.data),
+  /** First login / after an HR reset: only the new password; returns fresh { accessToken, refreshToken } */
+  setInitialPassword: (newPassword: string) =>
+    api.post('/auth/set-initial-password', { newPassword }).then((r) => r.data),
   forgotPassword: (email: string) =>
     api.post('/auth/forgot-password', { email }).then((r) => r.data),
   resetPassword: (token: string, password: string) =>
@@ -237,25 +257,11 @@ export const masterApi = {
   getVendorSummary: (id: string) =>
     api.get(`/master/vendors/${id}/summary`).then((r) => r.data),
 
-  // Employees
+  // Employees — read-only lookup for pickers; adding / editing employees and logins is in hrApi
   getEmployees: (params?: Record<string, unknown>) =>
     api.get('/master/employees', { params }).then((r) => r.data),
   getEmployee: (id: string) =>
     api.get(`/master/employees/${id}`).then((r) => r.data),
-  createEmployee: (data: unknown) =>
-    api.post('/master/employees', data).then((r) => r.data),
-  updateEmployee: (id: string, data: unknown) =>
-    api.put(`/master/employees/${id}`, data).then((r) => r.data),
-  deactivateEmployee: (id: string) =>
-    api.post(`/master/employees/${id}/deactivate`).then((r) => r.data),
-  getEmployeeCertifications: (id: string) =>
-    api.get(`/master/employees/${id}/certifications`).then((r) => r.data),
-  addCertification: (id: string, data: unknown) =>
-    api.post(`/master/employees/${id}/certifications`, data).then((r) => r.data),
-  deleteCertification: (employeeId: string, certId: string) =>
-    api.delete(`/master/employees/${employeeId}/certifications/${certId}`).then((r) => r.data),
-  getEmployeeProductivity: (id: string) =>
-    api.get(`/master/employees/${id}/productivity`).then((r) => r.data),
 
   // Machines
   getMachines: (params?: Record<string, unknown>) =>
@@ -272,6 +278,11 @@ export const masterApi = {
     api.get(`/master/machines/${id}/oee`, { params }).then((r) => r.data),
   calculateMachineRate: (data: unknown) =>
     api.post('/master/machines/calculate-rate', data).then((r) => r.data),
+  /** Quoting rate per machine type: fixed, else the average of the type's active machines */
+  getMachineTypeRates: () =>
+    api.get('/master/machine-type-rates').then((r) => r.data),
+  setMachineTypeRate: (machineType: string, hourlyRate: number | null) =>
+    api.put(`/master/machine-type-rates/${machineType}`, { hourlyRate }).then((r) => r.data),
 
   // Items
   getItems: (params?: Record<string, unknown>) =>
@@ -284,7 +295,17 @@ export const masterApi = {
     api.put(`/master/items/${id}`, data).then((r) => r.data),
   deleteItem: (id: string) =>
     api.delete(`/master/items/${id}`).then((r) => r.data),
-  getItemRoutings: (id: string) =>
+  /** DRAFT → RELEASED (approved primary drawing + approved routing); only released items are quoted / made */
+  releaseItem: (id: string) =>
+    api.post(`/master/items/${id}/release`).then((r) => r.data),
+  /** Admin only: Released → Draft, reason kept in the audit log */
+  unreleaseItem: (id: string, reason: string) =>
+    api.post(`/master/items/${id}/unrelease`, { reason }).then((r) => r.data),
+  /** Items already using this code / customer part no / drawing no */
+  findItemDuplicates: (params: { code?: string; customerPartNo?: string; drawingNo?: string; excludeId?: string }) =>
+    api.get('/master/items/duplicates', { params }).then((r) => r.data),
+  /** The item's one routing (created empty as Draft the first time), with steps, tools and gauges */
+  getItemRouting: (id: string) =>
     api.get(`/master/items/${id}/routing`).then((r) => r.data),
   getItemProductionAnalytics: (id: string) =>
     api.get(`/master/items/${id}/production-analytics`).then((r) => r.data),
@@ -314,18 +335,21 @@ export const masterApi = {
     api.get('/master/routings', { params }).then((r) => r.data),
   getRouting: (id: string) =>
     api.get(`/master/routings/${id}`).then((r) => r.data),
-  createItemRouting: (itemId: string, data: unknown) =>
-    api.post(`/master/items/${itemId}/routing`, data).then((r) => r.data),
-  updateRouting: (id: string, data: unknown) =>
-    api.put(`/master/routings/${id}`, data).then((r) => r.data),
   updateRoutingOperations: (id: string, data: unknown) =>
     api.put(`/master/routings/${id}/operations`, data).then((r) => r.data),
   getRoutingDimensions: (id: string) =>
     api.get(`/master/routings/${id}/dimensions`).then((r) => r.data),
-  activateRouting: (id: string) =>
-    api.post(`/master/routings/${id}/activate`).then((r) => r.data),
   approveRouting: (id: string) =>
     api.post(`/master/routings/${id}/approve`).then((r) => r.data),
+  /** Drawing changed but the process didn't: keep the routing, point it at the current drawing revision. */
+  markRoutingReviewed: (id: string) =>
+    api.post(`/master/routings/${id}/mark-reviewed`).then((r) => r.data),
+  /** Approved versions of the routing (steps frozen at each approval), newest first */
+  /** Admin only: Approved → Draft, reason kept in the audit log */
+  revertRoutingApproval: (id: string, reason: string) =>
+    api.post(`/master/routings/${id}/revert-approval`, { reason }).then((r) => r.data),
+  getRoutingHistory: (id: string) =>
+    api.get(`/master/routings/${id}/history`).then((r) => r.data),
 
   // Materials
   getMaterials: (params?: Record<string, unknown>) =>
@@ -396,8 +420,22 @@ export const salesApi = {
     api.post(`/sales/quotations/${id}/send`).then((r) => r.data),
   acceptQuotation: (id: string) =>
     api.post(`/sales/quotations/${id}/accept`).then((r) => r.data),
-  rejectQuotation: (id: string) =>
-    api.post(`/sales/quotations/${id}/reject`).then((r) => r.data),
+  /** Lost: { reason: PRICE|DELIVERY|TECHNICAL|NO_RESPONSE|OTHER, note?, competitorPrice? } */
+  rejectQuotation: (id: string, data: unknown) =>
+    api.post(`/sales/quotations/${id}/reject`, data).then((r) => r.data),
+  /** New revision R(n+1); the current one becomes SUPERSEDED */
+  reviseQuotation: (id: string) =>
+    api.post(`/sales/quotations/${id}/revise`).then((r) => r.data),
+  /** Re-cost every routing-costed line from today's rates / routing / tools */
+  recostQuotation: (id: string) =>
+    api.post(`/sales/quotations/${id}/recost`).then((r) => r.data),
+  /** Routing cost build-up of an item for a qty / lot size (preview) */
+  estimateItem: (params: { itemId: string; qty: number; lotSize?: number }) =>
+    api.get('/sales/quotations/estimate', { params }).then((r) => r.data),
+  getCostingSettings: () =>
+    api.get('/sales/costing-settings').then((r) => r.data),
+  updateCostingSettings: (data: unknown) =>
+    api.put('/sales/costing-settings', data).then((r) => r.data),
   addQuotationItem: (id: string, data: unknown) =>
     api.post(`/sales/quotations/${id}/items`, data).then((r) => r.data),
   updateQuotationItem: (quotId: string, itemId: string, data: unknown) =>
@@ -447,12 +485,25 @@ export const engineeringApi = {
     api.get('/engineering/drawings', { params }).then((r) => r.data),
   getDrawing: (id: string) =>
     api.get(`/engineering/drawings/${id}`).then((r) => r.data),
-  uploadDrawingRevision: (data: FormData) =>
-    api.post('/engineering/drawings/upload', data, {
+  /** Edit drawing details / item link (itemId null = Unassigned); isPrimary makes it the item's primary drawing. */
+  updateDrawing: (id: string, data: { drawingNo?: string; title?: string | null; drawingType?: string; itemId?: string | null; isPrimary?: boolean }) =>
+    api.put(`/engineering/drawings/${id}`, data).then((r) => r.data),
+  /**
+   * The one drawing upload (multipart, file required). New drawing: drawingNo, title?, drawingType?, itemId?, isPrimary?.
+   * Revision: isRevision=true + drawingId (+ itemId). Both: revision, changeNotes?, receivedDate?, customerRef?, file.
+   */
+  uploadDrawing: (data: FormData) =>
+    api.post('/engineering/drawings', data, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }).then((r) => r.data),
   approveDrawingRevision: (revId: string) =>
     api.put(`/engineering/drawings/revisions/${revId}/approve`).then((r) => r.data),
+  /** Admin only: approved → pending approval, reason kept in the audit log */
+  revertDrawingApproval: (revId: string, reason: string) =>
+    api.post(`/engineering/drawings/revisions/${revId}/revert-approval`, { reason }).then((r) => r.data),
+  /** Dimensions tab Save: every pending edit / new row / deleted row / verify tick of a revision */
+  saveDimensionBatch: (revId: string, batch: { updates: { id: string; data: Record<string, unknown> }[]; creates: Record<string, unknown>[]; deletes: string[]; verify: string[]; unverify: string[] }) =>
+    api.post(`/engineering/drawings/revisions/${revId}/dimensions/batch`, batch).then((r) => r.data),
 
   // Engineering flow: drawing → dimensions → routing → NC.
   // AI steps return { jobId } at once — wrap them in runAiJob() to wait for the result.
@@ -487,6 +538,26 @@ export const engineeringApi = {
     api.put(`/engineering/drawings/dimensions/${dimId}`, data).then((r) => r.data),
   deleteDimension: (dimId: string) =>
     api.delete(`/engineering/drawings/dimensions/${dimId}`).then((r) => r.data),
+  /** AI / text / Excel rows are suggestions until verified; no ids = verify all of the revision */
+  verifyDimensions: (revId: string, ids?: string[]) =>
+    api.post(`/engineering/drawings/revisions/${revId}/dimensions/verify`, { ids }).then((r) => r.data),
+  unverifyDimensions: (revId: string, ids: string[]) =>
+    api.post(`/engineering/drawings/revisions/${revId}/dimensions/unverify`, { ids }).then((r) => r.data),
+  /** The .xlsx (Blob): blank template, or with current = true the revision's dimensions to edit and upload again */
+  downloadDimensionTemplate: (revId: string, current = false) =>
+    api.get(`/engineering/drawings/revisions/${revId}/dimensions/template.xlsx`, { params: current ? { current: true } : undefined, responseType: 'blob' }).then((r) => r.data as Blob),
+  /** confirm = false → preview (new / updated / unchanged / removed / errors); true → apply (refused while rows have errors) */
+  importDimensions: (revId: string, file: File, confirm: boolean) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('confirm', String(confirm))
+    return api.post(`/engineering/drawings/revisions/${revId}/dimensions/import`, fd, { ...NO_RETRY, headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data)
+  },
+  /** Drawing vs Item: primary drawing's reading compared with the item */
+  getDrawingConflicts: (itemId: string) =>
+    api.get(`/engineering/items/${itemId}/drawing-conflicts`).then((r) => r.data),
+  applyDrawingFields: (itemId: string, fields: string[]) =>
+    api.post(`/engineering/items/${itemId}/drawing-conflicts/apply`, { fields }).then((r) => r.data),
 
   planProcess: (revId: string) =>
     api.post(`/engineering/drawings/revisions/${revId}/plan-process`, undefined, NO_RETRY).then((r) => r.data as AiJobStart),
@@ -506,8 +577,14 @@ export const engineeringApi = {
     api.post('/engineering/nc-programs/upload', data, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }).then((r) => r.data),
-  setCurrentNcVersion: (programId: string, versionId: string) =>
-    api.put(`/engineering/nc-programs/${programId}/versions/${versionId}/set-current`).then((r) => r.data),
+  /** Prove-out: DRAFT → PROVEN (first piece OK) → RELEASED (operators get it) */
+  proveNcVersion: (programId: string, versionId: string) =>
+    api.put(`/engineering/nc-programs/${programId}/versions/${versionId}/prove`).then((r) => r.data),
+  releaseNcVersion: (programId: string, versionId: string) =>
+    api.put(`/engineering/nc-programs/${programId}/versions/${versionId}/release`).then((r) => r.data),
+  /** Admin only: Released → Proven, reason kept in the audit log */
+  revertNcRelease: (programId: string, versionId: string, reason: string) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/revert-release`, { reason }).then((r) => r.data),
 
   // PPAP Documents
   getPPAPDocuments: (params?: Record<string, unknown>) =>
@@ -713,6 +790,9 @@ export const qualityApi = {
   // Setting Approval Report (F-QA-11)
   getSettingApprovals: (params?: Record<string, unknown>) =>
     api.get('/quality/setting-approvals', { params }).then((r) => r.data),
+  /** A new report filled from a routing step (tooling, linked dimensions) or a job card */
+  getSettingApprovalPrefill: (params: { routingOperationId?: string; jobCardId?: string }) =>
+    api.get('/quality/setting-approvals/prefill', { params }).then((r) => r.data),
   getSettingApproval: (id: string) =>
     api.get(`/quality/setting-approvals/${id}`).then((r) => r.data),
   createSettingApproval: (data: unknown) =>
@@ -890,6 +970,34 @@ export const financeApi = {
 // ─── HR ───────────────────────────────────────────────────────────────────────
 
 export const hrApi = {
+  // Employees + logins (username = employee ID; HR sets the initial password, changed at first login)
+  /** Roles for the Add Employee dropdown (static for now) */
+  getRoles: () => api.get('/hr/roles').then((r) => r.data),
+  getEmployees: (params?: Record<string, unknown>) =>
+    api.get('/hr/employees', { params }).then((r) => r.data),
+  getEmployee: (id: string) =>
+    api.get(`/hr/employees/${id}`).then((r) => r.data),
+  createEmployee: (data: unknown) =>
+    api.post('/hr/employees', data).then((r) => r.data),
+  updateEmployee: (id: string, data: unknown) =>
+    api.put(`/hr/employees/${id}`, data).then((r) => r.data),
+  deactivateEmployee: (id: string) =>
+    api.post(`/hr/employees/${id}/deactivate`).then((r) => r.data),
+  /** Login for an employee added before logins were issued (username = their code) */
+  createEmployeeLogin: (id: string, data: { role: string; password: string }) =>
+    api.post(`/hr/employees/${id}/login`, data).then((r) => r.data),
+  /** Forgot password: new initial password, changed at next login */
+  setEmployeePassword: (id: string, password: string) =>
+    api.post(`/hr/employees/${id}/set-password`, { password }).then((r) => r.data),
+  getEmployeeCertifications: (id: string) =>
+    api.get(`/hr/employees/${id}/certifications`).then((r) => r.data),
+  addCertification: (id: string, data: unknown) =>
+    api.post(`/hr/employees/${id}/certifications`, data).then((r) => r.data),
+  deleteCertification: (employeeId: string, certId: string) =>
+    api.delete(`/hr/employees/${employeeId}/certifications/${certId}`).then((r) => r.data),
+  getEmployeeProductivity: (id: string) =>
+    api.get(`/hr/employees/${id}/productivity`).then((r) => r.data),
+
   getProductivity: (params?: Record<string, unknown>) =>
     api.get('/hr/productivity', { params }).then((r) => r.data),
 
