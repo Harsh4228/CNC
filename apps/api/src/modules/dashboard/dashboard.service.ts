@@ -93,7 +93,7 @@ const defaultRange = (from?: Date, to?: Date) => ({
 })
 
 export const dashboardService = {
-  /** `includeCosts` = caller is in COST_ROLES; money KPIs are not even computed otherwise. */
+  /** `includeCosts` = caller holds costing.view; money KPIs are not even computed otherwise. */
   getManagementDashboard: async (includeCosts: boolean) => {
     const todayStart = startOfToday()
     const in2Days = new Date(Date.now() + 2 * DAY_MS)

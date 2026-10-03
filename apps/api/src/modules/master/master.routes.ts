@@ -1,8 +1,7 @@
 import { Router } from 'express'
-import { requireRole, requireAny } from '@/middleware/rbac'
+import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import { revertReasonSchema } from '@/utils/validation'
-import { COST_ROLES } from '@/utils/visibility'
 import * as v from './master.validation'
 import { customerController as customer } from './controllers/customer.controller'
 import { vendorController as vendor } from './controllers/vendor.controller'
@@ -21,7 +20,7 @@ import { rejectReasonController as rejectReason } from './controllers/rejectReas
 
 const router = Router()
 
-const costRoles = requireAny(...COST_ROLES)
+// Changes need the entity's permission (Admin → Roles & Permissions); lists stay open to all staff
 const byId = validate({ params: v.idParams })
 const list = validate({ query: v.listQuery })
 const noBody = validate({ params: v.idParams, body: v.emptyObject })
@@ -29,9 +28,9 @@ const noBody = validate({ params: v.idParams, body: v.emptyObject })
 // CUSTOMERS
 router.get('/customers', list, customer.list)
 router.get('/customers/:id', byId, customer.get)
-router.post('/customers', requireAny('ADMIN', 'MANAGER'), validate({ body: v.createCustomerSchema }), customer.create)
-router.put('/customers/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateCustomerSchema }), customer.update)
-router.delete('/customers/:id', requireRole('ADMIN'), byId, customer.remove)
+router.post('/customers', requirePermission('customers.edit'), validate({ body: v.createCustomerSchema }), customer.create)
+router.put('/customers/:id', requirePermission('customers.edit'), validate({ params: v.idParams, body: v.updateCustomerSchema }), customer.update)
+router.delete('/customers/:id', requirePermission('customers.delete'), byId, customer.remove)
 router.get('/customers/:id/summary', byId, customer.getSummary)
 router.get('/customers/:id/orders', byId, customer.getOrders)
 router.get('/customers/:id/complaints', byId, customer.getComplaints)
@@ -44,9 +43,9 @@ router.get('/customers/:id/active-production', byId, customer.getActiveProductio
 // VENDORS
 router.get('/vendors', list, vendor.list)
 router.get('/vendors/:id', byId, vendor.get)
-router.post('/vendors', requireAny('ADMIN', 'MANAGER'), validate({ body: v.createVendorSchema }), vendor.create)
-router.put('/vendors/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateVendorSchema }), vendor.update)
-router.delete('/vendors/:id', requireRole('ADMIN'), byId, vendor.remove)
+router.post('/vendors', requirePermission('vendors.edit'), validate({ body: v.createVendorSchema }), vendor.create)
+router.put('/vendors/:id', requirePermission('vendors.edit'), validate({ params: v.idParams, body: v.updateVendorSchema }), vendor.update)
+router.delete('/vendors/:id', requirePermission('vendors.delete'), byId, vendor.remove)
 router.get('/vendors/:id/summary', byId, vendor.getSummary)
 router.get('/vendors/:id/purchase-orders', byId, vendor.getPurchaseOrders)
 router.get('/vendors/:id/grns', byId, vendor.getGRNs)
@@ -58,13 +57,13 @@ router.get('/employees/:id', byId, employee.get)
 
 // MACHINES — reads open to all roles (machine pickers); cost fields are redacted per role
 router.get('/machines', list, machine.list)
-router.post('/machines/calculate-rate', costRoles, validate({ body: v.calculateMachineRateSchema }), machine.calculateRate)
+router.post('/machines/calculate-rate', requirePermission('costing.view'), validate({ body: v.calculateMachineRateSchema }), machine.calculateRate)
 router.get('/machines/:id', byId, machine.get)
-router.post('/machines', requireAny('ADMIN', 'MANAGER'), validate({ body: v.createMachineSchema }), machine.create)
-router.put('/machines/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateMachineSchema }), machine.update)
-router.delete('/machines/:id', requireRole('ADMIN'), byId, machine.remove)
+router.post('/machines', requirePermission('machines.edit'), validate({ body: v.createMachineSchema }), machine.create)
+router.put('/machines/:id', requirePermission('machines.edit'), validate({ params: v.idParams, body: v.updateMachineSchema }), machine.update)
+router.delete('/machines/:id', requirePermission('machines.delete'), byId, machine.remove)
 router.get('/machines/:id/pm-schedules', byId, machine.getPmSchedules)
-router.post('/machines/:id/pm-schedules', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.createPmScheduleSchema }), machine.createPmSchedule)
+router.post('/machines/:id/pm-schedules', requirePermission('machines.edit'), validate({ params: v.idParams, body: v.createPmScheduleSchema }), machine.createPmSchedule)
 router.get('/machines/:id/history', byId, machine.getHistory)
 router.get('/machines/:id/oee', byId, machine.getOEE)
 
@@ -73,68 +72,68 @@ router.get('/items', list, item.list)
 // Before /items/:id (otherwise 'duplicates' would be read as an id)
 router.get('/items/duplicates', validate({ query: v.itemDuplicatesQuery }), item.duplicates)
 router.get('/items/:id', byId, item.get)
-router.post('/items', requireAny('ADMIN', 'MANAGER'), validate({ body: v.createItemSchema }), item.create)
-router.put('/items/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateItemSchema }), item.update)
-router.delete('/items/:id', requireRole('ADMIN'), byId, item.remove)
+router.post('/items', requirePermission('items.edit'), validate({ body: v.createItemSchema }), item.create)
+router.put('/items/:id', requirePermission('items.edit'), validate({ params: v.idParams, body: v.updateItemSchema }), item.update)
+router.delete('/items/:id', requirePermission('items.delete'), byId, item.remove)
 router.get('/items/:id/routing', byId, item.getRouting)
-router.post('/items/:id/release', requireAny('ADMIN', 'MANAGER'), noBody, item.release)
+router.post('/items/:id/release', requirePermission('items.edit'), noBody, item.release)
 // Reverting a release / approval is Admin-only and needs a reason (kept in the audit log)
-router.post('/items/:id/unrelease', requireRole('ADMIN'), validate({ params: v.idParams, body: revertReasonSchema }), item.unrelease)
+router.post('/items/:id/unrelease', requirePermission('items.revert'), validate({ params: v.idParams, body: revertReasonSchema }), item.unrelease)
 router.get('/items/:id/bom', byId, item.getBom)
-router.post('/items/:id/bom', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.upsertItemBomSchema }), item.upsertBom)
+router.post('/items/:id/bom', requirePermission('items.edit'), validate({ params: v.idParams, body: v.upsertItemBomSchema }), item.upsertBom)
 router.get('/items/:id/production-analytics', byId, item.getProductionAnalytics)
 
-// COST HEADS — cost data: COST_ROLES only, including reads
+// COST HEADS — cost data: costing.view only, including reads
 // MACHINE TYPE RATES — quoting rate per machine type (average of its machines, or fixed). Cost data.
-router.get('/machine-type-rates', costRoles, validate({ query: v.emptyObject }), machineTypeRate.list)
-router.put('/machine-type-rates/:machineType', requireAny('ADMIN', 'MANAGER'), validate({ params: v.machineTypeParams, body: v.setMachineTypeRateSchema }), machineTypeRate.set)
+router.get('/machine-type-rates', requirePermission('costing.view'), validate({ query: v.emptyObject }), machineTypeRate.list)
+router.put('/machine-type-rates/:machineType', requirePermission('costing.edit'), validate({ params: v.machineTypeParams, body: v.setMachineTypeRateSchema }), machineTypeRate.set)
 
-router.get('/cost-heads', costRoles, list, costHead.list)
-router.post('/cost-heads', requireAny('ADMIN', 'MANAGER'), validate({ body: v.createCostHeadSchema }), costHead.create)
-router.put('/cost-heads/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateCostHeadSchema }), costHead.update)
-router.delete('/cost-heads/:id', requireRole('ADMIN'), byId, costHead.remove)
+router.get('/cost-heads', requirePermission('costing.view'), list, costHead.list)
+router.post('/cost-heads', requirePermission('costing.edit'), validate({ body: v.createCostHeadSchema }), costHead.create)
+router.put('/cost-heads/:id', requirePermission('costing.edit'), validate({ params: v.idParams, body: v.updateCostHeadSchema }), costHead.update)
+router.delete('/cost-heads/:id', requirePermission('costing.delete'), byId, costHead.remove)
 
 // OPERATIONS
 router.get('/operations', list, operation.list)
-router.post('/operations', requireAny('ADMIN', 'MANAGER'), validate({ body: v.createOperationSchema }), operation.create)
-router.put('/operations/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateOperationSchema }), operation.update)
-router.delete('/operations/:id', requireRole('ADMIN'), byId, operation.remove)
+router.post('/operations', requirePermission('operations.edit'), validate({ body: v.createOperationSchema }), operation.create)
+router.put('/operations/:id', requirePermission('operations.edit'), validate({ params: v.idParams, body: v.updateOperationSchema }), operation.update)
+router.delete('/operations/:id', requirePermission('operations.delete'), byId, operation.remove)
 
 // ROUTINGS
 router.get('/routings', validate({ query: v.routingListQuery }), routing.list)
 router.get('/routings/:id', byId, routing.get)
 router.get('/routings/:id/dimensions', byId, routing.getDimensions)
-router.put('/routings/:id/operations', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateRoutingOperationsSchema }), routing.updateOperations)
-router.post('/routings/:id/approve', requireAny('ADMIN', 'MANAGER'), noBody, routing.approve)
-router.post('/routings/:id/mark-reviewed', requireAny('ADMIN', 'MANAGER'), noBody, routing.markReviewed)
-router.post('/routings/:id/revert-approval', requireRole('ADMIN'), validate({ params: v.idParams, body: revertReasonSchema }), routing.revertApproval)
+router.put('/routings/:id/operations', requirePermission('routings.edit'), validate({ params: v.idParams, body: v.updateRoutingOperationsSchema }), routing.updateOperations)
+router.post('/routings/:id/approve', requirePermission('routings.edit'), noBody, routing.approve)
+router.post('/routings/:id/mark-reviewed', requirePermission('routings.edit'), noBody, routing.markReviewed)
+router.post('/routings/:id/revert-approval', requirePermission('routings.revert'), validate({ params: v.idParams, body: revertReasonSchema }), routing.revertApproval)
 router.get('/routings/:id/history', byId, routing.history)
 
 // MATERIALS
 router.get('/materials', list, material.list)
-router.post('/materials', requireAny('ADMIN', 'MANAGER', 'STORE_KEEPER'), validate({ body: v.createMaterialSchema }), material.create)
-router.put('/materials/:id', requireAny('ADMIN', 'MANAGER', 'STORE_KEEPER'), validate({ params: v.idParams, body: v.updateMaterialSchema }), material.update)
-router.delete('/materials/:id', requireRole('ADMIN'), byId, material.remove)
+router.post('/materials', requirePermission('materials.edit'), validate({ body: v.createMaterialSchema }), material.create)
+router.put('/materials/:id', requirePermission('materials.edit'), validate({ params: v.idParams, body: v.updateMaterialSchema }), material.update)
+router.delete('/materials/:id', requirePermission('materials.delete'), byId, material.remove)
 
 // TOOLS
 router.get('/tools', list, tool.list)
-router.post('/tools', requireAny('ADMIN', 'MANAGER'), validate({ body: v.createToolSchema }), tool.create)
-router.put('/tools/:id', requireAny('ADMIN', 'MANAGER'), validate({ params: v.idParams, body: v.updateToolSchema }), tool.update)
-router.delete('/tools/:id', requireRole('ADMIN'), byId, tool.remove)
+router.post('/tools', requirePermission('tools.edit'), validate({ body: v.createToolSchema }), tool.create)
+router.put('/tools/:id', requirePermission('tools.edit'), validate({ params: v.idParams, body: v.updateToolSchema }), tool.update)
+router.delete('/tools/:id', requirePermission('tools.delete'), byId, tool.remove)
 
 // GAUGES
 router.get('/gauges', list, gauge.list)
-router.post('/gauges', requireAny('ADMIN', 'MANAGER', 'QUALITY'), validate({ body: v.createGaugeSchema }), gauge.create)
-router.put('/gauges/:id', requireAny('ADMIN', 'MANAGER', 'QUALITY'), validate({ params: v.idParams, body: v.updateGaugeSchema }), gauge.update)
-router.delete('/gauges/:id', requireRole('ADMIN'), byId, gauge.remove)
+router.post('/gauges', requirePermission('gauges.edit'), validate({ body: v.createGaugeSchema }), gauge.create)
+router.put('/gauges/:id', requirePermission('gauges.edit'), validate({ params: v.idParams, body: v.updateGaugeSchema }), gauge.update)
+router.delete('/gauges/:id', requirePermission('gauges.delete'), byId, gauge.remove)
 
 // SHIFTS
 router.get('/shifts', validate({ query: v.emptyObject }), shift.list)
-router.post('/shifts', requireAny('ADMIN', 'MANAGER', 'HR'), validate({ body: v.createShiftSchema }), shift.create)
-router.put('/shifts/:id', requireAny('ADMIN', 'MANAGER', 'HR'), validate({ params: v.idParams, body: v.updateShiftSchema }), shift.update)
+router.post('/shifts', requirePermission('shifts.edit'), validate({ body: v.createShiftSchema }), shift.create)
+router.put('/shifts/:id', requirePermission('shifts.edit'), validate({ params: v.idParams, body: v.updateShiftSchema }), shift.update)
 
 // REJECT REASONS
 router.get('/reject-reasons', validate({ query: v.emptyObject }), rejectReason.list)
-router.post('/reject-reasons', requireAny('ADMIN', 'MANAGER', 'QUALITY'), validate({ body: v.createRejectReasonSchema }), rejectReason.create)
+router.post('/reject-reasons', requirePermission('reject_reasons.edit'), validate({ body: v.createRejectReasonSchema }), rejectReason.create)
 
 export default router

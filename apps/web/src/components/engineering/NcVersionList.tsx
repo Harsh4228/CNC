@@ -99,7 +99,7 @@ export function NcVersionList({ programId, versions, canManage = true }: {
                   </Button>
                 )}
                 {ver.status === 'RELEASED' && (
-                  <RevertButton what="NC release" isPending={revert.isPending}
+                  <RevertButton what="NC release" permission="engineering.revert" isPending={revert.isPending}
                     consequence={`v${ver.version} goes back to Proven and operators no longer get it. The earlier release is not brought back automatically.`}
                     onRevert={(reason) => revert.mutate({ versionId: ver.id, reason })} />
                 )}

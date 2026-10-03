@@ -6,7 +6,7 @@ import type { PoListQuery, GrnListQuery } from './procurement.validators'
 // Visibility decision: every procurement route is limited (procurement.routes.ts) to
 // ADMIN, MANAGER, STORE_KEEPER and FINANCE. STORE_KEEPER raises POs and books GRNs, so PO unit
 // prices, line totals and PO totals are kept for them; no margin / valuation data is exposed here.
-// That is why no redact() cost rule is applied (COST_ROLES would strip prices from STORE_KEEPER).
+// That is why no redact() cost rule is applied (costing.view would strip prices from STORE_KEEPER).
 
 export const procurementController = {
   listPurchaseOrders: async (req: Request, res: Response, next: NextFunction) => {

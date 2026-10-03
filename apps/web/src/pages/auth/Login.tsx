@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { authApi } from '@/lib/api'
 import { startSession } from '@/lib/session'
+import { homePathFor } from '@/hooks/usePermissions'
 import { toast } from '@/components/ui/use-toast'
 
 const schema = z.object({
@@ -61,17 +62,8 @@ export default function Login() {
         return
       }
 
-      // Redirect based on role
-      switch (response.user.role) {
-        case 'OPERATOR':
-          navigate('/shopfloor')
-          break
-        case 'CUSTOMER':
-          navigate('/portal/orders')
-          break
-        default:
-          navigate('/dashboard')
-      }
+      // The first screen this role may open (operators → shop floor, customers → portal)
+      navigate(homePathFor(response.user))
     } catch (error: any) {
       toast({
         title: 'Login failed',

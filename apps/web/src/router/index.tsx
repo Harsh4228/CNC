@@ -8,6 +8,7 @@ import { PortalLayout } from '@/layouts/PortalLayout'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { ProtectedRoute } from '@/components/shared/ProtectedRoute'
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary'
+import { HomeRedirect } from '@/components/shared/HomeRedirect'
 
 // ─── Suspense wrapper ─────────────────────────────────────────────────────────
 
@@ -75,7 +76,7 @@ export const router = createBrowserRouter([
           {
             index: true,
             element: (
-              <ProtectedRoute roles={['OPERATOR', 'ADMIN', 'MANAGER']}>
+              <ProtectedRoute module="shopfloor">
                 {lp(() => import('@/pages/shopfloor/OperatorHome'))}
               </ProtectedRoute>
             ),
@@ -83,7 +84,7 @@ export const router = createBrowserRouter([
           {
             path: 'job/:id',
             element: (
-              <ProtectedRoute roles={['OPERATOR', 'ADMIN', 'MANAGER']}>
+              <ProtectedRoute module="shopfloor">
                 {lp(() => import('@/pages/shopfloor/JobExecution'))}
               </ProtectedRoute>
             ),
@@ -91,7 +92,7 @@ export const router = createBrowserRouter([
           {
             path: 'material',
             element: (
-              <ProtectedRoute roles={['OPERATOR', 'ADMIN', 'MANAGER']}>
+              <ProtectedRoute module="shopfloor">
                 {lp(() => import('@/pages/shopfloor/OperatorMaterial'))}
               </ProtectedRoute>
             ),
@@ -99,7 +100,7 @@ export const router = createBrowserRouter([
           {
             path: 'quality',
             element: (
-              <ProtectedRoute roles={['OPERATOR', 'ADMIN', 'MANAGER']}>
+              <ProtectedRoute module="shopfloor">
                 {lp(() => import('@/pages/shopfloor/OperatorQuality'))}
               </ProtectedRoute>
             ),
@@ -107,7 +108,7 @@ export const router = createBrowserRouter([
           {
             path: 'issues',
             element: (
-              <ProtectedRoute roles={['OPERATOR', 'ADMIN', 'MANAGER']}>
+              <ProtectedRoute module="shopfloor">
                 {lp(() => import('@/pages/shopfloor/OperatorMaintenance'))}
               </ProtectedRoute>
             ),
@@ -124,7 +125,7 @@ export const router = createBrowserRouter([
         path: '/',
         element: <AppLayout />,
         children: [
-          { index: true, element: <Navigate to="/dashboard" replace /> },
+          { index: true, element: <HomeRedirect /> },
 
           // Profile (any authenticated user)
           { path: 'profile', element: lp(() => import('@/pages/auth/Profile')) },
@@ -141,7 +142,7 @@ export const router = createBrowserRouter([
           {
             path: 'dashboard/owner',
             element: (
-              <ProtectedRoute roles={['ADMIN', 'MANAGER']}>
+              <ProtectedRoute module="dashboard/owner">
                 {lp(() => import('@/pages/dashboard/OwnerDashboard'))}
               </ProtectedRoute>
             ),
@@ -234,7 +235,7 @@ export const router = createBrowserRouter([
           { path: 'sales/quotations/:id',    element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/QuotationDetail'))}</ProtectedRoute> },
           { path: 'sales/orders',            element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/SalesOrderList'))}</ProtectedRoute> },
           { path: 'sales/orders/:id',        element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/SalesOrderDetail'))}</ProtectedRoute> },
-          { path: 'sales/complaints',        element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/Complaints'))}</ProtectedRoute> },
+          { path: 'sales/complaints',        element: <ProtectedRoute module="sales/complaints">{lp(() => import('@/pages/sales/Complaints'))}</ProtectedRoute> },
 
           // ── Engineering ────────────────────────────────────────────────
           { path: 'engineering/drawings',        element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/Drawings'))}</ProtectedRoute> },
@@ -307,11 +308,11 @@ export const router = createBrowserRouter([
           { path: 'reports/daily-production',  element: <ProtectedRoute module="reports">{lp(() => import('@/pages/shopfloor/DailyProductionReport'))}</ProtectedRoute> },
           { path: 'reports/downtime',          element: <ProtectedRoute module="reports">{lp(() => import('@/pages/shopfloor/MachineDowntimeReport'))}</ProtectedRoute> },
 
-          // ── Admin (ADMIN only) ─────────────────────────────────────────
+          // ── Admin (each screen needs its permission — Admin → Roles & Permissions) ──
           {
             path: 'admin/users',
             element: (
-              <ProtectedRoute roles={['ADMIN']}>
+              <ProtectedRoute module="admin/users">
                 {lp(() => import('@/pages/admin/UserManagement'))}
               </ProtectedRoute>
             ),
@@ -319,7 +320,7 @@ export const router = createBrowserRouter([
           {
             path: 'admin/audit-logs',
             element: (
-              <ProtectedRoute roles={['ADMIN']}>
+              <ProtectedRoute module="admin/audit-logs">
                 {lp(() => import('@/pages/admin/AuditLogs'))}
               </ProtectedRoute>
             ),
@@ -327,8 +328,16 @@ export const router = createBrowserRouter([
           {
             path: 'admin/settings',
             element: (
-              <ProtectedRoute roles={['ADMIN']}>
+              <ProtectedRoute module="admin/settings">
                 {lp(() => import('@/pages/admin/TenantSettings'))}
+              </ProtectedRoute>
+            ),
+          },
+          {
+            path: 'admin/roles',
+            element: (
+              <ProtectedRoute module="admin/roles">
+                {lp(() => import('@/pages/admin/RolesPermissions'))}
               </ProtectedRoute>
             ),
           },

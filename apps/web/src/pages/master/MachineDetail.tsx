@@ -12,7 +12,7 @@ import { masterApi, maintenanceApi, productionApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useAuth } from '@/hooks/useAuth'
-import { COST_BASIS_LABEL, COST_ROLES, enumLabel } from '@/lib/machineCost'
+import { COST_BASIS_LABEL, enumLabel } from '@/lib/machineCost'
 import { useEditMode, useEditSection } from '@/components/shared/EditMode'
 import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
 import {
@@ -38,8 +38,8 @@ function MachineDetailPage() {
   const { editing } = useEditMode()
   const [tab, setTab] = useState('details')
 
-  const { canEdit } = usePermissions()
-  const { hasAnyRole } = useAuth()
+  // Cost data reaches only roles with costing.view (the API strips it for everyone else)
+  const { canEdit, can } = usePermissions()
 
   const { data: machine } = useQuery<Machine>({
     queryKey: ['machine', id],
@@ -94,7 +94,7 @@ function MachineDetailPage() {
 
   // ── Details + Costs: edited in place (edit mode), saved with the page's Save ─────
   // Cost fields only when the API sent the machine's cost data (cost roles); otherwise they are left untouched
-  const withCosts = hasAnyRole(...COST_ROLES) && !!rate
+  const withCosts = can('costing.view') && !!rate
 
   const form = useForm<MachineFormData>({ resolver: zodResolver(machineSchema), defaultValues: EMPTY_MACHINE })
   const { handleSubmit, reset, formState: { isDirty } } = form

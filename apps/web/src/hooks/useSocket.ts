@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react'
 import { io, Socket } from 'socket.io-client'
 import { useAuthStore } from '@/stores/auth.store'
 import { getAccessToken } from '@/lib/session'
+import { authApi } from '@/lib/api'
 import { useNotificationsStore } from '@/stores/notifications.store'
-import type { Notification } from '@/types'
+import type { Notification, User } from '@/types'
 
 export function useSocket() {
   const socketRef = useRef<Socket | null>(null)
@@ -36,6 +37,15 @@ export function useSocket() {
 
     socket.on('notification', (notification: Notification) => {
       addNotification(notification)
+    })
+
+    // An admin changed what this role may do: reload the permission list (menus / buttons follow at once;
+    // the API already enforces the new permissions)
+    socket.on('permissions-changed', () => {
+      authApi.me().then((me: User) => {
+        const current = useAuthStore.getState().user
+        if (current && me?.id === current.id) useAuthStore.getState().setUser({ ...current, ...me })
+      }).catch(() => { /* next sign-in / renewal brings them */ })
     })
 
     socket.on('unread-count', (count: number) => {

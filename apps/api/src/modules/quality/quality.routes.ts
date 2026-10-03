@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { qualityController } from './quality.controller'
-import { requireAny, requireInternal } from '@/middleware/rbac'
+import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   idParams, jobCardParams,
@@ -16,7 +16,7 @@ import { emptyObject } from '@/utils/validation'
 
 const router = Router()
 
-const QA = requireAny('ADMIN', 'MANAGER', 'QUALITY')
+const QA = requirePermission('quality.edit')
 
 // Inspections
 router.get('/inspections', requireInternal, validate({ query: listInspectionsQuery }), qualityController.listInspections)
@@ -49,7 +49,7 @@ router.post('/capa/:id/close', QA, validate({ params: idParams, body: closeCapaB
 // Setting Approval Report (F-QA-11)
 router.get('/setting-approvals', requireInternal, validate({ query: listSettingApprovalsQuery }), qualityController.listSettingApprovals)
 router.get('/setting-approvals/prefill', requireInternal, validate({ query: settingApprovalPrefillQuery }), qualityController.prefillSettingApproval)
-router.post('/setting-approvals', requireAny('ADMIN', 'MANAGER', 'QUALITY', 'OPERATOR'), validate({ body: createSettingApprovalBody }), qualityController.createSettingApproval)
+router.post('/setting-approvals', requirePermission('quality.setting_request'), validate({ body: createSettingApprovalBody }), qualityController.createSettingApproval)
 router.get('/setting-approvals/:id', requireInternal, validate({ params: idParams }), qualityController.getSettingApproval)
 router.put('/setting-approvals/:id', QA, validate({ params: idParams, body: updateSettingApprovalBody }), qualityController.updateSettingApproval)
 router.post('/setting-approvals/:id/inspector-approve', QA, validate({ params: idParams, body: inspectorApproveBody }), qualityController.inspectorApprove)

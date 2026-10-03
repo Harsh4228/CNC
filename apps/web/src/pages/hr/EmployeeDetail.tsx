@@ -23,7 +23,6 @@ import {
   EmployeeFormModal, CredentialsModal, useRoleOptions, cleanEmployeePayload, type EmployeeFormData,
 } from './EmployeeForm'
 
-const PRIVILEGED = ['ADMIN', 'HR']
 const errMsg = (e: any) => e?.response?.data?.message
 
 export default function EmployeeDetail() {
@@ -33,6 +32,8 @@ export default function EmployeeDetail() {
   const { user } = useAuth()
   const { canEdit } = usePermissions()
   const roles = useRoleOptions()
+  // Admin, and roles that can manage users / employees / roles: only an Admin gives them or edits their accounts
+  const isPrivilegedRole = (role?: string | null) => role === 'ADMIN' || !!roles.find((r) => r.role === role)?.privileged
 
   const { data: employee } = useQuery<Employee>({
     queryKey: ['hr-employee', id],
@@ -44,7 +45,7 @@ export default function EmployeeDetail() {
   const login = employee?.login ?? null
   const isAdmin = user?.role === 'ADMIN'
   // Only an Admin manages Admin / HR accounts (the API enforces the same)
-  const mayManageLogin = canEdit('hr/employees') && (isAdmin || !login || !PRIVILEGED.includes(login.role))
+  const mayManageLogin = canEdit('hr/employees') && (isAdmin || !login || !isPrivilegedRole(login.role))
   const isSelf = !!login && login.userId === user?.id
   const [editOpen, setEditOpen] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
@@ -480,7 +481,7 @@ export default function EmployeeDetail() {
               <Select value={loginRole} onValueChange={setLoginRole}>
                 <SelectTrigger><SelectValue placeholder="Select role…" /></SelectTrigger>
                 <SelectContent>
-                  {roles.filter(r => isAdmin || !PRIVILEGED.includes(r.role)).map(r => <SelectItem key={r.role} value={r.role}>{r.label}</SelectItem>)}
+                  {roles.filter(r => isAdmin || !r.privileged).map(r => <SelectItem key={r.role} value={r.role}>{r.label}</SelectItem>)}
                 </SelectContent>
               </Select>
             </FormField>

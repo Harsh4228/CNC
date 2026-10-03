@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { procurementController } from './procurement.controller'
-import { requireAny } from '@/middleware/rbac'
+import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   idParams, poItemParams, poListQuery, createPoSchema, updatePoSchema, poItemSchema,
@@ -10,9 +10,9 @@ import {
 const router = Router()
 
 // Reads expose purchase prices → procurement staff + finance only (previously any authenticated user)
-const readers = requireAny('ADMIN', 'MANAGER', 'STORE_KEEPER', 'FINANCE')
-const editors = requireAny('ADMIN', 'MANAGER', 'STORE_KEEPER')
-const approvers = requireAny('ADMIN', 'MANAGER')
+const readers = requirePermission('procurement.view')
+const editors = requirePermission('procurement.edit')
+const approvers = requirePermission('procurement.approve')
 
 // ─── PURCHASE ORDERS ─────────────────────────────────────────────────────────
 

@@ -1,37 +1,47 @@
 import { Request, Response, NextFunction } from 'express'
 import { error } from '../utils/response'
-import type { Role } from '../db/schema'
+import { hasAnyPermission, CUSTOMER_ROLE } from '../modules/access/access.service'
 
-/** Every staff role — i.e. everyone except external CUSTOMER logins. */
-export const INTERNAL_ROLES: readonly Role[] = [
-  'ADMIN', 'MANAGER', 'OPERATOR', 'QUALITY', 'STORE_KEEPER', 'FINANCE', 'HR', 'SAFETY',
-]
-
-export const requireRole = (...roles: Role[]) =>
+/**
+ * Allows the request when the caller's role holds ANY of the permissions (modules/access/permissions.ts).
+ * Which role holds what is managed in Admin → Roles & Permissions; ADMIN holds everything.
+ */
+export const requirePermission = (...permissions: string[]) =>
   (req: Request, res: Response, next: NextFunction): void => {
     if (!req.user) {
       error(res, 'Authentication required', 401)
       return
     }
-    if (!roles.includes(req.user.role as Role)) {
+    if (!hasAnyPermission(req.user.role, permissions)) {
+      error(res, 'You do not have permission for this', 403)
+      return
+    }
+    next()
+  }
+
+/** Fixed role check — only for what is not a permission (e.g. the customer portal). */
+export const requireAny = (...roles: string[]) =>
+  (req: Request, res: Response, next: NextFunction): void => {
+    if (!req.user) {
+      error(res, 'Authentication required', 401)
+      return
+    }
+    if (!roles.includes(req.user.role)) {
       error(res, 'Insufficient permissions', 403)
       return
     }
     next()
   }
 
-export const requireAny = (...roles: Role[]) =>
-  (req: Request, res: Response, next: NextFunction): void => {
-    if (!req.user) {
-      error(res, 'Authentication required', 401)
-      return
-    }
-    if (!roles.some(r => r === req.user!.role)) {
-      error(res, 'Insufficient permissions', 403)
-      return
-    }
-    next()
+/** Any staff login (every role but the customer portal, built-in or custom) — shared lookups and reads. */
+export const requireInternal = (req: Request, res: Response, next: NextFunction): void => {
+  if (!req.user) {
+    error(res, 'Authentication required', 401)
+    return
   }
-
-/** Any authenticated staff member (blocks CUSTOMER logins from internal data). */
-export const requireInternal = requireAny(...INTERNAL_ROLES)
+  if (req.user.role === CUSTOMER_ROLE) {
+    error(res, 'Insufficient permissions', 403)
+    return
+  }
+  next()
+}

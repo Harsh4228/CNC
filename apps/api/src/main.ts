@@ -1,8 +1,15 @@
 import { env } from '@/config/env'
 import { httpServer } from '@/app'
+import { syncCatalog } from '@/modules/access/access.service'
 
 // Start server
 const PORT = env.PORT
+
+// Role permissions must be in memory before the first request (new permissions get their defaults here)
+await syncCatalog().catch((e) => {
+  console.error('Could not load role permissions:', e)
+  process.exit(1)
+})
 
 httpServer.listen(PORT, () => {
   console.log(`\n CNC MES API Server`)

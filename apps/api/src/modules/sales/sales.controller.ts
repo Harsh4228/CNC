@@ -4,7 +4,7 @@ import { success, paginated } from '@/utils/response'
 import { redact, RedactRules } from '@/utils/visibility'
 import type { ListParams } from './sales.validators'
 
-// Internal cost build-up and margins on quotations are COST_ROLES only;
+// Internal cost build-up and margins on quotations are costing.view only;
 // unitPrice / totalPrice / totals are customer-facing and stay visible to sales roles.
 const QUOTE_COST_FIELDS = [
   'materialCost', 'machineCost', 'toolingCost', 'outsourcingCost', 'otherCost', 'scrapPct', 'nreCost',

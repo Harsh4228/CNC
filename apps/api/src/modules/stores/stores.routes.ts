@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { storesController } from './stores.controller'
-import { requireAny } from '@/middleware/rbac'
+import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   idParams, materialIdParams, jobCardIdParams, stockQuery, lotListQuery, lotStatusSchema, adjustStockSchema,
@@ -10,8 +10,8 @@ import {
 const router = Router()
 
 // Reads: any internal staff role (previously any authenticated user, incl. CUSTOMER portal accounts)
-const staff = requireAny('ADMIN', 'MANAGER', 'OPERATOR', 'QUALITY', 'STORE_KEEPER', 'FINANCE', 'HR', 'SAFETY')
-const storeKeepers = requireAny('ADMIN', 'MANAGER', 'STORE_KEEPER')
+const staff = requireInternal
+const storeKeepers = requirePermission('stores.edit')
 
 // Stock overview (paginated, with material join)
 router.get('/stock', staff, validate({ query: stockQuery }), storesController.getCurrentStock)
@@ -34,7 +34,7 @@ router.get('/ledger', staff, validate({ query: ledgerQuery }), storesController.
 
 // Material issuance
 router.get('/issuance', staff, validate({ query: issueListQuery }), storesController.listMaterialIssues)
-router.post('/issuance', requireAny('ADMIN', 'MANAGER', 'STORE_KEEPER', 'OPERATOR'), validate({ body: issueMaterialSchema }), storesController.issueMaterial)
+router.post('/issuance', requirePermission('stores.issue'), validate({ body: issueMaterialSchema }), storesController.issueMaterial)
 router.post('/returns', storeKeepers, validate({ body: returnMaterialSchema }), storesController.returnMaterial)
 router.get('/issuance/by-job/:jobCardId', staff, validate({ params: jobCardIdParams }), storesController.getIssuesByJobCard)
 

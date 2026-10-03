@@ -1,4 +1,4 @@
-// Cost heads are route-level restricted to COST_ROLES (see master.routes.ts).
+// Cost heads are route-level restricted to costing.view (see master.routes.ts).
 import { Request, Response, NextFunction } from 'express'
 import { eq, asc } from 'drizzle-orm'
 import { db } from '@/config/database'

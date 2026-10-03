@@ -1,4 +1,4 @@
-// Quoting rate per machine type (see machineRates.ts). Cost data: COST_ROLES only (route-level).
+// Quoting rate per machine type (see machineRates.ts). Cost data: costing.view only (route-level).
 import { Request, Response, NextFunction } from 'express'
 import { success } from '@/utils/response'
 import { getMachineTypeRates, setMachineTypeRate, type MachineType } from '../machineRates'

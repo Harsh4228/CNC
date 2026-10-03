@@ -1,21 +1,20 @@
 // Field-level visibility: what each role may receive in a response payload.
 // Services select only the columns an endpoint needs; controllers then call redact()
 // with the caller's role so restricted fields never reach the browser (or the network tab).
-import type { Role } from '@/db/schema'
-
-export const COST_ROLES: readonly Role[] = ['ADMIN', 'MANAGER', 'FINANCE']
-export const PII_ROLES: readonly Role[] = ['ADMIN', 'HR']
+// Who sees what is a permission (Admin → Roles & Permissions): costing.view for prices / costs / rates,
+// hr.pii for personal data.
+import { hasPermission } from '@/modules/access/access.service'
 
 /** Never sent to any client, by any endpoint. Also stripped globally by the JSON replacer in app.ts. */
 export const SECRET_KEYS = ['passwordHash', 'tokenHash', 'refreshToken', 'refreshTokenHash', 'resetToken'] as const
 
-export const canSeeCosts = (role?: string) => !!role && COST_ROLES.includes(role as Role)
-export const canSeePii = (role?: string) => !!role && PII_ROLES.includes(role as Role)
+export const canSeeCosts = (role?: string) => hasPermission(role, 'costing.view')
+export const canSeePii = (role?: string) => hasPermission(role, 'hr.pii')
 
 export interface RedactRules {
-  /** Price / cost / rate / margin fields — COST_ROLES only */
+  /** Price / cost / rate / margin fields — roles with costing.view only */
   cost?: readonly string[]
-  /** Personal data (Aadhaar, bank, IFSC, salary…) — PII_ROLES only */
+  /** Personal data (Aadhaar, bank, IFSC, salary…) — roles with hr.pii only */
   pii?: readonly string[]
   /** Nested arrays/objects to redact with their own rules, e.g. { items: { cost: ['unitPrice'] } } */
   nested?: Record<string, RedactRules>

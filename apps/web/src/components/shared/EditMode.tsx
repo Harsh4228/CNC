@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
 import { toast } from '@/components/ui/use-toast'
-import { useAuth } from '@/hooks/useAuth'
+import { usePermissions } from '@/hooks/usePermissions'
 import { EditModeContext, useEditMode, type EditModeValue, type SectionHandle } from './editModeContext'
 
 // State + style constants live in editModeContext.ts (re-exported here for existing imports)
@@ -154,20 +154,22 @@ export function EditingPill() {
   )
 }
 
-/** Admin-only "Revert" with a required reason (kept in the audit log). Hidden for everyone else. */
-export function RevertButton({ what, consequence, onRevert, isPending, size = 'sm' }: {
+/** "Revert" with a required reason (kept in the audit log); shown only to roles holding `permission`. */
+export function RevertButton({ what, permission, consequence, onRevert, isPending, size = 'sm' }: {
   /** e.g. 'routing approval' */
   what: string
+  /** Permission that allows it, e.g. 'routings.revert' (Admin → Roles & Permissions) */
+  permission: string
   /** What happens after reverting, shown in the warning */
   consequence: string
   onRevert: (reason: string) => void
   isPending?: boolean
   size?: 'sm' | 'default'
 }) {
-  const { user } = useAuth()
+  const { can } = usePermissions()
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
-  if (user?.role !== 'ADMIN') return null
+  if (!can(permission)) return null
   return (
     <>
       <Button size={size} variant="outline" className="border-red-300 text-red-700 hover:bg-red-50"

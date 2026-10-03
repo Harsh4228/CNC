@@ -1,11 +1,34 @@
-import { pgTable, uuid, varchar, boolean, timestamp, pgEnum, index } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, varchar, boolean, timestamp, index, primaryKey, text } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { employees } from './master.schema'
 
-export const roleEnum = pgEnum('role', [
+/** Roles that ship with the app (code in the roles table). Admin → Roles & Permissions can add more. */
+export const SYSTEM_ROLES = [
   'ADMIN', 'MANAGER', 'OPERATOR', 'QUALITY', 'STORE_KEEPER',
-  'FINANCE', 'HR', 'SAFETY', 'CUSTOMER'
-])
+  'FINANCE', 'HR', 'SAFETY', 'CUSTOMER',
+] as const
+export type SystemRole = (typeof SYSTEM_ROLES)[number]
+
+// Roles: built-in ones (is_system — cannot be deleted; ADMIN always has every permission, CUSTOMER is the
+// customer portal) and custom ones created in Admin → Roles & Permissions. What a role may do is in
+// role_permissions (keys from modules/access/permissions.ts).
+export const roles = pgTable('roles', {
+  code: varchar('code', { length: 30 }).primaryKey(),
+  name: varchar('name', { length: 60 }).notNull(),
+  /** First letters of the employee IDs / usernames HR generates for this role, e.g. OPI → OPI323232 */
+  idPrefix: varchar('id_prefix', { length: 3 }).notNull().unique(),
+  description: text('description'),
+  isSystem: boolean('is_system').notNull().default(false),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+})
+
+export const rolePermissions = pgTable('role_permissions', {
+  roleCode: varchar('role_code', { length: 30 }).notNull().references(() => roles.code, { onDelete: 'cascade' }),
+  permission: varchar('permission', { length: 60 }).notNull(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.roleCode, t.permission] }),
+}))
 
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -14,7 +37,7 @@ export const users = pgTable('users', {
   username: varchar('username', { length: 50 }).unique(),
   email: varchar('email', { length: 255 }).unique(),
   passwordHash: varchar('password_hash', { length: 255 }).notNull(),
-  role: roleEnum('role').notNull(),
+  role: varchar('role', { length: 30 }).notNull().references(() => roles.code),
   employeeId: uuid('employee_id').references(() => employees.id),
   // Set for an initial password (new account or HR reset): the user must choose their own before using the app
   mustChangePassword: boolean('must_change_password').notNull().default(false),
@@ -60,4 +83,5 @@ export const userSessionsRelations = relations(userSessions, ({ one }) => ({
 
 export type User = typeof users.$inferSelect
 export type NewUser = typeof users.$inferInsert
-export type Role = 'ADMIN' | 'MANAGER' | 'OPERATOR' | 'QUALITY' | 'STORE_KEEPER' | 'FINANCE' | 'HR' | 'SAFETY' | 'CUSTOMER'
+/** A role code: a built-in one (SystemRole) or a custom one from the roles table */
+export type Role = string

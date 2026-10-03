@@ -6,7 +6,7 @@ import { canSeeCosts } from '@/utils/visibility'
 type DateRange = { dateFrom?: Date; dateTo?: Date; fromDate?: Date; toDate?: Date }
 
 export const dashboardController = {
-  // Money KPIs (receivables / overdue) are computed only for COST_ROLES
+  // Money KPIs (receivables / overdue) are computed only for roles with costing.view
   getManagementDashboard: async (req: Request, res: Response, next: NextFunction) => {
     try {
       success(res, await dashboardService.getManagementDashboard(canSeeCosts(req.user?.role)))

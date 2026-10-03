@@ -50,7 +50,7 @@ export function ItemReleaseBar({ item }: { item: Item }) {
         )}
       </div>
       {released ? (
-        <RevertButton what="item release" isPending={unrelease.isPending}
+        <RevertButton what="item release" permission="items.revert" isPending={unrelease.isPending}
           consequence="The item goes back to Draft: it cannot be quoted or put into a work order until it is released again."
           onRevert={(reason) => unrelease.mutate(reason)} />
       ) : editing ? (

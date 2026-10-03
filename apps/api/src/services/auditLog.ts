@@ -7,7 +7,8 @@ export interface AuditEntry {
   userId: string | null | undefined
   action: string
   entityType: string
-  entityId: string
+  /** null when the entity has no UUID (e.g. a role, identified by its code in the values) */
+  entityId: string | null
   oldValues?: Record<string, unknown> | null
   newValues?: Record<string, unknown> | null
   ipAddress?: string | null

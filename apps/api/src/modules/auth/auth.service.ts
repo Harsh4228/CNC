@@ -6,6 +6,7 @@ import { hashPassword, comparePassword } from '@/utils/password'
 import { generateAccessToken, tokenExpiresAt } from '@/utils/jwt'
 import { AppError } from '@/middleware/errorHandler'
 import type { Db } from '@/modules/engineering/drawingLinks'
+import { isPrivilegedRole, roleExists, permissionsOf, ADMIN_ROLE } from '@/modules/access/access.service'
 import {
   createSession, rotateSession, forgetUser, revokeByToken, revokeSession, revokeUserSessions, listUserSessions, sessionInfo,
   type NewSessionContext,
@@ -76,6 +77,23 @@ export const setInitialPassword = async (tx: Db, userId: string, password: strin
   return user
 }
 
+/** Who is managing accounts (Admin → Users) */
+export interface AccountActor { userId: string; role: string }
+
+/**
+ * Only an Admin may hand out a privileged role (one that can manage users / employees / roles) or touch the
+ * account of someone who has one — otherwise a user manager could make themselves Admin.
+ */
+const assertMayManageAccount = async (actor: AccountActor, targetUserId?: string, newRole?: string) => {
+  if (newRole && !(await roleExists(newRole))) throw new AppError(`Unknown role ${newRole}`, 422)
+  if (actor.role === ADMIN_ROLE) return
+  if (newRole && isPrivilegedRole(newRole)) throw new AppError(`Only an Admin can give the ${newRole} role`, 403)
+  if (targetUserId) {
+    const [target] = await db.select({ role: users.role }).from(users).where(eq(users.id, targetUserId)).limit(1)
+    if (target && isPrivilegedRole(target.role)) throw new AppError(`Only an Admin can manage ${target.role} accounts`, 403)
+  }
+}
+
 const findUserById = async (id: string) => {
   const [user] = await db
     .select({ ...safeUserColumns, name: employees.name })
@@ -83,7 +101,8 @@ const findUserById = async (id: string) => {
     .leftJoin(employees, eq(users.employeeId, employees.id))
     .where(eq(users.id, id))
     .limit(1)
-  return user
+  // What the role may do — the web app shows menus and buttons from it
+  return user ? { ...user, permissions: permissionsOf(user.role) } : undefined
 }
 
 export const authService = {
@@ -122,7 +141,10 @@ export const authService = {
     const { session, refreshToken } = await createSession(user.id, { ...ctx, sharedDevice: !!input.sharedDevice })
     // Everything but the hash goes to the browser (isActive included — the Profile shows it)
     const { passwordHash: _hash, ...profile } = user
-    return { ...accessFor(user, session.id), refreshToken, session: sessionInfo(session), user: profile }
+    return {
+      ...accessFor(user, session.id), refreshToken, session: sessionInfo(session),
+      user: { ...profile, permissions: permissionsOf(user.role) },
+    }
   },
 
   /**
@@ -210,7 +232,8 @@ export const authService = {
   },
 
   /** Admin → User Management (email logins, e.g. office staff). The password is initial: changed at first login. */
-  createUser: async (input: CreateUserInput) => {
+  createUser: async (input: CreateUserInput, actor: AccountActor) => {
+    await assertMayManageAccount(actor, undefined, input.role)
     const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
     if (existing) throw new AppError('Email already in use', 409)
 
@@ -268,11 +291,12 @@ export const authService = {
     return user
   },
 
-  updateUser: async (id: string, data: UpdateUserInput, actorId?: string) => {
-    // Guard against an admin locking themselves out
-    if (actorId === id && ((data.role && data.role !== 'ADMIN') || data.isActive === false)) {
+  updateUser: async (id: string, data: UpdateUserInput, actor: AccountActor) => {
+    // Guard against locking yourself out
+    if (actor.userId === id && ((data.role && data.role !== actor.role) || data.isActive === false)) {
       throw new AppError('You cannot change your own role or deactivate your own account', 400)
     }
+    await assertMayManageAccount(actor, id, data.role)
 
     const [user] = await db
       .update(users)
@@ -287,8 +311,9 @@ export const authService = {
     return user
   },
 
-  deactivateUser: async (id: string, actorId?: string) => {
-    if (actorId === id) throw new AppError('You cannot deactivate your own account', 400)
+  deactivateUser: async (id: string, actor: AccountActor) => {
+    if (actor.userId === id) throw new AppError('You cannot deactivate your own account', 400)
+    await assertMayManageAccount(actor, id)
     const [user] = await db
       .update(users)
       .set({ isActive: false, updatedAt: new Date() })
@@ -300,7 +325,8 @@ export const authService = {
   },
 
   /** Sets a random temporary password (changed at next login) and returns it once so the admin can hand it over. */
-  resetPassword: async (id: string) => {
+  resetPassword: async (id: string, actor: AccountActor) => {
+    await assertMayManageAccount(actor, id)
     const tempPassword = `Tmp-${crypto.randomBytes(9).toString('base64url')}`
     const user = await setInitialPassword(db, id, tempPassword)
     return { id: user.id, tempPassword }

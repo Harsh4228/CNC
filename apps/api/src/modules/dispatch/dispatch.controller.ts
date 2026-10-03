@@ -3,7 +3,7 @@ import { dispatchService } from './dispatch.service'
 import { success, paginated } from '@/utils/response'
 import type { FinishedGoodsListQuery, DispatchNoteListQuery, InvoiceListQuery } from './dispatch.validators'
 
-// Invoice routes are limited to ADMIN / MANAGER / FINANCE (= COST_ROLES), so prices and totals
+// Invoice routes are limited to roles with finance.view / finance.edit, so prices and totals
 // need no further redaction here. Dispatch notes and finished goods carry no money fields.
 
 export const dispatchController = {

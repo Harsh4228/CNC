@@ -2,7 +2,7 @@ import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import axiosRetry from 'axios-retry'
 import { useAuthStore } from '@/stores/auth.store'
 import { getAccessToken, renewSession, signOut, setOffline, SessionEndedError, type SessionResponse } from '@/lib/session'
-import type { UserSession } from '@/types'
+import type { UserSession, PermissionGroup, RoleInfo } from '@/types'
 
 // ─── Axios Instance ───────────────────────────────────────────────────────────
 
@@ -189,6 +189,21 @@ export const authApi = {
     api.post('/auth/forgot-password', { email }).then((r) => r.data),
   resetPassword: (token: string, password: string) =>
     api.post('/auth/reset-password', { token, password }).then((r) => r.data),
+}
+
+// ─── Roles & Permissions (Admin → Roles & Permissions) ──────────────────────
+
+export const accessApi = {
+  /** Every permission, grouped by module */
+  catalog: (): Promise<PermissionGroup[]> => api.get('/access/catalog').then((r) => r.data),
+  roles: (): Promise<RoleInfo[]> => api.get('/access/roles').then((r) => r.data),
+  createRole: (data: { code: string; name: string; idPrefix: string; description?: string | null; copyFrom?: string | null }): Promise<RoleInfo> =>
+    api.post('/access/roles', data).then((r) => r.data),
+  updateRole: (code: string, data: { name?: string; description?: string | null }): Promise<RoleInfo> =>
+    api.put(`/access/roles/${code}`, data).then((r) => r.data),
+  deleteRole: (code: string) => api.delete(`/access/roles/${code}`).then((r) => r.data),
+  setPermissions: (code: string, permissions: string[]): Promise<RoleInfo> =>
+    api.put(`/access/roles/${code}/permissions`, { permissions }).then((r) => r.data),
 }
 
 // ─── Master Data ──────────────────────────────────────────────────────────────

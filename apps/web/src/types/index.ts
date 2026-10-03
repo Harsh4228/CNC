@@ -1,6 +1,7 @@
 // ─── Auth & Users ────────────────────────────────────────────────────────────
 
-export type UserRole =
+/** Roles that ship with the app */
+export type SystemRole =
   | 'ADMIN'
   | 'MANAGER'
   | 'OPERATOR'
@@ -10,6 +11,9 @@ export type UserRole =
   | 'HR'
   | 'SAFETY'
   | 'CUSTOMER'
+
+/** A built-in role or a custom one created in Admin → Roles & Permissions */
+export type UserRole = SystemRole | (string & {})
 
 export interface User {
   id: string
@@ -23,6 +27,32 @@ export interface User {
   name?: string | null
   isActive: boolean
   createdAt: string
+  /** What this user's role may do (keys like 'sales.edit') — ADMIN gets every key */
+  permissions?: string[]
+}
+
+/** Admin → Roles & Permissions */
+export interface PermissionGroup {
+  module: string
+  label: string
+  permissions: { key: string; label: string }[]
+}
+
+export interface RoleInfo {
+  code: string
+  name: string
+  idPrefix: string
+  description: string | null
+  isSystem: boolean
+  /** Customer portal role (not staff) */
+  external: boolean
+  /** ADMIN: every permission, cannot be edited */
+  allPermissions: boolean
+  /** Can manage users / employees / roles — only an Admin may assign or edit it */
+  privileged: boolean
+  permissions: string[]
+  userCount: number
+  updatedAt: string
 }
 
 /** A signed-in browser / device of the current user (Profile → Signed-in devices) */
@@ -132,6 +162,8 @@ export interface EmployeeLogin {
 
 /** GET /hr/roles — roles offered when adding an employee, with the employee ID prefix */
 export interface RoleOption {
+  /** Can manage users / employees / roles — only an Admin may give it or edit such accounts */
+  privileged?: boolean
   role: UserRole
   label: string
   prefix: string

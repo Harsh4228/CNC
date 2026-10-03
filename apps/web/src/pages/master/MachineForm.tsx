@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
-import { COST_ROLES } from '@/lib/machineCost'
+import { usePermissions } from '@/hooks/usePermissions'
 import type { Machine } from '@/types'
 import {
   MachineFields, machineSchema, machinePayload, machineErrorMessage, EMPTY_MACHINE, type MachineFormData,
@@ -24,8 +24,7 @@ export default function MachineForm() {
 function NewMachineForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const { hasAnyRole } = useAuth()
-  const showCosts = hasAnyRole(...COST_ROLES)
+  const showCosts = usePermissions().can('costing.view') // cost fields are only sent to roles with costing.view
 
   const form = useForm<MachineFormData>({
     resolver: zodResolver(machineSchema),

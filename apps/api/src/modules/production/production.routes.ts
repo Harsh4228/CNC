@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { productionController } from './production.controller'
-import { requireAny } from '@/middleware/rbac'
+import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   workOrderParams, jobCardParams, createWorkOrderBody, updateWorkOrderBody, cancelWorkOrderBody,
@@ -10,8 +10,8 @@ import {
 const router = Router()
 
 // Work orders / job cards are looked up across the plant (shopfloor, quality, stores, master pages)
-const staff = requireAny('ADMIN', 'MANAGER', 'OPERATOR', 'QUALITY', 'STORE_KEEPER', 'FINANCE', 'HR', 'SAFETY')
-const planner = requireAny('ADMIN', 'MANAGER')
+const staff = requireInternal
+const planner = requirePermission('production.edit')
 
 const woId = validate({ params: workOrderParams })
 const jcId = validate({ params: jobCardParams })

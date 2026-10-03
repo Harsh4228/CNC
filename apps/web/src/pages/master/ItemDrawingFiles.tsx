@@ -154,7 +154,7 @@ function DrawingCard({ drawing, itemId }: { drawing: DrawingRow & { drawingType?
                             </Button>
                           )}
                           {r.approvedAt && (
-                            <RevertButton what="drawing approval" isPending={revert.isPending}
+                            <RevertButton what="drawing approval" permission="engineering.revert" isPending={revert.isPending}
                               consequence={`Rev ${r.revision} goes back to "Pending approval". The item release and routing approval may need redoing.`}
                               onRevert={(reason) => revert.mutate({ revId: r.id, reason })} />
                           )}

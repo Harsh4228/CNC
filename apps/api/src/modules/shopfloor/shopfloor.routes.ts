@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { shopfloorController } from './shopfloor.controller'
-import { requireAny } from '@/middleware/rbac'
+import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   jobCardParams, machineParams, qrParams, scanBody, jobActionBody, pauseBody, logPiecesBody,
@@ -10,11 +10,11 @@ import {
 const router = Router()
 
 // Operators run the tablet screens; supervisors can act on their behalf.
-const operate = requireAny('ADMIN', 'MANAGER', 'OPERATOR')
+const operate = requirePermission('shopfloor.operate')
 // Read-only job-card lookups (quality inspectors look job cards up too)
-const view = requireAny('ADMIN', 'MANAGER', 'OPERATOR', 'QUALITY')
-// Production reports — same audience as the web "reports" module
-const report = requireAny('ADMIN', 'MANAGER', 'FINANCE')
+const view = requirePermission('shopfloor.view')
+// Production reports — the web "reports" module
+const report = requirePermission('reports.view')
 
 const jobAction = validate({ params: jobCardParams, body: jobActionBody })
 const pause = validate({ params: jobCardParams, body: pauseBody })

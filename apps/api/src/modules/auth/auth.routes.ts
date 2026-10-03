@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { authController } from './auth.controller'
 import { authenticate } from '@/middleware/auth'
-import { requireRole } from '@/middleware/rbac'
+import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   loginSchema, sessionBodySchema, changePasswordSchema, setInitialPasswordSchema,
@@ -23,8 +23,8 @@ router.put('/change-password', authenticate, validate({ body: changePasswordSche
 router.post('/change-password', authenticate, validate({ body: changePasswordSchema }), authController.changePassword)
 // First login / after an HR reset: only the new password (allowed while the account has an initial password)
 router.post('/set-initial-password', authenticate, validate({ body: setInitialPasswordSchema }), authController.setInitialPassword)
-router.post('/users', authenticate, requireRole('ADMIN'), validate({ body: createUserSchema }), authController.createUser)
-router.get('/users', authenticate, requireRole('ADMIN'), validate({ query: listUsersQuery }), authController.listUsers)
-router.put('/users/:id', authenticate, requireRole('ADMIN'), validate({ params: userIdParams, body: updateUserSchema }), authController.updateUser)
+router.post('/users', authenticate, requirePermission('admin.users'), validate({ body: createUserSchema }), authController.createUser)
+router.get('/users', authenticate, requirePermission('admin.users'), validate({ query: listUsersQuery }), authController.listUsers)
+router.put('/users/:id', authenticate, requirePermission('admin.users'), validate({ params: userIdParams, body: updateUserSchema }), authController.updateUser)
 
 export default router

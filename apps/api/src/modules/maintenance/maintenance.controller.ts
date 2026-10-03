@@ -4,7 +4,7 @@ import { success } from '@/utils/response'
 import { redact, RedactRules } from '@/utils/visibility'
 import type { ListTicketsQuery, ListPmQuery, ListSparePartsQuery } from './maintenance.validators'
 
-// ── Visibility rules (cost fields → COST_ROLES only) ─────────────────────────
+// ── Visibility rules (cost fields → costing.view only) ─────────────────────────
 const SPARE_PART_RULES: RedactRules = { cost: ['unitCost', 'stockValue'] }
 const SPARE_SUMMARY_RULES: RedactRules = { cost: ['totalValue'] }
 const TICKET_RULES: RedactRules = { cost: ['sparePartsCost'] }

@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { salesController } from './sales.controller'
-import { requireAny } from '@/middleware/rbac'
+import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   idParams, emptyObject, rfqItemParams, rfqIdParams, quotationItemParams, soItemParams,
@@ -14,13 +14,13 @@ import {
 
 const router = Router()
 
-// Role groups. Customers use /portal — never the internal sales API.
-const SALES_READ = requireAny('ADMIN', 'MANAGER', 'FINANCE')
-const SALES_WRITE = requireAny('ADMIN', 'MANAGER')
+// Permission groups (Admin → Roles & Permissions). Customers use /portal — never the internal sales API.
+const SALES_READ = requirePermission('sales.view')
+const SALES_WRITE = requirePermission('sales.edit')
 // Production planners pick an SO from the list when raising work orders (no prices in the list).
-const STAFF = requireAny('ADMIN', 'MANAGER', 'OPERATOR', 'QUALITY', 'STORE_KEEPER', 'FINANCE', 'HR', 'SAFETY')
-const COMPLAINT_READ = requireAny('ADMIN', 'MANAGER', 'FINANCE', 'QUALITY')
-const COMPLAINT_WRITE = requireAny('ADMIN', 'MANAGER', 'QUALITY')
+const STAFF = requireInternal
+const COMPLAINT_READ = requirePermission('complaints.view')
+const COMPLAINT_WRITE = requirePermission('complaints.edit')
 
 // RFQ
 router.get('/rfq', SALES_READ, validate({ query: rfqListQuery }), salesController.listRfqs)

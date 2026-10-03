@@ -3,7 +3,7 @@ import { financeService } from './finance.service'
 import { success } from '@/utils/response'
 import type { ArListQuery, CostReportQuery } from './finance.validators'
 
-// Every finance route is restricted to COST_ROLES (ADMIN, MANAGER, FINANCE) in finance.routes.ts,
+// Every finance route is restricted to finance.view / finance.edit in finance.routes.ts,
 // so revenue / margin / receivable figures need no per-field redaction here.
 
 export const financeController = {

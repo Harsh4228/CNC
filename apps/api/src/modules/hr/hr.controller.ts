@@ -4,7 +4,7 @@ import { success, paginated } from '@/utils/response'
 import { redact, type RedactRules } from '@/utils/visibility'
 import type { ProductivityQuery, IncentiveListQuery, TrainingListQuery } from './hr.validators'
 
-// Incentive amounts of other employees are personal pay data → PII_ROLES (ADMIN, HR) only.
+// Incentive amounts of other employees are personal pay data → roles with hr.pii only.
 // MANAGER still sees the record, period and status (and can approve / pay) but not the amounts.
 const INCENTIVE_AMOUNTS = ['baseAmount', 'efficiencyBonus', 'qualityBonus', 'totalAmount'] as const
 const incentiveRules: RedactRules = { pii: INCENTIVE_AMOUNTS }

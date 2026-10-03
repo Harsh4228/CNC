@@ -17,7 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
-import { COST_ROLES } from '@/lib/machineCost'
+import { usePermissions } from '@/hooks/usePermissions'
 import { formatCurrency } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import type { Tool } from '@/types'
@@ -40,8 +40,7 @@ export default function Tools() {
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Tool | null>(null)
-  const { hasAnyRole } = useAuth()
-  const showCost = hasAnyRole(...COST_ROLES) // costPerUnit is only sent to cost roles
+  const showCost = usePermissions().can('costing.view') // cost fields are only sent to roles with costing.view
 
   const { data, isLoading } = useQuery({
     queryKey: ['tools', page, search],

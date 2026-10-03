@@ -1,7 +1,6 @@
 // auth request validation schemas.
 // Wire with validate() / validateQuery() / validateParams() from @/middleware/validate
 import { z } from 'zod'
-import { roleEnum } from '@/db/schema'
 import { optUuid, bool, listQueryWith, idParams } from '@/utils/validation'
 
 export const PASSWORD_MIN = 8
@@ -11,7 +10,8 @@ export const newPasswordRule = z.string().min(PASSWORD_MIN, `Password must be at
 
 const email = z.string().trim().toLowerCase().email('Valid email required').max(255)
 const password = z.string().min(PASSWORD_MIN, `Password must be at least ${PASSWORD_MIN} characters`).max(128)
-export const role = z.enum(roleEnum.enumValues)
+/** Built-in or custom role code (checked against the roles table) */
+export const role = z.string().trim().min(1, 'Pick a role').max(30)
 
 // Login keeps a loose password rule so legacy accounts with shorter passwords can still sign in.
 // `username` is the employee ID (OPI323232) or an email (customer portal / older accounts); `email` is still accepted.

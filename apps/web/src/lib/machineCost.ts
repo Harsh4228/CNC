@@ -27,8 +27,6 @@ export function enumLabel(value: string | null | undefined): string {
   return value.toLowerCase().split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
 }
 
-/** Roles that receive machine cost data from the API (mirrors COST_ROLES on the server). */
-export const COST_ROLES = ['ADMIN', 'MANAGER', 'FINANCE'] as const
 
 // The machine hour rate is computed by the API: GET /master/machines/:id returns `rate`
 // and a per-line `perHour`; POST /master/machines/calculate-rate previews unsaved values.

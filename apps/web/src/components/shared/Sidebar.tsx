@@ -7,7 +7,7 @@ import {
   CalendarDays, CheckSquare, AlertTriangle, Hammer, Clipboard, Send,
   Receipt, DollarSign, BarChart3, UserCog, Shield, ChevronDown,
   ChevronRight, Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu,
-  Zap, Box
+  Zap, Box, KeyRound
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -23,7 +23,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, module: 'dashboard' },
   {
-    label: 'Master Data', icon: Settings2, module: 'master/items',
+    label: 'Master Data', icon: Settings2, module: 'master',
     children: [
       { label: 'Customers', href: '/master/customers', icon: Users, module: 'master/customers' },
       { label: 'Vendors', href: '/master/vendors', icon: Truck, module: 'master/vendors' },
@@ -37,12 +37,12 @@ const navItems: NavItem[] = [
     ],
   },
   {
-    label: 'Sales', icon: ShoppingCart, module: 'sales',
+    label: 'Sales', icon: ShoppingCart, module: 'sales-group',
     children: [
       { label: 'RFQ', href: '/sales/rfq', icon: FileText, module: 'sales' },
       { label: 'Quotations', href: '/sales/quotations', icon: Receipt, module: 'sales' },
       { label: 'Sales Orders', href: '/sales/orders', icon: ShoppingCart, module: 'sales' },
-      { label: 'Complaints', href: '/sales/complaints', icon: AlertTriangle, module: 'sales' },
+      { label: 'Complaints', href: '/sales/complaints', icon: AlertTriangle, module: 'sales/complaints' },
     ],
   },
   {
@@ -120,7 +120,7 @@ const navItems: NavItem[] = [
     ],
   },
   {
-    label: 'HR', icon: UserCog, module: 'hr',
+    label: 'HR', icon: UserCog, module: 'hr/employees',
     children: [
       { label: 'Employees', href: '/hr/employees', icon: UserCheck, module: 'hr/employees' },
       { label: 'Productivity', href: '/hr/productivity', icon: TrendingUp, module: 'hr' },
@@ -150,9 +150,10 @@ const navItems: NavItem[] = [
   {
     label: 'Admin', icon: UserCog, module: 'admin',
     children: [
-      { label: 'User Management', href: '/admin/users', icon: Users, module: 'admin' },
-      { label: 'Audit Logs', href: '/admin/audit-logs', icon: BookOpen, module: 'admin' },
-      { label: 'Settings', href: '/admin/settings', icon: Cog, module: 'admin' },
+      { label: 'User Management', href: '/admin/users', icon: Users, module: 'admin/users' },
+      { label: 'Roles & Permissions', href: '/admin/roles', icon: KeyRound, module: 'admin/roles' },
+      { label: 'Audit Logs', href: '/admin/audit-logs', icon: BookOpen, module: 'admin/audit-logs' },
+      { label: 'Settings', href: '/admin/settings', icon: Cog, module: 'admin/settings' },
     ],
   },
 ]

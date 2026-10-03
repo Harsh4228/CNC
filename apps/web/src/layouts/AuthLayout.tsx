@@ -1,5 +1,6 @@
 import { Outlet, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
+import { homePathFor } from '@/hooks/usePermissions'
 
 const CHANGE_PASSWORD = '/change-password'
 
@@ -16,7 +17,7 @@ export function AuthLayout() {
     } else {
       if (user.role === 'OPERATOR') return <Navigate to="/shopfloor" replace />
       if (user.role === 'CUSTOMER') return <Navigate to="/portal/orders" replace />
-      return <Navigate to="/dashboard" replace />
+      return <Navigate to={homePathFor(user)} replace />
     }
   } else if (onChangePassword) {
     return <Navigate to="/login" replace />

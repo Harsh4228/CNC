@@ -12,6 +12,8 @@ const withCookie = <T extends { refreshToken: string | null; session: { expiresA
   return body
 }
 
+const accountActor = (req: Request) => ({ userId: req.user!.userId, role: req.user!.role })
+
 /** Session of the signed-in request (access tokens of staff logins carry it). */
 const sessionIdOf = (req: Request) => {
   if (!req.user?.sid) throw new AppError('This action needs a staff sign-in', 400, NO_SESSION)
@@ -94,7 +96,7 @@ export const authController = {
 
   createUser: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const user = await authService.createUser(req.body)
+      const user = await authService.createUser(req.body, accountActor(req))
       success(res, user, 'User created', 201)
     } catch (err) { next(err) }
   },
@@ -114,21 +116,21 @@ export const authController = {
 
   updateUser: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const user = await authService.updateUser(req.params.id, req.body, req.user!.userId)
+      const user = await authService.updateUser(req.params.id, req.body, accountActor(req))
       success(res, user, 'User updated')
     } catch (err) { next(err) }
   },
 
   deactivateUser: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const user = await authService.deactivateUser(req.params.id, req.user!.userId)
+      const user = await authService.deactivateUser(req.params.id, accountActor(req))
       success(res, user, 'User deactivated')
     } catch (err) { next(err) }
   },
 
   resetPassword: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await authService.resetPassword(req.params.id)
+      const result = await authService.resetPassword(req.params.id, accountActor(req))
       success(res, result, 'Password reset — share the temporary password with the user')
     } catch (err) { next(err) }
   },

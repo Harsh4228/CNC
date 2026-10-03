@@ -1,89 +1,110 @@
 import { useAuth } from './useAuth'
-import type { UserRole } from '@/types'
 
-const MODULE_PERMISSIONS: Record<string, UserRole[]> = {
-  admin: ['ADMIN'],
-  dashboard: ['ADMIN', 'MANAGER', 'FINANCE', 'HR', 'SAFETY'],
-  'dashboard/owner': ['ADMIN', 'MANAGER'],
-  'master/customers': ['ADMIN', 'MANAGER', 'FINANCE'],
-  'master/vendors': ['ADMIN', 'MANAGER', 'STORE_KEEPER'],
-  'hr/employees': ['ADMIN', 'MANAGER', 'HR'],
-  'master/machines': ['ADMIN', 'MANAGER', 'OPERATOR', 'FINANCE'],
-  'master/cost-heads': ['ADMIN', 'MANAGER', 'FINANCE'],
-  'master/items': ['ADMIN', 'MANAGER'],
-  'master/operations': ['ADMIN', 'MANAGER'],
-  'master/routings': ['ADMIN', 'MANAGER'],
-  'master/materials': ['ADMIN', 'MANAGER', 'STORE_KEEPER'],
-  'master/tools': ['ADMIN', 'MANAGER', 'OPERATOR'],
-  'master/gauges': ['ADMIN', 'MANAGER', 'QUALITY'],
-  sales: ['ADMIN', 'MANAGER', 'FINANCE'],
-  engineering: ['ADMIN', 'MANAGER'],
-  procurement: ['ADMIN', 'MANAGER', 'STORE_KEEPER'],
-  stores: ['ADMIN', 'MANAGER', 'STORE_KEEPER'],
-  production: ['ADMIN', 'MANAGER', 'OPERATOR'],
-  quality: ['ADMIN', 'MANAGER', 'QUALITY'],
-  toolroom: ['ADMIN', 'MANAGER', 'OPERATOR', 'QUALITY'],
-  maintenance: ['ADMIN', 'MANAGER'],
-  dispatch: ['ADMIN', 'MANAGER', 'FINANCE'],
-  finance: ['ADMIN', 'MANAGER', 'FINANCE'],
-  hr: ['ADMIN', 'MANAGER', 'HR'],
-  safety: ['ADMIN', 'MANAGER', 'SAFETY'],
-  reports: ['ADMIN', 'MANAGER', 'FINANCE'],
-  shopfloor: ['ADMIN', 'MANAGER', 'OPERATOR'],
+// Screens ask by module ("can open Sales", "can edit Items"); the answer comes from the signed-in user's
+// permissions, which Admin → Roles & Permissions manages per role (keys defined in the API:
+// modules/access/permissions.ts). A module listed with several keys opens with ANY of them.
+
+/** Module (menu / route) → permission(s) needed to open it */
+const VIEW: Record<string, string | string[]> = {
+  dashboard: 'dashboard.view',
+  'dashboard/owner': 'dashboard.owner',
+  'master/customers': 'customers.view',
+  'master/vendors': 'vendors.view',
+  'master/machines': 'machines.view',
+  'master/cost-heads': 'costing.view',
+  'master/items': 'items.view',
+  'master/operations': 'operations.view',
+  'master/routings': 'routings.view',
+  'master/materials': 'materials.view',
+  'master/tools': 'tools.view',
+  'master/gauges': 'gauges.view',
+  /** The "Master Data" menu group: open when any of its screens is */
+  master: ['customers.view', 'vendors.view', 'machines.view', 'items.view', 'operations.view', 'routings.view',
+    'materials.view', 'tools.view', 'gauges.view', 'costing.view'],
+  sales: 'sales.view',
+  'sales/complaints': 'complaints.view',
+  /** The "Sales" menu group */
+  'sales-group': ['sales.view', 'complaints.view'],
+  engineering: 'engineering.view',
+  procurement: 'procurement.view',
+  stores: 'stores.view',
+  production: 'production.view',
+  shopfloor: 'shopfloor.operate',
+  quality: 'quality.view',
+  toolroom: 'toolroom.view',
+  maintenance: 'maintenance.view',
+  dispatch: 'dispatch.view',
+  finance: 'finance.view',
+  hr: 'hr.view',
+  'hr/employees': ['hr.view', 'hr.employees'],
+  safety: 'safety.view',
+  reports: 'reports.view',
+  admin: ['admin.users', 'admin.audit', 'admin.settings', 'access.manage'],
+  'admin/users': 'admin.users',
+  'admin/audit-logs': 'admin.audit',
+  'admin/settings': 'admin.settings',
+  'admin/roles': 'access.manage',
 }
 
-const EDIT_PERMISSIONS: Record<string, UserRole[]> = {
-  admin: ['ADMIN'],
-  dashboard: [],
-  'master/customers': ['ADMIN', 'MANAGER'],
-  'master/vendors': ['ADMIN', 'MANAGER'],
-  'hr/employees': ['ADMIN', 'HR'],
-  'master/machines': ['ADMIN', 'MANAGER'],
-  'master/cost-heads': ['ADMIN', 'MANAGER'],
-  'master/items': ['ADMIN', 'MANAGER'],
-  'master/operations': ['ADMIN', 'MANAGER'],
-  'master/routings': ['ADMIN', 'MANAGER'],
-  'master/materials': ['ADMIN', 'MANAGER'],
-  'master/tools': ['ADMIN', 'MANAGER'],
-  'master/gauges': ['ADMIN', 'QUALITY'],
-  sales: ['ADMIN', 'MANAGER'],
-  engineering: ['ADMIN', 'MANAGER'],
-  procurement: ['ADMIN', 'MANAGER', 'STORE_KEEPER'],
-  stores: ['ADMIN', 'MANAGER', 'STORE_KEEPER'],
-  production: ['ADMIN', 'MANAGER'],
-  quality: ['ADMIN', 'MANAGER', 'QUALITY'],
-  toolroom: ['ADMIN', 'MANAGER'],
-  maintenance: ['ADMIN', 'MANAGER'],
-  dispatch: ['ADMIN', 'MANAGER', 'FINANCE'],
-  finance: ['ADMIN', 'FINANCE'],
-  hr: ['ADMIN', 'HR'],
-  safety: ['ADMIN', 'SAFETY'],
-  reports: [],
+/** Module → permission(s) needed to change things in it */
+const EDIT: Record<string, string | string[]> = {
+  'master/customers': 'customers.edit',
+  'master/vendors': 'vendors.edit',
+  'master/machines': 'machines.edit',
+  'master/cost-heads': 'costing.edit',
+  'master/items': 'items.edit',
+  'master/operations': 'operations.edit',
+  'master/routings': 'routings.edit',
+  'master/materials': 'materials.edit',
+  'master/tools': 'tools.edit',
+  'master/gauges': 'gauges.edit',
+  'hr/employees': 'hr.employees',
+  sales: 'sales.edit',
+  engineering: 'engineering.edit',
+  procurement: 'procurement.edit',
+  stores: 'stores.edit',
+  production: 'production.edit',
+  quality: 'quality.edit',
+  toolroom: 'toolroom.edit',
+  maintenance: 'maintenance.edit',
+  dispatch: 'dispatch.edit',
+  finance: 'finance.edit',
+  hr: 'hr.edit',
+  safety: 'safety.edit',
+  admin: ['admin.users', 'admin.settings', 'access.manage'],
 }
+
+const asList = (v: string | string[]) => (Array.isArray(v) ? v : [v])
 
 export function usePermissions() {
   const { user } = useAuth()
+  const isAdmin = user?.role === 'ADMIN'
+  const granted = new Set(user?.permissions ?? [])
+
+  /** Does the user's role hold this permission (e.g. 'sales.edit')? */
+  const can = (permission: string): boolean => !!user && (isAdmin || granted.has(permission))
+  const canAny = (...permissions: string[]): boolean => permissions.some(can)
 
   const canAccess = (module: string): boolean => {
     if (!user) return false
-    if (user.role === 'ADMIN') return true
-    const allowed = MODULE_PERMISSIONS[module]
-    if (!allowed) return true // default allow
-    return allowed.includes(user.role)
+    const needed = VIEW[module]
+    if (!needed) return true // screens without a permission: any signed-in staff
+    return canAny(...asList(needed))
   }
 
   const canEdit = (module: string): boolean => {
     if (!user) return false
-    if (user.role === 'ADMIN') return true
-    const allowed = EDIT_PERMISSIONS[module]
-    if (!allowed) return false
-    return allowed.includes(user.role)
+    const needed = EDIT[module]
+    if (!needed) return isAdmin
+    return canAny(...asList(needed))
   }
 
   return {
+    can,
+    canAny,
     canAccess,
     canEdit,
-    isAdmin: user?.role === 'ADMIN',
+    isAdmin,
     isManager: user?.role === 'MANAGER',
     isOperator: user?.role === 'OPERATOR',
     isQuality: user?.role === 'QUALITY',
@@ -92,4 +113,39 @@ export function usePermissions() {
     isSafety: user?.role === 'SAFETY',
     isStoreKeeper: user?.role === 'STORE_KEEPER',
   }
+}
+
+/** First screen the user may open — where a sign-in lands when the dashboard isn't theirs. */
+export const HOME_CANDIDATES: { path: string; module: string }[] = [
+  { path: '/dashboard', module: 'dashboard' },
+  { path: '/shopfloor', module: 'shopfloor' },
+  { path: '/sales/quotations', module: 'sales' },
+  { path: '/production/work-orders', module: 'production' },
+  { path: '/quality/inspections', module: 'quality' },
+  { path: '/stores/stock', module: 'stores' },
+  { path: '/procurement/purchase-orders', module: 'procurement' },
+  { path: '/engineering/drawings', module: 'engineering' },
+  { path: '/master/items', module: 'master/items' },
+  { path: '/maintenance/tickets', module: 'maintenance' },
+  { path: '/dispatch/finished-goods', module: 'dispatch' },
+  { path: '/finance/ar', module: 'finance' },
+  { path: '/hr/employees', module: 'hr/employees' },
+  { path: '/safety/incidents', module: 'safety' },
+  { path: '/reports/oee', module: 'reports' },
+  { path: '/admin/roles', module: 'admin/roles' },
+  { path: '/admin/users', module: 'admin/users' },
+]
+
+/** Where to send a user after signing in (customers → portal, operators → shop floor, else first allowed screen). */
+export function homePathFor(user: { role: string; permissions?: string[] } | null | undefined): string {
+  if (!user) return '/login'
+  if (user.role === 'CUSTOMER') return '/portal/orders'
+  if (user.role === 'OPERATOR') return '/shopfloor'
+  if (user.role === 'ADMIN') return '/dashboard'
+  const granted = new Set(user.permissions ?? [])
+  const allowed = (module: string) => {
+    const needed = VIEW[module]
+    return !needed || asList(needed).some((p) => granted.has(p))
+  }
+  return HOME_CANDIDATES.find((c) => allowed(c.module))?.path ?? '/profile'
 }

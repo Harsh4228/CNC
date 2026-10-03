@@ -6,7 +6,6 @@ import {
   uuid, optUuid, reqText, optText, reqDate, optDate, idParams, uuidParams, listQuery, listQueryWith, emptyObject,
 } from '@/utils/validation'
 import { newPasswordRule } from '@/modules/auth/auth.validators'
-import { EMPLOYEE_ROLE_VALUES } from './roles'
 
 /** Query-string date: blank → undefined, otherwise coerced to Date. */
 const queryDate = z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.date().optional())
@@ -94,7 +93,8 @@ const optEmail = z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().to
 const mobile = z.string().trim()
   .transform(v => v.replace(/[\s-]/g, ''))
   .refine(v => /^(\+91|0)?[6-9]\d{9}$/.test(v), 'Enter a valid 10-digit mobile number')
-const loginRole = z.enum(EMPLOYEE_ROLE_VALUES, { errorMap: () => ({ message: 'Pick a role' }) })
+// Built-in or custom role code — checked against the roles table in the controller
+const loginRole = z.string({ required_error: 'Pick a role' }).trim().min(1, 'Pick a role').max(30)
 
 const employeeFields = {
   name: reqText(255),

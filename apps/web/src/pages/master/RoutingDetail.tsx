@@ -110,7 +110,7 @@ function RoutingDetailPage() {
             </Button>
           )}
           {routing.isActive && routing.approvedAt && !dirty && (
-            <RevertButton what="routing approval" size="default" isPending={revertMutation.isPending}
+            <RevertButton what="routing approval" permission="routings.revert" size="default" isPending={revertMutation.isPending}
               consequence="The routing goes back to Draft (its steps stay as they are; the approval stays in History). Quotes from it can't be sent until it is approved again."
               onRevert={(reason) => revertMutation.mutate(reason)} />
           )}

@@ -6,7 +6,7 @@ import { redact, type RedactRules } from '@/utils/visibility'
 // Query / params / body are already parsed and typed by validate() in toolroom.routes.ts.
 const q = <T>(req: Request) => req.query as unknown as T
 
-/** Tool purchase cost and fixture maintenance cost reach COST_ROLES only. */
+/** Tool purchase cost and fixture maintenance cost reach roles with costing.view only. */
 const TOOL_RULES: RedactRules = { cost: ['costPerUnit'] }
 const MAINTENANCE_RULES: RedactRules = { cost: ['cost'] }
 

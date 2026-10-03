@@ -16,18 +16,15 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
-import { adminApi } from '@/lib/api'
+import { adminApi, accessApi } from '@/lib/api'
+import { usePermissions } from '@/hooks/usePermissions'
 import { formatDate } from '@/lib/utils'
-import type { User, UserRole } from '@/types'
-
-const ROLES: UserRole[] = [
-  'ADMIN', 'MANAGER', 'OPERATOR', 'QUALITY',
-  'STORE_KEEPER', 'FINANCE', 'HR', 'SAFETY', 'CUSTOMER',
-]
+import type { User, UserRole, RoleInfo } from '@/types'
 
 const schema = z.object({
   email: z.string().email('Valid email required'),
-  role: z.enum(['ADMIN', 'MANAGER', 'OPERATOR', 'QUALITY', 'STORE_KEEPER', 'FINANCE', 'HR', 'SAFETY', 'CUSTOMER']),
+  // Built-in or custom role (Admin → Roles & Permissions)
+  role: z.string().min(1, 'Pick a role'),
   employeeId: z.string().optional(),
   password: z.string().min(8, 'Min 8 characters').optional(),
 })
@@ -41,6 +38,10 @@ export default function UserManagement() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editUser, setEditUser] = useState<User | null>(null)
   const [deactivateId, setDeactivateId] = useState<string | null>(null)
+  // Roles from Admin → Roles & Permissions; only an Admin may give a privileged one (the API checks it too)
+  const { isAdmin } = usePermissions()
+  const { data: allRoles = [] } = useQuery<RoleInfo[]>({ queryKey: ['access-roles'], queryFn: accessApi.roles })
+  const roleChoices = allRoles.filter((r) => isAdmin || !r.privileged)
   const [resetPwId, setResetPwId] = useState<string | null>(null)
 
   const { data, isLoading } = useQuery({
@@ -202,7 +203,7 @@ export default function UserManagement() {
             <Select onValueChange={(v) => setValue('role', v as UserRole)} defaultValue={editUser?.role}>
               <SelectTrigger><SelectValue placeholder="Select role" /></SelectTrigger>
               <SelectContent>
-                {ROLES.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
+                {roleChoices.map((r) => <SelectItem key={r.code} value={r.code}>{r.name}</SelectItem>)}
               </SelectContent>
             </Select>
           </FormField>

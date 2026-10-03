@@ -17,7 +17,7 @@ import { listParams, role, sendPage, paginate, whereAll, searchOn, n, pct } from
 import { setInitialPassword } from '@/modules/auth/auth.service'
 import { revokeUserSessions, forgetUser } from '@/modules/auth/session.service'
 import { hashPassword } from '@/utils/password'
-import { EMPLOYEE_ROLES, PRIVILEGED_ROLES, generateEmployeeId } from './roles'
+import { employeeRoles, assertEmployeeRole, isPrivileged, generateEmployeeId } from './roles'
 import type { CreateEmployee, UpdateEmployee, CreateEmployeeLogin } from './hr.validators'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
@@ -35,10 +35,10 @@ const withLogin = <T extends { userId: string | null; username: string | null; r
   return { ...employee, login }
 }
 
-/** Only an Admin touches Admin / HR accounts. */
+/** Only an Admin touches accounts of privileged roles (Admin, and roles that manage users / employees / roles). */
 const assertMayManage = (req: Request, ...roles: (Role | null | undefined)[]) => {
   if (req.user?.role === 'ADMIN') return
-  const privileged = roles.find(r => r && PRIVILEGED_ROLES.includes(r))
+  const privileged = roles.find(r => r && isPrivileged(r))
   if (privileged) throw new AppError(`Only an Admin can manage ${privileged} accounts`, 403)
 }
 
@@ -70,10 +70,10 @@ const findLogin = async (employeeId: string) => {
 }
 
 export const employeeController = {
-  /** Roles for the "Add Employee" dropdown (static list for now — see roles.ts). */
+  /** Roles for the "Add Employee" dropdown (built-in + custom roles — see roles.ts). */
   roles: async (_req: Request, res: Response, next: NextFunction) => {
     try {
-      success(res, EMPLOYEE_ROLES)
+      success(res, await employeeRoles())
     } catch (err) { next(err) }
   },
 
@@ -113,6 +113,7 @@ export const employeeController = {
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { role: loginRole, password, ...fields } = req.body as CreateEmployee
+      await assertEmployeeRole(db, loginRole)
       assertMayManage(req, loginRole)
       const passwordHash = await hashPassword(password)
       const employeeId = await db.transaction(async (tx) => {
@@ -135,6 +136,7 @@ export const employeeController = {
       const id = req.params.id
       const { role: newRole, ...fields } = req.body as UpdateEmployee
       const login = await findLogin(id)
+      if (newRole) await assertEmployeeRole(db, newRole)
       if (newRole || fields.isActive !== undefined) assertMayManage(req, login?.role, newRole)
       if (newRole && !login) throw new AppError('This employee has no login yet — create one first', 422)
       if (login && login.id === req.user?.userId && (fields.isActive === false || (newRole && newRole !== login.role))) {
@@ -181,6 +183,7 @@ export const employeeController = {
   createLogin: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { role: loginRole, password } = req.body as CreateEmployeeLogin
+      await assertEmployeeRole(db, loginRole)
       assertMayManage(req, loginRole)
       const existing = await findLogin(req.params.id)
       if (existing) throw new AppError('This employee already has a login — use "Set new password"', 409)

@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { maintenanceController } from './maintenance.controller'
-import { requireAny } from '@/middleware/rbac'
+import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   ticketParams, pmParams, sparePartParams, machineParams,
@@ -13,14 +13,14 @@ import {
 const router = Router()
 
 // Internal staff (machine pages, operator issue screen) — not portal customers
-const staff = requireAny('ADMIN', 'MANAGER', 'OPERATOR', 'QUALITY', 'STORE_KEEPER', 'FINANCE', 'HR', 'SAFETY')
+const staff = requireInternal
 // Anyone on the floor can report a machine problem
-const reporter = requireAny('ADMIN', 'MANAGER', 'OPERATOR', 'QUALITY', 'SAFETY')
-// Maintenance team (no dedicated role exists yet — supervisors run it)
-const maint = requireAny('ADMIN', 'MANAGER')
+const reporter = requirePermission('maintenance.report')
+// Maintenance team (a custom role can be given this in Admin → Roles & Permissions)
+const maint = requirePermission('maintenance.edit')
 // Spare-part stock is also handled by stores
-const stock = requireAny('ADMIN', 'MANAGER', 'STORE_KEEPER')
-const stockView = requireAny('ADMIN', 'MANAGER', 'STORE_KEEPER', 'FINANCE')
+const stock = requirePermission('maintenance.spares_issue')
+const stockView = requirePermission('maintenance.spares_view')
 
 const ticketId = validate({ params: ticketParams })
 const pmId = validate({ params: pmParams })

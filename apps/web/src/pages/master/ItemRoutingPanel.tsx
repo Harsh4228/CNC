@@ -487,7 +487,7 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
               )}
 
               {routing.approvedAt && !opsDirty && (
-                <RevertButton what="routing approval" isPending={revertMutation.isPending}
+                <RevertButton what="routing approval" permission="routings.revert" isPending={revertMutation.isPending}
                   consequence="The routing goes back to Draft (its steps stay as they are; the approval stays in History). Quotes from it can't be sent until it is approved again."
                   onRevert={(reason) => revertMutation.mutate(reason)} />
               )}

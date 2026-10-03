@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { toolroomController } from './toolroom.controller'
-import { requireAny, requireInternal } from '@/middleware/rbac'
+import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   idParams, emptyObject,
@@ -11,8 +11,8 @@ import {
 
 const router = Router()
 
-const TOOLROOM = requireAny('ADMIN', 'MANAGER')
-const GAUGE_WRITERS = requireAny('ADMIN', 'MANAGER', 'QUALITY')
+const TOOLROOM = requirePermission('toolroom.edit')
+const GAUGE_WRITERS = requirePermission('toolroom.gauges')
 
 // Tools
 router.get('/tools', requireInternal, validate({ query: listToolsQuery }), toolroomController.listTools)

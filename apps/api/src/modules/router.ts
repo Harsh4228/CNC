@@ -21,6 +21,7 @@ import dashboardRoutes from './dashboard/dashboard.routes'
 import notificationsRoutes from './notifications/notifications.routes'
 import portalRoutes from './portal/portal.routes'
 import adminRoutes from './admin/admin.routes'
+import accessRoutes from './access/access.routes'
 
 const router = Router()
 
@@ -35,6 +36,8 @@ router.use('/auth', authRoutes)
 // Staff-only modules: authenticated AND not a CUSTOMER login. Customers only ever reach /portal.
 const staff = [authenticate, requireInternal]
 
+// Roles & permissions (Admin → Roles & Permissions)
+router.use('/access', ...staff, accessRoutes)
 router.use('/master', ...staff, masterRoutes)
 router.use('/engineering', ...staff, engineeringRoutes)
 router.use('/sales', ...staff, salesRoutes)

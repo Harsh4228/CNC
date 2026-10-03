@@ -18,7 +18,7 @@ import { Label } from '@/components/ui/label'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
-import { COST_ROLES } from '@/lib/machineCost'
+import { usePermissions } from '@/hooks/usePermissions'
 
 type MaterialRow = {
   id: string
@@ -67,8 +67,7 @@ export default function Materials() {
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<MaterialRow | null>(null)
-  const { hasAnyRole } = useAuth()
-  const showCost = hasAnyRole(...COST_ROLES) // unitCost is only sent to cost roles
+  const showCost = usePermissions().can('costing.view') // cost fields are only sent to roles with costing.view
 
   const { data, isLoading } = useQuery({
     queryKey: ['materials', page, search],

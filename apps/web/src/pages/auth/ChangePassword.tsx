@@ -13,6 +13,7 @@ import { authApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { useAuthStore } from '@/stores/auth.store'
 import { applyAccessToken } from '@/lib/session'
+import { homePathFor } from '@/hooks/usePermissions'
 
 const schema = z
   .object({
@@ -41,7 +42,7 @@ export default function ChangePassword() {
       applyAccessToken(result)
       if (user) setUser({ ...user, mustChangePassword: false })
       toast({ title: 'Password set', description: 'Use your new password from now on.' })
-      navigate(user?.role === 'OPERATOR' ? '/shopfloor' : '/dashboard', { replace: true })
+      navigate(homePathFor(user), { replace: true })
     },
     onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message || 'Could not change the password', variant: 'destructive' }),
   })

@@ -15,7 +15,6 @@ import { useAuth } from '@/hooks/useAuth'
 import type { Employee, RoleOption } from '@/types'
 
 /** Only an Admin may create / change Admin and HR accounts (the API enforces the same). */
-const PRIVILEGED = ['ADMIN', 'HR']
 
 const mobile = z.string().trim().min(1, 'Mobile number is required')
   .refine(v => /^(\+91|0)?[6-9]\d{9}$/.test(v.replace(/[\s-]/g, '')), 'Enter a valid 10-digit mobile number')
@@ -60,6 +59,8 @@ export function EmployeeFormModal({ open, onOpenChange, editing, onSubmit, isPen
 }) {
   const { user } = useAuth()
   const roles = useRoleOptions()
+  // Admin, and roles that can manage users / employees / roles: only an Admin gives them or edits their accounts
+  const isPrivilegedRole = (role?: string | null) => role === 'ADMIN' || !!roles.find((r) => r.role === role)?.privileged
   const [showPassword, setShowPassword] = useState(false)
   const { data: shiftsData } = useQuery({ queryKey: ['shifts'], queryFn: masterApi.getShifts, enabled: open })
   const shifts: { id: string; name: string }[] = Array.isArray(shiftsData) ? shiftsData : (shiftsData as any)?.items ?? []
@@ -92,8 +93,8 @@ export function EmployeeFormModal({ open, onOpenChange, editing, onSubmit, isPen
   const selectedRole = roles.find(r => r.role === watch('role'))
   // A non-admin can't pick Admin / HR, and can't change the role of an Admin / HR account
   const isAdmin = user?.role === 'ADMIN'
-  const roleLocked = !!editing && (!editing.login || (!isAdmin && PRIVILEGED.includes(editing.login.role)))
-  const roleChoices = roles.filter(r => isAdmin || !PRIVILEGED.includes(r.role))
+  const roleLocked = !!editing && (!editing.login || (!isAdmin && isPrivilegedRole(editing.login.role)))
+  const roleChoices = roles.filter(r => isAdmin || !r.privileged)
 
   return (
     <Modal open={open} onOpenChange={onOpenChange} title={editing ? `Edit Employee — ${editing.code}` : 'Add Employee'} size="lg"

@@ -78,6 +78,13 @@
       "when": 1791057581350,
       "tag": "0010_user_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1791061537874,
+      "tag": "0011_roles_permissions",
+      "breakpoints": true
     }
   ]
 }
