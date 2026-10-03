@@ -11,6 +11,7 @@ import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
+import { editUrl } from '@/components/shared/DetailPage'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -44,7 +45,6 @@ export default function Customers() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
-  const [editing, setEditing] = useState<Customer | null>(null)
 
   const { data, isLoading } = useQuery({
     queryKey: ['customers', page, search],
@@ -55,14 +55,13 @@ export default function Customers() {
     resolver: zodResolver(schema),
   })
 
+  // The popup only creates customers; editing happens in place on the detail page (Edit → ?mode=edit)
   const saveMutation = useMutation({
-    mutationFn: (data: FormData) =>
-      editing ? masterApi.updateCustomer(editing.id, data) : masterApi.createCustomer(data),
+    mutationFn: (data: FormData) => masterApi.createCustomer(data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['customers'] })
-      toast({ title: `Customer ${editing ? 'updated' : 'created'} successfully` })
+      toast({ title: 'Customer created successfully' })
       setModalOpen(false)
-      setEditing(null)
       reset()
     },
     onError: (err: any) => {
@@ -83,26 +82,7 @@ export default function Customers() {
   })
 
   const openCreate = () => {
-    setEditing(null)
     reset({ creditTermsDays: 30 })
-    setModalOpen(true)
-  }
-
-  const openEdit = (c: Customer) => {
-    setEditing(c)
-    reset({
-      code:            c.code,
-      name:            c.name,
-      contactPerson:   c.contactPerson,
-      phone:           c.phone,
-      email:           c.email ?? '',
-      address:         c.address ?? '',
-      city:            c.city ?? '',
-      state:           c.state ?? '',
-      gstNumber:       c.gstNumber ?? '',
-      creditTermsDays: c.creditTermsDays ?? 30,
-      notes:           c.notes ?? '',
-    })
     setModalOpen(true)
   }
 
@@ -165,7 +145,7 @@ export default function Customers() {
             <DropdownMenuItem onClick={() => navigate(`/master/customers/${row.original.id}`)}>
               <Eye className="mr-2 h-4 w-4" /> View Details
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => openEdit(row.original)}>
+            <DropdownMenuItem onClick={() => navigate(editUrl(`/master/customers/${row.original.id}`))}>
               <Edit className="mr-2 h-4 w-4" /> Edit
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -208,20 +188,20 @@ export default function Customers() {
         onPageChange={setPage}
         searchable
         onSearch={setSearch}
-        searchPlaceholder="Search by name, codeâ€¦"
+        searchPlaceholder="Search by name, code…"
         onRowClick={(row) => navigate(`/master/customers/${row.id}`)}
       />
 
       <Modal
         open={modalOpen}
         onOpenChange={setModalOpen}
-        title={editing ? 'Edit Customer' : 'New Customer'}
+        title="New Customer"
         size="lg"
         footer={
           <>
             <Button variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
             <Button onClick={handleSubmit((d) => saveMutation.mutate(d))} disabled={saveMutation.isPending}>
-              {saveMutation.isPending ? 'Savingâ€¦' : editing ? 'Update' : 'Create'}
+              {saveMutation.isPending ? 'Saving…' : 'Create'}
             </Button>
           </>
         }

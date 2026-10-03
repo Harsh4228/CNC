@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
+import { editUrl } from '@/components/shared/DetailPage'
 import type { Vendor } from '@/types'
 
 const schema = z.object({
@@ -61,7 +62,6 @@ export default function Vendors() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
-  const [editing, setEditing] = useState<Vendor | null>(null)
 
   const { data, isLoading } = useQuery({
     queryKey: ['vendors', page, search],
@@ -73,13 +73,11 @@ export default function Vendors() {
   })
 
   const mutation = useMutation({
-    mutationFn: (d: FormData) =>
-      editing ? masterApi.updateVendor(editing.id, d) : masterApi.createVendor(d),
+    mutationFn: (d: FormData) => masterApi.createVendor(d),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['vendors'] })
-      toast({ title: `Vendor ${editing ? 'updated' : 'created'} successfully` })
+      toast({ title: 'Vendor created successfully' })
       setModalOpen(false)
-      setEditing(null)
       reset()
     },
     onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
@@ -91,24 +89,8 @@ export default function Vendors() {
     onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
   })
 
-  const openCreate = () => { setEditing(null); reset({}); setModalOpen(true) }
-  const openEdit = (v: Vendor) => {
-    setEditing(v)
-    reset({
-      code: v.code,
-      name: v.name,
-      contactPerson: v.contactPerson ?? '',
-      phone: v.phone ?? '',
-      email: v.email ?? '',
-      address: v.address ?? '',
-      gstNumber: v.gstNumber ?? '',
-      vendorType: v.vendorType as FormData['vendorType'],
-      rating: v.rating ?? undefined,
-      leadTimeDays: v.leadTimeDays ?? undefined,
-      paymentTerms: v.paymentTerms ?? '',
-    })
-    setModalOpen(true)
-  }
+  // "New Vendor" only — editing a vendor happens on its page (Edit opens it in edit mode)
+  const openCreate = () => { reset({}); setModalOpen(true) }
 
   const columns: ColumnDef<Vendor>[] = [
     {
@@ -204,7 +186,7 @@ export default function Vendors() {
             <DropdownMenuItem onClick={() => navigate(`/master/vendors/${row.original.id}`)}>
               <Eye className="mr-2 h-4 w-4" />View Details
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => openEdit(row.original)}>
+            <DropdownMenuItem onClick={() => navigate(editUrl(`/master/vendors/${row.original.id}`))}>
               <Edit className="mr-2 h-4 w-4" />Edit
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -246,7 +228,7 @@ export default function Vendors() {
       <Modal
         open={modalOpen}
         onOpenChange={setModalOpen}
-        title={editing ? 'Edit Vendor' : 'New Vendor'}
+        title="New Vendor"
         size="lg"
         footer={
           <>
@@ -292,7 +274,7 @@ export default function Vendors() {
           <FormField label="Lead Time (days)" error={errors.leadTimeDays?.message}>
             <Input {...register('leadTimeDays')} type="number" min={0} />
           </FormField>
-          <FormField label="Rating (1â€“5)" error={errors.rating?.message}>
+          <FormField label="Rating (1–5)" error={errors.rating?.message}>
             <Input {...register('rating')} type="number" min={1} max={5} />
           </FormField>
           <FormField label="Address" error={errors.address?.message} className="col-span-2">

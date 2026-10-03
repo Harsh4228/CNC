@@ -1,27 +1,25 @@
-import { useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { ColumnDef } from '@tanstack/react-table'
 import {
-  ArrowLeft, Edit, Phone, Mail, Star, Building2, Package,
+  Phone, Mail, Star, Building2, Package,
   TrendingUp, Clock, ShoppingCart, Truck, AlertTriangle,
 } from 'lucide-react'
-import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { DataTable } from '@/components/shared/DataTable'
-import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { toast } from '@/components/ui/use-toast'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { masterApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
+import { useEditMode, useEditSection, EDITABLE } from '@/components/shared/EditMode'
+import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
 import type { Vendor } from '@/types'
 
 const editSchema = z.object({
@@ -81,11 +79,37 @@ const VENDOR_TYPE_LABELS: Record<string, string> = {
   BOTH: 'Material & Service',
 }
 
+/**
+ * Vendor page: opens in VIEW mode. "Edit" in the sticky top bar turns the Overview cards into the vendor's
+ * fields; the one "Save" at the top saves them.
+ */
 export default function VendorDetail() {
+  return (
+    <DetailPage>
+      <VendorDetailPage />
+    </DetailPage>
+  )
+}
+
+const vendorValues = (v: Vendor): EditForm => ({
+  code: v.code,
+  name: v.name,
+  contactPerson: v.contactPerson ?? '',
+  phone: v.phone ?? '',
+  email: v.email ?? '',
+  address: v.address ?? '',
+  gstNumber: v.gstNumber ?? '',
+  vendorType: v.vendorType as EditForm['vendorType'],
+  rating: v.rating ?? undefined,
+  leadTimeDays: v.leadTimeDays ?? undefined,
+  paymentTerms: v.paymentTerms ?? '',
+})
+
+function VendorDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const navigate = useNavigate()
   const qc = useQueryClient()
-  const [editOpen, setEditOpen] = useState(false)
+  const { editing } = useEditMode()
+  const [tab, setTab] = useState('overview')
 
   const { data: vendor } = useQuery({
     queryKey: ['vendor', id],
@@ -124,39 +148,35 @@ export default function VendorDetail() {
   const totalSpend = summary?.totalSpend
   const pendingValue = summary?.pendingValue
 
-  // Edit form
-  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<EditForm>({
+  // ── Details: edited in place on the Overview tab (edit mode), saved with the page's Save ─────
+  const { register, handleSubmit, reset, setValue, watch, formState: { errors, isDirty } } = useForm<EditForm>({
     resolver: zodResolver(editSchema),
   })
+
+  // The form follows the saved vendor; fields changed and not saved yet are kept
+  useEffect(() => {
+    if (vendor) reset(vendorValues(vendor as Vendor), isDirty ? { keepDirtyValues: true } : undefined)
+  }, [vendor, editing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const editMutation = useMutation({
     mutationFn: (d: EditForm) => masterApi.updateVendor(id!, d),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['vendor', id] })
       qc.invalidateQueries({ queryKey: ['vendors'] })
-      toast({ title: 'Vendor updated successfully' })
-      setEditOpen(false)
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
   })
 
-  const openEdit = () => {
-    if (!vendor) return
-    reset({
-      code: vendor.code,
-      name: vendor.name,
-      contactPerson: vendor.contactPerson ?? '',
-      phone: vendor.phone ?? '',
-      email: vendor.email ?? '',
-      address: vendor.address ?? '',
-      gstNumber: vendor.gstNumber ?? '',
-      vendorType: vendor.vendorType as EditForm['vendorType'],
-      rating: vendor.rating ?? undefined,
-      leadTimeDays: vendor.leadTimeDays ?? undefined,
-      paymentTerms: vendor.paymentTerms ?? '',
-    })
-    setEditOpen(true)
-  }
+  useEditSection('details', isDirty, {
+    save: () => new Promise<void>((resolve, reject) => {
+      handleSubmit(
+        async d => {
+          try { await editMutation.mutateAsync(d); reset(d); resolve() } catch (e) { reject(e) }
+        },
+        () => { setTab('overview'); reject(new Error('Check the highlighted fields on the Overview tab')) },
+      )()
+    }),
+    discard: () => { if (vendor) reset(vendorValues(vendor as Vendor)) },
+  })
 
   const watchedType = watch('vendorType')
 
@@ -269,28 +289,42 @@ export default function VendorDetail() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={v?.name || ''}
-        description={`${v?.code || ''} • ${VENDOR_TYPE_LABELS[v?.vendorType ?? ''] ?? v?.vendorType ?? ''}`}
-        breadcrumbs={[
-          { label: 'Master Data' },
-          { label: 'Vendors', href: '/master/vendors' },
-          { label: v?.name || '' },
-        ]}
-        actions={
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => navigate('/master/vendors')}>
-              <ArrowLeft className="mr-2 h-4 w-4" />Back
-            </Button>
-            <Button onClick={openEdit}>
-              <Edit className="mr-2 h-4 w-4" />Edit
-            </Button>
-          </div>
-        }
-      />
+      <Tabs value={tab} onValueChange={setTab}>
+        <DetailHeader
+          breadcrumbs={[
+            { label: 'Master Data' },
+            { label: 'Vendors', href: '/master/vendors' },
+            { label: v?.name || '' },
+          ]}
+          title={v?.name || ''}
+          badges={v && <StatusBadge status={v.isActive ? 'ACTIVE' : 'CLOSED'} />}
+          subtitle={v && <>
+            Vendor code <span className="font-mono text-foreground">{v.code}</span>
+            {' · '}{VENDOR_TYPE_LABELS[v.vendorType] ?? v.vendorType}
+            {v.gstNumber && <> · GST <span className="font-mono text-foreground">{v.gstNumber}</span></>}
+          </>}
+          backTo="/master/vendors"
+          tabs={[
+            { value: 'overview', label: 'Overview' },
+            {
+              value: 'pending',
+              label: <>
+                Pending
+                {pendingPos.length > 0 && (
+                  <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
+                    {pendingPos.length}
+                  </span>
+                )}
+              </>,
+            },
+            { value: 'po-history', label: 'PO History' },
+            { value: 'grn-history', label: 'GRN History' },
+            { value: 'performance', label: 'Performance' },
+          ]}
+        />
 
       {/* KPI row */}
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="mt-4 grid gap-4 md:grid-cols-4">
         <KpiCard label="Total Orders" value={pos.length} icon={ShoppingCart} />
         <KpiCard label="Total Spend" value={money(totalSpend)} icon={TrendingUp} />
         <KpiCard label="Pending Value" value={money(pendingValue)} sub={`${pendingPos.length} open POs`} icon={Clock} color={Number(pendingValue ?? 0) > 0 ? 'text-amber-600' : undefined} />
@@ -299,7 +333,7 @@ export default function VendorDetail() {
 
       {/* Pending deliveries alert */}
       {overdueCount > 0 && (
-        <div className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+        <div className="mt-4 flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
           <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
           <div>
             <p className="text-sm font-medium text-amber-800">Overdue Purchase Orders</p>
@@ -310,24 +344,61 @@ export default function VendorDetail() {
         </div>
       )}
 
-      <Tabs defaultValue="overview">
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="pending">
-            Pending
-            {pendingPos.length > 0 && (
-              <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
-                {pendingPos.length}
-              </span>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="po-history">PO History</TabsTrigger>
-          <TabsTrigger value="grn-history">GRN History</TabsTrigger>
-          <TabsTrigger value="performance">Performance</TabsTrigger>
-        </TabsList>
-
-        {/* OVERVIEW */}
-        <TabsContent value="overview" className="mt-4">
+        {/* OVERVIEW: read-only in view mode, the vendor's fields themselves in edit mode */}
+        {/* Kept mounted (hidden) so unsaved changes survive switching tabs */}
+        <TabsContent value="overview" forceMount className="mt-4 data-[state=inactive]:hidden">
+          {editing ? (
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className="flex items-center gap-2"><Building2 className="h-4 w-4" />Vendor Details</CardTitle>
+                <span className="text-xs text-indigo-700">Edit the fields below · saved with <b>Save</b> at the top</span>
+              </CardHeader>
+              <CardContent>
+                <form className="grid grid-cols-2 gap-4" onSubmit={e => e.preventDefault()}>
+                  <FormField label="Code" required error={errors.code?.message}>
+                    <Input {...register('code')} className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Name" required error={errors.name?.message}>
+                    <Input {...register('name')} className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Vendor Type" required error={errors.vendorType?.message}>
+                    <Select value={watchedType} onValueChange={(t) => setValue('vendorType', t as EditForm['vendorType'], { shouldDirty: true })}>
+                      <SelectTrigger className={EDITABLE}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="MATERIAL">Material Supplier</SelectItem>
+                        <SelectItem value="SERVICE">Service Provider</SelectItem>
+                        <SelectItem value="BOTH">Material & Service</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </FormField>
+                  <FormField label="Contact Person" error={errors.contactPerson?.message}>
+                    <Input {...register('contactPerson')} className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Phone" error={errors.phone?.message}>
+                    <Input {...register('phone')} type="tel" className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Email" error={errors.email?.message}>
+                    <Input {...register('email')} type="email" className={EDITABLE} />
+                  </FormField>
+                  <FormField label="GST Number" error={errors.gstNumber?.message}>
+                    <Input {...register('gstNumber')} className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Payment Terms" error={errors.paymentTerms?.message}>
+                    <Input {...register('paymentTerms')} placeholder="Net 30" className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Lead Time (days)" error={errors.leadTimeDays?.message}>
+                    <Input {...register('leadTimeDays')} type="number" min={0} className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Rating (1–5)" error={errors.rating?.message}>
+                    <Input {...register('rating')} type="number" min={1} max={5} className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Address" error={errors.address?.message} className="col-span-2">
+                    <Input {...register('address')} className={EDITABLE} />
+                  </FormField>
+                </form>
+              </CardContent>
+            </Card>
+          ) : (
           <div className="grid gap-6 md:grid-cols-2">
             <Card>
               <CardHeader><CardTitle className="flex items-center gap-2"><Building2 className="h-4 w-4" />Contact Info</CardTitle></CardHeader>
@@ -397,6 +468,7 @@ export default function VendorDetail() {
               </CardContent>
             </Card>
           </div>
+          )}
         </TabsContent>
 
         {/* PENDING DELIVERIES */}
@@ -484,65 +556,6 @@ export default function VendorDetail() {
           )}
         </TabsContent>
       </Tabs>
-
-      {/* Edit Modal */}
-      <Modal
-        open={editOpen}
-        onOpenChange={setEditOpen}
-        title="Edit Vendor"
-        size="lg"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setEditOpen(false)}>Cancel</Button>
-            <Button onClick={handleSubmit((d) => editMutation.mutate(d))} disabled={editMutation.isPending}>
-              {editMutation.isPending ? 'Saving...' : 'Save'}
-            </Button>
-          </>
-        }
-      >
-        <form className="grid grid-cols-2 gap-4">
-          <FormField label="Code" required error={errors.code?.message}>
-            <Input {...register('code')} />
-          </FormField>
-          <FormField label="Name" required error={errors.name?.message}>
-            <Input {...register('name')} />
-          </FormField>
-          <FormField label="Vendor Type" required error={errors.vendorType?.message}>
-            <Select value={watchedType} onValueChange={(v) => setValue('vendorType', v as EditForm['vendorType'])}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="MATERIAL">Material Supplier</SelectItem>
-                <SelectItem value="SERVICE">Service Provider</SelectItem>
-                <SelectItem value="BOTH">Material & Service</SelectItem>
-              </SelectContent>
-            </Select>
-          </FormField>
-          <FormField label="Contact Person" error={errors.contactPerson?.message}>
-            <Input {...register('contactPerson')} />
-          </FormField>
-          <FormField label="Phone" error={errors.phone?.message}>
-            <Input {...register('phone')} type="tel" />
-          </FormField>
-          <FormField label="Email" error={errors.email?.message}>
-            <Input {...register('email')} type="email" />
-          </FormField>
-          <FormField label="GST Number" error={errors.gstNumber?.message}>
-            <Input {...register('gstNumber')} />
-          </FormField>
-          <FormField label="Payment Terms" error={errors.paymentTerms?.message}>
-            <Input {...register('paymentTerms')} placeholder="Net 30" />
-          </FormField>
-          <FormField label="Lead Time (days)" error={errors.leadTimeDays?.message}>
-            <Input {...register('leadTimeDays')} type="number" min={0} />
-          </FormField>
-          <FormField label="Rating (1–5)" error={errors.rating?.message}>
-            <Input {...register('rating')} type="number" min={1} max={5} />
-          </FormField>
-          <FormField label="Address" error={errors.address?.message} className="col-span-2">
-            <Input {...register('address')} />
-          </FormField>
-        </form>
-      </Modal>
     </div>
   )
 }

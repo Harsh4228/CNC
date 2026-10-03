@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
@@ -6,13 +6,14 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { isAfter } from 'date-fns'
 import {
-  ArrowLeft, Mail, Phone, MapPin, CreditCard, Building, Edit,
+  Mail, Phone, MapPin, CreditCard, Building,
   FileText, AlertTriangle, Receipt, TrendingUp, Package,
   Truck, Factory, ShoppingCart, Plus, CheckCircle2, Clock,
   AlertCircle, DollarSign, BarChart3, ChevronRight, ExternalLink,
   FilePlus, BadgeAlert,
 } from 'lucide-react'
-import { PageHeader } from '@/components/shared/PageHeader'
+import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
+import { useEditMode, useEditSection, EDITABLE } from '@/components/shared/EditMode'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
@@ -21,7 +22,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
@@ -46,6 +47,13 @@ const schema = z.object({
   notes:           z.string().optional(),
 })
 type FormData = z.infer<typeof schema>
+
+const customerValues = (c: any): FormData => ({
+  code: c.code ?? '', name: c.name ?? '', contactPerson: c.contactPerson ?? '',
+  phone: c.phone ?? '', email: c.email ?? '', address: c.address ?? '',
+  city: c.city ?? '', state: c.state ?? '', gstNumber: c.gstNumber ?? '',
+  creditTermsDays: c.creditTermsDays ?? 30, notes: c.notes ?? '',
+})
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -162,10 +170,19 @@ function RecordPaymentModal({
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function CustomerDetail() {
+  return (
+    <DetailPage>
+      <CustomerDetailPage />
+    </DetailPage>
+  )
+}
+
+function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [editOpen, setEditOpen] = useState(false)
+  const { editing } = useEditMode()
+  const [tab, setTab] = useState('overview')
   const [paymentOpen, setPaymentOpen] = useState(false)
 
   // ── Data fetching ──
@@ -203,30 +220,33 @@ export default function CustomerDetail() {
   const quotationWonCount = Number(summary?.quotationWonCount ?? 0)
   const conversionRate: number | null   = summary?.conversionRate ?? null
 
-  // ── Edit form ──
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
+  // ── Details: edited in place (edit mode, Overview tab), saved with the page's Save ──
+  const { register, handleSubmit, reset, formState: { errors, isDirty } } = useForm<FormData>({ resolver: zodResolver(schema) })
+
+  // The form follows the saved customer; fields you changed and haven't saved are kept
+  useEffect(() => {
+    if (customer) reset(customerValues(customer), isDirty ? { keepDirtyValues: true } : undefined)
+  }, [customer, editing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateMutation = useMutation({
     mutationFn: (data: FormData) => masterApi.updateCustomer(id!, data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['customer', id] })
       qc.invalidateQueries({ queryKey: ['customers'] })
-      toast({ title: 'Customer updated' })
-      setEditOpen(false)
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
   })
 
-  const openEdit = () => {
-    if (!customer) return
-    reset({
-      code: customer.code, name: customer.name, contactPerson: customer.contactPerson,
-      phone: customer.phone, email: customer.email ?? '', address: customer.address ?? '',
-      city: customer.city ?? '', state: customer.state ?? '', gstNumber: customer.gstNumber ?? '',
-      creditTermsDays: customer.creditTermsDays ?? 30, notes: customer.notes ?? '',
-    })
-    setEditOpen(true)
-  }
+  useEditSection('details', isDirty, {
+    save: () => new Promise<void>((resolve, reject) => {
+      handleSubmit(
+        async d => {
+          try { await updateMutation.mutateAsync(d); reset(d); resolve() } catch (e) { reject(e) }
+        },
+        () => { setTab('overview'); reject(new Error('Check the highlighted fields on the Overview tab')) },
+      )()
+    }),
+    discard: () => { if (customer) reset(customerValues(customer)) },
+  })
 
   // ── Column definitions ──
   const orderColumns: ColumnDef<any>[] = [
@@ -354,103 +374,111 @@ export default function CustomerDetail() {
   )
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <PageHeader
-        title={customer?.name || ''}
-        description={`Code: ${customer?.code}  ·  Credit Terms: ${customer?.creditTermsDays ?? 30} days`}
-        breadcrumbs={[
-          { label: 'Master Data' },
-          { label: 'Customers', href: '/master/customers' },
-          { label: customer?.name || '' },
-        ]}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => navigate('/master/customers')}>
-              <ArrowLeft className="mr-1.5 h-4 w-4" /> Back
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => navigate('/sales/rfq')}>
+    <div className="space-y-4">
+      <Tabs value={tab} onValueChange={setTab}>
+        <DetailHeader
+          breadcrumbs={[{ label: 'Master Data' }, { label: 'Customers', href: '/master/customers' }, { label: customer?.name ?? '' }]}
+          title={customer?.name ?? ''}
+          badges={customer && <StatusBadge status={customer.isActive ? 'ACTIVE' : 'INACTIVE'} />}
+          subtitle={<>
+            Code <span className="font-mono text-foreground">{customer?.code ?? ''}</span>
+            {customer?.gstNumber && <> · GST <span className="font-mono text-foreground">{customer.gstNumber}</span></>}
+            {customer?.city && <> · {customer.city}</>}
+            {' '}· Credit terms {customer?.creditTermsDays ?? 30} days
+          </>}
+          backTo="/master/customers"
+          // New RFQ / New SO only open other pages; Record Payment changes data, so it is an edit-mode action
+          actions={<>
+            <Button variant="outline" onClick={() => navigate('/sales/rfq')}>
               <FilePlus className="mr-1.5 h-4 w-4" /> New RFQ
             </Button>
-            <Button variant="outline" size="sm" onClick={() => navigate('/sales/orders')}>
+            <Button variant="outline" onClick={() => navigate('/sales/orders')}>
               <ShoppingCart className="mr-1.5 h-4 w-4" /> New SO
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setPaymentOpen(true)} disabled={invoices.length === 0}>
-              <DollarSign className="mr-1.5 h-4 w-4" /> Record Payment
-            </Button>
-            <Button size="sm" onClick={openEdit}>
-              <Edit className="mr-1.5 h-4 w-4" /> Edit
-            </Button>
+            {editing && (
+              <Button variant="outline" onClick={() => setPaymentOpen(true)} disabled={invoices.length === 0}>
+                <DollarSign className="mr-1.5 h-4 w-4" /> Record Payment
+              </Button>
+            )}
+          </>}
+          tabs={[
+            { value: 'overview', label: 'Overview' },
+            { value: 'parts', label: <>Parts {custItems.length > 0 && <Badge variant="secondary" className="ml-1">{custItems.length}</Badge>}</> },
+            { value: 'quotations', label: <>Quotes {quotations.length > 0 && <Badge variant="secondary" className="ml-1">{quotations.length}</Badge>}</> },
+            { value: 'orders', label: <>Orders {orders.length > 0 && <Badge variant="secondary" className="ml-1">{orders.length}</Badge>}</> },
+            { value: 'production', label: <>Production {production.length > 0 && <Badge variant="secondary" className="ml-1 bg-amber-100 text-amber-700">{production.length}</Badge>}</> },
+            { value: 'dispatch', label: <>Dispatches {dispatches.length > 0 && <Badge variant="secondary" className="ml-1">{dispatches.length}</Badge>}</> },
+            { value: 'complaints', label: <>Complaints {openComplaints > 0 && <Badge variant="secondary" className="ml-1 bg-red-100 text-red-700">{openComplaints}</Badge>}</> },
+            { value: 'invoices', label: <>Invoices {invoices.length > 0 && <Badge variant="secondary" className="ml-1">{invoices.length}</Badge>}</> },
+          ]}
+        />
+
+        <div className="mt-4 space-y-4">
+          {/* Overdue alert */}
+          {overdueAmount > 0 && (
+            <div className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3">
+              <BadgeAlert className="h-5 w-5 text-red-500 shrink-0" />
+              <p className="text-sm font-medium text-red-800">
+                {overdueCount} overdue invoice{overdueCount > 1 ? 's' : ''} totalling{' '}
+                <span className="font-bold">{formatCurrency(overdueAmount)}</span>. Follow up required.
+              </p>
+              {editing && (
+                <Button size="sm" variant="outline" className="ml-auto border-red-300 text-red-700 hover:bg-red-100"
+                  onClick={() => setPaymentOpen(true)}>
+                  Record Payment
+                </Button>
+              )}
+            </div>
+          )}
+
+          {/* KPI strip */}
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {[
+              { label: 'Total Orders',     value: orders.length,               icon: FileText,       color: 'text-blue-500' },
+              { label: 'Total Revenue',    value: hasFinance ? formatCurrency(totalRevenue) : '—', icon: TrendingUp,     color: 'text-emerald-500' },
+              { label: 'Outstanding',      value: hasFinance ? formatCurrency(totalOutstanding) : '—', icon: Receipt,    color: totalOutstanding > 0 ? 'text-amber-500' : 'text-emerald-500' },
+              { label: 'Open Complaints',  value: openComplaints,              icon: AlertTriangle,  color: openComplaints > 0 ? 'text-red-500' : 'text-slate-400' },
+            ].map(({ label, value, icon: Icon, color }) => (
+              <Card key={label} className="shadow-sm">
+                <CardContent className="p-4 flex items-center gap-3">
+                  <Icon className={cn('h-9 w-9 shrink-0 rounded-lg p-2 bg-slate-50', color)} />
+                  <div>
+                    <p className="text-xs text-muted-foreground uppercase tracking-wide">{label}</p>
+                    <p className="text-xl font-bold text-foreground">{value}</p>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
           </div>
-        }
-      />
-
-      {/* Overdue alert */}
-      {overdueAmount > 0 && (
-        <div className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3">
-          <BadgeAlert className="h-5 w-5 text-red-500 shrink-0" />
-          <p className="text-sm font-medium text-red-800">
-            {overdueCount} overdue invoice{overdueCount > 1 ? 's' : ''} totalling{' '}
-            <span className="font-bold">{formatCurrency(overdueAmount)}</span>. Follow up required.
-          </p>
-          <Button size="sm" variant="outline" className="ml-auto border-red-300 text-red-700 hover:bg-red-100"
-            onClick={() => setPaymentOpen(true)}>
-            Record Payment
-          </Button>
         </div>
-      )}
 
-      {/* KPI strip */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {[
-          { label: 'Total Orders',     value: orders.length,               icon: FileText,       color: 'text-blue-500' },
-          { label: 'Total Revenue',    value: hasFinance ? formatCurrency(totalRevenue) : '—', icon: TrendingUp,     color: 'text-emerald-500' },
-          { label: 'Outstanding',      value: hasFinance ? formatCurrency(totalOutstanding) : '—', icon: Receipt,    color: totalOutstanding > 0 ? 'text-amber-500' : 'text-emerald-500' },
-          { label: 'Open Complaints',  value: openComplaints,              icon: AlertTriangle,  color: openComplaints > 0 ? 'text-red-500' : 'text-slate-400' },
-        ].map(({ label, value, icon: Icon, color }) => (
-          <Card key={label} className="shadow-sm">
-            <CardContent className="p-4 flex items-center gap-3">
-              <Icon className={cn('h-9 w-9 shrink-0 rounded-lg p-2 bg-slate-50', color)} />
-              <div>
-                <p className="text-xs text-muted-foreground uppercase tracking-wide">{label}</p>
-                <p className="text-xl font-bold text-foreground">{value}</p>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Tabs */}
-      <Tabs defaultValue="overview">
-        <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="parts">
-            Parts {custItems.length > 0 && <Badge variant="secondary" className="ml-1">{custItems.length}</Badge>}
-          </TabsTrigger>
-          <TabsTrigger value="quotations">
-            Quotes {quotations.length > 0 && <Badge variant="secondary" className="ml-1">{quotations.length}</Badge>}
-          </TabsTrigger>
-          <TabsTrigger value="orders">
-            Orders {orders.length > 0 && <Badge variant="secondary" className="ml-1">{orders.length}</Badge>}
-          </TabsTrigger>
-          <TabsTrigger value="production">
-            Production {production.length > 0 && <Badge variant="secondary" className="ml-1 bg-amber-100 text-amber-700">{production.length}</Badge>}
-          </TabsTrigger>
-          <TabsTrigger value="dispatch">
-            Dispatches {dispatches.length > 0 && <Badge variant="secondary" className="ml-1">{dispatches.length}</Badge>}
-          </TabsTrigger>
-          <TabsTrigger value="complaints">
-            Complaints {openComplaints > 0 && <Badge variant="secondary" className="ml-1 bg-red-100 text-red-700">{openComplaints}</Badge>}
-          </TabsTrigger>
-          <TabsTrigger value="invoices">
-            Invoices {invoices.length > 0 && <Badge variant="secondary" className="ml-1">{invoices.length}</Badge>}
-          </TabsTrigger>
-        </TabsList>
-
-        {/* ── OVERVIEW ── */}
-        <TabsContent value="overview" className="mt-4">
+        {/* ── OVERVIEW ── (kept mounted so unsaved detail changes survive switching tabs) */}
+        <TabsContent value="overview" forceMount className="mt-4 data-[state=inactive]:hidden">
           <div className="grid gap-4 md:grid-cols-3">
-            {/* Contact */}
+            {/* Details: the fields themselves in edit mode, read-only contact card in view mode */}
+            {editing ? (
+            <Card className="md:col-span-3">
+              <CardHeader className="flex flex-row items-center justify-between pb-3">
+                <CardTitle className="text-sm">Customer Details</CardTitle>
+                <span className="text-xs text-indigo-700">Edit the fields below · saved with <b>Save</b> at the top</span>
+              </CardHeader>
+              <CardContent>
+                <form className="grid grid-cols-2 gap-4" onSubmit={e => e.preventDefault()}>
+                  <FormField label="Code" required error={errors.code?.message}><Input {...register('code')} className={EDITABLE} /></FormField>
+                  <FormField label="Customer Name" required error={errors.name?.message}><Input {...register('name')} className={EDITABLE} /></FormField>
+                  <FormField label="Contact Person" required error={errors.contactPerson?.message}><Input {...register('contactPerson')} className={EDITABLE} /></FormField>
+                  <FormField label="Phone" required error={errors.phone?.message}><Input {...register('phone')} type="tel" className={EDITABLE} /></FormField>
+                  <FormField label="Email" error={errors.email?.message}><Input {...register('email')} type="email" className={EDITABLE} /></FormField>
+                  <FormField label="GST Number" error={errors.gstNumber?.message}><Input {...register('gstNumber')} placeholder="29AAAAA0000A1Z5" className={EDITABLE} /></FormField>
+                  <FormField label="City" error={errors.city?.message}><Input {...register('city')} className={EDITABLE} /></FormField>
+                  <FormField label="State" error={errors.state?.message}><Input {...register('state')} className={EDITABLE} /></FormField>
+                  <FormField label="Credit Terms (days)" error={errors.creditTermsDays?.message}><Input {...register('creditTermsDays')} type="number" min={0} className={EDITABLE} /></FormField>
+                  <FormField label="Address" error={errors.address?.message} className="col-span-2"><Textarea {...register('address')} rows={2} className={EDITABLE} /></FormField>
+                  <FormField label="Notes" error={errors.notes?.message} className="col-span-2"><Textarea {...register('notes')} rows={2} className={EDITABLE} /></FormField>
+                </form>
+              </CardContent>
+            </Card>
+            ) : (
             <Card>
               <CardHeader className="pb-3"><CardTitle className="text-sm">Contact Information</CardTitle></CardHeader>
               <CardContent className="space-y-3 text-sm">
@@ -503,6 +531,7 @@ export default function CustomerDetail() {
                 </div>
               </CardContent>
             </Card>
+            )}
 
             {/* Financial Health */}
             {hasFinance && <Card>
@@ -675,38 +704,15 @@ export default function CustomerDetail() {
               {overdueCount > 0 && <span className="text-red-600 font-medium">{overdueCount} overdue · </span>}
               {invoices.length} total
             </p>
-            <Button size="sm" onClick={() => setPaymentOpen(true)} disabled={invoices.length === 0}>
-              <DollarSign className="mr-1.5 h-4 w-4" /> Record Payment
-            </Button>
+            {editing && (
+              <Button size="sm" onClick={() => setPaymentOpen(true)} disabled={invoices.length === 0}>
+                <DollarSign className="mr-1.5 h-4 w-4" /> Record Payment
+              </Button>
+            )}
           </div>
           <DataTable columns={invoiceColumns} data={invoices} emptyMessage="No invoices raised for this customer" />
         </TabsContent>
       </Tabs>
-
-      {/* Edit Modal */}
-      <Modal open={editOpen} onOpenChange={setEditOpen} title="Edit Customer" size="lg"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setEditOpen(false)}>Cancel</Button>
-            <Button onClick={handleSubmit((d) => updateMutation.mutate(d))} disabled={updateMutation.isPending}>
-              {updateMutation.isPending ? 'Saving…' : 'Update'}
-            </Button>
-          </>
-        }>
-        <form className="grid grid-cols-2 gap-4">
-          <FormField label="Code" required error={errors.code?.message}><Input {...register('code')} /></FormField>
-          <FormField label="Customer Name" required error={errors.name?.message}><Input {...register('name')} /></FormField>
-          <FormField label="Contact Person" required error={errors.contactPerson?.message}><Input {...register('contactPerson')} /></FormField>
-          <FormField label="Phone" required error={errors.phone?.message}><Input {...register('phone')} type="tel" /></FormField>
-          <FormField label="Email" error={errors.email?.message}><Input {...register('email')} type="email" /></FormField>
-          <FormField label="GST Number" error={errors.gstNumber?.message}><Input {...register('gstNumber')} placeholder="29AAAAA0000A1Z5" /></FormField>
-          <FormField label="City" error={errors.city?.message}><Input {...register('city')} /></FormField>
-          <FormField label="State" error={errors.state?.message}><Input {...register('state')} /></FormField>
-          <FormField label="Credit Terms (days)" error={errors.creditTermsDays?.message}><Input {...register('creditTermsDays')} type="number" min={0} /></FormField>
-          <FormField label="Address" error={errors.address?.message} className="col-span-2"><Textarea {...register('address')} rows={2} /></FormField>
-          <FormField label="Notes" error={errors.notes?.message} className="col-span-2"><Textarea {...register('notes')} rows={2} /></FormField>
-        </form>
-      </Modal>
 
       {/* Record Payment Modal */}
       <RecordPaymentModal
