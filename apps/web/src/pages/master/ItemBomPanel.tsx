@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { MaterialCombobox } from '@/components/shared/MaterialCombobox'
-import { EDITABLE, useEditMode } from '@/components/shared/EditMode'
+import { EDITABLE, useEditMode, useEditSection } from '@/components/shared/EditMode'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { formatCurrency } from '@/lib/utils'
@@ -25,14 +25,13 @@ const fromItem = (item: Item): Line[] => (item.bom ?? []).map((b: any) => ({
 
 export function ItemBomPanel({ item }: { item: Item }) {
   const qc = useQueryClient()
-  const { editing, setDirty } = useEditMode()
+  const { editing, scoped } = useEditMode()
   const [lines, setLines] = useState<Line[]>(() => fromItem(item))
   const [dirty, setLocalDirty] = useState(false)
 
   // Fresh copy whenever the saved BOM changes or edit mode ends
   useEffect(() => { if (!dirty) setLines(fromItem(item)) }, [item.bom]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!editing) { setLines(fromItem(item)); setLocalDirty(false) } }, [editing]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setDirty('bom', dirty) }, [dirty]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const change = (key: number, patch: Partial<Line>) => { setLines(ls => ls.map(l => (l.key === key ? { ...l, ...patch } : l))); setLocalDirty(true) }
 
@@ -49,10 +48,11 @@ export function ItemBomPanel({ item }: { item: Item }) {
     onSuccess: () => {
       setLocalDirty(false)
       qc.invalidateQueries({ queryKey: ['item', item.id] })
-      toast({ title: 'BOM saved' })
+      if (!scoped) toast({ title: 'BOM saved' })   // on the item page the top Save reports it
     },
-    onError: (e: any) => toast({ title: 'Could not save the BOM', description: e?.response?.data?.message ?? e?.message, variant: 'destructive' }),
+    onError: (e: any) => { if (!scoped) toast({ title: 'Could not save the BOM', description: e?.response?.data?.message ?? e?.message, variant: 'destructive' }) },
   })
+  useEditSection('bom', dirty, { save: () => save.mutateAsync(), discard: () => { setLines(fromItem(item)); setLocalDirty(false) } })
 
   const saved: any[] = item.bom ?? []
   return (
@@ -113,7 +113,7 @@ export function ItemBomPanel({ item }: { item: Item }) {
                 </button>
               </div>
             ))}
-            {dirty && (
+            {dirty && !scoped && (
               <div className="flex justify-end gap-2 border-t pt-3">
                 <Button size="sm" variant="outline" onClick={() => { setLines(fromItem(item)); setLocalDirty(false) }}>Discard</Button>
                 <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>

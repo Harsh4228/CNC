@@ -1,17 +1,15 @@
-import { useState } from 'react'
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import {
-  ArrowLeft, FileCode, Boxes, ClipboardCheck, History, Edit, Download,
+  ArrowLeft, FileCode, Boxes, ClipboardCheck, History, Download, ChevronRight as Crumb,
   FileUp, Ruler, GitBranch, Cpu, CheckCircle2, Circle, ChevronRight,
 } from 'lucide-react'
-import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
-import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,7 +24,7 @@ import { ItemRoutingPanel } from './ItemRoutingPanel'
 import { ItemDrawingFiles } from './ItemDrawingFiles'
 import { ItemDimensionsPanel } from './ItemDimensionsPanel'
 import { ItemBomPanel } from './ItemBomPanel'
-import { EditModeProvider, EditModeToggle, EditModeBanner, useEditMode, EDIT_ACTION } from '@/components/shared/EditMode'
+import { EditModeProvider, EditModeActions, EditingPill, useEditMode, useEditSection, EDITABLE } from '@/components/shared/EditMode'
 import { ItemExtraFields, DuplicateItemWarning, extraPayload, STOCK_SHAPE_LABEL } from './ItemExtraFields'
 import { ItemReleaseBar, DrawingConflictsCard } from './ItemQualityCards'
 
@@ -51,10 +49,15 @@ const itemSchema = z.object({
 })
 type ItemFormData = z.infer<typeof itemSchema>
 
-/** Item page: opens in VIEW mode; "Edit" (with a confirm) unlocks every tab, "Done editing" locks it again. */
+/**
+ * Item page: opens in VIEW mode. The sticky top bar (name, code, status, tabs, Edit ↔ View, Save) stays visible
+ * while scrolling; "Edit" unlocks every tab, the one "Save" saves all changed tabs.
+ */
 export default function ItemDetail() {
+  // "Edit" in the item list opens the page with ?mode=edit
+  const [params] = useSearchParams()
   return (
-    <EditModeProvider label="this item">
+    <EditModeProvider initialEditing={params.get('mode') === 'edit'}>
       <ItemDetailPage />
     </EditModeProvider>
   )
@@ -70,8 +73,16 @@ function ItemDetailPage() {
   const setTab = (t: string) => {
     const next = new URLSearchParams(searchParams)
     if (t === 'details') next.delete('tab'); else next.set('tab', t)
+    next.delete('mode')
     setSearchParams(next, { replace: true })
   }
+  // ?mode=edit is only the way in: once the page is open, the Edit / View button decides
+  useEffect(() => {
+    if (!searchParams.has('mode')) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('mode')
+    setSearchParams(next, { replace: true })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const { data: item } = useQuery({
     queryKey: ['item', id],
@@ -114,9 +125,7 @@ function ItemDetailPage() {
   })
   const analyticsSummary = (productionAnalytics as any)?.summary
 
-  // ── Item edit modal ───────────────────────────────────────────────────────
-
-  const [itemModalOpen, setItemModalOpen] = useState(false)
+  // ── Details: edited in place (edit mode), saved with the page's Save ─────
 
   const {
     register: regItem,
@@ -125,30 +134,31 @@ function ItemDetailPage() {
     control: ctrlItem,
     watch: watchItem,
     setValue: setItemValue,
-    formState: { errors: itemErrors },
+    formState: { errors: itemErrors, isDirty: detailsDirty },
   } = useForm<ItemFormData>({ resolver: zodResolver(itemSchema) })
 
-  function openItemEdit() {
-    if (!item) return
-    resetItem({
-      code: (item as any).code ?? '',
-      name: (item as any).name ?? '',
-      category: (item as any).category ?? '',
-      materialSpec: (item as any).materialSpec ?? '',
-      weightKg: (item as any).weightKg != null ? String((item as any).weightKg) : '',
-      unit: (item as any).unit ?? 'PCS',
-      customerId: (item as any).customerId ?? '',
-      description: (item as any).description ?? '',
-      isActive: (item as any).isActive ?? true,
-      customerPartNo: (item as any).customerPartNo ?? '',
-      stockShape: (item as any).stockShape ?? '',
-      stockSizeMm: (item as any).stockSizeMm ?? '',
-      stockWidthMm: (item as any).stockWidthMm ?? '',
-      stockLengthMm: (item as any).stockLengthMm ?? '',
-      stockWeightKg: (item as any).stockWeightKg ?? '',
-    })
-    setItemModalOpen(true)
-  }
+  const itemValues = (it: any): ItemFormData => ({
+    code: it.code ?? '',
+    name: it.name ?? '',
+    category: it.category ?? '',
+    materialSpec: it.materialSpec ?? '',
+    weightKg: it.weightKg != null ? String(it.weightKg) : '',
+    unit: it.unit ?? 'PCS',
+    customerId: it.customerId ?? '',
+    description: it.description ?? '',
+    isActive: it.isActive ?? true,
+    customerPartNo: it.customerPartNo ?? '',
+    stockShape: it.stockShape ?? '',
+    stockSizeMm: it.stockSizeMm ?? '',
+    stockWidthMm: it.stockWidthMm ?? '',
+    stockLengthMm: it.stockLengthMm ?? '',
+    stockWeightKg: it.stockWeightKg ?? '',
+  })
+  // The form follows the saved item; fields you changed and haven't saved are kept (e.g. after taking a value
+  // over from "Drawing vs Item", the other fields update without losing your edits)
+  useEffect(() => {
+    if (item) resetItem(itemValues(item), detailsDirty ? { keepDirtyValues: true } : undefined)
+  }, [item, editing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateItemMutation = useMutation({
     mutationFn: ({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, ...d }: ItemFormData) => masterApi.updateItem(id!, {
@@ -158,43 +168,63 @@ function ItemDetailPage() {
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['item', id] })
-      toast({ title: 'Item updated' })
-      setItemModalOpen(false)
+      qc.invalidateQueries({ queryKey: ['items'] })
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  useEditSection('details', detailsDirty, {
+    save: () => new Promise<void>((resolve, reject) => {
+      handleItem(
+        async d => {
+          try { await updateItemMutation.mutateAsync(d); resetItem(d); resolve() } catch (e) { reject(e) }
+        },
+        () => { setTab('details'); reject(new Error('Check the highlighted fields on the Details tab')) },
+      )()
+    }),
+    discard: () => { if (item) resetItem(itemValues(item)) },
   })
 
   // ─────────────────────────────────────────────────────────────────────────
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={(item as any)?.name || ''}
-        description={`Item Code: ${(item as any)?.code ?? ''}`}
-        breadcrumbs={[
-          { label: 'Master Data' },
-          { label: 'Items', href: '/master/items' },
-          { label: (item as any)?.name || '' },
-        ]}
-        actions={
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => navigate('/master/items')}>
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Back
-            </Button>
-            <EditModeToggle />
-          </div>
-        }
-      />
-
-      <EditModeBanner />
-
-      {item && <ItemReleaseBar item={item as any} />}
-
+    <div className="space-y-4">
+      <nav className="flex items-center gap-1 text-sm text-muted-foreground">
+        <span>Master Data</span><Crumb className="h-3.5 w-3.5" />
+        <Link to="/master/items" className="hover:text-foreground">Items</Link><Crumb className="h-3.5 w-3.5" />
+        <span className="truncate text-foreground">{(item as any)?.name ?? ''}</span>
+      </nav>
 
       <Tabs value={tab} onValueChange={setTab}>
-        {/* Same order as the engineering flow: drawing → dimensions → material → routing → NC programs */}
-        <TabsList>
+        {/* Sticky under the app's top bar: who / what, the tabs and Edit ↔ View + Save stay in reach while scrolling */}
+        {/* Same white bar in both modes; edit mode = indigo line underneath + "Edit mode" badge */}
+        <div className={`sticky top-16 z-20 -mx-6 bg-background/95 px-6 pb-2 pt-3 backdrop-blur ${editing ? 'border-b-2 border-indigo-500 shadow-sm' : 'border-b'}`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-xl font-bold">{(item as any)?.name ?? ''}</h1>
+                {(item as any)?.status && (
+                  <Badge variant={(item as any).status === 'RELEASED' ? 'success' : 'warning'} className="text-xs">
+                    {(item as any).status === 'RELEASED' ? 'Released' : 'Draft'}
+                  </Badge>
+                )}
+                <EditingPill />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Item code <span className="font-mono text-foreground">{(item as any)?.code ?? ''}</span>
+                {(item as any)?.customerPartNo && <> · Customer part <span className="font-mono text-foreground">{(item as any).customerPartNo}</span></>}
+                {(item as any)?.drawingNo && <> · Drawing <span className="font-mono text-foreground">{(item as any).drawingNo}</span></>}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => navigate('/master/items')}>
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Back
+              </Button>
+              <EditModeActions />
+            </div>
+          </div>
+          {/* Same order as the engineering flow: drawing → dimensions → material → routing → NC programs */}
+          <TabsList className="mt-2">
           <TabsTrigger value="details">Details</TabsTrigger>
           <TabsTrigger value="drawings">Drawings</TabsTrigger>
           <TabsTrigger value="dimensions">Dimensions</TabsTrigger>
@@ -203,21 +233,73 @@ function ItemDetailPage() {
           <TabsTrigger value="nc-programs">NC Programs</TabsTrigger>
           <TabsTrigger value="ppap">PPAP</TabsTrigger>
           <TabsTrigger value="history">Production History</TabsTrigger>
-        </TabsList>
+          </TabsList>
+        </div>
 
-        {/* ── Details ────────────────────────────────────────── */}
-        <TabsContent value="details" className="mt-4 space-y-4">
+        {item && <div className="mt-4"><ItemReleaseBar item={item as any} /></div>}
+
+        {/* ── Details: read-only in view mode, the fields themselves in edit mode ── */}
+        {/* Kept mounted (hidden) so unsaved changes survive switching tabs */}
+        <TabsContent value="details" forceMount className="mt-4 space-y-4 data-[state=inactive]:hidden">
           {id && <DrawingConflictsCard itemId={id} />}
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Item Details</CardTitle>
-              {editing && (
-                <Button size="sm" variant="outline" className={EDIT_ACTION} onClick={openItemEdit}>
-                  <Edit className="mr-2 h-4 w-4" />
-                  Edit details
-                </Button>
-              )}
+              {editing && <span className="text-xs text-indigo-700">Edit the fields below · saved with <b>Save</b> at the top</span>}
             </CardHeader>
+            {editing ? (
+              <CardContent>
+                <form className="grid grid-cols-2 gap-4" onSubmit={e => e.preventDefault()}>
+                  <FormField label="Code" required error={itemErrors.code?.message}>
+                    <Input {...regItem('code')} placeholder="ITEM-001" className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Name" required error={itemErrors.name?.message}>
+                    <Input {...regItem('name')} className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Category" error={itemErrors.category?.message}>
+                    <Input {...regItem('category')} placeholder="MACHINED_PART" className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Unit" error={itemErrors.unit?.message}>
+                    <Input {...regItem('unit')} className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Material Spec" error={itemErrors.materialSpec?.message}>
+                    <Input {...regItem('materialSpec')} placeholder="EN8 / SS304…" className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Weight (kg)" error={itemErrors.weightKg?.message}>
+                    <Input {...regItem('weightKg')} type="number" step="0.001" placeholder="0.000" className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Status" error={itemErrors.isActive?.message}>
+                    <Controller
+                      name="isActive"
+                      control={ctrlItem}
+                      render={({ field }) => (
+                        <Select value={field.value ? 'true' : 'false'} onValueChange={v => field.onChange(v === 'true')}>
+                          <SelectTrigger className={EDITABLE}><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="true">Active</SelectItem>
+                            <SelectItem value="false">Inactive</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                  </FormField>
+                  <FormField label="Customer" error={itemErrors.customerId?.message}>
+                    <Controller
+                      name="customerId"
+                      control={ctrlItem}
+                      render={({ field }) => (
+                        <CustomerCombobox value={field.value} onChange={field.onChange} placeholder="Link to customer (optional)…" />
+                      )}
+                    />
+                  </FormField>
+                  <FormField label="Description" error={itemErrors.description?.message} className="col-span-2">
+                    <Input {...regItem('description')} placeholder="Brief description…" className={EDITABLE} />
+                  </FormField>
+                  <ItemExtraFields register={regItem} watch={watchItem} setValue={setItemValue} />
+                  <DuplicateItemWarning code={watchItem('code')} customerPartNo={watchItem('customerPartNo')} excludeId={id} />
+                </form>
+              </CardContent>
+            ) : (
             <CardContent className="grid grid-cols-2 gap-x-8 gap-y-4">
               <div>
                 <p className="text-sm text-muted-foreground">Code</p>
@@ -279,11 +361,12 @@ function ItemDetailPage() {
                 </div>
               )}
             </CardContent>
+            )}
           </Card>
         </TabsContent>
 
-        {/* ── Routing ─────────────────────────────────────────── */}
-        <TabsContent value="routing" className="mt-4">
+        {/* ── Routing (kept mounted so unsaved step changes survive switching tabs) ── */}
+        <TabsContent value="routing" forceMount className="mt-4 data-[state=inactive]:hidden">
           {id && <ItemRoutingPanel itemId={id} itemCode={(item as any)?.code ?? 'ITEM'} />}
         </TabsContent>
 
@@ -490,74 +573,6 @@ function ItemDetailPage() {
         </TabsContent>
       </Tabs>
 
-      {/* ── Edit Item Modal ─────────────────────────────────────────────────── */}
-      <Modal
-        open={itemModalOpen}
-        onOpenChange={setItemModalOpen}
-        title="Edit Item"
-        size="md"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setItemModalOpen(false)}>Cancel</Button>
-            <Button
-              onClick={handleItem(d => updateItemMutation.mutate(d))}
-              disabled={updateItemMutation.isPending}
-            >
-              {updateItemMutation.isPending ? 'Saving…' : 'Save'}
-            </Button>
-          </>
-        }
-      >
-        <form className="grid grid-cols-2 gap-4">
-          <FormField label="Code" required error={itemErrors.code?.message}>
-            <Input {...regItem('code')} placeholder="ITEM-001" />
-          </FormField>
-          <FormField label="Name" required error={itemErrors.name?.message}>
-            <Input {...regItem('name')} />
-          </FormField>
-          <FormField label="Category" error={itemErrors.category?.message}>
-            <Input {...regItem('category')} placeholder="MACHINED_PART" />
-          </FormField>
-          <FormField label="Unit" error={itemErrors.unit?.message}>
-            <Input {...regItem('unit')} />
-          </FormField>
-          <FormField label="Material Spec" error={itemErrors.materialSpec?.message}>
-            <Input {...regItem('materialSpec')} placeholder="EN8 / SS304…" />
-          </FormField>
-          <FormField label="Weight (kg)" error={itemErrors.weightKg?.message}>
-            <Input {...regItem('weightKg')} type="number" step="0.001" placeholder="0.000" />
-          </FormField>
-          <FormField label="Status" error={itemErrors.isActive?.message}>
-            <Controller
-              name="isActive"
-              control={ctrlItem}
-              render={({ field }) => (
-                <Select value={field.value ? 'true' : 'false'} onValueChange={v => field.onChange(v === 'true')}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="true">Active</SelectItem>
-                    <SelectItem value="false">Inactive</SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </FormField>
-          <FormField label="Customer" error={itemErrors.customerId?.message} className="col-span-2">
-            <Controller
-              name="customerId"
-              control={ctrlItem}
-              render={({ field }) => (
-                <CustomerCombobox value={field.value} onChange={field.onChange} placeholder="Link to customer (optional)…" />
-              )}
-            />
-          </FormField>
-          <FormField label="Description" error={itemErrors.description?.message} className="col-span-2">
-            <Input {...regItem('description')} placeholder="Brief description…" />
-          </FormField>
-          <ItemExtraFields register={regItem} watch={watchItem} setValue={setItemValue} />
-          <DuplicateItemWarning code={watchItem('code')} customerPartNo={watchItem('customerPartNo')} excludeId={id} />
-        </form>
-      </Modal>
     </div>
   )
 }

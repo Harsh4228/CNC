@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { AiProgress } from '@/components/shared/AiProgress'
-import { EDITABLE, CHANGED, EDIT_ACTION, useEditMode } from '@/components/shared/EditMode'
+import { EDITABLE, CHANGED, EDIT_ACTION, useEditMode, useEditSection } from '@/components/shared/EditMode'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, runAiJob } from '@/lib/api'
 import { getFileUrl } from '@/lib/utils'
@@ -203,7 +203,7 @@ function DrawingViewer({ url }: { url: string | null }) {
 
 export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string; onGoToDrawings: () => void }) {
   const qc = useQueryClient()
-  const { editing, setDirty, requestEdit } = useEditMode()
+  const { editing, requestEdit, scoped } = useEditMode()
   const [drawingId, setDrawingId] = useState<string | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [elapsed, setElapsed] = useState(0)
@@ -236,7 +236,6 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
   /** Pending ✓ changes: id → verified (saved with the rest) */
   const [ticks, setTicks] = useState<Record<string, boolean>>({})
   const changeCount = Object.keys(drafts).length + newRows.length + deleted.size + Object.keys(ticks).length
-  useEffect(() => { setDirty('dimensions', changeCount > 0) }, [changeCount]) // eslint-disable-line react-hooks/exhaustive-deps
   const discard = () => { setDrafts({}); setNewRows([]); setDeleted(new Set()); setTicks({}) }
   // Leaving edit mode (Done) or switching drawing drops unsaved drafts
   useEffect(() => { if (!editing) discard() }, [editing])
@@ -296,10 +295,13 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
     onSuccess: (r: any) => {
       discard()
       invalidate()
-      toast({ title: 'Dimensions saved', description: `${r?.updated ?? 0} updated, ${r?.created ?? 0} added, ${r?.deleted ?? 0} deleted, ${r?.verified ?? 0} verified, ${r?.unverified ?? 0} un-verified.` })
+      // On the item page the top Save reports the result
+      if (!scoped) toast({ title: 'Dimensions saved', description: `${r?.updated ?? 0} updated, ${r?.created ?? 0} added, ${r?.deleted ?? 0} deleted, ${r?.verified ?? 0} verified, ${r?.unverified ?? 0} un-verified.` })
     },
-    onError: (e) => toast({ title: 'Could not save', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => { if (!scoped) toast({ title: 'Could not save', description: errMsg(e), variant: 'destructive' }) },
   })
+  // Saved / discarded with the page's Save / unsaved-changes dialog
+  useEditSection('dimensions', changeCount > 0, { save: () => save.mutateAsync(), discard })
 
   /** ✓ as shown: a pending tick wins; an edited row is verified when saved; otherwise the stored state */
   const shownVerified = (d: Dim) => (d.id in ticks ? ticks[d.id] : !!drafts[d.id] || !!d.verifiedAt)
@@ -630,7 +632,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
       </Card>
 
       {/* ── Save bar (only with pending changes) ── */}
-      {editing && changeCount > 0 && (
+      {editing && changeCount > 0 && !scoped && (
         <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-2 rounded-md border border-sky-300 bg-sky-50 px-4 py-2 text-sm shadow-md">
           <span className="text-sky-900">
             <b>{changeCount}</b> unsaved change{changeCount > 1 ? 's' : ''}

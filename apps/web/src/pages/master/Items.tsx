@@ -196,30 +196,6 @@ export default function Items() {
     setModalOpen(true)
   }
 
-  async function openEdit(row: Item) {
-    let item: Item = row
-    try { item = await masterApi.getItem(row.id) } catch { /* fall back to the list row */ }
-    const s = (v: unknown) => (v === null || v === undefined ? '' : String(v))
-    setEditing(item)
-    setAnalysis(null)
-    reset({
-      code: item.code,
-      name: item.name,
-      category: item.category,
-      drawingNo: item.drawingNo,
-      materialSpec: item.materialSpec,
-      unit: item.unit,
-      customerId: item.customerId,
-      customerPartNo: s(item.customerPartNo),
-      stockShape: s(item.stockShape),
-      stockSizeMm: s(item.stockSizeMm),
-      stockWidthMm: s(item.stockWidthMm),
-      stockLengthMm: s(item.stockLengthMm),
-      stockWeightKg: s(item.stockWeightKg),
-    })
-    setModalOpen(true)
-  }
-
   function onPickFile(file: File | undefined) {
     if (!file) return
     setDrawingFile(file)
@@ -248,7 +224,7 @@ export default function Items() {
           <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => navigate(`/master/items/${row.original.id}`)}><Eye className="mr-2 h-4 w-4" />View</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => openEdit(row.original)}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => navigate(`/master/items/${row.original.id}?mode=edit`)}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       ),
