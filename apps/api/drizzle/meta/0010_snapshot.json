@@ -1,7 +1,5 @@
 {
-  "id": "79931eb6-b620-4205-8f76-edf24c409cdd",
-  "prevId": "5fca8ee5-f962-412c-ace6-fe8174425e3b",
-  "version": "6",
+  "version": "7",
   "dialect": "postgresql",
   "tables": {
     "public.cost_heads": {
@@ -75,12 +73,15 @@
       "uniqueConstraints": {
         "cost_heads_code_unique": {
           "name": "cost_heads_code_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.customers": {
       "name": "customers",
@@ -188,12 +189,15 @@
       "uniqueConstraints": {
         "customers_code_unique": {
           "name": "customers_code_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.employee_certifications": {
       "name": "employee_certifications",
@@ -248,32 +252,35 @@
         "employee_certifications_employee_id_employees_id_fk": {
           "name": "employee_certifications_employee_id_employees_id_fk",
           "tableFrom": "employee_certifications",
-          "tableTo": "employees",
           "columnsFrom": [
             "employee_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_certifications_machine_id_machines_id_fk": {
           "name": "employee_certifications_machine_id_machines_id_fk",
           "tableFrom": "employee_certifications",
-          "tableTo": "machines",
           "columnsFrom": [
             "machine_id"
           ],
+          "tableTo": "machines",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.employees": {
       "name": "employees",
@@ -378,27 +385,30 @@
         "employees_shift_id_shifts_id_fk": {
           "name": "employees_shift_id_shifts_id_fk",
           "tableFrom": "employees",
-          "tableTo": "shifts",
           "columnsFrom": [
             "shift_id"
           ],
+          "tableTo": "shifts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "employees_code_unique": {
           "name": "employees_code_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.gauges": {
       "name": "gauges",
@@ -499,12 +509,15 @@
       "uniqueConstraints": {
         "gauges_code_unique": {
           "name": "gauges_code_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.item_bom": {
       "name": "item_bom",
@@ -553,32 +566,35 @@
         "item_bom_item_id_items_id_fk": {
           "name": "item_bom_item_id_items_id_fk",
           "tableFrom": "item_bom",
-          "tableTo": "items",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "item_bom_material_id_materials_id_fk": {
           "name": "item_bom_material_id_materials_id_fk",
           "tableFrom": "item_bom",
-          "tableTo": "materials",
           "columnsFrom": [
             "material_id"
           ],
+          "tableTo": "materials",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.item_routings": {
       "name": "item_routings",
@@ -652,30 +668,41 @@
       },
       "indexes": {
         "item_routings_one_active_per_item": {
-          "name": "item_routings_one_active_per_item",
           "columns": [
-            "item_id"
+            {
+              "expression": "item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
           ],
-          "isUnique": true
+          "with": {},
+          "name": "item_routings_one_active_per_item",
+          "isUnique": true,
+          "method": "btree",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "item_routings_item_id_items_id_fk": {
           "name": "item_routings_item_id_items_id_fk",
           "tableFrom": "item_routings",
-          "tableTo": "items",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.items": {
       "name": "items",
@@ -818,27 +845,30 @@
         "items_customer_id_customers_id_fk": {
           "name": "items_customer_id_customers_id_fk",
           "tableFrom": "items",
-          "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
           ],
+          "tableTo": "customers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "items_code_unique": {
           "name": "items_code_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.machine_costs": {
       "name": "machine_costs",
@@ -882,41 +912,44 @@
         "machine_costs_machine_id_machines_id_fk": {
           "name": "machine_costs_machine_id_machines_id_fk",
           "tableFrom": "machine_costs",
-          "tableTo": "machines",
           "columnsFrom": [
             "machine_id"
           ],
+          "tableTo": "machines",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "machine_costs_cost_head_id_cost_heads_id_fk": {
           "name": "machine_costs_cost_head_id_cost_heads_id_fk",
           "tableFrom": "machine_costs",
-          "tableTo": "cost_heads",
           "columnsFrom": [
             "cost_head_id"
           ],
+          "tableTo": "cost_heads",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "machine_costs_machine_cost_head_unique": {
           "name": "machine_costs_machine_cost_head_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "machine_id",
             "cost_head_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.machine_pm_schedules": {
       "name": "machine_pm_schedules",
@@ -978,19 +1011,22 @@
         "machine_pm_schedules_machine_id_machines_id_fk": {
           "name": "machine_pm_schedules_machine_id_machines_id_fk",
           "tableFrom": "machine_pm_schedules",
-          "tableTo": "machines",
           "columnsFrom": [
             "machine_id"
           ],
+          "tableTo": "machines",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.machine_type_rates": {
       "name": "machine_type_rates",
@@ -1020,7 +1056,10 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.machines": {
       "name": "machines",
@@ -1296,12 +1335,15 @@
       "uniqueConstraints": {
         "machines_code_unique": {
           "name": "machines_code_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.materials": {
       "name": "materials",
@@ -1371,12 +1413,15 @@
       "uniqueConstraints": {
         "materials_code_unique": {
           "name": "materials_code_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.operation_gauges": {
       "name": "operation_gauges",
@@ -1450,32 +1495,35 @@
         "operation_gauges_routing_operation_id_routing_operations_id_fk": {
           "name": "operation_gauges_routing_operation_id_routing_operations_id_fk",
           "tableFrom": "operation_gauges",
-          "tableTo": "routing_operations",
           "columnsFrom": [
             "routing_operation_id"
           ],
+          "tableTo": "routing_operations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "operation_gauges_gauge_id_gauges_id_fk": {
           "name": "operation_gauges_gauge_id_gauges_id_fk",
           "tableFrom": "operation_gauges",
-          "tableTo": "gauges",
           "columnsFrom": [
             "gauge_id"
           ],
+          "tableTo": "gauges",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.operation_tools": {
       "name": "operation_tools",
@@ -1543,32 +1591,35 @@
         "operation_tools_routing_operation_id_routing_operations_id_fk": {
           "name": "operation_tools_routing_operation_id_routing_operations_id_fk",
           "tableFrom": "operation_tools",
-          "tableTo": "routing_operations",
           "columnsFrom": [
             "routing_operation_id"
           ],
+          "tableTo": "routing_operations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "operation_tools_tool_id_tools_id_fk": {
           "name": "operation_tools_tool_id_tools_id_fk",
           "tableFrom": "operation_tools",
-          "tableTo": "tools",
           "columnsFrom": [
             "tool_id"
           ],
+          "tableTo": "tools",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.operations": {
       "name": "operations",
@@ -1620,12 +1671,15 @@
       "uniqueConstraints": {
         "operations_code_unique": {
           "name": "operations_code_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.reject_reasons": {
       "name": "reject_reasons",
@@ -1670,12 +1724,15 @@
       "uniqueConstraints": {
         "reject_reasons_code_unique": {
           "name": "reject_reasons_code_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.routing_operations": {
       "name": "routing_operations",
@@ -1827,45 +1884,48 @@
         "routing_operations_routing_id_item_routings_id_fk": {
           "name": "routing_operations_routing_id_item_routings_id_fk",
           "tableFrom": "routing_operations",
-          "tableTo": "item_routings",
           "columnsFrom": [
             "routing_id"
           ],
+          "tableTo": "item_routings",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "routing_operations_operation_id_operations_id_fk": {
           "name": "routing_operations_operation_id_operations_id_fk",
           "tableFrom": "routing_operations",
-          "tableTo": "operations",
           "columnsFrom": [
             "operation_id"
           ],
+          "tableTo": "operations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "routing_operations_vendor_id_vendors_id_fk": {
           "name": "routing_operations_vendor_id_vendors_id_fk",
           "tableFrom": "routing_operations",
-          "tableTo": "vendors",
           "columnsFrom": [
             "vendor_id"
           ],
+          "tableTo": "vendors",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.routing_snapshots": {
       "name": "routing_snapshots",
@@ -1922,19 +1982,22 @@
         "routing_snapshots_routing_id_item_routings_id_fk": {
           "name": "routing_snapshots_routing_id_item_routings_id_fk",
           "tableFrom": "routing_snapshots",
-          "tableTo": "item_routings",
           "columnsFrom": [
             "routing_id"
           ],
+          "tableTo": "item_routings",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.shifts": {
       "name": "shifts",
@@ -1983,7 +2046,10 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.tools": {
       "name": "tools",
@@ -2059,12 +2125,15 @@
       "uniqueConstraints": {
         "tools_code_unique": {
           "name": "tools_code_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.vendors": {
       "name": "vendors",
@@ -2165,12 +2234,15 @@
       "uniqueConstraints": {
         "vendors_code_unique": {
           "name": "vendors_code_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.user_sessions": {
       "name": "user_sessions",
@@ -2261,30 +2333,41 @@
       },
       "indexes": {
         "user_sessions_user_idx": {
-          "name": "user_sessions_user_idx",
           "columns": [
-            "user_id"
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
           ],
-          "isUnique": false
+          "with": {},
+          "name": "user_sessions_user_idx",
+          "isUnique": false,
+          "method": "btree",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "user_sessions_user_id_users_id_fk": {
           "name": "user_sessions_user_id_users_id_fk",
           "tableFrom": "user_sessions",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.users": {
       "name": "users",
@@ -2362,34 +2445,37 @@
         "users_employee_id_employees_id_fk": {
           "name": "users_employee_id_employees_id_fk",
           "tableFrom": "users",
-          "tableTo": "employees",
           "columnsFrom": [
             "employee_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "users_username_unique": {
           "name": "users_username_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "username"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "users_email_unique": {
           "name": "users_email_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "email"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.drawing_dimensions": {
       "name": "drawing_dimensions",
@@ -2633,45 +2719,48 @@
         "drawing_dimensions_revision_id_drawing_revisions_id_fk": {
           "name": "drawing_dimensions_revision_id_drawing_revisions_id_fk",
           "tableFrom": "drawing_dimensions",
-          "tableTo": "drawing_revisions",
           "columnsFrom": [
             "revision_id"
           ],
+          "tableTo": "drawing_revisions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "drawing_dimensions_gauge_id_gauges_id_fk": {
           "name": "drawing_dimensions_gauge_id_gauges_id_fk",
           "tableFrom": "drawing_dimensions",
-          "tableTo": "gauges",
           "columnsFrom": [
             "gauge_id"
           ],
+          "tableTo": "gauges",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "drawing_dimensions_routing_operation_id_routing_operations_id_fk": {
           "name": "drawing_dimensions_routing_operation_id_routing_operations_id_fk",
           "tableFrom": "drawing_dimensions",
-          "tableTo": "routing_operations",
           "columnsFrom": [
             "routing_operation_id"
           ],
+          "tableTo": "routing_operations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.drawing_extraction_runs": {
       "name": "drawing_extraction_runs",
@@ -2813,19 +2902,22 @@
         "drawing_extraction_runs_revision_id_drawing_revisions_id_fk": {
           "name": "drawing_extraction_runs_revision_id_drawing_revisions_id_fk",
           "tableFrom": "drawing_extraction_runs",
-          "tableTo": "drawing_revisions",
           "columnsFrom": [
             "revision_id"
           ],
+          "tableTo": "drawing_revisions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.drawing_extractions": {
       "name": "drawing_extractions",
@@ -3058,40 +3150,43 @@
         "drawing_extractions_revision_id_drawing_revisions_id_fk": {
           "name": "drawing_extractions_revision_id_drawing_revisions_id_fk",
           "tableFrom": "drawing_extractions",
-          "tableTo": "drawing_revisions",
           "columnsFrom": [
             "revision_id"
           ],
+          "tableTo": "drawing_revisions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "drawing_extractions_run_id_drawing_extraction_runs_id_fk": {
           "name": "drawing_extractions_run_id_drawing_extraction_runs_id_fk",
           "tableFrom": "drawing_extractions",
-          "tableTo": "drawing_extraction_runs",
           "columnsFrom": [
             "run_id"
           ],
+          "tableTo": "drawing_extraction_runs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "drawing_extractions_revision_id_unique": {
           "name": "drawing_extractions_revision_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "revision_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.drawing_revisions": {
       "name": "drawing_revisions",
@@ -3172,19 +3267,22 @@
         "drawing_revisions_drawing_id_drawings_id_fk": {
           "name": "drawing_revisions_drawing_id_drawings_id_fk",
           "tableFrom": "drawing_revisions",
-          "tableTo": "drawings",
           "columnsFrom": [
             "drawing_id"
           ],
+          "tableTo": "drawings",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.drawings": {
       "name": "drawings",
@@ -3249,27 +3347,30 @@
         "drawings_item_id_items_id_fk": {
           "name": "drawings_item_id_items_id_fk",
           "tableFrom": "drawings",
-          "tableTo": "items",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "drawings_drawing_no_unique": {
           "name": "drawings_drawing_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "drawing_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.nc_program_versions": {
       "name": "nc_program_versions",
@@ -3363,19 +3464,22 @@
         "nc_program_versions_nc_program_id_nc_programs_id_fk": {
           "name": "nc_program_versions_nc_program_id_nc_programs_id_fk",
           "tableFrom": "nc_program_versions",
-          "tableTo": "nc_programs",
           "columnsFrom": [
             "nc_program_id"
           ],
+          "tableTo": "nc_programs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.nc_programs": {
       "name": "nc_programs",
@@ -3450,53 +3554,56 @@
         "nc_programs_item_id_items_id_fk": {
           "name": "nc_programs_item_id_items_id_fk",
           "tableFrom": "nc_programs",
-          "tableTo": "items",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "nc_programs_machine_id_machines_id_fk": {
           "name": "nc_programs_machine_id_machines_id_fk",
           "tableFrom": "nc_programs",
-          "tableTo": "machines",
           "columnsFrom": [
             "machine_id"
           ],
+          "tableTo": "machines",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "nc_programs_routing_operation_id_routing_operations_id_fk": {
           "name": "nc_programs_routing_operation_id_routing_operations_id_fk",
           "tableFrom": "nc_programs",
-          "tableTo": "routing_operations",
           "columnsFrom": [
             "routing_operation_id"
           ],
+          "tableTo": "routing_operations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "nc_programs_program_no_unique": {
           "name": "nc_programs_program_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "program_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.ppap_documents": {
       "name": "ppap_documents",
@@ -3565,32 +3672,35 @@
         "ppap_documents_item_id_items_id_fk": {
           "name": "ppap_documents_item_id_items_id_fk",
           "tableFrom": "ppap_documents",
-          "tableTo": "items",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ppap_documents_customer_id_customers_id_fk": {
           "name": "ppap_documents_customer_id_customers_id_fk",
           "tableFrom": "ppap_documents",
-          "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
           ],
+          "tableTo": "customers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.ppap_requirements": {
       "name": "ppap_requirements",
@@ -3634,32 +3744,35 @@
         "ppap_requirements_customer_id_customers_id_fk": {
           "name": "ppap_requirements_customer_id_customers_id_fk",
           "tableFrom": "ppap_requirements",
-          "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
           ],
+          "tableTo": "customers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ppap_requirements_item_id_items_id_fk": {
           "name": "ppap_requirements_item_id_items_id_fk",
           "tableFrom": "ppap_requirements",
-          "tableTo": "items",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.customer_complaints": {
       "name": "customer_complaints",
@@ -3755,40 +3868,43 @@
         "customer_complaints_customer_id_customers_id_fk": {
           "name": "customer_complaints_customer_id_customers_id_fk",
           "tableFrom": "customer_complaints",
-          "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
           ],
+          "tableTo": "customers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "customer_complaints_so_id_sales_orders_id_fk": {
           "name": "customer_complaints_so_id_sales_orders_id_fk",
           "tableFrom": "customer_complaints",
-          "tableTo": "sales_orders",
           "columnsFrom": [
             "so_id"
           ],
+          "tableTo": "sales_orders",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "customer_complaints_complaint_no_unique": {
           "name": "customer_complaints_complaint_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "complaint_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.quotation_items": {
       "name": "quotation_items",
@@ -3949,32 +4065,35 @@
         "quotation_items_quotation_id_quotations_id_fk": {
           "name": "quotation_items_quotation_id_quotations_id_fk",
           "tableFrom": "quotation_items",
-          "tableTo": "quotations",
           "columnsFrom": [
             "quotation_id"
           ],
+          "tableTo": "quotations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "quotation_items_item_id_items_id_fk": {
           "name": "quotation_items_item_id_items_id_fk",
           "tableFrom": "quotation_items",
-          "tableTo": "items",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.quotations": {
       "name": "quotations",
@@ -4095,40 +4214,43 @@
         "quotations_rfq_id_rfqs_id_fk": {
           "name": "quotations_rfq_id_rfqs_id_fk",
           "tableFrom": "quotations",
-          "tableTo": "rfqs",
           "columnsFrom": [
             "rfq_id"
           ],
+          "tableTo": "rfqs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "quotations_customer_id_customers_id_fk": {
           "name": "quotations_customer_id_customers_id_fk",
           "tableFrom": "quotations",
-          "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
           ],
+          "tableTo": "customers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "quotations_quot_no_unique": {
           "name": "quotations_quot_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "quot_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.rfq_items": {
       "name": "rfq_items",
@@ -4183,32 +4305,35 @@
         "rfq_items_rfq_id_rfqs_id_fk": {
           "name": "rfq_items_rfq_id_rfqs_id_fk",
           "tableFrom": "rfq_items",
-          "tableTo": "rfqs",
           "columnsFrom": [
             "rfq_id"
           ],
+          "tableTo": "rfqs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "rfq_items_item_id_items_id_fk": {
           "name": "rfq_items_item_id_items_id_fk",
           "tableFrom": "rfq_items",
-          "tableTo": "items",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.rfqs": {
       "name": "rfqs",
@@ -4278,27 +4403,30 @@
         "rfqs_customer_id_customers_id_fk": {
           "name": "rfqs_customer_id_customers_id_fk",
           "tableFrom": "rfqs",
-          "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
           ],
+          "tableTo": "customers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "rfqs_rfq_no_unique": {
           "name": "rfqs_rfq_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "rfq_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.sales_orders": {
       "name": "sales_orders",
@@ -4380,40 +4508,43 @@
         "sales_orders_customer_id_customers_id_fk": {
           "name": "sales_orders_customer_id_customers_id_fk",
           "tableFrom": "sales_orders",
-          "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
           ],
+          "tableTo": "customers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "sales_orders_quotation_id_quotations_id_fk": {
           "name": "sales_orders_quotation_id_quotations_id_fk",
           "tableFrom": "sales_orders",
-          "tableTo": "quotations",
           "columnsFrom": [
             "quotation_id"
           ],
+          "tableTo": "quotations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "sales_orders_so_no_unique": {
           "name": "sales_orders_so_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "so_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.so_items": {
       "name": "so_items",
@@ -4487,32 +4618,35 @@
         "so_items_so_id_sales_orders_id_fk": {
           "name": "so_items_so_id_sales_orders_id_fk",
           "tableFrom": "so_items",
-          "tableTo": "sales_orders",
           "columnsFrom": [
             "so_id"
           ],
+          "tableTo": "sales_orders",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "so_items_item_id_items_id_fk": {
           "name": "so_items_item_id_items_id_fk",
           "tableFrom": "so_items",
-          "tableTo": "items",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.goods_receipts": {
       "name": "goods_receipts",
@@ -4586,40 +4720,43 @@
         "goods_receipts_po_id_purchase_orders_id_fk": {
           "name": "goods_receipts_po_id_purchase_orders_id_fk",
           "tableFrom": "goods_receipts",
-          "tableTo": "purchase_orders",
           "columnsFrom": [
             "po_id"
           ],
+          "tableTo": "purchase_orders",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "goods_receipts_vendor_id_vendors_id_fk": {
           "name": "goods_receipts_vendor_id_vendors_id_fk",
           "tableFrom": "goods_receipts",
-          "tableTo": "vendors",
           "columnsFrom": [
             "vendor_id"
           ],
+          "tableTo": "vendors",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "goods_receipts_grn_no_unique": {
           "name": "goods_receipts_grn_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "grn_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.gr_items": {
       "name": "gr_items",
@@ -4681,32 +4818,35 @@
         "gr_items_gr_id_goods_receipts_id_fk": {
           "name": "gr_items_gr_id_goods_receipts_id_fk",
           "tableFrom": "gr_items",
-          "tableTo": "goods_receipts",
           "columnsFrom": [
             "gr_id"
           ],
+          "tableTo": "goods_receipts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "gr_items_po_item_id_po_items_id_fk": {
           "name": "gr_items_po_item_id_po_items_id_fk",
           "tableFrom": "gr_items",
-          "tableTo": "po_items",
           "columnsFrom": [
             "po_item_id"
           ],
+          "tableTo": "po_items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.po_items": {
       "name": "po_items",
@@ -4781,32 +4921,35 @@
         "po_items_po_id_purchase_orders_id_fk": {
           "name": "po_items_po_id_purchase_orders_id_fk",
           "tableFrom": "po_items",
-          "tableTo": "purchase_orders",
           "columnsFrom": [
             "po_id"
           ],
+          "tableTo": "purchase_orders",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "po_items_material_id_materials_id_fk": {
           "name": "po_items_material_id_materials_id_fk",
           "tableFrom": "po_items",
-          "tableTo": "materials",
           "columnsFrom": [
             "material_id"
           ],
+          "tableTo": "materials",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.purchase_orders": {
       "name": "purchase_orders",
@@ -4895,27 +5038,30 @@
         "purchase_orders_vendor_id_vendors_id_fk": {
           "name": "purchase_orders_vendor_id_vendors_id_fk",
           "tableFrom": "purchase_orders",
-          "tableTo": "vendors",
           "columnsFrom": [
             "vendor_id"
           ],
+          "tableTo": "vendors",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "purchase_orders_po_no_unique": {
           "name": "purchase_orders_po_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "po_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.lot_pieces": {
       "name": "lot_pieces",
@@ -4997,27 +5143,30 @@
         "lot_pieces_lot_id_material_lots_id_fk": {
           "name": "lot_pieces_lot_id_material_lots_id_fk",
           "tableFrom": "lot_pieces",
-          "tableTo": "material_lots",
           "columnsFrom": [
             "lot_id"
           ],
+          "tableTo": "material_lots",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "lot_pieces_piece_no_unique": {
           "name": "lot_pieces_piece_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "piece_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.material_issues": {
       "name": "material_issues",
@@ -5079,40 +5228,43 @@
         "material_issues_material_lot_id_material_lots_id_fk": {
           "name": "material_issues_material_lot_id_material_lots_id_fk",
           "tableFrom": "material_issues",
-          "tableTo": "material_lots",
           "columnsFrom": [
             "material_lot_id"
           ],
+          "tableTo": "material_lots",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "material_issues_material_id_materials_id_fk": {
           "name": "material_issues_material_id_materials_id_fk",
           "tableFrom": "material_issues",
-          "tableTo": "materials",
           "columnsFrom": [
             "material_id"
           ],
+          "tableTo": "materials",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "material_issues_issue_no_unique": {
           "name": "material_issues_issue_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "issue_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.material_lots": {
       "name": "material_lots",
@@ -5200,40 +5352,43 @@
         "material_lots_material_id_materials_id_fk": {
           "name": "material_lots_material_id_materials_id_fk",
           "tableFrom": "material_lots",
-          "tableTo": "materials",
           "columnsFrom": [
             "material_id"
           ],
+          "tableTo": "materials",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "material_lots_gr_id_goods_receipts_id_fk": {
           "name": "material_lots_gr_id_goods_receipts_id_fk",
           "tableFrom": "material_lots",
-          "tableTo": "goods_receipts",
           "columnsFrom": [
             "gr_id"
           ],
+          "tableTo": "goods_receipts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "material_lots_lot_no_unique": {
           "name": "material_lots_lot_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "lot_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.stock_ledger": {
       "name": "stock_ledger",
@@ -5314,32 +5469,35 @@
         "stock_ledger_material_id_materials_id_fk": {
           "name": "stock_ledger_material_id_materials_id_fk",
           "tableFrom": "stock_ledger",
-          "tableTo": "materials",
           "columnsFrom": [
             "material_id"
           ],
+          "tableTo": "materials",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "stock_ledger_lot_id_material_lots_id_fk": {
           "name": "stock_ledger_lot_id_material_lots_id_fk",
           "tableFrom": "stock_ledger",
-          "tableTo": "material_lots",
           "columnsFrom": [
             "lot_id"
           ],
+          "tableTo": "material_lots",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.job_cards": {
       "name": "job_cards",
@@ -5490,105 +5648,108 @@
         "job_cards_wo_id_work_orders_id_fk": {
           "name": "job_cards_wo_id_work_orders_id_fk",
           "tableFrom": "job_cards",
-          "tableTo": "work_orders",
           "columnsFrom": [
             "wo_id"
           ],
+          "tableTo": "work_orders",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_cards_operation_id_operations_id_fk": {
           "name": "job_cards_operation_id_operations_id_fk",
           "tableFrom": "job_cards",
-          "tableTo": "operations",
           "columnsFrom": [
             "operation_id"
           ],
+          "tableTo": "operations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_cards_routing_operation_id_routing_operations_id_fk": {
           "name": "job_cards_routing_operation_id_routing_operations_id_fk",
           "tableFrom": "job_cards",
-          "tableTo": "routing_operations",
           "columnsFrom": [
             "routing_operation_id"
           ],
+          "tableTo": "routing_operations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_cards_machine_id_machines_id_fk": {
           "name": "job_cards_machine_id_machines_id_fk",
           "tableFrom": "job_cards",
-          "tableTo": "machines",
           "columnsFrom": [
             "machine_id"
           ],
+          "tableTo": "machines",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_cards_operator_id_employees_id_fk": {
           "name": "job_cards_operator_id_employees_id_fk",
           "tableFrom": "job_cards",
-          "tableTo": "employees",
           "columnsFrom": [
             "operator_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_cards_material_lot_id_material_lots_id_fk": {
           "name": "job_cards_material_lot_id_material_lots_id_fk",
           "tableFrom": "job_cards",
-          "tableTo": "material_lots",
           "columnsFrom": [
             "material_lot_id"
           ],
+          "tableTo": "material_lots",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_cards_vendor_id_vendors_id_fk": {
           "name": "job_cards_vendor_id_vendors_id_fk",
           "tableFrom": "job_cards",
-          "tableTo": "vendors",
           "columnsFrom": [
             "vendor_id"
           ],
+          "tableTo": "vendors",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "job_cards_jc_no_unique": {
           "name": "job_cards_jc_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "jc_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.work_orders": {
       "name": "work_orders",
@@ -5692,40 +5853,43 @@
         "work_orders_so_id_sales_orders_id_fk": {
           "name": "work_orders_so_id_sales_orders_id_fk",
           "tableFrom": "work_orders",
-          "tableTo": "sales_orders",
           "columnsFrom": [
             "so_id"
           ],
+          "tableTo": "sales_orders",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "work_orders_item_id_items_id_fk": {
           "name": "work_orders_item_id_items_id_fk",
           "tableFrom": "work_orders",
-          "tableTo": "items",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "work_orders_wo_no_unique": {
           "name": "work_orders_wo_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "wo_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.downtime_logs": {
       "name": "downtime_logs",
@@ -5812,58 +5976,61 @@
         "downtime_logs_job_card_id_job_cards_id_fk": {
           "name": "downtime_logs_job_card_id_job_cards_id_fk",
           "tableFrom": "downtime_logs",
-          "tableTo": "job_cards",
           "columnsFrom": [
             "job_card_id"
           ],
+          "tableTo": "job_cards",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "downtime_logs_machine_id_machines_id_fk": {
           "name": "downtime_logs_machine_id_machines_id_fk",
           "tableFrom": "downtime_logs",
-          "tableTo": "machines",
           "columnsFrom": [
             "machine_id"
           ],
+          "tableTo": "machines",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "downtime_logs_operator_id_employees_id_fk": {
           "name": "downtime_logs_operator_id_employees_id_fk",
           "tableFrom": "downtime_logs",
-          "tableTo": "employees",
           "columnsFrom": [
             "operator_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "downtime_logs_shift_id_shifts_id_fk": {
           "name": "downtime_logs_shift_id_shifts_id_fk",
           "tableFrom": "downtime_logs",
-          "tableTo": "shifts",
           "columnsFrom": [
             "shift_id"
           ],
+          "tableTo": "shifts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.job_card_logs": {
       "name": "job_card_logs",
@@ -5926,58 +6093,61 @@
         "job_card_logs_job_card_id_job_cards_id_fk": {
           "name": "job_card_logs_job_card_id_job_cards_id_fk",
           "tableFrom": "job_card_logs",
-          "tableTo": "job_cards",
           "columnsFrom": [
             "job_card_id"
           ],
+          "tableTo": "job_cards",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_card_logs_operator_id_employees_id_fk": {
           "name": "job_card_logs_operator_id_employees_id_fk",
           "tableFrom": "job_card_logs",
-          "tableTo": "employees",
           "columnsFrom": [
             "operator_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_card_logs_machine_id_machines_id_fk": {
           "name": "job_card_logs_machine_id_machines_id_fk",
           "tableFrom": "job_card_logs",
-          "tableTo": "machines",
           "columnsFrom": [
             "machine_id"
           ],
+          "tableTo": "machines",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "job_card_logs_shift_id_shifts_id_fk": {
           "name": "job_card_logs_shift_id_shifts_id_fk",
           "tableFrom": "job_card_logs",
-          "tableTo": "shifts",
           "columnsFrom": [
             "shift_id"
           ],
+          "tableTo": "shifts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.piece_logs": {
       "name": "piece_logs",
@@ -6035,45 +6205,48 @@
         "piece_logs_job_card_id_job_cards_id_fk": {
           "name": "piece_logs_job_card_id_job_cards_id_fk",
           "tableFrom": "piece_logs",
-          "tableTo": "job_cards",
           "columnsFrom": [
             "job_card_id"
           ],
+          "tableTo": "job_cards",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "piece_logs_operator_id_employees_id_fk": {
           "name": "piece_logs_operator_id_employees_id_fk",
           "tableFrom": "piece_logs",
-          "tableTo": "employees",
           "columnsFrom": [
             "operator_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "piece_logs_shift_id_shifts_id_fk": {
           "name": "piece_logs_shift_id_shifts_id_fk",
           "tableFrom": "piece_logs",
-          "tableTo": "shifts",
           "columnsFrom": [
             "shift_id"
           ],
+          "tableTo": "shifts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.piece_reject_log": {
       "name": "piece_reject_log",
@@ -6110,19 +6283,22 @@
         "piece_reject_log_piece_log_id_piece_logs_id_fk": {
           "name": "piece_reject_log_piece_log_id_piece_logs_id_fk",
           "tableFrom": "piece_reject_log",
-          "tableTo": "piece_logs",
           "columnsFrom": [
             "piece_log_id"
           ],
+          "tableTo": "piece_logs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.tool_consumption_logs": {
       "name": "tool_consumption_logs",
@@ -6178,32 +6354,35 @@
         "tool_consumption_logs_job_card_id_job_cards_id_fk": {
           "name": "tool_consumption_logs_job_card_id_job_cards_id_fk",
           "tableFrom": "tool_consumption_logs",
-          "tableTo": "job_cards",
           "columnsFrom": [
             "job_card_id"
           ],
+          "tableTo": "job_cards",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tool_consumption_logs_tool_id_tools_id_fk": {
           "name": "tool_consumption_logs_tool_id_tools_id_fk",
           "tableFrom": "tool_consumption_logs",
-          "tableTo": "tools",
           "columnsFrom": [
             "tool_id"
           ],
+          "tableTo": "tools",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.capa": {
       "name": "capa",
@@ -6297,40 +6476,43 @@
         "capa_ncr_id_ncr_id_fk": {
           "name": "capa_ncr_id_ncr_id_fk",
           "tableFrom": "capa",
-          "tableTo": "ncr",
           "columnsFrom": [
             "ncr_id"
           ],
+          "tableTo": "ncr",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "capa_responsible_person_id_employees_id_fk": {
           "name": "capa_responsible_person_id_employees_id_fk",
           "tableFrom": "capa",
-          "tableTo": "employees",
           "columnsFrom": [
             "responsible_person_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "capa_capa_no_unique": {
           "name": "capa_capa_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "capa_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.first_piece_approvals": {
       "name": "first_piece_approvals",
@@ -6388,32 +6570,35 @@
         "first_piece_approvals_job_card_id_job_cards_id_fk": {
           "name": "first_piece_approvals_job_card_id_job_cards_id_fk",
           "tableFrom": "first_piece_approvals",
-          "tableTo": "job_cards",
           "columnsFrom": [
             "job_card_id"
           ],
+          "tableTo": "job_cards",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "first_piece_approvals_approved_by_employees_id_fk": {
           "name": "first_piece_approvals_approved_by_employees_id_fk",
           "tableFrom": "first_piece_approvals",
-          "tableTo": "employees",
           "columnsFrom": [
             "approved_by"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.inspection_parameters": {
       "name": "inspection_parameters",
@@ -6481,19 +6666,22 @@
         "inspection_parameters_inspection_id_inspections_id_fk": {
           "name": "inspection_parameters_inspection_id_inspections_id_fk",
           "tableFrom": "inspection_parameters",
-          "tableTo": "inspections",
           "columnsFrom": [
             "inspection_id"
           ],
+          "tableTo": "inspections",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.inspections": {
       "name": "inspections",
@@ -6557,40 +6745,43 @@
         "inspections_job_card_id_job_cards_id_fk": {
           "name": "inspections_job_card_id_job_cards_id_fk",
           "tableFrom": "inspections",
-          "tableTo": "job_cards",
           "columnsFrom": [
             "job_card_id"
           ],
+          "tableTo": "job_cards",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "inspections_inspector_id_employees_id_fk": {
           "name": "inspections_inspector_id_employees_id_fk",
           "tableFrom": "inspections",
-          "tableTo": "employees",
           "columnsFrom": [
             "inspector_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "inspections_inspection_no_unique": {
           "name": "inspections_inspection_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "inspection_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.ncr": {
       "name": "ncr",
@@ -6683,40 +6874,43 @@
         "ncr_job_card_id_job_cards_id_fk": {
           "name": "ncr_job_card_id_job_cards_id_fk",
           "tableFrom": "ncr",
-          "tableTo": "job_cards",
           "columnsFrom": [
             "job_card_id"
           ],
+          "tableTo": "job_cards",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ncr_inspection_id_inspections_id_fk": {
           "name": "ncr_inspection_id_inspections_id_fk",
           "tableFrom": "ncr",
-          "tableTo": "inspections",
           "columnsFrom": [
             "inspection_id"
           ],
+          "tableTo": "inspections",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ncr_ncr_no_unique": {
           "name": "ncr_ncr_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "ncr_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.setting_approvals": {
       "name": "setting_approvals",
@@ -6907,183 +7101,186 @@
         "setting_approvals_job_card_id_job_cards_id_fk": {
           "name": "setting_approvals_job_card_id_job_cards_id_fk",
           "tableFrom": "setting_approvals",
-          "tableTo": "job_cards",
           "columnsFrom": [
             "job_card_id"
           ],
+          "tableTo": "job_cards",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "setting_approvals_item_id_items_id_fk": {
           "name": "setting_approvals_item_id_items_id_fk",
           "tableFrom": "setting_approvals",
-          "tableTo": "items",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "setting_approvals_routing_operation_id_routing_operations_id_fk": {
           "name": "setting_approvals_routing_operation_id_routing_operations_id_fk",
           "tableFrom": "setting_approvals",
-          "tableTo": "routing_operations",
           "columnsFrom": [
             "routing_operation_id"
           ],
+          "tableTo": "routing_operations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "setting_approvals_machine_id_machines_id_fk": {
           "name": "setting_approvals_machine_id_machines_id_fk",
           "tableFrom": "setting_approvals",
-          "tableTo": "machines",
           "columnsFrom": [
             "machine_id"
           ],
+          "tableTo": "machines",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "setting_approvals_operation_id_operations_id_fk": {
           "name": "setting_approvals_operation_id_operations_id_fk",
           "tableFrom": "setting_approvals",
-          "tableTo": "operations",
           "columnsFrom": [
             "operation_id"
           ],
+          "tableTo": "operations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "setting_approvals_operator_id_employees_id_fk": {
           "name": "setting_approvals_operator_id_employees_id_fk",
           "tableFrom": "setting_approvals",
-          "tableTo": "employees",
           "columnsFrom": [
             "operator_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "setting_approvals_shift_id_shifts_id_fk": {
           "name": "setting_approvals_shift_id_shifts_id_fk",
           "tableFrom": "setting_approvals",
-          "tableTo": "shifts",
           "columnsFrom": [
             "shift_id"
           ],
+          "tableTo": "shifts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "setting_approvals_inspector_id_employees_id_fk": {
           "name": "setting_approvals_inspector_id_employees_id_fk",
           "tableFrom": "setting_approvals",
-          "tableTo": "employees",
           "columnsFrom": [
             "inspector_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "setting_approvals_quality_id_employees_id_fk": {
           "name": "setting_approvals_quality_id_employees_id_fk",
           "tableFrom": "setting_approvals",
-          "tableTo": "employees",
           "columnsFrom": [
             "quality_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "setting_approvals_rejected_by_employees_id_fk": {
           "name": "setting_approvals_rejected_by_employees_id_fk",
           "tableFrom": "setting_approvals",
-          "tableTo": "employees",
           "columnsFrom": [
             "rejected_by"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "setting_approvals_inspector_user_id_users_id_fk": {
           "name": "setting_approvals_inspector_user_id_users_id_fk",
           "tableFrom": "setting_approvals",
-          "tableTo": "users",
           "columnsFrom": [
             "inspector_user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "setting_approvals_quality_user_id_users_id_fk": {
           "name": "setting_approvals_quality_user_id_users_id_fk",
           "tableFrom": "setting_approvals",
-          "tableTo": "users",
           "columnsFrom": [
             "quality_user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "setting_approvals_rejected_by_user_id_users_id_fk": {
           "name": "setting_approvals_rejected_by_user_id_users_id_fk",
           "tableFrom": "setting_approvals",
-          "tableTo": "users",
           "columnsFrom": [
             "rejected_by_user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "setting_approvals_approval_no_unique": {
           "name": "setting_approvals_approval_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "approval_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.setting_machine_params": {
       "name": "setting_machine_params",
@@ -7150,19 +7347,22 @@
         "setting_machine_params_setting_approval_id_setting_approvals_id_fk": {
           "name": "setting_machine_params_setting_approval_id_setting_approvals_id_fk",
           "tableFrom": "setting_machine_params",
-          "tableTo": "setting_approvals",
           "columnsFrom": [
             "setting_approval_id"
           ],
+          "tableTo": "setting_approvals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.setting_product_params": {
       "name": "setting_product_params",
@@ -7229,19 +7429,22 @@
         "setting_product_params_setting_approval_id_setting_approvals_id_fk": {
           "name": "setting_product_params_setting_approval_id_setting_approvals_id_fk",
           "tableFrom": "setting_product_params",
-          "tableTo": "setting_approvals",
           "columnsFrom": [
             "setting_approval_id"
           ],
+          "tableTo": "setting_approvals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.fixture_assets": {
       "name": "fixture_assets",
@@ -7325,27 +7528,30 @@
         "fixture_assets_customer_id_customers_id_fk": {
           "name": "fixture_assets_customer_id_customers_id_fk",
           "tableFrom": "fixture_assets",
-          "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
           ],
+          "tableTo": "customers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "fixture_assets_code_unique": {
           "name": "fixture_assets_code_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.fixture_maintenance_log": {
       "name": "fixture_maintenance_log",
@@ -7406,32 +7612,35 @@
         "fixture_maintenance_log_fixture_id_fixture_assets_id_fk": {
           "name": "fixture_maintenance_log_fixture_id_fixture_assets_id_fk",
           "tableFrom": "fixture_maintenance_log",
-          "tableTo": "fixture_assets",
           "columnsFrom": [
             "fixture_id"
           ],
+          "tableTo": "fixture_assets",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "fixture_maintenance_log_done_by_employees_id_fk": {
           "name": "fixture_maintenance_log_done_by_employees_id_fk",
           "tableFrom": "fixture_maintenance_log",
-          "tableTo": "employees",
           "columnsFrom": [
             "done_by"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.gauge_calibrations": {
       "name": "gauge_calibrations",
@@ -7499,19 +7708,22 @@
         "gauge_calibrations_gauge_id_gauges_id_fk": {
           "name": "gauge_calibrations_gauge_id_gauges_id_fk",
           "tableFrom": "gauge_calibrations",
-          "tableTo": "gauges",
           "columnsFrom": [
             "gauge_id"
           ],
+          "tableTo": "gauges",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.gauge_issues": {
       "name": "gauge_issues",
@@ -7573,58 +7785,61 @@
         "gauge_issues_gauge_id_gauges_id_fk": {
           "name": "gauge_issues_gauge_id_gauges_id_fk",
           "tableFrom": "gauge_issues",
-          "tableTo": "gauges",
           "columnsFrom": [
             "gauge_id"
           ],
+          "tableTo": "gauges",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "gauge_issues_job_card_id_job_cards_id_fk": {
           "name": "gauge_issues_job_card_id_job_cards_id_fk",
           "tableFrom": "gauge_issues",
-          "tableTo": "job_cards",
           "columnsFrom": [
             "job_card_id"
           ],
+          "tableTo": "job_cards",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "gauge_issues_inspection_id_inspections_id_fk": {
           "name": "gauge_issues_inspection_id_inspections_id_fk",
           "tableFrom": "gauge_issues",
-          "tableTo": "inspections",
           "columnsFrom": [
             "inspection_id"
           ],
+          "tableTo": "inspections",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "gauge_issues_issued_to_employees_id_fk": {
           "name": "gauge_issues_issued_to_employees_id_fk",
           "tableFrom": "gauge_issues",
-          "tableTo": "employees",
           "columnsFrom": [
             "issued_to"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.tool_issues": {
       "name": "tool_issues",
@@ -7694,45 +7909,48 @@
         "tool_issues_tool_id_tools_id_fk": {
           "name": "tool_issues_tool_id_tools_id_fk",
           "tableFrom": "tool_issues",
-          "tableTo": "tools",
           "columnsFrom": [
             "tool_id"
           ],
+          "tableTo": "tools",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tool_issues_job_card_id_job_cards_id_fk": {
           "name": "tool_issues_job_card_id_job_cards_id_fk",
           "tableFrom": "tool_issues",
-          "tableTo": "job_cards",
           "columnsFrom": [
             "job_card_id"
           ],
+          "tableTo": "job_cards",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "tool_issues_issued_to_employees_id_fk": {
           "name": "tool_issues_issued_to_employees_id_fk",
           "tableFrom": "tool_issues",
-          "tableTo": "employees",
           "columnsFrom": [
             "issued_to"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.machine_utility_readings": {
       "name": "machine_utility_readings",
@@ -7782,32 +8000,35 @@
         "machine_utility_readings_machine_id_machines_id_fk": {
           "name": "machine_utility_readings_machine_id_machines_id_fk",
           "tableFrom": "machine_utility_readings",
-          "tableTo": "machines",
           "columnsFrom": [
             "machine_id"
           ],
+          "tableTo": "machines",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "machine_utility_readings_read_by_employees_id_fk": {
           "name": "machine_utility_readings_read_by_employees_id_fk",
           "tableFrom": "machine_utility_readings",
-          "tableTo": "employees",
           "columnsFrom": [
             "read_by"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.maintenance_tickets": {
       "name": "maintenance_tickets",
@@ -7905,53 +8126,56 @@
         "maintenance_tickets_machine_id_machines_id_fk": {
           "name": "maintenance_tickets_machine_id_machines_id_fk",
           "tableFrom": "maintenance_tickets",
-          "tableTo": "machines",
           "columnsFrom": [
             "machine_id"
           ],
+          "tableTo": "machines",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "maintenance_tickets_reported_by_employees_id_fk": {
           "name": "maintenance_tickets_reported_by_employees_id_fk",
           "tableFrom": "maintenance_tickets",
-          "tableTo": "employees",
           "columnsFrom": [
             "reported_by"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "maintenance_tickets_assigned_to_employees_id_fk": {
           "name": "maintenance_tickets_assigned_to_employees_id_fk",
           "tableFrom": "maintenance_tickets",
-          "tableTo": "employees",
           "columnsFrom": [
             "assigned_to"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "maintenance_tickets_ticket_no_unique": {
           "name": "maintenance_tickets_ticket_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "ticket_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.maintenance_work_logs": {
       "name": "maintenance_work_logs",
@@ -8012,32 +8236,35 @@
         "maintenance_work_logs_ticket_id_maintenance_tickets_id_fk": {
           "name": "maintenance_work_logs_ticket_id_maintenance_tickets_id_fk",
           "tableFrom": "maintenance_work_logs",
-          "tableTo": "maintenance_tickets",
           "columnsFrom": [
             "ticket_id"
           ],
+          "tableTo": "maintenance_tickets",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "maintenance_work_logs_technician_id_employees_id_fk": {
           "name": "maintenance_work_logs_technician_id_employees_id_fk",
           "tableFrom": "maintenance_work_logs",
-          "tableTo": "employees",
           "columnsFrom": [
             "technician_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.spare_part_transactions": {
       "name": "spare_part_transactions",
@@ -8100,32 +8327,35 @@
         "spare_part_transactions_spare_part_id_spare_parts_id_fk": {
           "name": "spare_part_transactions_spare_part_id_spare_parts_id_fk",
           "tableFrom": "spare_part_transactions",
-          "tableTo": "spare_parts",
           "columnsFrom": [
             "spare_part_id"
           ],
+          "tableTo": "spare_parts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "spare_part_transactions_maintenance_ticket_id_maintenance_tickets_id_fk": {
           "name": "spare_part_transactions_maintenance_ticket_id_maintenance_tickets_id_fk",
           "tableFrom": "spare_part_transactions",
-          "tableTo": "maintenance_tickets",
           "columnsFrom": [
             "maintenance_ticket_id"
           ],
+          "tableTo": "maintenance_tickets",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.spare_parts": {
       "name": "spare_parts",
@@ -8212,27 +8442,30 @@
         "spare_parts_machine_id_machines_id_fk": {
           "name": "spare_parts_machine_id_machines_id_fk",
           "tableFrom": "spare_parts",
-          "tableTo": "machines",
           "columnsFrom": [
             "machine_id"
           ],
+          "tableTo": "machines",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "spare_parts_code_unique": {
           "name": "spare_parts_code_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "code"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.dispatch_items": {
       "name": "dispatch_items",
@@ -8281,58 +8514,61 @@
         "dispatch_items_dn_id_dispatch_notes_id_fk": {
           "name": "dispatch_items_dn_id_dispatch_notes_id_fk",
           "tableFrom": "dispatch_items",
-          "tableTo": "dispatch_notes",
           "columnsFrom": [
             "dn_id"
           ],
+          "tableTo": "dispatch_notes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "dispatch_items_so_item_id_so_items_id_fk": {
           "name": "dispatch_items_so_item_id_so_items_id_fk",
           "tableFrom": "dispatch_items",
-          "tableTo": "so_items",
           "columnsFrom": [
             "so_item_id"
           ],
+          "tableTo": "so_items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "dispatch_items_finished_goods_id_finished_goods_id_fk": {
           "name": "dispatch_items_finished_goods_id_finished_goods_id_fk",
           "tableFrom": "dispatch_items",
-          "tableTo": "finished_goods",
           "columnsFrom": [
             "finished_goods_id"
           ],
+          "tableTo": "finished_goods",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "dispatch_items_item_id_items_id_fk": {
           "name": "dispatch_items_item_id_items_id_fk",
           "tableFrom": "dispatch_items",
-          "tableTo": "items",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.dispatch_notes": {
       "name": "dispatch_notes",
@@ -8432,40 +8668,43 @@
         "dispatch_notes_so_id_sales_orders_id_fk": {
           "name": "dispatch_notes_so_id_sales_orders_id_fk",
           "tableFrom": "dispatch_notes",
-          "tableTo": "sales_orders",
           "columnsFrom": [
             "so_id"
           ],
+          "tableTo": "sales_orders",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "dispatch_notes_customer_id_customers_id_fk": {
           "name": "dispatch_notes_customer_id_customers_id_fk",
           "tableFrom": "dispatch_notes",
-          "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
           ],
+          "tableTo": "customers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "dispatch_notes_dn_no_unique": {
           "name": "dispatch_notes_dn_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "dn_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.finished_goods": {
       "name": "finished_goods",
@@ -8541,58 +8780,61 @@
         "finished_goods_wo_id_work_orders_id_fk": {
           "name": "finished_goods_wo_id_work_orders_id_fk",
           "tableFrom": "finished_goods",
-          "tableTo": "work_orders",
           "columnsFrom": [
             "wo_id"
           ],
+          "tableTo": "work_orders",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "finished_goods_job_card_id_job_cards_id_fk": {
           "name": "finished_goods_job_card_id_job_cards_id_fk",
           "tableFrom": "finished_goods",
-          "tableTo": "job_cards",
           "columnsFrom": [
             "job_card_id"
           ],
+          "tableTo": "job_cards",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "finished_goods_item_id_items_id_fk": {
           "name": "finished_goods_item_id_items_id_fk",
           "tableFrom": "finished_goods",
-          "tableTo": "items",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "finished_goods_inspection_id_inspections_id_fk": {
           "name": "finished_goods_inspection_id_inspections_id_fk",
           "tableFrom": "finished_goods",
-          "tableTo": "inspections",
           "columnsFrom": [
             "inspection_id"
           ],
+          "tableTo": "inspections",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.invoice_items": {
       "name": "invoice_items",
@@ -8660,45 +8902,48 @@
         "invoice_items_invoice_id_invoices_id_fk": {
           "name": "invoice_items_invoice_id_invoices_id_fk",
           "tableFrom": "invoice_items",
-          "tableTo": "invoices",
           "columnsFrom": [
             "invoice_id"
           ],
+          "tableTo": "invoices",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "invoice_items_so_item_id_so_items_id_fk": {
           "name": "invoice_items_so_item_id_so_items_id_fk",
           "tableFrom": "invoice_items",
-          "tableTo": "so_items",
           "columnsFrom": [
             "so_item_id"
           ],
+          "tableTo": "so_items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "invoice_items_item_id_items_id_fk": {
           "name": "invoice_items_item_id_items_id_fk",
           "tableFrom": "invoice_items",
-          "tableTo": "items",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.invoices": {
       "name": "invoices",
@@ -8813,53 +9058,56 @@
         "invoices_so_id_sales_orders_id_fk": {
           "name": "invoices_so_id_sales_orders_id_fk",
           "tableFrom": "invoices",
-          "tableTo": "sales_orders",
           "columnsFrom": [
             "so_id"
           ],
+          "tableTo": "sales_orders",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "invoices_dn_id_dispatch_notes_id_fk": {
           "name": "invoices_dn_id_dispatch_notes_id_fk",
           "tableFrom": "invoices",
-          "tableTo": "dispatch_notes",
           "columnsFrom": [
             "dn_id"
           ],
+          "tableTo": "dispatch_notes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "invoices_customer_id_customers_id_fk": {
           "name": "invoices_customer_id_customers_id_fk",
           "tableFrom": "invoices",
-          "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
           ],
+          "tableTo": "customers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "invoices_inv_no_unique": {
           "name": "invoices_inv_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "inv_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.payments": {
       "name": "payments",
@@ -8921,19 +9169,22 @@
         "payments_invoice_id_invoices_id_fk": {
           "name": "payments_invoice_id_invoices_id_fk",
           "tableFrom": "payments",
-          "tableTo": "invoices",
           "columnsFrom": [
             "invoice_id"
           ],
+          "tableTo": "invoices",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.employee_productivity": {
       "name": "employee_productivity",
@@ -9007,32 +9258,35 @@
         "employee_productivity_employee_id_employees_id_fk": {
           "name": "employee_productivity_employee_id_employees_id_fk",
           "tableFrom": "employee_productivity",
-          "tableTo": "employees",
           "columnsFrom": [
             "employee_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "employee_productivity_job_card_id_job_cards_id_fk": {
           "name": "employee_productivity_job_card_id_job_cards_id_fk",
           "tableFrom": "employee_productivity",
-          "tableTo": "job_cards",
           "columnsFrom": [
             "job_card_id"
           ],
+          "tableTo": "job_cards",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.incentive_records": {
       "name": "incentive_records",
@@ -9116,19 +9370,22 @@
         "incentive_records_employee_id_employees_id_fk": {
           "name": "incentive_records_employee_id_employees_id_fk",
           "tableFrom": "incentive_records",
-          "tableTo": "employees",
           "columnsFrom": [
             "employee_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.training_records": {
       "name": "training_records",
@@ -9196,19 +9453,22 @@
         "training_records_employee_id_employees_id_fk": {
           "name": "training_records_employee_id_employees_id_fk",
           "tableFrom": "training_records",
-          "tableTo": "employees",
           "columnsFrom": [
             "employee_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.safety_documents": {
       "name": "safety_documents",
@@ -9287,7 +9547,10 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.safety_incidents": {
       "name": "safety_incidents",
@@ -9383,53 +9646,56 @@
         "safety_incidents_machine_id_machines_id_fk": {
           "name": "safety_incidents_machine_id_machines_id_fk",
           "tableFrom": "safety_incidents",
-          "tableTo": "machines",
           "columnsFrom": [
             "machine_id"
           ],
+          "tableTo": "machines",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "safety_incidents_employee_id_employees_id_fk": {
           "name": "safety_incidents_employee_id_employees_id_fk",
           "tableFrom": "safety_incidents",
-          "tableTo": "employees",
           "columnsFrom": [
             "employee_id"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "safety_incidents_reported_by_employees_id_fk": {
           "name": "safety_incidents_reported_by_employees_id_fk",
           "tableFrom": "safety_incidents",
-          "tableTo": "employees",
           "columnsFrom": [
             "reported_by"
           ],
+          "tableTo": "employees",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "safety_incidents_incident_no_unique": {
           "name": "safety_incidents_incident_no_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "incident_no"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.audit_logs": {
       "name": "audit_logs",
@@ -9495,7 +9761,10 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.notifications": {
       "name": "notifications",
@@ -9556,7 +9825,10 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.number_sequences": {
       "name": "number_sequences",
@@ -9609,12 +9881,15 @@
       "uniqueConstraints": {
         "number_sequences_entity_type_unique": {
           "name": "number_sequences_entity_type_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "entity_type"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.portal_access": {
       "name": "portal_access",
@@ -9656,7 +9931,10 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
     "public.system_configs": {
       "name": "system_configs",
@@ -9707,12 +9985,15 @@
       "uniqueConstraints": {
         "system_configs_config_key_unique": {
           "name": "system_configs_config_key_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "config_key"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     }
   },
   "enums": {
@@ -10299,8 +10580,14 @@
   },
   "schemas": {},
   "_meta": {
-    "columns": {},
     "schemas": {},
-    "tables": {}
-  }
+    "tables": {},
+    "columns": {}
+  },
+  "id": "79931eb6-b620-4205-8f76-edf24c409cdd",
+  "prevId": "5fca8ee5-f962-412c-ace6-fe8174425e3b",
+  "sequences": {},
+  "policies": {},
+  "views": {},
+  "roles": {}
 }
