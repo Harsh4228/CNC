@@ -1,6 +1,7 @@
 // Quoting rate per machine type. A routing step names a machine TYPE (the job goes to whichever machine
 // of that type is free), so quotes use the type's rate: a fixed rate from machine_type_rates when set,
-// else the average hour rate of the active machines of that type. A machine's own hourly_rate override
+// else the average hour rate of the active machines of that type that HAVE a rate — a machine whose costs were
+// never entered (rate 0) must not pull the average down, or quotes come out too cheap. A machine's own hourly_rate override
 // counts as its rate; otherwise its rate is calculated from cost heads + depreciation (machineCost.ts).
 import { eq, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -18,6 +19,8 @@ export interface MachineTypeRate {
   averageRate: number | null
   fixedRate: number | null
   machineCount: number
+  /** Active machines of the type with no rate yet (no cost heads, depreciation or own hourly rate) */
+  unratedCount: number
   machines: { id: string; code: string; name: string; rate: number }[]
 }
 
@@ -52,7 +55,8 @@ export const getMachineTypeRates = async (): Promise<MachineTypeRate[]> => {
   const fixedByType = new Map(fixed.map(f => [f.machineType, Number(f.hourlyRate)]))
   const typeRates = machineTypeEnum.enumValues.map((machineType): MachineTypeRate => {
     const ofType = perMachine.filter(m => m.machineType === machineType)
-    const averageRate = ofType.length ? money(ofType.reduce((s, m) => s + m.rate, 0) / ofType.length) : null
+    const rated = ofType.filter(m => m.rate > 0)
+    const averageRate = rated.length ? money(rated.reduce((s, m) => s + m.rate, 0) / rated.length) : null
     const fixedRate = fixedByType.get(machineType) ?? null
     const rate = fixedRate ?? averageRate
     return {
@@ -62,6 +66,7 @@ export const getMachineTypeRates = async (): Promise<MachineTypeRate[]> => {
       averageRate,
       fixedRate,
       machineCount: ofType.length,
+      unratedCount: ofType.length - rated.length,
       machines: ofType.map(({ id, code, name, rate: r }) => ({ id, code, name, rate: r })),
     }
   })

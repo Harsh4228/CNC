@@ -248,6 +248,20 @@ export interface CostingSettings {
   defaultOverheadPercent: number
   defaultMarginPercent: number
   scrapHistoryMinPieces: number
+  /** ₹/hr for hand work (inspection, deburring) and steps without a machine rate */
+  labourRatePerHour: number
+  /** Packing & forwarding % added to every new quote line */
+  packingPercent: number
+  /** Freight ₹ per kg of finished weight (0 = ex-works) */
+  freightPerKg: number
+}
+
+/** Default terms printed on new quotations (GET/PUT /sales/quote-terms) */
+export interface QuoteTerms {
+  paymentTerms: string
+  deliveryTerms: string
+  freightTerms: string
+  otherTerms: string
 }
 
 /** POST /master/machines/calculate-rate */
@@ -599,6 +613,10 @@ export interface Quotation {
   discountPct?: string | number
   taxPct?: string | number
   notes?: string
+  paymentTerms?: string | null
+  deliveryTerms?: string | null
+  freightTerms?: string | null
+  otherTerms?: string | null
   lostReason?: LostReason | null
   lostNote?: string | null
   competitorPrice?: string | null
@@ -623,7 +641,8 @@ export interface OperationCostLine {
   operationName: string | null
   machineType: string | null
   rate: number | null
-  rateSource: 'FIXED' | 'AVERAGE' | 'NONE' | null
+  /** LABOUR = hand work at the shop labour rate */
+  rateSource: 'FIXED' | 'AVERAGE' | 'LABOUR' | 'NONE' | null
   setupMin: number
   cycleMin: number
   setupCost: number
@@ -647,6 +666,38 @@ export interface CostBreakdown {
   scrap: { pct: number; source: 'HISTORY' | 'DEFAULT'; pieces: number }
   routing: { id: string; status: 'APPROVED' | 'DRAFT' } | null
   warnings: string[]
+  /** Missing inputs that leave the price too low (subset of warnings) */
+  gaps?: string[]
+}
+
+/** Price build-up of one piece (POST /sales/quotations/calculate, GET /master/items/:id/cost) */
+export interface PriceLine {
+  qty: number
+  materialCost: number; machineCost: number; toolingCost: number; outsourcingCost: number; otherCost: number
+  scrapPct: number; overheadPct: number; marginPct: number; packingPct: number
+  freightCost: number; nreCost: number
+  baseCost: number; scrapAmount: number; overheadAmount: number; nrePerPiece: number
+  exWorksPrice: number; packingAmount: number; marginAmount: number
+  calculatedUnitPrice: number; unitPrice: number; totalPrice: number; isOverride: boolean
+}
+
+/** GET /master/items/:id/cost */
+export interface PieceCost {
+  breakdown: CostBreakdown
+  isEstimate: boolean
+  drawingNo: string | null
+  drawingRevision: string | null
+  price: PriceLine
+}
+
+/** GET /sales/quotations/:id/document — what the customer receives */
+export interface QuotationDocument {
+  quotation: { quotNo: string; status: QuotationStatus; revisionNo: number; date: string; validUntil: string | null; rfqNo: string | null; notes: string | null }
+  company: { name: string; gstNumber: string | null; address: string | null; phone: string | null; email: string | null; logoUrl: string | null }
+  customer: { name: string; code: string; address: string | null; state: string | null; gstNumber: string | null; contactPerson: string | null; phone: string | null; email: string | null }
+  lines: { sr: number; itemCode: string; description: string; customerPartNo: string | null; drawingNo: string | null; drawingRevision: string | null; qty: number; unitPrice: number; totalPrice: number }[]
+  summary: { subtotal: number; discountPct: number; discountAmount: number; taxableAmount: number; taxPct: number; taxAmount: number; grandTotal: number }
+  terms: { payment: string | null; delivery: string | null; freight: string | null; other: string | null }
 }
 
 
@@ -690,6 +741,8 @@ export interface QuotationItem {
   nreCost?: string | number
   overheadPct?: string | number
   marginPct?: string | number
+  packingPct?: string | number
+  freightCost?: string | number
   unitPrice?: string | number
   totalPrice?: string | number
   routingId?: string | null

@@ -149,6 +149,33 @@ export const salesController = {
     } catch (err) { next(err) }
   },
 
+  getQuoteTerms: async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await salesService.getQuoteTerms())
+    } catch (err) { next(err) }
+  },
+
+  updateQuoteTerms: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await salesService.updateQuoteTerms(req.body, req.user!.userId), 'Quotation terms saved')
+    } catch (err) { next(err) }
+  },
+
+  /** Piece cost of an item (routes: costing.view — no redaction needed) */
+  pieceCost: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { qty, lotSize } = req.query as unknown as { qty: number; lotSize?: number }
+      success(res, await salesService.pieceCost(req.params.id, qty, lotSize))
+    } catch (err) { next(err) }
+  },
+
+  /** The customer's quotation (prices and terms only) */
+  quotationDocument: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await salesService.quotationDocument(req.params.id))
+    } catch (err) { next(err) }
+  },
+
   addQuotationItem: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const item = await salesService.addQuotationItem(req.params.id, req.body)

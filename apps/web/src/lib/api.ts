@@ -2,7 +2,7 @@ import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import axiosRetry from 'axios-retry'
 import { useAuthStore } from '@/stores/auth.store'
 import { getAccessToken, renewSession, signOut, setOffline, SessionEndedError, type SessionResponse } from '@/lib/session'
-import type { UserSession, PermissionGroup, RoleInfo } from '@/types'
+import type { UserSession, PermissionGroup, RoleInfo, PieceCost, QuotationDocument, QuoteTerms } from '@/types'
 
 // ─── Axios Instance ───────────────────────────────────────────────────────────
 
@@ -430,6 +430,14 @@ export const salesApi = {
   /** Routing cost build-up of an item for a qty / lot size (preview) */
   estimateItem: (params: { itemId: string; qty: number; lotSize?: number }) =>
     api.get('/sales/quotations/estimate', { params }).then((r) => r.data),
+  /** Piece cost + suggested price of an item from its routing (needs costing.view) */
+  itemCost: (itemId: string, params: { qty: number; lotSize?: number }): Promise<PieceCost> =>
+    api.get(`/master/items/${itemId}/cost`, { params }).then((r) => r.data),
+  /** The customer's quotation: prices and terms only */
+  quotationDocument: (id: string): Promise<QuotationDocument> =>
+    api.get(`/sales/quotations/${id}/document`).then((r) => r.data),
+  getQuoteTerms: (): Promise<QuoteTerms> => api.get('/sales/quote-terms').then((r) => r.data),
+  updateQuoteTerms: (data: Partial<QuoteTerms>): Promise<QuoteTerms> => api.put('/sales/quote-terms', data).then((r) => r.data),
   getCostingSettings: () =>
     api.get('/sales/costing-settings').then((r) => r.data),
   updateCostingSettings: (data: unknown) =>

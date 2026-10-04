@@ -23,6 +23,8 @@ import { ItemRoutingPanel } from './ItemRoutingPanel'
 import { ItemDrawingFiles } from './ItemDrawingFiles'
 import { ItemDimensionsPanel } from './ItemDimensionsPanel'
 import { ItemBomPanel } from './ItemBomPanel'
+import { ItemPieceCost } from './ItemPieceCost'
+import { usePermissions } from '@/hooks/usePermissions'
 import { useEditMode, useEditSection, EDITABLE } from '@/components/shared/EditMode'
 import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
 import { ItemExtraFields, DuplicateItemWarning, extraPayload, STOCK_SHAPE_LABEL } from './ItemExtraFields'
@@ -62,6 +64,8 @@ export default function ItemDetail() {
 }
 
 function ItemDetailPage() {
+  // Piece cost shows prices and rates: only for roles that may see costs
+  const canSeeCosts = usePermissions().can('costing.view')
   const { id } = useParams<{ id: string }>()
   const qc = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -196,7 +200,9 @@ function ItemDetailPage() {
           tabs={[
             { value: 'details', label: 'Details' }, { value: 'drawings', label: 'Drawings' },
             { value: 'dimensions', label: 'Dimensions' }, { value: 'bom', label: 'BOM' },
-            { value: 'routing', label: 'Routing' }, { value: 'nc-programs', label: 'NC Programs' },
+            { value: 'routing', label: 'Routing' },
+            ...(canSeeCosts ? [{ value: 'cost', label: 'Piece Cost' }] : []),
+            { value: 'nc-programs', label: 'NC Programs' },
             { value: 'ppap', label: 'PPAP' }, { value: 'history', label: 'Production History' },
           ]}
         />
@@ -337,6 +343,13 @@ function ItemDetailPage() {
 
         {/* ── BOM ─────────────────────────────────────────────── */}
         {/* Kept mounted (hidden) so unsaved BOM / dimension edits survive switching tabs */}
+        {/* ── Piece cost: routing time × rates + material + tooling + outsourcing → cost and suggested price ── */}
+        {canSeeCosts && (
+          <TabsContent value="cost" className="mt-4">
+            {id && <ItemPieceCost itemId={id} onGoToTab={setTab} />}
+          </TabsContent>
+        )}
+
         <TabsContent value="bom" forceMount className="mt-4 data-[state=inactive]:hidden">
           {item && <ItemBomPanel item={item as any} />}
         </TabsContent>

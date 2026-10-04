@@ -46,6 +46,11 @@ export const quotations = pgTable('quotations', {
   discountPct: numeric('discount_pct', { precision: 5, scale: 2 }).default('0'),
   taxPct: numeric('tax_pct', { precision: 5, scale: 2 }).default('18'),
   notes: text('notes'),
+  // Terms printed on the customer's quotation (filled from Quote settings when the quote is created)
+  paymentTerms: text('payment_terms'),
+  deliveryTerms: text('delivery_terms'),
+  freightTerms: text('freight_terms'),
+  otherTerms: text('other_terms'),
   // Revisions: R0 is the original; each revise copies the quote to R(n+1) and supersedes the old one
   revisionNo: integer('revision_no').notNull().default(0),
   rootQuotationId: uuid('root_quotation_id'),
@@ -72,6 +77,10 @@ export const quotationItems = pgTable('quotation_items', {
   scrapPct: numeric('scrap_pct', { precision: 5, scale: 2 }).notNull().default('0'),
   // One-time cost (CAM programming, fixture, first-article) spread over the quoted qty
   nreCost: numeric('nre_cost', { precision: 14, scale: 2 }).notNull().default('0'),
+  /** Packing & forwarding, % of the ex-works unit price */
+  packingPct: numeric('packing_pct', { precision: 5, scale: 2 }).notNull().default('0'),
+  /** Freight ₹ per piece (passed on at cost, no margin) */
+  freightCost: numeric('freight_cost', { precision: 12, scale: 4 }).notNull().default('0'),
   overheadPct: numeric('overhead_pct', { precision: 5, scale: 2 }).default('15'),
   marginPct: numeric('margin_pct', { precision: 5, scale: 2 }).default('20'),
   unitPrice: numeric('unit_price', { precision: 12, scale: 4 }),

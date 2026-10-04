@@ -3,6 +3,8 @@ import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import { revertReasonSchema } from '@/utils/validation'
 import * as v from './master.validation'
+import { salesController } from '@/modules/sales/sales.controller'
+import { pieceCostQuery } from '@/modules/sales/sales.validators'
 import { customerController as customer } from './controllers/customer.controller'
 import { vendorController as vendor } from './controllers/vendor.controller'
 import { employeeController as employee } from './controllers/employee.controller'
@@ -76,6 +78,8 @@ router.post('/items', requirePermission('items.edit'), validate({ body: v.create
 router.put('/items/:id', requirePermission('items.edit'), validate({ params: v.idParams, body: v.updateItemSchema }), item.update)
 router.delete('/items/:id', requirePermission('items.delete'), byId, item.remove)
 router.get('/items/:id/routing', byId, item.getRouting)
+// Piece cost from the routing (machine time × rate, material, tooling, outsourcing) + suggested price
+router.get('/items/:id/cost', requirePermission('costing.view'), validate({ params: v.idParams, query: pieceCostQuery }), salesController.pieceCost)
 router.post('/items/:id/release', requirePermission('items.edit'), noBody, item.release)
 // Reverting a release / approval is Admin-only and needs a reason (kept in the audit log)
 router.post('/items/:id/unrelease', requirePermission('items.revert'), validate({ params: v.idParams, body: revertReasonSchema }), item.unrelease)

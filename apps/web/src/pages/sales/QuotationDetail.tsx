@@ -4,8 +4,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import {
   ArrowLeft, Send, Check, X, Plus, Edit2, Trash2, Calculator, RefreshCw, GitBranch, CalendarClock,
-  AlertTriangle, ListTree,
+  AlertTriangle, ListTree, Printer,
 } from 'lucide-react'
+import { QuotationTermsCard } from '@/components/sales/QuotationTermsCard'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -38,6 +39,8 @@ type ItemFormData = {
   nreCost: string
   overheadPct: string
   marginPct: string
+  packingPct: string
+  freightCost: string
   unitPrice: string
 }
 
@@ -97,7 +100,8 @@ export default function QuotationDetail() {
   // ── Line form ──
   const emptyLine = (): ItemFormData => ({
     itemId: '', qty: '1', lotSize: '', materialCost: '', machineCost: '', toolingCost: '', outsourcingCost: '',
-    otherCost: '', scrapPct: '', nreCost: '', overheadPct: defaultOh, marginPct: defaultMargin, unitPrice: '',
+    otherCost: '', scrapPct: '', nreCost: '', overheadPct: defaultOh, marginPct: defaultMargin,
+    packingPct: String(settings?.packingPercent ?? 0), freightCost: '', unitPrice: '',
   })
   const { control, register, watch, handleSubmit, reset: resetItem, formState: { errors: itemErrors, dirtyFields } } = useForm<ItemFormData>({
     defaultValues: emptyLine(),
@@ -115,6 +119,9 @@ export default function QuotationDetail() {
     staleTime: 30_000,
   })
   const routingValues = wantEstimate && estimate ? estimate : null
+  // Freight from the finished weight when the shop quotes freight per kg (the server applies the same default)
+  const weightKg = estimate?.breakdown?.weightKg ?? null
+  const autoFreight = !form.id && settings?.freightPerKg && weightKg ? Math.round(settings.freightPerKg * weightKg * 100) / 100 : undefined
 
   // Live price preview from the server (same formula used when the line is saved)
   const previewInput = {
@@ -128,6 +135,8 @@ export default function QuotationDetail() {
     nreCost: form.nreCost,
     overheadPct: form.overheadPct,
     marginPct: form.marginPct,
+    packingPct: form.packingPct,
+    freightCost: form.freightCost !== '' ? form.freightCost : autoFreight,
   }
   const { data: preview } = useQuery({
     queryKey: ['quotation-calc', previewInput],
@@ -162,6 +171,8 @@ export default function QuotationDetail() {
       nreCost: s(item.nreCost, '0'),
       overheadPct: s(item.overheadPct, defaultOh),
       marginPct: s(item.marginPct, defaultMargin),
+      packingPct: s(item.packingPct, '0'),
+      freightCost: s(item.freightCost, '0'),
       // The stored price is not kept as an override: leave blank to recalculate, type to override
       unitPrice: '',
     })
@@ -218,6 +229,9 @@ export default function QuotationDetail() {
     },
     onError: (err: any) => toast({ title: 'Cannot recalculate', description: errMsg(err), variant: 'destructive' }),
   })
+
+  // Lines whose routing cost is missing inputs (price too low until fixed) — shown on the line and before sending
+  const lineGaps = items.flatMap((i) => (i.costBreakdown?.gaps ?? []).map((g) => `${i.item?.code ?? 'Item'}: ${g}`))
 
   const sendMutation = useMutation({
     mutationFn: () => salesApi.sendQuotation(id!),
@@ -292,6 +306,12 @@ export default function QuotationDetail() {
             <Button variant="outline" onClick={() => navigate('/sales/quotations')}>
               <ArrowLeft className="mr-2 h-4 w-4" />Back
             </Button>
+            {items.length > 0 && (
+              <Button variant="outline" onClick={() => window.open(`/sales/quotations/${id}/print`, '_blank')}
+                title="The customer's copy: prices and terms, no internal costs">
+                <Printer className="mr-2 h-4 w-4" />Print / PDF
+              </Button>
+            )}
             {isDraft && items.length > 0 && (
               <Button variant="outline" onClick={() => recostMutation.mutate()} disabled={recostMutation.isPending}>
                 <RefreshCw className={`mr-2 h-4 w-4 ${recostMutation.isPending ? 'animate-spin' : ''}`} />Recalculate
@@ -447,6 +467,8 @@ export default function QuotationDetail() {
                         <th className="pb-2 text-right font-medium text-muted-foreground">OH%</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">Margin%</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">NRE</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground" title="Packing & forwarding">P&amp;F%</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">Freight</th>
                       </>
                     )}
                     <th className="pb-2 text-right font-medium text-muted-foreground">Unit Price</th>
@@ -471,6 +493,11 @@ export default function QuotationDetail() {
                             {check?.needsReview && <Badge variant="error" className="text-[10px]">Routing needs review</Badge>}
                             {check?.drawingChanged && <Badge variant="warning" className="text-[10px]">Drawing now rev {check.currentDrawingRevision}</Badge>}
                             {check?.routingChanged && <Badge variant="warning" className="text-[10px]">Routing changed — recalculate</Badge>}
+                            {(item.costBreakdown?.gaps?.length ?? 0) > 0 && (
+                              <Badge variant="error" className="cursor-help text-[10px]" title={item.costBreakdown!.gaps!.join('\n')}>
+                                {item.costBreakdown!.gaps!.length} missing input{item.costBreakdown!.gaps!.length === 1 ? '' : 's'} — price too low
+                              </Badge>
+                            )}
                           </div>
                         </td>
                         <td className="py-2 text-right">
@@ -490,6 +517,8 @@ export default function QuotationDetail() {
                             <td className="py-2 text-right">{item.overheadPct ?? '-'}%</td>
                             <td className="py-2 text-right">{item.marginPct ?? '-'}%</td>
                             {costCell(item.nreCost)}
+                            <td className="py-2 text-right">{Number(item.packingPct ?? 0)}%</td>
+                            {costCell(item.freightCost)}
                           </>
                         )}
                         <td className="py-2 text-right font-medium">{formatCurrency(Number(item.unitPrice ?? 0))}</td>
@@ -519,7 +548,7 @@ export default function QuotationDetail() {
                 </tbody>
                 <tfoot>
                   <tr className="border-t font-semibold">
-                    <td colSpan={showCosts ? 13 : 3} className="pt-3 text-right">Subtotal</td>
+                    <td colSpan={showCosts ? 15 : 3} className="pt-3 text-right">Subtotal</td>
                     <td className="pt-3 text-right">{formatCurrency(summary?.subtotal)}</td>
                     <td />
                   </tr>
@@ -529,6 +558,9 @@ export default function QuotationDetail() {
           )}
         </CardContent>
       </Card>
+
+      {/* Terms printed on the customer's quotation */}
+      {quot && <QuotationTermsCard quotation={quot} editable={isDraft} />}
 
       {/* Revision history */}
       {revisions.length > 1 && (
@@ -652,6 +684,16 @@ export default function QuotationDetail() {
             </FormField>
           </div>
 
+          <div className="grid grid-cols-2 gap-3">
+            <FormField label="Packing & forwarding %">
+              <Input {...register('packingPct')} type="number" step="0.1" min="0" max="50" placeholder={String(settings?.packingPercent ?? 0)} />
+            </FormField>
+            <FormField label="Freight (₹/pc)">
+              <Input {...register('freightCost')} type="number" step="0.01" min="0"
+                placeholder={autoFreight !== undefined ? `${autoFreight} (${settings?.freightPerKg}/kg × ${weightKg} kg)` : 'Ex-works'} />
+            </FormField>
+          </div>
+
           <div className="grid grid-cols-3 gap-3">
             <FormField label="Overhead %">
               <Input {...register('overheadPct')} type="number" step="0.1" min="0" max="100" placeholder={defaultOh} />
@@ -675,7 +717,10 @@ export default function QuotationDetail() {
             {preview && (
               <p className="w-full text-xs text-muted-foreground">
                 Base {formatCurrency(preview.baseCost)} + scrap {formatCurrency(preview.scrapAmount)} + overhead {formatCurrency(preview.overheadAmount)}
-                {' '}+ margin {formatCurrency(preview.marginAmount)}{preview.nrePerPiece ? ` + NRE ${formatCurrency(preview.nrePerPiece)}/pc` : ''}
+                {' '}+ margin {formatCurrency(preview.marginAmount)}
+                {preview.packingAmount ? ` + P&F ${formatCurrency(preview.packingAmount)}` : ''}
+                {preview.freightCost ? ` + freight ${formatCurrency(preview.freightCost)}` : ''}
+                {preview.nrePerPiece ? ` + NRE ${formatCurrency(preview.nrePerPiece)}/pc` : ''}
               </p>
             )}
           </div>
@@ -694,10 +739,12 @@ export default function QuotationDetail() {
         open={confirmSend}
         onOpenChange={setConfirmSend}
         title="Send Quotation"
-        description="This will mark the quotation as SENT and share it with the customer. You will no longer be able to edit line items (use Revise for changes)."
+        description={(lineGaps.length
+          ? `Some prices are too low — costing inputs are missing:\n• ${lineGaps.join('\n• ')}\n\nFix them and Recalculate, or send anyway. `
+          : '') + 'This marks the quotation as SENT. Line items can no longer be edited (use Revise for changes).'}
         onConfirm={() => sendMutation.mutate()}
         isLoading={sendMutation.isPending}
-        confirmLabel="Send to Customer"
+        confirmLabel={lineGaps.length ? 'Send anyway' : 'Send to Customer'}
         variant="default"
       />
 

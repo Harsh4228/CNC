@@ -49,7 +49,7 @@ export function ConfirmDialog({
             </div>
             <DialogTitle>{title}</DialogTitle>
           </div>
-          <DialogDescription className="mt-2">{description}</DialogDescription>
+          <DialogDescription className="mt-2 whitespace-pre-line">{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={handleCancel} disabled={isLoading}>

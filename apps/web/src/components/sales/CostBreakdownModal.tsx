@@ -18,17 +18,42 @@ const mins = (v: number | null | undefined) => (v === null || v === undefined ? 
 
 /** Per-operation cost build-up of one quotation line (frozen when the line was costed). */
 export function CostBreakdownModal({ open, onOpenChange, title, breakdown, costedAt }: Props) {
-  const b = breakdown
   return (
     <Modal open={open} onOpenChange={onOpenChange} title={title} size="xl"
-      description={costedAt ? `Costed on ${formatDate(costedAt)} — per piece, lot size ${b?.lotSize ?? '—'}` : undefined}>
-      {!b ? (
+      description={costedAt ? `Costed on ${formatDate(costedAt)} — per piece, lot size ${breakdown?.lotSize ?? '—'}` : undefined}>
+      {!breakdown ? (
         <p className="py-6 text-center text-sm text-muted-foreground">This line was priced manually — no routing build-up.</p>
       ) : (
-        <div className="max-h-[70vh] space-y-5 overflow-y-auto pr-1 text-sm">
-          {b.warnings.length > 0 && (
+        <div className="max-h-[70vh] overflow-y-auto pr-1">
+          <CostBreakdownView breakdown={breakdown} />
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+const RATE_SOURCE: Record<string, string> = { FIXED: 'fixed', AVERAGE: 'avg', LABOUR: 'labour rate' }
+
+/**
+ * Cost build-up of one piece: what is missing (gaps — the price is too low until fixed), notes, material,
+ * and every routing step with its time, rate and cost. Used in the quote line pop-up and on Item → Piece cost.
+ */
+export function CostBreakdownView({ breakdown: b }: { breakdown: CostBreakdown }) {
+  const gaps = b.gaps ?? []
+  const notes = b.warnings.filter((w) => !gaps.includes(w))
+  return (
+        <div className="space-y-5 text-sm">
+          {gaps.length > 0 && (
+            <div className="space-y-1 rounded-md border border-red-200 bg-red-50 p-3 text-red-900">
+              <p className="font-medium">Missing — the price is too low until these are fixed:</p>
+              {gaps.map((w, i) => (
+                <p key={i} className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{w}</p>
+              ))}
+            </div>
+          )}
+          {notes.length > 0 && (
             <div className="space-y-1 rounded-md border border-yellow-200 bg-yellow-50 p-3 text-yellow-900">
-              {b.warnings.map((w, i) => (
+              {notes.map((w, i) => (
                 <p key={i} className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{w}</p>
               ))}
             </div>
@@ -107,7 +132,8 @@ export function CostBreakdownModal({ open, onOpenChange, title, breakdown, coste
                             {o.isExternal
                               ? <span>Outsourced{o.vendorName ? ` · ${o.vendorName}` : ''}{o.externalRate !== null ? ` · ${money(o.externalRate)}/${o.externalRateUnit === 'KG' ? 'kg' : 'pc'}` : ''}</span>
                               : <span>{enumLabel(o.machineType)}{o.rate !== null ? ` · ${money(o.rate)}/h` : ''}
-                                {o.rateSource && o.rateSource !== 'NONE' && <span className="ml-1 text-xs text-muted-foreground">({o.rateSource === 'FIXED' ? 'fixed' : 'avg'})</span>}
+                                {o.rateSource && RATE_SOURCE[o.rateSource] && <span className="ml-1 text-xs text-muted-foreground">({RATE_SOURCE[o.rateSource]})</span>}
+                                {!o.isExternal && o.rate === null && (o.setupMin > 0 || o.cycleMin > 0) && <span className="ml-1 text-xs font-medium text-destructive">no rate</span>}
                               </span>}
                           </td>
                           <td className="py-1.5 text-right">{o.isExternal ? '—' : mins(o.setupMin)}</td>
@@ -134,12 +160,11 @@ export function CostBreakdownModal({ open, onOpenChange, title, breakdown, coste
               </div>
             )}
             <p className="mt-2 text-xs text-muted-foreground">
-              Machining uses the machine TYPE rate (the job runs on whichever machine is free). Setup is spread over the lot size.
+              Machining uses the machine TYPE rate (the job runs on whichever machine is free); hand work (inspection, deburring)
+              uses the shop labour rate. Setup is spread over the lot size.
               Actuals are shown for comparison only — a step running more than 10% slower than planned is marked red.
             </p>
           </section>
         </div>
-      )}
-    </Modal>
   )
 }

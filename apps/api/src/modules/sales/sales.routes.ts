@@ -7,7 +7,7 @@ import {
   rfqListQuery, createRfqSchema, updateRfqSchema, addRfqItemsSchema,
   quotationListQuery, createQuotationSchema, updateQuotationSchema,
   calculateQuotationItemSchema, createQuotationItemSchema, updateQuotationItemSchema,
-  rejectQuotationSchema, estimateQuerySchema, updateCostingSettingsSchema,
+  rejectQuotationSchema, estimateQuerySchema, updateCostingSettingsSchema, quoteTermsSchema,
   salesOrderListQuery, createSalesOrderSchema, updateSalesOrderSchema, addSoItemSchema,
   complaintListQuery, createComplaintSchema, updateComplaintSchema,
 } from './sales.validators'
@@ -36,6 +36,8 @@ router.post('/quotations', SALES_WRITE, validate({ body: createQuotationSchema }
 router.post('/quotations/calculate', SALES_WRITE, validate({ body: calculateQuotationItemSchema }), salesController.calculateQuotationItem)
 router.get('/quotations/estimate', SALES_READ, validate({ query: estimateQuerySchema }), salesController.estimateItem)
 router.post('/quotations/from-rfq/:rfqId', SALES_WRITE, validate({ params: rfqIdParams, body: emptyObject }), salesController.createQuotationFromRfq)
+// What the customer receives (print / save as PDF): prices and terms, never internal costs
+router.get('/quotations/:id/document', SALES_READ, validate({ params: idParams }), salesController.quotationDocument)
 router.get('/quotations/:id', SALES_READ, validate({ params: idParams }), salesController.getQuotation)
 router.put('/quotations/:id', SALES_WRITE, validate({ params: idParams, body: updateQuotationSchema }), salesController.updateQuotation)
 router.post('/quotations/:id/send', SALES_WRITE, validate({ params: idParams, body: emptyObject }), salesController.sendQuotation)
@@ -50,6 +52,9 @@ router.delete('/quotations/:id/items/:itemId', SALES_WRITE, validate({ params: q
 // COSTING SETTINGS (shop defaults: utilization, validity days, scrap, overhead, margin)
 router.get('/costing-settings', SALES_READ, validate({ query: emptyObject }), salesController.getCostingSettings)
 router.put('/costing-settings', SALES_WRITE, validate({ body: updateCostingSettingsSchema }), salesController.updateCostingSettings)
+// Default terms printed on new quotations
+router.get('/quote-terms', SALES_READ, salesController.getQuoteTerms)
+router.put('/quote-terms', SALES_WRITE, validate({ body: quoteTermsSchema }), salesController.updateQuoteTerms)
 
 // SALES ORDERS
 router.get('/orders', STAFF, validate({ query: salesOrderListQuery }), salesController.listSalesOrders)

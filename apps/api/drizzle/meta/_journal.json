@@ -85,6 +85,13 @@
       "when": 1791061537874,
       "tag": "0011_roles_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1791065912899,
+      "tag": "0012_quote_terms_packing_freight",
+      "breakpoints": true
     }
   ]
 }

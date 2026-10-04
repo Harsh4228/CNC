@@ -30,7 +30,7 @@ export interface OperationCostLine {
   machineType: string | null
   /** ₹ per productive hour used for this step, and where it came from */
   rate: number | null
-  rateSource: 'FIXED' | 'AVERAGE' | 'NONE' | null
+  rateSource: 'FIXED' | 'AVERAGE' | 'LABOUR' | 'NONE' | null
   setupMin: number
   cycleMin: number
   /** Setup ÷ lot size, per piece */
@@ -56,6 +56,8 @@ export interface CostBreakdown {
   scrap: { pct: number; source: 'HISTORY' | 'DEFAULT'; pieces: number }
   routing: { id: string; status: 'APPROVED' | 'DRAFT' } | null
   warnings: string[]
+  /** Missing inputs that leave the price too low (subset of warnings). Absent on lines costed before this existed. */
+  gaps?: string[]
 }
 
 export interface ItemCostEstimate {

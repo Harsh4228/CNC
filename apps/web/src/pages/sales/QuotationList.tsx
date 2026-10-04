@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Eye } from 'lucide-react'
+import { Plus, Eye, SlidersHorizontal } from 'lucide-react'
+import { QuoteSettingsDialog } from '@/components/sales/QuoteSettingsDialog'
+import { usePermissions } from '@/hooks/usePermissions'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -24,6 +26,9 @@ type NewQuotForm = { customerId: string; validUntil: string; notes: string }
 const QUOTATION_STATUSES: QuotationStatus[] = ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'SUPERSEDED']
 
 export default function QuotationList() {
+  // Overhead, margin, packing, freight, labour rate and default terms (Sales edit permission)
+  const canEditSales = usePermissions().can('sales.edit')
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [page, setPage] = useState(1)
@@ -112,9 +117,16 @@ export default function QuotationList() {
         description="Manage customer quotations"
         breadcrumbs={[{ label: 'Sales' }, { label: 'Quotations' }]}
         actions={
-          <Button onClick={() => { reset({ customerId: '', validUntil: '', notes: '' }); setModalOpen(true) }}>
-            <Plus className="mr-2 h-4 w-4" />New Quotation
-          </Button>
+          <div className="flex gap-2">
+            {canEditSales && (
+              <Button variant="outline" onClick={() => setSettingsOpen(true)}>
+                <SlidersHorizontal className="mr-2 h-4 w-4" />Quote settings
+              </Button>
+            )}
+            <Button onClick={() => { reset({ customerId: '', validUntil: '', notes: '' }); setModalOpen(true) }}>
+              <Plus className="mr-2 h-4 w-4" />New Quotation
+            </Button>
+          </div>
         }
       />
       <DataTable
@@ -170,6 +182,7 @@ export default function QuotationList() {
           <p className="text-xs text-muted-foreground">You will be redirected to add line items after creation.</p>
         </form>
       </Modal>
+      <QuoteSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   )
 }

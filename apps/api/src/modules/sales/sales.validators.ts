@@ -69,6 +69,11 @@ export const createQuotationSchema = z.object({
   discountPct: optPct,
   taxPct: optPct,
   notes: optText(5000),
+  // Printed on the customer's quotation; new quotes start from Quote settings
+  paymentTerms: optText(1000),
+  deliveryTerms: optText(1000),
+  freightTerms: optText(1000),
+  otherTerms: optText(5000),
 })
 
 // Status moves only through send / accept / reject; totalAmount is server-computed.
@@ -87,6 +92,10 @@ const quotationCostFields = {
   scrapPct: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().min(0).max(50).optional()),
   /** One-time cost (fixtures, programming, first article) spread over the line qty */
   nreCost: optMoney,
+  /** Packing & forwarding, % of the ex-works price (default from Quote settings) */
+  packingPct: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().min(0).max(50).optional()),
+  /** Freight ₹ per piece, passed on at cost */
+  freightCost: optMoney,
   overheadPct: optPct,
   marginPct: optPct,
   /** Optional override of the computed unit price */
@@ -121,6 +130,17 @@ export const updateCostingSettingsSchema = z.object({
   defaultOverheadPercent: settingNum(0, 100),
   defaultMarginPercent: settingNum(0, 100),
   scrapHistoryMinPieces: settingNum(1, 1_000_000),
+  labourRatePerHour: settingNum(0, 100_000),
+  packingPercent: settingNum(0, 50),
+  freightPerKg: settingNum(0, 100_000),
+})
+
+/** Default terms printed on new quotations */
+export const quoteTermsSchema = z.object({
+  paymentTerms: z.string().max(1000).optional(),
+  deliveryTerms: z.string().max(1000).optional(),
+  freightTerms: z.string().max(1000).optional(),
+  otherTerms: z.string().max(5000).optional(),
 })
 
 // ── SALES ORDERS ─────────────────────────────────────────────────────────────
@@ -196,6 +216,12 @@ export type SoItemInput = z.infer<typeof soItemFields>
 export type CreateComplaint = z.infer<typeof createComplaintSchema>
 export type UpdateComplaint = z.infer<typeof updateComplaintSchema>
 export type ListParams = { page?: number; pageSize?: number; search?: string; status?: string; customerId?: string; severity?: string }
+
+/** GET /master/items/:id/cost — piece cost for a qty / lot size */
+export const pieceCostQuery = z.object({
+  qty: z.preprocess(v => (isBlank(v) ? 1 : v), z.coerce.number().positive()),
+  lotSize: optLotSize,
+})
 
 /** GET /quotations/estimate — cost build-up of one item for a qty / lot size. */
 export const estimateQuerySchema = z.object({

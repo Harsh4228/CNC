@@ -1,11 +1,14 @@
 // Quote costing engine: the cost of ONE piece of an item, built from its BOM and active routing.
 //   material  = Σ BOM qty/piece × material unit cost
 //   machining = Σ per step (setup min ÷ lot size + cycle min) × machine-TYPE rate ÷ 60
-//               (the job runs on whichever machine of the type is free, so the type rate is used — machineRates.ts)
+//               (the job runs on whichever machine of the type is free, so the type rate is used — machineRates.ts);
+//               hand work (inspection, deburring, no machine type) uses the shop labour rate
 //   tooling   = Σ per step tool cost × qty ÷ pieces per tool life
 //   outsource = Σ external steps: vendor rate per piece, or per kg × item weight
 //   scrap %   = rejection history of the item's job cards (enough pieces), else the shop default
 // Routing readiness: needs review → error; not approved → estimate (can't be sent); none → machining not costed.
+// `gaps`: inputs missing so the price is too LOW (no BOM, no machine rate, no vendor rate…) — the quote shows them
+// and asks before sending. `warnings` = gaps + notes that don't lower the price.
 import { eq, and, inArray, isNotNull, asc, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
@@ -91,6 +94,9 @@ const quotedDrawing = async (itemId: string, routingDrawingRevisionId: string | 
 }
 
 /** Pieces one tool lasts: the step's expected life, else the tool's life (hours converted with the cycle time). */
+/** Machine types that are really hand work: costed at the labour rate when no machine of the type has a rate */
+const HAND_WORK = new Set(['INSPECTION', 'OTHER'])
+
 const toolLifePieces = (expected: number | null, lifeUnit: string | null, totalLife: number | null, cycleMin: number) => {
   if (expected && expected > 0) return expected
   if (!totalLife || totalLife <= 0) return null
@@ -113,6 +119,9 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
   const rateByType = new Map(typeRates.map(r => [r.machineType as string, r]))
   const weightKg = numOrNull(item.weightKg)
   const warnings: string[] = []
+  const gaps: string[] = []
+  /** A missing input that leaves the price too low */
+  const gap = (msg: string) => { gaps.push(msg); warnings.push(msg) }
 
   // ── Material ──
   const bomRows = await db
@@ -125,7 +134,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     .where(eq(itemBom.itemId, itemId))
   const material = bomRows.map((b): MaterialCostLine => {
     const unitCost = numOrNull(b.unitCost)
-    if (unitCost === null) warnings.push(`Material ${b.code ?? ''} has no unit cost`)
+    if (unitCost === null) gap(`Material ${b.code ?? ''} has no unit cost (Master → Materials)`)
     return {
       materialId: b.materialId, code: b.code, name: b.name, qtyPerPiece: Number(b.qtyPerPiece), unit: b.unit,
       unitCost, cost: round(Number(b.qtyPerPiece) * (unitCost ?? 0)),
@@ -133,7 +142,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
   })
   if (!material.length) {
     // The stock size alone has no price: the raw material belongs in the BOM (qty = stock weight per piece)
-    warnings.push(item.stockWeightKg
+    gap(item.stockWeightKg
       ? `No BOM — material not costed. Stock is ${item.stockWeightKg} kg/pc (${item.stockShape ?? 'stock'}): add its material to the BOM`
       : 'No BOM — material not costed')
   }
@@ -143,7 +152,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
   if (routing?.needsReview) {
     throw new AppError(`The routing of ${item.code} needs review (the drawing changed) — update it or mark it reviewed before quoting`, 422)
   }
-  if (!routing) warnings.push('No routing — machining not costed')
+  if (!routing) gap('No routing — machining not costed')
   else if (!routing.approvedAt) warnings.push('Routing is not approved yet — this is an estimate')
 
   // ── Operations ──
@@ -162,7 +171,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       .where(eq(routingOperations.routingId, routing.id))
       .orderBy(asc(routingOperations.sequence))
     : []
-  if (routing && !opRows.length) warnings.push('Routing has no steps — machining not costed')
+  if (routing && !opRows.length) gap('Routing has no steps — machining not costed')
 
   const opIds = opRows.map(o => o.id)
   const toolRows = opIds.length
@@ -191,15 +200,28 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     let rateSource: OperationCostLine['rateSource'] = null
     let outsourcingCost = 0
     if (o.isExternal) {
-      if (externalRate === null) warnings.push(`${label}: outsourced, but no vendor rate`)
-      else if (unit === 'KG' && weightKg === null) warnings.push(`${label}: rate is per kg, but the item has no weight`)
+      if (externalRate === null) gap(`${label}: outsourced, but no vendor rate (set it on the routing step)`)
+      else if (unit === 'KG' && weightKg === null) gap(`${label}: vendor rate is per kg, but the item has no weight`)
       else outsourcingCost = externalRate * (unit === 'KG' ? (weightKg ?? 0) : 1)
     } else if (setupMin || cycleMin) {
       const typeRate = o.machineType ? rateByType.get(o.machineType) : undefined
-      if (!o.machineType) warnings.push(`${label}: no machine type — time not costed`)
-      else if (!typeRate || typeRate.rate === null) warnings.push(`${label}: no ${o.machineType} machines or rate — time not costed`)
-      rate = typeRate?.rate ?? null
-      rateSource = typeRate?.source ?? null
+      if (typeRate?.rate) {
+        rate = typeRate.rate
+        rateSource = typeRate.source === 'NONE' ? null : typeRate.source
+        if (typeRate.source === 'AVERAGE' && typeRate.unratedCount) {
+          warnings.push(`${label}: ${typeRate.unratedCount} of ${typeRate.machineCount} ${o.machineType} machines have no cost data — rate is the average of the others`)
+        }
+      } else if (!o.machineType || HAND_WORK.has(o.machineType)) {
+        // Inspection, deburring, assembly…: the operator's time at the shop labour rate
+        if (settings.labourRatePerHour > 0) {
+          rate = settings.labourRatePerHour
+          rateSource = 'LABOUR'
+        } else gap(`${label}: hand work but no labour rate set (Quote settings) — time not costed`)
+      } else {
+        gap(typeRate?.machineCount
+          ? `${label}: the ${o.machineType} machines have no hour rate yet — enter their costs (Master → Machines) or a fixed ${o.machineType} rate; time not costed`
+          : `${label}: no ${o.machineType} machine and no fixed rate — time not costed`)
+      }
     }
     const perMin = (rate ?? 0) / 60
 
@@ -255,6 +277,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       scrap: { pct: Math.min(scrapPct, 50), source: fromHistory ? 'HISTORY' : 'DEFAULT', pieces: historyPieces },
       routing: routing ? { id: routing.id, status: routing.approvedAt ? 'APPROVED' : 'DRAFT' } : null,
       warnings,
+      gaps,
     },
   }
   return estimate

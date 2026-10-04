@@ -51,6 +51,12 @@ export const router = createBrowserRouter([
         children: [{ index: true, element: lp(() => import('@/pages/auth/ChangePassword')) }],
       },
 
+      // ── Customer copy of a quotation: full page without the app frame, for printing / PDF ──
+      {
+        path: '/sales/quotations/:id/print',
+        element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/QuotationPrint'))}</ProtectedRoute>,
+      },
+
       // ── Customer portal ─────────────────────────────────────────────────
       {
         path: '/portal',

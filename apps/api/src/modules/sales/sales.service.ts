@@ -5,11 +5,15 @@ import {
 } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { AppError } from '@/middleware/errorHandler'
-import { getCostingSettings, updateCostingSettings, type CostingSettings } from '@/services/costingSettings'
+import {
+  getCostingSettings, updateCostingSettings, getQuoteTerms, updateQuoteTerms, type CostingSettings, type QuoteTerms,
+} from '@/services/costingSettings'
 import { getMachineTypeRates, type MachineTypeRate } from '@/modules/master/machineRates'
 import { findPrimaryRevision, type Db } from '@/modules/engineering/drawingLinks'
 import { costItem, activeRouting } from './quoteCosting'
 import { assertItemsReleased } from '@/modules/master/itemRelease'
+import { adminService } from '@/modules/admin/admin.service'
+import { env } from '@/config/env'
 import type { ItemCostEstimate } from './sales.types'
 import type {
   CreateRfq, UpdateRfq, RfqItemInput, CreateQuotation, UpdateQuotation, QuotationCostInput,
@@ -63,19 +67,23 @@ const assertActiveCustomer = async (customerId: string) => {
 }
 
 /** Defaults for fields a line doesn't send (shop costing settings). */
-interface PricingDefaults { overheadPct: number; marginPct: number; scrapPct: number }
-const PRICING_DEFAULTS: PricingDefaults = { overheadPct: DEFAULT_OVERHEAD_PCT, marginPct: DEFAULT_MARGIN_PCT, scrapPct: 0 }
+interface PricingDefaults { overheadPct: number; marginPct: number; scrapPct: number; packingPct: number; freightPerKg: number }
+const PRICING_DEFAULTS: PricingDefaults = { overheadPct: DEFAULT_OVERHEAD_PCT, marginPct: DEFAULT_MARGIN_PCT, scrapPct: 0, packingPct: 0, freightPerKg: 0 }
 
 const pricingDefaults = async (): Promise<PricingDefaults> => {
   const s = await getCostingSettings()
-  return { overheadPct: s.defaultOverheadPercent, marginPct: s.defaultMarginPercent, scrapPct: s.defaultScrapPercent }
+  return {
+    overheadPct: s.defaultOverheadPercent, marginPct: s.defaultMarginPercent, scrapPct: s.defaultScrapPercent,
+    packingPct: s.packingPercent, freightPerKg: s.freightPerKg,
+  }
 }
 
 /**
  * Single source of truth for quotation line pricing (per piece):
  *   base       = material + machine + tooling + outsourcing + other
- *   with scrap = base ÷ (1 − scrap%)            — the good pieces carry the rejected ones
- *   unitPrice  = with scrap × (1 + overhead%) × (1 + margin%) + NRE ÷ qty   (NRE at cost)
+ *   with scrap = base ÷ (1 − scrap%)                      — the good pieces carry the rejected ones
+ *   ex-works   = with scrap × (1 + overhead%) × (1 + margin%)
+ *   unitPrice  = ex-works × (1 + packing%) + freight + NRE ÷ qty   (freight and NRE passed on at cost)
  * unless overridden.
  */
 export const computeQuotationLine = (i: QuotationCostInput, defaults: PricingDefaults = PRICING_DEFAULTS) => {
@@ -89,13 +97,17 @@ export const computeQuotationLine = (i: QuotationCostInput, defaults: PricingDef
   const nreCost = num(i.nreCost)
   const overheadPct = i.overheadPct ?? defaults.overheadPct
   const marginPct = i.marginPct ?? defaults.marginPct
+  const packingPct = i.packingPct ?? defaults.packingPct
+  const freightCost = num(i.freightCost)
   const baseCost = materialCost + machineCost + toolingCost + outsourcingCost + otherCost
   const scrapAmount = baseCost * (scrapPct / (100 - scrapPct))
   const costWithScrap = baseCost + scrapAmount
   const overheadAmount = costWithScrap * (overheadPct / 100)
   const costWithOverhead = costWithScrap + overheadAmount
   const nrePerPiece = qty > 0 ? nreCost / qty : 0
-  const calculatedUnitPrice = costWithOverhead * (1 + marginPct / 100) + nrePerPiece
+  const exWorksPrice = costWithOverhead * (1 + marginPct / 100)
+  const packingAmount = exWorksPrice * (packingPct / 100)
+  const calculatedUnitPrice = exWorksPrice + packingAmount + freightCost + nrePerPiece
   const unitPrice = round(i.unitPrice ?? calculatedUnitPrice, 4)
   return {
     qty,
@@ -108,13 +120,17 @@ export const computeQuotationLine = (i: QuotationCostInput, defaults: PricingDef
     nreCost: round(nreCost, 2),
     overheadPct,
     marginPct,
+    packingPct,
+    freightCost: round(freightCost, 4),
     baseCost: round(baseCost, 4),
     scrapAmount: round(scrapAmount, 4),
     overheadAmount: round(overheadAmount, 4),
     nrePerPiece: round(nrePerPiece, 4),
+    exWorksPrice: round(exWorksPrice, 4),
+    packingAmount: round(packingAmount, 4),
     calculatedUnitPrice: round(calculatedUnitPrice, 4),
     unitPrice,
-    marginAmount: round(unitPrice - costWithOverhead - nrePerPiece, 4),
+    marginAmount: round(unitPrice - costWithOverhead - packingAmount - freightCost - nrePerPiece, 4),
     isOverride: i.unitPrice !== undefined,
     totalPrice: round(unitPrice * qty, 2),
   }
@@ -159,6 +175,8 @@ const quotationLineValues = (
   nreCost: String(line.nreCost),
   overheadPct: String(line.overheadPct),
   marginPct: String(line.marginPct),
+  packingPct: String(line.packingPct),
+  freightCost: String(line.freightCost),
   unitPrice: String(line.unitPrice),
   totalPrice: line.totalPrice.toFixed(2),
   ...snapshot,
@@ -177,6 +195,19 @@ const quotationSummary = (subtotal: number, discountPct: number, taxPct: number)
     taxPct,
     taxAmount,
     grandTotal: round(taxableAmount + taxAmount),
+  }
+}
+
+/** Letterhead for customer documents: Admin → Settings (company), else the .env defaults. */
+const companyDetails = async () => {
+  const t = await adminService.getTenantSettings()
+  return {
+    name: t.company_name || env.COMPANY_NAME,
+    gstNumber: t.gst_number || env.COMPANY_GST || null,
+    address: t.address || env.COMPANY_ADDRESS || null,
+    phone: t.phone || null,
+    email: t.email || null,
+    logoUrl: t.logo_url || null,
   }
 }
 
@@ -247,7 +278,11 @@ const costedLine = async (
   shared?: { typeRates: MachineTypeRate[]; settings: CostingSettings },
 ) => {
   const estimate = await costItem(itemId, { qty: input.qty, lotSize, ...shared })
+  // Freight from the finished weight when the shop quotes freight per kg (else ex-works, freight extra)
+  const weight = estimate.breakdown.weightKg
+  const freightCost = defaults.freightPerKg > 0 && weight ? round(defaults.freightPerKg * weight, 4) : undefined
   const line = computeQuotationLine({
+    freightCost,
     materialCost: estimate.materialCost,
     machineCost: estimate.machineCost,
     toolingCost: estimate.toolingCost,
@@ -256,7 +291,7 @@ const costedLine = async (
     ...defined(input),
     qty: input.qty,
   }, defaults)
-  return { line, snapshot: snapshotOf(estimate), warnings: estimate.breakdown.warnings }
+  return { line, snapshot: snapshotOf(estimate), warnings: estimate.breakdown.warnings, gaps: estimate.breakdown.gaps ?? [] }
 }
 
 /** Current routing / drawing of each item, to compare with what the lines were priced from. */
@@ -529,6 +564,10 @@ export const salesService = {
         discountPct: quotations.discountPct,
         taxPct: quotations.taxPct,
         notes: quotations.notes,
+        paymentTerms: quotations.paymentTerms,
+        deliveryTerms: quotations.deliveryTerms,
+        freightTerms: quotations.freightTerms,
+        otherTerms: quotations.otherTerms,
         lostReason: quotations.lostReason,
         lostNote: quotations.lostNote,
         competitorPrice: quotations.competitorPrice,
@@ -557,6 +596,8 @@ export const salesService = {
         nreCost: quotationItems.nreCost,
         overheadPct: quotationItems.overheadPct,
         marginPct: quotationItems.marginPct,
+        packingPct: quotationItems.packingPct,
+        freightCost: quotationItems.freightCost,
         unitPrice: quotationItems.unitPrice,
         totalPrice: quotationItems.totalPrice,
         routingId: quotationItems.routingId,
@@ -616,10 +657,15 @@ export const salesService = {
   createQuotation: async (data: CreateQuotation, createdBy: string) => {
     await assertActiveCustomer(data.customerId)
     const { discountPct, taxPct, validUntil, ...rest } = data
-    const { quoteValidityDays } = await getCostingSettings()
+    const [{ quoteValidityDays }, terms] = await Promise.all([getCostingSettings(), getQuoteTerms()])
     const quotNo = await generateNumber('QUOTATION')
     const [quot] = await db.insert(quotations).values({
       ...rest,
+      // Terms not given start from Quote settings (blank fields arrive as null)
+      paymentTerms: rest.paymentTerms ?? terms.paymentTerms,
+      deliveryTerms: rest.deliveryTerms ?? terms.deliveryTerms,
+      freightTerms: rest.freightTerms ?? terms.freightTerms,
+      otherTerms: rest.otherTerms ?? terms.otherTerms,
       quotNo,
       createdBy,
       validUntil: validUntil ?? daysFromNow(quoteValidityDays),
@@ -634,8 +680,9 @@ export const salesService = {
     const [existing] = await db.select({ status: quotations.status }).from(quotations).where(eq(quotations.id, id)).limit(1)
     if (!existing) throw new AppError('Quotation not found', 404)
     if (existing.status !== 'DRAFT' && existing.status !== 'SENT') throw new AppError(`Cannot edit a ${existing.status} quotation`, 400)
-    if (existing.status === 'SENT' && (data.discountPct !== undefined || data.taxPct !== undefined)) {
-      throw new AppError('The quotation was sent — revise it to change discount or tax', 400)
+    const pricedFields = [data.discountPct, data.taxPct, data.paymentTerms, data.deliveryTerms, data.freightTerms, data.otherTerms]
+    if (existing.status === 'SENT' && pricedFields.some(v => v !== undefined)) {
+      throw new AppError('The quotation was sent — revise it to change discount, tax or terms', 400)
     }
     const { discountPct, taxPct, ...rest } = data
     const [quot] = await db.update(quotations).set(nonEmpty({
@@ -659,7 +706,7 @@ export const salesService = {
     if (!rfqItemList.length) throw new AppError('RFQ has no items to quote', 400)
     await assertItemsReleased(rfqItemList.map(i => i.itemId), 'quote them')
 
-    const [defaults, typeRates, settings] = await Promise.all([pricingDefaults(), getMachineTypeRates(), getCostingSettings()])
+    const [defaults, typeRates, settings, terms] = await Promise.all([pricingDefaults(), getMachineTypeRates(), getCostingSettings(), getQuoteTerms()])
     const costed = await Promise.all(rfqItemList.map(async rfqItem => ({
       itemId: rfqItem.itemId,
       ...await costedLine(rfqItem.itemId, { qty: num(rfqItem.qty) }, rfqItem.lotSize, defaults, { typeRates, settings }),
@@ -669,7 +716,7 @@ export const salesService = {
     const quot = await db.transaction(async (tx) => {
       const [created] = await tx
         .insert(quotations)
-        .values({ quotNo, rfqId, customerId: rfq.customerId, createdBy, status: 'DRAFT', validUntil: daysFromNow(settings.quoteValidityDays) })
+        .values({ ...terms, quotNo, rfqId, customerId: rfq.customerId, createdBy, status: 'DRAFT', validUntil: daysFromNow(settings.quoteValidityDays) })
         .returning({ id: quotations.id, quotNo: quotations.quotNo, status: quotations.status })
       await tx.insert(quotationItems).values(costed.map(c => quotationLineValues(created.id, c.itemId, c.line, c.snapshot)))
       await recalcQuotationTotal(created.id, tx)
@@ -779,6 +826,10 @@ export const salesService = {
         discountPct: quot.discountPct,
         taxPct: quot.taxPct,
         notes: quot.notes,
+        paymentTerms: quot.paymentTerms,
+        deliveryTerms: quot.deliveryTerms,
+        freightTerms: quot.freightTerms,
+        otherTerms: quot.otherTerms,
         revisionNo,
         rootQuotationId: rootId,
         createdBy,
@@ -843,6 +894,8 @@ export const salesService = {
       nreCost: num(existing.nreCost),
       overheadPct: num(existing.overheadPct),
       marginPct: num(existing.marginPct),
+      packingPct: num(existing.packingPct),
+      freightCost: num(existing.freightCost),
     }
     const defaults = await pricingDefaults()
     let result: { line: ReturnType<typeof computeQuotationLine>; snapshot?: LineSnapshot; warnings: string[] }
@@ -869,6 +922,7 @@ export const salesService = {
       const input: QuotationCostInput = {
         qty: num(l.qty), otherCost: num(l.otherCost), nreCost: num(l.nreCost),
         overheadPct: num(l.overheadPct), marginPct: num(l.marginPct),
+        packingPct: num(l.packingPct), freightCost: num(l.freightCost),
       }
       return { id: l.id, itemId: l.itemId, ...await costedLine(l.itemId, input, l.lotSize, defaults, { typeRates, settings }) }
     }))
@@ -895,6 +949,77 @@ export const salesService = {
   // ── COSTING SETTINGS ───────────────────────────────────────────────────────
   getCostingSettings: () => getCostingSettings(),
   updateCostingSettings: (data: UpdateCostingSettings, updatedBy: string) => updateCostingSettings(data, updatedBy),
+  getQuoteTerms: () => getQuoteTerms(),
+  updateQuoteTerms: (data: Partial<QuoteTerms>, updatedBy: string) => updateQuoteTerms(data, updatedBy),
+
+  /**
+   * Cost of one piece of an item from its routing, priced exactly like a new quote line with the shop defaults
+   * (scrap, overhead, margin, packing, freight) — Item → Piece cost.
+   */
+  pieceCost: async (itemId: string, qty: number, lotSize?: number) => {
+    const defaults = await pricingDefaults()
+    const { line, snapshot } = await costedLine(itemId, { qty }, lotSize, defaults)
+    return { breakdown: snapshot.costBreakdown as ItemCostEstimate['breakdown'], isEstimate: snapshot.isEstimate,
+      drawingNo: snapshot.drawingNo, drawingRevision: snapshot.drawingRevision, price: line }
+  },
+
+  /**
+   * What the customer receives: header, company and customer details, items with drawing revision, prices,
+   * totals and terms. Built from an explicit list of fields — internal costs, margins and breakdowns never
+   * leave the server here.
+   */
+  quotationDocument: async (id: string) => {
+    const [q] = await db
+      .select({
+        id: quotations.id, quotNo: quotations.quotNo, status: quotations.status, revisionNo: quotations.revisionNo,
+        createdAt: quotations.createdAt, validUntil: quotations.validUntil,
+        discountPct: quotations.discountPct, taxPct: quotations.taxPct, notes: quotations.notes,
+        paymentTerms: quotations.paymentTerms, deliveryTerms: quotations.deliveryTerms,
+        freightTerms: quotations.freightTerms, otherTerms: quotations.otherTerms,
+        rfqNo: rfqs.rfqNo,
+        customerName: customers.name, customerCode: customers.code, customerAddress: customers.address,
+        customerState: customers.state, customerGst: customers.gstNumber,
+        customerContact: customers.contactPerson, customerPhone: customers.phone, customerEmail: customers.email,
+      })
+      .from(quotations)
+      .innerJoin(customers, eq(quotations.customerId, customers.id))
+      .leftJoin(rfqs, eq(quotations.rfqId, rfqs.id))
+      .where(eq(quotations.id, id))
+      .limit(1)
+    if (!q) throw new AppError('Quotation not found', 404)
+
+    const lines = await db
+      .select({
+        itemCode: items.code, itemName: items.name, customerPartNo: items.customerPartNo,
+        drawingNo: quotationItems.drawingNo, drawingRevision: quotationItems.drawingRevision,
+        qty: quotationItems.qty, unitPrice: quotationItems.unitPrice, totalPrice: quotationItems.totalPrice,
+      })
+      .from(quotationItems)
+      .innerJoin(items, eq(quotationItems.itemId, items.id))
+      .where(eq(quotationItems.quotationId, id))
+      .orderBy(asc(items.code))
+
+    const company = await companyDetails()
+    const subtotal = lines.reduce((s, l) => s + num(l.totalPrice), 0)
+    return {
+      quotation: {
+        quotNo: q.quotNo, status: effectiveStatus(q.status, q.validUntil), revisionNo: q.revisionNo,
+        date: q.createdAt, validUntil: q.validUntil, rfqNo: q.rfqNo, notes: q.notes,
+      },
+      company,
+      customer: {
+        name: q.customerName, code: q.customerCode, address: q.customerAddress, state: q.customerState,
+        gstNumber: q.customerGst, contactPerson: q.customerContact, phone: q.customerPhone, email: q.customerEmail,
+      },
+      lines: lines.map((l, i) => ({
+        sr: i + 1, itemCode: l.itemCode, description: l.itemName, customerPartNo: l.customerPartNo,
+        drawingNo: l.drawingNo, drawingRevision: l.drawingRevision,
+        qty: num(l.qty), unitPrice: round(num(l.unitPrice), 2), totalPrice: round(num(l.totalPrice), 2),
+      })),
+      summary: quotationSummary(subtotal, num(q.discountPct), num(q.taxPct ?? DEFAULT_TAX_PCT)),
+      terms: { payment: q.paymentTerms, delivery: q.deliveryTerms, freight: q.freightTerms, other: q.otherTerms },
+    }
+  },
 
   // ── SALES ORDERS ───────────────────────────────────────────────────────────
   listSalesOrders: async (params: ListParams) => {
