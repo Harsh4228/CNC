@@ -13,7 +13,7 @@ import { eq, and, inArray, isNotNull, asc, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   items, itemBom, materials, itemRoutings, routingOperations, operations, vendors, operationTools, tools,
-  drawings, drawingRevisions, jobCards, workOrders,
+  drawings, drawingRevisions, jobCards, workOrders, jobTimeLogs, pieceOperations,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { getMachineTypeRates, type MachineTypeRate } from '@/modules/master/machineRates'
@@ -64,15 +64,41 @@ const itemActuals = async (itemId: string) => {
       isNotNull(jobCards.startedAt), isNotNull(jobCards.completedAt),
     ))
     .groupBy(jobCards.operationId)
+  // Where operators record activity timers, use them: setup = setup + first-piece time per job card,
+  // run per piece = loading + cycle + unloading + inspection + deburring ÷ finished pieces
+  const timed = await db
+    .select({
+      operationId: jobCards.operationId,
+      setupSec: sql<string>`coalesce(sum(${jobTimeLogs.durationSec}) filter (where ${jobTimeLogs.activity} in ('SETUP', 'FIRST_PIECE')), 0)`,
+      runSec: sql<string>`coalesce(sum(${jobTimeLogs.durationSec}) filter (where ${jobTimeLogs.activity} in ('LOADING', 'CYCLE', 'UNLOADING', 'INSPECTION', 'DEBURRING')), 0)`,
+      setupJobs: sql<string>`count(distinct ${jobTimeLogs.jobCardId}) filter (where ${jobTimeLogs.activity} in ('SETUP', 'FIRST_PIECE'))`,
+    })
+    .from(jobTimeLogs)
+    .innerJoin(jobCards, eq(jobTimeLogs.jobCardId, jobCards.id))
+    .innerJoin(workOrders, eq(jobCards.woId, workOrders.id))
+    .where(and(eq(workOrders.itemId, itemId), isNotNull(jobTimeLogs.endedAt)))
+    .groupBy(jobCards.operationId)
+  const timedPieces = await db
+    .select({ operationId: jobCards.operationId, n: sql<string>`count(*)` })
+    .from(pieceOperations)
+    .innerJoin(jobCards, eq(pieceOperations.jobCardId, jobCards.id))
+    .innerJoin(workOrders, eq(jobCards.woId, workOrders.id))
+    .where(and(eq(workOrders.itemId, itemId), inArray(pieceOperations.status, ['OK', 'REJECTED'])))
+    .groupBy(jobCards.operationId)
+
   const actuals = rows.map(r => {
     const pieces = Number(r.good) + Number(r.reject)
+    const t = timed.find(x => x.operationId === r.operationId)
+    const tPieces = Number(timedPieces.find(x => x.operationId === r.operationId)?.n ?? 0)
+    const timedCycle = t && tPieces > 0 && Number(t.runSec) > 0 ? round(Number(t.runSec) / 60 / tPieces, 2) : null
+    const timedSetup = t && Number(t.setupJobs) > 0 ? round(Number(t.setupSec) / 60 / Number(t.setupJobs), 1) : null
     return {
       operationId: r.operationId,
       jobs: Number(r.jobs),
       pieces,
       rejectRate: pieces > 0 ? Number(r.reject) / pieces : 0,
-      cycleMin: pieces > 0 ? round(Number(r.runMin) / pieces, 2) : null,
-      setupMin: numOrNull(r.setupMin) === null ? null : round(Number(r.setupMin), 1),
+      cycleMin: timedCycle ?? (pieces > 0 ? round(Number(r.runMin) / pieces, 2) : null),
+      setupMin: timedSetup ?? (numOrNull(r.setupMin) === null ? null : round(Number(r.setupMin), 1)),
     }
   })
   return actuals

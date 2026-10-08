@@ -437,6 +437,7 @@ export const productionService = {
         routingOperationId: jobCards.routingOperationId,
         woNo: workOrders.woNo,
         woStatus: workOrders.status,
+        woQty: workOrders.qty,
         itemId: workOrders.itemId,
         itemName: items.name,
         itemCode: items.code,
@@ -480,6 +481,7 @@ export const productionService = {
       workOrder: row.woId ? {
         woNo: row.woNo ?? '',
         status: row.woStatus,
+        qty: row.woQty,
         item: row.itemName ? { id: row.itemId, name: row.itemName, code: row.itemCode, drawingNo: row.drawingNo } : null,
       } : null,
       operation: row.operationName ? { name: row.operationName } : null,

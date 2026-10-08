@@ -1,7 +1,7 @@
 // shopfloor request validation schemas.
 // Wire with validate() / validateQuery() / validateParams() from @/middleware/validate
 import { z } from 'zod'
-import { downtimeReasonEnum } from '@/db/schema'
+import { downtimeReasonEnum, activityTypeEnum } from '@/db/schema'
 import { uuid, optUuid, optText, reqDate, optDate, idParams } from '@/utils/validation'
 
 // ── Local primitives ─────────────────────────────────────────────────────────
@@ -77,3 +77,26 @@ export type JobActionBody = z.infer<typeof jobActionBody>
 export type PauseBody = z.infer<typeof pauseBody>
 export type LogPiecesBody = z.infer<typeof logPiecesBody>
 export type LogDowntimeBody = z.infer<typeof logDowntimeBody>
+
+// ── Pieces & activity timeline ───────────────────────────────────────────────
+export const pieceParams = z.object({ id: uuid, pieceId: uuid })
+
+/** Start an activity timer (ends the running one). Per-piece activities name the piece. */
+export const activityBody = z.object({
+  operatorId: optUuid.optional(),
+  activity: z.enum(activityTypeEnum.enumValues),
+  pieceId: optUuid.optional(),
+  notes: optText(500).optional(),
+})
+export const stopActivityBody = z.object({ operatorId: optUuid.optional() })
+
+/** Finish one piece at this operation */
+export const pieceResultBody = z.object({
+  operatorId: optUuid.optional(),
+  result: z.enum(['OK', 'REJECTED', 'REWORK']),
+  rejectReason: z.string().trim().max(100).optional().nullable(),
+  notes: optText(1000).optional(),
+})
+
+export type ActivityBody = z.infer<typeof activityBody>
+export type PieceResultBody = z.infer<typeof pieceResultBody>

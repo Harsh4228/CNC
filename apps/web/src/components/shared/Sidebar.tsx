@@ -7,7 +7,7 @@ import {
   CalendarDays, CheckSquare, AlertTriangle, Hammer, Clipboard, Send,
   Receipt, DollarSign, BarChart3, UserCog, Shield, ChevronDown,
   ChevronRight, Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu,
-  Zap, Box, KeyRound
+  Zap, Box, KeyRound, Fingerprint
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -83,6 +83,7 @@ const navItems: NavItem[] = [
     children: [
       { label: 'Inspections', href: '/quality/inspections', icon: ClipboardCheck, module: 'quality' },
       { label: 'Piece-Wise Insp.', href: '/quality/piece-inspection', icon: Layers, module: 'quality' },
+      { label: 'Piece Records', href: '/quality/pieces', icon: Fingerprint, module: 'quality' },
       { label: 'Setting Approval', href: '/quality/setting-approval', icon: CheckSquare, module: 'quality' },
       { label: 'NCR', href: '/quality/ncr', icon: AlertTriangle, module: 'quality' },
       { label: 'CAPA', href: '/quality/capa', icon: BookOpen, module: 'quality' },

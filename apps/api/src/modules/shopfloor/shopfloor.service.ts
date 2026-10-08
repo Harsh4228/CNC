@@ -5,7 +5,7 @@ import {
   downtimeLogs, downtimeReasonEnum, toolConsumptionLogs, machines, employees,
   operationTools, tools, ncr, rejectReasons,
   maintenanceTickets,
-  workOrders, items, operations, shifts, users,
+  workOrders, items, operations, shifts, users, jobTimeLogs, productionPieces,
 } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { AppError } from '@/middleware/errorHandler'
@@ -71,19 +71,19 @@ const withProgress = <T extends { plannedQty: string | null; goodQty: string | n
   }
 }
 
-const assertOwner = (jc: { operatorId: string | null }, actor: Actor) => {
+export const assertOwner = (jc: { operatorId: string | null }, actor: Actor) => {
   if (actor.enforceOwner && jc.operatorId && jc.operatorId !== actor.operatorId) {
     throw new AppError('This job card is assigned to another operator', 403)
   }
 }
 
-const assertStatus = (jc: { status: JcStatus }, allowed: JcStatus[], action: string) => {
+export const assertStatus = (jc: { status: JcStatus }, allowed: JcStatus[], action: string) => {
   if (!allowed.includes(jc.status)) {
     throw new AppError(`Cannot ${action} a job card in ${jc.status} status`, 400)
   }
 }
 
-const findJobCard = async (id: string) => {
+export const findJobCard = async (id: string) => {
   const [jc] = await db
     .select({
       id: jobCards.id,
@@ -96,6 +96,8 @@ const findJobCard = async (id: string) => {
       rejectQty: jobCards.rejectQty,
       startedAt: jobCards.startedAt,
       routingOperationId: jobCards.routingOperationId,
+      isExternal: jobCards.isExternal,
+      woId: jobCards.woId,
     })
     .from(jobCards)
     .where(eq(jobCards.id, id))
@@ -141,6 +143,19 @@ const resolveRejectReasonIds = async (reasons: string[]) => {
 /** Splits `total` into `parts` whole numbers that add up exactly to `total`. */
 const splitQty = (total: number, parts: number) =>
   Array.from({ length: parts }, (_, i) => Math.floor(total / parts) + (i < total % parts ? 1 : 0))
+
+/** What runs on each job card right now: activity, piece and since when (operator lists, machine view). */
+const withCurrent = async <T extends { id: string }>(rows: T[]) => {
+  if (!rows.length) return rows.map(r => ({ ...r, current: null }))
+  const open = await db
+    .select({ jobCardId: jobTimeLogs.jobCardId, activity: jobTimeLogs.activity, startedAt: jobTimeLogs.startedAt,
+      pieceNo: productionPieces.pieceNo, serialNo: productionPieces.serialNo })
+    .from(jobTimeLogs)
+    .leftJoin(productionPieces, eq(jobTimeLogs.pieceId, productionPieces.id))
+    .where(and(inArray(jobTimeLogs.jobCardId, rows.map(r => r.id)), sql`${jobTimeLogs.endedAt} IS NULL`))
+  const byJob = new Map(open.map(o => [o.jobCardId, o]))
+  return rows.map(r => ({ ...r, current: byJob.get(r.id) ?? null }))
+}
 
 // Columns shared by operator job lists
 const jobListColumns = {
@@ -220,17 +235,19 @@ export const shopfloorService = {
       .leftJoin(operations, eq(jobCards.operationId, operations.id))
       .leftJoin(workOrders, eq(jobCards.woId, workOrders.id))
       .leftJoin(items, eq(workOrders.itemId, items.id))
-      .where(inArray(jobCards.status, ['PENDING', 'ASSIGNED']))
+      // Outsourced steps are handled by subcontracting, never on a shop-floor machine
+      .where(and(inArray(jobCards.status, ['PENDING', 'ASSIGNED']), eq(jobCards.isExternal, false)))
       .orderBy(jobCards.createdAt)
-    return rows.map(withProgress)
+    return withCurrent(rows.map(withProgress))
   },
 
   getMyJobs: async (operatorId: string) => {
     const rows = await jobListQuery().where(and(
       eq(jobCards.operatorId, operatorId),
       inArray(jobCards.status, ['PENDING', 'ASSIGNED', 'IN_PROGRESS', 'PAUSED']),
+      eq(jobCards.isExternal, false),
     ))
-    return rows.map(withProgress)
+    return withCurrent(rows.map(withProgress))
   },
 
   getMyCompletedToday: async (operatorId: string) => {
@@ -331,6 +348,7 @@ export const shopfloorService = {
     const jc = await findJobCard(id)
     assertStatus(jc, ['PENDING', 'ASSIGNED', 'PAUSED'], 'start')
     assertOwner(jc, actor)
+    if (jc.isExternal) throw new AppError(`${jc.jcNo} is an outsourced operation — it goes to the vendor through subcontracting, not on a machine`, 400)
 
     const resolvedMachineId = machineId ?? jc.machineId
     if (!resolvedMachineId) throw new AppError('No machine assigned to this job card. Please select a machine.', 400)
@@ -476,6 +494,39 @@ export const shopfloorService = {
     emitToRoom('dashboard', 'job-completed', { jobCardId: id })
 
     return { jobCardId: id, status: 'COMPLETED' }
+  },
+
+  /**
+   * Reopens a completed job card (finished by mistake, or pieces still to do) and puts it back in progress.
+   * Operators may reopen their own card only while work is still open; supervisors may reopen any card.
+   * The work order must still be open.
+   */
+  reopenJobCard: async (id: string, actor: Actor, openWork: number, machineId?: string | null, shiftId?: string | null) => {
+    const jc = await findJobCard(id)
+    assertStatus(jc, ['COMPLETED'], 'reopen')
+    assertOwner(jc, actor)
+    if (jc.isExternal) throw new AppError('Outsourced operations are handled in subcontracting, not on the shop floor', 400)
+    const [wo] = await db.select({ status: workOrders.status, woNo: workOrders.woNo }).from(workOrders).where(eq(workOrders.id, jc.woId)).limit(1)
+    if (wo && ['COMPLETED', 'CLOSED', 'CANCELLED'].includes(wo.status)) {
+      throw new AppError(`Work order ${wo.woNo} is ${wo.status.toLowerCase()} — its job cards cannot be reopened`, 400)
+    }
+    if (actor.enforceOwner && openWork <= 0) {
+      throw new AppError('All pieces of this job card are finished — ask your supervisor if it must be reopened', 400)
+    }
+    const resolvedMachineId = machineId ?? jc.machineId
+    if (!resolvedMachineId) throw new AppError('No machine assigned to this job card', 400)
+    const resolvedShiftId = shiftId ?? await shopfloorService.resolveShiftId(actor.operatorId)
+
+    await db.update(jobCards).set({ status: 'IN_PROGRESS', completedAt: null }).where(eq(jobCards.id, id))
+    await db.insert(jobCardLogs).values({
+      jobCardId: id, operatorId: actor.operatorId, machineId: resolvedMachineId, shiftId: resolvedShiftId,
+      action: 'RESUME', timestamp: new Date(), notes: 'Reopened after completion',
+    })
+    await db.update(machines).set({ currentStatus: 'RUNNING' }).where(eq(machines.id, resolvedMachineId))
+
+    emitToRoom('shopfloor', 'job-started', { jobCardId: id, woId: jc.woId, machineId: resolvedMachineId, operatorId: actor.operatorId })
+    emitToRoom('dashboard', 'job-started', { jobCardId: id, woId: jc.woId })
+    return { jobCardId: id, status: 'IN_PROGRESS' }
   },
 
   logPieces: async (id: string, actor: Actor, shiftId: string | null | undefined, goodQty: number, rejectQty: number, rejectReasonsIn: string[] = []) => {

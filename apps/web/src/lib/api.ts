@@ -2,7 +2,10 @@ import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import axiosRetry from 'axios-retry'
 import { useAuthStore } from '@/stores/auth.store'
 import { getAccessToken, renewSession, signOut, setOffline, SessionEndedError, type SessionResponse } from '@/lib/session'
-import type { UserSession, PermissionGroup, RoleInfo, PieceCost, QuotationDocument, QuoteTerms } from '@/types'
+import type {
+  UserSession, PermissionGroup, RoleInfo, PieceCost, QuotationDocument, QuoteTerms,
+  ActivityType, JobPieces, JobTimeline, ProductionLot, TimeAnalysis, LotOption, MeasurementUploadResult, PieceSearchHit, PieceHistory,
+} from '@/types'
 
 // ─── Axios Instance ───────────────────────────────────────────────────────────
 
@@ -690,6 +693,13 @@ export const storesApi = {
 // ─── Production ───────────────────────────────────────────────────────────────
 
 export const productionApi = {
+  /** Production lots of a work order (pieces numbered 1…n) */
+  getLots: (woId: string): Promise<ProductionLot[]> => api.get(`/production/work-orders/${woId}/lots`).then((r) => r.data),
+  createLot: (woId: string, data: { qty: number; materialLotId?: string | null; notes?: string; allowExcess?: boolean }) =>
+    api.post(`/production/work-orders/${woId}/lots`, data).then((r) => r.data),
+  /** Actual time per operation vs the routing plan */
+  getWorkOrderJobCards: (woId: string) => api.get(`/production/work-orders/${woId}/job-cards`).then((r) => r.data),
+  getTimeAnalysis: (woId: string): Promise<TimeAnalysis> => api.get(`/production/work-orders/${woId}/time-analysis`).then((r) => r.data),
   getWorkOrders: (params?: Record<string, unknown>) =>
     api.get('/production/work-orders', { params }).then((r) => r.data),
   getWorkOrder: (id: string) =>
@@ -743,8 +753,21 @@ export const shopfloorApi = {
     api.post(`/shopfloor/${jobCardId}/resume`, data ?? {}).then((r) => r.data),
   completeJob: (jobCardId: string, data?: unknown) =>
     api.post(`/shopfloor/${jobCardId}/complete`, data ?? {}).then((r) => r.data),
+  reopenJob: (jobCardId: string, data?: unknown) =>
+    api.post(`/shopfloor/${jobCardId}/reopen`, data ?? {}).then((r) => r.data),
   logPieces: (jobCardId: string, data: unknown) =>
     api.post(`/shopfloor/${jobCardId}/log-pieces`, data).then((r) => r.data),
+  // ── Lots, pieces and activity timers (one timer per job card; starting one ends the previous) ──
+  getJobPieces: (jobCardId: string): Promise<JobPieces> =>
+    api.get(`/shopfloor/job-cards/${jobCardId}/pieces`).then((r) => r.data),
+  getJobTimeline: (jobCardId: string): Promise<JobTimeline> =>
+    api.get(`/shopfloor/job-cards/${jobCardId}/timeline`).then((r) => r.data),
+  startActivity: (jobCardId: string, data: { activity: ActivityType; pieceId?: string | null; notes?: string }) =>
+    api.post(`/shopfloor/job-cards/${jobCardId}/activity`, data).then((r) => r.data),
+  stopActivity: (jobCardId: string) =>
+    api.post(`/shopfloor/job-cards/${jobCardId}/activity/stop`, {}).then((r) => r.data),
+  completePiece: (jobCardId: string, pieceId: string, data: { result: 'OK' | 'REJECTED' | 'REWORK'; rejectReason?: string | null; notes?: string }) =>
+    api.post(`/shopfloor/job-cards/${jobCardId}/pieces/${pieceId}/complete`, data).then((r) => r.data),
   getDailyProductionReport: (params?: Record<string, unknown>) =>
     api.get('/shopfloor/reports/daily-production', { params }).then((r) => r.data),
   getDowntimeReport: (params?: Record<string, unknown>) =>
@@ -754,6 +777,14 @@ export const shopfloorApi = {
 // ─── Quality ──────────────────────────────────────────────────────────────────
 
 export const qualityApi = {
+  // ── Piece records: inspection upload per lot, history by serial ──
+  searchLots: (search?: string): Promise<LotOption[]> => api.get('/quality/lots', { params: { search } }).then((r) => r.data),
+  measurementTemplate: (lotId: string): Promise<Blob> =>
+    api.get(`/quality/lots/${lotId}/measurement-template`, { responseType: 'blob' }).then((r) => r.data),
+  uploadMeasurements: (data: FormData): Promise<MeasurementUploadResult> =>
+    api.post('/quality/piece-measurements/upload', data, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data),
+  searchPieces: (search: string): Promise<PieceSearchHit[]> => api.get('/quality/pieces', { params: { search } }).then((r) => r.data),
+  pieceHistory: (serial: string): Promise<PieceHistory> => api.get(`/quality/pieces/${encodeURIComponent(serial)}`).then((r) => r.data),
   getInspections: (params?: Record<string, unknown>) =>
     api.get('/quality/inspections', { params }).then((r) => r.data),
   getInspection: (id: string) =>
@@ -1099,21 +1130,12 @@ export const notificationsApi = {
 // ─── Reports ──────────────────────────────────────────────────────────────────
 
 export const reportsApi = {
+  /** OEE per machine per day */
   getOEE: (params?: Record<string, unknown>) =>
     api.get('/reports/oee', { params }).then((r) => r.data),
-  getOrderProgress: (params?: Record<string, unknown>) =>
-    api.get('/reports/order-progress', { params }).then((r) => r.data),
-  getQuality: (params?: Record<string, unknown>) =>
-    api.get('/reports/quality', { params }).then((r) => r.data),
-  getTraceability: (params?: Record<string, unknown>) =>
-    api.get('/reports/traceability', { params }).then((r) => r.data),
-  getCost: (params?: Record<string, unknown>) =>
-    api.get('/reports/cost', { params }).then((r) => r.data),
-  export: (reportType: string, format: 'pdf' | 'excel', params?: Record<string, unknown>) =>
-    api.get(`/reports/${reportType}/export`, {
-      params: { format, ...params },
-      responseType: 'blob',
-    }).then((r) => r.data),
+  /** The entries behind a report number: who logged what, when, where — and the downtime */
+  getDetail: (params: Record<string, unknown>) =>
+    api.get('/reports/detail', { params }).then((r) => r.data),
 }
 
 // ─── Portal (Customer-facing) ─────────────────────────────────────────────────

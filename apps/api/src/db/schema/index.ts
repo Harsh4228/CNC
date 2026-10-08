@@ -42,3 +42,6 @@ export * from './safety.schema'
 
 // System
 export * from './system.schema'
+
+// Piece traceability & operator time recording
+export * from './traceability.schema'

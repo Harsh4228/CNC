@@ -1,5 +1,6 @@
 import { eq, and, count, asc, gte, lte, lt, sql, inArray, SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
+import { oeeReport } from '@/modules/reports/reports.service'
 import {
   workOrders, jobCards, machines, employees, invoices,
   pieceLogs, downtimeLogs, maintenanceTickets, materials, materialLots,
@@ -282,64 +283,8 @@ export const dashboardService = {
     return { openTickets, pmSchedules }
   },
 
-  getOEEReport: async (machineId?: string, dateFrom?: Date, dateTo?: Date) => {
-    const { from, to } = defaultRange(dateFrom, dateTo)
-    const periodDays = Math.max(1, (to.getTime() - from.getTime()) / DAY_MS)
-
-    const machineList = await db
-      .select({ id: machines.id, code: machines.code, name: machines.name })
-      .from(machines)
-      .where(machineId ? eq(machines.id, machineId) : eq(machines.isActive, true))
-      .orderBy(asc(machines.code))
-
-    const results = await Promise.all(machineList.map(async machine => {
-      const o = await computeOee(machine.id, from, to)
-      const runningMin = Math.max(0, o.periodMin - o.downtimeMin)
-      return {
-        machineId: machine.id,
-        machineCode: machine.code,
-        machineName: machine.name,
-        date: from.toISOString().slice(0, 10),
-        availability: o.availability,
-        quality: o.quality,
-        performance: o.performance,
-        oee: o.oee,
-        plannedHours: round1(o.periodMin / 60),
-        runningHours: round1(runningMin / 60),
-        idleHours: 0,
-        breakdownHours: round1(o.downtimeMin / 60),
-        downtime: Math.round(o.downtimeMin),
-        goodPieces: o.goodPieces,
-        rejectPieces: o.rejectPieces,
-        rejectedPieces: o.rejectPieces,
-      }
-    }))
-
-    const n = results.length
-    const avg = (pick: (r: typeof results[number]) => number, fallback = 0) =>
-      n ? results.reduce((s, r) => s + pick(r), 0) / n : fallback
-    const avgAvail = avg(r => r.availability)
-    const avgQual = avg(r => r.quality)
-    const avgPerf = avg(r => r.performance, PERFORMANCE_PLACEHOLDER)
-    const totalGoodPieces = results.reduce((s, r) => s + r.goodPieces, 0)
-    const totalRejectPieces = results.reduce((s, r) => s + r.rejectPieces, 0)
-
-    return {
-      summary: {
-        oee: round1((avgAvail * avgQual * avgPerf) / 10000),
-        availability: round1(avgAvail),
-        quality: round1(avgQual),
-        performance: round1(avgPerf),
-        avgRunningHours: round1(avg(r => r.runningHours) / periodDays),
-        totalDowntime: round1(results.reduce((s, r) => s + r.breakdownHours, 0)),
-        totalGoodPieces,
-        totalRejectPieces,
-        rejectionRate: Math.round(pct(totalRejectPieces, totalGoodPieces + totalRejectPieces) * 100) / 100,
-      },
-      trend: results.map(r => ({ date: r.date, oee: r.oee, availability: r.availability, quality: r.quality, performance: r.performance })),
-      tableData: results,
-    }
-  },
+  /** OEE per machine per day (reports.service.ts) */
+  getOEEReport: (machineId?: string, dateFrom?: Date, dateTo?: Date) => oeeReport(machineId, dateFrom, dateTo),
 
   getOrderPipeline: async (customerId?: string, risk?: 'LOW' | 'MEDIUM' | 'HIGH') => {
     const now = new Date()

@@ -11,7 +11,8 @@
     "db:studio": "drizzle-kit studio",
     "db:seed": "bun run src/db/seed.ts",
     "setup": "bun run src/db/setup.ts",
-    "compare:extraction": "bun run src/scripts/compareExtraction.ts"
+    "compare:extraction": "bun run src/scripts/compareExtraction.ts",
+    "demo:data": "bun run src/scripts/demoShopData.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",

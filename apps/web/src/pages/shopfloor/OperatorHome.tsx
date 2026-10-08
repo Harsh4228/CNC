@@ -16,6 +16,13 @@ import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/hooks/useAuth'
 import { shopfloorApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { useLiveEvents } from '@/lib/live'
+
+const ACTIVITY_LABEL: Record<string, string> = {
+  SETUP: 'Setup', FIRST_PIECE: 'First piece', LOADING: 'Loading', CYCLE: 'Cycle', UNLOADING: 'Unloading',
+  INSPECTION: 'Inspection', DEBURRING: 'Deburring', TOOL_CHANGE: 'Tool change', WAITING: 'Waiting', OTHER: 'Other',
+}
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 function getShiftLabel(date: Date): string {
   const h = date.getHours()
@@ -64,6 +71,12 @@ export default function OperatorHome() {
     queryKey: ['my-history'],
     queryFn: shopfloorApi.getMyHistory,
     refetchInterval: 60000,
+  })
+
+  // Live: jobs started / finished and pieces recorded anywhere on the floor
+  useLiveEvents(['job-activity', 'piece-completed', 'job-started', 'job-completed', 'machine-status-changed'], () => {
+    void refetchMy()
+    void refetchAvail()
   })
 
   const handleScan = async (qrCode: string) => {
@@ -148,6 +161,40 @@ export default function OperatorHome() {
           SCAN JOB CARD QR CODE
         </Button>
 
+        {/* No QR at hand: pick the job card by number */}
+        <Select value="" onValueChange={(jobId) => navigate(`/shopfloor/job/${jobId}`)}>
+          <SelectTrigger className="h-14 bg-white text-base" aria-label="Choose a job card">
+            <SelectValue placeholder="…or choose the job card number" />
+          </SelectTrigger>
+          <SelectContent className="max-h-80">
+            {[...activeJobs, ...myAssignedJobs].length > 0 && (
+              <SelectGroup>
+                <SelectLabel>My jobs</SelectLabel>
+                {[...activeJobs, ...myAssignedJobs].map((j) => (
+                  <SelectItem key={j.id} value={j.id} className="py-2.5">
+                    <span className="font-mono font-semibold">{j.jcNo}</span> · {j.itemName ?? ''} · {j.operationName ?? ''}
+                    {j.status === 'IN_PROGRESS' ? ' · running' : j.status === 'PAUSED' ? ' · paused' : ''}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            )}
+            {openJobs.length > 0 && (
+              <SelectGroup>
+                <SelectLabel>Available work</SelectLabel>
+                {openJobs.map((j) => (
+                  <SelectItem key={j.id} value={j.id} className="py-2.5">
+                    <span className="font-mono font-semibold">{j.jcNo}</span> · {j.itemName ?? ''} · {j.operationName ?? ''}
+                    {j.woNo ? ` · ${j.woNo}` : ''}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            )}
+            {[...activeJobs, ...myAssignedJobs, ...openJobs].length === 0 && (
+              <div className="px-3 py-4 text-sm text-muted-foreground">No open job cards right now.</div>
+            )}
+          </SelectContent>
+        </Select>
+
         {/* No employee linked warning */}
         {!user?.employeeId && (
           <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3">
@@ -201,6 +248,14 @@ export default function OperatorHome() {
                           {job.machineName && <span><Layers className="inline h-3.5 w-3.5 mr-1" />{job.machineName}</span>}
                           {job.woNo && <span className="font-mono">WO: {job.woNo}</span>}
                         </div>
+                        {/* What is on the machine right now */}
+                        {job.current && (
+                          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800">
+                            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                            {ACTIVITY_LABEL[job.current.activity] ?? job.current.activity}{job.current.pieceNo ? ` · piece ${job.current.pieceNo}` : ''}
+                            <span className="font-normal text-emerald-700">since {format(new Date(job.current.startedAt), 'HH:mm')}</span>
+                          </p>
+                        )}
                       </div>
                       <div className="text-right shrink-0">
                         <p className={cn('text-3xl font-bold tabular-nums', isIP ? 'text-emerald-600' : 'text-amber-600')}>
@@ -215,7 +270,7 @@ export default function OperatorHome() {
                       className={cn('h-2.5 mt-3', isIP ? '[&>div]:bg-emerald-500' : '[&>div]:bg-amber-500')}
                     />
                     <p className={cn('text-xs font-semibold mt-2 flex items-center justify-end gap-1', isIP ? 'text-emerald-700' : 'text-amber-700')}>
-                      {isIP ? 'Tap to log pieces or pause' : 'Tap to resume'} <ArrowRight className="h-3 w-3" />
+                      {isIP ? 'Tap to continue' : 'Tap to resume'} <ArrowRight className="h-3 w-3" />
                     </p>
                   </button>
                 )
