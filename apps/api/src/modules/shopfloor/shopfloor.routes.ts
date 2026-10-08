@@ -5,6 +5,7 @@ import { validate } from '@/middleware/validate'
 import {
   jobCardParams, machineParams, qrParams, scanBody, jobActionBody, pauseBody, logPiecesBody,
   logDowntimeBody, operatorQuery, dailyProductionQuery, downtimeReportQuery,
+  pieceParams, activityBody, stopActivityBody, pieceResultBody,
 } from './shopfloor.validators'
 
 const router = Router()
@@ -27,7 +28,14 @@ router.post('/job-cards/:id/pause', operate, pause, shopfloorController.pauseJob
 router.post('/job-cards/:id/resume', operate, jobAction, shopfloorController.resumeJobCard)
 router.post('/job-cards/:id/stop', operate, jobAction, shopfloorController.stopJobCard)
 router.post('/job-cards/:id/complete', operate, jobAction, shopfloorController.stopJobCard)
+router.post('/job-cards/:id/reopen', operate, jobAction, shopfloorController.reopenJobCard)
 router.post('/job-cards/:id/log-pieces', operate, logPieces, shopfloorController.logPieces)
+// Pieces of the job's lots, the operator's activity timers and piece results (pieceTracking.service.ts)
+router.get('/job-cards/:id/pieces', requirePermission('shopfloor.view', 'production.view', 'quality.view'), validate({ params: jobCardParams }), shopfloorController.jobPieces)
+router.get('/job-cards/:id/timeline', requirePermission('shopfloor.view', 'production.view', 'quality.view'), validate({ params: jobCardParams }), shopfloorController.timeline)
+router.post('/job-cards/:id/activity', operate, validate({ params: jobCardParams, body: activityBody }), shopfloorController.startActivity)
+router.post('/job-cards/:id/activity/stop', operate, validate({ params: jobCardParams, body: stopActivityBody }), shopfloorController.stopActivity)
+router.post('/job-cards/:id/pieces/:pieceId/complete', operate, validate({ params: pieceParams, body: pieceResultBody }), shopfloorController.completePiece)
 router.get('/job-cards/:id/status', view, validate({ params: jobCardParams }), shopfloorController.getJobCardStatus)
 // Aliases used by frontend (without 'job-cards' prefix)
 router.post('/:id/start', operate, jobAction, shopfloorController.startJobCard)
@@ -35,6 +43,7 @@ router.post('/:id/pause', operate, pause, shopfloorController.pauseJobCard)
 router.post('/:id/resume', operate, jobAction, shopfloorController.resumeJobCard)
 router.post('/:id/stop', operate, jobAction, shopfloorController.stopJobCard)
 router.post('/:id/complete', operate, jobAction, shopfloorController.stopJobCard)
+router.post('/:id/reopen', operate, jobAction, shopfloorController.reopenJobCard)
 router.post('/:id/log-pieces', operate, logPieces, shopfloorController.logPieces)
 router.post('/downtime', operate, validate({ body: logDowntimeBody }), shopfloorController.logDowntime)
 router.get('/available-jobs', operate, shopfloorController.getAvailableJobs)

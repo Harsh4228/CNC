@@ -19,6 +19,9 @@ import { toast } from '@/components/ui/use-toast'
 import { shopfloorApi, productionApi, engineeringApi, masterApi, storesApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
+import { PieceWorkPanel } from '@/components/shopfloor/PieceWorkPanel'
+import { useLiveEvents } from '@/lib/live'
+import type { JobPieces } from '@/types'
 
 const REJECT_REASONS = ['DIMENSION', 'TOOL_WEAR', 'MATERIAL', 'OPERATOR_ERROR', 'SETUP', 'MACHINE', 'OTHER']
 const PAUSE_REASONS = ['BREAKDOWN', 'NO_MATERIAL', 'POWER_CUT', 'CHANGEOVER', 'WAITING_INSPECTION', 'NO_OPERATOR', 'OTHER']
@@ -102,6 +105,16 @@ export default function JobExecution() {
     return () => { if (timerRef.current) clearInterval(timerRef.current) }
   }, [jc?.status, jc?.startedAt])
 
+  // Piece mode: the work order has lots → counts come from piece results, not the quantity log
+  const { data: pieceData } = useQuery<JobPieces>({ queryKey: ['job-pieces', id], queryFn: () => shopfloorApi.getJobPieces(id!), enabled: !!id })
+  const pieceMode = (pieceData?.lots.length ?? 0) > 0
+  const openPieces = (pieceData?.pieces ?? []).filter((p) => p.state === 'AVAILABLE' || p.state === 'IN_PROCESS' || p.state === 'REWORK').length
+
+  // Live: counts / status change from this tablet, another one or the supervisor
+  useLiveEvents(['piece-completed', 'job-activity', 'job-started', 'job-completed', 'machine-status-changed'], (_e, d) => {
+    if (d.jobCardId === id) invalidate()
+  })
+
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['shopfloor-jc', id] })
     qc.invalidateQueries({ queryKey: ['shopfloor-jc-status', id] })
@@ -148,6 +161,12 @@ export default function JobExecution() {
     mutationFn: () => shopfloorApi.resumeJob(id!, { operatorId, machineId: effectiveMachineId }),
     onSuccess: () => { invalidate(); toast({ title: 'Job resumed!' }) },
     onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const reopenMutation = useMutation({
+    mutationFn: () => shopfloorApi.reopenJob(id!, { operatorId, machineId: effectiveMachineId }),
+    onSuccess: () => { invalidate(); toast({ title: 'Job reopened', description: 'Carry on with the remaining pieces.' }) },
+    onError: (error: any) => toast({ title: 'Cannot reopen', description: error?.response?.data?.message, variant: 'destructive' }),
   })
 
   const completeMutation = useMutation({
@@ -303,8 +322,20 @@ export default function JobExecution() {
           )}
         </div>
 
-        {/* Timer */}
-        {jc?.status === 'IN_PROGRESS' && (
+        {/* === Lots, pieces and activity timers === */}
+        {id && jc?.woId && (
+          <PieceWorkPanel
+            jobCardId={id}
+            woId={jc.woId}
+            jobStatus={jc.status}
+            woQty={Number(jc?.workOrder?.qty ?? jc?.plannedQty ?? 0)}
+            machineName={jc?.machine ? `${jc.machine.code ?? ''} ${jc.machine.name ?? ''}`.trim() : null}
+            onChanged={invalidate}
+          />
+        )}
+
+        {/* Timer (quantity mode — piece mode has its own timer above) */}
+        {jc?.status === 'IN_PROGRESS' && !pieceMode && (
           <div className="text-center">
             <p className="text-7xl font-mono font-bold text-emerald-600">{formatTimer(elapsedSeconds)}</p>
             <p className="text-muted-foreground mt-1 text-sm">Running Time</p>
@@ -312,7 +343,7 @@ export default function JobExecution() {
         )}
 
         {/* Cycle time */}
-        {jc?.status === 'IN_PROGRESS' && (
+        {jc?.status === 'IN_PROGRESS' && !pieceMode && (
           <div className="rounded-xl bg-white border shadow-sm px-4 py-3 flex items-center justify-between">
             <div>
               <p className="text-xs text-muted-foreground uppercase tracking-wider">Actual Cycle Time</p>
@@ -387,6 +418,7 @@ export default function JobExecution() {
 
           {jc?.status === 'IN_PROGRESS' && (
             <>
+              {!pieceMode && (
               <Button
                 size="lg"
                 className="w-full bg-emerald-600 hover:bg-emerald-700 text-2xl font-bold"
@@ -395,24 +427,31 @@ export default function JobExecution() {
               >
                 <Plus className="mr-3 h-8 w-8" /> LOG PIECES
               </Button>
+              )}
+              {pieceMode && (
+                <div className="border-t pt-3">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Whole job card</p>
+                  <p className="text-xs text-muted-foreground">Pause the job for a break or breakdown. Finish it only when this operation is done for all pieces.</p>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <Button
                   size="lg"
-                  className="bg-amber-500 hover:bg-amber-600 text-white text-xl font-bold"
-                  style={{ height: '64px' }}
+                  className={cn('text-white font-bold', pieceMode ? 'bg-amber-500 hover:bg-amber-600 text-lg' : 'bg-amber-500 hover:bg-amber-600 text-xl')}
+                  style={{ height: pieceMode ? '56px' : '64px' }}
                   onClick={() => { setPauseReason(''); setPauseOpen(true) }}
                 >
-                  <Pause className="mr-2 h-6 w-6" /> PAUSE
+                  <Pause className="mr-2 h-6 w-6" /> {pieceMode ? 'Pause job' : 'PAUSE'}
                 </Button>
                 <Button
                   size="lg"
-                  variant="destructive"
-                  className="text-xl font-bold"
-                  style={{ height: '64px' }}
+                  variant={pieceMode ? 'outline' : 'destructive'}
+                  className={cn('font-bold', pieceMode ? 'border-red-300 text-red-700 hover:bg-red-50 text-lg' : 'text-xl')}
+                  style={{ height: pieceMode ? '56px' : '64px' }}
                   onClick={() => setCompleteOpen(true)}
                   disabled={completeMutation.isPending}
                 >
-                  <Square className="mr-2 h-6 w-6" /> COMPLETE
+                  <Square className="mr-2 h-6 w-6" /> {pieceMode ? 'Finish job card' : 'COMPLETE'}
                 </Button>
               </div>
               <Button
@@ -441,7 +480,8 @@ export default function JobExecution() {
               >
                 {resumeMutation.isPending ? 'Resuming...' : '▶ RESUME JOB'}
               </Button>
-              <div className="grid grid-cols-2 gap-3">
+              <div className={cn('grid gap-3', pieceMode ? 'grid-cols-1' : 'grid-cols-2')}>
+                {!pieceMode && (
                 <Button
                   size="lg"
                   className="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold"
@@ -450,6 +490,7 @@ export default function JobExecution() {
                 >
                   <Plus className="mr-2 h-5 w-5" /> Log Pieces
                 </Button>
+                )}
                 <Button
                   size="lg"
                   variant="destructive"
@@ -458,7 +499,7 @@ export default function JobExecution() {
                   onClick={() => setCompleteOpen(true)}
                   disabled={completeMutation.isPending}
                 >
-                  <Square className="mr-2 h-5 w-5" /> Complete
+                  <Square className="mr-2 h-5 w-5" /> {pieceMode ? 'Finish job card' : 'Complete'}
                 </Button>
               </div>
             </>
@@ -473,6 +514,12 @@ export default function JobExecution() {
                   Completed at {format(new Date(jc.completedAt), 'HH:mm, dd MMM')}
                 </p>
               )}
+              {pieceMode && openPieces > 0 && (
+                <p className="mt-2 text-sm font-medium text-amber-700">{openPieces} piece{openPieces === 1 ? '' : 's'} not finished at this operation</p>
+              )}
+              <Button variant="outline" className="mt-3 h-12 px-6 text-base" disabled={reopenMutation.isPending} onClick={() => reopenMutation.mutate()}>
+                Reopen job — continue work
+              </Button>
             </div>
           )}
         </div>
@@ -750,8 +797,15 @@ export default function JobExecution() {
             </div>
           </div>
 
-          {/* Final batch entry */}
-          <div>
+          {pieceMode && openPieces > 0 && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <b>{openPieces} piece{openPieces === 1 ? '' : 's'}</b> of this work order still to do at this operation. Finish the job card only if
+              no more pieces will be made here.
+            </div>
+          )}
+
+          {/* Final batch entry (quantity mode only — with lots, pieces are recorded one by one) */}
+          <div className={pieceMode ? 'hidden' : undefined}>
             <p className="text-sm font-semibold text-foreground mb-3">Log Final Batch (optional)</p>
             <div className="grid grid-cols-2 gap-3">
               <FormField label="Good Qty">

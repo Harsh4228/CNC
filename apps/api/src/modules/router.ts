@@ -11,6 +11,7 @@ import storesRoutes from './stores/stores.routes'
 import productionRoutes from './production/production.routes'
 import shopfloorRoutes from './shopfloor/shopfloor.routes'
 import qualityRoutes from './quality/quality.routes'
+import pieceInspectionRoutes from './quality/pieceInspection.routes'
 import toolroomRoutes from './toolroom/toolroom.routes'
 import maintenanceRoutes from './maintenance/maintenance.routes'
 import dispatchRoutes from './dispatch/dispatch.routes'
@@ -22,6 +23,7 @@ import notificationsRoutes from './notifications/notifications.routes'
 import portalRoutes from './portal/portal.routes'
 import adminRoutes from './admin/admin.routes'
 import accessRoutes from './access/access.routes'
+import reportsRoutes from './reports/reports.routes'
 
 const router = Router()
 
@@ -46,6 +48,7 @@ router.use('/stores', ...staff, storesRoutes)
 router.use('/production', ...staff, productionRoutes)
 router.use('/shopfloor', ...staff, shopfloorRoutes)
 router.use('/quality', ...staff, qualityRoutes)
+router.use('/quality', ...staff, pieceInspectionRoutes)
 router.use('/toolroom', ...staff, toolroomRoutes)
 router.use('/maintenance', ...staff, maintenanceRoutes)
 router.use('/dispatch', ...staff, dispatchRoutes)
@@ -53,6 +56,8 @@ router.use('/finance', ...staff, financeRoutes)
 router.use('/hr', ...staff, hrRoutes)
 router.use('/safety', ...staff, safetyRoutes)
 router.use('/dashboard', ...staff, dashboardRoutes)
+// Reports: OEE per machine-day and drill-down to the entries behind every number
+router.use('/reports', ...staff, reportsRoutes)
 router.use('/notifications', ...staff, notificationsRoutes)
 
 // Customer portal (has its own auth)

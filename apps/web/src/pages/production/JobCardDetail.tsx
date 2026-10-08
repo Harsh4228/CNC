@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, QrCode, ClipboardCheck } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -7,12 +7,15 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { productionApi } from '@/lib/api'
 import { formatDate, formatDateTime } from '@/lib/utils'
+import { JobLiveStatus } from '@/components/production/JobLiveStatus'
 
 export default function JobCardDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
 
+  const qc = useQueryClient()
   const { data: jc } = useQuery({ queryKey: ['job-card', id], queryFn: () => productionApi.getJobCard(id!) })
+  const refreshCard = () => { void qc.invalidateQueries({ queryKey: ['job-card', id] }) }
 
   return (
     <div className="space-y-6">
@@ -66,6 +69,11 @@ export default function JobCardDetail() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Live: piece and activity on the machine, piece states at this operation */}
+      {id && jc && !jc.isExternal && (
+        <JobLiveStatus jobCardId={id} woId={jc.woId} machineName={jc.machine ? `${jc.machine.code ?? ''} ${jc.machine.name ?? ''}`.trim() : null} onChanged={refreshCard} />
+      )}
 
       {jc?.qrCode && (
         <Card>

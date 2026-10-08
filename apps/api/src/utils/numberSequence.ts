@@ -21,6 +21,7 @@ const DEFAULT_SEQUENCES: Record<string, { prefix: string; padLength: number }> =
   MATERIAL_ISSUE: { prefix: 'MI', padLength: 5 },
   LOT: { prefix: 'LOT', padLength: 6 },
   SA: { prefix: 'SA', padLength: 5 },
+  PRODUCTION_LOT: { prefix: 'PL', padLength: 5 },
 }
 
 export const generateNumber = async (entityType: string): Promise<string> => {

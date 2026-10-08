@@ -11,6 +11,7 @@ import { Progress } from '@/components/ui/progress'
 import { toast } from '@/components/ui/use-toast'
 import { productionApi } from '@/lib/api'
 import { formatDate, formatDateTime } from '@/lib/utils'
+import { WorkOrderLotsAnalysis } from '@/components/production/WorkOrderLotsAnalysis'
 
 export default function WorkOrderDetail() {
   const { id } = useParams<{ id: string }>()
@@ -128,6 +129,9 @@ export default function WorkOrderDetail() {
         confirmLabel="Release"
         variant="default"
       />
+
+      {/* Lots (pieces numbered 1…n) and actual time vs plan */}
+      {id && wo && <WorkOrderLotsAnalysis woId={id} woQty={Number(wo.qty ?? 0)} woStatus={wo.status} />}
 
       <ConfirmDialog
         open={confirmCancel}

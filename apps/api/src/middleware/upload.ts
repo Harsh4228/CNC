@@ -23,6 +23,7 @@ const fileFilter = (_req: Express.Request, file: Express.Multer.File, cb: multer
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     'application/vnd.ms-excel',
     'text/plain',
+    'text/csv',
     'application/octet-stream',
   ]
   // CAM output (G-code) has no registered type: browsers send it empty or as octet-stream → allow by extension
