@@ -1,0 +1,53 @@
+// Run: bun test   (from apps/api) — piece readiness, first-off and work order status rules of production tasks
+import { test, expect } from 'bun:test'
+import {
+  classifyPiece, initialFirstOff, nextWoStatus, addToCounts, emptyCounts, FIRST_OFF_CLEARED, FIRST_OFF_REUSABLE,
+} from '../src/modules/production/taskRules'
+
+test('piece readiness at a task', () => {
+  // First operation: queued = ready
+  expect(classifyPiece({ opStatus: 'QUEUED', pieceStatus: 'IN_PROCESS', prevStatus: null, hasPrev: false })).toBe('READY')
+  // Later operation: ready once OK at the previous one, else waiting
+  expect(classifyPiece({ opStatus: 'QUEUED', pieceStatus: 'IN_PROCESS', prevStatus: 'OK', hasPrev: true })).toBe('READY')
+  expect(classifyPiece({ opStatus: 'QUEUED', pieceStatus: 'IN_PROCESS', prevStatus: 'IN_PROCESS', hasPrev: true })).toBe('WAITING')
+  expect(classifyPiece({ opStatus: 'QUEUED', pieceStatus: 'REWORK', prevStatus: 'REWORK', hasPrev: true })).toBe('WAITING')
+  expect(classifyPiece({ opStatus: 'QUEUED', pieceStatus: 'IN_PROCESS', prevStatus: 'AT_VENDOR', hasPrev: true })).toBe('WAITING')
+  expect(classifyPiece({ opStatus: 'QUEUED', pieceStatus: 'IN_PROCESS', prevStatus: null, hasPrev: true })).toBe('WAITING')
+  // Rejected elsewhere: ignored here
+  expect(classifyPiece({ opStatus: 'QUEUED', pieceStatus: 'REJECTED', prevStatus: 'REJECTED', hasPrev: true })).toBe('REJECTED_EARLIER')
+  expect(classifyPiece({ opStatus: 'QUEUED', pieceStatus: 'SCRAPPED', prevStatus: null, hasPrev: false })).toBe('REJECTED_EARLIER')
+  // Its own state here otherwise
+  for (const s of ['IN_PROCESS', 'OK', 'REJECTED', 'REWORK', 'AT_VENDOR'] as const) {
+    expect(classifyPiece({ opStatus: s, pieceStatus: 'IN_PROCESS', prevStatus: 'OK', hasPrev: true })).toBe(s)
+  }
+})
+
+test('first-off per step', () => {
+  expect(initialFirstOff({ isExternal: false, operationType: 'MACHINING' })).toBe('PENDING')
+  expect(initialFirstOff({ isExternal: false, operationType: null })).toBe('PENDING')
+  expect(initialFirstOff({ isExternal: true, operationType: 'MACHINING' })).toBe('NOT_REQUIRED')
+  for (const t of ['INSPECTION', 'QUALITY_CHECK', 'DEBURRING', 'ASSEMBLY']) {
+    expect(initialFirstOff({ isExternal: false, operationType: t })).toBe('NOT_REQUIRED')
+  }
+  expect(FIRST_OFF_CLEARED).not.toContain('REQUESTED')
+  expect(FIRST_OFF_CLEARED).not.toContain('REJECTED')
+  expect(FIRST_OFF_REUSABLE).not.toContain('NOT_REQUIRED')
+})
+
+test('work order status follows its pieces', () => {
+  expect(nextWoStatus('RELEASED', { totalPieces: 10, openPieces: 10, anyStarted: false })).toBe('RELEASED')
+  expect(nextWoStatus('RELEASED', { totalPieces: 10, openPieces: 10, anyStarted: true })).toBe('IN_PROGRESS')
+  expect(nextWoStatus('IN_PROGRESS', { totalPieces: 10, openPieces: 0, anyStarted: true })).toBe('COMPLETED')
+  expect(nextWoStatus('ON_HOLD', { totalPieces: 10, openPieces: 0, anyStarted: true })).toBe('ON_HOLD')
+  expect(nextWoStatus('CLOSED', { totalPieces: 10, openPieces: 3, anyStarted: true })).toBe('CLOSED')
+  expect(nextWoStatus('RELEASED', { totalPieces: 0, openPieces: 0, anyStarted: false })).toBe('RELEASED')
+})
+
+test('counts skip pieces rejected earlier', () => {
+  const c = emptyCounts()
+  addToCounts(c, 'READY', 3)
+  addToCounts(c, 'WAITING', 2)
+  addToCounts(c, 'OK', 4)
+  addToCounts(c, 'REJECTED_EARLIER', 5)
+  expect(c).toEqual({ planned: 9, ready: 3, waiting: 2, inProcess: 0, ok: 4, rejected: 0, rework: 0, atVendor: 0 })
+})

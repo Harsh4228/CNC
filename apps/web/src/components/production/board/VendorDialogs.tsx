@@ -1,0 +1,157 @@
+// Outsourced steps: send ready pieces to the vendor (challan), receive them back OK / rejected.
+import { useEffect, useRef, useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { Modal } from '@/components/shared/Modal'
+import { FormField } from '@/components/shared/FormField'
+import { VendorCombobox } from '@/components/shared/VendorCombobox'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { toast } from '@/components/ui/use-toast'
+import { productionApi } from '@/lib/api'
+import { cn } from '@/lib/utils'
+import type { TaskSummary } from '@/types/production'
+import { PiecePicker, useTaskPieces } from './pickers'
+import { errMsg, useRefreshProduction } from './boardUi'
+
+export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null; onClose: () => void }) {
+  const refresh = useRefreshProduction()
+  const pieces = useTaskPieces(task?.id)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [vendorId, setVendorId] = useState('')
+  const [challanNo, setChallanNo] = useState('')
+  const [expectedReturn, setExpectedReturn] = useState('')
+  useEffect(() => {
+    setVendorId(task?.vendor?.id ?? '')
+    setChallanNo('')
+    setExpectedReturn('')
+    setPicked(new Set())
+  }, [task])
+  // Default: every ready piece (once per opening, not on every refetch)
+  const initFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (!task) { initFor.current = null; return }
+    if (pieces.data && initFor.current !== task.id) {
+      initFor.current = task.id
+      setPicked(new Set(pieces.data.filter((p) => p.state === 'READY' || p.state === 'REWORK').map((p) => p.id)))
+    }
+  }, [pieces.data, task])
+
+  const send = useMutation({
+    mutationFn: () => productionApi.sendTaskToVendor(task!.id, {
+      pieceIds: [...picked], vendorId: vendorId || null, challanNo: challanNo.trim(), expectedReturn: expectedReturn || null,
+    }),
+    onSuccess: (r: { sent?: number; vendor?: { name?: string } }) => {
+      toast({ title: `${r?.sent ?? picked.size} pcs sent${r?.vendor?.name ? ` to ${r.vendor.name}` : ''}`, description: `Challan ${challanNo.trim()}` })
+      refresh()
+      onClose()
+    },
+    onError: (e) => toast({ title: 'Could not send to the vendor', description: errMsg(e), variant: 'destructive' }),
+  })
+
+  return (
+    <Modal open={!!task} onOpenChange={(o) => { if (!o) onClose() }} size="lg" title={`Send to vendor — ${task?.taskNo ?? ''}`}
+      description={task ? `Op ${task.sequence}${task.operationName ? ` · ${task.operationName}` : ''}. Pieces must be OK at the previous operation to be sent.` : undefined}
+      footer={<>
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button onClick={() => send.mutate()} disabled={send.isPending || !picked.size || !challanNo.trim() || !vendorId}>
+          {send.isPending ? 'Sending…' : `Send ${picked.size || ''} pcs`}
+        </Button>
+      </>}>
+      <div className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <FormField label="Vendor" required className="sm:col-span-3">
+            <VendorCombobox value={vendorId} onChange={setVendorId} />
+          </FormField>
+          <FormField label="Challan no." required>
+            <Input value={challanNo} onChange={(e) => setChallanNo(e.target.value)} placeholder="DC-…" />
+          </FormField>
+          <FormField label="Expected return">
+            <Input type="date" value={expectedReturn} onChange={(e) => setExpectedReturn(e.target.value)} />
+          </FormField>
+        </div>
+        <FormField label="Pieces to send" required>
+          <PiecePicker pieces={pieces.data} isLoading={pieces.isLoading} allowed={['READY', 'REWORK']} selected={picked} onChange={setPicked}
+            emptyText="No piece is ready to send yet — pieces become ready when they are OK at the previous operation." />
+        </FormField>
+      </div>
+    </Modal>
+  )
+}
+
+type Verdict = 'OK' | 'REJECTED'
+
+export function ReceiveFromVendorDialog({ task, onClose }: { task: TaskSummary | null; onClose: () => void }) {
+  const refresh = useRefreshProduction()
+  const pieces = useTaskPieces(task?.id)
+  const [verdict, setVerdict] = useState<Map<string, Verdict>>(new Map())
+  const [reason, setReason] = useState('')
+  useEffect(() => { setVerdict(new Map()); setReason('') }, [task])
+
+  const atVendor = (pieces.data ?? []).filter((p) => p.state === 'AT_VENDOR')
+  const okIds = [...verdict].filter(([, v]) => v === 'OK').map(([id]) => id)
+  const rejIds = [...verdict].filter(([, v]) => v === 'REJECTED').map(([id]) => id)
+  /** Tap: not received → OK → rejected → not received */
+  const cycle = (id: string) => {
+    const next = new Map(verdict)
+    const v = next.get(id)
+    if (!v) next.set(id, 'OK'); else if (v === 'OK') next.set(id, 'REJECTED'); else next.delete(id)
+    setVerdict(next)
+  }
+  const all = (v: Verdict | null) => setVerdict(v ? new Map(atVendor.map((p) => [p.id, v])) : new Map())
+
+  const receive = useMutation({
+    mutationFn: () => productionApi.receiveTaskFromVendor(task!.id, { okPieceIds: okIds, rejectedPieceIds: rejIds, reason: reason.trim() || undefined }),
+    onSuccess: (r: { ok?: number; rejected?: number; ncrNo?: string | null; done?: boolean }) => {
+      toast({
+        title: `Received: ${r?.ok ?? okIds.length} OK, ${r?.rejected ?? rejIds.length} rejected`,
+        description: [r?.ncrNo ? `NCR ${r.ncrNo} raised` : '', r?.done ? `${task?.taskNo} is done` : ''].filter(Boolean).join(' · ') || undefined,
+      })
+      refresh()
+      onClose()
+    },
+    onError: (e) => toast({ title: 'Could not record the receipt', description: errMsg(e), variant: 'destructive' }),
+  })
+
+  return (
+    <Modal open={!!task} onOpenChange={(o) => { if (!o) onClose() }} size="lg" title={`Receive from vendor — ${task?.taskNo ?? ''}`}
+      description={task?.vendor?.name ? `Pieces at ${task.vendor.name}. Tap a piece: OK → Rejected → not received.` : 'Tap a piece: OK → Rejected → not received.'}
+      footer={<>
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button onClick={() => receive.mutate()} disabled={receive.isPending || (!okIds.length && !rejIds.length) || (rejIds.length > 0 && !reason.trim())}>
+          {receive.isPending ? 'Saving…' : `Receive ${okIds.length + rejIds.length || ''} pcs`}
+        </Button>
+      </>}>
+      <div className="space-y-4">
+        {pieces.isLoading ? <Skeleton className="h-32 w-full" /> : atVendor.length === 0 ? (
+          <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">No piece of this task is at the vendor.</p>
+        ) : (<>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" onClick={() => all('OK')}>All OK ({atVendor.length})</Button>
+            <Button size="sm" variant="outline" onClick={() => all('REJECTED')}>All rejected</Button>
+            <Button size="sm" variant="outline" onClick={() => all(null)} disabled={!verdict.size}>Clear</Button>
+            <span className="ml-auto text-sm"><b className="text-green-700">{okIds.length}</b> OK · <b className="text-red-600">{rejIds.length}</b> rejected</span>
+          </div>
+          <div className="grid max-h-64 grid-cols-6 gap-1.5 overflow-y-auto rounded-md border p-2 sm:grid-cols-8 md:grid-cols-10">
+            {atVendor.map((p) => {
+              const v = verdict.get(p.id)
+              return (
+                <button key={p.id} type="button" onClick={() => cycle(p.id)} title={p.serialNo}
+                  className={cn('h-9 rounded border text-xs font-semibold tabular-nums',
+                    v === 'OK' ? 'border-green-500 bg-green-500 text-white' : v === 'REJECTED' ? 'border-red-500 bg-red-500 text-white' : 'border-purple-200 bg-purple-50 text-purple-700')}>
+                  {p.pieceNo}{v === 'OK' ? ' ✓' : v === 'REJECTED' ? ' ✗' : ''}
+                </button>
+              )
+            })}
+          </div>
+        </>)}
+        {rejIds.length > 0 && (
+          <FormField label="Reject reason" required hint="An NCR is raised for the rejected pieces.">
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={100} placeholder="e.g. plating peel-off, wrong hardness" />
+          </FormField>
+        )}
+      </div>
+    </Modal>
+  )
+}
+

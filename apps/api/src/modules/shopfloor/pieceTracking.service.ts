@@ -21,7 +21,8 @@ import type { Db } from '@/modules/engineering/drawingLinks'
 import { getMachineTypeRates } from '@/modules/master/machineRates'
 import { getCostingSettings } from '@/services/costingSettings'
 import { emitToRoom } from '@/sockets'
-import { shopfloorService, findJobCard, assertOwner, assertStatus, type Actor } from './shopfloor.service'
+import { shopfloorService, findJobCard, findLegacyJobCard, assertOwner, assertStatus, type Actor } from './shopfloor.service'
+import { addTasksForNewLot } from '@/modules/production/tasks.service'
 
 /** Activities done on one piece — they need the piece when the work order has lots */
 export const PIECE_ACTIVITIES: ActivityType[] = ['LOADING', 'CYCLE', 'UNLOADING', 'INSPECTION', 'DEBURRING']
@@ -69,8 +70,14 @@ export const createLot = async (woId: string, input: CreateLotInput, createdBy: 
       lotNo, woId, qty, materialLotId: input.materialLotId ?? null, notes: input.notes ?? null, createdBy,
     }).returning()
     const rows = Array.from({ length: qty }, (_, i) => ({ lotId: lot.id, pieceNo: i + 1, serialNo: serialOf(lotNo, i + 1) }))
-    for (let i = 0; i < rows.length; i += 500) await tx.insert(productionPieces).values(rows.slice(i, i + 500))
-    return { ...lot, pieces: qty }
+    const pieceIds: string[] = []
+    for (let i = 0; i < rows.length; i += 500) {
+      const inserted = await tx.insert(productionPieces).values(rows.slice(i, i + 500)).returning({ id: productionPieces.id })
+      pieceIds.push(...inserted.map(p => p.id))
+    }
+    // Task-based work order: the new lot gets a task at every operation
+    const tasks = await addTasksForNewLot(tx, woId, lot.id, pieceIds)
+    return { ...lot, pieces: qty, tasks: tasks.length }
   }).then((lot) => { announce('lot-created', { woId, lotId: lot.id }); return lot })
 }
 
@@ -155,7 +162,8 @@ export const jobPieces = async (jobCardId: string) => {
   const withState = pieces.map(p => {
     const op = here.get(p.id)
     let state: PieceState
-    if (op) state = op.status
+    // QUEUED (task-based work orders) reads like no row yet; AT_VENDOR like in process
+    if (op && op.status !== 'QUEUED') state = op.status === 'AT_VENDOR' ? 'IN_PROCESS' : op.status
     else if (p.status === 'REJECTED' || p.status === 'SCRAPPED') state = 'REJECTED_EARLIER'
     else if (!previous || before.get(p.id)?.status === 'OK') state = 'AVAILABLE'
     else state = 'WAITING_PREVIOUS'
@@ -203,7 +211,7 @@ export interface ActivityInput { activity: ActivityType; pieceId?: string | null
  * activities need a piece the operation may work on, once the work order has lots.
  */
 export const startActivity = async (jobCardId: string, actor: Actor, input: ActivityInput) => {
-  const jc = await findJobCard(jobCardId)
+  const jc = await findLegacyJobCard(jobCardId)
   assertOwner(jc, actor)
   assertStatus(jc, ['IN_PROGRESS', 'PAUSED'], 'record time on')
   if (jc.status === 'PAUSED') await shopfloorService.resumeJobCard(jobCardId, actor)
@@ -270,7 +278,7 @@ export interface PieceResultInput { result: 'OK' | 'REJECTED' | 'REWORK'; reject
  * log; a rejected piece stops; OK at the last in-house operation makes the piece OK.
  */
 export const completePiece = async (jobCardId: string, pieceId: string, actor: Actor, input: PieceResultInput) => {
-  const jc = await findJobCard(jobCardId)
+  const jc = await findLegacyJobCard(jobCardId)
   assertOwner(jc, actor)
   assertStatus(jc, ['IN_PROGRESS', 'PAUSED'], 'record pieces on')
   const job = await loadJob(jobCardId)

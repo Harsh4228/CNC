@@ -10,17 +10,30 @@
 //   piece. One activity runs at a time per job card; starting the next one ends the previous.
 //   piece_measurements: inspection results per piece and characteristic (uploaded or typed), matched to the
 //   drawing's dimensions by balloon number.
-import { pgTable, uuid, varchar, integer, text, timestamp, numeric, pgEnum, index, uniqueIndex } from 'drizzle-orm/pg-core'
+//
+//   lot_tasks (docs/production-tasks.md): the real work — a set of pieces of one lot at one operation, on one
+//   machine, by one operator. Every piece operation belongs to exactly one task of its operation.
+import {
+  pgTable, uuid, varchar, integer, text, timestamp, numeric, pgEnum, index, uniqueIndex, boolean, type AnyPgColumn,
+} from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { workOrders, jobCards } from './production.schema'
 import { materialLots } from './stores.schema'
-import { machines, employees, shifts } from './master.schema'
+import { machines, employees, shifts, vendors } from './master.schema'
 import { inspections, paramResultEnum } from './quality.schema'
 import { drawingDimensions } from './engineering.schema'
+import { users } from './auth.schema'
 
 export const productionLotStatusEnum = pgEnum('production_lot_status', ['OPEN', 'IN_PROCESS', 'COMPLETED', 'ON_HOLD'])
 export const pieceStatusTrackEnum = pgEnum('piece_track_status', ['IN_PROCESS', 'OK', 'REJECTED', 'REWORK', 'SCRAPPED'])
-export const pieceOpStatusEnum = pgEnum('piece_op_status', ['IN_PROCESS', 'OK', 'REJECTED', 'REWORK'])
+/** QUEUED = in a task, not started; AT_VENDOR = outsourced, sent */
+export const pieceOpStatusEnum = pgEnum('piece_op_status', ['IN_PROCESS', 'OK', 'REJECTED', 'REWORK', 'QUEUED', 'AT_VENDOR'])
+/** OPEN = no machine yet */
+export const lotTaskStatusEnum = pgEnum('lot_task_status', ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'PAUSED', 'DONE', 'CANCELLED'])
+/** First-off (first piece after a setup): PENDING = not requested yet; REUSED = same setup as the machine's last task */
+export const firstOffStatusEnum = pgEnum('first_off_status', [
+  'NOT_REQUIRED', 'PENDING', 'REQUESTED', 'APPROVED', 'REJECTED', 'OVERRIDDEN', 'REUSED',
+])
 /**
  * Operator activities (industry time categories):
  *  SETUP, FIRST_PIECE        — per lot / changeover
@@ -64,11 +77,65 @@ export const productionPieces = pgTable('production_pieces', {
   lotPieceUq: uniqueIndex('production_pieces_lot_piece_uq').on(t.lotId, t.pieceNo),
 }))
 
+/** Pieces of one lot at one operation (job card), on one machine, by one operator. Counters are recomputed. */
+export const lotTasks = pgTable('lot_tasks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** T-26-00012 */
+  taskNo: varchar('task_no', { length: 50 }).notNull().unique(),
+  woId: uuid('wo_id').notNull().references(() => workOrders.id),
+  /** The operation (routing step of the work order) */
+  jobCardId: uuid('job_card_id').notNull().references(() => jobCards.id, { onDelete: 'cascade' }),
+  lotId: uuid('lot_id').notNull().references(() => productionLots.id, { onDelete: 'cascade' }),
+  /** Copied from the operation */
+  sequence: integer('sequence').notNull(),
+  machineId: uuid('machine_id').references(() => machines.id),
+  operatorId: uuid('operator_id').references(() => employees.id),
+  /** Order in the machine queue, lower first */
+  queueRank: integer('queue_rank').notNull().default(0),
+  status: lotTaskStatusEnum('status').notNull().default('OPEN'),
+  /** Pieces in the task (pieces rejected at an earlier operation not counted) */
+  plannedQty: integer('planned_qty').notNull().default(0),
+  qtyOk: integer('qty_ok').notNull().default(0),
+  qtyRejected: integer('qty_rejected').notNull().default(0),
+  qtyRework: integer('qty_rework').notNull().default(0),
+  assignedBy: uuid('assigned_by'),
+  assignedAt: timestamp('assigned_at'),
+  firstOffStatus: firstOffStatusEnum('first_off_status').notNull().default('PENDING'),
+  firstOffPieceId: uuid('first_off_piece_id').references(() => productionPieces.id, { onDelete: 'set null' }),
+  firstOffRequestedAt: timestamp('first_off_requested_at'),
+  /** Login that approved / rejected / overrode the first-off */
+  firstOffBy: uuid('first_off_by').references(() => users.id, { onDelete: 'set null' }),
+  firstOffAt: timestamp('first_off_at'),
+  firstOffNote: text('first_off_note'),
+  /** Task whose approved first-off this one reuses (same routing step, same machine, nothing in between) */
+  firstOffReusedFrom: uuid('first_off_reused_from').references((): AnyPgColumn => lotTasks.id, { onDelete: 'set null' }),
+  startedAt: timestamp('started_at'),
+  completedAt: timestamp('completed_at'),
+  // Outsourced step
+  isExternal: boolean('is_external').notNull().default(false),
+  vendorId: uuid('vendor_id').references(() => vendors.id),
+  challanNo: varchar('challan_no', { length: 100 }),
+  sentAt: timestamp('sent_at'),
+  sentQty: integer('sent_qty').notNull().default(0),
+  expectedReturn: timestamp('expected_return'),
+  receivedAt: timestamp('received_at'),
+  notes: text('notes'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, (t) => ({
+  woIdx: index('lot_tasks_wo_idx').on(t.woId),
+  jobIdx: index('lot_tasks_job_idx').on(t.jobCardId),
+  machineIdx: index('lot_tasks_machine_idx').on(t.machineId, t.status),
+  statusIdx: index('lot_tasks_status_idx').on(t.status),
+}))
+
 /** One piece at one operation (job card): who, which machine, when, result. */
 export const pieceOperations = pgTable('piece_operations', {
   id: uuid('id').primaryKey().defaultRandom(),
   pieceId: uuid('piece_id').notNull().references(() => productionPieces.id, { onDelete: 'cascade' }),
   jobCardId: uuid('job_card_id').notNull().references(() => jobCards.id),
+  /** The piece's task at this operation (task-based work orders) */
+  taskId: uuid('task_id').references(() => lotTasks.id, { onDelete: 'set null' }),
   status: pieceOpStatusEnum('status').notNull().default('IN_PROCESS'),
   operatorId: uuid('operator_id').references(() => employees.id),
   machineId: uuid('machine_id').references(() => machines.id),
@@ -79,12 +146,15 @@ export const pieceOperations = pgTable('piece_operations', {
 }, (t) => ({
   pieceJobUq: uniqueIndex('piece_operations_piece_job_uq').on(t.pieceId, t.jobCardId),
   jobIdx: index('piece_operations_job_idx').on(t.jobCardId),
+  taskIdx: index('piece_operations_task_idx').on(t.taskId),
 }))
 
 /** Operator timeline: one row per activity period. Open row (ended_at null) = running now. */
 export const jobTimeLogs = pgTable('job_time_logs', {
   id: uuid('id').primaryKey().defaultRandom(),
   jobCardId: uuid('job_card_id').notNull().references(() => jobCards.id),
+  /** Time is booked to a task (task-based work orders) */
+  taskId: uuid('task_id').references(() => lotTasks.id, { onDelete: 'set null' }),
   lotId: uuid('lot_id').references(() => productionLots.id),
   pieceId: uuid('piece_id').references(() => productionPieces.id, { onDelete: 'set null' }),
   operatorId: uuid('operator_id').references(() => employees.id),
@@ -100,6 +170,7 @@ export const jobTimeLogs = pgTable('job_time_logs', {
 }, (t) => ({
   jobIdx: index('job_time_logs_job_idx').on(t.jobCardId),
   pieceIdx: index('job_time_logs_piece_idx').on(t.pieceId),
+  taskIdx: index('job_time_logs_task_idx').on(t.taskId),
 }))
 
 /** Inspection result of one characteristic on one piece. */
@@ -143,3 +214,7 @@ export const productionPiecesRelations = relations(productionPieces, ({ one, man
 export type ProductionLot = typeof productionLots.$inferSelect
 export type ProductionPiece = typeof productionPieces.$inferSelect
 export type ActivityType = (typeof activityTypeEnum.enumValues)[number]
+export type LotTask = typeof lotTasks.$inferSelect
+export type LotTaskStatus = (typeof lotTaskStatusEnum.enumValues)[number]
+export type FirstOffStatus = (typeof firstOffStatusEnum.enumValues)[number]
+export type PieceOpStatus = (typeof pieceOpStatusEnum.enumValues)[number]

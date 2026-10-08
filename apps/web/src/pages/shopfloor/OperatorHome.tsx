@@ -1,28 +1,34 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import {
-  QrCode, Play, CheckCircle2, AlertTriangle, Clock, Package,
-  ChevronRight, Layers, Wrench, History, RefreshCw, AlertCircle,
-  Calendar, ArrowRight,
+  AlertCircle, AlertTriangle, ArrowRight, Calendar, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock, Cpu,
+  Hand, History, Layers, Package, RefreshCw, Wrench,
 } from 'lucide-react'
-import { Modal } from '@/components/shared/Modal'
-import { QRScanner } from '@/components/shared/QRScanner'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Badge } from '@/components/ui/badge'
+import { toast } from '@/components/ui/use-toast'
 import { useAuth } from '@/hooks/useAuth'
 import { shopfloorApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useLiveEvents } from '@/lib/live'
+import type { MyQueue, QueueMachine, TaskSummary } from '@/types/production'
+import { TaskCard } from '@/components/shopfloor/task/TaskCard'
+import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDialog'
+import { TASK_LIVE_EVENTS, errMsg } from '@/components/shopfloor/task/taskUi'
 
 const ACTIVITY_LABEL: Record<string, string> = {
   SETUP: 'Setup', FIRST_PIECE: 'First piece', LOADING: 'Loading', CYCLE: 'Cycle', UNLOADING: 'Unloading',
   INSPECTION: 'Inspection', DEBURRING: 'Deburring', TOOL_CHANGE: 'Tool change', WAITING: 'Waiting', OTHER: 'Other',
 }
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+
+const MACHINE_TONE: Record<string, string> = {
+  RUNNING: 'bg-emerald-100 text-emerald-800', IDLE: 'bg-slate-100 text-slate-700', BREAKDOWN: 'bg-red-100 text-red-800',
+  MAINTENANCE: 'bg-amber-100 text-amber-800', OFFLINE: 'bg-slate-200 text-slate-600',
+}
 
 function getShiftLabel(date: Date): string {
   const h = date.getHours()
@@ -38,24 +44,35 @@ const PRIORITY_COLOR: Record<string, string> = {
   LOW: 'bg-slate-50 text-slate-500 border-slate-200',
 }
 
+/**
+ * Operator home = "My work": running task, my machines' queues in order (first = NEXT), tasks I can take.
+ * Older work orders (released before tasks) still show their job cards, which open the old job screen.
+ */
 export default function OperatorHome() {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const qc = useQueryClient()
   const [time, setTime] = useState(new Date())
-  const [scanOpen, setScanOpen] = useState(false)
 
   useEffect(() => {
     const t = setInterval(() => setTime(new Date()), 1000)
     return () => clearInterval(t)
   }, [])
 
+  const { data: queue, isLoading: loadingQueue, isError: queueFailed, error: queueError, refetch: refetchQueue } = useQuery<MyQueue>({
+    queryKey: ['my-queue'],
+    queryFn: () => shopfloorApi.getMyQueue(),
+    refetchInterval: 10000,
+    enabled: !!user?.employeeId,
+  })
+
+  // ── Older (job-card) work orders ──
   const { data: myJobsRaw, isLoading: loadingMy, refetch: refetchMy } = useQuery({
     queryKey: ['my-jobs'],
     queryFn: shopfloorApi.getMyJobs,
     refetchInterval: 30000,
   })
-
-  const { data: availableRaw, isLoading: loadingAvail, refetch: refetchAvail } = useQuery({
+  const { data: availableRaw, refetch: refetchAvail } = useQuery({
     queryKey: ['available-jobs'],
     queryFn: shopfloorApi.getAvailableJobs,
     refetchInterval: 30000,
@@ -73,334 +90,241 @@ export default function OperatorHome() {
     refetchInterval: 60000,
   })
 
-  // Live: jobs started / finished and pieces recorded anywhere on the floor
+  // Live: tasks / pieces / timers changed anywhere on the floor, and the old job-card events
+  useLiveEvents(TASK_LIVE_EVENTS, () => { void refetchQueue() })
   useLiveEvents(['job-activity', 'piece-completed', 'job-started', 'job-completed', 'machine-status-changed'], () => {
     void refetchMy()
     void refetchAvail()
+    void refetchQueue()
   })
 
-  const handleScan = async (qrCode: string) => {
-    try {
-      const result = await shopfloorApi.scan(qrCode)
-      setScanOpen(false)
-      navigate(`/shopfloor/job/${result.id ?? result.jobCardId ?? qrCode}`)
-    } catch {
-      setScanOpen(false)
-      navigate(`/shopfloor/job/${qrCode}`)
-    }
+  // ── Take a task ──
+  const [takeTarget, setTakeTarget] = useState<TaskSummary | null>(null)
+  const takeMutation = useMutation({
+    mutationFn: (v: { task: TaskSummary; machineId: string }) => shopfloorApi.takeTask(v.task.id, { machineId: v.machineId }),
+    onSuccess: (r: { machineId?: string | null }, v) => {
+      const m = myMachines.find((x) => x.id === (r?.machineId ?? v.machineId))
+      toast({ title: `Task ${v.task.taskNo} is yours`, description: m ? `Queued on ${m.code}.` : undefined })
+      setTakeTarget(null)
+      void qc.invalidateQueries({ queryKey: ['my-queue'] })
+      navigate(`/shopfloor/task/${v.task.id}`)
+    },
+    onError: (e) => {
+      toast({ title: 'Cannot take the task', description: errMsg(e), variant: 'destructive' })
+      void refetchQueue()
+    },
+  })
+
+  const myEmployeeId = user?.employeeId ?? null
+  const groups = queue?.machines ?? []
+  const canTake = queue?.canTake ?? []
+  const myMachines: QueueMachine[] = groups.map((g) => g.machine).filter((m): m is QueueMachine => !!m)
+  const allTasks = groups.flatMap((g) => g.tasks)
+  const myRunning = allTasks.filter((t) => t.operator?.id === myEmployeeId && (t.status === 'IN_PROGRESS' || t.status === 'PAUSED'))
+
+  /** Take: on my only machine of that type straight away, else ask which machine */
+  const take = (t: TaskSummary) => {
+    const fit = myMachines.filter((m) => !t.machineType || m.machineType === t.machineType)
+    if (fit.length === 1) takeMutation.mutate({ task: t, machineId: fit[0].id })
+    else setTakeTarget(t)
   }
+  const openTask = (t: TaskSummary) => navigate(`/shopfloor/task/${t.id}`)
 
   const jobs: any[] = Array.isArray(myJobsRaw) ? myJobsRaw : []
   const available: any[] = Array.isArray(availableRaw) ? availableRaw : []
   const history: any[] = Array.isArray(historyRaw) ? historyRaw : []
-
   const activeJobs = jobs.filter((j) => j.status === 'IN_PROGRESS' || j.status === 'PAUSED')
   const myAssignedJobs = jobs.filter((j) => j.status === 'ASSIGNED' || j.status === 'PENDING')
-
-  // Show available jobs not already in my list
   const myJobIds = new Set(jobs.map((j) => j.id))
   const openJobs = available.filter((j) => !myJobIds.has(j.id))
+  const legacyCount = myAssignedJobs.length + openJobs.length
+  const [showLegacy, setShowLegacy] = useState(false)
 
-  // Today's stats come pre-computed from the API (operator's own piece logs today)
   const totalGood = summary?.goodQty ?? 0
   const totalReject = summary?.rejectQty ?? 0
   const efficiency = summary?.yieldPct ?? 0
-
   const displayName = user?.name ?? user?.email?.split('@')[0] ?? 'Operator'
+  const nothingQueued = !loadingQueue && groups.every((g) => g.tasks.length === 0)
 
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
       {/* Shift header */}
-      <div className="bg-white border-b px-4 py-4 shadow-sm">
+      <div className="border-b bg-white px-4 py-4 shadow-sm">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{getShiftLabel(time)}</p>
-            <h1 className="text-xl font-bold text-foreground mt-0.5">{displayName}</h1>
+            <h1 className="mt-0.5 text-xl font-bold text-foreground">{displayName}</h1>
             <p className="text-sm text-muted-foreground">{user?.email}</p>
           </div>
           <div className="text-right">
-            <p className="text-4xl font-mono font-bold text-primary">{format(time, 'HH:mm:ss')}</p>
-            <p className="text-xs text-muted-foreground mt-1">{format(time, 'EEE, dd MMM yyyy')}</p>
+            <p className="font-mono text-4xl font-bold text-primary">{format(time, 'HH:mm:ss')}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{format(time, 'EEE, dd MMM yyyy')}</p>
           </div>
         </div>
       </div>
 
-      <div className="p-4 space-y-5">
-        {/* Today's Stats */}
+      <div className="space-y-5 p-4">
+        {/* Today's stats */}
         <div className="grid grid-cols-4 gap-2">
-          <div className="rounded-xl bg-white border shadow-sm p-3 text-center">
-            <Package className="h-5 w-5 text-emerald-500 mx-auto mb-1" />
-            <p className="text-3xl font-bold text-emerald-600">{totalGood}</p>
-            <p className="text-xs text-muted-foreground mt-0.5">Good Pcs</p>
-          </div>
-          <div className="rounded-xl bg-white border shadow-sm p-3 text-center">
-            <AlertTriangle className="h-5 w-5 text-red-500 mx-auto mb-1" />
-            <p className="text-3xl font-bold text-red-600">{totalReject}</p>
-            <p className="text-xs text-muted-foreground mt-0.5">Rejected</p>
-          </div>
-          <div className="rounded-xl bg-white border shadow-sm p-3 text-center">
-            <Clock className="h-5 w-5 text-primary mx-auto mb-1" />
-            <p className="text-3xl font-bold text-primary">{efficiency}%</p>
-            <p className="text-xs text-muted-foreground mt-0.5">Efficiency</p>
-          </div>
-          <div className="rounded-xl bg-white border shadow-sm p-3 text-center">
-            <CheckCircle2 className="h-5 w-5 text-violet-500 mx-auto mb-1" />
-            <p className="text-3xl font-bold text-violet-600">{summary?.completedToday ?? history.length}</p>
-            <p className="text-xs text-muted-foreground mt-0.5">Done Today</p>
-          </div>
+          <Stat icon={<Package className="mx-auto mb-1 h-5 w-5 text-emerald-500" />} value={totalGood} label="Good Pcs" tone="text-emerald-600" />
+          <Stat icon={<AlertTriangle className="mx-auto mb-1 h-5 w-5 text-red-500" />} value={totalReject} label="Rejected" tone="text-red-600" />
+          <Stat icon={<Clock className="mx-auto mb-1 h-5 w-5 text-primary" />} value={`${efficiency}%`} label="Efficiency" tone="text-primary" />
+          <Stat icon={<CheckCircle2 className="mx-auto mb-1 h-5 w-5 text-violet-500" />} value={summary?.completedToday ?? history.length} label="Done Today" tone="text-violet-600" />
         </div>
-
-        {/* Scan QR */}
-        <Button
-          size="lg"
-          className="w-full text-xl font-bold"
-          style={{ height: '72px' }}
-          onClick={() => setScanOpen(true)}
-        >
-          <QrCode className="mr-3 h-7 w-7" />
-          SCAN JOB CARD QR CODE
-        </Button>
-
-        {/* No QR at hand: pick the job card by number */}
-        <Select value="" onValueChange={(jobId) => navigate(`/shopfloor/job/${jobId}`)}>
-          <SelectTrigger className="h-14 bg-white text-base" aria-label="Choose a job card">
-            <SelectValue placeholder="…or choose the job card number" />
-          </SelectTrigger>
-          <SelectContent className="max-h-80">
-            {[...activeJobs, ...myAssignedJobs].length > 0 && (
-              <SelectGroup>
-                <SelectLabel>My jobs</SelectLabel>
-                {[...activeJobs, ...myAssignedJobs].map((j) => (
-                  <SelectItem key={j.id} value={j.id} className="py-2.5">
-                    <span className="font-mono font-semibold">{j.jcNo}</span> · {j.itemName ?? ''} · {j.operationName ?? ''}
-                    {j.status === 'IN_PROGRESS' ? ' · running' : j.status === 'PAUSED' ? ' · paused' : ''}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            )}
-            {openJobs.length > 0 && (
-              <SelectGroup>
-                <SelectLabel>Available work</SelectLabel>
-                {openJobs.map((j) => (
-                  <SelectItem key={j.id} value={j.id} className="py-2.5">
-                    <span className="font-mono font-semibold">{j.jcNo}</span> · {j.itemName ?? ''} · {j.operationName ?? ''}
-                    {j.woNo ? ` · ${j.woNo}` : ''}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            )}
-            {[...activeJobs, ...myAssignedJobs, ...openJobs].length === 0 && (
-              <div className="px-3 py-4 text-sm text-muted-foreground">No open job cards right now.</div>
-            )}
-          </SelectContent>
-        </Select>
 
         {/* No employee linked warning */}
         {!user?.employeeId && (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3">
-            <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
             <div>
-              <p className="font-semibold text-amber-800 text-sm">Account not linked to employee</p>
-              <p className="text-amber-700 text-xs mt-0.5">
-                Your user has no employee record linked. Ask admin to link your account — otherwise job logs won't track your name.
+              <p className="text-sm font-semibold text-amber-800">Account not linked to employee</p>
+              <p className="mt-0.5 text-xs text-amber-700">
+                Your user has no employee record linked. Ask admin to link your account — your tasks and times cannot be shown or recorded until then.
               </p>
             </div>
           </div>
         )}
 
-        {/* Active / Running Jobs */}
-        {activeJobs.length > 0 && (
+        {queueFailed && (
+          <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+            <div className="flex-1">
+              <p className="font-semibold">Could not load your work</p>
+              <p>{errMsg(queueError)}</p>
+            </div>
+            <Button variant="outline" className="h-11" onClick={() => refetchQueue()}>Try again</Button>
+          </div>
+        )}
+
+        {/* Running now */}
+        {(myRunning.length > 0 || activeJobs.length > 0) && (
           <section>
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse inline-block" />
-                <h2 className="text-base font-bold text-foreground">Currently Running</h2>
-                <Badge variant="secondary">{activeJobs.length}</Badge>
-              </div>
-              <Button variant="ghost" size="sm" onClick={() => refetchMy()}>
-                <RefreshCw className="h-3.5 w-3.5" />
-              </Button>
+            <div className="mb-3 flex items-center gap-2">
+              <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-500" />
+              <h2 className="text-base font-bold text-foreground">Running now</h2>
+              <Badge variant="secondary">{myRunning.length + activeJobs.length}</Badge>
             </div>
             <div className="space-y-3">
-              {activeJobs.map((job: any) => {
-                const good = Number(job.goodQty || 0)
-                const planned = Number(job.plannedQty || 0)
-                const pct = Number(job.progressPct ?? 0)
-                const isIP = job.status === 'IN_PROGRESS'
+              {myRunning.map((t) => <TaskCard key={t.id} task={t} variant="running" showMachine onOpen={() => openTask(t)} />)}
+              {activeJobs.map((job) => <LegacyRunningCard key={job.id} job={job} onOpen={() => navigate(`/shopfloor/job/${job.id}`)} />)}
+            </div>
+          </section>
+        )}
+
+        {/* On my machines */}
+        {!!user?.employeeId && (
+          <section>
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Cpu className="h-4 w-4 text-muted-foreground" />
+                <h2 className="text-base font-bold text-foreground">On my machines</h2>
+                {loadingQueue && <span className="text-xs text-muted-foreground">Loading…</span>}
+              </div>
+              <Button variant="ghost" className="h-11" onClick={() => refetchQueue()} aria-label="Refresh">
+                <RefreshCw className="h-4 w-4" />
+              </Button>
+            </div>
+
+            {nothingQueued && !queueFailed && (
+              <div className="rounded-xl border bg-white p-6 text-center">
+                <CheckCircle2 className="mx-auto mb-2 h-9 w-9 text-slate-300" />
+                <p className="font-medium text-muted-foreground">Nothing queued for you right now</p>
+                <p className="mt-1 text-sm text-muted-foreground">Take a task below, or ask the planner.</p>
+              </div>
+            )}
+
+            <div className="space-y-5">
+              {groups.filter((g) => g.tasks.length > 0).map((g) => {
+                const waitingTasks = g.tasks.filter((t) => !myRunning.some((r) => r.id === t.id))
+                const runningHere = g.tasks.filter((t) => myRunning.some((r) => r.id === t.id))
+                const next = waitingTasks.find((t) => t.status !== 'IN_PROGRESS') ?? null
+                const rest = waitingTasks.filter((t) => t !== next)
                 return (
-                  <button
-                    key={job.id}
-                    className={cn(
-                      'w-full rounded-xl bg-white border-2 p-4 text-left shadow-sm transition-all active:scale-[0.98]',
-                      isIP ? 'border-emerald-400' : 'border-amber-400'
-                    )}
-                    onClick={() => navigate(`/shopfloor/job/${job.id}`)}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1 flex-wrap">
-                          <span className="font-mono font-bold text-lg text-foreground">{job.jcNo}</span>
-                          <StatusBadge status={job.status} />
-                        </div>
-                        <p className="font-semibold text-foreground truncate">{job.itemName}</p>
-                        <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-1 text-sm text-muted-foreground">
-                          {job.operationName && <span><Wrench className="inline h-3.5 w-3.5 mr-1" />{job.operationName}</span>}
-                          {job.machineName && <span><Layers className="inline h-3.5 w-3.5 mr-1" />{job.machineName}</span>}
-                          {job.woNo && <span className="font-mono">WO: {job.woNo}</span>}
-                        </div>
-                        {/* What is on the machine right now */}
-                        {job.current && (
-                          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800">
-                            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                            {ACTIVITY_LABEL[job.current.activity] ?? job.current.activity}{job.current.pieceNo ? ` · piece ${job.current.pieceNo}` : ''}
-                            <span className="font-normal text-emerald-700">since {format(new Date(job.current.startedAt), 'HH:mm')}</span>
-                          </p>
-                        )}
-                      </div>
-                      <div className="text-right shrink-0">
-                        <p className={cn('text-3xl font-bold tabular-nums', isIP ? 'text-emerald-600' : 'text-amber-600')}>
-                          {good}<span className="text-base text-muted-foreground">/{planned}</span>
-                        </p>
-                        <p className="text-xs text-muted-foreground">pcs</p>
-                        <p className={cn('text-sm font-semibold mt-0.5', isIP ? 'text-emerald-600' : 'text-amber-600')}>{pct}%</p>
-                      </div>
+                  <div key={g.machine?.id ?? 'none'} className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-lg font-bold">{g.machine ? g.machine.code : 'No machine yet'}</span>
+                      {g.machine && <span className="text-sm text-muted-foreground">{g.machine.name}</span>}
+                      {g.machine && (
+                        <span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', MACHINE_TONE[g.machine.status] ?? 'bg-slate-100')}>{g.machine.status}</span>
+                      )}
+                      <Badge variant="outline">{g.tasks.length} task{g.tasks.length === 1 ? '' : 's'}</Badge>
+                      {runningHere.length > 0 && <span className="text-xs font-semibold text-emerald-700">running: {runningHere.map((t) => t.woNo).join(', ')}</span>}
                     </div>
-                    <Progress
-                      value={pct}
-                      className={cn('h-2.5 mt-3', isIP ? '[&>div]:bg-emerald-500' : '[&>div]:bg-amber-500')}
-                    />
-                    <p className={cn('text-xs font-semibold mt-2 flex items-center justify-end gap-1', isIP ? 'text-emerald-700' : 'text-amber-700')}>
-                      {isIP ? 'Tap to continue' : 'Tap to resume'} <ArrowRight className="h-3 w-3" />
-                    </p>
-                  </button>
+                    {next && <TaskCard task={next} variant="next" onOpen={() => openTask(next)} />}
+                    {rest.map((t) => <TaskCard key={t.id} task={t} onOpen={() => openTask(t)} />)}
+                    {!next && !rest.length && <p className="text-sm text-muted-foreground">Nothing else queued on this machine.</p>}
+                  </div>
                 )
               })}
             </div>
           </section>
         )}
 
-        {/* Assigned to Me (PENDING/ASSIGNED) */}
-        {myAssignedJobs.length > 0 && (
+        {/* Can take */}
+        {!!user?.employeeId && canTake.length > 0 && (
           <section>
-            <div className="flex items-center gap-2 mb-3">
-              <h2 className="text-base font-bold text-foreground">Assigned to Me</h2>
-              <Badge variant="outline">{myAssignedJobs.length}</Badge>
+            <div className="mb-3 flex items-center gap-2">
+              <Hand className="h-4 w-4 text-muted-foreground" />
+              <h2 className="text-base font-bold text-foreground">Can take</h2>
+              <Badge variant="outline">{canTake.length}</Badge>
+              <span className="text-xs text-muted-foreground">open tasks for machines like yours</span>
             </div>
-            <div className="space-y-3">
-              {myAssignedJobs.map((job: any, idx: number) => (
-                <button
-                  key={job.id}
-                  className="w-full rounded-xl bg-white border-2 border-primary/30 p-4 text-left shadow-sm transition-all active:scale-[0.98]"
-                  onClick={() => navigate(`/shopfloor/job/${job.id}`)}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <span className="font-mono font-bold text-foreground">{job.jcNo}</span>
-                        {idx === 0 && <Badge className="bg-primary text-primary-foreground text-xs">NEXT</Badge>}
-                      </div>
-                      <p className="font-semibold text-foreground truncate">{job.itemName}</p>
-                      <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-1 text-sm text-muted-foreground">
-                        {job.operationName && <span><Wrench className="inline h-3.5 w-3.5 mr-1" />{job.operationName}</span>}
-                        {job.machineName && <span><Layers className="inline h-3.5 w-3.5 mr-1" />{job.machineName}</span>}
-                      </div>
-                      <p className="text-sm text-muted-foreground mt-1">
-                        Target: <span className="font-semibold text-foreground">{job.plannedQty} pcs</span>
-                      </p>
-                    </div>
-                    <Button
-                      size="lg"
-                      className="bg-emerald-600 hover:bg-emerald-700 font-bold shrink-0 text-white"
-                      style={{ minHeight: '56px', minWidth: '80px' }}
-                      onClick={(e) => { e.stopPropagation(); navigate(`/shopfloor/job/${job.id}`) }}
-                    >
-                      <Play className="mr-1 h-5 w-5" /> Start
+            <div className="space-y-2">
+              {canTake.map((t) => (
+                <TaskCard
+                  key={t.id}
+                  task={t}
+                  showMachine
+                  onOpen={() => openTask(t)}
+                  action={
+                    <Button className="h-14 min-w-[6rem] bg-emerald-600 text-lg font-bold text-white hover:bg-emerald-700"
+                      disabled={takeMutation.isPending} onClick={() => take(t)}>
+                      Take
                     </Button>
-                  </div>
-                </button>
+                  }
+                />
               ))}
             </div>
           </section>
         )}
 
-        {/* Available Work — all PENDING jobs in system */}
-        <section>
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-foreground">Available Work</h2>
-              {loadingAvail
-                ? <span className="text-xs text-muted-foreground">Loading...</span>
-                : <Badge variant="outline">{openJobs.length}</Badge>
-              }
-            </div>
-            <Button variant="ghost" size="sm" onClick={() => refetchAvail()}>
-              <RefreshCw className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-
-          {openJobs.length === 0 && !loadingAvail && (
-            <div className="rounded-xl bg-white border p-8 text-center">
-              <CheckCircle2 className="h-10 w-10 mx-auto mb-3 text-slate-300" />
-              <p className="font-medium text-muted-foreground">No pending jobs right now</p>
-              <p className="text-sm text-muted-foreground mt-1">Scan a QR code if you have a job card.</p>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            {openJobs.map((job: any) => (
-              <button
-                key={job.id}
-                className="w-full rounded-xl bg-white border p-4 text-left shadow-sm hover:border-primary/50 transition-all active:scale-[0.98]"
-                onClick={() => navigate(`/shopfloor/job/${job.id}`)}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1 flex-wrap">
-                      <span className="font-mono font-semibold text-foreground">{job.jcNo}</span>
-                      {job.priority && job.priority !== 'NORMAL' && (
-                        <span className={cn('text-xs font-bold px-2 py-0.5 rounded border', PRIORITY_COLOR[job.priority] ?? '')}>
-                          {job.priority}
-                        </span>
-                      )}
-                    </div>
-                    <p className="font-semibold text-foreground truncate">{job.itemName}</p>
-                    <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-1 text-sm text-muted-foreground">
-                      {job.operationName && <span><Wrench className="inline h-3.5 w-3.5 mr-1" />{job.operationName}</span>}
-                      {job.machineName && <span><Layers className="inline h-3.5 w-3.5 mr-1" />{job.machineName}</span>}
-                      {job.woNo && <span className="font-mono text-xs">WO: {job.woNo}</span>}
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-xl font-bold text-foreground tabular-nums">{Number(job.plannedQty || 0)}</p>
-                    <p className="text-xs text-muted-foreground">pcs needed</p>
-                    {job.dueDate && (
-                      <p className="text-xs text-muted-foreground mt-1 flex items-center justify-end gap-1">
-                        <Calendar className="h-3 w-3" />
-                        {format(new Date(job.dueDate), 'dd MMM')}
-                      </p>
-                    )}
-                    <ArrowRight className="h-4 w-4 text-muted-foreground ml-auto mt-1" />
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {/* Loading */}
-        {loadingMy && activeJobs.length === 0 && myAssignedJobs.length === 0 && (
-          <div className="text-center py-12 text-muted-foreground">Loading your jobs...</div>
+        {/* Older work orders: job cards */}
+        {legacyCount > 0 && (
+          <section>
+            <button type="button" className="mb-3 flex min-h-[2.75rem] w-full items-center gap-2 text-left" onClick={() => setShowLegacy((v) => !v)}>
+              <History className="h-4 w-4 text-muted-foreground" />
+              <h2 className="text-base font-bold text-foreground">Older job cards</h2>
+              <Badge variant="outline">{legacyCount}</Badge>
+              <span className="text-xs text-muted-foreground">work orders released before tasks</span>
+              <span className="ml-auto text-muted-foreground">{showLegacy || myAssignedJobs.length > 0 ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}</span>
+            </button>
+            {(showLegacy || myAssignedJobs.length > 0) && (
+              <div className="space-y-2">
+                {myAssignedJobs.map((job) => (
+                  <LegacyRow key={job.id} job={job} mine onOpen={() => navigate(`/shopfloor/job/${job.id}`)} />
+                ))}
+                {showLegacy && openJobs.map((job) => (
+                  <LegacyRow key={job.id} job={job} onOpen={() => navigate(`/shopfloor/job/${job.id}`)} />
+                ))}
+                {!showLegacy && openJobs.length > 0 && (
+                  <Button variant="ghost" className="h-11 w-full" onClick={() => setShowLegacy(true)}>Show {openJobs.length} more</Button>
+                )}
+              </div>
+            )}
+          </section>
         )}
 
-        {/* Completed Today */}
+        {loadingMy && loadingQueue && <div className="py-12 text-center text-muted-foreground">Loading your work…</div>}
+
+        {/* Completed today */}
         {history.length > 0 && (
           <section>
-            <div className="flex items-center gap-2 mb-3">
+            <div className="mb-3 flex items-center gap-2">
               <History className="h-4 w-4 text-muted-foreground" />
               <h2 className="text-base font-bold text-foreground">Completed Today</h2>
               <Badge variant="outline">{history.length}</Badge>
             </div>
-            <div className="rounded-xl bg-white border shadow-sm divide-y">
+            <div className="divide-y rounded-xl border bg-white shadow-sm">
               {history.map((job: any) => {
                 const good = Number(job.goodQty || 0)
                 const planned = Number(job.plannedQty || 0)
@@ -408,27 +332,27 @@ export default function OperatorHome() {
                 return (
                   <button
                     key={job.id}
-                    className="w-full flex items-center justify-between p-4 text-left hover:bg-slate-50 transition-colors"
+                    className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-slate-50"
                     onClick={() => navigate(`/shopfloor/job/${job.id}`)}
                   >
-                    <div className="flex-1 min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
                         <span className="font-mono font-semibold text-foreground">{job.jcNo ?? job.woNo}</span>
-                        <span className="text-sm text-muted-foreground truncate">{job.itemName}</span>
+                        <span className="truncate text-sm text-muted-foreground">{job.itemName}</span>
                       </div>
-                      <p className="text-sm text-muted-foreground mt-0.5 pl-6">
+                      <p className="mt-0.5 pl-6 text-sm text-muted-foreground">
                         {job.operationName}{job.machineName && ` · ${job.machineName}`}
                         {job.completedAt && ` · ${format(new Date(job.completedAt), 'HH:mm')}`}
                       </p>
                     </div>
-                    <div className="text-right shrink-0 ml-3">
+                    <div className="ml-3 shrink-0 text-right">
                       <p className="font-semibold tabular-nums">
                         <span className="text-emerald-600">{good}</span>
-                        {reject > 0 && <span className="text-red-500 text-sm"> / {reject} rej</span>}
-                        <span className="text-muted-foreground text-sm"> / {planned}</span>
+                        {reject > 0 && <span className="text-sm text-red-500"> / {reject} rej</span>}
+                        <span className="text-sm text-muted-foreground"> / {planned}</span>
                       </p>
-                      <ChevronRight className="h-4 w-4 text-muted-foreground ml-auto" />
+                      <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
                     </div>
                   </button>
                 )
@@ -438,9 +362,111 @@ export default function OperatorHome() {
         )}
       </div>
 
-      <Modal open={scanOpen} onOpenChange={setScanOpen} title="Scan Job Card QR Code" size="md">
-        <QRScanner onScan={handleScan} />
-      </Modal>
+      <MachinePickerDialog
+        open={!!takeTarget}
+        onOpenChange={(o) => { if (!o) setTakeTarget(null) }}
+        machineType={takeTarget?.machineType ?? null}
+        preferredIds={myMachines.map((m) => m.id)}
+        title={takeTarget ? `Take ${takeTarget.woNo} · Op ${takeTarget.sequence} — on which machine?` : 'Which machine?'}
+        confirmLabel="Take task"
+        pending={takeMutation.isPending}
+        onPick={(machineId) => takeTarget && takeMutation.mutate({ task: takeTarget, machineId })}
+      />
     </div>
+  )
+}
+
+function Stat({ icon, value, label, tone }: { icon: React.ReactNode; value: React.ReactNode; label: string; tone: string }) {
+  return (
+    <div className="rounded-xl border bg-white p-3 text-center shadow-sm">
+      {icon}
+      <p className={cn('text-3xl font-bold', tone)}>{value}</p>
+      <p className="mt-0.5 text-xs text-muted-foreground">{label}</p>
+    </div>
+  )
+}
+
+/** A running / paused job card of an older work order */
+function LegacyRunningCard({ job, onOpen }: { job: any; onOpen: () => void }) {
+  const good = Number(job.goodQty || 0)
+  const planned = Number(job.plannedQty || 0)
+  const pct = Number(job.progressPct ?? 0)
+  const isIP = job.status === 'IN_PROGRESS'
+  return (
+    <button
+      className={cn('w-full rounded-xl border-2 bg-white p-4 text-left shadow-sm transition-all active:scale-[0.98]', isIP ? 'border-emerald-400' : 'border-amber-400')}
+      onClick={onOpen}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
+            <span className="font-mono text-lg font-bold text-foreground">{job.jcNo}</span>
+            <StatusBadge status={job.status} />
+            <span className="text-xs text-muted-foreground">job card</span>
+          </div>
+          <p className="truncate font-semibold text-foreground">{job.itemName}</p>
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-muted-foreground">
+            {job.operationName && <span><Wrench className="mr-1 inline h-3.5 w-3.5" />{job.operationName}</span>}
+            {job.machineName && <span><Layers className="mr-1 inline h-3.5 w-3.5" />{job.machineName}</span>}
+            {job.woNo && <span className="font-mono">WO: {job.woNo}</span>}
+          </div>
+          {job.current && (
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+              {ACTIVITY_LABEL[job.current.activity] ?? job.current.activity}{job.current.pieceNo ? ` · piece ${job.current.pieceNo}` : ''}
+              <span className="font-normal text-emerald-700">since {format(new Date(job.current.startedAt), 'HH:mm')}</span>
+            </p>
+          )}
+        </div>
+        <div className="shrink-0 text-right">
+          <p className={cn('text-3xl font-bold tabular-nums', isIP ? 'text-emerald-600' : 'text-amber-600')}>
+            {good}<span className="text-base text-muted-foreground">/{planned}</span>
+          </p>
+          <p className="text-xs text-muted-foreground">pcs</p>
+        </div>
+      </div>
+      <Progress value={pct} className={cn('mt-3 h-2.5', isIP ? '[&>div]:bg-emerald-500' : '[&>div]:bg-amber-500')} />
+      <p className={cn('mt-2 flex items-center justify-end gap-1 text-xs font-semibold', isIP ? 'text-emerald-700' : 'text-amber-700')}>
+        {isIP ? 'Tap to continue' : 'Tap to resume'} <ArrowRight className="h-3 w-3" />
+      </p>
+    </button>
+  )
+}
+
+/** A pending job card of an older work order */
+function LegacyRow({ job, mine, onOpen }: { job: any; mine?: boolean; onOpen: () => void }) {
+  return (
+    <button
+      className={cn('w-full rounded-xl border bg-white p-4 text-left shadow-sm transition-all hover:border-primary/50 active:scale-[0.98]', mine && 'border-2 border-primary/30')}
+      onClick={onOpen}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
+            <span className="font-mono font-semibold text-foreground">{job.jcNo}</span>
+            {mine && <Badge variant="secondary" className="text-xs">Assigned to me</Badge>}
+            {job.priority && job.priority !== 'NORMAL' && (
+              <span className={cn('rounded border px-2 py-0.5 text-xs font-bold', PRIORITY_COLOR[job.priority] ?? '')}>{job.priority}</span>
+            )}
+          </div>
+          <p className="truncate font-semibold text-foreground">{job.itemName}</p>
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-muted-foreground">
+            {job.operationName && <span><Wrench className="mr-1 inline h-3.5 w-3.5" />{job.operationName}</span>}
+            {job.machineName && <span><Layers className="mr-1 inline h-3.5 w-3.5" />{job.machineName}</span>}
+            {job.woNo && <span className="font-mono text-xs">WO: {job.woNo}</span>}
+          </div>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-xl font-bold tabular-nums text-foreground">{Number(job.plannedQty || 0)}</p>
+          <p className="text-xs text-muted-foreground">pcs needed</p>
+          {job.dueDate && (
+            <p className="mt-1 flex items-center justify-end gap-1 text-xs text-muted-foreground">
+              <Calendar className="h-3 w-3" />{format(new Date(job.dueDate), 'dd MMM')}
+            </p>
+          )}
+          <ArrowRight className="ml-auto mt-1 h-4 w-4 text-muted-foreground" />
+        </div>
+      </div>
+    </button>
   )
 }

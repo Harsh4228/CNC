@@ -12,15 +12,39 @@ import {
   workOrderParams, jobCardParams, createWorkOrderBody, updateWorkOrderBody, cancelWorkOrderBody,
   listWorkOrdersQuery, listJobCardsQuery, assignJobCardBody, updateJobCardBody, schedulingQuery,
 } from './production.validators'
+import { tasksController } from './tasks.controller'
+import {
+  taskParams, assignTaskBody, splitTaskBody, movePiecesBody, mergeTaskBody, machineQueuesQuery, reorderQueueBody,
+  finishedGoodsBody, decideFirstOffBody, overrideFirstOffBody, sendTaskBody, receiveTaskBody,
+} from './tasks.validators'
 
 const router = Router()
 
 // Work orders / job cards are looked up across the plant (shopfloor, quality, stores, master pages)
 const staff = requireInternal
 const planner = requirePermission('production.edit')
+const viewer = requirePermission('production.view')
 
 const woId = validate({ params: workOrderParams })
 const jcId = validate({ params: jobCardParams })
+const task = <T extends z.ZodTypeAny>(body: T) => validate({ params: taskParams, body })
+
+// ── Tasks: work order board, planning, machine queues, first-off, outsourcing (docs/production-tasks.md) ──
+router.get('/work-orders/:id/board', viewer, woId, tasksController.board)
+router.get('/work-orders/:id/pieces', viewer, woId, tasksController.pieces)
+router.post('/work-orders/:id/resume', planner, woId, tasksController.resumeWorkOrder)
+router.post('/work-orders/:id/finished-goods', planner, validate({ params: workOrderParams, body: finishedGoodsBody }), tasksController.finishedGoods)
+router.post('/tasks/:id/assign', planner, task(assignTaskBody), tasksController.assign)
+router.post('/tasks/:id/split', planner, task(splitTaskBody), tasksController.split)
+router.post('/tasks/:id/move-pieces', planner, task(movePiecesBody), tasksController.movePieces)
+router.post('/tasks/:id/merge', planner, task(mergeTaskBody), tasksController.merge)
+router.get('/machine-queues', viewer, validate({ query: machineQueuesQuery }), tasksController.machineQueues)
+router.post('/machine-queues/reorder', planner, validate({ body: reorderQueueBody }), tasksController.reorderQueue)
+router.get('/first-off-requests', requirePermission('production.view', 'quality.view'), tasksController.firstOffRequests)
+router.post('/tasks/:id/first-off/decide', requirePermission('production.edit', 'quality.edit'), task(decideFirstOffBody), tasksController.decideFirstOff)
+router.post('/tasks/:id/first-off/override', planner, task(overrideFirstOffBody), tasksController.overrideFirstOff)
+router.post('/tasks/:id/send', planner, task(sendTaskBody), tasksController.send)
+router.post('/tasks/:id/receive', planner, task(receiveTaskBody), tasksController.receive)
 
 router.get('/work-orders', staff, validate({ query: listWorkOrdersQuery }), productionController.listWorkOrders)
 router.post('/work-orders', planner, validate({ body: createWorkOrderBody }), productionController.createWorkOrder)

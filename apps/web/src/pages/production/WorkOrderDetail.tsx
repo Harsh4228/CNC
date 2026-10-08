@@ -1,35 +1,252 @@
-import { useParams, useNavigate } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { ArrowLeft, Play, X } from 'lucide-react'
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, CalendarClock, PackageCheck, Pause, Play, X, AlertTriangle, Layers, Grid3x3, Timer } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { productionApi } from '@/lib/api'
-import { formatDate, formatDateTime } from '@/lib/utils'
+import { usePermissions } from '@/hooks/usePermissions'
+import { cn, formatDate } from '@/lib/utils'
+import type { WorkOrderBoard } from '@/types/production'
 import { WorkOrderLotsAnalysis } from '@/components/production/WorkOrderLotsAnalysis'
+import { OperationsBoard } from '@/components/production/board/OperationsBoard'
+import { PiecesMatrix } from '@/components/production/board/PiecesMatrix'
+import { CancelWorkOrderDialog, FinishedGoodsDialog } from '@/components/production/board/WorkOrderDialogs'
+import { PriorityBadge, QtyBar, WoStatusBadge, errMsg, isWoOverdue, toNum, useRefreshProduction } from '@/components/production/board/boardUi'
 
+/**
+ * Work order board: header (quantities, progress, due, status, hold / resume / cancel / finished goods), then the
+ * operations in routing order with their task cards, the pieces matrix and the time & cost analysis.
+ * Work orders released before tasks existed (mode 'legacy') keep the older job-card view.
+ */
 export default function WorkOrderDetail() {
   const { id } = useParams<{ id: string }>()
-  const navigate = useNavigate()
-  const qc = useQueryClient()
-  const [confirmRelease, setConfirmRelease] = useState(false)
-  const [confirmCancel, setConfirmCancel] = useState(false)
-
-  const { data: wo } = useQuery({ queryKey: ['work-order', id], queryFn: () => productionApi.getWorkOrder(id!) })
-
-  const releaseMutation = useMutation({
-    mutationFn: () => productionApi.releaseWorkOrder(id!),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['work-order', id] }); toast({ title: 'WO released' }); setConfirmRelease(false) },
+  const { data: board, isLoading, isError, error } = useQuery<WorkOrderBoard>({
+    queryKey: ['wo-board', id],
+    queryFn: () => productionApi.getBoard(id!),
+    enabled: !!id,
+    refetchInterval: 15_000,
   })
 
+  if (isLoading) return <BoardSkeleton />
+  if (isError || !board) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Work order" breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' }]} />
+        <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-sm text-red-800">Could not load the work order: {errMsg(error)}</div>
+      </div>
+    )
+  }
+  if (board.mode === 'legacy') return <LegacyWorkOrder id={id!} />
+  return <Board board={board} />
+}
+
+function BoardSkeleton() {
+  return (
+    <div className="space-y-6">
+      <Skeleton className="h-10 w-72" />
+      <Skeleton className="h-36 w-full" />
+      <Skeleton className="h-10 w-96" />
+      <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-40 w-full" />)}</div>
+    </div>
+  )
+}
+
+function Stat({ label, value, cls }: { label: string; value: React.ReactNode; cls?: string }) {
+  return (
+    <div>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className={cn('text-2xl font-bold tabular-nums', cls)}>{value}</p>
+    </div>
+  )
+}
+
+function Board({ board }: { board: WorkOrderBoard }) {
+  const navigate = useNavigate()
+  const refresh = useRefreshProduction()
+  const { can } = usePermissions()
+  const canEdit = can('production.edit')
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') ?? 'operations'
+  const [confirm, setConfirm] = useState<'release' | 'hold' | 'resume' | null>(null)
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [fgOpen, setFgOpen] = useState(false)
+
+  const wo = board.wo
+  const qty = toNum(wo.qty)
+  const ok = toNum(wo.qtyCompleted)
+  const rejected = toNum(wo.qtyRejected)
+  const overdue = isWoOverdue(wo.dueDate, wo.status)
+  const fg = board.finishedGoods
+  const taskCount = board.operations.reduce((s, o) => s + o.tasks.filter((t) => t.status !== 'CANCELLED').length, 0)
+
+  const act = useMutation({
+    mutationFn: (kind: 'release' | 'hold' | 'resume') =>
+      kind === 'release' ? productionApi.releaseWorkOrder(wo.id) : kind === 'hold' ? productionApi.holdWorkOrder(wo.id) : productionApi.resumeWorkOrder(wo.id),
+    onSuccess: (_r, kind) => {
+      toast({
+        title: kind === 'release' ? `${wo.woNo} released` : kind === 'hold' ? `${wo.woNo} is on hold` : `${wo.woNo} resumed`,
+        description: kind === 'release' ? 'One task per operation was created with all pieces. Assign machines or split tasks below.' : undefined,
+      })
+      refresh()
+      setConfirm(null)
+    },
+    onError: (e) => toast({ title: 'Action failed', description: errMsg(e), variant: 'destructive' }),
+  })
+
+  const canHold = ['PLANNED', 'RELEASED', 'IN_PROGRESS'].includes(wo.status)
+  const canCancel = ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'].includes(wo.status)
+  const canFg = !!fg && fg.available > 0 && ['RELEASED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED'].includes(wo.status)
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={wo.woNo}
+        description={[wo.item.code, wo.item.name].filter(Boolean).join(' — ')}
+        breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' }, { label: wo.woNo }]}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => navigate('/production/work-orders')}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
+            {canEdit && wo.status === 'PLANNED' && <Button onClick={() => setConfirm('release')}><Play className="mr-2 h-4 w-4" />Release</Button>}
+            {canEdit && canFg && <Button variant="outline" onClick={() => setFgOpen(true)}><PackageCheck className="mr-2 h-4 w-4" />Move to finished goods ({fg?.available})</Button>}
+            {canEdit && canHold && <Button variant="outline" onClick={() => setConfirm('hold')}><Pause className="mr-2 h-4 w-4" />Hold</Button>}
+            {canEdit && wo.status === 'ON_HOLD' && <Button onClick={() => setConfirm('resume')}><Play className="mr-2 h-4 w-4" />Resume</Button>}
+            {canEdit && canCancel && <Button variant="destructive" onClick={() => setCancelOpen(true)}><X className="mr-2 h-4 w-4" />Cancel</Button>}
+          </div>
+        }
+      />
+
+      <Card>
+        <CardContent className="space-y-4 pt-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <WoStatusBadge status={wo.status} className="px-3 py-1 text-sm" />
+            <PriorityBadge priority={wo.priority} className="px-3 py-1 text-sm" />
+            <span className="text-sm text-muted-foreground">Item</span>
+            <Link to={`/master/items/${wo.item.id}`} className="text-sm font-medium text-primary hover:underline">{wo.item.code ?? 'Item'}{wo.item.name ? ` · ${wo.item.name}` : ''}</Link>
+            {wo.item.drawingNo && <span className="text-xs text-muted-foreground">Drg {wo.item.drawingNo}</span>}
+            {wo.salesOrder && (<>
+              <span className="text-sm text-muted-foreground">· SO</span>
+              <Link to={`/sales/orders/${wo.salesOrder.id}`} className="text-sm font-medium text-primary hover:underline">{wo.salesOrder.soNo ?? 'Sales Order'}</Link>
+            </>)}
+            <span className="text-sm text-muted-foreground">· {wo.customer?.name ?? 'Stock (no customer)'}</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
+            <Stat label="Quantity" value={qty} />
+            <Stat label="OK (last operation)" value={ok} cls="text-green-700" />
+            <Stat label="Rejected" value={rejected} cls={rejected ? 'text-red-600' : 'text-muted-foreground'} />
+            <Stat label="Open pieces" value={board.pieces.open} cls="text-blue-700" />
+            <div>
+              <p className="text-xs text-muted-foreground">Due date</p>
+              <p className={cn('flex items-center gap-1 text-lg font-semibold', overdue && 'text-red-600')}>
+                <CalendarClock className="h-4 w-4" />{wo.dueDate ? formatDate(wo.dueDate) : '—'}
+              </p>
+              {overdue && <p className="flex items-center gap-1 text-xs font-medium text-red-600"><AlertTriangle className="h-3 w-3" />Overdue</p>}
+              {wo.startDate && <p className="text-xs text-muted-foreground">Start {formatDate(wo.startDate)}</p>}
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Finished goods</p>
+              <p className="text-lg font-semibold tabular-nums">{fg ? fg.moved : '—'}</p>
+              {fg && fg.available > 0 && <p className="text-xs text-green-700">{fg.available} ready to move</p>}
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-1 flex justify-between text-xs">
+              <span className="font-medium">{wo.progressPct}% done</span>
+              <span className="text-muted-foreground">{ok} OK · {rejected} rejected · {qty} pcs</span>
+            </div>
+            <QtyBar ok={ok} rejected={rejected} total={qty} className="h-3" />
+          </div>
+
+          {board.lots.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {board.lots.length === 1 ? 'Lot' : 'Lots'}: {board.lots.map((l) => `${l.lotNo} (${l.qty} pcs)`).join(' · ')}
+            </p>
+          )}
+          {wo.notes && <p className="whitespace-pre-line rounded-md bg-muted/50 p-2 text-xs">{wo.notes}</p>}
+        </CardContent>
+      </Card>
+
+      <Tabs value={tab} onValueChange={(v) => setParams((p) => { p.set('tab', v); return p }, { replace: true })}>
+        <TabsList className="h-11">
+          <TabsTrigger value="operations" className="gap-1.5 px-4"><Layers className="h-4 w-4" />Operations{taskCount ? ` (${taskCount} tasks)` : ''}</TabsTrigger>
+          <TabsTrigger value="pieces" className="gap-1.5 px-4"><Grid3x3 className="h-4 w-4" />Pieces{board.pieces.total ? ` (${board.pieces.total})` : ''}</TabsTrigger>
+          <TabsTrigger value="time" className="gap-1.5 px-4"><Timer className="h-4 w-4" />Time &amp; cost</TabsTrigger>
+        </TabsList>
+        <TabsContent value="operations" className="mt-4">
+          <OperationsBoard operations={board.operations} woStatus={wo.status} canEdit={canEdit} />
+        </TabsContent>
+        <TabsContent value="pieces" className="mt-4">
+          {wo.status === 'PLANNED' && !board.pieces.total
+            ? <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">Release the work order to create its pieces (serial numbers).</div>
+            : <PiecesMatrix woId={wo.id} />}
+        </TabsContent>
+        <TabsContent value="time" className="mt-4 space-y-6">
+          <WorkOrderLotsAnalysis woId={wo.id} woQty={qty} woStatus={wo.status} />
+        </TabsContent>
+      </Tabs>
+
+      <ConfirmDialog
+        open={confirm === 'release'}
+        onOpenChange={(o) => { if (!o) setConfirm(null) }}
+        title={`Release ${wo.woNo}?`}
+        description={`This creates the operations from the item's routing, one lot with all ${qty} pieces (serial numbers) and one task per operation. You can then assign machines, split tasks and plan the machine queues.`}
+        onConfirm={() => act.mutate('release')}
+        isLoading={act.isPending}
+        confirmLabel="Release"
+        variant="default"
+      />
+      <ConfirmDialog
+        open={confirm === 'hold'}
+        onOpenChange={(o) => { if (!o) setConfirm(null) }}
+        title={`Put ${wo.woNo} on hold?`}
+        description="Operators cannot start or record pieces on its tasks until you resume it."
+        onConfirm={() => act.mutate('hold')}
+        isLoading={act.isPending}
+        confirmLabel="Hold"
+        variant="default"
+      />
+      <ConfirmDialog
+        open={confirm === 'resume'}
+        onOpenChange={(o) => { if (!o) setConfirm(null) }}
+        title={`Resume ${wo.woNo}?`}
+        description="Its tasks become available on the shop floor again."
+        onConfirm={() => act.mutate('resume')}
+        isLoading={act.isPending}
+        confirmLabel="Resume"
+        variant="default"
+      />
+      <CancelWorkOrderDialog open={cancelOpen} woId={wo.id} woNo={wo.woNo} onClose={() => setCancelOpen(false)} />
+      {fg && <FinishedGoodsDialog open={fgOpen} woId={wo.id} woNo={wo.woNo} available={fg.available} moved={fg.moved} onClose={() => setFgOpen(false)} />}
+    </div>
+  )
+}
+
+/** Work orders released before tasks existed: job cards (older screens) */
+function LegacyWorkOrder({ id }: { id: string }) {
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const [confirmCancel, setConfirmCancel] = useState(false)
+
+  const { data: wo } = useQuery({ queryKey: ['work-order', id], queryFn: () => productionApi.getWorkOrder(id) })
+
   const cancelMutation = useMutation({
-    mutationFn: () => productionApi.cancelWorkOrder(id!),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['work-order', id] }); toast({ title: 'WO cancelled' }); setConfirmCancel(false) },
+    mutationFn: () => productionApi.cancelWorkOrder(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['work-order', id] })
+      qc.invalidateQueries({ queryKey: ['wo-board', id] })
+      toast({ title: 'WO cancelled' })
+      setConfirmCancel(false)
+    },
+    onError: (e) => toast({ title: 'Could not cancel the work order', description: errMsg(e), variant: 'destructive' }),
   })
 
   // Completed qty and progress are derived from job cards by the API
@@ -44,13 +261,16 @@ export default function WorkOrderDetail() {
         actions={
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => navigate('/production/work-orders')}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
-            {wo?.status === 'PLANNED' && <Button onClick={() => setConfirmRelease(true)}><Play className="mr-2 h-4 w-4" />Release</Button>}
             {['PLANNED', 'RELEASED'].includes(wo?.status || '') && (
               <Button variant="destructive" onClick={() => setConfirmCancel(true)}><X className="mr-2 h-4 w-4" />Cancel</Button>
             )}
           </div>
         }
       />
+
+      <p className="rounded-md border border-yellow-200 bg-yellow-50 p-3 text-sm text-yellow-800">
+        This work order was released before tasks existed — it is run on its job cards.
+      </p>
 
       <div className="grid gap-6 md:grid-cols-3">
         <Card>
@@ -76,11 +296,11 @@ export default function WorkOrderDetail() {
         <Card>
           <CardHeader><CardTitle>Progress</CardTitle></CardHeader>
           <CardContent>
-            <div className="text-center mb-4">
+            <div className="mb-4 text-center">
               <span className="text-4xl font-bold">{progress}%</span>
             </div>
             <Progress value={progress} className="h-4" />
-            <p className="text-center text-sm text-muted-foreground mt-2">{Number(wo?.qtyCompleted ?? 0)} / {Number(wo?.qty ?? 0)} pcs</p>
+            <p className="mt-2 text-center text-sm text-muted-foreground">{Number(wo?.qtyCompleted ?? 0)} / {Number(wo?.qty ?? 0)} pcs</p>
           </CardContent>
         </Card>
       </div>
@@ -103,7 +323,7 @@ export default function WorkOrderDetail() {
             </thead>
             <tbody>
               {(wo?.jobCards || []).map((jc: any) => (
-                <tr key={jc.id} className="border-b cursor-pointer hover:bg-muted/50" onClick={() => navigate(`/production/job-cards/${jc.id}`)}>
+                <tr key={jc.id} className="cursor-pointer border-b hover:bg-muted/50" onClick={() => navigate(`/production/job-cards/${jc.id}`)}>
                   <td className="py-2 font-mono">{jc.jcNo}</td>
                   <td className="py-2">{jc.operation?.name}</td>
                   <td className="py-2">{jc.sequence}</td>
@@ -119,19 +339,8 @@ export default function WorkOrderDetail() {
         </CardContent>
       </Card>
 
-      <ConfirmDialog
-        open={confirmRelease}
-        onOpenChange={setConfirmRelease}
-        title="Release Work Order"
-        description="This will create job cards for all operations and make the WO available for shop floor."
-        onConfirm={() => releaseMutation.mutate()}
-        isLoading={releaseMutation.isPending}
-        confirmLabel="Release"
-        variant="default"
-      />
-
       {/* Lots (pieces numbered 1…n) and actual time vs plan */}
-      {id && wo && <WorkOrderLotsAnalysis woId={id} woQty={Number(wo.qty ?? 0)} woStatus={wo.status} />}
+      {wo && <WorkOrderLotsAnalysis woId={id} woQty={Number(wo.qty ?? 0)} woStatus={wo.status} />}
 
       <ConfirmDialog
         open={confirmCancel}

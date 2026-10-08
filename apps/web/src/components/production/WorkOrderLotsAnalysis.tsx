@@ -94,6 +94,15 @@ export function WorkOrderLotsAnalysis({ woId, woQty, woStatus }: { woId: string;
         </CardContent>
       </Card>
 
+      {analysis && !ops.some((o) => (o.actual?.totalMin ?? 0) > 0) && (
+        <Card>
+          <CardContent className="flex items-center gap-3 py-6 text-sm text-muted-foreground">
+            <Timer className="h-5 w-5 shrink-0" />
+            No time booked yet — setup and cycle times appear here once operators run their activity timers on this work order.
+          </CardContent>
+        </Card>
+      )}
+
       {ops.some((o) => (o.actual?.totalMin ?? 0) > 0) && (
         <Card>
           <CardHeader>

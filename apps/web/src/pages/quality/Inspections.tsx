@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { ColumnDef } from '@tanstack/react-table'
 import { Plus, Eye } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
-import { formatDate } from '@/lib/utils'
+import { formatDate, formatDateTime } from '@/lib/utils'
 import { JobCardCombobox } from '@/components/shared/JobCardCombobox'
 
 const schema = z.object({
@@ -33,11 +33,17 @@ const INSPECTION_TYPE_LABEL: Record<string, string> = {
 }
 
 export default function Inspections() {
-  const navigate = useNavigate()
   const qc = useQueryClient()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
+  // Inspection opened in the view dialog (there is no separate inspection page)
+  const [viewId, setViewId] = useState<string | null>(null)
+  const { data: viewItem, isLoading: viewLoading, error: viewError } = useQuery({
+    queryKey: ['inspection', viewId],
+    queryFn: () => qualityApi.getInspection(viewId!),
+    enabled: !!viewId,
+  })
 
   const { data, isLoading } = useQuery({
     queryKey: ['inspections', page, search],
@@ -68,9 +74,13 @@ export default function Inspections() {
     {
       id: 'jobCard',
       header: 'Job Card',
-      cell: ({ row }) => (
-        <span className="font-mono text-sm">{row.original.jcNo ?? row.original.jobCardId?.slice(0, 8) + '…'}</span>
-      ),
+      cell: ({ row }) => row.original.jcNo && row.original.jobCardId
+        ? (
+          <Link to={`/production/job-cards/${row.original.jobCardId}`} className="font-mono text-sm text-primary hover:underline">
+            {row.original.jcNo}
+          </Link>
+        )
+        : <span className="font-mono text-sm">{row.original.jcNo ?? '—'}</span>,
     },
     {
       id: 'item',
@@ -107,7 +117,7 @@ export default function Inspections() {
       id: 'actions',
       header: 'Actions',
       cell: ({ row }) => (
-        <Button variant="outline" size="sm" onClick={() => navigate(`/quality/inspections/${row.original.id}`)}>
+        <Button variant="outline" size="sm" onClick={() => setViewId(row.original.id)}>
           <Eye className="mr-1 h-3 w-3" />View
         </Button>
       ),
@@ -177,6 +187,80 @@ export default function Inspections() {
             />
           </FormField>
         </form>
+      </Modal>
+
+      {/* View one inspection */}
+      <Modal
+        open={!!viewId}
+        onOpenChange={(o) => { if (!o) setViewId(null) }}
+        title={viewItem?.inspectionNo ? `Inspection ${viewItem.inspectionNo}` : 'Inspection'}
+        size="lg"
+        footer={<Button variant="outline" onClick={() => setViewId(null)}>Close</Button>}
+      >
+        {viewLoading ? (
+          <p className="text-sm text-muted-foreground">Loading…</p>
+        ) : viewError ? (
+          <p className="text-sm text-destructive">{(viewError as any)?.response?.data?.message || 'Could not load the inspection'}</p>
+        ) : viewItem ? (
+          <div className="space-y-4 text-sm">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+              <div><p className="text-xs text-muted-foreground">Status</p><StatusBadge status={viewItem.status} /></div>
+              <div><p className="text-xs text-muted-foreground">Type</p><p>{INSPECTION_TYPE_LABEL[viewItem.inspectionType] ?? viewItem.inspectionType}</p></div>
+              <div>
+                <p className="text-xs text-muted-foreground">Job card</p>
+                {viewItem.jcNo && viewItem.jobCardId
+                  ? <Link to={`/production/job-cards/${viewItem.jobCardId}`} className="font-mono text-primary hover:underline">{viewItem.jcNo}</Link>
+                  : <p className="font-mono">{viewItem.jcNo ?? '—'}</p>}
+              </div>
+              <div><p className="text-xs text-muted-foreground">Inspector</p><p>{viewItem.inspectorName ?? '—'}</p></div>
+              <div><p className="text-xs text-muted-foreground">Inspected at</p><p>{viewItem.inspectedAt ? formatDateTime(viewItem.inspectedAt) : 'Pending'}</p></div>
+              <div className="col-span-2 md:col-span-3"><p className="text-xs text-muted-foreground">Notes</p><p>{viewItem.notes || '—'}</p></div>
+            </div>
+
+            {(viewItem.parameters ?? []).length > 0 ? (
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="font-medium">Parameters</p>
+                  {viewItem.summary?.evaluatedReadings > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      OK {viewItem.summary.okCount} · NG {viewItem.summary.ngCount} · Pass rate {viewItem.summary.passRate}%
+                    </p>
+                  )}
+                </div>
+                <div className="overflow-x-auto rounded-md border">
+                  <table className="w-full text-xs">
+                    <thead className="bg-muted text-left">
+                      <tr>
+                        <th className="px-2 py-1.5 font-medium">Parameter</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Nominal</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Tol +</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Tol −</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Actual</th>
+                        <th className="px-2 py-1.5 font-medium">Result</th>
+                        <th className="px-2 py-1.5 font-medium">Notes</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {viewItem.parameters.map((p: any) => (
+                        <tr key={p.id} className={p.result === 'NG' ? 'bg-red-50 dark:bg-red-950/30' : ''}>
+                          <td className="px-2 py-1.5 font-medium">{p.parameterName}</td>
+                          <td className="px-2 py-1.5 text-right font-mono">{p.nominalValue ?? '—'}</td>
+                          <td className="px-2 py-1.5 text-right font-mono">{p.tolerancePlus ?? '—'}</td>
+                          <td className="px-2 py-1.5 text-right font-mono">{p.toleranceMinus ?? '—'}</td>
+                          <td className="px-2 py-1.5 text-right font-mono">{p.actualValue ?? '—'}</td>
+                          <td className={['px-2 py-1.5 font-bold', p.result === 'OK' ? 'text-green-600' : p.result === 'NG' ? 'text-red-600' : ''].join(' ')}>{p.result ?? '—'}</td>
+                          <td className="px-2 py-1.5">{p.notes || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              <p className="text-muted-foreground">No parameters recorded on this inspection.</p>
+            )}
+          </div>
+        ) : null}
       </Modal>
     </div>
   )

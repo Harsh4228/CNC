@@ -1,0 +1,99 @@
+// Request validation for task-based production (docs/production-tasks.md §4) — planner (production) and
+// operator (shopfloor) endpoints. Wire with validate() from @/middleware/validate.
+import { z } from 'zod'
+import { downtimeReasonEnum, activityTypeEnum, machineTypeEnum } from '@/db/schema'
+import { uuid, optUuid, optText, optDate, bool, idParams } from '@/utils/validation'
+
+const MAX_PIECES = 5000
+const pieceIds = z.array(uuid).min(1, 'Choose at least one piece').max(MAX_PIECES)
+const optPieceIds = z.array(uuid).max(MAX_PIECES)
+
+export const taskParams = idParams
+
+// ── Planner ──────────────────────────────────────────────────────────────────
+/** null clears the machine / operator; omitted leaves it */
+export const assignTaskBody = z.object({
+  machineId: optUuid.optional(),
+  operatorId: optUuid.optional(),
+  queueRank: z.coerce.number().int().min(0).max(100_000).optional(),
+})
+
+export const splitTaskBody = z
+  .object({
+    pieceIds: optPieceIds.optional(),
+    count: z.coerce.number().int().min(1).max(MAX_PIECES).optional(),
+    machineId: optUuid.optional(),
+    operatorId: optUuid.optional(),
+  })
+  .refine(d => !!d.pieceIds?.length || !!d.count, { message: 'Choose the pieces or how many to split off', path: ['count'] })
+
+export const movePiecesBody = z.object({ pieceIds, toTaskId: uuid })
+export const mergeTaskBody = z.object({ fromTaskId: uuid })
+
+export const machineQueuesQuery = z.object({ machineType: z.enum(machineTypeEnum.enumValues).optional() })
+export const reorderQueueBody = z.object({ machineId: uuid, taskIds: z.array(uuid).min(1).max(1000) })
+
+/** Omitted qty = every piece available */
+export const finishedGoodsBody = z.object({
+  qty: z.coerce.number().int('Whole pieces only').min(1).max(1_000_000).optional(),
+  storageLocation: optText(255).optional(),
+})
+
+export const decideFirstOffBody = z.object({ approved: bool, note: optText(1000).optional() })
+export const overrideFirstOffBody = z.object({
+  reason: z.string().trim().min(3, 'Give the reason (it is kept in the audit log)').max(500),
+})
+
+/** Omitted pieceIds = all ready pieces */
+export const sendTaskBody = z.object({
+  pieceIds: optPieceIds.optional(),
+  vendorId: optUuid.optional(),
+  challanNo: z.string().trim().min(1, 'Enter the challan no.').max(100),
+  expectedReturn: optDate.optional(),
+})
+
+export const receiveTaskBody = z
+  .object({
+    okPieceIds: optPieceIds.optional().default([]),
+    rejectedPieceIds: optPieceIds.optional().default([]),
+    reason: optText(100).optional(),
+  })
+  .refine(d => d.okPieceIds.length + d.rejectedPieceIds.length > 0, { message: 'Choose the pieces received', path: ['okPieceIds'] })
+
+// ── Operator (operatorId only honoured for supervisors acting on behalf) ─────
+const actor = { operatorId: optUuid.optional() }
+
+export const actorBody = z.object(actor)
+export const takeTaskBody = z.object({ ...actor, machineId: optUuid.optional() })
+export const startTaskBody = z.object({ ...actor, machineId: optUuid.optional() })
+export const pauseTaskBody = z.object({
+  ...actor,
+  reason: z.enum(downtimeReasonEnum.enumValues),
+  notes: optText(2000).optional(),
+})
+/** splitRemaining: move the pieces not done to a new OPEN task and finish this one */
+export const completeTaskBody = z.object({ ...actor, splitRemaining: bool.optional() })
+export const startPiecesBody = z.object({ ...actor, pieceIds })
+export const completePiecesBody = z.object({
+  ...actor,
+  pieceIds,
+  result: z.enum(['OK', 'REJECTED', 'REWORK']),
+  // Reject reason master id / code / category (required for REJECTED)
+  reason: z.string().trim().max(100).optional().nullable(),
+  notes: optText(1000).optional(),
+})
+export const requestFirstOffBody = z.object({ ...actor, pieceId: uuid })
+export const taskActivityBody = z.object({
+  ...actor,
+  activity: z.enum(activityTypeEnum.enumValues),
+  pieceId: optUuid.optional(),
+  notes: optText(500).optional(),
+})
+
+export type AssignTaskBody = z.infer<typeof assignTaskBody>
+export type SplitTaskBody = z.infer<typeof splitTaskBody>
+export type SendTaskBody = z.infer<typeof sendTaskBody>
+export type ReceiveTaskBody = z.infer<typeof receiveTaskBody>
+export type CompletePiecesBody = z.infer<typeof completePiecesBody>
+export type TaskActivityBody = z.infer<typeof taskActivityBody>
+export type PauseTaskBody = z.infer<typeof pauseTaskBody>

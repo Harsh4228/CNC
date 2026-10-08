@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { shopfloorApi, productionApi, engineeringApi, masterApi, storesApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
+import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
 import { PieceWorkPanel } from '@/components/shopfloor/PieceWorkPanel'
 import { useLiveEvents } from '@/lib/live'
@@ -104,6 +105,19 @@ export default function JobExecution() {
     }
     return () => { if (timerRef.current) clearInterval(timerRef.current) }
   }, [jc?.status, jc?.startedAt])
+
+  // Task-based work order (docs/production-tasks.md): this job card is an operation whose work is in tasks —
+  // the operator opens a task instead (job-card actions are refused by the API for these)
+  const { can } = usePermissions()
+  const { data: board } = useQuery({
+    queryKey: ['shopfloor-wo-board', jc?.woId],
+    queryFn: () => productionApi.getBoard(jc!.woId),
+    enabled: !!jc?.woId && can('production.view'),
+    retry: false,
+    staleTime: 15000,
+  })
+  const taskOperation = board?.mode === 'tasks' ? board.operations.find((o) => o.id === id) ?? null : null
+  const taskMode = board?.mode === 'tasks'
 
   // Piece mode: the work order has lots → counts come from piece results, not the quantity log
   const { data: pieceData } = useQuery<JobPieces>({ queryKey: ['job-pieces', id], queryFn: () => shopfloorApi.getJobPieces(id!), enabled: !!id })
@@ -322,6 +336,30 @@ export default function JobExecution() {
           )}
         </div>
 
+        {/* === Task-based work order: open its tasks instead === */}
+        {taskMode && (
+          <div className="rounded-xl border-2 border-blue-300 bg-blue-50 p-4 space-y-3">
+            <div className="flex items-start gap-2 text-blue-950">
+              <AlertCircle className="h-5 w-5 mt-0.5 shrink-0 text-blue-600" />
+              <div>
+                <p className="font-semibold">This operation is worked in tasks</p>
+                <p className="text-sm">Open the task to pick pieces, record them and book time.</p>
+              </div>
+            </div>
+            {(taskOperation?.tasks ?? []).filter((t) => t.status !== 'CANCELLED').map((t) => (
+              <Button key={t.id} variant="outline" className="w-full justify-between bg-white text-base" style={{ minHeight: '56px' }}
+                onClick={() => navigate(`/shopfloor/task/${t.id}`)}>
+                <span className="font-mono font-semibold">{t.taskNo}</span>
+                <span className="text-sm text-muted-foreground">
+                  {t.machine?.code ?? 'no machine'} · {t.qtyOk}/{t.plannedQty} OK · {t.status.replace('_', ' ').toLowerCase()}
+                </span>
+              </Button>
+            ))}
+            <Button className="w-full" style={{ minHeight: '52px' }} onClick={() => navigate('/shopfloor')}>Go to my work</Button>
+          </div>
+        )}
+
+        {!taskMode && (<>
         {/* === Lots, pieces and activity timers === */}
         {id && jc?.woId && (
           <PieceWorkPanel
@@ -523,6 +561,7 @@ export default function JobExecution() {
             </div>
           )}
         </div>
+        </>)}
 
         {/* Piece Log History */}
         {pieceLogs.length > 0 && (

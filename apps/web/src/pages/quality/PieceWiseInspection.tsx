@@ -43,8 +43,8 @@ const EMPTY_PARAM = {
 export default function PieceWiseInspection() {
   const qc = useQueryClient()
   const [page, setPage] = useState(1)
-  const [typeFilter, setTypeFilter] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
+  const [typeFilter, setTypeFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('all')
   const [createOpen, setCreateOpen] = useState(false)
   const [viewItem, setViewItem] = useState<any>(null)
 
@@ -59,8 +59,8 @@ export default function PieceWiseInspection() {
     queryKey: ['inspections', page, typeFilter, statusFilter],
     queryFn: () => qualityApi.getInspections({
       page, pageSize: 20,
-      ...(typeFilter && { type: typeFilter }),
-      ...(statusFilter && { status: statusFilter }),
+      ...(typeFilter !== 'all' && { type: typeFilter }),
+      ...(statusFilter !== 'all' && { status: statusFilter }),
     }),
   })
 
@@ -186,23 +186,23 @@ export default function PieceWiseInspection() {
       />
 
       <div className="flex gap-3 flex-wrap">
-        <Select value={typeFilter} onValueChange={setTypeFilter}>
+        <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v); setPage(1) }}>
           <SelectTrigger className="w-36">
             <SelectValue placeholder="All Types" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">All Types</SelectItem>
+            <SelectItem value="all">All Types</SelectItem>
             {INSPECTION_TYPES.map((t) => (
               <SelectItem key={t} value={t}>{t.replace('_', ' ')}</SelectItem>
             ))}
           </SelectContent>
         </Select>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
+        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1) }}>
           <SelectTrigger className="w-36">
             <SelectValue placeholder="All Statuses" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">All Statuses</SelectItem>
+            <SelectItem value="all">All Statuses</SelectItem>
             <SelectItem value="PENDING">Pending</SelectItem>
             <SelectItem value="APPROVED">Approved</SelectItem>
             <SelectItem value="REJECTED">Rejected</SelectItem>

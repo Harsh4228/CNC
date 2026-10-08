@@ -1,14 +1,14 @@
-import { eq, and, count, desc, asc, sql, ilike, or, inArray, notInArray, lt, lte, gte, SQL } from 'drizzle-orm'
+import { eq, and, count, desc, asc, sql, ilike, or, inArray, notInArray, lt, lte, gte, ne, SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  workOrders, jobCards, itemRoutings, routingOperations,
-  employeeCertifications, machines, employees, items, salesOrders, operations, customers,
+  workOrders, jobCards,
+  employeeCertifications, machines, employees, items, salesOrders, soItems, operations, customers,
 } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { generateJobCardQR } from '@/utils/qrcode'
 import { AppError } from '@/middleware/errorHandler'
 import { assertItemsReleased } from '@/modules/master/itemRelease'
-import { emitToRoom } from '@/sockets'
+import * as taskFlow from './tasks.service'
 import type {
   CreateWorkOrderBody, UpdateWorkOrderBody, UpdateJobCardBody, ListWorkOrdersQuery, ListJobCardsQuery,
 } from './production.validators'
@@ -46,6 +46,8 @@ export const productionService = {
     const conditions: SQL[] = []
     if (params.status) conditions.push(eq(workOrders.status, params.status))
     if (params.itemId) conditions.push(eq(workOrders.itemId, params.itemId))
+    if (params.soId) conditions.push(eq(workOrders.soId, params.soId))
+    if (params.soItemId) conditions.push(eq(workOrders.soItemId, params.soItemId))
     if (params.search) {
       const s = `%${params.search}%`
       conditions.push(or(ilike(workOrders.woNo, s), ilike(items.name, s), ilike(items.code, s))!)
@@ -56,6 +58,7 @@ export const productionService = {
         id: workOrders.id,
         woNo: workOrders.woNo,
         soId: workOrders.soId,
+        soItemId: workOrders.soItemId,
         qty: workOrders.qty,
         qtyCompleted: workOrders.qtyCompleted,
         qtyRejected: workOrders.qtyRejected,
@@ -121,6 +124,8 @@ export const productionService = {
         id: workOrders.id,
         woNo: workOrders.woNo,
         itemId: workOrders.itemId,
+        soId: workOrders.soId,
+        soItemId: workOrders.soItemId,
         qty: workOrders.qty,
         qtyCompleted: workOrders.qtyCompleted,
         qtyRejected: workOrders.qtyRejected,
@@ -203,6 +208,10 @@ export const productionService = {
     return {
       id: wo.id,
       woNo: wo.woNo,
+      /** 'legacy' = released before tasks existed: the job-card screens apply */
+      mode: await taskFlow.workOrderMode(id),
+      soId: wo.soId,
+      soItemId: wo.soItemId,
       qty: wo.qty,
       qtyCompleted: String(qtyCompleted),
       qtyRejected: String(qtyRejected),
@@ -221,117 +230,85 @@ export const productionService = {
     }
   },
 
+  /**
+   * New work order. From a Sales Order line (`soItemId`): item and SO come from the line; qty (line qty − qty
+   * already on its work orders) and due date (line / SO delivery date) too, unless given.
+   */
   createWorkOrder: async (data: CreateWorkOrderBody, createdBy: string) => {
+    let { itemId, qty, soId, dueDate } = data
+    if (data.soItemId) {
+      const [line] = await db
+        .select({
+          soId: soItems.soId, itemId: soItems.itemId, qty: soItems.qty, deliveryDate: soItems.deliveryDate,
+          soNo: salesOrders.soNo, soStatus: salesOrders.status, soDeliveryDate: salesOrders.deliveryDate,
+        })
+        .from(soItems)
+        .innerJoin(salesOrders, eq(soItems.soId, salesOrders.id))
+        .where(eq(soItems.id, data.soItemId))
+        .limit(1)
+      if (!line) throw new AppError('Sales Order line not found', 404)
+      if (line.soStatus === 'CANCELLED' || line.soStatus === 'CLOSED') {
+        throw new AppError(`Sales Order ${line.soNo} is ${line.soStatus.toLowerCase()}`, 422)
+      }
+      if (itemId && itemId !== line.itemId) throw new AppError('The item does not match the Sales Order line', 422)
+      if (soId && soId !== line.soId) throw new AppError('The Sales Order does not match the line', 422)
+      itemId = line.itemId
+      soId = line.soId
+      if (!qty) {
+        const [{ onWos }] = await db
+          .select({ onWos: sql<string>`coalesce(sum(${workOrders.qty}), 0)` })
+          .from(workOrders)
+          .where(and(eq(workOrders.soItemId, data.soItemId), ne(workOrders.status, 'CANCELLED')))
+        const left = Number(line.qty) - Number(onWos)
+        if (left <= 0) {
+          throw new AppError(`The whole line quantity of ${line.soNo} is already on work orders — enter a quantity to make more`, 422)
+        }
+        qty = String(left)
+      }
+      dueDate = dueDate ?? line.deliveryDate ?? line.soDeliveryDate
+    }
+    if (!itemId || !qty) throw new AppError('Item and quantity are required', 422)
     // Only released items (approved drawing + routing) go into production
-    await assertItemsReleased([data.itemId], 'make them')
+    await assertItemsReleased([itemId], 'make them')
     const woNo = await generateNumber('WORK_ORDER')
     const [wo] = await db
       .insert(workOrders)
-      .values({ ...data, woNo, createdBy })
-      .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status })
+      .values({ ...data, itemId, qty, soId, dueDate, woNo, createdBy })
+      .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status, soItemId: workOrders.soItemId })
     return wo
   },
 
   updateWorkOrder: async (id: string, data: UpdateWorkOrderBody) => {
+    const [current] = await db.select({ status: workOrders.status, itemId: workOrders.itemId, qty: workOrders.qty, soId: workOrders.soId })
+      .from(workOrders).where(eq(workOrders.id, id)).limit(1)
+    if (!current) throw new AppError('Work order not found', 404)
+    // After release the operations, lot, pieces and tasks are built from item + qty: they can't change any more
+    if (current.status !== 'PLANNED') {
+      const changed = (['itemId', 'qty', 'soId'] as const).filter(k => data[k] !== undefined && String(data[k]) !== String(current[k] ?? ''))
+      if (changed.length) {
+        throw new AppError('Item, quantity and sales order can only be changed before release — create another work order (or a new lot) instead', 422)
+      }
+    } else if (data.itemId && data.itemId !== current.itemId) {
+      await assertItemsReleased([data.itemId], 'make them')
+    }
     const [wo] = await db
       .update(workOrders)
       .set(data)
       .where(eq(workOrders.id, id))
       .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status })
-    if (!wo) throw new AppError('Work order not found', 404)
     return wo
   },
 
-  releaseWorkOrder: async (id: string) => {
-    const [wo] = await db
-      .select({ id: workOrders.id, woNo: workOrders.woNo, itemId: workOrders.itemId, qty: workOrders.qty, status: workOrders.status })
-      .from(workOrders)
-      .where(eq(workOrders.id, id))
-      .limit(1)
-    if (!wo) throw new AppError('Work order not found', 404)
-    if (wo.status !== 'PLANNED') throw new AppError('Work order must be in PLANNED status to release', 400)
+  /** Operations + 1 lot + 1 task per operation, in one transaction (tasks.service.ts). */
+  releaseWorkOrder: (id: string, userId: string | null = null) => taskFlow.releaseWorkOrder(id, userId),
 
-    const [routing] = await db
-      .select({ id: itemRoutings.id })
-      .from(itemRoutings)
-      .where(and(eq(itemRoutings.itemId, wo.itemId), eq(itemRoutings.isActive, true)))
-      .limit(1)
-    if (!routing) throw new AppError('No active routing found for item', 404)
+  /** Cancels the open tasks too. */
+  cancelWorkOrder: (id: string, reason?: string | null) => taskFlow.cancelWorkOrder(id, reason),
 
-    const ops = await db
-      .select({
-        id: routingOperations.id,
-        operationId: routingOperations.operationId,
-        sequence: routingOperations.sequence,
-        isExternal: routingOperations.isExternal,
-        vendorId: routingOperations.vendorId,
-      })
-      .from(routingOperations)
-      .where(eq(routingOperations.routingId, routing.id))
-      .orderBy(asc(routingOperations.sequence))
-    if (!ops.length) throw new AppError('Active routing has no operations', 400)
+  holdWorkOrder: (id: string) => taskFlow.holdWorkOrder(id),
 
-    const createdJobCards = []
-    for (const op of ops) {
-      const jcNo = await generateNumber('JOB_CARD')
-      const qrCode = await generateJobCardQR(jcNo)
-      const [jc] = await db
-        .insert(jobCards)
-        .values({
-          jcNo,
-          woId: wo.id,
-          operationId: op.operationId,
-          routingOperationId: op.id,
-          sequence: op.sequence,
-          plannedQty: wo.qty,
-          status: 'PENDING',
-          isExternal: op.isExternal,
-          vendorId: op.vendorId ?? null,
-          qrCode,
-        })
-        .returning({ id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status })
-      createdJobCards.push(jc)
-    }
-
-    await db.update(workOrders).set({ status: 'RELEASED' }).where(eq(workOrders.id, id))
-
-    emitToRoom('production', 'work-order-released', { woId: id, jcCount: createdJobCards.length })
-
-    return { workOrder: { id: wo.id, woNo: wo.woNo, status: 'RELEASED' as const }, jobCards: createdJobCards }
-  },
-
-  cancelWorkOrder: async (id: string, reason?: string | null) => {
-    const [wo] = await db
-      .select({ status: workOrders.status, notes: workOrders.notes })
-      .from(workOrders)
-      .where(eq(workOrders.id, id))
-      .limit(1)
-    if (!wo) throw new AppError('Work order not found', 404)
-    if (['COMPLETED', 'CLOSED', 'CANCELLED'].includes(wo.status)) {
-      throw new AppError(`Cannot cancel a work order in ${wo.status} status`, 400)
-    }
-    const [updated] = await db
-      .update(workOrders)
-      .set({ status: 'CANCELLED', notes: reason ? `${wo.notes ?? ''}\nCancelled: ${reason}`.trim() : wo.notes })
-      .where(eq(workOrders.id, id))
-      .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status })
-    emitToRoom('dashboard', 'wo-cancelled', { workOrderId: id })
-    return updated
-  },
-
-  holdWorkOrder: async (id: string) => {
-    const [wo] = await db.select({ status: workOrders.status }).from(workOrders).where(eq(workOrders.id, id)).limit(1)
-    if (!wo) throw new AppError('Work order not found', 404)
-    if (CLOSED_WO_STATUSES.includes(wo.status)) {
-      throw new AppError(`Cannot hold a work order in ${wo.status} status`, 400)
-    }
-    const [updated] = await db
-      .update(workOrders)
-      .set({ status: 'ON_HOLD' })
-      .where(eq(workOrders.id, id))
-      .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status })
-    return updated
-  },
+  /** Un-hold: back to RELEASED / IN_PROGRESS (PLANNED if never released). */
+  resumeWorkOrder: (id: string) => taskFlow.resumeWorkOrder(id),
 
   getWorkOrderJobCards: async (woId: string) => {
     const rows = await db
@@ -495,6 +472,9 @@ export const productionService = {
     if (!current) throw new AppError('Job card not found', 404)
     if (!['PENDING', 'ASSIGNED'].includes(current.status)) {
       throw new AppError(`Cannot reassign a job card in ${current.status} status`, 400)
+    }
+    if ((await taskFlow.workOrderModeOfJobCard(id)) === 'tasks') {
+      throw new AppError('This operation is planned in tasks — assign its tasks on the work order board', 409)
     }
 
     // Soft validation: warn but allow if no certification exists (can be enforced stricter)

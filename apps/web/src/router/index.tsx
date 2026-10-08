@@ -88,6 +88,15 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            // Task-based work (docs/production-tasks.md): one lot at one operation on one machine
+            path: 'task/:id',
+            element: (
+              <ProtectedRoute module="shopfloor">
+                {lp(() => import('@/pages/shopfloor/TaskExecution'))}
+              </ProtectedRoute>
+            ),
+          },
+          {
             path: 'job/:id',
             element: (
               <ProtectedRoute module="shopfloor">
@@ -265,12 +274,14 @@ export const router = createBrowserRouter([
           { path: 'production/work-orders/:id', element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/WorkOrderDetail'))}</ProtectedRoute> },
           { path: 'production/job-cards',       element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/JobCards'))}</ProtectedRoute> },
           { path: 'production/job-cards/:id',   element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/JobCardDetail'))}</ProtectedRoute> },
+          { path: 'production/machine-queues', element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/MachineQueues'))}</ProtectedRoute> },
           { path: 'production/scheduling',      element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/Scheduling'))}</ProtectedRoute> },
 
           // ── Quality ────────────────────────────────────────────────────
           { path: 'quality/inspections',      element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/Inspections'))}</ProtectedRoute> },
           { path: 'quality/pieces', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/PieceRecords'))}</ProtectedRoute> },
           { path: 'quality/piece-inspection', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/PieceWiseInspection'))}</ProtectedRoute> },
+          { path: 'quality/first-off', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/FirstOffRequests'))}</ProtectedRoute> },
           { path: 'quality/setting-approval', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/SettingApprovalReport'))}</ProtectedRoute> },
           { path: 'quality/ncr',              element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/NCRList'))}</ProtectedRoute> },
           { path: 'quality/ncr/:id',          element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/NCRDetail'))}</ProtectedRoute> },

@@ -1,8 +1,8 @@
-import { useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { Fragment, useState } from 'react'
+import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
-import { ArrowLeft, Plus, Trash2, XCircle, CheckCircle2, Package } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, XCircle, CheckCircle2, Package, Factory } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -16,10 +16,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Progress } from '@/components/ui/progress'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
-import { salesApi } from '@/lib/api'
+import { productionApi, salesApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
+import { usePermissions } from '@/hooks/usePermissions'
+import { CreateWorkOrderDialog, qtyOnWorkOrders, type SoLine } from '@/components/production/board/CreateWorkOrderDialog'
+import { WoStatusBadge } from '@/components/production/board/boardUi'
 
 type AddItemForm = { itemId: string; qty: string; unitPrice: string; drawingRev: string; deliveryDate: string }
+
+interface LineWo { id: string; woNo: string; qty: string; qtyCompleted: string; status: string; soItemId: string | null }
+
+type WoPreset = { soId: string; soNo?: string | null; customerName?: string | null; soDeliveryDate?: string | null; line: SoLine }
 
 export default function SalesOrderDetail() {
   const { id } = useParams<{ id: string }>()
@@ -35,6 +42,17 @@ export default function SalesOrderDetail() {
     queryFn: () => salesApi.getOrder(id!),
     enabled: !!id,
   })
+
+  // Work orders raised against this SO, grouped per line
+  const { can } = usePermissions()
+  const canPlan = can('production.edit')
+  const [woPreset, setWoPreset] = useState<WoPreset | null>(null)
+  const { data: soWos = [] } = useQuery<LineWo[]>({
+    queryKey: ['so-work-orders', id],
+    queryFn: () => productionApi.getWorkOrders({ soId: id, pageSize: 500 }).then((r: { items?: LineWo[] }) => r?.items ?? []),
+    enabled: !!id,
+  })
+  const mayRaiseWo = canPlan && !!so?.status && !['CANCELLED', 'CLOSED'].includes(so.status)
 
   const isOpen = so?.status === 'OPEN'
   const canCancel = so?.status && ['OPEN', 'IN_PROGRESS'].includes(so.status)
@@ -208,8 +226,11 @@ export default function SalesOrderDetail() {
                         const remaining = Number(item.remainingQty ?? 0)
                         const pct = Number(item.dispatchPct ?? 0)
                         const lineStatus = dispatched >= qty && qty > 0 ? 'COMPLETED' : dispatched > 0 ? 'IN_PROGRESS' : 'PENDING'
+                        const lineWos = soWos.filter((w) => w.soItemId === item.id)
+                        const onWos = qtyOnWorkOrders(soWos, item.id)
                         return (
-                          <tr key={item.id}>
+                          <Fragment key={item.id}>
+                          <tr>
                             <td className="py-2">
                               <div className="font-medium">{item.item?.name || item.itemId}</div>
                               <div className="text-xs text-muted-foreground">{item.item?.code}</div>
@@ -242,6 +263,36 @@ export default function SalesOrderDetail() {
                               </td>
                             )}
                           </tr>
+                          {(lineWos.length > 0 || mayRaiseWo) && (
+                            <tr className="border-t-0 bg-muted/20">
+                              <td colSpan={isOpen ? 9 : 8} className="px-2 py-2">
+                                <div className="flex flex-wrap items-center gap-2 text-xs">
+                                  <span className="flex items-center gap-1 font-medium text-muted-foreground">
+                                    <Factory className="h-3.5 w-3.5" />Work orders · {onWos.toLocaleString()} of {qty.toLocaleString()} pcs planned
+                                  </span>
+                                  {lineWos.map((w) => (
+                                    <Link key={w.id} to={`/production/work-orders/${w.id}`}
+                                      className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 hover:border-primary">
+                                      <span className="font-mono font-semibold text-primary">{w.woNo}</span>
+                                      <span className="text-muted-foreground">{Number(w.qtyCompleted ?? 0)}/{Number(w.qty ?? 0)} pcs</span>
+                                      <WoStatusBadge status={w.status} />
+                                    </Link>
+                                  ))}
+                                  {lineWos.length === 0 && <span className="text-muted-foreground">none yet</span>}
+                                  {mayRaiseWo && (
+                                    <Button size="sm" variant="outline" className="ml-auto h-7"
+                                      onClick={() => setWoPreset({
+                                        soId: id!, soNo: so?.soNo, customerName: so?.customer?.name, soDeliveryDate: so?.deliveryDate,
+                                        line: { id: item.id, itemId: item.itemId, qty: item.qty, deliveryDate: item.deliveryDate, item: item.item },
+                                      })}>
+                                      <Plus className="mr-1 h-3.5 w-3.5" />Create work order
+                                    </Button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                          </Fragment>
                         )
                       })}
                     </tbody>
@@ -399,6 +450,12 @@ export default function SalesOrderDetail() {
           </div>
         </form>
       </Modal>
+
+      <CreateWorkOrderDialog
+        open={!!woPreset}
+        onOpenChange={(o) => { if (!o) setWoPreset(null) }}
+        preset={woPreset ?? undefined}
+      />
 
       <ConfirmDialog
         open={!!removeItemId}

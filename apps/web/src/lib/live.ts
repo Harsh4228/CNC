@@ -9,8 +9,12 @@ import { getAccessToken } from '@/lib/session'
 /** Events the API sends for shop-floor work (modules/shopfloor) */
 export type LiveEvent =
   | 'job-activity' | 'piece-completed' | 'lot-created' | 'job-started' | 'job-completed' | 'machine-status-changed'
+  // Task-based production (docs/production-tasks.md)
+  | 'task-updated' | 'task-started' | 'task-completed' | 'task-pieces' | 'task-activity' | 'tasks-changed'
+  | 'first-off-requested' | 'first-off-decided' | 'machine-queue-changed' | 'work-order-changed'
 
 export interface LivePayload {
+  taskId?: string
   jobCardId?: string
   woId?: string
   machineId?: string

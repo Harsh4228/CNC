@@ -7,6 +7,12 @@ import {
   logDowntimeBody, operatorQuery, dailyProductionQuery, downtimeReportQuery,
   pieceParams, activityBody, stopActivityBody, pieceResultBody,
 } from './shopfloor.validators'
+import type { ZodTypeAny } from 'zod'
+import { tasksController } from '@/modules/production/tasks.controller'
+import {
+  taskParams, actorBody, takeTaskBody, startTaskBody, pauseTaskBody, completeTaskBody, startPiecesBody,
+  completePiecesBody, requestFirstOffBody, taskActivityBody,
+} from '@/modules/production/tasks.validators'
 
 const router = Router()
 
@@ -20,6 +26,21 @@ const report = requirePermission('reports.view')
 const jobAction = validate({ params: jobCardParams, body: jobActionBody })
 const pause = validate({ params: jobCardParams, body: pauseBody })
 const logPieces = validate({ params: jobCardParams, body: logPiecesBody })
+const task = <T extends ZodTypeAny>(body: T) => validate({ params: taskParams, body })
+
+// Tasks (docs/production-tasks.md): the operator's queue and task screen
+router.get('/my-queue', operate, validate({ query: operatorQuery }), tasksController.myQueue)
+router.get('/tasks/:id', requirePermission('shopfloor.operate', 'shopfloor.view', 'production.view', 'quality.view'), validate({ params: taskParams }), tasksController.taskDetail)
+router.post('/tasks/:id/take', operate, task(takeTaskBody), tasksController.take)
+router.post('/tasks/:id/start', operate, task(startTaskBody), tasksController.start)
+router.post('/tasks/:id/pause', operate, task(pauseTaskBody), tasksController.pause)
+router.post('/tasks/:id/resume', operate, task(actorBody), tasksController.resume)
+router.post('/tasks/:id/complete', operate, task(completeTaskBody), tasksController.complete)
+router.post('/tasks/:id/pieces/start', operate, task(startPiecesBody), tasksController.startPieces)
+router.post('/tasks/:id/pieces/complete', operate, task(completePiecesBody), tasksController.completePieces)
+router.post('/tasks/:id/first-off/request', operate, task(requestFirstOffBody), tasksController.requestFirstOff)
+router.post('/tasks/:id/activity', operate, task(taskActivityBody), tasksController.startActivity)
+router.post('/tasks/:id/activity/stop', operate, task(actorBody), tasksController.stopActivity)
 
 router.get('/scan/:qrCode', view, validate({ params: qrParams }), shopfloorController.resolveQrCode)
 router.post('/scan', view, validate({ body: scanBody }), shopfloorController.resolveQrCodeByBody)

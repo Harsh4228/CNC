@@ -4,7 +4,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { items, machines, employees, operations, routingOperations, vendors } from './master.schema'
-import { salesOrders } from './sales.schema'
+import { salesOrders, soItems } from './sales.schema'
 import { materialLots } from './stores.schema'
 
 export const woPriorityEnum = pgEnum('wo_priority', ['LOW', 'NORMAL', 'HIGH', 'URGENT'])
@@ -15,6 +15,8 @@ export const workOrders = pgTable('work_orders', {
   id: uuid('id').primaryKey().defaultRandom(),
   woNo: varchar('wo_no', { length: 50 }).notNull().unique(),
   soId: uuid('so_id').references(() => salesOrders.id),
+  /** Sales Order line the work order was created from */
+  soItemId: uuid('so_item_id').references(() => soItems.id, { onDelete: 'set null' }),
   itemId: uuid('item_id').notNull().references(() => items.id),
   qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
   qtyCompleted: numeric('qty_completed', { precision: 12, scale: 3 }).notNull().default('0'),
