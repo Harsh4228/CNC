@@ -27,7 +27,12 @@ const datesInOrder = (d: { startDate?: Date | null; dueDate?: Date | null }) =>
   !d.startDate || !d.dueDate || d.dueDate >= d.startDate
 const datesMessage = { message: 'Due date must be on or after the start date', path: ['dueDate'] }
 
-export const createWorkOrderBody = z.object(workOrderShape).refine(datesInOrder, datesMessage)
+/** From a Sales Order line (`soItemId`) item, SO, qty and due date default from the line. */
+export const createWorkOrderBody = z
+  .object({ ...workOrderShape, itemId: uuid.optional(), qty: positiveQty.optional(), soItemId: optUuid.optional() })
+  .refine(datesInOrder, datesMessage)
+  .refine(d => !!d.itemId || !!d.soItemId, { message: 'Pick the item (or the Sales Order line)', path: ['itemId'] })
+  .refine(d => !!d.qty || !!d.soItemId, { message: 'Enter the quantity', path: ['qty'] })
 // Status is changed only through release / hold / cancel
 export const updateWorkOrderBody = z.object(workOrderShape).partial().refine(datesInOrder, datesMessage)
 
@@ -36,6 +41,8 @@ export const cancelWorkOrderBody = z.object({ reason: optText(1000).optional() }
 export const listWorkOrdersQuery = listQueryWith({
   status: z.enum(woStatusEnum.enumValues).optional(),
   itemId: uuid.optional(),
+  soId: uuid.optional(),
+  soItemId: uuid.optional(),
 })
 
 // ── Job cards ────────────────────────────────────────────────────────────────

@@ -19,7 +19,7 @@ const ownEmployeeId = async (req: Request) =>
  * The employee an action is recorded against. Operators are always themselves (a client-sent
  * operatorId is ignored) and may only touch their own job cards; supervisors may pass one.
  */
-const resolveActor = async (req: Request, requested?: string | null): Promise<Actor> => {
+export const resolveActor = async (req: Request, requested?: string | null): Promise<Actor> => {
   const supervisor = isSupervisor(req)
   const operatorId = (supervisor ? requested : null) ?? (await ownEmployeeId(req))
   if (!operatorId) throw new AppError('Your user account is not linked to an employee record', 400)
@@ -27,7 +27,7 @@ const resolveActor = async (req: Request, requested?: string | null): Promise<Ac
 }
 
 /** my-jobs / my-history target: operators always see their own list. */
-const resolveListOperator = async (req: Request) =>
+export const resolveListOperator = async (req: Request) =>
   (isSupervisor(req) ? (req.query.operatorId as string | undefined) : undefined) ?? (await ownEmployeeId(req))
 
 export const shopfloorController = {

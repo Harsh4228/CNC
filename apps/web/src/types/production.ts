@@ -1,0 +1,290 @@
+// Task-based production (docs/production-tasks.md): work order → operations → lots → tasks → pieces.
+// API: apps/api/src/modules/production/tasks.queries.ts (reads) and tasks.service.ts (actions).
+import type { ActivityType, MachineStatus, MachineType, ProductionLot } from './index'
+
+export type WoMode = 'tasks' | 'legacy'
+export type WoStatus = 'PLANNED' | 'RELEASED' | 'IN_PROGRESS' | 'COMPLETED' | 'CLOSED' | 'CANCELLED' | 'ON_HOLD'
+export type WoPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'
+/** OPEN = no machine yet */
+export type TaskStatus = 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'PAUSED' | 'DONE' | 'CANCELLED'
+/** PENDING = not requested yet; REUSED = same setup as the machine's last task */
+export type FirstOffStatus = 'NOT_REQUIRED' | 'PENDING' | 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'OVERRIDDEN' | 'REUSED'
+/**
+ * A piece at a task. READY = may start (OK at the previous operation); WAITING = not OK there yet;
+ * REJECTED_EARLIER = rejected at another operation (ignored here).
+ */
+export type TaskPieceState = 'READY' | 'WAITING' | 'REJECTED_EARLIER' | 'IN_PROCESS' | 'OK' | 'REJECTED' | 'REWORK' | 'AT_VENDOR'
+export type PieceResult = 'OK' | 'REJECTED' | 'REWORK'
+export type DowntimeReason =
+  | 'BREAKDOWN' | 'NO_MATERIAL' | 'POWER_CUT' | 'CHANGEOVER' | 'WAITING_INSPECTION' | 'NO_OPERATOR' | 'PLANNED_MAINTENANCE' | 'OTHER'
+
+/** First-off states that let pieces be recorded OK */
+export const FIRST_OFF_CLEARED: FirstOffStatus[] = ['APPROVED', 'OVERRIDDEN', 'REUSED', 'NOT_REQUIRED']
+
+/** The card every task list shows */
+export interface TaskSummary {
+  id: string
+  taskNo: string
+  woId: string
+  woNo: string
+  woStatus: WoStatus
+  itemCode: string | null
+  itemName: string | null
+  lotId: string
+  lotNo: string | null
+  /** The operation = job card id */
+  operationId: string
+  sequence: number
+  operationName: string | null
+  machineType: string | null
+  machine: { id: string; code: string | null; name: string | null } | null
+  operator: { id: string; name: string | null } | null
+  status: TaskStatus
+  queueRank: number
+  plannedQty: number
+  qtyOk: number
+  qtyRejected: number
+  qtyRework: number
+  readyQty: number
+  waitingQty: number
+  inProcessQty: number
+  atVendorQty: number
+  firstOffStatus: FirstOffStatus
+  isExternal: boolean
+  vendor: { id: string; name: string | null } | null
+  dueDate: string | null
+  priority: WoPriority
+  startedAt: string | null
+  completedAt: string | null
+}
+
+export interface StateTotals {
+  planned: number
+  ok: number
+  rejected: number
+  rework: number
+  ready: number
+  waiting: number
+  inProcess: number
+  atVendor: number
+}
+
+export interface WorkOrderHeader {
+  id: string
+  woNo: string
+  qty: string
+  qtyCompleted: string
+  qtyRejected: string
+  progressPct: number
+  status: WoStatus
+  priority: WoPriority
+  startDate: string | null
+  dueDate: string | null
+  notes: string | null
+  soItemId: string | null
+  salesOrder: { id: string; soNo: string | null } | null
+  customer: { id: string; name: string | null } | null
+  item: { id: string; code: string | null; name: string | null; drawingNo: string | null }
+}
+
+export interface BoardOperation {
+  /** job card id */
+  id: string
+  jcNo: string
+  sequence: number
+  name: string | null
+  machineType: string | null
+  isExternal: boolean
+  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | 'ON_HOLD'
+  totals: StateTotals
+  /** Empty for legacy work orders */
+  tasks: TaskSummary[]
+}
+
+/** GET /production/work-orders/:id/board */
+export interface WorkOrderBoard {
+  wo: WorkOrderHeader
+  mode: WoMode
+  lots: ProductionLot[]
+  operations: BoardOperation[]
+  pieces: { total: number; ok: number; rejected: number; open: number }
+  /** Pieces OK at the last operation already moved / still available for finished goods (null = legacy) */
+  finishedGoods: { moved: number; available: number } | null
+}
+
+export interface PieceOpCell {
+  state: TaskPieceState
+  taskId: string | null
+  taskNo: string | null
+}
+
+/** GET /production/work-orders/:id/pieces — serial × operation */
+export interface PiecesMatrix {
+  mode: WoMode
+  operations: { id: string; sequence: number; name: string | null; isExternal: boolean }[]
+  pieces: {
+    id: string
+    serialNo: string
+    pieceNo: number
+    lotId: string
+    lotNo: string
+    status: 'IN_PROCESS' | 'OK' | 'REJECTED' | 'REWORK' | 'SCRAPPED'
+    rejectReason: string | null
+    /** keyed by operation (job card) id */
+    ops: Record<string, PieceOpCell>
+  }[]
+}
+
+export interface QueueMachine {
+  id: string
+  code: string
+  name: string
+  machineType: MachineType
+  status: MachineStatus
+}
+
+/** GET /production/machine-queues */
+export interface MachineQueues {
+  machines: { machine: QueueMachine; tasks: TaskSummary[] }[]
+  /** OPEN tasks without a machine */
+  unassigned: TaskSummary[]
+}
+
+/** GET /shopfloor/my-queue — machine null = my tasks without a machine yet */
+export interface MyQueue {
+  machines: { machine: QueueMachine | null; tasks: TaskSummary[] }[]
+  canTake: TaskSummary[]
+}
+
+export interface TaskPiece {
+  id: string
+  serialNo: string
+  pieceNo: number
+  lotId: string
+  state: TaskPieceState
+  startedAt: string | null
+  completedAt: string | null
+  rejectReason: string | null
+}
+
+/** GET /shopfloor/tasks/:id */
+export interface TaskDetail {
+  mode: 'tasks'
+  task: TaskSummary & {
+    notes: string | null
+    assignedAt: string | null
+    challanNo: string | null
+    sentAt: string | null
+    sentQty: number
+    expectedReturn: string | null
+    receivedAt: string | null
+  }
+  wo: WorkOrderHeader
+  item: WorkOrderHeader['item']
+  operation: {
+    id: string
+    jcNo: string
+    sequence: number
+    status: string
+    routingOperationId: string | null
+    name: string | null
+    operationType: string | null
+    machineType: string | null
+    setupTimeMin: string | null
+    cycleTimeMin: string | null
+    workInstructions: string | null
+    ncProgramRef: string | null
+    fixtureCode: string | null
+    spindleRpm: number | null
+    cuttingSpeedMmin: string | null
+    feedMmRev: string | null
+    depthOfCutMm: string | null
+    coolantType: string | null
+    surfaceFinishRa: string | null
+    qualityCheckType: string | null
+    inspectionFrequency: number | null
+    notes: string | null
+    drawingNo: string | null
+    tools: {
+      code: string; name: string; toolType: string | null; specification: string | null; quantity: number
+      toolPosition: string | null; insertGrade: string | null; lifeRemaining: string | null
+    }[]
+    gauges: {
+      parameter: string; nominalMm: string | null; tolerancePlusMm: string | null; toleranceMinusMm: string | null
+      unit: string; checkFrequency: string | null; gaugeCode: string | null; gaugeName: string | null
+    }[]
+  } | null
+  firstOff: {
+    status: FirstOffStatus
+    piece: { id: string; serialNo: string; pieceNo: number } | null
+    requestedAt: string | null
+    by: { id: string; name: string | null } | null
+    at: string | null
+    note: string | null
+    reusedFrom: { id: string; taskNo: string } | null
+    /** Pieces may be recorded OK */
+    cleared: boolean
+  }
+  pieces: TaskPiece[]
+  counts: StateTotals & { total: number; rejectedEarlier: number }
+  timeline: {
+    current: { id: string; activity: ActivityType; startedAt: string; pieceId: string | null; serialNo: string | null } | null
+    minutesByActivity: Partial<Record<ActivityType, number>>
+    totalMin: number
+    recent: {
+      id: string; activity: ActivityType; startedAt: string; endedAt: string | null; seconds: number
+      serialNo: string | null; operatorName: string | null; running: boolean
+    }[]
+  }
+}
+
+/** GET /production/first-off-requests */
+export interface FirstOffRequest extends TaskSummary {
+  requestedAt: string | null
+  piece: { id: string; serialNo: string | null; pieceNo: number | null } | null
+  jcNo: string
+  itemId: string
+  drawingNo: string | null
+  routingOperationId: string | null
+}
+
+// ── Action results ───────────────────────────────────────────────────────────
+
+export interface ReleaseResult {
+  workOrder: { id: string; woNo: string; status: 'RELEASED' }
+  jobCards: { id: string; jcNo: string; sequence: number; status: string }[]
+  lot: { id: string; lotNo: string; qty: number }
+  tasks: { id: string; taskNo: string; jobCardId: string }[]
+}
+
+export interface CompleteTaskResult {
+  completed: boolean
+  id: string
+  taskNo: string
+  status: TaskStatus
+  /** Pieces not done when completed = false (UI asks to split or keep the task open) */
+  remainingPieces: number
+  splitTo: { id: string; taskNo: string } | null
+  message?: string
+}
+
+export interface PieceResultResponse {
+  changed: number
+  /** Already recorded that way (double tap / retry) */
+  skipped: number
+  result: PieceResult
+  ncrNo: string | null
+  woStatus?: WoStatus
+}
+
+export interface SplitResult {
+  task: { id: string; taskNo: string; status: TaskStatus; plannedQty: number }
+  from: { id: string; taskNo: string }
+  moved: number
+}
+
+export interface FinishedGoodsResult {
+  created: { id: string; lotNo: string | null; qty: string; status: string }[]
+  moved: number
+  available: number
+}

@@ -1,6 +1,9 @@
 import { db } from '../config/database'
 import { numberSequences } from '../db/schema'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
+
+/** A transaction handle or the db itself */
+type Db = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 const DEFAULT_SEQUENCES: Record<string, { prefix: string; padLength: number }> = {
   WORK_ORDER: { prefix: 'WO', padLength: 5 },
@@ -22,9 +25,15 @@ const DEFAULT_SEQUENCES: Record<string, { prefix: string; padLength: number }> =
   LOT: { prefix: 'LOT', padLength: 6 },
   SA: { prefix: 'SA', padLength: 5 },
   PRODUCTION_LOT: { prefix: 'PL', padLength: 5 },
+  LOT_TASK: { prefix: 'T', padLength: 5 },
 }
 
-export const generateNumber = async (entityType: string): Promise<string> => {
+/**
+ * Next number of a sequence. Pass the transaction (`tx`) when the number belongs to rows written in it: the
+ * increment is atomic and rolls back with the transaction, so concurrent callers never get the same number.
+ */
+export const generateNumber = async (entityType: string, tx?: Db): Promise<string> => {
+  if (tx) return nextInTransaction(tx, entityType)
   const year = new Date().getFullYear().toString().slice(-2)
 
   // Get or create sequence record
@@ -60,6 +69,18 @@ export const generateNumber = async (entityType: string): Promise<string> => {
     const paddedNum = String(newNumber).padStart(sequence.padLength, '0')
     return `${sequence.prefix}-${year}-${paddedNum}`
   }
+}
+
+/** Atomic increment (insert on first use) inside the caller's transaction. */
+const nextInTransaction = async (tx: Db, entityType: string): Promise<string> => {
+  const year = new Date().getFullYear().toString().slice(-2)
+  const defaults = DEFAULT_SEQUENCES[entityType] ?? { prefix: entityType.slice(0, 3), padLength: 5 }
+  const [row] = await tx
+    .insert(numberSequences)
+    .values({ entityType, prefix: defaults.prefix, lastNumber: 1, padLength: defaults.padLength })
+    .onConflictDoUpdate({ target: numberSequences.entityType, set: { lastNumber: sql`${numberSequences.lastNumber} + 1` } })
+    .returning({ prefix: numberSequences.prefix, lastNumber: numberSequences.lastNumber, padLength: numberSequences.padLength })
+  return `${row.prefix}-${year}-${String(row.lastNumber).padStart(row.padLength, '0')}`
 }
 
 export const initializeSequences = async (): Promise<void> => {

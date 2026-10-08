@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Search, Upload, Download, FileSpreadsheet, CheckCircle2, XCircle, AlertTriangle, Fingerprint } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -127,7 +127,9 @@ function PieceView({ h }: { h: PieceHistory }) {
           <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
             <Info label="Lot" value={<span className="font-mono">{p.lotNo}</span>} />
             <Info label="Piece" value={`${p.pieceNo} of ${p.lotQty}`} />
-            <Info label="Work order" value={<span className="font-mono">{p.woNo}</span>} />
+            <Info label="Work order" value={p.woId
+              ? <Link to={`/production/work-orders/${p.woId}`} className="font-mono text-primary hover:underline">{p.woNo}</Link>
+              : <span className="font-mono">{p.woNo}</span>} />
             <Info label="Material lot / heat" value={p.materialLotNo ? <span className="font-mono">{p.materialLotNo}{p.supplierLotNo ? ` (${p.supplierLotNo})` : ''}</span> : 'Not recorded'} />
             {p.rejectReason && <Info label="Reject reason" value={p.rejectReason.replace(/_/g, ' ')} />}
           </dl>
@@ -146,7 +148,12 @@ function PieceView({ h }: { h: PieceHistory }) {
               {h.operations.map((o) => (
                 <tr key={o.jobCardId} className="align-top">
                   <td className="py-2">{o.sequence}</td>
-                  <td className="py-2">{o.operationName}<span className="block font-mono text-xs text-muted-foreground">{o.jcNo}{o.isExternal ? ' · outsourced' : ''}</span></td>
+                  <td className="py-2">
+                    {o.jobCardId
+                      ? <Link to={`/production/job-cards/${o.jobCardId}`} className="text-primary hover:underline">{o.operationName ?? `Op ${o.sequence}`}</Link>
+                      : o.operationName}
+                    <span className="block font-mono text-xs text-muted-foreground">{o.jcNo}{o.isExternal ? ' · outsourced' : ''}</span>
+                  </td>
                   <td className="py-2">{o.status ? <Badge variant={statusVariant(o.status) as any}>{o.status.replace('_', ' ')}</Badge> : <span className="text-muted-foreground">—</span>}
                     {o.rejectReason && <span className="block text-xs text-destructive">{o.rejectReason.replace(/_/g, ' ')}</span>}</td>
                   <td className="py-2">{o.operatorName ?? '—'}<span className="block text-xs text-muted-foreground">{o.machineName ?? ''}</span></td>

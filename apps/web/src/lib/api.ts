@@ -6,6 +6,10 @@ import type {
   UserSession, PermissionGroup, RoleInfo, PieceCost, QuotationDocument, QuoteTerms,
   ActivityType, JobPieces, JobTimeline, ProductionLot, TimeAnalysis, LotOption, MeasurementUploadResult, PieceSearchHit, PieceHistory,
 } from '@/types'
+import type {
+  WorkOrderBoard, PiecesMatrix, MachineQueues, MyQueue, TaskDetail, FirstOffRequest, ReleaseResult, CompleteTaskResult,
+  PieceResultResponse, SplitResult, FinishedGoodsResult, PieceResult, DowntimeReason,
+} from '@/types/production'
 
 // ─── Axios Instance ───────────────────────────────────────────────────────────
 
@@ -20,13 +24,18 @@ const api = axios.create({
 })
 
 // ─── Retry on Network Errors (not 4xx) ───────────────────────────────────────
+// Only requests that are safe to repeat: a POST / PUT / PATCH / DELETE whose answer was lost may already have
+// been applied (e.g. pieces recorded), so re-sending it could count twice.
+
+const RETRYABLE_METHODS = ['get', 'head', 'options']
 
 axiosRetry(api, {
   retries: 2,
   retryDelay: axiosRetry.exponentialDelay,
   retryCondition: (err) =>
-    axiosRetry.isNetworkError(err) ||
-    (err.response?.status !== undefined && err.response.status >= 500),
+    RETRYABLE_METHODS.includes((err.config?.method ?? 'get').toLowerCase()) &&
+    (axiosRetry.isNetworkError(err) ||
+      (err.response?.status !== undefined && err.response.status >= 500)),
 })
 
 // ─── Request Interceptor ─────────────────────────────────────────────────────
@@ -708,12 +717,53 @@ export const productionApi = {
     api.post('/production/work-orders', data).then((r) => r.data),
   updateWorkOrder: (id: string, data: unknown) =>
     api.put(`/production/work-orders/${id}`, data).then((r) => r.data),
-  releaseWorkOrder: (id: string) =>
+  /** Creates the operations, 1 lot (whole qty) and 1 task per operation */
+  releaseWorkOrder: (id: string): Promise<ReleaseResult> =>
     api.post(`/production/work-orders/${id}/release`).then((r) => r.data),
   cancelWorkOrder: (id: string, reason?: string) =>
     api.post(`/production/work-orders/${id}/cancel`, { reason }).then((r) => r.data),
   holdWorkOrder: (id: string) =>
     api.post(`/production/work-orders/${id}/hold`).then((r) => r.data),
+  /** Un-hold: back to RELEASED / IN_PROGRESS */
+  resumeWorkOrder: (id: string) =>
+    api.post(`/production/work-orders/${id}/resume`).then((r) => r.data),
+
+  // ── Tasks: board, pieces matrix, planning, machine queues, first-off, outsourcing (docs/production-tasks.md) ──
+  getBoard: (woId: string): Promise<WorkOrderBoard> =>
+    api.get(`/production/work-orders/${woId}/board`).then((r) => r.data),
+  getPiecesMatrix: (woId: string): Promise<PiecesMatrix> =>
+    api.get(`/production/work-orders/${woId}/pieces`).then((r) => r.data),
+  /** Pieces OK at the last operation → finished goods; qty omitted = all available */
+  moveToFinishedGoods: (woId: string, data: { qty?: number; storageLocation?: string } = {}): Promise<FinishedGoodsResult> =>
+    api.post(`/production/work-orders/${woId}/finished-goods`, data).then((r) => r.data),
+  /** null clears the machine / operator; omitted leaves it */
+  assignTask: (taskId: string, data: { machineId?: string | null; operatorId?: string | null; queueRank?: number }) =>
+    api.post(`/production/tasks/${taskId}/assign`, data).then((r) => r.data),
+  /** Not-started pieces (or a count — the highest piece numbers) to a new task of the same operation */
+  splitTask: (taskId: string, data: { pieceIds?: string[]; count?: number; machineId?: string | null; operatorId?: string | null }): Promise<SplitResult> =>
+    api.post(`/production/tasks/${taskId}/split`, data).then((r) => r.data),
+  moveTaskPieces: (taskId: string, data: { pieceIds: string[]; toTaskId: string }) =>
+    api.post(`/production/tasks/${taskId}/move-pieces`, data).then((r) => r.data),
+  /** All not-started pieces of `fromTaskId` into this task */
+  mergeTasks: (taskId: string, fromTaskId: string) =>
+    api.post(`/production/tasks/${taskId}/merge`, { fromTaskId }).then((r) => r.data),
+  getMachineQueues: (machineType?: string): Promise<MachineQueues> =>
+    api.get('/production/machine-queues', { params: machineType ? { machineType } : undefined }).then((r) => r.data),
+  /** The listed tasks first, in this order */
+  reorderMachineQueue: (machineId: string, taskIds: string[]) =>
+    api.post('/production/machine-queues/reorder', { machineId, taskIds }).then((r) => r.data),
+  getFirstOffRequests: (): Promise<FirstOffRequest[]> =>
+    api.get('/production/first-off-requests').then((r) => r.data),
+  /** QC; a note is required to reject */
+  decideFirstOff: (taskId: string, data: { approved: boolean; note?: string }) =>
+    api.post(`/production/tasks/${taskId}/first-off/decide`, data).then((r) => r.data),
+  overrideFirstOff: (taskId: string, reason: string) =>
+    api.post(`/production/tasks/${taskId}/first-off/override`, { reason }).then((r) => r.data),
+  /** Outsourced step: pieceIds omitted = all ready pieces */
+  sendTaskToVendor: (taskId: string, data: { pieceIds?: string[]; vendorId?: string | null; challanNo: string; expectedReturn?: string | null }) =>
+    api.post(`/production/tasks/${taskId}/send`, data).then((r) => r.data),
+  receiveTaskFromVendor: (taskId: string, data: { okPieceIds: string[]; rejectedPieceIds: string[]; reason?: string }) =>
+    api.post(`/production/tasks/${taskId}/receive`, data).then((r) => r.data),
 
   getJobCards: (params?: Record<string, unknown>) =>
     api.get('/production/job-cards', { params }).then((r) => r.data),
@@ -768,6 +818,33 @@ export const shopfloorApi = {
     api.post(`/shopfloor/job-cards/${jobCardId}/activity/stop`, {}).then((r) => r.data),
   completePiece: (jobCardId: string, pieceId: string, data: { result: 'OK' | 'REJECTED' | 'REWORK'; rejectReason?: string | null; notes?: string }) =>
     api.post(`/shopfloor/job-cards/${jobCardId}/pieces/${pieceId}/complete`, data).then((r) => r.data),
+  // ── Tasks (docs/production-tasks.md). operatorId: supervisors acting on behalf; operators are themselves ──
+  getMyQueue: (operatorId?: string): Promise<MyQueue> =>
+    api.get('/shopfloor/my-queue', { params: operatorId ? { operatorId } : undefined }).then((r) => r.data),
+  getTask: (taskId: string): Promise<TaskDetail> =>
+    api.get(`/shopfloor/tasks/${taskId}`).then((r) => r.data),
+  takeTask: (taskId: string, data: { machineId?: string | null; operatorId?: string } = {}) =>
+    api.post(`/shopfloor/tasks/${taskId}/take`, data).then((r) => r.data),
+  startTask: (taskId: string, data: { machineId?: string | null; operatorId?: string } = {}) =>
+    api.post(`/shopfloor/tasks/${taskId}/start`, data).then((r) => r.data),
+  pauseTask: (taskId: string, data: { reason: DowntimeReason; notes?: string; operatorId?: string }) =>
+    api.post(`/shopfloor/tasks/${taskId}/pause`, data).then((r) => r.data),
+  resumeTask: (taskId: string, data: { operatorId?: string } = {}) =>
+    api.post(`/shopfloor/tasks/${taskId}/resume`, data).then((r) => r.data),
+  /** completed = false: pieces still to do (remainingPieces) — split them or keep the task open; splitRemaining moves them to a new task */
+  completeTask: (taskId: string, data: { splitRemaining?: boolean; operatorId?: string } = {}): Promise<CompleteTaskResult> =>
+    api.post(`/shopfloor/tasks/${taskId}/complete`, data).then((r) => r.data),
+  startTaskPieces: (taskId: string, pieceIds: string[], operatorId?: string) =>
+    api.post(`/shopfloor/tasks/${taskId}/pieces/start`, { pieceIds, operatorId }).then((r) => r.data),
+  /** Bulk result; reason required for REJECTED; OK needs the first-off cleared */
+  completeTaskPieces: (taskId: string, data: { pieceIds: string[]; result: PieceResult; reason?: string | null; notes?: string; operatorId?: string }): Promise<PieceResultResponse> =>
+    api.post(`/shopfloor/tasks/${taskId}/pieces/complete`, data).then((r) => r.data),
+  requestFirstOff: (taskId: string, pieceId: string, operatorId?: string) =>
+    api.post(`/shopfloor/tasks/${taskId}/first-off/request`, { pieceId, operatorId }).then((r) => r.data),
+  startTaskActivity: (taskId: string, data: { activity: ActivityType; pieceId?: string | null; notes?: string; operatorId?: string }) =>
+    api.post(`/shopfloor/tasks/${taskId}/activity`, data).then((r) => r.data),
+  stopTaskActivity: (taskId: string, operatorId?: string) =>
+    api.post(`/shopfloor/tasks/${taskId}/activity/stop`, { operatorId }).then((r) => r.data),
   getDailyProductionReport: (params?: Record<string, unknown>) =>
     api.get('/shopfloor/reports/daily-production', { params }).then((r) => r.data),
   getDowntimeReport: (params?: Record<string, unknown>) =>

@@ -32,7 +32,7 @@ export const productionController = {
 
   releaseWorkOrder: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      success(res, await productionService.releaseWorkOrder(req.params.id), 'Work order released with job cards')
+      success(res, await productionService.releaseWorkOrder(req.params.id, req.user?.userId ?? null), 'Work order released with its tasks')
     } catch (err) { next(err) }
   },
 
