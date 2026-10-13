@@ -165,7 +165,7 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
         </div>
 
         <div className="grid gap-2 md:grid-cols-[auto_1fr]">
-          <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); selectFirst(Number(firstN)) }}>
+          <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); selectFirst(Number(firstN)) }}>
             <span className="text-sm font-medium text-muted-foreground">First</span>
             {[5, 10, 20].map((n) => (
               <Button key={n} type="button" variant="outline" className="h-12 w-12 text-base" disabled={!ready.length} onClick={() => selectFirst(n)}>{n}</Button>
@@ -176,7 +176,7 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
           </form>
           <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); applyRange() }}>
             <Input placeholder="Pieces e.g. 1-20, 25, 30-32" value={range} aria-label="Piece numbers or ranges"
-              onChange={(e) => { setRange(e.target.value); setRangeNote(null) }} className="h-12 flex-1 text-lg" inputMode="text" />
+              onChange={(e) => { setRange(e.target.value); setRangeNote(null) }} className="h-12 min-w-0 flex-1 text-lg" inputMode="text" />
             <Button type="submit" className="h-12 px-5 text-base" disabled={!range.trim()}>Select</Button>
           </form>
         </div>
@@ -202,7 +202,7 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
               {info.rejectReason && ` · ${info.rejectReason.replace(/_/g, ' ').toLowerCase()}`}
             </span>
           </p>
-          <button type="button" className="rounded p-1 hover:bg-blue-100" aria-label="Close" onClick={() => setInfo(null)}><X className="h-4 w-4" /></button>
+          <button type="button" className="-my-1.5 -mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded hover:bg-blue-100" aria-label="Close" onClick={() => setInfo(null)}><X className="h-4 w-4" /></button>
         </div>
       )}
 

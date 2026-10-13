@@ -10,6 +10,9 @@ import { AppError } from '@/middleware/errorHandler'
 import { parseJsonText, retryText, schemaInstruction } from './http'
 import type { ImageProfile, LlmProvider, LlmRequest, LlmResponse, OutputMode } from './types'
 
+/** Per-request timeout of the Anthropic client (the SDK default, made explicit) */
+const AI_REQUEST_TIMEOUT_MS = 10 * 60 * 1000
+
 // Claude reads an image at up to ~1.15 MP (≈1072 px square, 1568 px long edge) without downscaling;
 // API limits: 100 images, 5 MB base64 per image, 32 MB per request
 export const CLAUDE_PROFILE: ImageProfile = {
@@ -36,7 +39,8 @@ function toAppError(err: unknown, model: string): Error {
 }
 
 export function claudeProvider(model: string): LlmProvider {
-  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 3 })
+  // Explicit bounds: each request (up to the first streamed bytes) gives up after 10 min, retried at most twice
+  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: AI_REQUEST_TIMEOUT_MS, maxRetries: 2 })
   const thinking = (process.env.LLM_CLAUDE_THINKING ?? 'on').toLowerCase() !== 'off'
   // The first mode that worked is kept for later calls of this provider
   let mode: OutputMode = 'native'

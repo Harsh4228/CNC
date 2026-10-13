@@ -21,7 +21,7 @@ import type { Db } from '@/modules/engineering/drawingLinks'
 import { getMachineTypeRates } from '@/modules/master/machineRates'
 import { getCostingSettings } from '@/services/costingSettings'
 import { emitToRoom } from '@/sockets'
-import { shopfloorService, findJobCard, findLegacyJobCard, assertOwner, assertStatus, type Actor } from './shopfloor.service'
+import { shopfloorService, findLegacyJobCard, assertOwner, assertStatus, type Actor } from './shopfloor.service'
 import { addTasksForNewLot } from '@/modules/production/tasks.service'
 
 /** Activities done on one piece — they need the piece when the work order has lots */
@@ -66,6 +66,17 @@ export const createLot = async (woId: string, input: CreateLotInput, createdBy: 
 
   const lotNo = await generateNumber('PRODUCTION_LOT')
   return db.transaction(async (tx) => {
+    // Checked again with the work order locked: a completion / cancel or another lot that committed meanwhile
+    const [locked] = await tx.select({ qty: workOrders.qty, status: workOrders.status })
+      .from(workOrders).where(eq(workOrders.id, woId)).for('update')
+    if (!locked) throw new AppError('Work order not found', 404)
+    if (!['RELEASED', 'IN_PROGRESS'].includes(locked.status)) throw new AppError(`Lots can be added to a released work order (this one is ${locked.status})`, 400)
+    const [{ nowInLots }] = await tx.select({ nowInLots: sql<number>`coalesce(sum(${productionLots.qty}), 0)::int` })
+      .from(productionLots).where(eq(productionLots.woId, woId))
+    const roomNow = Number(locked.qty) - Number(nowInLots)
+    if (qty > roomNow && !input.allowExcess) {
+      throw new AppError(`The work order is for ${Number(locked.qty)} pcs and ${nowInLots} are already in lots — at most ${Math.max(roomNow, 0)} more`, 422)
+    }
     const [lot] = await tx.insert(productionLots).values({
       lotNo, woId, qty, materialLotId: input.materialLotId ?? null, notes: input.notes ?? null, createdBy,
     }).returning()
@@ -261,9 +272,9 @@ export const startActivity = async (jobCardId: string, actor: Actor, input: Acti
   return openActivity(jobCardId)
 }
 
-/** Stops the timer (nothing running). */
+/** Stops the timer (nothing running). Task-based operations stop their timers on the task instead. */
 export const stopActivity = async (jobCardId: string, actor: Actor) => {
-  const jc = await findJobCard(jobCardId)
+  const jc = await findLegacyJobCard(jobCardId)
   assertOwner(jc, actor)
   await db.transaction((tx) => closeActivity(tx, jobCardId, 'STOP'))
   const job = await loadJob(jobCardId)

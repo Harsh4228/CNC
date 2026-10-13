@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express'
 import { verifyAccessToken, JwtPayload } from '../utils/jwt'
 import { error } from '../utils/response'
 import { sessionState, TOKEN_STALE } from '../modules/auth/session.service'
+import { portalAccessLive } from '../modules/portal/portal.service'
 
 declare global {
   namespace Express {
@@ -16,10 +17,44 @@ const unauthorized = (res: Response, message: string, code: string) => {
   res.status(401).json({ success: false, message, code })
 }
 
+/** Only /portal/auth issues session-less tokens, and always for the customer portal role. */
+const PORTAL_ROLE = 'CUSTOMER'
+
+export type AccessTokenClaims = JwtPayload & { portal?: boolean; customerId?: string }
+
+/** Who a verified access token stands for right now (shared by HTTP requests and socket handshakes). */
+export type TokenCheck =
+  | { ok: true; kind: 'staff'; sid: string; role: string; stale: boolean }
+  | { ok: true; kind: 'portal'; role: string }
+  | { ok: false; message: string; code: string }
+
+/**
+ * Staff tokens carry their session (sid): it must still be live. `stale` = the role / password state changed
+ * since the token was issued (HTTP answers TOKEN_STALE so the browser renews it). Customer-portal tokens have
+ * no session: they are accepted only with the CUSTOMER role and while their portal access still exists.
+ * Throws when the database cannot be read.
+ */
+export const checkAccessToken = async (decoded: AccessTokenClaims): Promise<TokenCheck> => {
+  if (decoded.sid) {
+    const state = await sessionState(decoded.sid)
+    if (!state || !state.live) return { ok: false, message: 'You were signed out — sign in again', code: state?.code ?? 'SESSION_REVOKED' }
+    const stale = state.role !== decoded.role || state.mustChangePassword !== !!decoded.mustChangePassword
+    return { ok: true, kind: 'staff', sid: decoded.sid, role: state.role, stale }
+  }
+  if (decoded.portal === true && decoded.role === PORTAL_ROLE) {
+    if (!(await portalAccessLive(decoded.userId, decoded.customerId))) {
+      return { ok: false, message: 'Your portal access has ended — sign in again', code: 'SESSION_REVOKED' }
+    }
+    return { ok: true, kind: 'portal', role: decoded.role }
+  }
+  // A staff token from before sessions existed (or a portal flag on a staff role): the browser signs in again
+  return { ok: false, message: 'Invalid token', code: 'TOKEN_INVALID' }
+}
+
 /**
  * Bearer access token → req.user. Staff tokens carry their session (sid): it must still be live, so a logout,
  * "sign out other devices", deactivation or password reset stops the token at once (checks are cached ~15 s).
- * Customer-portal tokens have no session (they simply expire).
+ * Customer-portal tokens have no session: they expire, and end when their portal access is removed.
  */
 export const authenticate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   const authHeader = req.headers.authorization
@@ -29,7 +64,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
     return
   }
 
-  let decoded: JwtPayload & { portal?: boolean }
+  let decoded: AccessTokenClaims
   try {
     decoded = verifyAccessToken(authHeader.substring(7))
   } catch (err: unknown) {
@@ -38,25 +73,20 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
     return
   }
 
-  if (decoded.sid) {
-    try {
-      const state = await sessionState(decoded.sid)
-      if (!state || !state.live) {
-        unauthorized(res, 'You were signed out — sign in again', state?.code ?? 'SESSION_REVOKED')
-        return
-      }
-      // Role / password state changed since this token was issued: the browser renews it and retries
-      if (state.role !== decoded.role || state.mustChangePassword !== !!decoded.mustChangePassword) {
-        unauthorized(res, 'Your account changed — refreshing', TOKEN_STALE)
-        return
-      }
-    } catch (err) {
-      next(err)
-      return
-    }
-  } else if (!decoded.portal) {
-    // A staff token from before sessions existed: the browser falls back to signing in again
-    unauthorized(res, 'Invalid token', 'TOKEN_INVALID')
+  let check: TokenCheck
+  try {
+    check = await checkAccessToken(decoded)
+  } catch (err) {
+    next(err)
+    return
+  }
+  if (!check.ok) {
+    unauthorized(res, check.message, check.code)
+    return
+  }
+  // Role / password state changed since this token was issued: the browser renews it and retries
+  if (check.kind === 'staff' && check.stale) {
+    unauthorized(res, 'Your account changed — refreshing', TOKEN_STALE)
     return
   }
 

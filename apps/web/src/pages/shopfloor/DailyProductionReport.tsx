@@ -8,13 +8,14 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { MachineCombobox } from '@/components/shared/MachineCombobox'
 import { shopfloorApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { LoadError } from '@/components/shopfloor/LoadError'
 
 export default function DailyProductionReport() {
   const today = new Date().toISOString().split('T')[0]
   const [date, setDate] = useState(today)
   const [machineId, setMachineId] = useState('')
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['daily-production-report', date, machineId],
     queryFn: () => shopfloorApi.getDailyProductionReport({ date, ...(machineId && { machineId }) }),
     enabled: !!date,
@@ -26,6 +27,9 @@ export default function DailyProductionReport() {
   const totalPcs: number = totals.totalQty ?? 0
   const rejection = Number(totals.rejectionPct ?? 0).toFixed(1)
   const maxTotal: number = data?.maxSlotQty ?? 1
+  // Failed to load: dashes and a retry, not a false day of 0 pieces
+  const failed = isError && !data
+  const kpi = (v: React.ReactNode) => (failed ? '—' : v)
 
   return (
     <div className="space-y-6">
@@ -56,19 +60,19 @@ export default function DailyProductionReport() {
         <Card>
           <CardContent className="pt-6">
             <p className="text-muted-foreground text-sm">Good Pieces</p>
-            <p className="text-3xl font-bold text-green-600">{totals.goodQty}</p>
+            <p className="text-3xl font-bold text-green-600">{kpi(totals.goodQty)}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
             <p className="text-muted-foreground text-sm">Reject Pieces</p>
-            <p className="text-3xl font-bold text-red-600">{totals.rejectQty}</p>
+            <p className="text-3xl font-bold text-red-600">{kpi(totals.rejectQty)}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
             <p className="text-muted-foreground text-sm">Rejection Rate</p>
-            <p className="text-3xl font-bold text-orange-600">{rejection}%</p>
+            <p className="text-3xl font-bold text-orange-600">{kpi(`${rejection}%`)}</p>
           </CardContent>
         </Card>
       </div>
@@ -81,6 +85,8 @@ export default function DailyProductionReport() {
         <CardContent>
           {isLoading ? (
             <Skeleton className="h-96" />
+          ) : failed ? (
+            <LoadError what="the report" onRetry={() => refetch()} retrying={isFetching} />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm border-collapse">

@@ -153,7 +153,7 @@ const saveMeasurements = async (rows: MeasurementRow[], dims: Dim[], opts: Uploa
     // An inspection record per report when it belongs to an operation and the uploader is an employee
     if (opts.jobCardId && opts.employeeId && prepared.length) {
       const [ins] = await tx.insert(inspections).values({
-        inspectionNo: await generateNumber('INSPECTION'), jobCardId: opts.jobCardId, inspectionType: opts.inspectionType ?? 'FINAL',
+        inspectionNo: await generateNumber('INSPECTION', tx), jobCardId: opts.jobCardId, inspectionType: opts.inspectionType ?? 'FINAL',
         inspectorId: opts.employeeId, status: ngCount ? 'REJECTED' : 'APPROVED', inspectedAt: now,
         notes: `Piece measurements: ${pieceIds.length} piece(s), ${prepared.length} value(s), ${ngCount} NG`,
       }).returning({ id: inspections.id })

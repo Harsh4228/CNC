@@ -11,11 +11,20 @@ import fs from 'fs'
 import { env } from '@/config/env'
 import { errorHandler } from '@/middleware/errorHandler'
 import routes from '@/modules/router'
-import { initializeSockets } from '@/sockets'
+import { initializeSockets, socketRequestAllowed } from '@/sockets'
+import { INLINE_EXTENSIONS } from '@/middleware/upload'
+import { loginLookupKey } from '@/modules/auth/auth.service'
 import { secretReplacer } from '@/utils/visibility'
 
 const app = express()
 const httpServer = createServer(app)
+
+// Behind a reverse proxy (TRUST_PROXY set): req.ip is the client from X-Forwarded-For — rate limits and the
+// session list see real addresses. Unset = as before (the direct peer).
+if (env.TRUST_PROXY !== undefined) {
+  const v = env.TRUST_PROXY.trim()
+  app.set('trust proxy', v === 'true' ? true : v === 'false' ? false : /^d+$/.test(v) ? Number(v) : v)
+}
 
 // Last line of defence: password / token hashes are dropped from every JSON response
 app.set('json replacer', secretReplacer)
@@ -26,6 +35,8 @@ const io = new SocketIOServer(httpServer, {
     origin: env.CORS_ORIGIN,
     methods: ['GET', 'POST'],
   },
+  // CORS does not cover WebSockets: the Origin is checked here (sockets/index.ts)
+  allowRequest: socketRequestAllowed,
 })
 
 initializeSockets(io)
@@ -38,7 +49,19 @@ app.use(helmet({
 app.use(cors({
   origin: env.CORS_ORIGIN,
   credentials: true,
+  exposedHeaders: ['X-Server-Time'],
 }))
+
+// The server clock on every answer, stamped as the headers go out (after the DB work): tablets count running
+// timers on it, not on their own clock (web lib/serverClock.ts)
+app.use((_req, res, next) => {
+  const writeHead = res.writeHead
+  res.writeHead = function (this: typeof res, ...args: unknown[]) {
+    if (!res.headersSent) res.setHeader('X-Server-Time', String(Date.now()))
+    return (writeHead as (...a: unknown[]) => typeof res).apply(this, args)
+  } as typeof res.writeHead
+  next()
+})
 
 app.use(morgan(env.NODE_ENV === 'development' ? 'dev' : 'combined'))
 
@@ -52,8 +75,9 @@ const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   limit: 10,                 // 10 wrong passwords per username per window
   skipSuccessfulRequests: true,
+  // Same normalisation as the account lookup (auth.service): every spelling that reaches one account shares a key
   keyGenerator: (req) => {
-    const login = String(req.body?.username ?? req.body?.email ?? '').trim().toLowerCase()
+    const login = loginLookupKey(String(req.body?.username || req.body?.email || ''))
     return `${ipKeyGenerator(req.ip ?? '')}|${login}`
   },
   standardHeaders: true,
@@ -69,12 +93,32 @@ const refreshLimiter = rateLimit({
   legacyHeaders: false,
   message: { success: false, message: 'Too many requests, please try again shortly' },
 })
-app.use('/api/v1/auth/login', loginLimiter)
+// Many usernames tried from one address: a generous cap (a shop floor of tablets behind one IP stays well under it)
+const loginIpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 100,                // 100 wrong passwords per IP per window, whatever the usernames
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? ''),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many failed sign-ins from this network — try again in 15 minutes' },
+})
+app.use('/api/v1/auth/login', loginIpLimiter, loginLimiter)
 app.use('/api/v1/auth/refresh', refreshLimiter)
 
 // Static file serving for uploads (multer does not create the folder itself)
 fs.mkdirSync(path.resolve(env.UPLOAD_DIR), { recursive: true })
-app.use('/uploads', express.static(path.resolve(env.UPLOAD_DIR)))
+// Links stay plain URLs (img / a href / PDF viewer send no token). Files are only ever data: never sniffed into
+// another type, run with no script / no requests (sandbox), and anything but an image or PDF downloads instead of
+// opening on the API origin. PDFs keep the default policy — Chrome's PDF viewer refuses sandboxed documents.
+app.use('/uploads', express.static(path.resolve(env.UPLOAD_DIR), {
+  setHeaders: (res, filePath) => {
+    const ext = path.extname(filePath).toLowerCase()
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    if (ext !== '.pdf') res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'")
+    if (!INLINE_EXTENSIONS.includes(ext)) res.setHeader('Content-Disposition', 'attachment')
+  },
+}))
 
 // API Routes
 app.use('/api/v1', routes)

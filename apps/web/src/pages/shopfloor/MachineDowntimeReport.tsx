@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { MachineCombobox } from '@/components/shared/MachineCombobox'
 import { shopfloorApi } from '@/lib/api'
 import { formatDateTime } from '@/lib/utils'
+import { LoadError } from '@/components/shopfloor/LoadError'
 
 const CATEGORY_LABELS: Record<string, string> = {
   BREAKDOWN: 'Breakdown',
@@ -39,11 +40,14 @@ export default function MachineDowntimeReport() {
   const [date, setDate] = useState(today)
   const [machineId, setMachineId] = useState('')
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['downtime-report', date, machineId],
     queryFn: () => shopfloorApi.getDowntimeReport({ date, ...(machineId && { machineId }) }),
     enabled: !!date,
   })
+  // Failed to load: say so with a retry, not a false "no downtime" day
+  const failed = isError && !data
+  const notLoaded = <p className="text-muted-foreground text-sm py-8 text-center">Not loaded — see the error above</p>
 
   const byCategory: Record<string, number> = data?.byCategory ?? {}
   const hourlyGrid: Array<Record<string, number> & { slot: string; total: number }> = data?.hourlyGrid ?? []
@@ -82,6 +86,8 @@ export default function MachineDowntimeReport() {
         <CardContent>
           {isLoading ? (
             <Skeleton className="h-40" />
+          ) : failed ? (
+            <LoadError what="the downtime report" onRetry={() => refetch()} retrying={isFetching} />
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {CATEGORIES.map((cat) => {
@@ -109,6 +115,8 @@ export default function MachineDowntimeReport() {
         <CardContent>
           {isLoading ? (
             <Skeleton className="h-64" />
+          ) : failed ? (
+            notLoaded
           ) : (
             <div className="overflow-x-auto">
               <table className="text-xs border-collapse min-w-max">
@@ -165,6 +173,8 @@ export default function MachineDowntimeReport() {
         <CardContent>
           {isLoading ? (
             <Skeleton className="h-40" />
+          ) : failed ? (
+            notLoaded
           ) : downtimeRows.length === 0 ? (
             <p className="text-muted-foreground text-sm py-8 text-center">No downtime recorded for this date</p>
           ) : (

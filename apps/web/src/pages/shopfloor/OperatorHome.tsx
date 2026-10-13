@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
@@ -18,7 +18,7 @@ import { useLiveEvents } from '@/lib/live'
 import type { MyQueue, QueueMachine, TaskSummary } from '@/types/production'
 import { TaskCard } from '@/components/shopfloor/task/TaskCard'
 import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDialog'
-import { TASK_LIVE_EVENTS, errMsg } from '@/components/shopfloor/task/taskUi'
+import { TASK_LIVE_EVENTS, errMsg, type TaskLivePayload } from '@/components/shopfloor/task/taskUi'
 
 const ACTIVITY_LABEL: Record<string, string> = {
   SETUP: 'Setup', FIRST_PIECE: 'First piece', LOADING: 'Loading', CYCLE: 'Cycle', UNLOADING: 'Unloading',
@@ -37,6 +37,9 @@ function getShiftLabel(date: Date): string {
   return 'Night Shift (22:00–06:00)'
 }
 
+/** Live events reload the queue at most this often */
+const QUEUE_RELOAD_MS = 1500
+
 const PRIORITY_COLOR: Record<string, string> = {
   URGENT: 'bg-red-100 text-red-700 border-red-300',
   HIGH: 'bg-orange-100 text-orange-700 border-orange-300',
@@ -52,12 +55,6 @@ export default function OperatorHome() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [time, setTime] = useState(new Date())
-
-  useEffect(() => {
-    const t = setInterval(() => setTime(new Date()), 1000)
-    return () => clearInterval(t)
-  }, [])
 
   const { data: queue, isLoading: loadingQueue, isError: queueFailed, error: queueError, refetch: refetchQueue } = useQuery<MyQueue>({
     queryKey: ['my-queue'],
@@ -78,7 +75,7 @@ export default function OperatorHome() {
     refetchInterval: 30000,
   })
 
-  const { data: summary } = useQuery({
+  const { data: summary, isError: summaryFailed, refetch: refetchSummary } = useQuery({
     queryKey: ['my-summary'],
     queryFn: shopfloorApi.getMySummary,
     refetchInterval: 30000,
@@ -90,12 +87,37 @@ export default function OperatorHome() {
     refetchInterval: 60000,
   })
 
-  // Live: tasks / pieces / timers changed anywhere on the floor, and the old job-card events
-  useLiveEvents(TASK_LIVE_EVENTS, () => { void refetchQueue() })
+  // Reload the queue at most once per 1.5 s however busy the floor is, without cancelling a load already on the way
+  const lastQueueReload = useRef(0)
+  const queueReloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const reloadQueue = () => {
+    if (queueReloadTimer.current) return
+    const wait = Math.max(0, lastQueueReload.current + QUEUE_RELOAD_MS - Date.now())
+    queueReloadTimer.current = setTimeout(() => {
+      queueReloadTimer.current = null
+      lastQueueReload.current = Date.now()
+      void qc.invalidateQueries({ queryKey: ['my-queue'] }, { cancelRefetch: false })
+    }, wait)
+  }
+  useEffect(() => () => { if (queueReloadTimer.current) clearTimeout(queueReloadTimer.current) }, [])
+
+  // Live: tasks / pieces / timers changed — only the ones that touch my work (every tablet hears the whole floor).
+  // Work-order level events (no task / machine: tasks split, released, held) may bring new tasks to take, so they pass.
+  useLiveEvents(TASK_LIVE_EVENTS, (_e, d) => {
+    const p = d as TaskLivePayload
+    if (!p.taskId && !p.machineId) { reloadQueue(); return }
+    const q = qc.getQueryData<MyQueue>(['my-queue'])
+    const mine = !q ||
+      (!!p.machineId && q.machines.some((g) => g.machine?.id === p.machineId)) ||
+      (!!p.taskId && (q.machines.some((g) => g.tasks.some((t) => t.id === p.taskId)) || q.canTake.some((t) => t.id === p.taskId))) ||
+      (!!p.operatorId && p.operatorId === user?.employeeId)
+    if (mine) reloadQueue()
+  })
+  // Old job-card events
   useLiveEvents(['job-activity', 'piece-completed', 'job-started', 'job-completed', 'machine-status-changed'], () => {
     void refetchMy()
     void refetchAvail()
-    void refetchQueue()
+    reloadQueue()
   })
 
   // ── Take a task ──
@@ -114,6 +136,11 @@ export default function OperatorHome() {
       void refetchQueue()
     },
   })
+  // Browser offline: the take waits (paused) and is sent when the connection is back — say so once
+  const takeWaiting = takeMutation.isPaused
+  useEffect(() => {
+    if (takeWaiting) toast({ title: 'Waiting for connection', description: 'The take will be sent when the connection is back.' })
+  }, [takeWaiting])
 
   const myEmployeeId = user?.employeeId ?? null
   const groups = queue?.machines ?? []
@@ -140,37 +167,33 @@ export default function OperatorHome() {
   const legacyCount = myAssignedJobs.length + openJobs.length
   const [showLegacy, setShowLegacy] = useState(false)
 
-  const totalGood = summary?.goodQty ?? 0
-  const totalReject = summary?.rejectQty ?? 0
-  const efficiency = summary?.yieldPct ?? 0
+  // Today's numbers failed to load: show dashes, not a false 0
+  const noSummary = summaryFailed && !summary
+  const totalGood = noSummary ? '—' : summary?.goodQty ?? 0
+  const totalReject = noSummary ? '—' : summary?.rejectQty ?? 0
+  const efficiency = noSummary ? '—' : `${summary?.yieldPct ?? 0}%`
   const displayName = user?.name ?? user?.email?.split('@')[0] ?? 'Operator'
   const nothingQueued = !loadingQueue && groups.every((g) => g.tasks.length === 0)
 
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
       {/* Shift header */}
-      <div className="border-b bg-white px-4 py-4 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{getShiftLabel(time)}</p>
-            <h1 className="mt-0.5 text-xl font-bold text-foreground">{displayName}</h1>
-            <p className="text-sm text-muted-foreground">{user?.email}</p>
-          </div>
-          <div className="text-right">
-            <p className="font-mono text-4xl font-bold text-primary">{format(time, 'HH:mm:ss')}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{format(time, 'EEE, dd MMM yyyy')}</p>
-          </div>
-        </div>
-      </div>
+      <ShiftHeader name={displayName} email={user?.email} />
 
       <div className="space-y-5 p-4">
         {/* Today's stats */}
         <div className="grid grid-cols-4 gap-2">
           <Stat icon={<Package className="mx-auto mb-1 h-5 w-5 text-emerald-500" />} value={totalGood} label="Good Pcs" tone="text-emerald-600" />
           <Stat icon={<AlertTriangle className="mx-auto mb-1 h-5 w-5 text-red-500" />} value={totalReject} label="Rejected" tone="text-red-600" />
-          <Stat icon={<Clock className="mx-auto mb-1 h-5 w-5 text-primary" />} value={`${efficiency}%`} label="Efficiency" tone="text-primary" />
+          <Stat icon={<Clock className="mx-auto mb-1 h-5 w-5 text-primary" />} value={efficiency} label="Efficiency" tone="text-primary" />
           <Stat icon={<CheckCircle2 className="mx-auto mb-1 h-5 w-5 text-violet-500" />} value={summary?.completedToday ?? history.length} label="Done Today" tone="text-violet-600" />
         </div>
+        {noSummary && (
+          <div className="-mt-3 flex items-center justify-between gap-2 text-sm text-red-700">
+            <span>Could not load today's numbers.</span>
+            <Button variant="outline" className="h-10" onClick={() => refetchSummary()}>Try again</Button>
+          </div>
+        )}
 
         {/* No employee linked warning */}
         {!user?.employeeId && (
@@ -269,6 +292,7 @@ export default function OperatorHome() {
               <Badge variant="outline">{canTake.length}</Badge>
               <span className="text-xs text-muted-foreground">open tasks for machines like yours</span>
             </div>
+            {takeWaiting && <p className="mb-2 text-sm font-medium text-amber-800">Waiting for connection — will send when back</p>}
             <div className="space-y-2">
               {canTake.map((t) => (
                 <TaskCard
@@ -372,6 +396,30 @@ export default function OperatorHome() {
         pending={takeMutation.isPending}
         onPick={(machineId) => takeTarget && takeMutation.mutate({ task: takeTarget, machineId })}
       />
+    </div>
+  )
+}
+
+/** Name and live clock — its own component so the clock's tick does not re-render the whole page every second */
+function ShiftHeader({ name, email }: { name: string; email?: string | null }) {
+  const [time, setTime] = useState(new Date())
+  useEffect(() => {
+    const t = setInterval(() => setTime(new Date()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <div className="border-b bg-white px-4 py-4 shadow-sm">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{getShiftLabel(time)}</p>
+          <h1 className="mt-0.5 text-xl font-bold text-foreground">{name}</h1>
+          <p className="text-sm text-muted-foreground">{email}</p>
+        </div>
+        <div className="text-right">
+          <p className="font-mono text-4xl font-bold text-primary">{format(time, 'HH:mm:ss')}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{format(time, 'EEE, dd MMM yyyy')}</p>
+        </div>
+      </div>
     </div>
   )
 }

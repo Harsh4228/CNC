@@ -41,7 +41,8 @@ export function SplitTaskDialog({ task, onClose }: { task: TaskSummary | null; o
 
   const split = useMutation({
     mutationFn: () => productionApi.splitTask(task!.id, {
-      ...(mode === 'count' ? { count: n } : { pieceIds: [...picked] }),
+      // By number: the pieces the task held when the dialog showed it — a retry after a lost answer is refused
+      ...(mode === 'count' ? { count: n, expectedPieceCount: task!.plannedQty } : { pieceIds: [...picked] }),
       machineId: machineId || null,
       operatorId: operatorId || null,
     }),

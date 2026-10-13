@@ -759,7 +759,7 @@ export const salesService = {
       await assertReadyToIssue(tx, quot, 'accept')
 
       await tx.update(quotations).set({ status: 'ACCEPTED' }).where(eq(quotations.id, id))
-      const soNo = await generateNumber('SALES_ORDER')
+      const soNo = await generateNumber('SALES_ORDER', tx)
       const [so] = await tx
         .insert(salesOrders)
         .values({ soNo, customerId: quot.customerId, quotationId: id, soDate: new Date(), status: 'OPEN', createdBy })

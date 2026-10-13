@@ -24,6 +24,8 @@ export const splitTaskBody = z
     count: z.coerce.number().int().min(1).max(MAX_PIECES).optional(),
     machineId: optUuid.optional(),
     operatorId: optUuid.optional(),
+    /** Pieces in the task as the planner saw them — a retried split is refused (409) */
+    expectedPieceCount: z.coerce.number().int().min(0).max(1_000_000).optional(),
   })
   .refine(d => !!d.pieceIds?.length || !!d.count, { message: 'Choose the pieces or how many to split off', path: ['count'] })
 
@@ -37,6 +39,8 @@ export const reorderQueueBody = z.object({ machineId: uuid, taskIds: z.array(uui
 export const finishedGoodsBody = z.object({
   qty: z.coerce.number().int('Whole pieces only').min(1).max(1_000_000).optional(),
   storageLocation: optText(255).optional(),
+  /** Pieces already in finished goods as the planner saw them — a retried move is refused (409) */
+  expectedMoved: z.coerce.number().min(0).max(100_000_000).optional(),
 })
 
 export const decideFirstOffBody = z.object({ approved: bool, note: optText(1000).optional() })
@@ -83,12 +87,16 @@ export const completePiecesBody = z.object({
   notes: optText(1000).optional(),
 })
 export const requestFirstOffBody = z.object({ ...actor, pieceId: uuid })
+/** Timer taps: when the operator tapped (server clock as the tablet knows it) and which browser tab sent it */
+const tap = { clientAt: z.coerce.date().optional(), clientId: z.string().max(64).optional() }
 export const taskActivityBody = z.object({
   ...actor,
+  ...tap,
   activity: z.enum(activityTypeEnum.enumValues),
   pieceId: optUuid.optional(),
   notes: optText(500).optional(),
 })
+export const taskStopActivityBody = z.object({ ...actor, ...tap })
 
 export type AssignTaskBody = z.infer<typeof assignTaskBody>
 export type SplitTaskBody = z.infer<typeof splitTaskBody>
@@ -96,4 +104,5 @@ export type SendTaskBody = z.infer<typeof sendTaskBody>
 export type ReceiveTaskBody = z.infer<typeof receiveTaskBody>
 export type CompletePiecesBody = z.infer<typeof completePiecesBody>
 export type TaskActivityBody = z.infer<typeof taskActivityBody>
+export type TaskStopActivityBody = z.infer<typeof taskStopActivityBody>
 export type PauseTaskBody = z.infer<typeof pauseTaskBody>

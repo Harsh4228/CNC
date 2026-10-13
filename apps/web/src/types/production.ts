@@ -238,6 +238,12 @@ export interface TaskDetail {
   }
 }
 
+/** A timer tap: when (server clock, ISO) and from which browser tab (lib/live LIVE_CLIENT_ID) */
+export interface TimerTap { clientAt?: string; clientId?: string }
+
+/** POST /shopfloor/tasks/:id/activity(/stop) — taskChanged: more than the time changed (task resumed, piece started) */
+export interface TimerAnswer { timeline: TaskDetail['timeline']; taskChanged: boolean }
+
 /** GET /production/first-off-requests */
 export interface FirstOffRequest extends TaskSummary {
   requestedAt: string | null

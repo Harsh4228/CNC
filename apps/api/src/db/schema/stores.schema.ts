@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, boolean, timestamp, pgEnum,
-  numeric, text, integer
+  numeric, text, integer, index
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { materials } from './master.schema'
@@ -37,7 +37,10 @@ export const stockLedger = pgTable('stock_ledger', {
   balanceAfter: numeric('balance_after', { precision: 12, scale: 3 }),
   notes: text('notes'),
   createdBy: uuid('created_by'),
-})
+}, (t) => ({
+  // Running balance / stock card of one material
+  materialIdx: index('stock_ledger_material_idx').on(t.materialId),
+}))
 
 export const materialIssues = pgTable('material_issues', {
   id: uuid('id').primaryKey().defaultRandom(),

@@ -13,7 +13,8 @@ export const reqText = (max = 255) => z.string().trim().min(1, 'Required').max(m
 export const optText = (max = 10_000) =>
   z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().max(max).nullable())
 
-export const reqInt = z.coerce.number().int()
+// Blank is "missing", not 0 (Number('') and Number(null) are 0); anything else is coerced as before
+export const reqInt = z.preprocess(v => (isBlank(v) ? undefined : Number(v)), z.number({ required_error: 'Required' }).int())
 export const optInt = z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().int().nullable())
 export const optPosInt = z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().int().min(0).nullable())
 
@@ -26,7 +27,11 @@ export const optNum = z.preprocess(
 /** Money / quantity that must never be null: blank → "0". */
 export const amount = z.preprocess(v => (isBlank(v) ? 0 : v), z.coerce.number().min(0).transform(String))
 
-export const reqDate = z.coerce.date()
+// Blank is "missing", not 1970-01-01 (new Date(null) is the epoch); anything else is coerced as before
+export const reqDate = z.preprocess(
+  v => (isBlank(v) ? undefined : v instanceof Date ? v : new Date(v as string | number)),
+  z.date({ required_error: 'Required' }),
+)
 export const optDate = z.preprocess(v => (isBlank(v) ? null : v), z.coerce.date().nullable())
 
 /** Booleans from JSON bodies or query strings ('true' / 'false'). */

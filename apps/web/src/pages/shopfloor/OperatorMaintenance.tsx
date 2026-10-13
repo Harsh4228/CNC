@@ -5,6 +5,7 @@ import {
   Wrench, AlertTriangle, CheckCircle2, Clock, Plus, ChevronDown, ChevronUp,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LoadError } from '@/components/shopfloor/LoadError'
 import { Modal } from '@/components/shared/Modal'
 import { maintenanceApi, shopfloorApi, masterApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
@@ -145,12 +146,14 @@ export default function OperatorMaintenance() {
     refetchInterval: 60000,
   })
 
-  const { data: ticketsData, isLoading } = useQuery({
+  const { data: ticketsData, isLoading, isError: ticketsFailed, refetch: refetchTickets, isFetching: ticketsFetching } = useQuery({
     queryKey: ['my-maintenance-tickets'],
     queryFn: () => maintenanceApi.getTickets({ mine: true, pageSize: 30 }),
     refetchInterval: 60000,
     enabled: !!user?.id,
   })
+  // No tickets loaded → "no issues reported" would be a false empty state
+  const loadFailed = ticketsFailed && !ticketsData
 
   const [reportOpen, setReportOpen] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -214,7 +217,11 @@ export default function OperatorMaintenance() {
         <div className="text-center py-10 text-muted-foreground">Loading tickets…</div>
       )}
 
-      {!isLoading && tickets.length === 0 && (
+      {!isLoading && loadFailed && (
+        <LoadError what="your tickets" onRetry={() => refetchTickets()} retrying={ticketsFetching} />
+      )}
+
+      {!isLoading && !loadFailed && tickets.length === 0 && (
         <div className="rounded-xl bg-white border shadow-sm p-10 text-center">
           <CheckCircle2 className="h-14 w-14 text-slate-300 mx-auto mb-4" />
           <p className="text-lg font-semibold text-foreground">No issues reported</p>

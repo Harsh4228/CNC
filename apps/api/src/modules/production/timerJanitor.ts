@@ -1,0 +1,81 @@
+// Forgotten timers: an activity left running (operator went home, tablet died) would book time forever. Every
+// 5 minutes logs open longer than TIMER_MAX_HOURS (default 12) are closed at startedAt + the cap — at most the
+// cap is booked — with endReason AUTO_MAX, and the screens showing them refresh.
+//
+// Start it once at boot: const stop = startTimerJanitor(); call stop() on shutdown.
+import { and, inArray, isNull, lt, sql } from 'drizzle-orm'
+import { db } from '@/config/database'
+import { jobTimeLogs, jobCards } from '@/db/schema'
+import { emitToRoom } from '@/sockets'
+
+const SWEEP_MS = 5 * 60_000
+const DEFAULT_MAX_HOURS = 12
+
+/** The cap in hours (TIMER_MAX_HOURS; anything not a positive number = 12) */
+const maxHours = () => {
+  const h = Number(process.env.TIMER_MAX_HOURS)
+  return Number.isFinite(h) && h > 0 ? h : DEFAULT_MAX_HOURS
+}
+
+/** Closes the timers open longer than the cap; returns how many it closed. */
+export const closeForgottenTimers = async () => {
+  const capSec = Math.round(maxHours() * 3600)
+  const cutoff = new Date(Date.now() - capSec * 1000)
+  // One statement: a tap closing the same log at the same moment either wins or finds it closed (ended_at IS NULL)
+  const closed = await db.update(jobTimeLogs)
+    .set({
+      endedAt: sql`${jobTimeLogs.startedAt} + (${capSec}::int * interval '1 second')`,
+      durationSec: String(capSec),
+      endReason: 'AUTO_MAX',
+    })
+    .where(and(isNull(jobTimeLogs.endedAt), lt(jobTimeLogs.startedAt, cutoff)))
+    .returning({ taskId: jobTimeLogs.taskId, jobCardId: jobTimeLogs.jobCardId, machineId: jobTimeLogs.machineId })
+  if (!closed.length) return 0
+
+  const cards = await db.select({ id: jobCards.id, woId: jobCards.woId }).from(jobCards)
+    .where(inArray(jobCards.id, [...new Set(closed.map(c => c.jobCardId))]))
+  const woOf = new Map(cards.map(c => [c.id, c.woId]))
+  const seen = new Set<string>()
+  for (const c of closed) {
+    const key = c.taskId ?? `jc:${c.jobCardId}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const woId = woOf.get(c.jobCardId) ?? null
+    if (c.taskId) {
+      // Same event and rooms as a timer stop on the task (tasks.service announce)
+      const data = { taskId: c.taskId, woId, machineId: c.machineId, activity: null, pieceId: null, clientId: null }
+      for (const room of ['production', 'shopfloor', 'dashboard']) emitToRoom(room, 'task-activity', data)
+    } else {
+      // Older job-card timers (pieceTracking.service announce)
+      const data = { jobCardId: c.jobCardId, woId, machineId: c.machineId, activity: null, pieceId: null }
+      for (const room of ['shopfloor', 'dashboard']) emitToRoom(room, 'job-activity', data)
+    }
+  }
+  console.log(`[timers] closed ${closed.length} timer(s) running longer than ${maxHours()} h (AUTO_MAX)`)
+  return closed.length
+}
+
+/** Sweeps now and every 5 minutes; never throws. Returns a function that stops it. */
+export const startTimerJanitor = (): (() => void) => {
+  let running = false
+  const sweep = async () => {
+    if (running) return   // a slow sweep is not overtaken by the next one
+    running = true
+    try {
+      await closeForgottenTimers()
+    } catch (err) {
+      console.error('[timers] closing forgotten timers failed:', err)
+    } finally {
+      running = false
+    }
+  }
+  const first = setTimeout(() => { void sweep() }, 0)
+  const timer = setInterval(() => { void sweep() }, SWEEP_MS)
+  // Never keeps the process alive on its own (shutdown, tests)
+  first.unref?.()
+  timer.unref?.()
+  return () => {
+    clearTimeout(first)
+    clearInterval(timer)
+  }
+}

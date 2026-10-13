@@ -12,6 +12,7 @@ import bcrypt from 'bcryptjs'
 import crypto from 'crypto'
 import * as schema from './schema'
 import { eq } from 'drizzle-orm'
+import { DEFAULT_SEQUENCES } from '../utils/sequenceDefaults'
 
 // ─── DB Connection (bypasses the env.ts validator for seeding convenience) ─────
 const DATABASE_URL = process.env.DATABASE_URL
@@ -20,8 +21,12 @@ if (!DATABASE_URL) {
   process.exit(1)
 }
 
-const client = postgres(DATABASE_URL, withSsl({ max: 5 }))
-const db = drizzle(client, { schema })
+// UTC session, like the API (config/database.ts), so defaultNow() columns are not shifted on a local IST server
+const client = postgres(DATABASE_URL, withSsl({ max: 5, connection: { TimeZone: 'UTC' } }))
+const rootDb = drizzle(client, { schema })
+type SeedTx = Parameters<Parameters<typeof rootDb.transaction>[0]>[0]
+/** The seed's transaction — set by seed(), so a failure half-way leaves nothing behind */
+let db: SeedTx
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -35,7 +40,15 @@ async function hashPassword(plain: string): Promise<string> {
 
 // ─── Main Seed Function ───────────────────────────────────────────────────────
 
+/** Runs the whole seed in one transaction: all of it is written or, on an error, none of it. */
 export async function seed() {
+  await rootDb.transaction(async (tx) => {
+    db = tx
+    await seedAll()
+  })
+}
+
+async function seedAll() {
   log('Starting database seed...')
 
   // ── 1. Shifts ──────────────────────────────────────────────────────────────
@@ -790,23 +803,11 @@ export async function seed() {
   const existingSeqs = await db.select().from(schema.numberSequences)
 
   if (existingSeqs.length === 0) {
-    await db.insert(schema.numberSequences).values([
-      { entityType: 'WO', prefix: 'WO', lastNumber: 0, padLength: 5 },
-      { entityType: 'JC', prefix: 'JC', lastNumber: 0, padLength: 6 },
-      { entityType: 'RFQ', prefix: 'RFQ', lastNumber: 0, padLength: 4 },
-      { entityType: 'QUOT', prefix: 'Q', lastNumber: 0, padLength: 4 },
-      { entityType: 'SO', prefix: 'SO', lastNumber: 0, padLength: 5 },
-      { entityType: 'PO', prefix: 'PO', lastNumber: 0, padLength: 5 },
-      { entityType: 'GRN', prefix: 'GRN', lastNumber: 0, padLength: 5 },
-      { entityType: 'INV', prefix: 'INV', lastNumber: 0, padLength: 5 },
-      { entityType: 'NCR', prefix: 'NCR', lastNumber: 0, padLength: 4 },
-      { entityType: 'CAPA', prefix: 'CAPA', lastNumber: 0, padLength: 4 },
-      { entityType: 'DN', prefix: 'DN', lastNumber: 0, padLength: 5 },
-      { entityType: 'INC', prefix: 'INC', lastNumber: 0, padLength: 4 },
-      { entityType: 'MI', prefix: 'MI', lastNumber: 0, padLength: 5 },
-      { entityType: 'TKT', prefix: 'TKT', lastNumber: 0, padLength: 5 },
-    ])
-    log('  Created 14 number sequences.')
+    // The same keys / prefixes / pads as utils/numberSequence.ts — rows under other keys would never be used
+    const seqs = Object.entries(DEFAULT_SEQUENCES)
+      .map(([entityType, s]) => ({ entityType, prefix: s.prefix, lastNumber: 0, padLength: s.padLength }))
+    await db.insert(schema.numberSequences).values(seqs)
+    log(`  Created ${seqs.length} number sequences.`)
   } else {
     log('  Number sequences already exist, skipping.')
   }

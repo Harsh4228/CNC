@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { shopfloorApi, productionApi, storesApi } from '@/lib/api'
 import { useLiveEvents } from '@/lib/live'
+import { useElapsedSec } from '@/lib/serverClock'
 import { cn } from '@/lib/utils'
 import type { ActivityType, JobPiece, JobPieces, JobTimeline, PieceState } from '@/types'
 
@@ -51,7 +52,7 @@ const WORKABLE: PieceState[] = ['AVAILABLE', 'IN_PROCESS', 'REWORK']
 const REJECT_REASONS = ['DIMENSION', 'TOOL_WEAR', 'MATERIAL', 'OPERATOR_ERROR', 'SETUP', 'MACHINE', 'OTHER']
 
 const clock = (sec: number) => {
-  const s = Math.max(0, Math.floor(sec))
+  const s = Number.isFinite(sec) ? Math.max(0, Math.floor(sec)) : 0   // NaN (unparseable start) → 00:00
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
 }
@@ -85,7 +86,7 @@ interface Props {
 export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty, onChanged }: Props) {
   const qc = useQueryClient()
   const started = jobStatus === 'IN_PROGRESS' || jobStatus === 'PAUSED'
-  const { data } = useQuery<JobPieces>({ queryKey: ['job-pieces', jobCardId], queryFn: () => shopfloorApi.getJobPieces(jobCardId) })
+  const { data, isError: piecesFailed, refetch: refetchPieces, isFetching: piecesFetching } = useQuery<JobPieces>({ queryKey: ['job-pieces', jobCardId], queryFn: () => shopfloorApi.getJobPieces(jobCardId) })
   const { data: timeline } = useQuery<JobTimeline>({ queryKey: ['job-timeline', jobCardId], queryFn: () => shopfloorApi.getJobTimeline(jobCardId) })
 
   const refresh = () => {
@@ -114,13 +115,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
   const suggestion = workable.find((p) => p.id !== selectedId && p.id !== finished?.pieceId) ?? null
 
   // Live timer of the running activity
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    if (!current) return
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [current])
-  const runningSec = current ? (now - new Date(current.startedAt).getTime()) / 1000 : 0
+  const runningSec = useElapsedSec(current?.startedAt)
 
   // Steps already done on the selected piece at this operation
   const doneSteps = useMemo(() => {
@@ -191,6 +186,21 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
   const busy = startMutation.isPending || stopMutation.isPending || resultMutation.isPending
   const s = timeline?.summary
   const [showTimeline, setShowTimeline] = useState(false)
+
+  // ── Lots not known yet: never offer "Create lot" then (it would make a duplicate lot) ──
+  if (!data) {
+    return piecesFailed ? (
+      <div className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-5 text-center text-red-800">
+        <p className="font-semibold">Could not load the lots and pieces</p>
+        <p className="text-sm">Check the connection and try again.</p>
+        <Button variant="outline" className="h-12 px-6" disabled={piecesFetching} onClick={() => refetchPieces()}>
+          <RefreshCw className="mr-2 h-4 w-4" />{piecesFetching ? 'Loading…' : 'Try again'}
+        </Button>
+      </div>
+    ) : (
+      <div className="rounded-xl border bg-white p-5 text-center text-muted-foreground">Loading lots and pieces…</div>
+    )
+  }
 
   // ── No lot yet ──
   if (lots.length === 0) {

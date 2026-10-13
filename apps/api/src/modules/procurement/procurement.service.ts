@@ -337,7 +337,7 @@ export const procurementService = {
 
         let lotId: string | null = null
         if (poLine.materialId && item.qtyAccepted > 0) {
-          const lotNo = await generateNumber('LOT')
+          const lotNo = await generateNumber('LOT', tx)
           const balanceAfter = (await getRunningBalance(tx, poLine.materialId)) + item.qtyAccepted
 
           const [lot] = await tx

@@ -15,22 +15,24 @@ const router = Router()
 const STAFF = requireInternal
 const DISPATCH_WRITE = requirePermission('dispatch.edit')
 const FG_CREATE = requirePermission('dispatch.fg_create')
+// Finished goods / dispatch notes: the dispatch screens' permission (or the right to change them)
+const DISPATCH_READ = requirePermission('dispatch.view', 'dispatch.edit', 'dispatch.fg_create')
 // Invoices carry prices and totals: reads need finance.view, changes finance.edit
 const FINANCE = requirePermission('finance.view')
 const FINANCE_WRITE = requirePermission('finance.edit')
 
 // FINISHED GOODS
-router.get('/finished-goods', STAFF, validate({ query: finishedGoodsListQuery }), dispatchController.listFinishedGoods)
+router.get('/finished-goods', DISPATCH_READ, validate({ query: finishedGoodsListQuery }), dispatchController.listFinishedGoods)
 router.post('/finished-goods', FG_CREATE, validate({ body: createFinishedGoodsSchema }), dispatchController.createFinishedGoods)
-router.get('/finished-goods/:id', STAFF, validate({ params: idParams }), dispatchController.getFinishedGood)
+router.get('/finished-goods/:id', DISPATCH_READ, validate({ params: idParams }), dispatchController.getFinishedGood)
 router.post('/finished-goods/:id/hold', DISPATCH_WRITE, validate({ params: idParams, body: holdFinishedGoodSchema }), dispatchController.holdFinishedGood)
 router.post('/finished-goods/:id/release', DISPATCH_WRITE, validate({ params: idParams, body: emptyObject }), dispatchController.releaseFinishedGood)
 
 // DISPATCH NOTES (both /dispatch-notes and the /notes aliases used by the web client)
 for (const base of ['/dispatch-notes', '/notes']) {
-  router.get(base, STAFF, validate({ query: dispatchNoteListQuery }), dispatchController.listDispatchNotes)
+  router.get(base, DISPATCH_READ, validate({ query: dispatchNoteListQuery }), dispatchController.listDispatchNotes)
   router.post(base, DISPATCH_WRITE, validate({ body: createDispatchNoteSchema }), dispatchController.createDispatchNote)
-  router.get(`${base}/:id`, STAFF, validate({ params: idParams }), dispatchController.getDispatchNote)
+  router.get(`${base}/:id`, DISPATCH_READ, validate({ params: idParams }), dispatchController.getDispatchNote)
   router.put(`${base}/:id`, DISPATCH_WRITE, validate({ params: idParams, body: updateDispatchNoteSchema }), dispatchController.updateDispatchNote)
   router.post(`${base}/:id/dispatch`, DISPATCH_WRITE, validate({ params: idParams, body: emptyObject }), dispatchController.dispatch)
   router.post(`${base}/:id/deliver`, DISPATCH_WRITE, validate({ params: idParams, body: emptyObject }), dispatchController.deliver)

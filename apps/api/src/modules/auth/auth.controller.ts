@@ -12,7 +12,7 @@ const withCookie = <T extends { refreshToken: string | null; session: { expiresA
   return body
 }
 
-const accountActor = (req: Request) => ({ userId: req.user!.userId, role: req.user!.role })
+const accountActor = (req: Request) => ({ userId: req.user!.userId, role: req.user!.role, ip: req.ip ?? null })
 
 /** Session of the signed-in request (access tokens of staff logins carry it). */
 const sessionIdOf = (req: Request) => {

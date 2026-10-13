@@ -9,18 +9,38 @@ export const TASK_LIVE_EVENTS = [
   'tasks-changed', 'machine-queue-changed', 'work-order-changed',
 ] as unknown as LiveEvent[]
 
-export interface TaskLivePayload { taskId?: string; woId?: string; machineId?: string }
+export interface TaskLivePayload { taskId?: string; woId?: string; machineId?: string | null; operatorId?: string | null; clientId?: string | null }
+
+/** Mutation key of a task's timer taps (TaskTimers) — the task screen holds its refetches while one is on the way */
+export const timerMutationKey = (taskId: string) => ['task-timer', taskId]
+/**
+ * Mutation scope of a task's timer taps — pause / resume / finish share it, so they reach the server in tap order
+ * (a late timer tap cannot land after a pause and resume it)
+ */
+export const timerScope = (taskId: string) => ({ id: `task-timer-${taskId}` })
 
 /** Plain-words error from an API failure */
 export const errMsg = (e: unknown): string => {
-  const err = e as { response?: { data?: { message?: string } }; message?: string }
+  const err = e as { response?: { data?: { message?: string } }; message?: string; code?: string; offline?: boolean }
   if (err?.response?.data?.message) return err.response.data.message
-  if (err && !err.response && err.message === 'Network Error') return 'No connection to the server — check the network and try again'
+  if (err && !err.response) {
+    // Timed out: the request may still have been applied — look before repeating it
+    if (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT' || /^timeout of \d+ms exceeded/.test(err.message ?? '')) {
+      return 'The server is slow — check the list before trying again'
+    }
+    // Axios network error, or lib/api's request interceptor when the token could not be renewed (server unreachable)
+    if (err.message === 'Network Error' || err.code === 'ERR_NETWORK' || err.offline) {
+      return 'No connection to the server — check the network and try again'
+    }
+    // lib/session SessionEndedError (matched by its message: importing lib/session here would pull in the stores)
+    if (err.message === 'You are signed out') return 'You are signed out — sign in again and try once more'
+  }
   return 'Something went wrong — please try again'
 }
 
 export const clock = (sec: number) => {
-  const s = Math.max(0, Math.floor(sec))
+  // An unparseable start time gives NaN — show 00:00, not "NaN:NaN"
+  const s = Number.isFinite(sec) ? Math.max(0, Math.floor(sec)) : 0
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
 }

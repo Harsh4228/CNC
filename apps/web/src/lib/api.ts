@@ -1,14 +1,15 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import axiosRetry from 'axios-retry'
 import { useAuthStore } from '@/stores/auth.store'
-import { getAccessToken, renewSession, signOut, setOffline, SessionEndedError, type SessionResponse } from '@/lib/session'
+import { getAccessToken, renewSession, signOut, setOffline, isBusyError, SessionEndedError, type SessionResponse } from '@/lib/session'
+import { noteServerTime } from '@/lib/serverClock'
 import type {
   UserSession, PermissionGroup, RoleInfo, PieceCost, QuotationDocument, QuoteTerms,
   ActivityType, JobPieces, JobTimeline, ProductionLot, TimeAnalysis, LotOption, MeasurementUploadResult, PieceSearchHit, PieceHistory,
 } from '@/types'
 import type {
   WorkOrderBoard, PiecesMatrix, MachineQueues, MyQueue, TaskDetail, FirstOffRequest, ReleaseResult, CompleteTaskResult,
-  PieceResultResponse, SplitResult, FinishedGoodsResult, PieceResult, DowntimeReason,
+  PieceResultResponse, SplitResult, FinishedGoodsResult, PieceResult, DowntimeReason, TimerTap, TimerAnswer,
 } from '@/types/production'
 
 // ─── Axios Instance ───────────────────────────────────────────────────────────
@@ -40,6 +41,9 @@ axiosRetry(api, {
 
 // ─── Request Interceptor ─────────────────────────────────────────────────────
 
+/** When the request left — with the answer's X-Server-Time it gives the server clock (lib/serverClock.ts) */
+type TimedConfig = InternalAxiosRequestConfig & { _sentAt?: number }
+
 /** Endpoints that work without an access token */
 const PUBLIC_PATH = /\/(auth\/(login|refresh|logout)|portal\/auth|health)\/?$/
 
@@ -53,6 +57,8 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
     } catch (e) {
       // A plain error, not the renewal call's AxiosError: axios-retry must not re-send that call
       if (e instanceof SessionEndedError) throw e
+      // Renewal refused with 429: the server is up but busy — not a lost connection (no offline banner)
+      if (isBusyError(e)) throw Object.assign(new Error('The server is busy — please try again in a moment'), { busy: true })
       throw Object.assign(new Error('Cannot reach the server — check the connection'), { offline: true })
     }
     config.headers.Authorization = `Bearer ${token}`
@@ -64,6 +70,7 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
     config.headers['X-Tenant-ID'] = tenantId
   }
 
+  ;(config as TimedConfig)._sentAt = Date.now()
   return config
 })
 
@@ -71,12 +78,17 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
 
 /** Server message (middleware/auth.ts) while the user still has an initial password */
 const PASSWORD_CHANGE_REQUIRED = 'Password change required'
+/** Messages of the permission middleware (api middleware/rbac.ts: requirePermission / requireAny / requireInternal) */
+const PERMISSION_DENIED = ['You do not have permission for this', 'Insufficient permissions']
 
 type RetryConfig = InternalAxiosRequestConfig & { _authRetry?: boolean }
 
 api.interceptors.response.use(
   (response) => {
     setOffline(false)
+    const sentAt = (response.config as TimedConfig)._sentAt
+    const serverTime = Number(response.headers['x-server-time'])
+    if (sentAt && serverTime) noteServerTime(serverTime, sentAt, Date.now())
     // Unwrap `{ success, data }` envelope
     if (response.data && typeof response.data === 'object' && 'data' in response.data) {
       return { ...response, data: response.data.data }
@@ -90,7 +102,7 @@ api.interceptors.response.use(
     const code = error.response?.data?.code
 
     // No answer at all (network down, server restarting — after axios-retry gave up): stay signed in
-    if (!error.response && error.code !== 'ERR_CANCELED') setOffline(true)
+    if (!error.response && error.code !== 'ERR_CANCELED' && !(error as { busy?: boolean }).busy) setOffline(true)
 
     if (status === 401 && originalRequest && !PUBLIC_PATH.test(originalRequest.url ?? '')) {
       const { kind, isAuthenticated } = useAuthStore.getState()
@@ -127,8 +139,13 @@ api.interceptors.response.use(
         if (window.location.pathname !== '/change-password') window.location.replace('/change-password')
         return Promise.reject(error)
       }
-      // Forbidden — user does not have permission
-      window.dispatchEvent(new CustomEvent('app:forbidden'))
+      // The role may not open this screen: only a page load (GET) refused by the permission middleware opens the
+      // 403 page. A refused action (POST / PUT …) or a business-rule 403 ("task is assigned to Ravi") is just
+      // rejected, so the screen stays and its toast shows the server's message.
+      const method = (originalRequest?.method ?? 'get').toLowerCase()
+      if (method === 'get' && PERMISSION_DENIED.includes(message ?? '')) {
+        window.dispatchEvent(new CustomEvent('app:forbidden'))
+      }
     }
 
     if (status === 429) {
@@ -151,6 +168,9 @@ const AI_UPLOAD = { ...NO_RETRY, headers: { 'Content-Type': 'multipart/form-data
 export type AiJobStart = { jobId: string; kind: string; status: string }
 type AiJobState = { jobId: string; status: 'running' | 'done' | 'failed'; elapsedSec: number; result?: unknown; error?: string }
 
+/** The client stops waiting for an AI job after this long */
+const AI_JOB_DEADLINE_MS = 25 * 60_000
+
 /** Starts an AI job and resolves with its result; rejects with the server's message (as err.response.data.message). */
 export async function runAiJob<T>(
   start: () => Promise<AiJobStart>,
@@ -160,6 +180,12 @@ export async function runAiJob<T>(
   const begun = Date.now()
   for (;;) {
     await new Promise((r) => setTimeout(r, 2500))
+    // Overall limit, also while the job still says "running" (a stuck job must not spin forever).
+    // Well above the server's own per-call AI timeout (10 min), so a genuine slow run is never cut off.
+    if (Date.now() - begun > AI_JOB_DEADLINE_MS) {
+      const message = 'The AI task is taking too long. Please try again.'
+      throw Object.assign(new Error(message), { response: { data: { message } } })
+    }
     let state: AiJobState
     try {
       state = await api.get(`/engineering/ai-jobs/${jobId}`).then((r) => r.data as AiJobState)
@@ -733,14 +759,14 @@ export const productionApi = {
     api.get(`/production/work-orders/${woId}/board`).then((r) => r.data),
   getPiecesMatrix: (woId: string): Promise<PiecesMatrix> =>
     api.get(`/production/work-orders/${woId}/pieces`).then((r) => r.data),
-  /** Pieces OK at the last operation → finished goods; qty omitted = all available */
-  moveToFinishedGoods: (woId: string, data: { qty?: number; storageLocation?: string } = {}): Promise<FinishedGoodsResult> =>
+  /** Pieces OK at the last operation → finished goods; qty omitted = all available; expectedMoved = FG total shown (a retry is refused) */
+  moveToFinishedGoods: (woId: string, data: { qty?: number; storageLocation?: string; expectedMoved?: number } = {}): Promise<FinishedGoodsResult> =>
     api.post(`/production/work-orders/${woId}/finished-goods`, data).then((r) => r.data),
   /** null clears the machine / operator; omitted leaves it */
   assignTask: (taskId: string, data: { machineId?: string | null; operatorId?: string | null; queueRank?: number }) =>
     api.post(`/production/tasks/${taskId}/assign`, data).then((r) => r.data),
-  /** Not-started pieces (or a count — the highest piece numbers) to a new task of the same operation */
-  splitTask: (taskId: string, data: { pieceIds?: string[]; count?: number; machineId?: string | null; operatorId?: string | null }): Promise<SplitResult> =>
+  /** Not-started pieces (or a count — the highest piece numbers) to a new task of the same operation; expectedPieceCount = pieces shown (a retry is refused) */
+  splitTask: (taskId: string, data: { pieceIds?: string[]; count?: number; machineId?: string | null; operatorId?: string | null; expectedPieceCount?: number }): Promise<SplitResult> =>
     api.post(`/production/tasks/${taskId}/split`, data).then((r) => r.data),
   moveTaskPieces: (taskId: string, data: { pieceIds: string[]; toTaskId: string }) =>
     api.post(`/production/tasks/${taskId}/move-pieces`, data).then((r) => r.data),
@@ -841,10 +867,11 @@ export const shopfloorApi = {
     api.post(`/shopfloor/tasks/${taskId}/pieces/complete`, data).then((r) => r.data),
   requestFirstOff: (taskId: string, pieceId: string, operatorId?: string) =>
     api.post(`/shopfloor/tasks/${taskId}/first-off/request`, { pieceId, operatorId }).then((r) => r.data),
-  startTaskActivity: (taskId: string, data: { activity: ActivityType; pieceId?: string | null; notes?: string; operatorId?: string }) =>
+  /** clientAt: the tap on the server clock (lib/serverClock); the answer has the task's new timeline */
+  startTaskActivity: (taskId: string, data: TimerTap & { activity: ActivityType; pieceId?: string | null; notes?: string; operatorId?: string }): Promise<TimerAnswer> =>
     api.post(`/shopfloor/tasks/${taskId}/activity`, data).then((r) => r.data),
-  stopTaskActivity: (taskId: string, operatorId?: string) =>
-    api.post(`/shopfloor/tasks/${taskId}/activity/stop`, { operatorId }).then((r) => r.data),
+  stopTaskActivity: (taskId: string, data: TimerTap & { operatorId?: string } = {}): Promise<TimerAnswer> =>
+    api.post(`/shopfloor/tasks/${taskId}/activity/stop`, data).then((r) => r.data),
   getDailyProductionReport: (params?: Record<string, unknown>) =>
     api.get('/shopfloor/reports/daily-production', { params }).then((r) => r.data),
   getDowntimeReport: (params?: Record<string, unknown>) =>

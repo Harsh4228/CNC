@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Cpu, Radio, Layers } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { shopfloorApi } from '@/lib/api'
 import { useLiveEvents } from '@/lib/live'
+import { useElapsedSec } from '@/lib/serverClock'
 import { cn } from '@/lib/utils'
 import type { JobPieces, JobTimeline, PieceState } from '@/types'
 
@@ -39,12 +39,7 @@ export function JobLiveStatus({ jobCardId, woId, machineName, onChanged }: { job
     }
   })
   const current = data?.current ?? null
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    if (!current) return
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [current])
+  const runningSec = useElapsedSec(current?.startedAt)
 
   if (!data) return null
   const s = timeline?.summary
@@ -62,7 +57,7 @@ export function JobLiveStatus({ jobCardId, woId, machineName, onChanged }: { job
               <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-500" />
               <b>{LABEL[current.activity] ?? current.activity}</b>
               {current.pieceNo ? <>on <b>piece {current.pieceNo}</b> <span className="font-mono text-xs text-muted-foreground">{current.serialNo}</span></> : null}
-              <span className="tabular-nums text-muted-foreground">· {clock((now - new Date(current.startedAt).getTime()) / 1000)}</span>
+              <span className="tabular-nums text-muted-foreground">· {clock(runningSec)}</span>
             </span>
           ) : (
             <span className="text-sm text-muted-foreground">No timer running</span>

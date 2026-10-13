@@ -11,7 +11,7 @@ import type { ZodTypeAny } from 'zod'
 import { tasksController } from '@/modules/production/tasks.controller'
 import {
   taskParams, actorBody, takeTaskBody, startTaskBody, pauseTaskBody, completeTaskBody, startPiecesBody,
-  completePiecesBody, requestFirstOffBody, taskActivityBody,
+  completePiecesBody, requestFirstOffBody, taskActivityBody, taskStopActivityBody,
 } from '@/modules/production/tasks.validators'
 
 const router = Router()
@@ -40,7 +40,7 @@ router.post('/tasks/:id/pieces/start', operate, task(startPiecesBody), tasksCont
 router.post('/tasks/:id/pieces/complete', operate, task(completePiecesBody), tasksController.completePieces)
 router.post('/tasks/:id/first-off/request', operate, task(requestFirstOffBody), tasksController.requestFirstOff)
 router.post('/tasks/:id/activity', operate, task(taskActivityBody), tasksController.startActivity)
-router.post('/tasks/:id/activity/stop', operate, task(actorBody), tasksController.stopActivity)
+router.post('/tasks/:id/activity/stop', operate, task(taskStopActivityBody), tasksController.stopActivity)
 
 router.get('/scan/:qrCode', view, validate({ params: qrParams }), shopfloorController.resolveQrCode)
 router.post('/scan', view, validate({ body: scanBody }), shopfloorController.resolveQrCodeByBody)

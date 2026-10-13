@@ -77,6 +77,8 @@ export function daysUntil(date: string | Date | null | undefined): number | null
   if (!date) return null
   try {
     const d = typeof date === 'string' ? parseISO(date) : date
+    // An unparseable date is "no date" (callers check `!== null`), not NaN
+    if (Number.isNaN(d.getTime())) return null
     const diff = d.getTime() - Date.now()
     return Math.ceil(diff / (1000 * 60 * 60 * 24))
   } catch {

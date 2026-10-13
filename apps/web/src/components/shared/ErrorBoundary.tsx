@@ -2,10 +2,13 @@ import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { isChunkLoadError, reloadOnceForNewVersion } from '@/lib/chunkReload'
 
 interface Props {
   children: ReactNode
   fallback?: ReactNode
+  /** When this changes (e.g. the page path), an error screen is cleared — another tab / page gets a fresh try */
+  resetKey?: string
 }
 
 interface State {
@@ -25,6 +28,9 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    // The screen's code could not be loaded (new version deployed): reload once instead of showing the error
+    if (isChunkLoadError(error) && reloadOnceForNewVersion()) return
+
     this.setState({ errorInfo })
 
     // In production you'd send this to Sentry / error monitoring
@@ -33,7 +39,16 @@ export class ErrorBoundary extends Component<Props, State> {
     }
   }
 
+  componentDidUpdate(prev: Props) {
+    if (this.state.hasError && prev.resetKey !== this.props.resetKey) this.handleReset()
+  }
+
   handleReset = () => {
+    // React.lazy keeps a failed load: only a reload can fetch the screen's code again
+    if (isChunkLoadError(this.state.error)) {
+      window.location.reload()
+      return
+    }
     this.setState({ hasError: false, error: undefined, errorInfo: undefined })
   }
 

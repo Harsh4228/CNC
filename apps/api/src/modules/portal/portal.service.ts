@@ -18,6 +18,28 @@ const round = (n: number, dp = 2) => Math.round((n + Number.EPSILON) * 10 ** dp)
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0)
 const INVALID_LOGIN = 'Invalid customer code or access token'
 
+// ── Portal tokens have no session: they stay valid only while their portal_access row does ──────────
+const ACCESS_CACHE_MS = 15_000
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const accessCache = new Map<string, { live: boolean; checkedAt: number }>()
+
+/**
+ * Is the portal access behind a CUSTOMER token (its userId = portal_access.id) still there and not expired?
+ * Deleting / expiring the access row ends the tokens issued from it (checked again every ~15 s).
+ */
+export const portalAccessLive = async (accessId: string | undefined, customerId?: string): Promise<boolean> => {
+  if (!accessId || !UUID.test(accessId)) return false
+  const key = `${accessId}|${customerId ?? ''}`
+  const cached = accessCache.get(key)
+  if (cached && Date.now() - cached.checkedAt < ACCESS_CACHE_MS) return cached.live
+  const [row] = await db.select({ customerId: portalAccess.customerId, expiresAt: portalAccess.expiresAt })
+    .from(portalAccess).where(eq(portalAccess.id, accessId)).limit(1)
+  const live = !!row && row.expiresAt > new Date() && (!customerId || row.customerId === customerId)
+  if (accessCache.size > 5_000) accessCache.clear()
+  accessCache.set(key, { live, checkedAt: Date.now() })
+  return live
+}
+
 const findActiveCustomer = async (customerId: string) => {
   const [c] = await db.select({ id: customers.id, isActive: customers.isActive })
     .from(customers).where(eq(customers.id, customerId)).limit(1)

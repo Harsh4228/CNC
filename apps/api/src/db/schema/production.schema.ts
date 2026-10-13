@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, boolean, timestamp, pgEnum,
-  numeric, integer, text
+  numeric, integer, text, index
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { items, machines, employees, operations, routingOperations, vendors } from './master.schema'
@@ -53,7 +53,12 @@ export const jobCards = pgTable('job_cards', {
   startedAt: timestamp('started_at'),
   completedAt: timestamp('completed_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-})
+}, (t) => ({
+  // Operations of a work order in routing order; a machine's / operator's current job cards
+  woSeqIdx: index('job_cards_wo_seq_idx').on(t.woId, t.sequence),
+  machineStatusIdx: index('job_cards_machine_status_idx').on(t.machineId, t.status),
+  operatorIdx: index('job_cards_operator_idx').on(t.operatorId),
+}))
 
 export const workOrdersRelations = relations(workOrders, ({ one, many }) => ({
   salesOrder: one(salesOrders, { fields: [workOrders.soId], references: [salesOrders.id] }),

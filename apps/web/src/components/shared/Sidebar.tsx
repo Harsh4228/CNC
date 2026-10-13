@@ -164,6 +164,8 @@ const navItems: NavItem[] = [
 interface SidebarProps {
   collapsed?: boolean
   onToggle?: () => void
+  /** Below md the sidebar is a drawer: shown only while this is true. From md up it is always shown. */
+  mobileOpen?: boolean
 }
 
 function NavItemComponent({ item, depth = 0 }: { item: NavItem; depth?: number }) {
@@ -238,11 +240,13 @@ function NavItemComponent({ item, depth = 0 }: { item: NavItem; depth?: number }
   )
 }
 
-export function Sidebar({ collapsed }: SidebarProps) {
+export function Sidebar({ collapsed, mobileOpen = false }: SidebarProps) {
   return (
     <aside
       className={cn(
-        'fixed left-0 top-0 z-20 flex h-screen flex-col bg-white border-r border-slate-200 transition-all duration-300',
+        'fixed left-0 top-0 z-30 flex h-screen flex-col bg-white border-r border-slate-200 transition-all duration-300 md:z-20 md:translate-x-0',
+        // Phone drawer: slides in over the page (above its dim overlay)
+        mobileOpen ? 'translate-x-0' : '-translate-x-full',
         collapsed ? 'w-0 overflow-hidden' : 'w-64'
       )}
     >

@@ -45,7 +45,7 @@ export function Topbar({ onMenuToggle }: TopbarProps) {
   }
 
   return (
-    <header className="fixed right-0 top-0 z-10 flex h-16 items-center justify-between border-b bg-white px-4 left-64 transition-all">
+    <header className="fixed right-0 top-0 z-10 flex h-16 items-center justify-between border-b bg-white px-4 left-0 md:left-64 transition-all">
       <div className="flex items-center gap-2">
         <Button variant="ghost" size="icon" onClick={onMenuToggle} className="md:hidden">
           <Menu className="h-5 w-5" />

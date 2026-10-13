@@ -8,7 +8,7 @@ import { resolveActor, resolveListOperator } from '@/modules/shopfloor/shopfloor
 import * as tasks from './tasks.service'
 import * as views from './tasks.queries'
 import type {
-  AssignTaskBody, SplitTaskBody, SendTaskBody, ReceiveTaskBody, CompletePiecesBody, TaskActivityBody, PauseTaskBody,
+  AssignTaskBody, SplitTaskBody, SendTaskBody, ReceiveTaskBody, CompletePiecesBody, TaskActivityBody, TaskStopActivityBody, PauseTaskBody,
 } from './tasks.validators'
 
 const handle = (fn: (req: Request, res: Response) => Promise<unknown>): RequestHandler =>
@@ -25,7 +25,7 @@ export const tasksController = {
   pieces: handle(async (req, res) => success(res, await views.workOrderPieces(req.params.id))),
   resumeWorkOrder: handle(async (req, res) => success(res, await tasks.resumeWorkOrder(req.params.id), 'Work order resumed')),
   finishedGoods: handle(async (req, res) => {
-    const body = bodyOf<{ qty?: number; storageLocation?: string | null }>(req)
+    const body = bodyOf<{ qty?: number; storageLocation?: string | null; expectedMoved?: number }>(req)
     success(res, await tasks.moveToFinishedGoods(req.params.id, body), 'Moved to finished goods', 201)
   }),
 
@@ -103,12 +103,15 @@ export const tasksController = {
     if (!body.pieceId) throw new AppError('Choose the first-off piece', 422)
     success(res, await tasks.requestFirstOff(req.params.id, await resolveActor(req, body.operatorId), body.pieceId), 'First-off requested')
   }),
+  // Timers answer with the task's new timeline: the tablet shows it without loading the whole task again
   startActivity: handle(async (req, res) => {
     const body = bodyOf<TaskActivityBody>(req)
-    success(res, await tasks.startTaskActivity(req.params.id, await resolveActor(req, body.operatorId), body), 'Timer started')
+    const { taskChanged } = await tasks.startTaskActivity(req.params.id, await resolveActor(req, body.operatorId), body)
+    success(res, { timeline: await views.taskTimeline(req.params.id), taskChanged }, 'Timer started')
   }),
   stopActivity: handle(async (req, res) => {
-    const body = bodyOf<{ operatorId?: string | null }>(req)
-    success(res, await tasks.stopTaskActivity(req.params.id, await resolveActor(req, body.operatorId)), 'Timer stopped')
+    const body = bodyOf<TaskStopActivityBody>(req)
+    const { taskChanged } = await tasks.stopTaskActivity(req.params.id, await resolveActor(req, body.operatorId), body)
+    success(res, { timeline: await views.taskTimeline(req.params.id), taskChanged }, 'Timer stopped')
   }),
 }

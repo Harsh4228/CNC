@@ -16,6 +16,7 @@ import { employeeCols, certCols, type CertificationInsert } from '@/modules/mast
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n, pct } from '@/modules/master/master.helpers'
 import { setInitialPassword } from '@/modules/auth/auth.service'
 import { revokeUserSessions, forgetUser } from '@/modules/auth/session.service'
+import { auditInTx, auditSafely } from '@/modules/auth/audit'
 import { hashPassword } from '@/utils/password'
 import { employeeRoles, assertEmployeeRole, isPrivileged, generateEmployeeId } from './roles'
 import type { CreateEmployee, UpdateEmployee, CreateEmployeeLogin } from './hr.validators'
@@ -123,6 +124,10 @@ export const employeeController = {
           .values({ username: code, passwordHash, mustChangePassword: true, role: loginRole, employeeId: emp.id })
           .returning({ id: users.id })
         await tx.update(employees).set({ userId: user.id }).where(eq(employees.id, emp.id))
+        await auditInTx(tx, {
+          userId: req.user?.userId, action: 'EMPLOYEE_CREATED', entityType: 'employee', entityId: emp.id, ipAddress: req.ip,
+          newValues: { code, role: loginRole, loginUserId: user.id },
+        })
         return emp.id
       })
       const employee = await findEmployee(employeeId)
@@ -151,9 +156,18 @@ export const employeeController = {
             .where(eq(users.id, login.id))
           if (fields.isActive === false) await revokeUserSessions(tx, login.id, 'DEACTIVATED')
         }
+        // Which fields changed (not their values — some are personal data); login role / active state in full
+        await auditInTx(tx, {
+          userId: req.user?.userId, action: fields.isActive === false ? 'EMPLOYEE_DEACTIVATED' : 'EMPLOYEE_UPDATED',
+          entityType: 'employee', entityId: id, ipAddress: req.ip,
+          oldValues: login && (newRole || fields.isActive !== undefined) ? { role: login.role } : null,
+          newValues: { fields: Object.keys(fields), ...(newRole && { role: newRole }), ...(fields.isActive !== undefined && { isActive: fields.isActive }) },
+        })
       })
-      // A new role reaches the employee's open sessions on their next request (no sign-out)
-      if (login && newRole) forgetUser(login.id)
+      // A new role reaches the employee's open sessions on their next request (no sign-out). After a deactivation
+      // the cached session checks are dropped again now that it is committed: a request in between could have
+      // re-cached the session as live
+      if (login && (newRole || fields.isActive === false)) forgetUser(login.id)
       const employee = await findEmployee(id)
       success(res, redact(role(req), employee, employeeRules), 'Employee updated')
     } catch (err) { next(err) }
@@ -171,7 +185,13 @@ export const employeeController = {
           await tx.update(users).set({ isActive: false, updatedAt: new Date() }).where(eq(users.id, login.id))
           await revokeUserSessions(tx, login.id, 'DEACTIVATED')
         }
+        await auditInTx(tx, {
+          userId: req.user?.userId, action: 'EMPLOYEE_DEACTIVATED', entityType: 'employee', entityId: req.params.id, ipAddress: req.ip,
+          newValues: { isActive: false, loginUserId: login?.id ?? null },
+        })
       })
+      // Committed now: drop session checks a request may have re-cached as live in between
+      if (login) forgetUser(login.id)
       success(res, null, 'Employee deactivated')
     } catch (err) { next(err) }
   },
@@ -197,6 +217,10 @@ export const employeeController = {
           .values({ username, passwordHash, mustChangePassword: true, role: loginRole, employeeId: req.params.id })
           .returning({ id: users.id })
         await tx.update(employees).set({ userId: user.id }).where(eq(employees.id, req.params.id))
+        await auditInTx(tx, {
+          userId: req.user?.userId, action: 'EMPLOYEE_LOGIN_CREATED', entityType: 'employee', entityId: req.params.id, ipAddress: req.ip,
+          newValues: { username, role: loginRole, loginUserId: user.id },
+        })
       })
       const employee = await findEmployee(req.params.id)
       success(res, redact(role(req), employee, employeeRules), `Login created — username ${username}`, 201)
@@ -210,6 +234,11 @@ export const employeeController = {
       if (!login) throw new AppError('This employee has no login yet — create one first', 422)
       assertMayManage(req, login.role)
       await setInitialPassword(db, login.id, req.body.password)
+      // Never the password itself
+      await auditSafely({
+        userId: req.user?.userId, action: 'EMPLOYEE_PASSWORD_SET', entityType: 'employee', entityId: req.params.id, ipAddress: req.ip,
+        newValues: { loginUserId: login.id, mustChangePassword: true },
+      })
       success(res, null, 'New password set — the employee must change it at next login')
     } catch (err) { next(err) }
   },

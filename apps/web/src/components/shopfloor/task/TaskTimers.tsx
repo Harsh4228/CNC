@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDownToLine, ArrowUpFromLine, BadgeCheck, ChevronDown, ChevronUp, Cog, Hourglass, MoreHorizontal, RefreshCw,
   Ruler, Scissors, Square, Timer, Wrench,
@@ -7,10 +7,12 @@ import {
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { shopfloorApi } from '@/lib/api'
+import { LIVE_CLIENT_ID } from '@/lib/live'
+import { serverNow, useElapsedSec } from '@/lib/serverClock'
 import { cn } from '@/lib/utils'
 import type { ActivityType } from '@/types'
-import type { TaskDetail, TaskPiece } from '@/types/production'
-import { ACTIVITY_LABEL, clock, errMsg, minutes } from './taskUi'
+import type { TaskDetail, TaskPiece, TimerAnswer } from '@/types/production'
+import { ACTIVITY_LABEL, clock, errMsg, minutes, timerMutationKey, timerScope } from './taskUi'
 
 const ACTIVITIES: { key: ActivityType; icon: typeof Wrench; perPiece?: boolean }[] = [
   { key: 'SETUP', icon: Wrench },
@@ -31,6 +33,9 @@ const TONE: Record<ActivityType, string> = {
   WAITING: 'bg-orange-600', OTHER: 'bg-slate-600',
 }
 
+/** A timer tap: start an activity, or stop the running one (activity null). clientAt: the tap on the server clock. */
+interface Tap { activity: ActivityType | null; pieceId: string | null; serialNo: string | null; clientAt: string }
+
 interface Props {
   taskId: string
   timeline: TaskDetail['timeline']
@@ -39,33 +44,74 @@ interface Props {
   /** Exactly one piece selected → per-piece activities are booked on it */
   piece: TaskPiece | null
   canAct: boolean
+  /** May stop the running timer — also while the work order is on hold (the server allows it). Defaults to canAct. */
+  canStop?: boolean
   onChanged: () => void
 }
 
-/** One running clock for the task: setup, first-off, loading, cycle … Starting one ends the previous. */
-export function TaskTimers({ taskId, timeline, started, piece, canAct, onChanged }: Props) {
+/**
+ * One running clock for the task: setup, first-off, loading, cycle … Starting one ends the previous.
+ * A tap shows at once (the clock runs from the tap) while the server books it in the background; the server's
+ * answer then replaces it. Clocks count on the server's clock (lib/serverClock), like the start times they show.
+ */
+export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop = canAct, onChanged }: Props) {
+  const qc = useQueryClient()
   const current = timeline.current
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    if (!current) return
-    setNow(Date.now())
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [current])
-  const runningSec = current ? (now - new Date(current.startedAt).getTime()) / 1000 : 0
+  const runningSec = useElapsedSec(current?.startedAt)
   const [showLog, setShowLog] = useState(false)
 
-  const startMutation = useMutation({
-    mutationFn: (v: { activity: ActivityType; pieceId: string | null }) => shopfloorApi.startTaskActivity(taskId, v),
-    onSuccess: onChanged,
-    onError: (e) => toast({ title: 'Cannot start the timer', description: errMsg(e), variant: 'destructive' }),
+  const setTimeline = (fn: (t: TaskDetail['timeline']) => TaskDetail['timeline']) =>
+    qc.setQueryData<TaskDetail>(['task', taskId], (d) => d && { ...d, timeline: fn(d.timeline) })
+  // Taps not answered yet: only the answer to the last one replaces what the screen shows
+  const inFlight = useRef(0)
+  // Something besides the time changed (task resumed, piece started) or a tap failed: reload the task after the last answer
+  const reload = useRef(false)
+  // The timeline as the server last answered it (before / during a burst of taps)
+  const confirmed = useRef<TaskDetail['timeline'] | null>(null)
+
+  const timerMutation = useMutation({
+    mutationKey: timerMutationKey(taskId),
+    // Sent one after another in tap order: a quick Loading → Cycle reaches the server as Loading, then Cycle
+    scope: timerScope(taskId),
+    mutationFn: (t: Tap): Promise<TimerAnswer> => {
+      const tap = { clientAt: t.clientAt, clientId: LIVE_CLIENT_ID }
+      return t.activity
+        ? shopfloorApi.startTaskActivity(taskId, { ...tap, activity: t.activity, pieceId: t.pieceId })
+        : shopfloorApi.stopTaskActivity(taskId, tap)
+    },
+    onMutate: async (t) => {
+      // First tap of a burst: remember the timeline the server last confirmed (put back if the taps fail)
+      if (inFlight.current === 0) confirmed.current = qc.getQueryData<TaskDetail>(['task', taskId])?.timeline ?? null
+      inFlight.current += 1
+      await qc.cancelQueries({ queryKey: ['task', taskId] })   // a refetch already on the way would bring the old timer back
+      setTimeline((tl) => ({
+        ...tl,
+        current: t.activity ? { id: 'pending', activity: t.activity, startedAt: t.clientAt, pieceId: t.pieceId, serialNo: t.serialNo } : null,
+      }))
+    },
+    onSuccess: (r) => {
+      if (r.taskChanged) reload.current = true
+      confirmed.current = r.timeline
+      if (inFlight.current === 1) setTimeline(() => r.timeline)
+    },
+    onError: (e, t) => {
+      reload.current = true
+      // Last tap on the way failed: undo the optimistic clock, else a fake clock keeps running if the reload fails too
+      // (with a later tap still on the way, that tap's answer decides what shows)
+      if (inFlight.current === 1 && confirmed.current) { const back = confirmed.current; setTimeline(() => back) }
+      toast({ title: t.activity ? 'Cannot start the timer' : 'Cannot stop the timer', description: errMsg(e), variant: 'destructive' })
+    },
+    onSettled: () => {
+      inFlight.current -= 1
+      if (inFlight.current === 0 && reload.current) {
+        reload.current = false
+        onChanged()
+      }
+    },
   })
-  const stopMutation = useMutation({
-    mutationFn: () => shopfloorApi.stopTaskActivity(taskId),
-    onSuccess: onChanged,
-    onError: (e) => toast({ title: 'Cannot stop the timer', description: errMsg(e), variant: 'destructive' }),
+  const tap = (activity: ActivityType | null, onPiece: TaskPiece | null) => timerMutation.mutate({
+    activity, pieceId: onPiece?.id ?? null, serialNo: onPiece?.serialNo ?? null, clientAt: new Date(serverNow()).toISOString(),
   })
-  const busy = startMutation.isPending || stopMutation.isPending
   const booked = Object.entries(timeline.minutesByActivity).filter(([, m]) => (m ?? 0) > 0) as [ActivityType, number][]
 
   return (
@@ -83,12 +129,12 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, onChanged
             <p className="text-sm uppercase tracking-widest opacity-90">
               {ACTIVITY_LABEL[current.activity]}{current.serialNo ? ` · ${current.serialNo}` : ''}
             </p>
-            <p className="font-mono text-6xl font-bold tabular-nums">{clock(runningSec)}</p>
+            <p className="font-mono text-5xl font-bold tabular-nums sm:text-6xl">{clock(runningSec)}</p>
           </>
         ) : (
           <>
             <p className="text-sm uppercase tracking-widest opacity-90">No timer running</p>
-            <p className="font-mono text-6xl font-bold">--:--</p>
+            <p className="font-mono text-5xl font-bold sm:text-6xl">--:--</p>
           </>
         )}
       </div>
@@ -96,7 +142,8 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, onChanged
       {!started && <p className="rounded-lg bg-amber-50 p-3 text-center text-sm text-amber-800">Start the task to book time.</p>}
 
       {started && (
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+        // As many columns as fit the card (it is narrow beside the pieces on a large screen, full width on a phone)
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
           {ACTIVITIES.map((a) => {
             const running = current?.activity === a.key && (!a.perPiece || !piece || current?.pieceId === piece.id)
             const Icon = a.icon
@@ -104,23 +151,23 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, onChanged
               <button
                 key={a.key}
                 type="button"
-                disabled={!canAct || busy || running}
-                onClick={() => startMutation.mutate({ activity: a.key, pieceId: a.perPiece && piece ? piece.id : null })}
+                disabled={!canAct || running}
+                onClick={() => tap(a.key, a.perPiece ? piece : null)}
                 className={cn(
-                  'flex h-[4.5rem] flex-col items-center justify-center gap-1 rounded-xl border-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed',
+                  'flex min-h-[4.5rem] min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 py-2 text-center text-sm font-semibold leading-tight transition-colors disabled:cursor-not-allowed',
                   running ? `${TONE[a.key]} border-transparent text-white` : 'border-slate-200 bg-white text-slate-800 hover:border-slate-400',
                   !canAct && 'opacity-50',
                 )}
               >
-                <Icon className="h-6 w-6" />{ACTIVITY_LABEL[a.key]}
+                <Icon className="h-6 w-6 shrink-0" /><span className="break-words">{ACTIVITY_LABEL[a.key]}</span>
               </button>
             )
           })}
           <button
             type="button"
-            disabled={!canAct || !current || busy}
-            onClick={() => stopMutation.mutate()}
-            className="flex h-[4.5rem] flex-col items-center justify-center gap-1 rounded-xl border-2 border-slate-400 bg-slate-100 text-sm font-semibold text-slate-800 disabled:opacity-40"
+            disabled={!canStop || !current}
+            onClick={() => tap(null, null)}
+            className="flex min-h-[4.5rem] min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-slate-400 bg-slate-100 px-1 py-2 text-sm font-semibold text-slate-800 disabled:opacity-40"
           >
             <Square className="h-6 w-6" />Stop
           </button>
@@ -135,7 +182,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, onChanged
               <span key={a} className="rounded-full bg-slate-100 px-2.5 py-0.5">{ACTIVITY_LABEL[a]} {minutes(m)}</span>
             ))}
             {timeline.recent.length > 0 && (
-              <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setShowLog((v) => !v)}>
+              <Button variant="ghost" size="sm" className="ml-auto h-10 min-w-[2.5rem]" onClick={() => setShowLog((v) => !v)}>
                 {showLog ? <ChevronUp className="mr-1 h-4 w-4" /> : <ChevronDown className="mr-1 h-4 w-4" />}Log
               </Button>
             )}

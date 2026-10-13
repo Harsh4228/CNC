@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, useLocation } from 'react-router-dom'
 import { Suspense, lazy } from 'react'
 import { RootLayout } from '@/layouts/RootLayout'
 import { AuthLayout } from '@/layouts/AuthLayout'
@@ -9,6 +9,7 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { ProtectedRoute } from '@/components/shared/ProtectedRoute'
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary'
 import { HomeRedirect } from '@/components/shared/HomeRedirect'
+import RouteError from '@/pages/errors/RouteError'
 
 // ─── Suspense wrapper ─────────────────────────────────────────────────────────
 
@@ -18,16 +19,28 @@ const PageLoader = () => (
   </div>
 )
 
+/**
+ * The page's error boundary, cleared when the path changes: React keeps the same boundary instance when one
+ * route's page replaces another's, so without this an error on one tab would stay on every other tab.
+ */
+function PageBoundary({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation()
+  return <ErrorBoundary resetKey={pathname}>{children}</ErrorBoundary>
+}
+
 function lazy_page(factory: () => Promise<{ default: React.ComponentType }>) {
   const LazyComp = lazy(factory) as React.ComponentType
   return (
-    <ErrorBoundary>
+    <PageBoundary>
       <Suspense fallback={<PageLoader />}>
         <LazyComp />
       </Suspense>
-    </ErrorBoundary>
+    </PageBoundary>
   )
 }
+
+/** A layout (sidebar, top bar, operator frame) that fails: a friendly page instead of the router's raw one */
+const routeError = <RouteError />
 
 // ─── Router ───────────────────────────────────────────────────────────────────
 
@@ -37,6 +50,7 @@ const lp = lazy_page
 export const router = createBrowserRouter([
   {
     element: <RootLayout />,
+    errorElement: routeError,
     children: [
       // ── Public auth routes ──────────────────────────────────────────────
       {
@@ -61,6 +75,7 @@ export const router = createBrowserRouter([
       {
         path: '/portal',
         element: <PortalLayout />,
+        errorElement: routeError,
         children: [
           { path: 'login',  element: lp(() => import('@/pages/portal/PortalLogin')) },
           {
@@ -78,6 +93,7 @@ export const router = createBrowserRouter([
       {
         path: '/shopfloor',
         element: <OperatorLayout />,
+        errorElement: routeError,
         children: [
           {
             index: true,
@@ -139,6 +155,7 @@ export const router = createBrowserRouter([
       {
         path: '/',
         element: <AppLayout />,
+        errorElement: routeError,
         children: [
           { index: true, element: <HomeRedirect /> },
 

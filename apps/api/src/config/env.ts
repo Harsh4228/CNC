@@ -23,9 +23,13 @@ const envSchema = z.object({
   AUTH_COOKIE_SECURE: z.enum(['true', 'false']).optional(),
   // Customer portal token (no session / refresh): valid this long
   PORTAL_TOKEN_EXPIRES_IN: z.string().default('8h'),
-  PORT: z.string().default('4000').transform(Number),
+  // A number (PORT=abc used to become NaN and the server listened on a random port)
+  PORT: z.coerce.number().int().positive().max(65535).default(4000),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  // Behind a reverse proxy / load balancer: Express "trust proxy" (e.g. 1 = one proxy hop, or "loopback").
+  // Unset = not trusted (as before): req.ip is the direct peer, so the login rate limit counts per proxy.
+  TRUST_PROXY: z.string().optional(),
   UPLOAD_DIR: z.string().default('uploads'),
   COMPANY_NAME: z.string().default('CNC Machine Shop Pvt Ltd'),
   COMPANY_GST: z.string().default(''),
@@ -65,6 +69,43 @@ if (!parsed.success) {
   console.error('❌ Invalid environment variables:')
   console.error(parsed.error.flatten().fieldErrors)
   process.exit(1)
+}
+
+// Signing keys anyone can read in .env.example / tutorials: a token signed with one is forgeable
+const PLACEHOLDER_SECRETS = new Set([
+  'your-super-secret-jwt-key-change-in-production',
+  'your-super-secret-refresh-key-change-in-production',
+])
+const looksLikePlaceholder = (s: string) =>
+  PLACEHOLDER_SECRETS.has(s) || /change[-_ ]?(me|this|in[-_ ]?production)|your[-_ ]?(super[-_ ]?)?secret/i.test(s)
+
+const isLocalDb = (url: string) => {
+  try {
+    return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(new URL(url).hostname)
+  } catch { return false }
+}
+
+{
+  const problems: string[] = []
+  const warnings: string[] = []
+  if (looksLikePlaceholder(parsed.data.JWT_SECRET)) {
+    const msg = 'JWT_SECRET is the example placeholder — generate a random one (e.g. `openssl rand -base64 48`)'
+    if (parsed.data.NODE_ENV === 'production') problems.push(msg)
+    else warnings.push(msg)
+  }
+  // A hosted database must be reached over verified TLS in production (config/dbSsl.ts)
+  if (!parsed.data.DATABASE_CA_CERT && !isLocalDb(parsed.data.DATABASE_URL)) {
+    const msg = 'DATABASE_CA_CERT is not set — the database server certificate is not verified'
+    if (parsed.data.NODE_ENV === 'production') problems.push(msg)
+    else warnings.push(msg)
+  }
+  // Local development keeps working with the example file; it only gets a loud reminder
+  for (const w of warnings) console.warn(`⚠️  ${w}`)
+  if (problems.length) {
+    console.error('❌ Invalid environment variables for production:')
+    for (const p of problems) console.error(`  - ${p}`)
+    process.exit(1)
+  }
 }
 
 export const env = parsed.data

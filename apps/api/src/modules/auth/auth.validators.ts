@@ -4,12 +4,18 @@ import { z } from 'zod'
 import { optUuid, bool, listQueryWith, idParams } from '@/utils/validation'
 
 export const PASSWORD_MIN = 8
+/** bcrypt uses only the first 72 bytes: a longer new password would match anything sharing those 72 bytes. */
+export const PASSWORD_MAX_BYTES = 72
+const fitsBcrypt = (p: string) => Buffer.byteLength(p, 'utf8') <= PASSWORD_MAX_BYTES
+const TOO_LONG = `Password is too long — at most ${PASSWORD_MAX_BYTES} bytes (72 plain letters / digits, fewer with accented or non-Latin letters)`
 
 /** A password someone types for another user (initial / reset) or for themselves — same rule. */
 export const newPasswordRule = z.string().min(PASSWORD_MIN, `Password must be at least ${PASSWORD_MIN} characters`).max(128)
+  .refine(fitsBcrypt, TOO_LONG)
 
 const email = z.string().trim().toLowerCase().email('Valid email required').max(255)
-const password = z.string().min(PASSWORD_MIN, `Password must be at least ${PASSWORD_MIN} characters`).max(128)
+// New passwords only — the login schema keeps accepting what it always did, so existing accounts still sign in
+const password = newPasswordRule
 /** Built-in or custom role code (checked against the roles table) */
 export const role = z.string().trim().min(1, 'Pick a role').max(30)
 

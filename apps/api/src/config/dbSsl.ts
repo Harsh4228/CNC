@@ -11,9 +11,12 @@ import { fileURLToPath } from 'url'
 export function pgSsl(): { ca: string; rejectUnauthorized: true } | undefined {
   const file = process.env.DATABASE_CA_CERT?.trim()
   if (!file) return undefined
-  // Relative to where the command runs, else to apps/api (this file is apps/api/src/config/)
-  const apiRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-  const full = [path.resolve(file), path.resolve(apiRoot, file)].find(p => fs.existsSync(p)) ?? path.resolve(apiRoot, file)
+  // Relative to where the command runs, else to apps/api. From source this file is apps/api/src/config/ (two
+  // levels up); in the bundled dist/main.js it is apps/api/dist/ (one level up), and the repo root may be the cwd.
+  const here = path.dirname(fileURLToPath(import.meta.url))
+  const roots = [path.resolve(here, '../..'), path.resolve(here, '..'), path.resolve('apps/api')]
+  const apiRoot = roots.find(r => fs.existsSync(path.join(r, 'package.json')) && fs.existsSync(path.join(r, 'drizzle'))) ?? roots[0]
+  const full = [path.resolve(file), ...roots.map(r => path.resolve(r, file))].find(p => fs.existsSync(p)) ?? path.resolve(apiRoot, file)
   if (!fs.existsSync(full)) {
     throw new Error(`DATABASE_CA_CERT points to ${full}, which does not exist. Download the CA certificate from the database provider (Aiven: service Overview → CA certificate) and save it there.`)
   }

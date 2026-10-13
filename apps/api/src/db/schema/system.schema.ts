@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, timestamp, boolean,
-  text, json, integer
+  text, json, integer, index
 } from 'drizzle-orm/pg-core'
 
 export const notifications = pgTable('notifications', {
@@ -12,7 +12,10 @@ export const notifications = pgTable('notifications', {
   dataJson: json('data_json'),
   isRead: boolean('is_read').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-})
+}, (t) => ({
+  // Unread badge / list of one user
+  userReadIdx: index('notifications_user_read_idx').on(t.userId, t.isRead),
+}))
 
 export const systemConfigs = pgTable('system_configs', {
   id: uuid('id').primaryKey().defaultRandom(),

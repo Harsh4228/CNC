@@ -24,6 +24,9 @@ import { AppError } from '@/middleware/errorHandler'
 import { azureChatJson, azureDeployment, isAzureConfigured } from './azureOpenAi'
 import { renderPdfForAi, type RenderedPage } from './drawingImages'
 
+/** Per-request timeout of the Anthropic client (the SDK default, made explicit) */
+const AI_REQUEST_TIMEOUT_MS = 10 * 60 * 1000
+
 // AI_PROVIDER=azure switches to the temporary Azure gpt-4o test provider; anything else (default) = Claude
 const USE_AZURE = (process.env.AI_PROVIDER || '').toLowerCase() === 'azure'
 const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL || 'claude-opus-5'
@@ -48,7 +51,8 @@ function getClient(): Anthropic {
   if (!isAiConfigured()) {
     throw new AppError('AI is not configured. Add ANTHROPIC_API_KEY to apps/api/.env and restart the API.', 503)
   }
-  _client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 3 })
+  // Explicit bounds: each request (up to the first streamed bytes) gives up after 10 min, retried at most twice
+  _client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: AI_REQUEST_TIMEOUT_MS, maxRetries: 2 })
   return _client
 }
 

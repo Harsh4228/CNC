@@ -74,6 +74,11 @@ const receiveLine = z
   .refine(l => l.qtyAccepted + l.qtyRejected <= l.qtyReceived + 1e-9, {
     path: ['qtyAccepted'], message: 'Accepted + rejected cannot exceed received',
   })
+  // Every received unit is either accepted (to stock) or rejected — else the PO counts it as received while
+  // it is neither in stock nor on the rejection record
+  .refine(l => l.qtyAccepted + l.qtyRejected >= l.qtyReceived - 1e-9, {
+    path: ['qtyAccepted'], message: 'Accepted + rejected must add up to the quantity received',
+  })
 
 export const receivePoSchema = z.object({
   vehicleNo: optText(50),

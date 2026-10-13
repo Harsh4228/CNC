@@ -3,6 +3,7 @@ import { io, Socket } from 'socket.io-client'
 import { useAuthStore } from '@/stores/auth.store'
 import { getAccessToken } from '@/lib/session'
 import { authApi } from '@/lib/api'
+import { socketUrl } from '@/lib/live'
 import { useNotificationsStore } from '@/stores/notifications.store'
 import type { Notification, User } from '@/types'
 
@@ -15,25 +16,24 @@ export function useSocket() {
   useEffect(() => {
     if (!isAuthenticated || !userId) return
 
-    const socketUrl = import.meta.env.VITE_SOCKET_URL || 'http://localhost:4000'
-
-    socketRef.current = io(socketUrl, {
+    socketRef.current = io(socketUrl(), {
       // Asked on every (re)connect, so it is always the current access token — renewals need no reconnect
       auth: (cb) => { getAccessToken().then((token) => cb({ token }), () => cb({})) },
       transports: ['websocket'],
+      // No attempt limit: after a long outage (server restart, Wi-Fi gone for a while) it must still come back.
+      // socket.io backs off (1 s up to 5 s, randomised) between attempts.
       reconnection: true,
-      reconnectionAttempts: 5,
     })
 
     const socket = socketRef.current
 
-    socket.on('connect', () => {
-      console.log('[Socket] Connected:', socket.id)
-    })
+    // Console traces in development only (an office PC / tablet runs for days)
+    const debug = import.meta.env.DEV ? (...args: unknown[]) => console.log('[Socket]', ...args) : null
 
-    socket.on('disconnect', () => {
-      console.log('[Socket] Disconnected')
-    })
+    if (debug) {
+      socket.on('connect', () => debug('Connected:', socket.id))
+      socket.on('disconnect', () => debug('Disconnected'))
+    }
 
     socket.on('notification', (notification: Notification) => {
       addNotification(notification)
@@ -52,21 +52,12 @@ export function useSocket() {
       setUnreadCount(count)
     })
 
-    socket.on('machine-status-changed', (data: { machineId: string; status: string }) => {
-      console.log('[Socket] Machine status changed:', data)
-    })
-
-    socket.on('job-started', (data: { jobCardId: string; operatorId: string }) => {
-      console.log('[Socket] Job started:', data)
-    })
-
-    socket.on('job-completed', (data: { jobCardId: string }) => {
-      console.log('[Socket] Job completed:', data)
-    })
-
-    socket.on('maintenance-ticket-created', (data: { ticketId: string }) => {
-      console.log('[Socket] Maintenance ticket created:', data)
-    })
+    if (debug) {
+      socket.on('machine-status-changed', (data: { machineId: string; status: string }) => debug('Machine status changed:', data))
+      socket.on('job-started', (data: { jobCardId: string; operatorId: string }) => debug('Job started:', data))
+      socket.on('job-completed', (data: { jobCardId: string }) => debug('Job completed:', data))
+      socket.on('maintenance-ticket-created', (data: { ticketId: string }) => debug('Maintenance ticket created:', data))
+    }
 
     return () => {
       socket.disconnect()

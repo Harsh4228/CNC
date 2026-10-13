@@ -9,7 +9,7 @@
 // Every write runs in ONE transaction that locks the work order and then the task(s) (SELECT … FOR UPDATE) — all
 // writes of a work order queue behind each other, so double clicks and retries cannot double-count. Task,
 // operation and work order totals are recomputed from the piece rows in the same transaction (recomputeWorkOrder).
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, ne, notInArray, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, like, lt, ne, notInArray, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '@/config/database'
 import {
@@ -267,15 +267,53 @@ const refreshMachine = async (tx: Db, machineId: string | null) => {
   }
 }
 
-/** Ends the running activity of a task (if any). */
+/** Ends the running activity of a task (if any) — never before it started. Returns when it ended (null: none ran). */
 const closeTaskActivity = async (tx: Db, taskId: string, reason: string, at = new Date()) => {
   const open = await tx.select({ id: jobTimeLogs.id, startedAt: jobTimeLogs.startedAt }).from(jobTimeLogs)
     .where(and(eq(jobTimeLogs.taskId, taskId), isNull(jobTimeLogs.endedAt)))
+  let endedAt: Date | null = null
   for (const o of open) {
+    const end = o.startedAt > at ? o.startedAt : at
     await tx.update(jobTimeLogs)
-      .set({ endedAt: at, durationSec: String(seconds(o.startedAt, at)), endReason: reason })
+      .set({ endedAt: end, durationSec: String(seconds(o.startedAt, end)), endReason: reason })
       .where(eq(jobTimeLogs.id, o.id))
+    if (!endedAt || end > endedAt) endedAt = end
   }
+  return endedAt
+}
+
+/** How far a tablet's tap time may be from the server's clock and still be used (slow network, clock drift) */
+const TAP_TOLERANCE_MS = 2 * 60_000
+/** When the operator tapped a timer: the tablet's time when plausible, else now */
+const tapTime = (clientAt?: Date | null) => {
+  const now = Date.now()
+  const t = clientAt?.getTime()
+  return t !== undefined && !Number.isNaN(t) && Math.abs(now - t) <= TAP_TOLERANCE_MS ? new Date(t) : new Date(now)
+}
+
+/**
+ * A tap time used for a log: never in the future, never before the end of the task's latest closed log — a tap
+ * that reached the server late (or after a stop) cannot make logs overlap.
+ */
+const clampTap = async (tx: Db, taskId: string, at: Date) => {
+  const now = new Date()
+  const t = at > now ? now : at
+  const [last] = await tx.select({ endedAt: jobTimeLogs.endedAt }).from(jobTimeLogs)
+    .where(and(eq(jobTimeLogs.taskId, taskId), isNotNull(jobTimeLogs.endedAt)))
+    .orderBy(desc(jobTimeLogs.endedAt)).limit(1)
+  return last?.endedAt && last.endedAt > t ? last.endedAt : t
+}
+
+/** When the task was last paused (its PAUSE entry in job_card_logs, see logJobAction); null = not known. */
+const pausedSince = async (tx: Db, task: Task) => {
+  const tag = `Task ${task.taskNo}`
+  const [p] = await tx.select({ at: jobCardLogs.timestamp }).from(jobCardLogs)
+    .where(and(
+      eq(jobCardLogs.jobCardId, task.jobCardId), eq(jobCardLogs.action, 'PAUSE'),
+      or(eq(jobCardLogs.notes, tag), like(jobCardLogs.notes, `${tag}: %`)),
+    ))
+    .orderBy(desc(jobCardLogs.timestamp)).limit(1)
+  return p?.at ?? null
 }
 
 /** job_card_logs keeps START / PAUSE / RESUME / COMPLETE per operation (reports, OEE) — needs shift + machine. */
@@ -440,9 +478,13 @@ const taskOpsOf = async (tx: Db, woId: string): Promise<TaskOp[]> =>
  * Called inside the lot's transaction; no-op for legacy work orders.
  */
 export const addTasksForNewLot = async (tx: Db, woId: string, lotId: string, pieceIds: string[]) => {
+  // Locked first, then checked: a completion / cancel / hold that committed meanwhile is seen here
+  const wo = await lockWorkOrder(tx, woId)
   const [t] = await tx.select({ id: lotTasks.id }).from(lotTasks).where(eq(lotTasks.woId, woId)).limit(1)
   if (!t) return []
-  await lockWorkOrder(tx, woId)
+  if (wo.status !== 'RELEASED' && wo.status !== 'IN_PROGRESS') {
+    throw new AppError(`Lots can be added to a released work order (this one is ${wo.status})`, 409)
+  }
   const created = await createLotTasks(tx, woId, lotId, pieceIds, await taskOpsOf(tx, woId))
   await recomputeWorkOrder(tx, woId)
   return created
@@ -535,10 +577,19 @@ export const holdWorkOrder = async (woId: string) => {
     if (wo.status === 'ON_HOLD') throw new AppError(`Work order ${wo.woNo} is already on hold`, 400)
     const [row] = await tx.update(workOrders).set({ status: 'ON_HOLD' }).where(eq(workOrders.id, woId))
       .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status })
-    return row
+    // Running timers stop with the hold (no time is booked while it lasts); task statuses stay as they are
+    const timed = await tx.selectDistinct({ taskId: jobTimeLogs.taskId, machineId: lotTasks.machineId }).from(jobTimeLogs)
+      .innerJoin(lotTasks, eq(jobTimeLogs.taskId, lotTasks.id))
+      .where(and(eq(lotTasks.woId, woId), isNull(jobTimeLogs.endedAt)))
+    const now = new Date()
+    for (const t of timed) if (t.taskId) await closeTaskActivity(tx, t.taskId, 'HOLD', now)
+    return { row, timed }
   })
-  announce('work-order-changed', { woId, status: updated.status })
-  return updated
+  for (const t of updated.timed) {
+    announce('task-activity', { taskId: t.taskId, woId, machineId: t.machineId, activity: null, pieceId: null, clientId: null })
+  }
+  announce('work-order-changed', { woId, status: updated.row.status })
+  return updated.row
 }
 
 /** Un-hold: back to PLANNED (not released), IN_PROGRESS (work started) or RELEASED. */
@@ -623,8 +674,13 @@ export const finishedGoodsSummary = async (woId: string) => {
   return { moved: r.moved, available: r.available }
 }
 
-/** Moves pieces OK at the last operation into finished goods (one row per lot); default = all available. */
-export const moveToFinishedGoods = async (woId: string, input: { qty?: number | null; storageLocation?: string | null }) => {
+/**
+ * Moves pieces OK at the last operation into finished goods (one row per lot); default = all available.
+ * expectedMoved: the finished goods total the planner saw — a retried request (already moved) is refused.
+ */
+export const moveToFinishedGoods = async (
+  woId: string, input: { qty?: number | null; storageLocation?: string | null; expectedMoved?: number | null },
+) => {
   const result = await db.transaction(async (tx) => {
     const wo = await lockWorkOrder(tx, woId)
     await assertTaskMode(tx, wo)
@@ -632,6 +688,9 @@ export const moveToFinishedGoods = async (woId: string, input: { qty?: number | 
       throw new AppError(`Work order ${wo.woNo} ${WO_BLOCK_TEXT[wo.status] ?? `is ${wo.status}`}`, 409)
     }
     const room = await finishedGoodsRoom(tx, woId)
+    if (input.expectedMoved !== undefined && input.expectedMoved !== null && Number(input.expectedMoved) !== room.moved) {
+      throw new AppError(`This was already done — ${room.moved} pcs of ${wo.woNo} are in finished goods now (not ${Number(input.expectedMoved)}). Refresh and check`, 409)
+    }
     const qty = input.qty ?? room.available
     if (!Number.isInteger(qty) || qty < 1 || qty > room.available) {
       throw new AppError(room.available
@@ -720,12 +779,19 @@ const splitOff = async (
   return created
 }
 
-export interface SplitInput { pieceIds?: string[]; count?: number; machineId?: string | null; operatorId?: string | null }
+/** expectedPieceCount: pieces in the task as the planner saw them (its planned qty) — a retried split is refused */
+export interface SplitInput { pieceIds?: string[]; count?: number; machineId?: string | null; operatorId?: string | null; expectedPieceCount?: number | null }
 
 export const splitTask = async (taskId: string, input: SplitInput, userId: string | null) => {
   const result = await db.transaction(async (tx) => {
     const { task, op } = await lockTask(tx, taskId, 'split')
     const rows = await taskPieces(tx, task)
+    if (input.expectedPieceCount !== undefined && input.expectedPieceCount !== null) {
+      const holds = rows.filter(r => r.state !== 'REJECTED_EARLIER').length
+      if (holds !== input.expectedPieceCount) {
+        throw new AppError(`This was already done — ${task.taskNo} now holds ${holds} pcs (not ${input.expectedPieceCount}). Refresh and check`, 409)
+      }
+    }
     let chosen: TaskPiece[]
     if (input.pieceIds?.length) {
       chosen = pickPieces(task, rows, input.pieceIds, MOVABLE, 'moved to another task (only pieces not started can move)').todo
@@ -765,10 +831,19 @@ const assertSameOperation = (a: Task, b: Task) => {
   for (const t of [a, b]) assertTaskOpen(t, 'changed')
 }
 
-/** A task left without any piece that never started is cancelled. */
+/**
+ * A task left without any piece that never started is cancelled. A task not started yet whose only pieces left
+ * were rejected at another operation (REJECTED_EARLIER — nothing to do here) counts as empty too.
+ */
 const cancelIfEmpty = async (tx: Db, task: Task) => {
-  const [{ n }] = await tx.select({ n: count() }).from(pieceOperations).where(eq(pieceOperations.taskId, task.id))
-  if (Number(n) > 0) return false
+  const [{ n, live }] = await tx.select({
+    n: count(),
+    live: sql<number>`count(*) FILTER (WHERE NOT (${pieceOperations.status} = 'QUEUED' AND ${productionPieces.status} IN ('REJECTED', 'SCRAPPED')))::int`,
+  }).from(pieceOperations)
+    .innerJoin(productionPieces, eq(pieceOperations.pieceId, productionPieces.id))
+    .where(eq(pieceOperations.taskId, task.id))
+  const neverStarted = !task.startedAt && (task.status === 'OPEN' || task.status === 'ASSIGNED')
+  if (Number(n) > 0 && !(neverStarted && Number(live) === 0)) return false
   await tx.update(lotTasks).set({ status: task.startedAt ? 'DONE' : 'CANCELLED', completedAt: task.startedAt ? new Date() : null, updatedAt: new Date() })
     .where(eq(lotTasks.id, task.id))
   await closeTaskActivity(tx, task.id, 'STOP')
@@ -821,11 +896,24 @@ export const reorderMachineQueue = async (machineId: string, taskIds: string[]) 
   const result = await db.transaction(async (tx) => {
     const [m] = await tx.select({ code: machines.code }).from(machines).where(eq(machines.id, machineId)).limit(1)
     if (!m) throw new AppError('Machine not found', 404)
+    const onMachine = and(eq(lotTasks.machineId, machineId), notInArray(lotTasks.status, TERMINAL_TASK))
+    // Same lock order as every task action (work order, then task): their work orders first, in id order —
+    // locking the tasks first deadlocks with an action that recomputes a work order of this queue
+    const locked = new Set<string>()
+    const lockWorkOrders = async (woIds: string[]) => {
+      for (const id of [...new Set(woIds)].filter(w => !locked.has(w)).sort()) {
+        await lockWorkOrder(tx, id)
+        locked.add(id)
+      }
+    }
+    await lockWorkOrders((await tx.select({ woId: lotTasks.woId }).from(lotTasks).where(onMachine)).map(r => r.woId))
     const queue = await tx.select({ id: lotTasks.id, taskNo: lotTasks.taskNo, queueRank: lotTasks.queueRank, woId: lotTasks.woId })
       .from(lotTasks)
-      .where(and(eq(lotTasks.machineId, machineId), notInArray(lotTasks.status, TERMINAL_TASK)))
+      .where(onMachine)
       .orderBy(asc(lotTasks.queueRank), asc(lotTasks.createdAt), asc(lotTasks.id))
       .for('update')
+    // A task assigned to the machine meanwhile: its work order too (rare)
+    await lockWorkOrders(queue.map(q => q.woId))
     const wanted = [...new Set(taskIds)]
     const missing = wanted.filter(id => !queue.some(q => q.id === id))
     if (missing.length) throw new AppError(`${missing.length} of the tasks are not in the queue of ${m.code} (assign them to it first)`, 422)
@@ -1147,19 +1235,33 @@ export const completeTaskPieces = async (taskId: string, actor: Actor, input: Pi
 
 // ── Time ─────────────────────────────────────────────────────────────────────
 
-export interface TaskActivityInput { activity: ActivityType; pieceId?: string | null; notes?: string | null }
+/** clientAt: when the operator tapped (tapTime); clientId: the browser tab, echoed in the live event so it skips its own */
+export interface TimerTap { clientAt?: Date | null; clientId?: string | null }
+export interface TaskActivityInput extends TimerTap { activity: ActivityType; pieceId?: string | null; notes?: string | null }
 
-/** Starts an activity on the task (ending the running one); a paused task resumes. Per-piece ones may name a piece. */
+/**
+ * Starts an activity on the task (ending the running one) at the operator's tap; a paused task resumes. Per-piece
+ * ones may name a piece. taskChanged: more than the timeline changed (task resumed, piece started).
+ */
 export const startTaskActivity = async (taskId: string, actor: Actor, input: TaskActivityInput) => {
-  const shiftId = await shiftOrNull(actor.operatorId)
+  const tapped = tapTime(input.clientAt)
+  /** The tablet's own tap time was used (not the server's arrival time) */
+  const fromTablet = !!input.clientAt && tapped.getTime() === input.clientAt.getTime()
+  const shift = shiftOrNull(actor.operatorId)   // looked up while the task is being locked
   const result = await db.transaction(async (tx) => {
     const { task } = await lockTask(tx, taskId, 'timed')
     await assertTaskOwner(tx, task, actor)
     if (task.isExternal) throw new AppError(`${task.taskNo} is an outsourced step — no time is booked on it`, 400)
-    if (task.status === 'PAUSED') await resumeInTx(tx, task, actor, shiftId)
-    else if (task.status !== 'IN_PROGRESS') throw new AppError(`Start ${task.taskNo} first`, 409)
+    const shiftId = await shift
+    const resumed = task.status === 'PAUSED'
+    if (resumed) {
+      // A tap made before the pause that reached the server after it (slow network) must not undo the pause
+      const pausedAt = fromTablet ? await pausedSince(tx, task) : null
+      if (pausedAt && tapped < pausedAt) throw new AppError(`Task ${task.taskNo} was paused — resume it first`, 409)
+      await resumeInTx(tx, task, actor, shiftId)
+    } else if (task.status !== 'IN_PROGRESS') throw new AppError(`Start ${task.taskNo} first`, 409)
+    const tappedAt = await clampTap(tx, task.id, tapped)
 
-    const now = new Date()
     const pieceId = input.pieceId ?? null
     let pieceStarted = false
     if (pieceId) {
@@ -1169,33 +1271,37 @@ export const startTaskActivity = async (taskId: string, actor: Actor, input: Tas
       if (PIECE_ACTIVITIES.includes(input.activity) && STARTABLE.includes(piece.state)) {
         // The piece is now at this operation (again, for a rework)
         await tx.update(pieceOperations)
-          .set({ status: 'IN_PROCESS', operatorId: actor.operatorId, machineId: task.machineId, startedAt: now, completedAt: null })
+          .set({ status: 'IN_PROCESS', operatorId: actor.operatorId, machineId: task.machineId, startedAt: tappedAt, completedAt: null })
           .where(eq(pieceOperations.id, piece.opId))
         pieceStarted = true
       }
     }
-    await closeTaskActivity(tx, task.id, 'SWITCH', now)
+    // Starts when the previous one ended: a tap that reached the server late never overlaps it
+    const endedAt = await closeTaskActivity(tx, task.id, 'SWITCH', tappedAt)
+    const startedAt = endedAt && endedAt > tappedAt ? endedAt : tappedAt
     const [log] = await tx.insert(jobTimeLogs).values({
       jobCardId: task.jobCardId, taskId: task.id, lotId: task.lotId, pieceId, operatorId: actor.operatorId,
-      machineId: task.machineId, shiftId, activity: input.activity, startedAt: now, notes: input.notes ?? null,
+      machineId: task.machineId, shiftId, activity: input.activity, startedAt, notes: input.notes ?? null,
     }).returning({ id: jobTimeLogs.id, activity: jobTimeLogs.activity, pieceId: jobTimeLogs.pieceId, startedAt: jobTimeLogs.startedAt })
     if (pieceStarted) await recomputeWorkOrder(tx, task.woId)
-    return { log, woId: task.woId, machineId: task.machineId }
+    return { log, taskChanged: resumed || pieceStarted, woId: task.woId, machineId: task.machineId }
   })
-  announce('task-activity', { taskId, woId: result.woId, machineId: result.machineId, activity: input.activity, pieceId: result.log.pieceId })
-  return result.log
+  announce('task-activity', {
+    taskId, woId: result.woId, machineId: result.machineId, activity: input.activity, pieceId: result.log.pieceId, clientId: input.clientId ?? null,
+  })
+  return { log: result.log, taskChanged: result.taskChanged }
 }
 
-/** Stops the timer of the task (nothing running). Allowed while the work order is on hold. */
-export const stopTaskActivity = async (taskId: string, actor: Actor) => {
+/** Stops the timer of the task (nothing running) at the operator's tap. Allowed while the work order is on hold. */
+export const stopTaskActivity = async (taskId: string, actor: Actor, input: TimerTap = {}) => {
   const result = await db.transaction(async (tx) => {
     const { task } = await lockTask(tx, taskId, 'timed', { anyWoStatus: true, anyTaskStatus: true })
     await assertTaskOwner(tx, task, actor)
-    await closeTaskActivity(tx, task.id, 'STOP')
+    await closeTaskActivity(tx, task.id, 'STOP', await clampTap(tx, task.id, tapTime(input.clientAt)))
     return { woId: task.woId, machineId: task.machineId }
   })
-  announce('task-activity', { taskId, woId: result.woId, machineId: result.machineId, activity: null, pieceId: null })
-  return null
+  announce('task-activity', { taskId, woId: result.woId, machineId: result.machineId, activity: null, pieceId: null, clientId: input.clientId ?? null })
+  return { taskChanged: false }
 }
 
 // ── First-off ────────────────────────────────────────────────────────────────

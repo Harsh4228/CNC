@@ -1,5 +1,6 @@
 import { env } from '@/config/env'
-import { httpServer } from '@/app'
+import { httpServer, io } from '@/app'
+import { client } from '@/config/database'
 import { syncCatalog } from '@/modules/access/access.service'
 
 // Start server
@@ -24,17 +25,42 @@ httpServer.listen(PORT, () => {
 })
 
 // Graceful shutdown
+let shuttingDown = false
 const gracefulShutdown = async (signal: string) => {
+  // A second Ctrl+C / signal while closing must not start a second shutdown
+  if (shuttingDown) return
+  shuttingDown = true
   console.log(`\n${signal} received. Shutting down gracefully...`)
-  httpServer.close(() => {
-    console.log('HTTP server closed.')
-    process.exit(0)
-  })
   setTimeout(() => {
     console.error('Forced shutdown after timeout')
     process.exit(1)
   }, 10000)
+
+  // ── INTEGRATION POINT: stop background jobs here — e.g. call the stop function returned by
+  //    startTimerJanitor() (modules/production/timerJanitor.ts) once it is started after httpServer.listen ──
+
+  try {
+    // Disconnects the sockets and closes the HTTP server it is attached to (waits for open requests)
+    await io.close((err) => { if (err) console.error('HTTP server close:', err.message) })
+    console.log('HTTP server closed.')
+    await client.end({ timeout: 5 })
+    console.log('Database pool closed.')
+  } catch (e) {
+    console.error('Error during shutdown:', e)
+    process.exit(1)
+  }
+  process.exit(0)
 }
 
 process.on('SIGTERM', () => gracefulShutdown('SIGTERM'))
 process.on('SIGINT', () => gracefulShutdown('SIGINT'))
+
+// A promise nobody awaited failed: log it and keep serving (one bad request must not take the API down)
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled promise rejection:', reason)
+})
+// A synchronous throw nobody caught leaves the process in an unknown state: log it and exit (the supervisor restarts)
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught exception:', err)
+  process.exit(1)
+})

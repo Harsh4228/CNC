@@ -1,4 +1,4 @@
-import { eq, and, desc, sql, gte, lte, inArray, or } from 'drizzle-orm'
+import { eq, and, asc, desc, sql, gte, lte, inArray, or } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   jobCards, jobCardLogs, pieceLogs, pieceRejectLog,
@@ -261,6 +261,13 @@ export const bookOutput = async (tx: Db, o: OutputInput) => {
       .select({ toolId: operationTools.toolId })
       .from(operationTools)
       .where(eq(operationTools.routingOperationId, o.routingOperationId))
+      .orderBy(asc(operationTools.toolId))
+    // Tool rows locked in id order: two operations sharing tools never wait on each other (deadlock), and the
+    // life read below is not overwritten by a concurrent booking
+    if (opTools.length) {
+      await tx.select({ id: tools.id }).from(tools)
+        .where(inArray(tools.id, [...new Set(opTools.map(t => t.toolId))])).orderBy(asc(tools.id)).for('update')
+    }
 
     for (const opTool of opTools) {
       const [tool] = await tx

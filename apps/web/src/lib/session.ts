@@ -116,8 +116,11 @@ const withRenewLock = <T>(fn: () => Promise<T>): Promise<T> =>
 
 const isOfflineError = (e: unknown) => {
   const err = e as AxiosError
-  return !err?.response || err.response.status >= 500 || err.response.status === 429
+  return !err?.response || err.response.status >= 500
 }
+
+/** Too many requests (429): the server is up, only busy — not "can't reach the server" */
+export const isBusyError = (e: unknown) => (e as AxiosError)?.response?.status === 429
 
 /**
  * Fresh access token from the session cookie. One renewal at a time: concurrent callers share it.
@@ -138,12 +141,37 @@ export const renewSession = (opts: { failedToken?: string; force?: boolean } = {
         return (data.data as SessionResponse).accessToken
       })
     } catch (e) {
+      if (isBusyError(e)) return onRenewalBusy(e, opts.failedToken)
       return await onRenewalFailed(e)
     } finally {
       renewing = null
     }
   })()
   return renewing
+}
+
+/** A busy refusal left requests without a token: reload the pages once a later renewal works */
+let busyFailed = false
+
+/**
+ * Renewal refused with 429: no offline banner (it would flap on every busy answer). The current token is used
+ * while it still works; the renewal is tried again in 10–20 s (spread out, so tablets do not retry together).
+ */
+const onRenewalBusy = (e: unknown, failedToken?: string): string => {
+  clearTimeout(renewTimer)
+  renewTimer = setTimeout(() => {
+    const s = store()
+    if (!s.isAuthenticated || s.kind !== 'staff') return
+    renewSession().then(() => {
+      if (!busyFailed) return
+      busyFailed = false
+      void queryClient.refetchQueries({ type: 'active' })
+    }, () => { /* still busy: retried again from here, or on next use */ })
+  }, 10_000 + Math.random() * 10_000)
+  const s = store()
+  if (s.accessToken && s.accessToken !== failedToken && tokenLife() > 0) return s.accessToken
+  busyFailed = true
+  throw e
 }
 
 const onRenewalFailed = async (e: unknown): Promise<string> => {
@@ -298,23 +326,33 @@ export const stayActive = () => {
 
 // ── Offline ──────────────────────────────────────────────────────────────────
 
-let offlineTimer: ReturnType<typeof setInterval> | undefined
+let offlineTimer: ReturnType<typeof setTimeout> | undefined
+let offlineRun = 0
+
+/** 0–3 s: every tablet on the floor sees the server come back at the same moment — spread their reloads out */
+const jitter = () => Math.random() * 3_000
 
 export const setOffline = (offline: boolean) => {
   if (store().offline === offline) return
   useAuthStore.setState({ offline })
-  clearInterval(offlineTimer)
+  clearTimeout(offlineTimer)
   offlineTimer = undefined
+  const run = ++offlineRun
   if (offline) {
-    // Probe until the server answers, then reload what the pages show
-    offlineTimer = setInterval(async () => {
+    // Probe until the server answers (every ~10 s), then reload what the pages show
+    const probe = async () => {
       try {
         await authHttp.get('/health', { timeout: 5_000 })
         setOffline(false)
         if (store().kind === 'staff' && tokenLife() < MIN_VALIDITY_MS) await renewSession().catch(() => {})
+        await new Promise((r) => setTimeout(r, jitter()))
         void queryClient.refetchQueries({ type: 'active' })
-      } catch { /* still down */ }
-    }, 10_000)
+      } catch {
+        // still down (and no newer offline spell started its own probe meanwhile): probe again
+        if (store().offline && run === offlineRun) offlineTimer = setTimeout(probe, 10_000 + jitter())
+      }
+    }
+    offlineTimer = setTimeout(probe, 10_000 + jitter())
   }
 }
 
@@ -382,4 +420,7 @@ if (typeof window !== 'undefined') {
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake() })
   window.addEventListener('online', () => { setOffline(false); wake() })
+  // The browser knows it lost the network: show the banner now (requests / taps wait meanwhile), not only after
+  // the next request fails. The /health probe and 'online' above end it as before.
+  window.addEventListener('offline', () => { if (store().isAuthenticated) setOffline(true) })
 }

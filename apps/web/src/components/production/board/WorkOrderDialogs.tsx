@@ -84,7 +84,8 @@ export function FinishedGoodsDialog({ open, woId, woNo, available, moved, onClos
   useEffect(() => { if (open) { setQty(String(available)); setLocation('') } }, [open, available])
   const n = Math.floor(Number(qty) || 0)
   const move = useMutation({
-    mutationFn: () => productionApi.moveToFinishedGoods(woId, { qty: n, ...(location.trim() ? { storageLocation: location.trim() } : {}) }),
+    // expectedMoved: the total shown — a retry after a lost answer is refused instead of moving the pieces twice
+    mutationFn: () => productionApi.moveToFinishedGoods(woId, { qty: n, expectedMoved: moved, ...(location.trim() ? { storageLocation: location.trim() } : {}) }),
     onSuccess: (r) => {
       toast({ title: `${n} pcs moved to finished goods`, description: r.created.map((c) => `${c.lotNo ?? ''} · ${Number(c.qty)} pcs`).join(', ') || undefined })
       refresh()

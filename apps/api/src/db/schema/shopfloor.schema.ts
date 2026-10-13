@@ -1,8 +1,8 @@
 import {
   pgTable, uuid, varchar, timestamp, pgEnum,
-  numeric, integer, text, boolean
+  numeric, integer, text, boolean, index
 } from 'drizzle-orm/pg-core'
-import { relations } from 'drizzle-orm'
+import { relations, sql } from 'drizzle-orm'
 import { machines, employees, shifts, tools } from './master.schema'
 import { jobCards } from './production.schema'
 
@@ -24,7 +24,10 @@ export const jobCardLogs = pgTable('job_card_logs', {
   action: jcActionEnum('action').notNull(),
   timestamp: timestamp('timestamp').notNull().defaultNow(),
   notes: text('notes'),
-})
+}, (t) => ({
+  jobIdx: index('job_card_logs_job_idx').on(t.jobCardId),
+  operatorTimeIdx: index('job_card_logs_operator_time_idx').on(t.operatorId, t.timestamp),
+}))
 
 export const pieceLogs = pgTable('piece_logs', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -34,7 +37,9 @@ export const pieceLogs = pgTable('piece_logs', {
   goodQty: numeric('good_qty', { precision: 12, scale: 3 }).notNull().default('0'),
   rejectQty: numeric('reject_qty', { precision: 12, scale: 3 }).notNull().default('0'),
   loggedAt: timestamp('logged_at').notNull().defaultNow(),
-})
+}, (t) => ({
+  jobIdx: index('piece_logs_job_idx').on(t.jobCardId),
+}))
 
 export const pieceRejectLog = pgTable('piece_reject_log', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -56,7 +61,10 @@ export const downtimeLogs = pgTable('downtime_logs', {
   description: text('description'),
   maintenanceTicketId: uuid('maintenance_ticket_id'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-})
+}, (t) => ({
+  // "Is this machine down right now?" — only the open downtime rows
+  machineOpenIdx: index('downtime_logs_machine_open_idx').on(t.machineId).where(sql`${t.endTime} is null`),
+}))
 
 export const toolConsumptionLogs = pgTable('tool_consumption_logs', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -66,7 +74,9 @@ export const toolConsumptionLogs = pgTable('tool_consumption_logs', {
   hoursConsumed: numeric('hours_consumed', { precision: 8, scale: 3 }),
   lifeRemainingAfter: numeric('life_remaining_after', { precision: 12, scale: 3 }),
   loggedAt: timestamp('logged_at').notNull().defaultNow(),
-})
+}, (t) => ({
+  jobIdx: index('tool_consumption_logs_job_idx').on(t.jobCardId),
+}))
 
 export const jobCardLogsRelations = relations(jobCardLogs, ({ one }) => ({
   jobCard: one(jobCards, { fields: [jobCardLogs.jobCardId], references: [jobCards.id] }),

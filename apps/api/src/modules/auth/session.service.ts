@@ -2,7 +2,8 @@
 //
 //  - Refresh token: opaque "<session id>.<secret>", sent only as an HttpOnly cookie (sessionCookie.ts); only its
 //    SHA-256 is stored. Every refresh rotates it. The just-replaced token keeps working for GRACE_MS (two tabs
-//    refreshing at the same moment); any older token is a replay → the whole session is revoked.
+//    refreshing at the same moment, or a renewal whose answer was lost and is retried): it is answered with the
+//    current token again, so the browser's cookie catches up. Any older token is a replay → the session is revoked.
 //  - Idle timeout: SESSION_IDLE_TIMEOUT (7 d) since the last refresh, SESSION_SHARED_IDLE_TIMEOUT (30 min) on a
 //    shared shop-floor device. The browser renews the access token only while someone uses the app, so the last
 //    refresh trails the last activity by at most one access-token lifetime — that much slack is added here.
@@ -18,6 +19,7 @@ import { env } from '@/config/env'
 import { durationMs } from '@/utils/jwt'
 import { AppError } from '@/middleware/errorHandler'
 import type { Db } from '@/modules/engineering/drawingLinks'
+import { auditInTx } from './audit'
 
 const IDLE_MS = durationMs(env.SESSION_IDLE_TIMEOUT, 7 * 86_400_000)
 const SHARED_IDLE_MS = durationMs(env.SESSION_SHARED_IDLE_TIMEOUT, 30 * 60_000)
@@ -54,6 +56,14 @@ export const sessionIdOf = (refreshToken: string | null | undefined) => {
 }
 
 const newRefreshToken = (sessionId: string) => `${sessionId}.${crypto.randomBytes(32).toString('base64url')}`
+
+/**
+ * The token that replaces `token` on rotation. Derived from it with a server-side key (not guessable without
+ * JWT_SECRET), so when the just-replaced token comes back within the grace period the server can hand out the
+ * current token again — only its hash is stored. Sessions rotated before this existed simply get no cookie then.
+ */
+const successorOf = (sessionId: string, token: string) =>
+  `${sessionId}.${crypto.createHmac('sha256', env.JWT_SECRET).update(`refresh-rotation:${token}`).digest('base64url')}`
 
 type SessionRow = typeof userSessions.$inferSelect
 
@@ -145,8 +155,9 @@ export const createSession = async (userId: string, ctx: NewSessionContext) => {
 }
 
 /**
- * Checks a refresh token and renews the session: a new refresh token (unless this was the just-replaced one,
- * used again within the grace period — then the cookie already holds the new one) and last-seen = now.
+ * Checks a refresh token and renews the session: a new refresh token (for the just-replaced one, used again within
+ * the grace period, the current token again — the first answer may never have reached the browser) and
+ * last-seen = now.
  */
 export const rotateSession = async (refreshToken: string | null | undefined) => {
   const sid = sessionIdOf(refreshToken)
@@ -173,6 +184,7 @@ export const rotateSession = async (refreshToken: string | null | undefined) => 
     const inGrace = !isCurrent && presented === s.previousTokenHash && !!s.previousValidUntil && s.previousValidUntil > now
     if (!isCurrent && !inGrace) {
       // An old refresh token came back: someone else holds a copy — end the session for both
+      await auditInTx(tx, { userId: s.userId, action: 'SESSION_REUSE_DETECTED', entityType: 'user', entityId: s.userId, newValues: { sessionId: s.id } })
       return end('REUSE', new AppError('You were signed out for security reasons — sign in again', 401, SESSION_REVOKED))
     }
     if (s.expiresAt <= now) {
@@ -191,10 +203,12 @@ export const rotateSession = async (refreshToken: string | null | undefined) => 
       return end('DEACTIVATED', new AppError('Your account is deactivated', 401, SESSION_REVOKED))
     }
 
-    const nextToken = isCurrent ? newRefreshToken(s.id) : null
+    // In grace: the current token, when it is the successor of the presented one (null for older sessions)
+    const resent = inGrace ? successorOf(s.id, refreshToken) : null
+    const nextToken = isCurrent ? successorOf(s.id, refreshToken) : resent && hashToken(resent) === s.tokenHash ? resent : null
     await tx.update(userSessions).set({
       lastSeenAt: now,
-      ...(nextToken && {
+      ...(isCurrent && nextToken && {
         tokenHash: hashToken(nextToken),
         previousTokenHash: s.tokenHash,
         previousValidUntil: new Date(now.getTime() + GRACE_MS),
@@ -210,6 +224,16 @@ export const rotateSession = async (refreshToken: string | null | undefined) => 
 }
 
 // ── Revoke ───────────────────────────────────────────────────────────────────
+// Listeners (sockets/index.ts) close the live connections of ended sessions — registered there, so this module
+// needs no import of the socket server.
+type RevokedEvent = { userId?: string; sessionId?: string; exceptSessionId?: string }
+const revokeListeners: ((e: RevokedEvent) => void)[] = []
+export const onSessionsRevoked = (fn: (e: RevokedEvent) => void) => { revokeListeners.push(fn) }
+const announceRevoked = (e: RevokedEvent) => {
+  for (const fn of revokeListeners) {
+    try { fn(e) } catch (err) { console.error('[session] revoke listener failed:', err) }
+  }
+}
 
 /** Ends one session if the token is its current (or just-replaced) one — a stale token cannot sign others out. */
 export const revokeByToken = async (refreshToken: string | null | undefined, reason: RevokeReason) => {
@@ -228,6 +252,7 @@ export const revokeSession = async (tx: Db, sessionId: string, reason: RevokeRea
     .where(and(eq(userSessions.id, sessionId), isNull(userSessions.revokedAt), userId ? eq(userSessions.userId, userId) : undefined))
     .returning({ id: userSessions.id })
   stateCache.delete(sessionId)
+  if (rows.length) announceRevoked({ sessionId })
   return rows.length > 0
 }
 
@@ -241,6 +266,7 @@ export const revokeUserSessions = async (tx: Db, userId: string, reason: RevokeR
       exceptSessionId ? ne(userSessions.id, exceptSessionId) : undefined,
     ))
   forgetUser(userId)
+  announceRevoked({ userId, exceptSessionId })
 }
 
 // ── The user's own sessions (Profile → Signed-in devices) ───────────────────

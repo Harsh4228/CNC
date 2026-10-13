@@ -5,6 +5,7 @@ import {
   ShieldCheck, AlertCircle, CheckCircle2, Clock, Plus, ChevronDown, ChevronUp, FileText,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LoadError } from '@/components/shopfloor/LoadError'
 import { Modal } from '@/components/shared/Modal'
 import { qualityApi, shopfloorApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
@@ -108,17 +109,20 @@ function RequestInspectionModal({ open, onClose, jobs }: { open: boolean; onClos
 }
 
 export default function OperatorQuality() {
-  const { data: myJobs } = useQuery({
+  const { data: myJobs, isError: jobsFailed, refetch: refetchJobs, isFetching: jobsFetching } = useQuery({
     queryKey: ['my-jobs'],
     queryFn: shopfloorApi.getMyJobs,
     refetchInterval: 60000,
   })
 
-  const { data: inspData, isLoading } = useQuery({
+  const { data: inspData, isLoading, isError: inspFailed, refetch: refetchInsp, isFetching: inspFetching } = useQuery({
     queryKey: ['my-inspections'],
     queryFn: () => qualityApi.getInspections({ pageSize: 50 }),
     refetchInterval: 60000,
   })
+  // Either list missing → "no inspections yet" would be a false empty state
+  const loadFailed = (inspFailed && !inspData) || (jobsFailed && !myJobs)
+  const retry = () => { if (inspFailed) void refetchInsp(); if (jobsFailed) void refetchJobs() }
 
   const [requestOpen, setRequestOpen] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -187,7 +191,11 @@ export default function OperatorQuality() {
         <div className="text-center py-10 text-muted-foreground">Loading inspections…</div>
       )}
 
-      {!isLoading && myInspections.length === 0 && (
+      {!isLoading && loadFailed && (
+        <LoadError what="inspections" onRetry={retry} retrying={inspFetching || jobsFetching} />
+      )}
+
+      {!isLoading && !loadFailed && myInspections.length === 0 && (
         <div className="rounded-xl bg-white border shadow-sm p-10 text-center">
           <ShieldCheck className="h-14 w-14 text-slate-300 mx-auto mb-4" />
           <p className="text-lg font-semibold text-foreground">No inspections yet</p>

@@ -7,7 +7,7 @@
 // Guard rails: ADMIN always has every permission and cannot be edited. Someone who manages roles without
 // being Admin cannot change their own role, cannot give a permission they don't hold themselves, and cannot
 // touch privileged roles (roles that can manage users / roles / employees) — only an Admin can.
-import { and, asc, count, eq, inArray, notInArray, sql } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { roles, rolePermissions, users, systemConfigs } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -46,6 +46,9 @@ export const loadPermissions = async () => {
   const rows = await db.select().from(rolePermissions)
   const next = new Map<string, Set<string>>()
   for (const r of rows) {
+    // Grants of permissions this build does not know stay in the table (another branch on the same DB may use
+    // them) but are not loaded, so they never reach a role's permission list.
+    if (!PERMISSION_KEYS.has(r.permission)) continue
     if (!next.has(r.roleCode)) next.set(r.roleCode, new Set())
     next.get(r.roleCode)!.add(r.permission)
   }
@@ -56,25 +59,32 @@ const KNOWN_PERMISSIONS_KEY = 'access.knownPermissions'
 
 /**
  * At start-up: permissions that are new in the catalog get their default roles (once — after that, what the
- * admin set is kept), permissions removed from the catalog are dropped, then the cache is loaded.
+ * admin set is kept), then the cache is loaded.
+ *
+ * The database is shared by several branches, each with its own catalog. So the known list only ever grows
+ * (stored ∪ this catalog — a key seen once is never "new" again, even after another branch booted without it)
+ * and grants are never deleted here: removing a permission from the catalog just stops it being loaded.
+ * One transaction, with the known-list row locked, so two servers booting at once don't both add defaults.
  */
 export const syncCatalog = async () => {
-  const [stored] = await db.select({ value: systemConfigs.configValue }).from(systemConfigs)
-    .where(eq(systemConfigs.configKey, KNOWN_PERMISSIONS_KEY)).limit(1)
-  let known: string[] = []
-  try { known = stored?.value ? JSON.parse(stored.value) : [] } catch { known = [] }
+  await db.transaction(async (tx) => {
+    const [stored] = await tx.select({ value: systemConfigs.configValue }).from(systemConfigs)
+      .where(eq(systemConfigs.configKey, KNOWN_PERMISSIONS_KEY)).for('update').limit(1)
+    let known: string[] = []
+    try { known = stored?.value ? JSON.parse(stored.value) : [] } catch { known = [] }
+    if (!Array.isArray(known)) known = []
 
-  const fresh = ALL_PERMISSIONS.filter(p => !known.includes(p.key))
-  if (fresh.length) {
-    const existing = new Set((await db.select({ code: roles.code }).from(roles)).map(r => r.code))
-    const rows = fresh.flatMap(p => p.defaults.filter(r => existing.has(r)).map(r => ({ roleCode: r, permission: p.key })))
-    if (rows.length) await db.insert(rolePermissions).values(rows).onConflictDoNothing()
-  }
-  const keys = [...PERMISSION_KEYS]
-  await db.insert(systemConfigs)
-    .values({ configKey: KNOWN_PERMISSIONS_KEY, configValue: JSON.stringify(keys), category: 'SYSTEM' })
-    .onConflictDoUpdate({ target: systemConfigs.configKey, set: { configValue: JSON.stringify(keys), updatedAt: new Date() } })
-  await db.delete(rolePermissions).where(notInArray(rolePermissions.permission, keys))
+    const fresh = ALL_PERMISSIONS.filter(p => !known.includes(p.key))
+    if (fresh.length) {
+      const existing = new Set((await tx.select({ code: roles.code }).from(roles)).map(r => r.code))
+      const rows = fresh.flatMap(p => p.defaults.filter(r => existing.has(r)).map(r => ({ roleCode: r, permission: p.key })))
+      if (rows.length) await tx.insert(rolePermissions).values(rows).onConflictDoNothing()
+    }
+    const keys = [...new Set([...known.filter(k => typeof k === 'string'), ...PERMISSION_KEYS])].sort()
+    await tx.insert(systemConfigs)
+      .values({ configKey: KNOWN_PERMISSIONS_KEY, configValue: JSON.stringify(keys), category: 'SYSTEM' })
+      .onConflictDoUpdate({ target: systemConfigs.configKey, set: { configValue: JSON.stringify(keys), updatedAt: new Date() } })
+  })
   await loadPermissions()
 }
 

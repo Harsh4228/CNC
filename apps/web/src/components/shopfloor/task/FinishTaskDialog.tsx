@@ -6,7 +6,7 @@ import { Modal } from '@/components/shared/Modal'
 import { toast } from '@/components/ui/use-toast'
 import { shopfloorApi } from '@/lib/api'
 import type { CompleteTaskResult, TaskDetail } from '@/types/production'
-import { errMsg } from './taskUi'
+import { errMsg, timerScope } from './taskUi'
 
 interface Props {
   open: boolean
@@ -34,6 +34,8 @@ export function FinishTaskDialog({ open, onOpenChange, taskId, taskNo, counts, o
   const remaining = left?.remaining ?? openHere
 
   const finish = useMutation({
+    // After any timer tap still on the way (same queue as the taps)
+    scope: timerScope(taskId),
     mutationFn: (splitRemaining: boolean) => shopfloorApi.completeTask(taskId, { splitRemaining }),
     onSuccess: (r) => {
       if (r.completed) {

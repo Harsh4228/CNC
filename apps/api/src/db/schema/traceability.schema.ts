@@ -127,6 +127,9 @@ export const lotTasks = pgTable('lot_tasks', {
   jobIdx: index('lot_tasks_job_idx').on(t.jobCardId),
   machineIdx: index('lot_tasks_machine_idx').on(t.machineId, t.status),
   statusIdx: index('lot_tasks_status_idx').on(t.status),
+  // An operator's task list; the tasks of one lot
+  operatorIdx: index('lot_tasks_operator_idx').on(t.operatorId, t.status),
+  lotIdx: index('lot_tasks_lot_idx').on(t.lotId),
 }))
 
 /** One piece at one operation (job card): who, which machine, when, result. */
@@ -171,6 +174,8 @@ export const jobTimeLogs = pgTable('job_time_logs', {
   jobIdx: index('job_time_logs_job_idx').on(t.jobCardId),
   pieceIdx: index('job_time_logs_piece_idx').on(t.pieceId),
   taskIdx: index('job_time_logs_task_idx').on(t.taskId),
+  // An operator's timers (running one, shift / productivity reports)
+  operatorStartedIdx: index('job_time_logs_operator_started_idx').on(t.operatorId, t.startedAt),
 }))
 
 /** Inspection result of one characteristic on one piece. */

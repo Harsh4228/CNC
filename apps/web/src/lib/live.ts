@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { useAuthStore } from '@/stores/auth.store'
 import { getAccessToken } from '@/lib/session'
+import { queryClient } from '@/lib/queryClient'
 
 /** Events the API sends for shop-floor work (modules/shopfloor) */
 export type LiveEvent =
@@ -22,14 +23,43 @@ export interface LivePayload {
   pieceNo?: number
   activity?: string | null
   result?: string
+  /** The browser tab whose action it was (LIVE_CLIENT_ID) — that tab already shows it */
+  clientId?: string | null
+}
+
+/** This browser tab, sent with timer taps so the tab can skip the live echo of its own tap (no crypto.randomUUID: tablets on plain http) */
+export const LIVE_CLIENT_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+
+/**
+ * Where the sockets connect: VITE_SOCKET_URL; else the API's host when VITE_API_URL is a full URL; else this
+ * page's own host (the dev server forwards /socket.io to the API — vite.config.ts).
+ */
+export const socketUrl = (): string => {
+  const explicit = import.meta.env.VITE_SOCKET_URL
+  if (explicit) return explicit
+  const apiUrl = import.meta.env.VITE_API_URL
+  if (apiUrl && /^https?:\/\//i.test(apiUrl)) {
+    try { return new URL(apiUrl).origin } catch { /* not a URL: fall through */ }
+  }
+  return window.location.origin
 }
 
 let socket: Socket | null = null
+let wasConnected = false
+let catchUpTimer: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * Back after a drop: events sent meanwhile were missed, so reload what the screens show — once. Waits for the
+ * link to stay up ~2 s (a flapping socket does not storm the API) plus 0–3 s, so tablets do not all reload together.
+ */
+const catchUp = () => {
+  clearTimeout(catchUpTimer)
+  catchUpTimer = setTimeout(() => { void queryClient.invalidateQueries() }, 2_000 + Math.random() * 3_000)
+}
 
 const connect = () => {
   if (socket) return socket
-  const url = import.meta.env.VITE_SOCKET_URL || 'http://localhost:4000'
-  socket = io(url, {
+  socket = io(socketUrl(), {
     // Asked on every (re)connect, so it is always the current access token
     auth: (cb) => { getAccessToken().then((token) => cb({ token }), () => cb({})) },
     transports: ['websocket'],
@@ -38,7 +68,14 @@ const connect = () => {
   socket.on('connect', () => {
     socket?.emit('join-shopfloor')
     socket?.emit('join-dashboard')
+    // Production / quality screens (work orders, first-off requests); a server without these rooms ignores them
+    socket?.emit('join-production')
+    socket?.emit('join-quality')
+    if (wasConnected) catchUp()
+    wasConnected = true
   })
+  // A drop shorter than the wait above: no reload yet — it comes after the next connect
+  socket.on('disconnect', () => clearTimeout(catchUpTimer))
   return socket
 }
 
@@ -47,6 +84,8 @@ useAuthStore.subscribe((s, prev) => {
   if (prev.isAuthenticated && !s.isAuthenticated && socket) {
     socket.disconnect()
     socket = null
+    wasConnected = false
+    clearTimeout(catchUpTimer)
   }
 })
 

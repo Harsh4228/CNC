@@ -26,24 +26,26 @@ export function OperatorLayout() {
 
   return (
     <div className="operator-layout flex min-h-screen flex-col bg-slate-50">
-      <header className="flex items-center justify-between bg-white border-b px-6 py-4 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded bg-blue-600 font-bold text-lg text-white">
+      {/* Narrow phones (below sm): tighter padding, long texts truncate and Logout shows as an icon — it always stays
+          on screen. From sm up it looks as before. */}
+      <header className="flex items-center justify-between gap-3 bg-white border-b px-3 py-3 sm:px-6 sm:py-4 shadow-sm">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-blue-600 font-bold text-lg text-white">
             CNC
           </div>
-          <div>
-            <p className="font-semibold text-lg text-foreground">CNC MES — Shop Floor</p>
-            <p className="text-sm text-muted-foreground">Manufacturing Execution System</p>
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-lg text-foreground">CNC MES — Shop Floor</p>
+            <p className="truncate text-sm text-muted-foreground">Manufacturing Execution System</p>
           </div>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="text-right">
-            <p className="font-semibold text-foreground">{user?.name ?? user?.email}</p>
+        <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+          <div className="min-w-0 text-right">
+            <p className="truncate font-semibold text-foreground">{user?.name ?? user?.email}</p>
             <p className="text-sm text-muted-foreground">Operator</p>
           </div>
-          <Button variant="outline" size="lg" onClick={handleLogout} className="min-h-[48px]">
-            <LogOut className="mr-2 h-5 w-5" />
-            Logout
+          <Button variant="outline" size="lg" onClick={handleLogout} className="min-h-[48px] shrink-0 px-3 sm:px-8" aria-label="Logout">
+            <LogOut className="h-5 w-5 sm:mr-2" />
+            <span className="hidden sm:inline">Logout</span>
           </Button>
         </div>
       </header>

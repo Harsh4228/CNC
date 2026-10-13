@@ -54,7 +54,7 @@ export default function JobExecution() {
   const [showPieceTrack, setShowPieceTrack] = useState(false)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  const { data: jc, isLoading } = useQuery({
+  const { data: jc, isLoading, isError: jcFailed, error: jcError, refetch: refetchJc, isFetching: jcFetching } = useQuery({
     queryKey: ['shopfloor-jc', id],
     queryFn: () => productionApi.getJobCard(id!),
     refetchInterval: 30000,
@@ -109,13 +109,15 @@ export default function JobExecution() {
   // Task-based work order (docs/production-tasks.md): this job card is an operation whose work is in tasks —
   // the operator opens a task instead (job-card actions are refused by the API for these)
   const { can } = usePermissions()
-  const { data: board } = useQuery({
+  const { data: board, isError: boardFailed, refetch: refetchBoard, isFetching: boardFetching } = useQuery({
     queryKey: ['shopfloor-wo-board', jc?.woId],
     queryFn: () => productionApi.getBoard(jc!.woId),
     enabled: !!jc?.woId && can('production.view'),
     retry: false,
     staleTime: 15000,
   })
+  // The board failed: do not guess the mode (a task-based operation would show the job-card controls)
+  const boardUnknown = boardFailed && !board
   const taskOperation = board?.mode === 'tasks' ? board.operations.find((o) => o.id === id) ?? null : null
   const taskMode = board?.mode === 'tasks'
 
@@ -252,6 +254,24 @@ export default function JobExecution() {
   if (isLoading) {
     return <div className="flex h-screen items-center justify-center bg-slate-50 text-muted-foreground text-xl">Loading job...</div>
   }
+  // Nothing loaded (a failed background reload keeps the last data on screen)
+  if (!jc && jcFailed) {
+    const notFound = (jcError as { response?: { status?: number } })?.response?.status === 404
+    return (
+      <div className="space-y-4 p-6 text-center">
+        <AlertCircle className="mx-auto h-10 w-10 text-red-500" />
+        <p className="text-lg font-semibold">{notFound ? 'Job card not found' : 'Could not load the job'}</p>
+        <div className="flex flex-wrap justify-center gap-2">
+          {!notFound && (
+            <Button variant="outline" className="h-12 px-6" disabled={jcFetching} onClick={() => refetchJc()}>
+              {jcFetching ? 'Loading…' : 'Try again'}
+            </Button>
+          )}
+          <Button className="h-12 px-6" onClick={() => navigate('/shopfloor')}><ArrowLeft className="mr-2 h-5 w-5" />Back to my work</Button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className={cn('min-h-screen', statusBg[jc?.status || 'PENDING'] ?? 'bg-slate-50')}>
@@ -336,6 +356,20 @@ export default function JobExecution() {
           )}
         </div>
 
+        {/* === Could not tell how this work order is worked === */}
+        {boardUnknown && (
+          <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+            <div className="flex-1">
+              <p className="font-semibold">Could not load the work order</p>
+              <p>Check the connection and try again.</p>
+            </div>
+            <Button variant="outline" className="h-11" disabled={boardFetching} onClick={() => refetchBoard()}>
+              {boardFetching ? 'Loading…' : 'Try again'}
+            </Button>
+          </div>
+        )}
+
         {/* === Task-based work order: open its tasks instead === */}
         {taskMode && (
           <div className="rounded-xl border-2 border-blue-300 bg-blue-50 p-4 space-y-3">
@@ -359,7 +393,7 @@ export default function JobExecution() {
           </div>
         )}
 
-        {!taskMode && (<>
+        {!taskMode && !boardUnknown && (<>
         {/* === Lots, pieces and activity timers === */}
         {id && jc?.woId && (
           <PieceWorkPanel

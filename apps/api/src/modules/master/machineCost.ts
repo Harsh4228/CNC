@@ -82,9 +82,30 @@ export const machineHourRate = (m: MachineRateInput, lines: CostLineInput[]): Ma
   return rate
 }
 
+/**
+ * Rounds each line to paise so the lines add up exactly to `total` (already rounded from the raw sum):
+ * the paise lost or gained by rounding the lines one by one go to the lines nearest to the next paisa
+ * (largest remainder). The total itself — what quoting uses — is not changed.
+ */
+const apportion = (raw: number[], total: number): number[] => {
+  const cents = raw.map(v => Math.round(v * 100))
+  let diff = Math.round(total * 100) - cents.reduce((s, c) => s + c, 0)
+  if (!diff || !raw.length) return cents.map(c => c / 100)
+  const remainder = raw.map((v, i) => v * 100 - cents[i])
+  // Short of the total: bump the lines that were rounded down the most; over it: trim those rounded up the most
+  const order = raw.map((_, i) => i).sort((a, b) => diff > 0 ? remainder[b] - remainder[a] : remainder[a] - remainder[b])
+  for (let k = 0; diff !== 0; k = (k + 1) % order.length) {
+    cents[order[k]] += Math.sign(diff)
+    diff -= Math.sign(diff)
+  }
+  return cents.map(c => c / 100)
+}
+
 /** Adds `perHour` to every cost line and returns the machine-level breakdown. */
 export const withRate = <L extends CostLineInput>(m: MachineRateInput, lines: L[]) => {
-  const costs = lines.map(l => ({ ...l, perHour: lineCostPerHour(l, m) }))
   const rate = machineHourRate(m, lines)
+  // The breakdown shown on the machine adds up to the running cost shown with it
+  const perHour = apportion(lines.map(l => rawLineCostPerHour(l, m)), rate.running)
+  const costs = lines.map((l, i) => ({ ...l, perHour: perHour[i] }))
   return { costs, rate }
 }

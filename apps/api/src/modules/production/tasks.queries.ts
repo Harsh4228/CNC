@@ -294,17 +294,20 @@ const operatorMachineTypes = async (operatorId: string) => {
  * certified for (all OPEN tasks when unknown), max 50.
  */
 export const myQueue = async (operatorId: string) => {
-  const mine = await loadSummaries(and(
-    eq(lotTasks.operatorId, operatorId),
-    inArray(lotTasks.status, [...ACTIVE]),
-    inArray(workOrders.status, [...LIVE_WO, 'ON_HOLD']),
-  ), [sql`CASE ${lotTasks.status} WHEN 'IN_PROGRESS' THEN 0 WHEN 'PAUSED' THEN 1 ELSE 2 END`, ...byQueue])
-
-  const recent = await db.selectDistinct({ machineId: jobTimeLogs.machineId }).from(jobTimeLogs)
-    .where(and(eq(jobTimeLogs.operatorId, operatorId), gte(jobTimeLogs.startedAt, new Date(Date.now() - DAY_MS / 2)), isNotNull(jobTimeLogs.machineId)))
+  // Independent reads together (the tablet polls this): my tasks, machines I booked time on, my machine types
+  const [mine, recent, types] = await Promise.all([
+    loadSummaries(and(
+      eq(lotTasks.operatorId, operatorId),
+      inArray(lotTasks.status, [...ACTIVE]),
+      inArray(workOrders.status, [...LIVE_WO, 'ON_HOLD']),
+    ), [sql`CASE ${lotTasks.status} WHEN 'IN_PROGRESS' THEN 0 WHEN 'PAUSED' THEN 1 ELSE 2 END`, ...byQueue]),
+    db.selectDistinct({ machineId: jobTimeLogs.machineId }).from(jobTimeLogs)
+      .where(and(eq(jobTimeLogs.operatorId, operatorId), gte(jobTimeLogs.startedAt, new Date(Date.now() - DAY_MS / 2)), isNotNull(jobTimeLogs.machineId))),
+    operatorMachineTypes(operatorId),
+  ])
   const machineIds = [...new Set([...mine.map(t => t.machine?.id), ...recent.map(r => r.machineId)].filter((x): x is string => !!x))]
 
-  const [ms, others, types] = await Promise.all([
+  const [ms, others, canTake] = await Promise.all([
     machineIds.length ? db.select(machineColumns).from(machines).where(inArray(machines.id, machineIds)).orderBy(asc(machines.code)) : Promise.resolve([]),
     machineIds.length
       ? loadSummaries(and(
@@ -314,7 +317,14 @@ export const myQueue = async (operatorId: string) => {
         inArray(workOrders.status, [...LIVE_WO]),
       ), byQueue)
       : Promise.resolve([] as TaskSummary[]),
-    operatorMachineTypes(operatorId),
+    loadSummaries(and(
+      eq(lotTasks.status, 'OPEN'),
+      isNull(lotTasks.machineId),
+      isNull(lotTasks.operatorId),
+      eq(lotTasks.isExternal, false),
+      inArray(workOrders.status, [...LIVE_WO]),
+      types.length ? or(inArray(routingOperations.machineType, types), isNull(routingOperations.machineType)) : undefined,
+    ), byUrgency, 50),
   ])
 
   const groups: { machine: (typeof ms)[number] | null; tasks: TaskSummary[] }[] = ms.map(m => ({
@@ -323,15 +333,6 @@ export const myQueue = async (operatorId: string) => {
   }))
   const unplaced = mine.filter(t => !t.machine)
   if (unplaced.length) groups.push({ machine: null, tasks: unplaced })
-
-  const canTake = (await loadSummaries(and(
-    eq(lotTasks.status, 'OPEN'),
-    isNull(lotTasks.machineId),
-    isNull(lotTasks.operatorId),
-    eq(lotTasks.isExternal, false),
-    inArray(workOrders.status, [...LIVE_WO]),
-    types.length ? or(inArray(routingOperations.machineType, types), isNull(routingOperations.machineType)) : undefined,
-  ), byUrgency, 50))
   return { machines: groups, canTake }
 }
 
@@ -367,7 +368,7 @@ export const taskDetail = async (taskId: string) => {
       .where(eq(jobCards.id, task.jobCardId))
       .limit(1),
   ])
-  const [opTools, opGauges, pieces, logs, decidedBy, firstOffPiece, reusedFrom] = await Promise.all([
+  const [opTools, opGauges, pieces, timeline, decidedBy, firstOffPiece, reusedFrom] = await Promise.all([
     op?.routingOperationId
       ? db.select({
         code: tools.code, name: tools.name, toolType: tools.toolType, specification: tools.specification, quantity: operationTools.quantity,
@@ -382,16 +383,7 @@ export const taskDetail = async (taskId: string) => {
       }).from(operationGauges).leftJoin(gauges, eq(operationGauges.gaugeId, gauges.id)).where(eq(operationGauges.routingOperationId, op.routingOperationId))
       : Promise.resolve([]),
     taskPieces(db, task),
-    db.select({
-      id: jobTimeLogs.id, activity: jobTimeLogs.activity, startedAt: jobTimeLogs.startedAt, endedAt: jobTimeLogs.endedAt,
-      durationSec: jobTimeLogs.durationSec, pieceId: jobTimeLogs.pieceId, serialNo: productionPieces.serialNo,
-      operatorName: employees.name,
-    })
-      .from(jobTimeLogs)
-      .leftJoin(productionPieces, eq(jobTimeLogs.pieceId, productionPieces.id))
-      .leftJoin(employees, eq(jobTimeLogs.operatorId, employees.id))
-      .where(eq(jobTimeLogs.taskId, taskId))
-      .orderBy(desc(jobTimeLogs.startedAt)),
+    taskTimeline(taskId),
     userName(task.firstOffBy),
     task.firstOffPieceId
       ? db.select({ id: productionPieces.id, serialNo: productionPieces.serialNo, pieceNo: productionPieces.pieceNo })
@@ -403,11 +395,6 @@ export const taskDetail = async (taskId: string) => {
   ])
 
   const counts = pieces.reduce((c, p) => addToCounts(c, p.state), emptyCounts())
-  const now = Date.now()
-  const secOf = (l: (typeof logs)[number]) => (l.endedAt ? Number(l.durationSec ?? 0) : Math.max(0, (now - l.startedAt.getTime()) / 1000))
-  const byActivity: Record<string, number> = {}
-  for (const l of logs) byActivity[l.activity] = (byActivity[l.activity] ?? 0) + secOf(l)
-  const current = logs.find(l => !l.endedAt) ?? null
 
   return {
     mode: 'tasks' as const,
@@ -437,15 +424,61 @@ export const taskDetail = async (taskId: string) => {
       startedAt: p.opStatus === 'QUEUED' ? null : p.startedAt, completedAt: p.completedAt, rejectReason: p.rejectReason,
     })),
     counts: { ...counts, total: pieces.length, rejectedEarlier: pieces.filter(p => p.state === 'REJECTED_EARLIER').length },
-    timeline: {
-      current: current ? { id: current.id, activity: current.activity, startedAt: current.startedAt, pieceId: current.pieceId, serialNo: current.serialNo } : null,
-      minutesByActivity: Object.fromEntries(Object.entries(byActivity).map(([a, s]) => [a, +(s / 60).toFixed(2)])),
-      totalMin: +(Object.values(byActivity).reduce((s, v) => s + v, 0) / 60).toFixed(2),
-      recent: logs.slice(0, 30).map(l => ({
-        id: l.id, activity: l.activity, startedAt: l.startedAt, endedAt: l.endedAt, seconds: +secOf(l).toFixed(1),
-        serialNo: l.serialNo, operatorName: l.operatorName, running: !l.endedAt,
-      })),
-    },
+    timeline,
+  }
+}
+
+/** The task's time: the running activity, minutes per activity and the latest logs (task screen; timer answers). */
+export const taskTimeline = async (taskId: string) => {
+  // Called on every timer tap and poll: totals come from SQL sums, only the latest logs (+ the running one) are loaded
+  const logColumns = {
+    id: jobTimeLogs.id, activity: jobTimeLogs.activity, startedAt: jobTimeLogs.startedAt, endedAt: jobTimeLogs.endedAt,
+    durationSec: jobTimeLogs.durationSec, pieceId: jobTimeLogs.pieceId, serialNo: productionPieces.serialNo,
+    operatorName: employees.name,
+  }
+  const logsWhere = (where: SQL | undefined, limit?: number) => {
+    const q = db.select(logColumns)
+      .from(jobTimeLogs)
+      .leftJoin(productionPieces, eq(jobTimeLogs.pieceId, productionPieces.id))
+      .leftJoin(employees, eq(jobTimeLogs.operatorId, employees.id))
+      .where(where)
+      .orderBy(desc(jobTimeLogs.startedAt))
+    return limit ? q.limit(limit) : q
+  }
+  const [logs, running, closed] = await Promise.all([
+    logsWhere(eq(jobTimeLogs.taskId, taskId), 30),
+    logsWhere(and(eq(jobTimeLogs.taskId, taskId), isNull(jobTimeLogs.endedAt))),
+    db.select({
+      activity: jobTimeLogs.activity,
+      sec: sql<string>`coalesce(sum(coalesce(${jobTimeLogs.durationSec}, 0)), 0)`,
+      lastStart: sql<string>`max(${jobTimeLogs.startedAt})`.mapWith(jobTimeLogs.startedAt),
+    }).from(jobTimeLogs)
+      .where(and(eq(jobTimeLogs.taskId, taskId), isNotNull(jobTimeLogs.endedAt)))
+      .groupBy(jobTimeLogs.activity),
+  ])
+
+  const now = Date.now()
+  const secOf = (l: { endedAt: Date | null; durationSec: string | null; startedAt: Date }) =>
+    (l.endedAt ? Number(l.durationSec ?? 0) : Math.max(0, (now - l.startedAt.getTime()) / 1000))
+  // Activities in the order of their latest log (newest first), as when every log was summed here
+  const parts = [
+    ...closed.map(c => ({ activity: c.activity, sec: Number(c.sec ?? 0), lastStart: new Date(c.lastStart).getTime() })),
+    ...running.map(r => ({ activity: r.activity, sec: secOf(r), lastStart: r.startedAt.getTime() })),
+  ]
+  const latest = new Map<string, number>()
+  for (const p of parts) latest.set(p.activity, Math.max(latest.get(p.activity) ?? -Infinity, p.lastStart))
+  const byActivity: Record<string, number> = {}
+  for (const a of [...latest.keys()].sort((x, y) => latest.get(y)! - latest.get(x)!)) byActivity[a] = 0
+  for (const p of parts) byActivity[p.activity] += p.sec
+  const current = running[0] ?? null
+  return {
+    current: current ? { id: current.id, activity: current.activity, startedAt: current.startedAt, pieceId: current.pieceId, serialNo: current.serialNo } : null,
+    minutesByActivity: Object.fromEntries(Object.entries(byActivity).map(([a, s]) => [a, +(s / 60).toFixed(2)])),
+    totalMin: +(Object.values(byActivity).reduce((s, v) => s + v, 0) / 60).toFixed(2),
+    recent: logs.map(l => ({
+      id: l.id, activity: l.activity, startedAt: l.startedAt, endedAt: l.endedAt, seconds: +secOf(l).toFixed(1),
+      serialNo: l.serialNo, operatorName: l.operatorName, running: !l.endedAt,
+    })),
   }
 }
 

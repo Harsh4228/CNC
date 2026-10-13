@@ -1,9 +1,21 @@
 import { useNavigate } from 'react-router-dom'
-import { ShieldX, ArrowLeft, Home } from 'lucide-react'
+import { ShieldX, ArrowLeft, Home, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useAuth } from '@/hooks/useAuth'
+import { homePathFor } from '@/hooks/usePermissions'
 
 export default function Forbidden() {
   const navigate = useNavigate()
+  const { user, isAuthenticated, logout } = useAuth()
+  // The first screen this role may open ("/" itself only redirects there)
+  const home = homePathFor(user)
+
+  // Back to the page before — or home when this tab opened on the refused page (nothing to go back to)
+  const goBack = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (idx > 0) navigate(-1)
+    else navigate(home, { replace: true })
+  }
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background p-6 text-center">
@@ -22,14 +34,21 @@ export default function Forbidden() {
           </p>
         </div>
         <div className="flex flex-col sm:flex-row justify-center gap-3">
-          <Button variant="outline" onClick={() => navigate(-1)}>
+          <Button variant="outline" onClick={goBack}>
             <ArrowLeft className="mr-2 h-4 w-4" />
             Go back
           </Button>
-          <Button onClick={() => navigate('/')}>
+          <Button onClick={() => navigate(home, { replace: true })}>
             <Home className="mr-2 h-4 w-4" />
-            Dashboard
+            {home === '/dashboard' ? 'Dashboard' : 'Home'}
           </Button>
+          {/* Way out when even the home screen is refused (e.g. a role without any screen) */}
+          {isAuthenticated && (
+            <Button variant="outline" onClick={() => { void logout() }}>
+              <LogOut className="mr-2 h-4 w-4" />
+              Logout
+            </Button>
+          )}
         </div>
       </div>
     </div>

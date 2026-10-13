@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { onlineManager, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import {
   AlertCircle, AlertOctagon, ArrowLeft, Calendar, Check, CheckCircle2, Cpu, Layers, Lock, Pause, Play, RotateCcw,
@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/shared/Modal'
 import { toast } from '@/components/ui/use-toast'
 import { shopfloorApi } from '@/lib/api'
-import { useLiveEvents } from '@/lib/live'
+import { LIVE_CLIENT_ID, useLiveEvents } from '@/lib/live'
 import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
@@ -25,7 +25,7 @@ import { FinishTaskDialog } from '@/components/shopfloor/task/FinishTaskDialog'
 import { JobInfoPanel } from '@/components/shopfloor/task/JobInfoPanel'
 import { FirstOffBadge, PriorityBadge, TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
 import {
-  SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, compactNos, errMsg, type TaskLivePayload,
+  SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, compactNos, errMsg, timerMutationKey, timerScope, type TaskLivePayload,
 } from '@/components/shopfloor/task/taskUi'
 
 /** OK above this many pieces asks for a confirmation */
@@ -41,17 +41,25 @@ const WO_BLOCKED: Record<string, string> = {
  */
 export default function TaskExecution() {
   const { id } = useParams<{ id: string }>()
+  // A fresh screen per task: going from one task to another (only :id changes) must not carry over the selection,
+  // the last result line or an open dialog
+  return <TaskScreen key={id} id={id} />
+}
+
+function TaskScreen({ id }: { id: string | undefined }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { user } = useAuth()
   const { can } = usePermissions()
 
+  // A timer tap on the way: no refetch meanwhile — it could bring back the timer from before the tap
+  const timerBusy = useIsMutating({ mutationKey: timerMutationKey(id ?? '') }) > 0
   const { data, isLoading, isError, error } = useQuery<TaskDetail>({
     queryKey: ['task', id],
     queryFn: () => shopfloorApi.getTask(id!),
     enabled: !!id,
     // Waiting for QC: look often so the operator sees the approval at once
-    refetchInterval: (q) => (q.state.data?.firstOff.status === 'REQUESTED' ? 3000 : 8000),
+    refetchInterval: (q) => (timerBusy ? false : q.state.data?.firstOff.status === 'REQUESTED' ? 3000 : 8000),
   })
 
   const refresh = () => {
@@ -60,11 +68,18 @@ export default function TaskExecution() {
     void qc.invalidateQueries({ queryKey: ['my-summary'] })
   }
 
-  // Live: this task changed (another tablet, the planner, QC) or its work order moved (pieces became ready here)
+  // Live: this task changed (another tablet, the planner, QC) or its work order moved (pieces became ready here).
+  // Not the echo of this tab's own timer tap (the tap's answer already has the timeline), nor while a tap is on the way.
   useLiveEvents(TASK_LIVE_EVENTS, (_e, d) => {
     const p = d as TaskLivePayload
+    if (p.clientId === LIVE_CLIENT_ID || timerBusy) return
     if (p.taskId === id || (data && p.woId === data.task.woId)) void qc.invalidateQueries({ queryKey: ['task', id] })
   })
+
+  // Browser offline: a press waits (paused) and is sent when the connection is back — say so instead of a silent
+  // "Saving…". (A mutation queued behind a timer tap is also "paused", hence the online check.)
+  const pausedCount = useMutationState({ filters: { predicate: (m) => m.state.isPaused }, select: (m) => m.mutationId }).length
+  const waitingForConnection = pausedCount > 0 && !onlineManager.isOnline()
 
   // ── Selection ──
   const [selected, setSelected] = useState<string[]>([])
@@ -98,26 +113,30 @@ export default function TaskExecution() {
       toast({ title: 'Task started', description: r?.firstOffStatus === 'REUSED' ? 'Same setup as the last task on this machine — no new first-off needed.' : undefined })
       refresh()
     },
-    onError: (e) => toast({ title: 'Cannot start the task', description: errMsg(e), variant: 'destructive' }),
+    // The answer may have been lost after the server applied it — reload so the screen shows the truth at once
+    onError: (e) => { toast({ title: 'Cannot start the task', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const takeOverMutation = useMutation({
     mutationFn: () => shopfloorApi.takeTask(id!, { machineId: data?.task.machine?.id ?? null }),
     onSuccess: () => { toast({ title: 'Task taken over', description: 'It is yours now — resume it to carry on.' }); refresh() },
-    onError: (e) => toast({ title: 'Cannot take over the task', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => { toast({ title: 'Cannot take over the task', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const pauseMutation = useMutation({
+    // In the timer taps' queue: a timer tap sent before the pause cannot land after it (and resume the task)
+    scope: timerScope(id ?? ''),
     mutationFn: (v: { reason: DowntimeReason; notes: string }) => shopfloorApi.pauseTask(id!, { reason: v.reason, notes: v.notes || undefined }),
     onSuccess: (r: { maintenanceTicketId?: string | null }, v) => {
       setPauseOpen(false)
       toast({ title: 'Task paused', description: v.reason === 'BREAKDOWN' || r?.maintenanceTicketId ? 'Maintenance ticket raised — the maintenance team is notified.' : undefined })
       refresh()
     },
-    onError: (e) => toast({ title: 'Cannot pause the task', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => { toast({ title: 'Cannot pause the task', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const resumeMutation = useMutation({
+    scope: timerScope(id ?? ''),
     mutationFn: () => shopfloorApi.resumeTask(id!),
     onSuccess: () => { toast({ title: 'Task resumed' }); refresh() },
-    onError: (e) => toast({ title: 'Cannot resume the task', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => { toast({ title: 'Cannot resume the task', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
 
   // ── Piece actions ──
@@ -158,11 +177,14 @@ export default function TaskExecution() {
   })
 
   if (isLoading) return <div className="flex h-[60vh] items-center justify-center text-xl text-muted-foreground">Loading task…</div>
-  if (isError || !data) {
+  const notFound = isError && (error as { response?: { status?: number } })?.response?.status === 404
+  // Full error page only with nothing to show (or the task is gone). A failed background reload keeps the screen
+  // (and any open dialog) and shows the strip below instead.
+  if (!data || notFound) {
     return (
       <div className="space-y-4 p-6 text-center">
         <AlertCircle className="mx-auto h-10 w-10 text-red-500" />
-        <p className="text-lg font-semibold">{(error as { response?: { status?: number } })?.response?.status === 404 ? 'Task not found' : 'Could not load the task'}</p>
+        <p className="text-lg font-semibold">{notFound ? 'Task not found' : 'Could not load the task'}</p>
         <p className="text-sm text-muted-foreground">{errMsg(error)}</p>
         <Button size="lg" className="h-12" onClick={() => navigate('/shopfloor')}><ArrowLeft className="mr-2 h-5 w-5" />Back to my work</Button>
       </div>
@@ -198,11 +220,18 @@ export default function TaskExecution() {
     else resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'OK' })
   }
 
+  // Last reload failed but the last data is still on screen
+  const staleStrip = isError && (
+    <div className="flex items-center gap-2 border-b border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-900 sm:px-4">
+      <AlertCircle className="h-4 w-4 shrink-0" />Connection problem — showing the last data, retrying…
+    </div>
+  )
+
   // ── Header ──
   const header = (
-    <div className="border-b bg-white px-4 py-3 shadow-sm">
+    <div className="border-b bg-white px-3 py-3 shadow-sm sm:px-4">
       <div className="flex flex-wrap items-start gap-3">
-        <Button variant="ghost" className="h-12 px-3" onClick={() => navigate('/shopfloor')} aria-label="Back to my work">
+        <Button variant="ghost" className="h-12 shrink-0 px-3" onClick={() => navigate('/shopfloor')} aria-label="Back to my work">
           <ArrowLeft className="h-6 w-6" />
         </Button>
         <div className="min-w-0 flex-1">
@@ -212,7 +241,7 @@ export default function TaskExecution() {
             <FirstOffBadge status={firstOff.status} />
             <PriorityBadge priority={task.priority} />
           </div>
-          <p className="mt-0.5 truncate text-xl font-bold">{task.itemName ?? data.item.name}
+          <p className="mt-0.5 break-words text-lg font-bold sm:text-xl">{task.itemName ?? data.item.name}
             <span className="ml-2 font-mono text-sm font-normal text-muted-foreground">{task.itemCode ?? data.item.code}</span>
           </p>
           <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -224,7 +253,7 @@ export default function TaskExecution() {
             {task.dueDate && <span className="flex items-center gap-1"><Calendar className="h-4 w-4" />Due {format(new Date(task.dueDate), 'dd MMM')}</span>}
           </div>
         </div>
-        {!task.isExternal && <div className="flex flex-wrap gap-2">{controls()}</div>}
+        {!task.isExternal && <div className="flex w-full flex-wrap gap-2 sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none">{controls()}</div>}
       </div>
     </div>
   )
@@ -234,6 +263,7 @@ export default function TaskExecution() {
     return (
       <div className="min-h-screen bg-slate-50">
         {header}
+        {staleStrip}
         <div className="space-y-4 p-4">
           <div className="flex items-start gap-3 rounded-xl border-2 border-violet-300 bg-violet-50 p-5 text-violet-950">
             <Truck className="h-8 w-8 shrink-0 text-violet-600" />
@@ -256,8 +286,9 @@ export default function TaskExecution() {
   return (
     <div className="min-h-screen bg-slate-50">
       {header}
+      {staleStrip}
 
-      <div className="space-y-4 p-4">
+      <div className="space-y-4 p-3 sm:p-4">
         {/* Why the operator cannot act */}
         {!myEmployeeId && (
           <Notice tone="amber">Your user account is not linked to an employee record — ask the admin to link it before working on tasks.</Notice>
@@ -271,9 +302,9 @@ export default function TaskExecution() {
           </Notice>
         )}
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_440px]">
           {/* Left: first-off + pieces */}
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <FirstOffBanner
               firstOff={firstOff}
               taskStatus={task.status}
@@ -305,7 +336,7 @@ export default function TaskExecution() {
           </div>
 
           {/* Right: counts, timers, job info */}
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <div className="hidden lg:block">{countsStrip()}</div>
             <TaskTimers
               taskId={task.id}
@@ -313,6 +344,7 @@ export default function TaskExecution() {
               started={started}
               piece={singlePiece}
               canAct={canAct}
+              canStop={mayAct && !closed && !task.isExternal}
               onChanged={refresh}
             />
             <JobInfoPanel operation={operation} drawingNo={data.item.drawingNo} />
@@ -322,37 +354,42 @@ export default function TaskExecution() {
 
       {/* Bulk actions on the selection — always in reach */}
       {!closed && (
-        <div className="sticky bottom-16 z-10 border-t bg-white/95 px-4 py-3 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur">
+        <div className="sticky bottom-16 z-10 border-t bg-white/95 px-3 py-3 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur sm:px-4">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="mr-auto min-w-[9rem]">
+            <div className="mr-auto min-w-0">
               <p className="text-lg font-bold tabular-nums">{selPieces.length} selected</p>
-              <p className="max-w-[22rem] truncate text-xs text-muted-foreground">
+              <p className="max-w-[80vw] truncate text-xs text-muted-foreground sm:max-w-[22rem]">
                 {selPieces.length ? `Pieces ${compactNos(selNos, 8)}` : lastResult ?? 'Select pieces above'}
               </p>
             </div>
-            <Button className="h-14 min-w-[7rem] bg-sky-600 text-lg text-white hover:bg-sky-700"
+            <div className="grid w-full grid-cols-2 gap-2 min-[560px]:flex min-[560px]:w-auto">
+            <Button className="h-14 bg-sky-600 px-3 text-lg text-white hover:bg-sky-700 min-[560px]:min-w-[7rem]"
               disabled={!canAct || !running || !startable.length || anyBusy}
               title={!running ? 'Start the task first' : !startable.length ? 'Select ready pieces' : undefined}
               onClick={() => startPiecesMutation.mutate(startable.map((p) => p.id))}>
               <Play className="mr-2 h-5 w-5" />Start{startable.length > 0 && startable.length !== selPieces.length ? ` ${startable.length}` : ''}
             </Button>
-            <Button className="h-14 min-w-[7rem] bg-emerald-600 text-lg text-white hover:bg-emerald-700"
+            <Button className="h-14 bg-emerald-600 px-3 text-lg text-white hover:bg-emerald-700 min-[560px]:min-w-[7rem]"
               disabled={!canAct || !started || okLocked || !selPieces.length || anyBusy}
               title={okLocked ? 'Locked until the first-off is approved' : undefined}
               onClick={recordOk}>
               {okLocked ? <Lock className="mr-2 h-5 w-5" /> : <Check className="mr-2 h-6 w-6" />}OK
             </Button>
-            <Button variant="destructive" className="h-14 min-w-[7rem] text-lg"
+            <Button variant="destructive" className="h-14 px-3 text-lg min-[560px]:min-w-[7rem]"
               disabled={!canAct || !started || !selPieces.length || anyBusy}
               onClick={() => setRejectOpen(true)}>
               <X className="mr-2 h-6 w-6" />Reject
             </Button>
-            <Button variant="outline" className="h-14 min-w-[7rem] border-2 border-amber-500 text-lg text-amber-900 hover:bg-amber-50"
+            <Button variant="outline" className="h-14 border-2 border-amber-500 px-3 text-lg text-amber-900 hover:bg-amber-50 min-[560px]:min-w-[7rem]"
               disabled={!canAct || !started || !selPieces.length || anyBusy}
               onClick={() => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REWORK' })}>
               <RotateCcw className="mr-2 h-5 w-5" />Rework
             </Button>
+            </div>
           </div>
+          {waitingForConnection && (
+            <p className="mt-1 text-sm font-medium text-amber-800">Waiting for connection — will send when back</p>
+          )}
           {canAct && (recordBlock || (okLocked && selPieces.length > 0)) && (
             <p className="mt-1 text-sm font-medium text-amber-800">
               {recordBlock ?? (firstOff.status === 'REQUESTED' ? 'OK is locked — waiting for QC to approve the first-off.' : 'OK is locked — request the first-off first.')}
@@ -483,11 +520,11 @@ export default function TaskExecution() {
     ]
     return (
       <div className="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
-        <div className="grid grid-cols-5 gap-2 text-center">
+        <div className="grid grid-cols-3 gap-2 text-center min-[480px]:grid-cols-5">
           {tiles.map(([label, value, tone]) => (
-            <div key={label} className={cn('rounded-lg border p-2', tone)}>
-              <p className="text-3xl font-bold tabular-nums">{value}</p>
-              <p className="text-[11px] font-medium uppercase tracking-wide">{label}</p>
+            <div key={label} className={cn('min-w-0 rounded-lg border px-1 py-2', tone)}>
+              <p className="text-2xl font-bold tabular-nums sm:text-3xl">{value}</p>
+              <p className="break-words text-[11px] font-medium leading-tight">{label}</p>
             </div>
           ))}
         </div>

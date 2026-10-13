@@ -5,9 +5,9 @@
  *   2. Brings the schema up to date:
  *        - empty database            → runs every migration in ./drizzle
  *        - migrated database         → runs the pending migrations
- *        - database made by db:push  → applies the (idempotent) pending SQL and records the
- *                                      migrations as applied, so `bun db:migrate` works from now on
- *   3. Seeds demo data when the database has no users (logins in SETUP.md)
+ *        - database made by db:push  → refused with how to baseline it (tables without migration history
+ *                                      cannot be brought up to date safely by a script)
+ *   3. Seeds demo data when the database has no users (the seed prints the Admin login)
  *   4. Checks the Claude key with a free model lookup
  *
  * Safe to run repeatedly.
@@ -27,7 +27,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 
 const MIGRATIONS = path.resolve(HERE, '../../drizzle')
 const ok = (m: string) => console.log(`  \x1b[32m✔\x1b[0m ${m}`)
-const warn = (m: string) => console.log(`  \x1b[33m!\x1b[0m ${m}`)
 const fail = (m: string) => console.log(`  \x1b[31m✘\x1b[0m ${m}`)
 
 async function database(): Promise<boolean> {
@@ -36,9 +35,10 @@ async function database(): Promise<boolean> {
   if (!url) { fail('DATABASE_URL missing in apps/api/.env'); return false }
   const dbName = new URL(url).pathname.slice(1)
 
-  // Hosted databases (Aiven) need longer to connect and their own CA certificate (DATABASE_CA_CERT)
+  // Hosted databases (Aiven) need longer to connect and their own CA certificate (DATABASE_CA_CERT).
+  // UTC session like the API (config/database.ts).
   let opts: Record<string, unknown>
-  try { opts = withSsl({ connect_timeout: 20, onnotice: () => {}, max: 1 }) } catch (e: any) { fail(e.message); return false }
+  try { opts = withSsl({ connect_timeout: 20, onnotice: () => {}, max: 1, connection: { TimeZone: 'UTC' } }) } catch (e: any) { fail(e.message); return false }
 
   let sql = postgres(url, opts)
   try {
@@ -68,14 +68,15 @@ async function database(): Promise<boolean> {
     const files = readMigrationFiles({ migrationsFolder: MIGRATIONS })
 
     if (tables > 0 && !tracked) {
-      // Schema was created with db:push — only the latest migration's changes can be missing, and they are idempotent
-      warn(`Schema was created with db:push (${tables} tables) — applying the drawing / AI-flow changes`)
-      const last = files[files.length - 1]
-      for (const stmt of last.sql) if (stmt.trim()) await sql.unsafe(stmt)
-      await sql`create schema if not exists drizzle`
-      await sql`create table if not exists drizzle.__drizzle_migrations (id serial primary key, hash text not null, created_at bigint)`
-      for (const f of files) await sql`insert into drizzle.__drizzle_migrations (hash, created_at) values (${f.hash}, ${f.folderMillis})`
-      ok(`Schema updated; ${files.length} migrations recorded as applied`)
+      // Tables but no migration history: made by the old db:push (or by hand). Which migrations it already
+      // contains cannot be known, so nothing is applied or marked here — marking all as applied would hide
+      // every change the schema is missing (permanent drift).
+      fail(`The database has ${tables} tables but no migration history (drizzle.__drizzle_migrations) — it was made with db:push or by hand.`)
+      console.log('    Setup will not change it. Either:')
+      console.log('      - start from an empty database (drop and re-create it, or point DATABASE_URL at a new one), then run  bun run setup  again; or')
+      console.log('      - baseline it: compare its tables / columns with the SQL in apps/api/drizzle, bring it up to date by hand,')
+      console.log('        then record ONLY the migrations it really contains in drizzle.__drizzle_migrations.')
+      return false
     } else {
       await migrate(drizzle(sql), { migrationsFolder: MIGRATIONS })
       ok(tables === 0 ? `Created schema (${files.length} migrations)` : 'Schema up to date (pending migrations applied)')

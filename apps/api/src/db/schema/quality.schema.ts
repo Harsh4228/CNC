@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, timestamp, pgEnum,
-  numeric, integer, text, boolean, jsonb
+  numeric, integer, text, boolean, jsonb, index
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { employees, machines, shifts, operations, items, routingOperations } from './master.schema'
@@ -23,7 +23,9 @@ export const inspections = pgTable('inspections', {
   status: inspectionStatusEnum('status').notNull().default('PENDING'),
   inspectedAt: timestamp('inspected_at'),
   notes: text('notes'),
-})
+}, (t) => ({
+  jobIdx: index('inspections_job_idx').on(t.jobCardId),
+}))
 
 export const inspectionParameters = pgTable('inspection_parameters', {
   id: uuid('id').primaryKey().defaultRandom(),

@@ -5,6 +5,7 @@ import {
   Package, AlertTriangle, CheckCircle2, Clock, ChevronDown, ChevronUp, Plus,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LoadError } from '@/components/shopfloor/LoadError'
 import { Badge } from '@/components/ui/badge'
 import { Modal } from '@/components/shared/Modal'
 import { storesApi, shopfloorApi } from '@/lib/api'
@@ -114,17 +115,20 @@ function RequestMaterialModal({ open, onClose, jobs }: { open: boolean; onClose:
 }
 
 export default function OperatorMaterial() {
-  const { data: myJobs } = useQuery({
+  const { data: myJobs, isError: jobsFailed, refetch: refetchJobs, isFetching: jobsFetching } = useQuery({
     queryKey: ['my-jobs'],
     queryFn: shopfloorApi.getMyJobs,
     refetchInterval: 60000,
   })
 
-  const { data: allIssues, isLoading } = useQuery({
+  const { data: allIssues, isLoading, isError: issuesFailed, refetch: refetchIssues, isFetching: issuesFetching } = useQuery({
     queryKey: ['my-material-issues'],
     queryFn: () => storesApi.getMaterialIssues({ limit: 50 }),
     refetchInterval: 60000,
   })
+  // Either list missing → "no material issues" would be a false empty state
+  const loadFailed = (issuesFailed && !allIssues) || (jobsFailed && !myJobs)
+  const retry = () => { if (issuesFailed) void refetchIssues(); if (jobsFailed) void refetchJobs() }
 
   const [requestOpen, setRequestOpen] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -177,7 +181,11 @@ export default function OperatorMaterial() {
         <div className="text-center py-10 text-muted-foreground">Loading material issues…</div>
       )}
 
-      {!isLoading && myIssues.length === 0 && (
+      {!isLoading && loadFailed && (
+        <LoadError what="material issues" onRetry={retry} retrying={issuesFetching || jobsFetching} />
+      )}
+
+      {!isLoading && !loadFailed && myIssues.length === 0 && (
         <div className="rounded-xl bg-white border shadow-sm p-10 text-center">
           <Package className="h-14 w-14 text-slate-300 mx-auto mb-4" />
           <p className="text-lg font-semibold text-foreground">No material issues</p>

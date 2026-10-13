@@ -200,16 +200,18 @@ export const productionService = {
     const qtyCompleted = jcRows.length
       ? lastOpCards.reduce((sum, jc) => sum + Number(jc.goodQty ?? 0), 0)
       : Number(wo.qtyCompleted ?? 0)
-    const qtyRejected = jcRows.length
-      ? lastOpCards.reduce((sum, jc) => sum + Number(jc.rejectQty ?? 0), 0)
-      : Number(wo.qtyRejected ?? 0)
+    const mode = await taskFlow.workOrderMode(id)
+    // Task-based: pieces rejected at any operation (recomputeWorkOrder) — the same number as the list and board
+    const qtyRejected = mode === 'tasks' || !jcRows.length
+      ? Number(wo.qtyRejected ?? 0)
+      : lastOpCards.reduce((sum, jc) => sum + Number(jc.rejectQty ?? 0), 0)
     const qty = Number(wo.qty ?? 0)
 
     return {
       id: wo.id,
       woNo: wo.woNo,
       /** 'legacy' = released before tasks existed: the job-card screens apply */
-      mode: await taskFlow.workOrderMode(id),
+      mode,
       soId: wo.soId,
       soItemId: wo.soItemId,
       qty: wo.qty,
@@ -495,6 +497,21 @@ export const productionService = {
   },
 
   updateJobCard: async (id: string, data: UpdateJobCardBody) => {
+    // Planned in tasks: machine, operator, quantity and in-house / outsourced live on the tasks — a change here
+    // would be ignored by them. Other fields (setup time, material lot, subcontracting dates …) still save.
+    if ((await taskFlow.workOrderModeOfJobCard(id)) === 'tasks') {
+      const [current] = await db.select({
+        machineId: jobCards.machineId, operatorId: jobCards.operatorId, plannedQty: jobCards.plannedQty, isExternal: jobCards.isExternal,
+      }).from(jobCards).where(eq(jobCards.id, id)).limit(1)
+      if (!current) throw new AppError('Job card not found', 404)
+      const changed = (data.machineId !== undefined && (data.machineId ?? null) !== current.machineId)
+        || (data.operatorId !== undefined && (data.operatorId ?? null) !== current.operatorId)
+        || (data.plannedQty !== undefined && Number(data.plannedQty) !== Number(current.plannedQty))
+        || (data.isExternal !== undefined && data.isExternal !== current.isExternal)
+      if (changed) {
+        throw new AppError('This operation is planned in tasks — change the machine, operator or pieces on its tasks (work order board)', 409)
+      }
+    }
     const [jc] = await db
       .update(jobCards)
       .set(data)

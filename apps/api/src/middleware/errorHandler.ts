@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express'
 import { ZodError } from 'zod'
+import multer from 'multer'
 
 export class AppError extends Error {
   statusCode: number
@@ -44,6 +45,16 @@ export const errorHandler = (
     return
   }
 
+  // Upload refused by multer itself (too big, too many files, unexpected field) — it sets no status
+  if (err instanceof multer.MulterError) {
+    const tooBig = err.code === 'LIMIT_FILE_SIZE'
+    res.status(tooBig ? 413 : 400).json({
+      success: false,
+      message: tooBig ? 'The file is too large (50 MB at most)' : err.message,
+    })
+    return
+  }
+
   // JWT errors
   if (err.name === 'JsonWebTokenError') {
     res.status(401).json({ success: false, message: 'Invalid token', code: 'TOKEN_INVALID' })
@@ -67,14 +78,14 @@ export const errorHandler = (
     return
   }
 
-  // Default internal error
+  // Default internal error. The stack is only logged (above), never sent; the raw message (it may name tables,
+  // paths or SQL) only when the API runs explicitly as development
   const statusCode = (err as AppError).statusCode ?? 500
   const message =
-    process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message
+    process.env.NODE_ENV === 'development' ? err.message : 'Internal server error'
 
   res.status(statusCode).json({
     success: false,
     message,
-    ...(process.env.NODE_ENV !== 'production' && { stack: err.stack }),
   })
 }

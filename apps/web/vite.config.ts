@@ -39,7 +39,9 @@ export default defineConfig(({ mode }) => {
           manualChunks: {
             'react-vendor': ['react', 'react-dom', 'react-router-dom'],
             'query-vendor': ['@tanstack/react-query', '@tanstack/react-table'],
-            'ui-vendor': ['recharts', 'lucide-react', 'date-fns'],
+            'ui-vendor': ['lucide-react', 'date-fns'],
+            // Own chunk: only the chart pages (dashboards, reports) load it, not every screen
+            'charts-vendor': ['recharts'],
             'radix-vendor': [
               '@radix-ui/react-dialog',
               '@radix-ui/react-dropdown-menu',
