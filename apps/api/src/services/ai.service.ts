@@ -495,6 +495,24 @@ export const MACHINE_TYPES = [
   'DRILLING', 'TAPPING', 'GRINDING', 'EDM', 'WIRE_CUT', 'SAWING', 'WELDING', 'INSPECTION', 'OTHER',
 ] as const
 export const OPERATION_TYPES = ['MACHINING', 'INSPECTION', 'QUALITY_CHECK', 'EXTERNAL', 'DEBURRING', 'ASSEMBLY'] as const
+export const TOOL_TYPES = [
+  'TURNING_INSERT', 'GROOVING', 'THREADING', 'BORING_BAR', 'DRILL', 'CENTER_DRILL', 'REAMER', 'TAP', 'END_MILL',
+  'FACE_MILL', 'BALL_NOSE', 'CHAMFER_MILL', 'SLOT_MILL', 'DEBURR', 'SAW_BLADE', 'GRINDING_WHEEL', 'OTHER',
+] as const
+
+const plannedToolZ = z.object({
+  position: nullableStr,
+  existingToolCode: nullableStr,
+  name: z.string(),
+  toolType: z.enum(TOOL_TYPES),
+  specification: nullableStr,
+  insertGrade: nullableStr,
+  quantity: z.number().int(),
+  expectedLifePieces: z.number().int().nullable(),
+  cuttingSpeedMmin: nullableNum,
+  feedMmRev: nullableNum,
+})
+export type PlannedTool = z.infer<typeof plannedToolZ>
 
 const plannedOperationZ = z.object({
   sequence: z.number().int(),
@@ -515,7 +533,7 @@ const plannedOperationZ = z.object({
   surfaceFinishRa: nullableNum,
   qualityCheckType: z.enum(['FIRST_PIECE', 'SAMPLING', '100%']),
   inspectionFrequency: z.number().int().nullable(),
-  tools: z.array(z.string()),
+  tools: z.array(plannedToolZ),
   workInstructions: z.string(),
   reasoning: z.string(),
 })
@@ -552,7 +570,18 @@ const processPlanJsonSchema = S.obj({
     surfaceFinishRa: S.nnum,
     qualityCheckType: S.enum(['FIRST_PIECE', 'SAMPLING', '100%']),
     inspectionFrequency: S.nint,
-    tools: S.strArr,
+    tools: S.arr(S.obj({
+      position: S.nstr,
+      existingToolCode: S.nstr,
+      name: S.str,
+      toolType: S.enum(TOOL_TYPES),
+      specification: S.nstr,
+      insertGrade: S.nstr,
+      quantity: S.int,
+      expectedLifePieces: S.nint,
+      cuttingSpeedMmin: S.nnum,
+      feedMmRev: S.nnum,
+    })),
     workInstructions: S.str,
     reasoning: S.str,
   })),
@@ -572,7 +601,13 @@ Rules:
 - Cutting data: realistic values for the material and tooling (carbide unless the material needs otherwise). spindleRpm follows from cutting speed and the governing diameter. Use null where a value does not apply (e.g. inspection).
 - Times in minutes: setupTimeMin per batch, cycleTimeMin per piece, realistic for a job shop.
 - qualityCheckType: 100% for operations producing critical characteristics, otherwise FIRST_PIECE or SAMPLING with inspectionFrequency (every N pieces).
-- tools: one line per tool (e.g. "T01 CNMG 120408 roughing insert, PCLNR 2525 holder").
+- tools: the CUTTING tools of the operation only — never measuring instruments (CMM, vernier, micrometer, gauges: those are checks, not tools). One entry per tool:
+  position: turret / magazine position (T01, T02, … continuing across operations), null for manual tools;
+  existingToolCode: the code of the TOOL MASTER entry that is the same tool (same type and size / insert), otherwise null (a new master entry is then created from this tool);
+  name: short master name, e.g. "CNMG 120408 turning insert", "Twist drill Ø19", "End mill Ø12 4F carbide";
+  toolType: from the list; specification: ISO insert code / diameter / holder, e.g. "CNMG 120408 + PCLNR 2525"; insertGrade: e.g. "P25", "K20" (null when not an insert);
+  quantity: tools of this kind used; expectedLifePieces: realistic pieces per edge / tool for this material and cut;
+  cuttingSpeedMmin / feedMmRev: this tool's cutting data (feed per rev; for milling cutters the feed per rev of the cutter).
 - workInstructions: numbered step-by-step instructions an operator can follow at the machine: clamping/datum, sequence of cuts, in-process checks with the gauge to use, deburr and handling notes.
 - reasoning: one or two sentences on why this grouping and machine.
 - assumptions: anything you had to assume (stock size, batch size, missing tolerances).`
@@ -634,6 +669,7 @@ export async function planProcess(params: {
   sizeVariant: string | null
   dimensions: Array<{ ref: string } & ProcessDimension>
   operationMaster: Array<{ code: string; name: string; operationType: string }>
+  toolMaster: Array<{ code: string; name: string; toolType: string | null; specification: string | null }>
   machines: Array<{ code: string; name: string; machineType: string; controllerMake: string | null; axes: number | null; maxRpm: number | null; maxTurningDiaMm: string | null; travels: string | null }>
 }): Promise<ProcessPlanResult> {
   const dimLines = params.dimensions.map(d => dimensionLine(d, `${d.ref}: `)).join('\n')
@@ -644,6 +680,10 @@ export async function planProcess(params: {
 
   const opLines = params.operationMaster.length
     ? params.operationMaster.map(o => `- ${o.code}: ${o.name} (${o.operationType})`).join('\n')
+    : '(empty)'
+
+  const toolLines = params.toolMaster.length
+    ? params.toolMaster.map(t => `- ${t.code}: ${t.name}${t.toolType ? ` (${t.toolType})` : ''}${t.specification ? ` — ${t.specification}` : ''}`).join('\n')
     : '(empty)'
 
   const text = `PART: ${params.itemName}
@@ -663,6 +703,9 @@ ${machineLines}
 
 OPERATION MASTER:
 ${opLines}
+
+TOOL MASTER:
+${toolLines}
 
 Create the process plan.`
 

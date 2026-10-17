@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
 import { CostBreakdownView } from '@/components/sales/CostBreakdownModal'
+import { rejectionText } from '@/components/sales/RejectionInput'
+import { ScrapPriceInline } from './ItemExtraFields'
 import { salesApi } from '@/lib/api'
 import { formatCurrency } from '@/lib/utils'
 import type { PieceCost } from '@/types'
@@ -23,7 +25,7 @@ function useDebounced<T>(value: T, ms = 400) {
 
 /**
  * Item → Piece cost: what one piece costs to make from the routing (machine time × machine-type rate, hand work
- * at the labour rate, material from the BOM, tooling wear, outsourced steps, scrap) and the price a new quote
+ * at the labour rate, material on the input weight + BOM, tooling wear, outsourced steps, rejection) and the price a new quote
  * line would get with the shop defaults (overhead, margin, packing & forwarding, freight). Same calculation as
  * the quotation, so what you see here is what the customer is quoted.
  */
@@ -89,14 +91,27 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className="rounded-lg border p-4">
                   <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Cost to make one piece</p>
-                  <Row label="Material (BOM)" value={p.materialCost} missing={b.material.length === 0} />
+                  <Row label="Material (input weight × price)" value={p.materialCost} missing={b.material.length === 0} />
                   <Row label="Machining & hand work" value={machining} hint={`${b.operations.filter((o) => !o.isExternal).length} steps`} />
                   <Row label="Tooling wear" value={p.toolingCost} />
                   <Row label="Outsourced processes" value={p.outsourcingCost} />
                   <Row label="Direct cost" value={p.baseCost} strong />
-                  <Row label={`Scrap allowance (${p.scrapPct}%${b.scrap.source === 'HISTORY' ? ', from history' : ''})`} value={p.scrapAmount} />
+                  <Row label={`Rejection allowance (${rejectionText(p.scrapPct)}${b.scrap.source === 'HISTORY' ? `, from ${b.scrap.pieces} pcs made` : ', shop default'})`} value={p.scrapAmount} />
                   <Row label={`Overhead (${p.overheadPct}%)`} value={p.overheadAmount} />
                   <Row label="Cost per piece" value={manufacturingCost} strong big />
+                  {b.metalScrap && (
+                    <div className="mt-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                      <p className="font-medium">Machining scrap — your extra income (not in the price)</p>
+                      <p className="mt-0.5">
+                        {b.metalScrap.inputKg} kg in → {b.metalScrap.finishKg} kg finished = <b>{b.metalScrap.scrapKg} kg/pc</b> ({b.metalScrap.scrapPct}%)
+                        {b.metalScrap.scrapValue !== null
+                          ? <> · sells for <b>{money(b.metalScrap.scrapValue)}</b>/pc, <b>{money(b.metalScrap.scrapValue * p.qty)}</b> for {p.qty} pcs</>
+                          : b.metalScrap.materialId
+                            ? <span className="mt-1 block"><ScrapPriceInline materialId={b.metalScrap.materialId} materialName={b.metalScrap.materialName} /></span>
+                            : <> · set a scrap price on the material to see its value</>}
+                      </p>
+                    </div>
+                  )}
                 </div>
                 <div className="rounded-lg border bg-muted/30 p-4">
                   <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Price for the customer (shop defaults)</p>
@@ -116,7 +131,7 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
 
               {gaps.length > 0 && (
                 <div className="flex flex-wrap gap-2">
-                  {gaps.some((g) => g.includes('BOM')) && <Button size="sm" variant="outline" onClick={() => onGoToTab('bom')}>Add material to the BOM</Button>}
+                  {gaps.some((g) => g.includes('raw material') || g.includes('input weight')) && <Button size="sm" variant="outline" onClick={() => onGoToTab('details')}>Set material &amp; weights</Button>}
                   {gaps.some((g) => g.includes('hour rate') || g.includes('machine and no fixed rate')) && (
                     <Button size="sm" variant="outline" asChild><Link to="/master/machines">Enter machine costs</Link></Button>
                   )}

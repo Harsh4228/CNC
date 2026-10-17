@@ -3,6 +3,7 @@ import { Modal } from '@/components/shared/Modal'
 import { Badge } from '@/components/ui/badge'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { enumLabel } from '@/lib/machineCost'
+import { rejectionText } from './RejectionInput'
 import type { CostBreakdown } from '@/types'
 
 interface Props {
@@ -65,15 +66,15 @@ export function CostBreakdownView({ breakdown: b }: { breakdown: CostBreakdown }
               : <Badge variant="error">No routing</Badge>}
             <Badge variant="outline">Qty {b.qty}</Badge>
             <Badge variant="outline">Lot size {b.lotSize}</Badge>
-            {b.weightKg !== null && <Badge variant="outline">{b.weightKg} kg</Badge>}
+            {b.weightKg !== null && <Badge variant="outline">Finish {b.weightKg} kg</Badge>}
             <Badge variant={b.scrap.source === 'HISTORY' ? 'info' : 'outline'}>
-              Scrap {b.scrap.pct}% · {b.scrap.source === 'HISTORY' ? `from ${b.scrap.pieces} pcs made` : 'shop default'}
+              Rejection {rejectionText(b.scrap.pct)} · {b.scrap.source === 'HISTORY' ? `from ${b.scrap.pieces} pcs made` : 'shop default'}
             </Badge>
           </div>
 
           <section>
             <h4 className="mb-2 font-semibold">Material</h4>
-            {b.material.length === 0 ? <p className="text-muted-foreground">No BOM</p> : (
+            {b.material.length === 0 ? <p className="text-muted-foreground">No raw material</p> : (
               <table className="w-full">
                 <thead><tr className="border-b text-xs text-muted-foreground">
                   <th className="pb-1 text-left font-medium">Material</th>
@@ -84,7 +85,10 @@ export function CostBreakdownView({ breakdown: b }: { breakdown: CostBreakdown }
                 <tbody className="divide-y">
                   {b.material.map(m => (
                     <tr key={m.materialId}>
-                      <td className="py-1">{m.name} <span className="text-xs text-muted-foreground">{m.code}</span></td>
+                      <td className="py-1">
+                        {m.name} <span className="text-xs text-muted-foreground">{m.code}</span>
+                        {m.fromItemWeight && <span className="ml-1 text-xs text-muted-foreground">· input weight</span>}
+                      </td>
                       <td className="py-1 text-right">{m.qtyPerPiece} {m.unit}</td>
                       <td className="py-1 text-right">{money(m.unitCost)}</td>
                       <td className="py-1 text-right font-medium">{money(m.cost)}</td>
@@ -92,6 +96,13 @@ export function CostBreakdownView({ breakdown: b }: { breakdown: CostBreakdown }
                   ))}
                 </tbody>
               </table>
+            )}
+            {b.metalScrap && (
+              <p className="mt-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                Machining scrap {b.metalScrap.scrapKg} kg/pc ({b.metalScrap.inputKg} → {b.metalScrap.finishKg} kg, {b.metalScrap.scrapPct}%)
+                {b.metalScrap.scrapValue !== null && <> sells for <b>{money(b.metalScrap.scrapValue)}</b>/pc at {money(b.metalScrap.scrapRate)}/kg</>}
+                {' '}— your income, not taken off the price.
+              </p>
             )}
           </section>
 

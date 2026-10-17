@@ -1,6 +1,6 @@
 {
-  "id": "4e7d072c-3cec-4ac2-a9e3-b25577bf9a0a",
-  "prevId": "6692bcb0-ab65-4c91-87a7-b84a6fceb86f",
+  "id": "6692bcb0-ab65-4c91-87a7-b84a6fceb86f",
+  "prevId": "3c378c9b-fda8-4d45-bd71-de157466f79a",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -841,6 +841,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "raw_material_id": {
+          "name": "raw_material_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -851,6 +857,19 @@
           "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "items_raw_material_id_materials_id_fk": {
+          "name": "items_raw_material_id_materials_id_fk",
+          "tableFrom": "items",
+          "tableTo": "materials",
+          "columnsFrom": [
+            "raw_material_id"
           ],
           "columnsTo": [
             "id"
@@ -1384,20 +1403,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "owner_type": {
-          "name": "owner_type",
-          "type": "material_owner",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'OWN'"
-        },
-        "weight_per_piece_kg": {
-          "name": "weight_per_piece_kg",
-          "type": "numeric(10, 3)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "unit_cost": {
           "name": "unit_cost",
           "type": "numeric(12, 2)",
@@ -1410,6 +1415,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "scrap_rate": {
+          "name": "scrap_rate",
+          "type": "numeric(12, 2)",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -11807,14 +11818,6 @@
         "WELDING",
         "INSPECTION",
         "OTHER"
-      ]
-    },
-    "public.material_owner": {
-      "name": "material_owner",
-      "schema": "public",
-      "values": [
-        "OWN",
-        "CUSTOMER"
       ]
     },
     "public.material_type": {

@@ -20,6 +20,7 @@ type MaterialRow = {
   unit: string
   weightPerPieceKg: string | null
   unitCost?: string | null   // absent for roles without cost access
+  scrapRate?: string | null
   isActive: boolean
 }
 
@@ -30,13 +31,14 @@ type MaterialFormData = {
   unit: string
   weightPerPieceKg: string
   unitCost: string
+  scrapRate: string
   isActive: boolean
 }
 
 const UNITS = ['KG', 'GM', 'LTR', 'ML', 'MTR', 'MM', 'NOS', 'PCS', 'SET', 'BOX', 'ROLL', 'SHEET']
 
 const EMPTY: MaterialFormData = {
-  code: '', name: '', materialType: 'RAW_MATERIAL', unit: 'KG', weightPerPieceKg: '', unitCost: '', isActive: true,
+  code: '', name: '', materialType: 'RAW_MATERIAL', unit: 'KG', weightPerPieceKg: '', unitCost: '', scrapRate: '', isActive: true,
 }
 
 const toForm = (m: MaterialRow): MaterialFormData => ({
@@ -46,6 +48,7 @@ const toForm = (m: MaterialRow): MaterialFormData => ({
   unit: m.unit,
   weightPerPieceKg: m.weightPerPieceKg ? String(Number(m.weightPerPieceKg)) : '',
   unitCost: m.unitCost ? String(Number(m.unitCost)) : '',
+  scrapRate: m.scrapRate ? String(Number(m.scrapRate)) : '',
   isActive: m.isActive,
 })
 
@@ -84,7 +87,9 @@ function MaterialFormBody({ editing }: { editing: MaterialRow | null }) {
         ...rest,
         weightPerPieceKg: isPieceUnit(form.unit) && form.weightPerPieceKg ? String(form.weightPerPieceKg) : null,
         // Roles without cost access never see unitCost — don't overwrite it
-        ...(showCost ? { unitCost: form.unitCost ? String(form.unitCost) : null } : { unitCost: undefined }),
+        ...(showCost
+          ? { unitCost: form.unitCost ? String(form.unitCost) : null, scrapRate: form.scrapRate ? String(form.scrapRate) : null }
+          : { unitCost: undefined, scrapRate: undefined }),
       }
       return editing ? masterApi.updateMaterial(editing.id, payload) : masterApi.createMaterial(payload)
     },
@@ -163,8 +168,12 @@ function MaterialFormBody({ editing }: { editing: MaterialRow | null }) {
           </FormField>
         )}
 
-        {showCost && <FormField label="Unit Cost (₹)" className="md:col-span-2">
+        {showCost && <FormField label={`Price (₹ per ${watch('unit') || 'unit'})`} hint="What you pay for this material">
           <Input {...register('unitCost')} type="number" step="0.01" min="0" placeholder="0.00" />
+        </FormField>}
+
+        {showCost && <FormField label="Scrap price (₹ per kg)" hint="What the scrap dealer pays for its chips / turnings">
+          <Input {...register('scrapRate')} type="number" step="0.01" min="0" placeholder="0.00" />
         </FormField>}
 
         {editing && (

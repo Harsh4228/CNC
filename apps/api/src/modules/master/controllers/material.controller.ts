@@ -11,7 +11,7 @@ import { isPieceUnit } from '@/utils/units'
 import { nextMaterialCode } from '../materialCode'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
-const materialRules: RedactRules = { cost: ['unitCost'] }
+const materialRules: RedactRules = { cost: ['unitCost', 'scrapRate'] }
 
 export const materialController = {
   /** Materials with available stock, lot count and a stock status (OUT / OK). */

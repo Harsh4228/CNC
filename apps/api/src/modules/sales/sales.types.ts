@@ -9,6 +9,8 @@ export interface MaterialCostLine {
   unit: string
   unitCost: number | null
   cost: number
+  /** The item's raw material, costed on its input weight */
+  fromItemWeight?: boolean
 }
 
 export interface ToolCostLine {
@@ -52,6 +54,12 @@ export interface CostBreakdown {
   lotSize: number
   weightKg: number | null
   material: MaterialCostLine[]
+  /** Machining scrap per piece (input − finish weight) and what it sells for — info only, not in the price.
+   *  Absent on lines costed before this existed. */
+  metalScrap?: {
+    inputKg: number; finishKg: number; scrapKg: number; scrapPct: number; scrapRate: number | null; scrapValue: number | null
+    materialId?: string; materialName?: string | null
+  } | null
   operations: OperationCostLine[]
   scrap: { pct: number; source: 'HISTORY' | 'DEFAULT'; pieces: number }
   routing: { id: string; status: 'APPROVED' | 'DRAFT' } | null

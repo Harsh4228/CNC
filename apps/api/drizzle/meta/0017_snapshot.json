@@ -1,5 +1,5 @@
 {
-  "id": "6692bcb0-ab65-4c91-87a7-b84a6fceb86f",
+  "id": "3c378c9b-fda8-4d45-bd71-de157466f79a",
   "prevId": "84ae8fe6-9727-435e-96e3-23c7998e648b",
   "version": "7",
   "dialect": "postgresql",
@@ -809,6 +809,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "raw_material_id": {
+          "name": "raw_material_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "varchar(10)",
@@ -851,6 +857,19 @@
           "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "items_raw_material_id_materials_id_fk": {
+          "name": "items_raw_material_id_materials_id_fk",
+          "tableFrom": "items",
+          "tableTo": "materials",
+          "columnsFrom": [
+            "raw_material_id"
           ],
           "columnsTo": [
             "id"
@@ -1384,8 +1403,26 @@
           "primaryKey": false,
           "notNull": true
         },
+        "min_stock_qty": {
+          "name": "min_stock_qty",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reorder_qty": {
+          "name": "reorder_qty",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "unit_cost": {
           "name": "unit_cost",
+          "type": "numeric(12, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scrap_rate": {
+          "name": "scrap_rate",
           "type": "numeric(12, 2)",
           "primaryKey": false,
           "notNull": false

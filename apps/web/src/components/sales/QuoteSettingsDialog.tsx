@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
+import { RejectionInput } from './RejectionInput'
 import type { CostingSettings, QuoteTerms } from '@/types'
 
 type NumField = keyof CostingSettings
@@ -14,7 +15,7 @@ type NumField = keyof CostingSettings
 const NUMBER_FIELDS: { key: NumField; label: string; hint: string; suffix: string }[] = [
   { key: 'defaultOverheadPercent', label: 'Overhead', hint: 'Rent, office staff, admin… as % of cost', suffix: '%' },
   { key: 'defaultMarginPercent', label: 'Margin', hint: 'Profit on top of cost', suffix: '%' },
-  { key: 'defaultScrapPercent', label: 'Scrap allowance', hint: 'Used until an item has production history', suffix: '%' },
+  { key: 'defaultScrapPercent', label: 'Rejection allowance', hint: 'Bad pieces the good ones pay for — used until an item has production history', suffix: 'pcs' },
   { key: 'packingPercent', label: 'Packing & forwarding', hint: '% of the ex-works price, on every new line', suffix: '%' },
   { key: 'freightPerKg', label: 'Freight per kg', hint: '0 = ex-works, freight extra', suffix: '₹/kg' },
   { key: 'labourRatePerHour', label: 'Labour rate', hint: 'Hand work: inspection, deburring, assembly', suffix: '₹/hr' },
@@ -79,13 +80,19 @@ export function QuoteSettingsDialog({ open, onOpenChange }: { open: boolean; onO
           <h4 className="mb-3 text-sm font-semibold">Pricing</h4>
           <div className="grid gap-3 sm:grid-cols-2">
             {NUMBER_FIELDS.map((f) => (
-              <FormField key={f.key} label={`${f.label} (${f.suffix})`} hint={f.hint}>
-                <Input type="number" min="0" step="0.1" value={nums[f.key] ?? ''} onChange={(e) => setNums({ ...nums, [f.key]: e.target.value })} />
-              </FormField>
+              f.key === 'defaultScrapPercent' ? (
+                <FormField key={f.key} label={f.label} hint={f.hint} className="sm:col-span-2">
+                  <RejectionInput value={nums[f.key] ?? ''} onChange={(pct) => setNums({ ...nums, [f.key]: pct === '' ? '0' : pct })} />
+                </FormField>
+              ) : (
+                <FormField key={f.key} label={`${f.label} (${f.suffix})`} hint={f.hint}>
+                  <Input type="number" min="0" step="0.1" value={nums[f.key] ?? ''} onChange={(e) => setNums({ ...nums, [f.key]: e.target.value })} />
+                </FormField>
+              )
             ))}
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            Price per piece = (material + machining + tooling + outsourcing + other) ÷ (1 − scrap) × (1 + overhead) × (1 + margin),
+            Price per piece = (material + machining + tooling + outsourcing + other) ÷ (1 − rejection) × (1 + overhead) × (1 + margin),
             then + packing &amp; forwarding %, + freight, + one-time costs ÷ qty. GST is added on the quotation total.
           </p>
         </section>

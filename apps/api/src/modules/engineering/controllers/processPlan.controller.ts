@@ -2,7 +2,7 @@
 import { Request, Response, NextFunction } from 'express'
 import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { drawingDimensions, operations, itemRoutings, routingOperations, operationGauges } from '@/db/schema'
+import { drawingDimensions, operations, itemRoutings, routingOperations, operationGauges, operationTools } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { startAiJob } from '@/services/aiJobs'
@@ -11,6 +11,7 @@ import { ensureItemRouting, assertStepsRemovable, markRoutingEdited, routingStep
 import { findPrimaryRevision } from '../drawingLinks'
 import { planProcessForRevision, loadRevision, assertPlanSource, dimensionColumns, balloonOrder, cut } from '../engineeringFlow'
 import type { ConfirmPlanBody } from '../engineering.types'
+import { resolvePlanTools } from '../planTools'
 
 export const processPlanController = {
   /** AI step: runs as a background job — the response is { jobId }, poll GET /ai-jobs/:jobId. */
@@ -33,7 +34,7 @@ export const processPlanController = {
       await assertPlanSource(rev, 'create the routing')
       const itemId = rev.itemId
 
-      const routingId = await db.transaction(async tx => {
+      const { routingId, createdTools } = await db.transaction(async tx => {
         // Resolve every operation against the master (code → name), creating missing master entries
         const master = await tx.select({ id: operations.id, code: operations.code, name: operations.name }).from(operations)
         const codes = new Set(master.map(m => m.code.toUpperCase()))
@@ -66,11 +67,16 @@ export const processPlanController = {
         await tx.update(itemRoutings).set({ needsReview: false, drawingRevisionId: builtFor }).where(eq(itemRoutings.id, routing.id))
 
         const num = (v: number | null | undefined) => (v == null || !isFinite(v) ? null : String(v))
+        // Planned cutting tools → tool master (matched or created) → each step's tool list
+        const planTools = await resolvePlanTools(tx, body.operations)
+        // Steps are numbered 1, 2, 3 in the plan's order (the AI may number them 10, 20, 30)
+        const stepNo = new Map(body.operations.map((op, i) => [i, op.sequence] as const)
+          .sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([i], rank) => [i, rank + 1]))
         const inserted = await tx.insert(routingOperations).values(body.operations.map((op, i) => {
           const fixtureLong = op.fixtureNote && op.fixtureNote.length > 100
           return {
             routingId: routing.id,
-            sequence: op.sequence,
+            sequence: stepNo.get(i)!,
             operationId: operationIds[i],
             machineType: op.machineType,
             isExternal: op.isExternal,
@@ -88,11 +94,14 @@ export const processPlanController = {
             workInstructions: [fixtureLong ? `Fixture / clamping: ${op.fixtureNote}` : null, op.workInstructions?.trim() || null]
               .filter(Boolean).join('\n\n') || null,
             notes: [
-              op.tools.length ? `Tools:\n${op.tools.map(t => `- ${t}`).join('\n')}` : null,
+              planTools.perOp[i].instruments.length ? `Check with: ${planTools.perOp[i].instruments.join(', ')}` : null,
               op.reasoning ? `Planning note: ${op.reasoning}` : null,
             ].filter(Boolean).join('\n\n') || null,
           }
         })).returning({ id: routingOperations.id })
+
+        const toolRows = inserted.flatMap((o, i) => planTools.perOp[i].rows.map(r => ({ ...r, routingOperationId: o.id })))
+        if (toolRows.length) await tx.insert(operationTools).values(toolRows)
 
         // Re-link this drawing's dimensions to the new operations
         await tx.update(drawingDimensions).set({ routingOperationId: null, updatedAt: new Date() })
@@ -133,10 +142,13 @@ export const processPlanController = {
             }
           })
         if (gaugeRows.length) await tx.insert(operationGauges).values(gaugeRows)
-        return routing.id
+        return { routingId: routing.id, createdTools: planTools.created }
       })
 
-      success(res, await findRouting(routingId), 'Routing created from process plan', 201)
+      const message = createdTools.length
+        ? `Routing created from process plan — ${createdTools.length} new tool${createdTools.length === 1 ? '' : 's'} added to the tool master`
+        : 'Routing created from process plan'
+      success(res, await findRouting(routingId), message, 201)
     } catch (err) { next(err) }
   },
 }

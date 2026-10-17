@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, boolean, timestamp, pgEnum,
-  integer, numeric, text, time, json, jsonb, unique, uniqueIndex
+  integer, numeric, text, time, json, jsonb, unique, uniqueIndex, type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { relations, sql } from 'drizzle-orm'
 
@@ -193,7 +193,7 @@ export const items = pgTable('items', {
   category: varchar('category', { length: 100 }),
   drawingNo: varchar('drawing_no', { length: 100 }),
   materialSpec: varchar('material_spec', { length: 255 }),
-  weightKg: numeric('weight_kg', { precision: 10, scale: 3 }),
+  weightKg: numeric('weight_kg', { precision: 10, scale: 3 }),              // finish weight per piece
   unit: varchar('unit', { length: 20 }).notNull().default('pcs'),
   customerId: uuid('customer_id').references(() => customers.id),
   // The customer's own part number (they quote / order with it)
@@ -203,7 +203,9 @@ export const items = pgTable('items', {
   stockSizeMm: numeric('stock_size_mm', { precision: 10, scale: 3 }),     // Ø / across flats / thickness
   stockWidthMm: numeric('stock_width_mm', { precision: 10, scale: 3 }),   // flat / plate width
   stockLengthMm: numeric('stock_length_mm', { precision: 10, scale: 3 }), // cut length incl. facing / parting
-  stockWeightKg: numeric('stock_weight_kg', { precision: 10, scale: 3 }), // gross input weight per piece
+  stockWeightKg: numeric('stock_weight_kg', { precision: 10, scale: 3 }), // input weight per piece (casting / cut bar)
+  // Main raw material: input weight × its price is the material cost; input − finish weight is the scrap
+  rawMaterialId: uuid('raw_material_id').references((): AnyPgColumn => materials.id),
   // DRAFT until released (needs an approved primary drawing + approved routing); only RELEASED items are quoted / made
   status: varchar('status', { length: 10 }).notNull().default('DRAFT'),
   releasedAt: timestamp('released_at'),
@@ -330,6 +332,8 @@ export const materials = pgTable('materials', {
   // Same for every piece of this material (a different weight is a different material). Piece units only.
   weightPerPieceKg: numeric('weight_per_piece_kg', { precision: 10, scale: 3 }),
   unitCost: numeric('unit_cost', { precision: 12, scale: 2 }),
+  // What the scrap dealer pays per kg of this material's chips / turnings (₹/kg)
+  scrapRate: numeric('scrap_rate', { precision: 12, scale: 2 }),
   isActive: boolean('is_active').notNull().default(true),
 })
 

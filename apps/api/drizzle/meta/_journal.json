@@ -124,22 +124,29 @@
     {
       "idx": 17,
       "version": "7",
-      "when": 1792261850000,
-      "tag": "0017_giant_lenny_balinger",
+      "when": 1792260491577,
+      "tag": "0017_item_scrap_weights",
       "breakpoints": true
     },
     {
       "idx": 18,
       "version": "7",
-      "when": 1792261860000,
-      "tag": "0018_fine_fantastic_four",
+      "when": 1792261850000,
+      "tag": "0018_giant_lenny_balinger",
       "breakpoints": true
     },
     {
       "idx": 19,
       "version": "7",
+      "when": 1792261860000,
+      "tag": "0019_fine_fantastic_four",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
       "when": 1792262938167,
-      "tag": "0019_colorful_amazoness",
+      "tag": "0020_colorful_amazoness",
       "breakpoints": true
     }
   ]

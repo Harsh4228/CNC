@@ -661,7 +661,9 @@ export interface CostBreakdown {
   qty: number
   lotSize: number
   weightKg: number | null
-  material: { materialId: string; code: string | null; name: string | null; qtyPerPiece: number; unit: string; unitCost: number | null; cost: number }[]
+  material: { materialId: string; code: string | null; name: string | null; qtyPerPiece: number; unit: string; unitCost: number | null; cost: number; fromItemWeight?: boolean }[]
+  /** Machining scrap per piece (input − finish weight) and what it sells for — info only, never in the price */
+  metalScrap?: { inputKg: number; finishKg: number; scrapKg: number; scrapPct: number; scrapRate: number | null; scrapValue: number | null; materialId?: string; materialName?: string | null } | null
   operations: OperationCostLine[]
   scrap: { pct: number; source: 'HISTORY' | 'DEFAULT'; pieces: number }
   routing: { id: string; status: 'APPROVED' | 'DRAFT' } | null

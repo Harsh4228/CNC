@@ -173,6 +173,7 @@ const itemFields = {
   stockWidthMm: optNum,
   stockLengthMm: optNum,
   stockWeightKg: optNum,
+  rawMaterialId: optUuid,
   isActive: bool.optional(),
 }
 // createItemSchema / updateItemSchema are defined after bomLine (they carry the BOM + drawing links)
@@ -299,6 +300,7 @@ const materialFields = {
   unit: reqText(20),
   weightPerPieceKg: optNum,
   unitCost: optNum,
+  scrapRate: optNum,
   isActive: bool.optional(),
 }
 export const createMaterialSchema = z.object(materialFields)

@@ -21,7 +21,7 @@ import { db } from '@/config/database'
 import { env } from '@/config/env'
 import {
   drawings, drawingRevisions, drawingExtractions, drawingExtractionRuns, drawingDimensions,
-  items, machines, operations, itemRoutings, routingOperations, gauges,
+  items, machines, operations, itemRoutings, routingOperations, gauges, tools,
 } from '@/db/schema'
 import { pipelineEnabled, runDrawingPipeline, saveRun, type PipelineRun } from '@/services/drawingPipeline/pipeline'
 import { pipelineConfigured } from '@/services/llm/config'
@@ -635,10 +635,12 @@ export const planProcessForRevision = async (revisionId: string) => {
   const dims = (await db.select(dimensionColumns).from(drawingDimensions).where(eq(drawingDimensions.revisionId, revisionId))).sort(balloonOrder)
   if (!dims.length) throw new AppError('No dimensions on this drawing yet. Extract the drawing (or add dimensions) first.', 400)
 
-  const [opMaster, shopMachines] = await Promise.all([
+  const [opMaster, shopMachines, toolMaster] = await Promise.all([
     db.select({ code: operations.code, name: operations.name, operationType: operations.operationType })
       .from(operations).where(eq(operations.isActive, true)).orderBy(asc(operations.code)),
     db.select(machineInfoColumns).from(machines).where(eq(machines.isActive, true)).orderBy(asc(machines.code)),
+    db.select({ code: tools.code, name: tools.name, toolType: tools.toolType, specification: tools.specification })
+      .from(tools).where(eq(tools.isActive, true)).orderBy(asc(tools.code)),
   ])
 
   const refs = dims.map((d, i) => ({ ref: `D${i + 1}`, dim: d }))
@@ -658,6 +660,7 @@ export const planProcessForRevision = async (revisionId: string) => {
     notes,
     dimensions: refs.map(({ ref, dim }) => ({ ref, ...dim })),
     operationMaster: opMaster,
+    toolMaster,
     machines: shopMachines.map(machineForAi),
   })
 
@@ -672,7 +675,9 @@ export const planProcessForRevision = async (revisionId: string) => {
         return [d.id]
       })
       const matched = opMaster.find(m => m.code === op.existingOperationCode)
-      return { ...op, existingOperationCode: matched ? matched.code : null, dimensionIds }
+      const toolCodes = new Set(toolMaster.map(t => t.code.toUpperCase()))
+      const opTools = op.tools.map(t => ({ ...t, existingToolCode: t.existingToolCode && toolCodes.has(t.existingToolCode.toUpperCase()) ? t.existingToolCode : null }))
+      return { ...op, tools: opTools, existingOperationCode: matched ? matched.code : null, dimensionIds }
     })
   const unassigned = refs.filter(r => !assigned.has(r.dim.id))
 

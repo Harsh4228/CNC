@@ -1,6 +1,6 @@
 {
-  "id": "9611d794-92a5-446f-9047-4527988be131",
-  "prevId": "4e7d072c-3cec-4ac2-a9e3-b25577bf9a0a",
+  "id": "4e7d072c-3cec-4ac2-a9e3-b25577bf9a0a",
+  "prevId": "6692bcb0-ab65-4c91-87a7-b84a6fceb86f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -841,6 +841,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "raw_material_id": {
+          "name": "raw_material_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -851,6 +857,19 @@
           "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "items_raw_material_id_materials_id_fk": {
+          "name": "items_raw_material_id_materials_id_fk",
+          "tableFrom": "items",
+          "tableTo": "materials",
+          "columnsFrom": [
+            "raw_material_id"
           ],
           "columnsTo": [
             "id"
@@ -1410,6 +1429,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "scrap_rate": {
+          "name": "scrap_rate",
+          "type": "numeric(12, 2)",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -4833,19 +4858,11 @@
           "primaryKey": false,
           "notNull": true
         },
-        "source": {
-          "name": "source",
-          "type": "grn_source",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'PO'"
-        },
         "po_id": {
           "name": "po_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "vendor_id": {
           "name": "vendor_id",
@@ -4871,12 +4888,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "challan_date": {
-          "name": "challan_date",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        },
         "notes": {
           "name": "notes",
           "type": "text",
@@ -4897,30 +4908,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "goods_receipts_direct_challan_uq": {
-          "name": "goods_receipts_direct_challan_uq",
-          "columns": [
-            {
-              "expression": "vendor_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lower(\"challan_no\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"goods_receipts\".\"source\" = 'DIRECT'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "goods_receipts_po_id_purchase_orders_id_fk": {
           "name": "goods_receipts_po_id_purchase_orders_id_fk",
@@ -4984,19 +4972,7 @@
           "name": "po_item_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "material_id": {
-          "name": "material_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "unit": {
-          "name": "unit",
-          "type": "varchar(20)",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "qty_received": {
           "name": "qty_received",
@@ -5051,19 +5027,6 @@
           "tableTo": "po_items",
           "columnsFrom": [
             "po_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "gr_items_material_id_materials_id_fk": {
-          "name": "gr_items_material_id_materials_id_fk",
-          "tableFrom": "gr_items",
-          "tableTo": "materials",
-          "columnsFrom": [
-            "material_id"
           ],
           "columnsTo": [
             "id"
@@ -12004,14 +11967,6 @@
         "INVOICED",
         "CLOSED",
         "CANCELLED"
-      ]
-    },
-    "public.grn_source": {
-      "name": "grn_source",
-      "schema": "public",
-      "values": [
-        "PO",
-        "DIRECT"
       ]
     },
     "public.po_status": {

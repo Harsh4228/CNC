@@ -199,7 +199,7 @@ export const routingController = {
         if (removed.length) await tx.delete(routingOperations).where(inArray(routingOperations.id, removed.map(r => r.id)))
 
         for (const [i, { id, tools: opTools, gauges: opGauges, ...op }] of ops.entries()) {
-          const values = { ...op, routingId, sequence: op.sequence ?? (i + 1) * 10, isExternal: op.isExternal ?? false }
+          const values = { ...op, routingId, sequence: op.sequence ?? i + 1, isExternal: op.isExternal ?? false }
           let opId = id
           if (opId) {
             await tx.update(routingOperations).set(values).where(eq(routingOperations.id, opId))

@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  items, customers, itemBom, materials, workOrders, drawings, drawingRevisions,
+  items, customers, itemBom, materials, workOrders, drawings, drawingRevisions, drawingExtractions,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
@@ -13,10 +13,13 @@ import { findRouting } from './routing.controller'
 import { setItemDrawings, syncItemPrimary, flagRoutingForReview } from '@/modules/engineering/drawingLinks'
 import { ensureItemRouting } from '../itemRouting'
 import { releaseItem, unreleaseItem, releaseBlockers, findDuplicateItems } from '../itemRelease'
+import { itemScrap, bomRawMaterial } from '../itemScrap'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
-const bomRules: RedactRules = { cost: ['unitCost', 'lineCost'] }
-const itemRules: RedactRules = { nested: { bom: bomRules } }
+const bomRules: RedactRules = { cost: ['unitCost', 'lineCost', 'scrapRate'] }
+const itemRules: RedactRules = {
+  nested: { bom: bomRules, rawMaterial: { cost: ['unitCost', 'scrapRate'] }, scrap: { cost: ['scrapValue'] } },
+}
 
 /** BOM lines with material code / name, unit cost and cost per piece (cost fields redacted per role by callers). */
 const findBom = async (itemId: string) => {
@@ -24,7 +27,8 @@ const findBom = async (itemId: string) => {
     .select({
       id: itemBom.id, materialId: itemBom.materialId, quantityPerPiece: itemBom.quantityPerPiece,
       unit: itemBom.unit, notes: itemBom.notes, materialCode: materials.code, materialName: materials.name,
-      unitCost: materials.unitCost,
+      unitCost: materials.unitCost, materialType: materials.materialType, materialUnit: materials.unit,
+      scrapRate: materials.scrapRate,
     })
     .from(itemBom)
     .leftJoin(materials, eq(itemBom.materialId, materials.id))
@@ -44,9 +48,12 @@ const findDrawings = async (itemId: string) => {
       id: drawings.id, drawingNo: drawings.drawingNo, title: drawings.title, drawingType: drawings.drawingType,
       isPrimary: drawings.isPrimary, currentRevision: drawings.currentRevision,
       filePath: drawingRevisions.filePath, approvedAt: drawingRevisions.approvedAt,
+      // Part weight read from the drawing (AI reading) — offered for the item's input / finish weight
+      weightKg: sql<string | null>`(${drawingExtractions.rawResult} -> 'part' ->> 'estimatedWeightKg')`,
     })
     .from(drawings)
     .leftJoin(drawingRevisions, and(eq(drawingRevisions.drawingId, drawings.id), eq(drawingRevisions.isCurrent, true)))
+    .leftJoin(drawingExtractions, eq(drawingExtractions.revisionId, drawingRevisions.id))
     .where(eq(drawings.itemId, itemId))
     .orderBy(desc(drawings.isPrimary), asc(drawings.drawingNo))
   return rows
@@ -58,16 +65,29 @@ const findItem = async (id: string) => {
       ...itemCols, description: items.description, weightKg: items.weightKg, customerName: customers.name,
       stockShape: items.stockShape, stockSizeMm: items.stockSizeMm, stockWidthMm: items.stockWidthMm,
       stockLengthMm: items.stockLengthMm, stockWeightKg: items.stockWeightKg, releasedAt: items.releasedAt,
+      rawMaterialId: items.rawMaterialId, rmCode: materials.code, rmName: materials.name, rmUnit: materials.unit,
+      rmUnitCost: materials.unitCost, rmScrapRate: materials.scrapRate,
     })
     .from(items)
     .leftJoin(customers, eq(items.customerId, customers.id))
+    .leftJoin(materials, eq(items.rawMaterialId, materials.id))
     .where(eq(items.id, id))
     .limit(1)
   if (!row) throw new AppError('Item not found', 404)
-  const { customerName, ...rest } = row
+  const { customerName, rmCode, rmName, rmUnit, rmUnitCost, rmScrapRate, ...rest } = row
   const [bom, itemDrawingList, blockers] = await Promise.all([findBom(id), findDrawings(id), releaseBlockers(id)])
+  // Not picked on the item yet: the BOM's raw material (fromBom — the item form preselects it, costing uses it)
+  const bomRaw = rest.rawMaterialId || !rest.stockWeightKg ? null : bomRawMaterial(bom)
+  const rawMaterial = rest.rawMaterialId
+    ? { id: rest.rawMaterialId, code: rmCode, name: rmName, unit: rmUnit, unitCost: rmUnitCost, scrapRate: rmScrapRate, fromBom: false }
+    : bomRaw && {
+      id: bomRaw.materialId, code: bomRaw.material?.code ?? null, name: bomRaw.material?.name ?? null, unit: bomRaw.materialUnit,
+      unitCost: bomRaw.unitCost, scrapRate: bomRaw.scrapRate, fromBom: true,
+    }
+  const numOrNull = (v: string | null) => (v === null ? null : Number(v))
   const item = {
-    ...rest, customer: customerName ? { name: customerName } : null, bom, drawings: itemDrawingList,
+    ...rest, customer: customerName ? { name: customerName } : null, bom, drawings: itemDrawingList, rawMaterial,
+    scrap: itemScrap(numOrNull(rest.stockWeightKg), numOrNull(rest.weightKg), numOrNull(rawMaterial?.scrapRate ?? null)),
     // What still stops a DRAFT item from being released
     releaseBlockers: rest.status === 'RELEASED' ? [] : blockers,
   }
@@ -146,7 +166,7 @@ export const itemController = {
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { bom, drawingIds, primaryDrawingId, ...fields } = req.body as ItemWithLinks
-      await assertMaterialsExist((bom ?? []).map(b => b.materialId))
+      await assertMaterialsExist([...(bom ?? []).map(b => b.materialId), ...(fields.rawMaterialId ? [fields.rawMaterialId] : [])])
       const itemId = await db.transaction(async (tx) => {
         const [item] = await tx.insert(items).values(fields).returning({ id: items.id })
         await replaceItemLinks(tx, item.id, bom, drawingIds, primaryDrawingId)
@@ -161,7 +181,7 @@ export const itemController = {
     try {
       const id = req.params.id
       const { bom, drawingIds, primaryDrawingId, ...fields } = req.body as Partial<ItemWithLinks>
-      await assertMaterialsExist((bom ?? []).map(b => b.materialId))
+      await assertMaterialsExist([...(bom ?? []).map(b => b.materialId), ...(fields.rawMaterialId ? [fields.rawMaterialId] : [])])
       await db.transaction(async (tx) => {
         const [item] = Object.keys(fields).length
           ? await tx.update(items).set(fields).where(eq(items.id, id)).returning({ id: items.id })

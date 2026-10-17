@@ -14,6 +14,7 @@ import { ItemCombobox } from '@/components/shared/ItemCombobox'
 import { FormField } from '@/components/shared/FormField'
 import { Modal } from '@/components/shared/Modal'
 import { CostBreakdownModal } from '@/components/sales/CostBreakdownModal'
+import { RejectionInput, rejectionText } from '@/components/sales/RejectionInput'
 import { LostQuoteDialog, ValidityDialog, LOST_REASON_LABEL, type LostQuoteInput } from '@/components/sales/QuotationDialogs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -463,7 +464,7 @@ export default function QuotationDetail() {
                         <th className="pb-2 text-right font-medium text-muted-foreground">Tooling</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">Outsourced</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">Other</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Scrap%</th>
+                        <th className="pb-2 text-right font-medium text-muted-foreground">Rejection</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">OH%</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">Margin%</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">NRE</th>
@@ -513,7 +514,7 @@ export default function QuotationDetail() {
                             {costCell(item.toolingCost)}
                             {costCell(item.outsourcingCost)}
                             {costCell(item.otherCost)}
-                            <td className="py-2 text-right">{Number(item.scrapPct ?? 0)}%</td>
+                            <td className="py-2 text-right whitespace-nowrap">{rejectionText(item.scrapPct)}</td>
                             <td className="py-2 text-right">{item.overheadPct ?? '-'}%</td>
                             <td className="py-2 text-right">{item.marginPct ?? '-'}%</td>
                             {costCell(item.nreCost)}
@@ -653,7 +654,7 @@ export default function QuotationDetail() {
                     {estimate.routingId ? 'From routing' : 'No routing'}
                     {estimate.isEstimate && <Badge variant="warning" className="ml-2 text-[10px]">Estimate — routing not approved</Badge>}
                     {estimate.drawingNo && <span className="ml-2 text-muted-foreground">Dwg {estimate.drawingNo} rev {estimate.drawingRevision}</span>}
-                    <span className="ml-2 text-muted-foreground">Scrap {estimate.scrapPct}% ({estimate.breakdown?.scrap.source === 'HISTORY' ? 'history' : 'default'})</span>
+                    <span className="ml-2 text-muted-foreground">Rejection {rejectionText(estimate.scrapPct)} ({estimate.breakdown?.scrap.source === 'HISTORY' ? 'history' : 'default'})</span>
                   </p>
                   {estimate.breakdown?.warnings.map((w, i) => (
                     <p key={i} className="flex items-start gap-1 text-yellow-800"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />{w}</p>
@@ -675,9 +676,11 @@ export default function QuotationDetail() {
 
           <div className="grid grid-cols-3 gap-3">
             {costInput('otherCost', 'Other (₹/pc)')}
-            <FormField label="Scrap %">
-              <Input {...register('scrapPct')} type="number" step="0.1" min="0" max="50"
-                placeholder={routingValues ? String(routingValues.scrapPct) : String(settings?.defaultScrapPercent ?? 0)} />
+            <FormField label="Rejection" className="col-span-2" hint="Empty = item history / shop default">
+              <Controller name="scrapPct" control={control} render={({ field }) => (
+                <RejectionInput value={field.value ?? ''} onChange={field.onChange}
+                  placeholderPct={routingValues ? routingValues.scrapPct : settings?.defaultScrapPercent ?? 0} />
+              )} />
             </FormField>
             <FormField label="NRE — one-time (₹)">
               <Input {...register('nreCost')} type="number" step="0.01" min="0" placeholder="Fixture, CAM…" />
