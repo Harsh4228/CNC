@@ -3,7 +3,7 @@ import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   idParams, poItemParams, poListQuery, createPoSchema, updatePoSchema, poItemSchema,
-  receivePoSchema, grnListQuery, emptyBody,
+  receivePoSchema, receiveDirectSchema, grnListQuery, emptyBody,
 } from './procurement.validation'
 import { purchaseOrderController as po } from './controllers/purchaseOrder.controller'
 import { grnController as grn } from './controllers/grn.controller'
@@ -35,6 +35,8 @@ router.post('/purchase-orders/:id/receive', editors, validate({ params: idParams
 
 // ─── GOODS RECEIPTS ───────────────────────────────────────────────────────────
 
+// Receipt on the vendor's challan with no PO
+router.post('/grn/direct', editors, validate({ body: receiveDirectSchema }), grn.receiveDirect)
 router.get('/grn', readers, validate({ query: grnListQuery }), grn.list)
 router.get('/grn/:id', readers, validate({ params: idParams }), grn.get)
 

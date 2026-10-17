@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import { ColumnDef } from '@tanstack/react-table'
-import { Eye, PackageCheck, CheckCircle, XCircle } from 'lucide-react'
+import { Eye, PackageCheck, CheckCircle, XCircle, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
@@ -13,6 +14,8 @@ import { formatDate, formatDateTime, formatQty } from '@/lib/utils'
 type GrnRow = {
   id: string
   grnNo: string
+  source: 'PO' | 'DIRECT'
+  challanDate: string | null
   receivedDate: string
   vehicleNo: string | null
   challanNo: string | null
@@ -23,6 +26,7 @@ type GrnRow = {
 }
 
 export default function GoodsReceipt() {
+  const navigate = useNavigate()
   const [page, setPage] = useState(1)
   const [selectedGrn, setSelectedGrn] = useState<string | null>(null)
 
@@ -64,7 +68,7 @@ export default function GoodsReceipt() {
             <p className="text-sm font-mono">{row.original.po.poNo}</p>
             <p className="text-xs text-muted-foreground">{row.original.po.poType}</p>
           </div>
-        ) : '—'
+        ) : <Badge variant="outline" className="text-xs">Without PO</Badge>
       ),
     },
     {
@@ -72,7 +76,7 @@ export default function GoodsReceipt() {
       header: 'Challan / Vehicle',
       cell: ({ row }) => (
         <div className="text-xs">
-          {row.original.challanNo && <p className="font-mono">DC: {row.original.challanNo}</p>}
+          {row.original.challanNo && <p className="font-mono">DC: {row.original.challanNo}{row.original.challanDate ? ` · ${formatDate(row.original.challanDate)}` : ''}</p>}
           {row.original.vehicleNo && <p className="text-muted-foreground">Vehicle: {row.original.vehicleNo}</p>}
           {!row.original.challanNo && !row.original.vehicleNo && <span className="text-muted-foreground">—</span>}
         </div>
@@ -105,6 +109,7 @@ export default function GoodsReceipt() {
         title="Goods Receipt"
         description="Track all material receipts from vendors (GRNs)"
         breadcrumbs={[{ label: 'Procurement' }, { label: 'Goods Receipt' }]}
+        actions={<Button onClick={() => navigate('/procurement/grn/new')}><Plus className="mr-2 h-4 w-4" />Receive Without PO</Button>}
       />
 
       <DataTable
@@ -131,7 +136,7 @@ export default function GoodsReceipt() {
             <div className="grid grid-cols-2 gap-3 text-sm rounded-md bg-muted/40 p-3">
               <div>
                 <p className="text-muted-foreground">Against PO</p>
-                <p className="font-mono font-medium">{grnDetail.po?.poNo || '—'}</p>
+                <p className="font-mono font-medium">{grnDetail.po?.poNo || 'Without PO (vendor challan)'}</p>
               </div>
               <div>
                 <p className="text-muted-foreground">Vendor</p>
@@ -144,6 +149,10 @@ export default function GoodsReceipt() {
               <div>
                 <p className="text-muted-foreground">Vehicle No.</p>
                 <p className="font-mono">{grnDetail.vehicleNo || '—'}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Challan Date</p>
+                <p>{grnDetail.challanDate ? formatDate(grnDetail.challanDate) : '—'}</p>
               </div>
               <div>
                 <p className="text-muted-foreground">Received Date</p>

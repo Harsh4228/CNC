@@ -134,6 +134,13 @@
       "when": 1792261860000,
       "tag": "0018_fine_fantastic_four",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792262938167,
+      "tag": "0019_colorful_amazoness",
+      "breakpoints": true
     }
   ]
 }

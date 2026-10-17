@@ -678,6 +678,9 @@ export const procurementApi = {
     api.post(`/procurement/purchase-orders/${poId}/receive`, data).then((r) => r.data),
 
   // GRNs
+  /** Receive on the vendor's challan with no PO. */
+  receiveDirectGRN: (data: unknown) =>
+    api.post('/procurement/grn/direct', data).then((r) => r.data),
   getGRNs: (params?: Record<string, unknown>) =>
     api.get('/procurement/grn', { params }).then((r) => r.data),
   getGRN: (id: string) =>

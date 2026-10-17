@@ -1,0 +1,208 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useForm, Controller, useFieldArray } from 'react-hook-form'
+import { Plus, Trash2 } from 'lucide-react'
+import { FormPage } from '@/components/shared/FormPage'
+import { FormField } from '@/components/shared/FormField'
+import { VendorCombobox } from '@/components/shared/VendorCombobox'
+import { MaterialCombobox } from '@/components/shared/MaterialCombobox'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/use-toast'
+import { procurementApi } from '@/lib/api'
+import { formatQty, isPieceUnit } from '@/lib/utils'
+
+type Line = {
+  materialId: string
+  qtyReceived: string
+  qtyRejected: string
+  rejectionReason: string
+  supplierLotNo: string
+  storageLocation: string
+}
+
+type Form = {
+  vendorId: string
+  challanNo: string
+  challanDate: string
+  vehicleNo: string
+  notes: string
+  items: Line[]
+}
+
+const EMPTY_LINE: Line = { materialId: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', supplierLotNo: '', storageLocation: '' }
+const today = () => new Date().toISOString().slice(0, 10)
+
+/** Receive material that came on the vendor's challan with no purchase order. */
+export default function DirectReceiptForm() {
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  // Unit / weight of each picked material, by line (the combobox hands the row back when one is picked)
+  const [picked, setPicked] = useState<Record<number, { unit: string; weightPerPieceKg?: string | null }>>({})
+
+  const { register, handleSubmit, control, watch, formState: { errors } } = useForm<Form>({
+    defaultValues: { vendorId: '', challanNo: '', challanDate: today(), vehicleNo: '', notes: '', items: [{ ...EMPTY_LINE }] },
+  })
+  const { fields, append, remove } = useFieldArray({ control, name: 'items' })
+  const lines = watch('items')
+
+  const save = useMutation({
+    mutationFn: (f: Form) => procurementApi.receiveDirectGRN({
+      vendorId: f.vendorId,
+      challanNo: f.challanNo,
+      challanDate: f.challanDate,
+      vehicleNo: f.vehicleNo || null,
+      notes: f.notes || null,
+      items: f.items.map((l) => ({
+        materialId: l.materialId,
+        qtyReceived: l.qtyReceived,
+        qtyRejected: l.qtyRejected || 0,
+        rejectionReason: l.rejectionReason || null,
+        supplierLotNo: l.supplierLotNo || null,
+        storageLocation: l.storageLocation || null,
+      })),
+    }),
+    onSuccess: (grn: any) => {
+      for (const k of ['grns', 'stock', 'materials', 'lots']) qc.invalidateQueries({ queryKey: [k] })
+      toast({ title: `${grn.grnNo} booked`, description: 'Stock lots created from the challan.' })
+      navigate('/procurement/grn')
+    },
+    onError: (e: any) => toast({ title: 'Could not book receipt', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const removeLine = (i: number) => {
+    remove(i)
+    // Picked units are keyed by line position: shift the ones after the removed line up by one
+    setPicked((p) => Object.fromEntries(Object.entries(p).filter(([k]) => +k !== i).map(([k, v]) => [+k > i ? +k - 1 : +k, v])))
+  }
+
+  return (
+    <FormPage
+      title="Receive Without PO"
+      description="Book material that arrived on the vendor's challan. Stock is available as soon as you save."
+      breadcrumbs={[{ label: 'Procurement' }, { label: 'Goods Receipt', href: '/procurement/grn' }, { label: 'Without PO' }]}
+      backTo="/procurement/grn"
+      onSubmit={handleSubmit((d) => save.mutate(d))}
+      saving={save.isPending}
+      submitLabel="Book Receipt"
+    >
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <FormField label="Vendor" required error={errors.vendorId?.message}>
+            <Controller
+              control={control}
+              name="vendorId"
+              rules={{ required: 'Select a vendor' }}
+              render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} />}
+            />
+          </FormField>
+          <FormField label="Challan No." required error={errors.challanNo?.message} hint="As written on the vendor's delivery challan">
+            <Input {...register('challanNo', { required: 'Required', validate: (v) => v.trim() !== '' || 'Required' })} className="font-mono" />
+          </FormField>
+          <FormField label="Challan Date" required error={errors.challanDate?.message}>
+            <Input type="date" max={today()} {...register('challanDate', { required: 'Required' })} />
+          </FormField>
+          <FormField label="Vehicle No.">
+            <Input {...register('vehicleNo')} placeholder="GJ-03-AB-1234" className="font-mono" />
+          </FormField>
+          <FormField label="Notes" className="md:col-span-2">
+            <Textarea {...register('notes')} rows={2} placeholder="Anything the store should know about this delivery…" />
+          </FormField>
+        </div>
+
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-medium">Material on the challan</p>
+            <Button type="button" size="sm" variant="outline" onClick={() => append({ ...EMPTY_LINE })}>
+              <Plus className="mr-1 h-3.5 w-3.5" />Add line
+            </Button>
+          </div>
+
+          {fields.map((field, i) => {
+            const unit = picked[i]?.unit
+            const whole = isPieceUnit(unit)
+            const received = Number(lines?.[i]?.qtyReceived || 0)
+            const rejected = Number(lines?.[i]?.qtyRejected || 0)
+            const accepted = Math.max(received - rejected, 0)
+            const step = whole ? 1 : 0.001
+            const lineErr = errors.items?.[i]
+            return (
+              <div key={field.id} className="space-y-3 rounded-md border p-3">
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <FormField label="Material" required error={lineErr?.materialId?.message}>
+                      <Controller
+                        control={control}
+                        name={`items.${i}.materialId`}
+                        rules={{ required: 'Select a material' }}
+                        render={({ field: f }) => (
+                          <MaterialCombobox
+                            value={f.value}
+                            onChange={(id, m) => {
+                              f.onChange(id)
+                              setPicked((p) => ({ ...p, [i]: m ? { unit: m.unit, weightPerPieceKg: m.weightPerPieceKg } : (undefined as never) }))
+                            }}
+                          />
+                        )}
+                      />
+                    </FormField>
+                  </div>
+                  {fields.length > 1 && (
+                    <Button type="button" variant="ghost" size="sm" className="mt-6" onClick={() => removeLine(i)} title="Remove line">
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                  <FormField label={unit ? `Qty Received (${unit})` : 'Qty Received'} required error={lineErr?.qtyReceived?.message}>
+                    <Input
+                      type="number" step={step} min={step} placeholder={whole ? '0' : '0.000'}
+                      {...register(`items.${i}.qtyReceived`, {
+                        required: 'Required',
+                        validate: (v) => Number(v) > 0 && (!whole || Number.isInteger(Number(v))) || (whole ? 'Whole number of pieces' : 'Must be greater than 0'),
+                      })}
+                    />
+                  </FormField>
+                  <FormField label={unit ? `Qty Rejected (${unit})` : 'Qty Rejected'} error={lineErr?.qtyRejected?.message}>
+                    <Input
+                      type="number" step={step} min={0} placeholder="0"
+                      {...register(`items.${i}.qtyRejected`, {
+                        validate: (v) => {
+                          if (!v) return true
+                          if (whole && !Number.isInteger(Number(v))) return 'Whole number of pieces'
+                          return Number(v) <= received || 'More than received'
+                        },
+                      })}
+                    />
+                  </FormField>
+                  <FormField label="Supplier Lot / Heat No.">
+                    <Input {...register(`items.${i}.supplierLotNo`)} className="font-mono" />
+                  </FormField>
+                  <FormField label="Storage Location">
+                    <Input {...register(`items.${i}.storageLocation`)} placeholder="e.g. Bar Rack A-1" />
+                  </FormField>
+                </div>
+
+                {rejected > 0 && (
+                  <FormField label="Rejection Reason" required error={lineErr?.rejectionReason?.message}>
+                    <Input {...register(`items.${i}.rejectionReason`, { validate: (v) => rejected <= 0 || v.trim() !== '' || 'Say why it was rejected' })} />
+                  </FormField>
+                )}
+
+                {unit && received > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    To stock: <span className="font-medium text-foreground">{formatQty(accepted, unit, picked[i]?.weightPerPieceKg)}</span>
+                    {rejected > 0 && <> · Rejected: {formatQty(rejected, unit)}</>}
+                  </p>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </FormPage>
+  )
+}

@@ -1,7 +1,7 @@
 // procurement request validation schemas.
 // Wire with validate() / validateQuery() / validateParams() from @/middleware/validate
 import { z } from 'zod'
-import { poTypeEnum, poStatusEnum } from '@/db/schema/procurement.schema'
+import { poTypeEnum, poStatusEnum, grnSourceEnum } from '@/db/schema/procurement.schema'
 import { uuid, optUuid, optText, optDate, idParams, uuidParams, listQueryWith, emptyObject } from '@/utils/validation'
 
 const isBlank = (v: unknown) => v === '' || v === undefined || v === null
@@ -54,31 +54,35 @@ export const updatePoSchema = z.object({
 export const emptyBody = emptyObject
 
 // ── Goods receipt ────────────────────────────────────────────────────────────
-const receiveLine = z
-  .object({
-    poItemId: uuid,
-    qtyReceived: qtyNum,
-    qtyAccepted: optQtyNum,
-    qtyRejected: optQtyNum,
-    rejectionReason: optText(2000),
-    supplierLotNo: optText(100),
-    expiryDate: optDate,
-    storageLocation: optText(255),
-  })
-  // Server derives the split: accepted defaults to received − rejected
-  .transform(l => {
-    const qtyRejected = l.qtyRejected ?? 0
-    const qtyAccepted = l.qtyAccepted ?? Math.max(l.qtyReceived - qtyRejected, 0)
-    return { ...l, qtyAccepted, qtyRejected }
-  })
-  .refine(l => l.qtyAccepted + l.qtyRejected <= l.qtyReceived + 1e-9, {
-    path: ['qtyAccepted'], message: 'Accepted + rejected cannot exceed received',
-  })
-  // Every received unit is either accepted (to stock) or rejected — else the PO counts it as received while
-  // it is neither in stock nor on the rejection record
-  .refine(l => l.qtyAccepted + l.qtyRejected >= l.qtyReceived - 1e-9, {
-    path: ['qtyAccepted'], message: 'Accepted + rejected must add up to the quantity received',
-  })
+/** Fields every receipt line carries, against a PO line or direct on a challan. */
+const lineFields = {
+  qtyReceived: qtyNum,
+  qtyAccepted: optQtyNum,
+  qtyRejected: optQtyNum,
+  rejectionReason: optText(2000),
+  supplierLotNo: optText(100),
+  expiryDate: optDate,
+  storageLocation: optText(255),
+}
+
+type Split = { qtyReceived: number; qtyAccepted?: number; qtyRejected?: number }
+/** Server derives the split: accepted defaults to received − rejected. */
+const withSplit = <T extends Split>(l: T) => {
+  const qtyRejected = l.qtyRejected ?? 0
+  const qtyAccepted = l.qtyAccepted ?? Math.max(l.qtyReceived - qtyRejected, 0)
+  return { ...l, qtyAccepted, qtyRejected }
+}
+const splitChecks = <T extends { qtyReceived: number; qtyAccepted: number; qtyRejected: number }>(l: T, ctx: z.RefinementCtx) => {
+  if (l.qtyAccepted + l.qtyRejected > l.qtyReceived + 1e-9) {
+    ctx.addIssue({ code: 'custom', path: ['qtyAccepted'], message: 'Accepted + rejected cannot exceed received' })
+  }
+  // Every received unit is either accepted (to stock) or rejected — else it is neither in stock nor on the rejection record
+  if (l.qtyAccepted + l.qtyRejected < l.qtyReceived - 1e-9) {
+    ctx.addIssue({ code: 'custom', path: ['qtyAccepted'], message: 'Accepted + rejected must add up to the quantity received' })
+  }
+}
+
+const receiveLine = z.object({ poItemId: uuid, ...lineFields }).transform(withSplit).superRefine(splitChecks)
 
 export const receivePoSchema = z.object({
   vehicleNo: optText(50),
@@ -89,9 +93,24 @@ export const receivePoSchema = z.object({
     .refine(items => new Set(items.map(i => i.poItemId)).size === items.length, 'Duplicate PO line in receipt'),
 })
 
+// A receipt on the vendor's challan with no PO: the lines name the material themselves
+const directLine = z.object({ materialId: uuid, ...lineFields }).transform(withSplit).superRefine(splitChecks)
+
+export const receiveDirectSchema = z.object({
+  vendorId: uuid,
+  challanNo: z.string().trim().min(1, 'Challan number is required').max(100),
+  challanDate: optDate.refine(d => !!d, 'Challan date is required'),
+  vehicleNo: optText(50),
+  notes: optText(5000),
+  items: z.array(directLine).min(1, 'At least one line is required').max(500)
+    .refine(items => items.every(i => i.qtyReceived > 0), 'Every line needs a received quantity')
+    .refine(items => new Set(items.map(i => i.materialId)).size === items.length, 'Each material can appear once — combine the quantities'),
+})
+
 export const grnListQuery = listQueryWith({
   vendorId: uuid.optional(),
   poId: uuid.optional(),
+  source: z.enum(grnSourceEnum.enumValues).optional(),
 })
 
 export type PoListQuery = z.infer<typeof poListQuery>
@@ -99,4 +118,5 @@ export type PoItemInput = z.infer<typeof poItemSchema>
 export type CreatePoInput = z.infer<typeof createPoSchema>
 export type UpdatePoInput = z.infer<typeof updatePoSchema>
 export type ReceivePoInput = z.infer<typeof receivePoSchema>
+export type ReceiveDirectInput = z.infer<typeof receiveDirectSchema>
 export type GrnListQuery = z.infer<typeof grnListQuery>

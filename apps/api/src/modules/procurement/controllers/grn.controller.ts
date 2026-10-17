@@ -8,7 +8,7 @@ import { generateNumber } from '@/utils/numberSequence'
 import { assertWholeQty } from '@/utils/units'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
-import type { ReceivePoInput, GrnListQuery } from '../procurement.validation'
+import type { ReceivePoInput, ReceiveDirectInput, GrnListQuery } from '../procurement.validation'
 import { pageOf, whereOf, type Tx } from '../procurement.helpers'
 
 const getRunningBalance = async (tx: Tx, materialId: string) => {
@@ -19,7 +19,123 @@ const getRunningBalance = async (tx: Tx, materialId: string) => {
   return Number(row?.balance ?? 0)
 }
 
+/** Accepted stock of one receipt line: one lot plus its RECEIPT ledger entry. Returns the lot id. */
+const bookLot = async (tx: Tx, grnId: string, createdBy: string, l: {
+  materialId: string; unit: string; qtyReceived: number; qtyAccepted: number
+  supplierLotNo?: string | null; expiryDate?: Date | null; storageLocation?: string | null
+}) => {
+  const lotNo = await generateNumber('LOT', tx)
+  const balanceAfter = (await getRunningBalance(tx, l.materialId)) + l.qtyAccepted
+  const [lot] = await tx
+    .insert(materialLots)
+    .values({
+      lotNo,
+      materialId: l.materialId,
+      grId: grnId,
+      qtyReceived: String(l.qtyReceived),
+      qtyAvailable: String(l.qtyAccepted),
+      unit: l.unit,
+      supplierLotNo: l.supplierLotNo,
+      expiryDate: l.expiryDate,
+      storageLocation: l.storageLocation,
+      status: 'AVAILABLE',
+    })
+    .returning({ id: materialLots.id })
+  await tx.insert(stockLedger).values({
+    materialId: l.materialId,
+    lotId: lot.id,
+    txnType: 'RECEIPT',
+    qty: String(l.qtyAccepted),
+    referenceId: grnId,
+    referenceType: 'GRN',
+    txnDate: new Date(),
+    balanceAfter: String(balanceAfter),
+    createdBy,
+  })
+  return lot.id
+}
+
 export const grnController = {
+  /**
+   * POST /receive-direct — books a GRN on the vendor's challan with no PO. Same stock effect as a PO receipt
+   * (one lot + ledger entry per accepted line); there is no PO line to update and no price on the receipt.
+   */
+  receiveDirect: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = req.body as ReceiveDirectInput
+      const createdBy = req.user!.userId
+
+      const [vendor] = await db.select({ id: vendors.id, isActive: vendors.isActive }).from(vendors).where(eq(vendors.id, data.vendorId)).limit(1)
+      if (!vendor) throw new AppError('Vendor not found', 404)
+      if (!vendor.isActive) throw new AppError('Vendor is inactive', 400)
+
+      const mats = await db
+        .select({ id: materials.id, unit: materials.unit, isActive: materials.isActive, name: materials.name })
+        .from(materials)
+        .where(inArray(materials.id, data.items.map(i => i.materialId)))
+      const matById = new Map(mats.map(m => [m.id, m]))
+      for (const l of data.items) {
+        const m = matById.get(l.materialId)
+        if (!m) throw new AppError('Material not found', 404)
+        if (!m.isActive) throw new AppError(`${m.name} is inactive`, 400)
+        assertWholeQty(m.unit, l.qtyReceived, 'Received quantity')
+        assertWholeQty(m.unit, l.qtyAccepted, 'Accepted quantity')
+        assertWholeQty(m.unit, l.qtyRejected, 'Rejected quantity')
+      }
+
+      // Friendly message before the unique index (vendor + challan, case-insensitive) would answer with a bare 409
+      const [dup] = await db
+        .select({ grnNo: goodsReceipts.grnNo })
+        .from(goodsReceipts)
+        .where(and(
+          eq(goodsReceipts.source, 'DIRECT'),
+          eq(goodsReceipts.vendorId, data.vendorId),
+          sql`lower(${goodsReceipts.challanNo}) = lower(${data.challanNo})`,
+        ))
+        .limit(1)
+      if (dup) throw new AppError(`Challan ${data.challanNo} is already booked from this vendor as ${dup.grnNo}`, 409)
+
+      const grnNo = await generateNumber('GRN')
+      const result = await db.transaction(async (tx) => {
+        const [grn] = await tx
+          .insert(goodsReceipts)
+          .values({
+            grnNo,
+            source: 'DIRECT',
+            poId: null,
+            vendorId: data.vendorId,
+            receivedDate: new Date(),
+            vehicleNo: data.vehicleNo,
+            challanNo: data.challanNo,
+            challanDate: data.challanDate,
+            notes: data.notes,
+            createdBy,
+          })
+          .returning({ id: goodsReceipts.id, grnNo: goodsReceipts.grnNo })
+
+        for (const l of data.items) {
+          const unit = matById.get(l.materialId)!.unit
+          const lotId = l.qtyAccepted > 0
+            ? await bookLot(tx, grn.id, createdBy, { ...l, unit })
+            : null
+          await tx.insert(grItems).values({
+            grId: grn.id,
+            poItemId: null,
+            materialId: l.materialId,
+            unit,
+            qtyReceived: String(l.qtyReceived),
+            qtyAccepted: String(l.qtyAccepted),
+            qtyRejected: String(l.qtyRejected),
+            rejectionReason: l.rejectionReason,
+            lotId,
+          })
+        }
+        return grn
+      })
+      success(res, result, 'GRN created', 201)
+    } catch (err) { next(err) }
+  },
+
   /** POST /purchase-orders/:id/receive — books a GRN against the PO (lots + stock ledger in one transaction). */
   receive: async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -75,44 +191,15 @@ export const grnController = {
           const qtyReceived = String(item.qtyReceived)
           const qtyAccepted = String(item.qtyAccepted)
 
-          let lotId: string | null = null
-          if (poLine.materialId && item.qtyAccepted > 0) {
-            const lotNo = await generateNumber('LOT', tx)
-            const balanceAfter = (await getRunningBalance(tx, poLine.materialId)) + item.qtyAccepted
-
-            const [lot] = await tx
-              .insert(materialLots)
-              .values({
-                lotNo,
-                materialId: poLine.materialId,
-                grId: grn.id,
-                qtyReceived,
-                qtyAvailable: qtyAccepted,
-                unit: poLine.materialUnit ?? 'pcs',
-                supplierLotNo: item.supplierLotNo,
-                expiryDate: item.expiryDate,
-                storageLocation: item.storageLocation,
-                status: 'AVAILABLE',
-              })
-              .returning({ id: materialLots.id })
-            lotId = lot.id
-
-            await tx.insert(stockLedger).values({
-              materialId: poLine.materialId,
-              lotId: lot.id,
-              txnType: 'RECEIPT',
-              qty: qtyAccepted,
-              referenceId: grn.id,
-              referenceType: 'GRN',
-              txnDate: new Date(),
-              balanceAfter: String(balanceAfter),
-              createdBy,
-            })
-          }
+          const lotId = poLine.materialId && item.qtyAccepted > 0
+            ? await bookLot(tx, grn.id, createdBy, { ...item, materialId: poLine.materialId, unit: poLine.materialUnit ?? 'pcs' })
+            : null
 
           await tx.insert(grItems).values({
             grId: grn.id,
             poItemId: item.poItemId,
+            materialId: poLine.materialId,
+            unit: poLine.materialUnit,
             qtyReceived,
             qtyAccepted,
             qtyRejected: String(item.qtyRejected),
@@ -147,16 +234,19 @@ export const grnController = {
       const where = whereOf([
         params.vendorId ? eq(goodsReceipts.vendorId, params.vendorId) : undefined,
         params.poId ? eq(goodsReceipts.poId, params.poId) : undefined,
+        params.source ? eq(goodsReceipts.source, params.source) : undefined,
       ])
 
       const grnList = await db
         .select({
           id: goodsReceipts.id,
           grnNo: goodsReceipts.grnNo,
+          source: goodsReceipts.source,
           poId: goodsReceipts.poId,
           receivedDate: goodsReceipts.receivedDate,
           vehicleNo: goodsReceipts.vehicleNo,
           challanNo: goodsReceipts.challanNo,
+          challanDate: goodsReceipts.challanDate,
           notes: goodsReceipts.notes,
           createdAt: goodsReceipts.createdAt,
           vendorName: vendors.name,
@@ -190,10 +280,12 @@ export const grnController = {
         .select({
           id: goodsReceipts.id,
           grnNo: goodsReceipts.grnNo,
+          source: goodsReceipts.source,
           poId: goodsReceipts.poId,
           receivedDate: goodsReceipts.receivedDate,
           vehicleNo: goodsReceipts.vehicleNo,
           challanNo: goodsReceipts.challanNo,
+          challanDate: goodsReceipts.challanDate,
           notes: goodsReceipts.notes,
           createdAt: goodsReceipts.createdAt,
           vendorName: vendors.name,
@@ -225,7 +317,8 @@ export const grnController = {
         })
         .from(grItems)
         .leftJoin(poItems, eq(grItems.poItemId, poItems.id))
-        .leftJoin(materials, eq(poItems.materialId, materials.id))
+        // A direct line names its material itself; a PO line gets it through the PO
+        .leftJoin(materials, eq(materials.id, sql`coalesce(${grItems.materialId}, ${poItems.materialId})`))
         .where(eq(grItems.grId, id))
 
       const { vendorName, vendorCode, poNo, poType, ...header } = grn

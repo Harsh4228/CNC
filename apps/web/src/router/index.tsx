@@ -351,6 +351,7 @@ export const router = createBrowserRouter([
           { path: 'procurement/purchase-orders/new', element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/PurchaseOrderForm'))}</ProtectedRoute> },
           { path: 'procurement/purchase-orders/:id', element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/PurchaseOrderDetail'))}</ProtectedRoute> },
           { path: 'procurement/grn',                 element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/GoodsReceipt'))}</ProtectedRoute> },
+          { path: 'procurement/grn/new',             element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/DirectReceiptForm'))}</ProtectedRoute> },
           { path: 'procurement/vendors',             element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/Vendors'))}</ProtectedRoute> },
           { path: 'procurement/vendors/new',         element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/VendorForm'))}</ProtectedRoute> },
           { path: 'procurement/vendors/:id/edit',    element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/VendorForm'))}</ProtectedRoute> },
