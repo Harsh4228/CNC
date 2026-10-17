@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi, engineeringApi, runAiJob } from '@/lib/api'
+import { usePermissions } from '@/hooks/usePermissions'
 import { ItemExtraFields, DuplicateItemWarning, extraPayload } from './ItemExtraFields'
 
 const schema = z.object({
@@ -31,6 +32,8 @@ const schema = z.object({
   stockWidthMm: z.string().optional(),
   stockLengthMm: z.string().optional(),
   stockWeightKg: z.string().optional(),
+  weightKg: z.string().optional(),
+  rawMaterialId: z.string().optional(),
 })
 
 type FormData = z.infer<typeof schema>
@@ -43,7 +46,7 @@ type DrawingAnalysis = {
   runId?: string | null
   extraction: {
     titleBlock: { title: string | null; drawingNo: string | null; partNumber: string | null; revision: string | null; customer: string | null; company: string | null }
-    part: { partType: string; description: string; material: string | null; stockSuggestion: string | null }
+    part: { partType: string; description: string; material: string | null; stockSuggestion: string | null; estimatedWeightKg?: number | null }
     sizeTable: { isParametric: boolean; columns: string[]; rows: Array<{ size: string; itemCode: string | null }> }
     dimensions: Array<{ markedSpecial: boolean; appliesToSizes: string[] }>
     warnings: string[]
@@ -65,6 +68,7 @@ export default function ItemForm() {
   const [elapsed, setElapsed] = useState(0)
   const [size, setSize] = useState('')
 
+  const canSeeCosts = usePermissions().can('costing.view')
   const { data: aiStatus } = useQuery({ queryKey: ['ai-status'], queryFn: engineeringApi.getAiStatus, staleTime: 60_000 })
   const aiReady = (aiStatus as any)?.configured === true
 
@@ -108,8 +112,8 @@ export default function ItemForm() {
     mutationFn: async (d: FormData) => {
       // items.drawing_no mirrors the item's primary drawing, so it is never saved on the item itself:
       // with a drawing upload it becomes that drawing's number; otherwise drawings are added in the Drawings tab
-      const { revision, drawingNo, customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, ...rest } = d
-      const item = { ...rest, ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg }) }
+      const { revision, drawingNo, customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, ...rest } = d
+      const item = { ...rest, ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId }) }
       if (analysis) {
         return engineeringApi.createItemFromDrawing({
           item,
@@ -265,7 +269,8 @@ export default function ItemForm() {
             {analysis && (
               <FormField label="Drawing Revision" error={errors.revision?.message}><Input {...register('revision')} placeholder="A" /></FormField>
             )}
-            <ItemExtraFields register={register} watch={watch} setValue={setValue} />
+            <ItemExtraFields register={register} watch={watch} setValue={setValue} showCost={canSeeCosts}
+              drawingWeights={analysis?.extraction.part.estimatedWeightKg ? [{ label: 'Drawing', weightKg: Math.round(analysis.extraction.part.estimatedWeightKg * 1000) / 1000 }] : []} />
             <DuplicateItemWarning code={watch('code')} customerPartNo={watch('customerPartNo')} excludeId={undefined} />
             <FormField label="Customer" error={errors.customerId?.message} className={analysis ? '' : 'md:col-span-2'}>
               <Controller

@@ -644,7 +644,11 @@ export type PlanOp = {
   surfaceFinishRa: number | null
   qualityCheckType: string
   inspectionFrequency: number | null
-  tools: string[]
+  /** Cutting tools; matched to / added to the tool master when the routing is created (plain text in older plans) */
+  tools: Array<string | {
+    position: string | null; existingToolCode: string | null; name: string; toolType: string; specification: string | null
+    insertGrade: string | null; quantity: number; expectedLifePieces: number | null; cuttingSpeedMmin: number | null; feedMmRev: number | null
+  }>
   workInstructions: string
   reasoning: string
 }
@@ -729,7 +733,19 @@ export function PlanReview({ plan, onChange }: { plan: Plan; onChange: (ops: Pla
                 </div>
                 {op.fixtureNote && <p><span className="text-muted-foreground">Fixture:</span> {op.fixtureNote}</p>}
                 {op.tools.length > 0 && (
-                  <ul className="list-disc pl-4">{op.tools.map((t, k) => <li key={k}>{t}</li>)}</ul>
+                  <ul className="space-y-0.5">
+                    {op.tools.map((t, k) => typeof t === 'string' ? <li key={k}>• {t}</li> : (
+                      <li key={k} className="flex flex-wrap items-center gap-x-2">
+                        <span className="font-mono">{t.position ?? '—'}</span>
+                        <span className="font-medium">{t.name}</span>
+                        {(t.specification || t.insertGrade) && <span className="text-muted-foreground">{[t.specification, t.insertGrade].filter(Boolean).join(' · ')}</span>}
+                        {t.expectedLifePieces != null && <span className="text-muted-foreground">life {t.expectedLifePieces} pcs</span>}
+                        {t.existingToolCode
+                          ? <Badge variant="outline" className="text-[10px]">{t.existingToolCode}</Badge>
+                          : <Badge variant="info" className="text-[10px]">new tool</Badge>}
+                      </li>
+                    ))}
+                  </ul>
                 )}
                 <Textarea value={op.workInstructions} onChange={e => update(i, { workInstructions: e.target.value })} rows={5} className="text-xs" />
               </div>

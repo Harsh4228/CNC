@@ -5,7 +5,8 @@ import { z } from 'zod'
 import { ppapStatusEnum, drawingTypeEnum } from '@/db/schema'
 import { uuid, optUuid, reqText, optText, optDate, bool, idParams, uuidParams, listQueryWith, emptyObject } from '@/utils/validation'
 import { createItemSchema } from '@/modules/master/master.validation'
-import { CONTROLLERS, MACHINE_TYPES, OPERATION_TYPES, drawingExtractionZ } from '@/services/ai.service'
+import { CONTROLLERS, MACHINE_TYPES, OPERATION_TYPES, TOOL_TYPES, drawingExtractionZ } from '@/services/ai.service'
+import { legacyTool } from './planTools'
 import { DRAWING_ITEM_FIELDS, type DrawingItemField } from './drawingQuality'
 
 const blankToUndef = (v: unknown) => (v === '' || v === null || v === 'ALL' ? undefined : v)
@@ -157,7 +158,21 @@ export const confirmPlanSchema = z.object({
     surfaceFinishRa: nullNum,
     qualityCheckType: z.enum(['FIRST_PIECE', 'SAMPLING', '100%']).default('FIRST_PIECE'),
     inspectionFrequency: z.preprocess(v => (v === '' || v === undefined ? null : v), z.coerce.number().int().min(1).nullable()),
-    tools: z.array(z.string().max(500)).max(60).default([]),
+    tools: z.array(z.union([
+      z.string().max(500).transform(legacyTool),
+      z.object({
+        position: z.string().max(20).nullable().default(null),
+        existingToolCode: z.string().max(50).nullable().default(null),
+        name: z.string().trim().min(1).max(255),
+        toolType: z.enum(TOOL_TYPES).catch('OTHER'),
+        specification: z.string().max(255).nullable().default(null),
+        insertGrade: z.string().max(100).nullable().default(null),
+        quantity: z.coerce.number().int().min(1).max(100).catch(1),
+        expectedLifePieces: z.preprocess(v => (v === '' || v === undefined ? null : v), z.coerce.number().int().min(1).nullable()).catch(null),
+        cuttingSpeedMmin: nullNum.catch(null),
+        feedMmRev: nullNum.catch(null),
+      }),
+    ])).max(60).default([]),
     workInstructions: z.string().max(20_000).default(''),
     reasoning: z.string().max(5000).nullable().optional(),
   })).min(1, 'The plan has no operations').max(60),

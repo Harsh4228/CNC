@@ -120,6 +120,13 @@
       "when": 1791664066405,
       "tag": "0016_hot_path_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1792260491577,
+      "tag": "0017_item_scrap_weights",
+      "breakpoints": true
     }
   ]
 }

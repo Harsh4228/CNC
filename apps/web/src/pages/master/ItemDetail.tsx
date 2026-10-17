@@ -27,7 +27,7 @@ import { ItemPieceCost } from './ItemPieceCost'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useEditMode, useEditSection, EDITABLE } from '@/components/shared/EditMode'
 import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
-import { ItemExtraFields, DuplicateItemWarning, extraPayload, STOCK_SHAPE_LABEL } from './ItemExtraFields'
+import { ItemExtraFields, DuplicateItemWarning, extraPayload, STOCK_SHAPE_LABEL, ScrapSummary, type DrawingWeight } from './ItemExtraFields'
 import { ItemReleaseBar, DrawingConflictsCard } from './ItemQualityCards'
 
 // ── Item edit schema ──────────────────────────────────────────────────────────
@@ -48,6 +48,7 @@ const itemSchema = z.object({
   stockWidthMm: z.string().optional(),
   stockLengthMm: z.string().optional(),
   stockWeightKg: z.string().optional(),
+  rawMaterialId: z.string().optional(),
 })
 type ItemFormData = z.infer<typeof itemSchema>
 
@@ -118,6 +119,11 @@ function ItemDetailPage() {
   })
   const analyticsSummary = (productionAnalytics as any)?.summary
 
+  // Part weights read from the item's drawings (offered next to the input / finish weight)
+  const drawingWeights: DrawingWeight[] = ((item as any)?.drawings ?? [])
+    .filter((d: any) => Number(d.weightKg) > 0)
+    .map((d: any) => ({ label: `Drawing ${d.drawingNo}`, weightKg: Math.round(Number(d.weightKg) * 1000) / 1000 }))
+
   // ── Details: edited in place (edit mode), saved with the page's Save ─────
 
   const {
@@ -135,7 +141,7 @@ function ItemDetailPage() {
     name: it.name ?? '',
     category: it.category ?? '',
     materialSpec: it.materialSpec ?? '',
-    weightKg: it.weightKg != null ? String(it.weightKg) : '',
+    weightKg: it.weightKg != null ? String(Number(it.weightKg)) : '',
     unit: it.unit ?? 'PCS',
     customerId: it.customerId ?? '',
     description: it.description ?? '',
@@ -145,7 +151,8 @@ function ItemDetailPage() {
     stockSizeMm: it.stockSizeMm ?? '',
     stockWidthMm: it.stockWidthMm ?? '',
     stockLengthMm: it.stockLengthMm ?? '',
-    stockWeightKg: it.stockWeightKg ?? '',
+    stockWeightKg: it.stockWeightKg != null ? String(Number(it.stockWeightKg)) : '',
+    rawMaterialId: it.rawMaterialId ?? it.rawMaterial?.id ?? '',
   })
   // The form follows the saved item; fields you changed and haven't saved are kept (e.g. after taking a value
   // over from "Drawing vs Item", the other fields update without losing your edits)
@@ -154,10 +161,9 @@ function ItemDetailPage() {
   }, [item, editing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateItemMutation = useMutation({
-    mutationFn: ({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, ...d }: ItemFormData) => masterApi.updateItem(id!, {
+    mutationFn: ({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, ...d }: ItemFormData) => masterApi.updateItem(id!, {
       ...d,
-      weightKg: d.weightKg ? Number(d.weightKg) : undefined,
-      ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg }),
+      ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId }),
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['item', id] })
@@ -236,9 +242,6 @@ function ItemDetailPage() {
                   <FormField label="Material Spec" error={itemErrors.materialSpec?.message}>
                     <Input {...regItem('materialSpec')} placeholder="EN8 / SS304…" className={EDITABLE} />
                   </FormField>
-                  <FormField label="Weight (kg)" error={itemErrors.weightKg?.message}>
-                    <Input {...regItem('weightKg')} type="number" step="0.001" placeholder="0.000" className={EDITABLE} />
-                  </FormField>
                   <FormField label="Status" error={itemErrors.isActive?.message}>
                     <Controller
                       name="isActive"
@@ -266,7 +269,8 @@ function ItemDetailPage() {
                   <FormField label="Description" error={itemErrors.description?.message} className="col-span-2">
                     <Input {...regItem('description')} placeholder="Brief description…" className={EDITABLE} />
                   </FormField>
-                  <ItemExtraFields register={regItem} watch={watchItem} setValue={setItemValue} />
+                  <ItemExtraFields register={regItem} watch={watchItem} setValue={setItemValue}
+                    rawMaterial={(item as any)?.rawMaterial} drawingWeights={drawingWeights} showCost={canSeeCosts} />
                   <DuplicateItemWarning code={watchItem('code')} customerPartNo={watchItem('customerPartNo')} excludeId={id} />
                 </form>
               </CardContent>
@@ -297,10 +301,6 @@ function ItemDetailPage() {
                 <p>{(item as any)?.materialSpec || '-'}</p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Weight (kg)</p>
-                <p>{(item as any)?.weightKg ? Number((item as any).weightKg).toLocaleString() : '-'}</p>
-              </div>
-              <div>
                 <p className="text-sm text-muted-foreground">Customer</p>
                 <p>{(item as any)?.customer?.name || '-'}</p>
               </div>
@@ -309,21 +309,33 @@ function ItemDetailPage() {
                 <p className="font-mono">{(item as any)?.customerPartNo || '-'}</p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Raw Stock</p>
-                <p>
-                  {(item as any)?.stockShape
-                    ? <>
+                <p className="text-sm text-muted-foreground">Status</p>
+                <StatusBadge status={(item as any)?.isActive ? 'ACTIVE' : 'INACTIVE'} />
+              </div>
+              <div className="col-span-2 grid grid-cols-2 gap-x-8 gap-y-3 rounded-md border bg-muted/20 p-3 md:grid-cols-4">
+                <div>
+                  <p className="text-sm text-muted-foreground">Raw material</p>
+                  <p>{(item as any)?.rawMaterial ? `${(item as any).rawMaterial.name} (${(item as any).rawMaterial.code})` : '-'}</p>
+                  {(item as any)?.stockShape && (
+                    <p className="text-xs text-muted-foreground">
                       {STOCK_SHAPE_LABEL[(item as any).stockShape as keyof typeof STOCK_SHAPE_LABEL] ?? (item as any).stockShape}
                       {(item as any).stockSizeMm ? ` ${Number((item as any).stockSizeMm)}${(item as any).stockWidthMm ? ` × ${Number((item as any).stockWidthMm)}` : ''}` : ''}
                       {(item as any).stockLengthMm ? ` × ${Number((item as any).stockLengthMm)} mm` : ''}
-                      {(item as any).stockWeightKg ? <span className="text-muted-foreground"> · {Number((item as any).stockWeightKg)} kg/pc</span> : null}
-                    </>
-                    : '-'}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Status</p>
-                <StatusBadge status={(item as any)?.isActive ? 'ACTIVE' : 'INACTIVE'} />
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Input weight</p>
+                  <p>{(item as any)?.stockWeightKg ? `${Number((item as any).stockWeightKg)} kg/pc` : '-'}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Finish weight</p>
+                  <p>{(item as any)?.weightKg ? `${Number((item as any).weightKg)} kg/pc` : '-'}</p>
+                </div>
+                <div className="col-span-2 md:col-span-4">
+                  <ScrapSummary input={(item as any)?.stockWeightKg} finish={(item as any)?.weightKg}
+                    material={(item as any)?.rawMaterial} showValue={canSeeCosts} />
+                </div>
               </div>
               {(item as any)?.description && (
                 <div className="col-span-2">

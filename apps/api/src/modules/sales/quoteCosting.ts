@@ -1,5 +1,6 @@
 // Quote costing engine: the cost of ONE piece of an item, built from its BOM and active routing.
-//   material  = Σ BOM qty/piece × material unit cost
+//   material  = item input weight × raw material price (the full input weight — machining scrap is never
+//               deducted, it is the shop's own income) + Σ other BOM lines qty/piece × unit cost
 //   machining = Σ per step (setup min ÷ lot size + cycle min) × machine-TYPE rate ÷ 60
 //               (the job runs on whichever machine of the type is free, so the type rate is used — machineRates.ts);
 //               hand work (inspection, deburring, no machine type) uses the shop labour rate
@@ -19,6 +20,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { getMachineTypeRates, type MachineTypeRate } from '@/modules/master/machineRates'
 import { findPrimaryRevision } from '@/modules/engineering/drawingLinks'
 import { getCostingSettings, type CostingSettings } from '@/services/costingSettings'
+import { itemScrap, isKg, bomRawMaterial } from '@/modules/master/itemScrap'
 import type { ItemCostEstimate, MaterialCostLine, OperationCostLine, ToolCostLine } from './sales.types'
 
 const round = (n: number, dp = 4) => Math.round((n + Number.EPSILON) * 10 ** dp) / 10 ** dp
@@ -132,8 +134,12 @@ const toolLifePieces = (expected: number | null, lifeUnit: string | null, totalL
 }
 
 export const costItem = async (itemId: string, opts: CostItemOptions): Promise<ItemCostEstimate> => {
-  const [item] = await db.select({ id: items.id, code: items.code, weightKg: items.weightKg, stockWeightKg: items.stockWeightKg, stockShape: items.stockShape })
-    .from(items).where(eq(items.id, itemId)).limit(1)
+  const [item] = await db.select({
+    id: items.id, code: items.code, weightKg: items.weightKg, stockWeightKg: items.stockWeightKg, stockShape: items.stockShape,
+    rawMaterialId: items.rawMaterialId, rmCode: materials.code, rmName: materials.name, rmUnit: materials.unit,
+    rmUnitCost: materials.unitCost, rmScrapRate: materials.scrapRate,
+  })
+    .from(items).leftJoin(materials, eq(items.rawMaterialId, materials.id)).where(eq(items.id, itemId)).limit(1)
   if (!item) throw new AppError('Item not found', 404)
 
   const qty = Math.max(opts.qty || 1, 0.001)
@@ -154,24 +160,55 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     .select({
       materialId: itemBom.materialId, qtyPerPiece: itemBom.quantityPerPiece, unit: itemBom.unit,
       code: materials.code, name: materials.name, unitCost: materials.unitCost,
+      materialType: materials.materialType, materialUnit: materials.unit, scrapRate: materials.scrapRate,
     })
     .from(itemBom)
     .leftJoin(materials, eq(itemBom.materialId, materials.id))
     .where(eq(itemBom.itemId, itemId))
-  const material = bomRows.map((b): MaterialCostLine => {
+  const material: MaterialCostLine[] = []
+  const inputKg = numOrNull(item.stockWeightKg)
+  // Main raw material: the one picked on the item, else (with an input weight) the BOM's raw material in kg
+  const fromBom = !item.rawMaterialId && inputKg ? bomRawMaterial(bomRows) : null
+  const raw = item.rawMaterialId
+    ? { id: item.rawMaterialId, code: item.rmCode, name: item.rmName, unit: item.rmUnit, unitCost: item.rmUnitCost, scrapRate: item.rmScrapRate }
+    : fromBom && { id: fromBom.materialId, code: fromBom.code, name: fromBom.name, unit: fromBom.materialUnit, unitCost: fromBom.unitCost, scrapRate: fromBom.scrapRate }
+  // Charged on the full input weight
+  if (raw) {
+    const unitCost = numOrNull(raw.unitCost)
+    if (unitCost === null) gap(`Material ${raw.code ?? ''} has no price (Master → Materials)`)
+    if (!inputKg) gap(`Raw material ${raw.code ?? ''} is set but the item has no input weight (Item → Details)`)
+    else if (raw.unit && !isKg(raw.unit)) {
+      warnings.push(`Material ${raw.code ?? ''} is priced per ${raw.unit}, the input weight is in kg — check the price unit`)
+    }
+    material.push({
+      materialId: raw.id, code: raw.code, name: raw.name, qtyPerPiece: inputKg ?? 0, unit: 'KG',
+      unitCost, cost: round((inputKg ?? 0) * (unitCost ?? 0)), fromItemWeight: true,
+    })
+  }
+  for (const b of bomRows) {
+    if (raw && b.materialId === raw.id) {
+      if (Number(b.qtyPerPiece) !== inputKg) {
+        warnings.push(`BOM qty ${Number(b.qtyPerPiece)} ${b.unit} of ${b.code ?? ''} not used — the raw material is costed on the item's input weight (${inputKg} kg)`)
+      }
+      continue
+    }
     const unitCost = numOrNull(b.unitCost)
     if (unitCost === null) gap(`Material ${b.code ?? ''} has no unit cost (Master → Materials)`)
-    return {
+    material.push({
       materialId: b.materialId, code: b.code, name: b.name, qtyPerPiece: Number(b.qtyPerPiece), unit: b.unit,
       unitCost, cost: round(Number(b.qtyPerPiece) * (unitCost ?? 0)),
-    }
-  })
-  if (!material.length) {
-    // The stock size alone has no price: the raw material belongs in the BOM (qty = stock weight per piece)
-    gap(item.stockWeightKg
-      ? `No BOM — material not costed. Stock is ${item.stockWeightKg} kg/pc (${item.stockShape ?? 'stock'}): add its material to the BOM`
-      : 'No BOM — material not costed')
+    })
   }
+  if (!material.length) {
+    gap(inputKg
+      ? `No raw material — material not costed. Input weight is ${inputKg} kg/pc: pick its raw material on the item (Details)`
+      : 'No raw material — pick it with the input weight on the item (Details), or add it to the BOM')
+  }
+  // Machining scrap (input − finish weight): shown on internal cost screens only, never taken off the price
+  const scrap = raw ? itemScrap(inputKg, weightKg, numOrNull(raw.scrapRate)) : null
+  const metalScrap = scrap && raw
+    ? { ...scrap, inputKg: inputKg!, finishKg: weightKg!, scrapRate: numOrNull(raw.scrapRate), materialId: raw.id, materialName: raw.name }
+    : null
 
   // ── Routing readiness ──
   const routing = await activeRouting(itemId)
@@ -299,7 +336,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     drawingNo: drawing?.drawingNo ?? null,
     drawingRevision: drawing?.revision ?? null,
     breakdown: {
-      qty, lotSize, weightKg, material, operations: operationLines,
+      qty, lotSize, weightKg, material, operations: operationLines, metalScrap,
       scrap: { pct: Math.min(scrapPct, 50), source: fromHistory ? 'HISTORY' : 'DEFAULT', pieces: historyPieces },
       routing: routing ? { id: routing.id, status: routing.approvedAt ? 'APPROVED' : 'DRAFT' } : null,
       warnings,

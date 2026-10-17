@@ -13,7 +13,7 @@ import { checkDimensions } from './dimensionChecks'
 /** Item fields a drawing can propose (key → label). */
 export const DRAWING_ITEM_FIELDS = {
   materialSpec: 'Material',
-  weightKg: 'Weight (kg)',
+  weightKg: 'Finish weight (kg)',
   description: 'Description',
   name: 'Name (drawing title)',
   customerPartNo: 'Customer part no.',

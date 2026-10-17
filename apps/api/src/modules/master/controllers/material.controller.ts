@@ -9,7 +9,7 @@ import { materialCols, type MaterialInsert, type StockStatus } from '../master.t
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n } from '../master.helpers'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
-const materialRules: RedactRules = { cost: ['unitCost'] }
+const materialRules: RedactRules = { cost: ['unitCost', 'scrapRate'] }
 
 export const materialController = {
   /** Materials with available stock, lot count and a stock status (OUT / LOW / OK). */

@@ -20,6 +20,7 @@ type MaterialRow = {
   minStockQty: string | null
   reorderQty: string | null
   unitCost?: string | null   // absent for roles without cost access
+  scrapRate?: string | null
   isActive: boolean
 }
 
@@ -31,13 +32,14 @@ type MaterialFormData = {
   minStockQty: string
   reorderQty: string
   unitCost: string
+  scrapRate: string
   isActive: boolean
 }
 
 const UNITS = ['KG', 'GM', 'LTR', 'ML', 'MTR', 'MM', 'NOS', 'PCS', 'SET', 'BOX', 'ROLL', 'SHEET']
 
 const EMPTY: MaterialFormData = {
-  code: '', name: '', materialType: 'RAW_MATERIAL', unit: 'KG', minStockQty: '', reorderQty: '', unitCost: '', isActive: true,
+  code: '', name: '', materialType: 'RAW_MATERIAL', unit: 'KG', minStockQty: '', reorderQty: '', unitCost: '', scrapRate: '', isActive: true,
 }
 
 const toForm = (m: MaterialRow): MaterialFormData => ({
@@ -48,6 +50,7 @@ const toForm = (m: MaterialRow): MaterialFormData => ({
   minStockQty: m.minStockQty ? String(Number(m.minStockQty)) : '',
   reorderQty: m.reorderQty ? String(Number(m.reorderQty)) : '',
   unitCost: m.unitCost ? String(Number(m.unitCost)) : '',
+  scrapRate: m.scrapRate ? String(Number(m.scrapRate)) : '',
   isActive: m.isActive,
 })
 
@@ -85,7 +88,9 @@ function MaterialFormBody({ editing }: { editing: MaterialRow | null }) {
         minStockQty: form.minStockQty ? String(form.minStockQty) : null,
         reorderQty: form.reorderQty ? String(form.reorderQty) : null,
         // Roles without cost access never see unitCost — don't overwrite it
-        ...(showCost ? { unitCost: form.unitCost ? String(form.unitCost) : null } : { unitCost: undefined }),
+        ...(showCost
+          ? { unitCost: form.unitCost ? String(form.unitCost) : null, scrapRate: form.scrapRate ? String(form.scrapRate) : null }
+          : { unitCost: undefined, scrapRate: undefined }),
       }
       return editing ? masterApi.updateMaterial(editing.id, payload) : masterApi.createMaterial(payload)
     },
@@ -159,8 +164,12 @@ function MaterialFormBody({ editing }: { editing: MaterialRow | null }) {
           <Input {...register('reorderQty')} type="number" step="0.001" min="0" placeholder="0.000" />
         </FormField>
 
-        {showCost && <FormField label="Unit Cost (₹)" className="md:col-span-2">
+        {showCost && <FormField label={`Price (₹ per ${watch('unit') || 'unit'})`} hint="What you pay for this material">
           <Input {...register('unitCost')} type="number" step="0.01" min="0" placeholder="0.00" />
+        </FormField>}
+
+        {showCost && <FormField label="Scrap price (₹ per kg)" hint="What the scrap dealer pays for its chips / turnings">
+          <Input {...register('scrapRate')} type="number" step="0.01" min="0" placeholder="0.00" />
         </FormField>}
 
         {editing && (

@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronUp, ChevronDown, Plus, Trash2, Save, Wrench, Gauge, FileText, Settings2, Eye, EyeOff, Undo2, FileCode } from 'lucide-react'
+import { Plus, Trash2, Save, Wrench, Gauge, FileText, Settings2, Eye, EyeOff, Undo2, FileCode } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -110,7 +110,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
         qualityCheckType: op.qualityCheckType,
         inspectionFrequency: num(op.inspectionFrequency),
         ncProgramRef: op.ncProgramRef,
-        sequence: (i + 1) * 10,
+        sequence: i + 1,
         tools: op.tools.filter(t => t.toolId).map(t => ({
           toolId: t.toolId,
           toolPosition: t.toolPosition,
@@ -148,16 +148,18 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
 
   const change = (updater: (prev: EditableOp[]) => EditableOp[]) => { setOps(updater); setDirty(true) }
   const updateOp = (index: number, field: string, value: any) => change(prev => prev.map((op, i) => (i === index ? { ...op, [field]: value } : op)))
-  const moveOp = (index: number, dir: 'up' | 'down') => change(prev => {
+  /** Moves the step at `index` to step number `to` (1-based); the others shift and are renumbered. */
+  const moveOpTo = (index: number, to: number) => change(prev => {
+    const target = Math.min(Math.max(Math.round(to), 1), prev.length) - 1
+    if (target === index) return prev
     const next = [...prev]
-    const target = dir === 'up' ? index - 1 : index + 1
-    if (target < 0 || target >= next.length) return prev
-    ;[next[index], next[target]] = [next[target], next[index]]
+    const [moved] = next.splice(index, 1)
+    next.splice(target, 0, moved)
     return next
   })
   const addOp = () => {
     const op = blankOp(routingId)
-    change(prev => [...prev, { ...op, sequence: (prev.length + 1) * 10 }])
+    change(prev => [...prev, { ...op, sequence: prev.length + 1 }])
     setExpandedOps(prev => new Set([...prev, op._tempId!]))
   }
   const removeOp = (index: number) => change(prev => prev.filter((_, i) => i !== index))
@@ -212,15 +214,13 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
             <div key={key} className="rounded-lg border bg-card">
               {/* Operation header row */}
               <div className="flex items-center gap-3 p-3">
-                {!readOnly && (
-                  <div className="flex flex-col gap-0.5">
-                    <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => moveOp(opIndex, 'up')} disabled={opIndex === 0} title="Move up"><ChevronUp className="h-3 w-3" /></Button>
-                    <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => moveOp(opIndex, 'down')} disabled={opIndex === ops.length - 1} title="Move down"><ChevronDown className="h-3 w-3" /></Button>
+                {readOnly || ops.length < 2 ? (
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                    {opIndex + 1}
                   </div>
+                ) : (
+                  <StepNumber key={`${key}-${opIndex}`} value={opIndex + 1} max={ops.length} onMove={to => moveOpTo(opIndex, to)} />
                 )}
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                  {(opIndex + 1) * 10}
-                </div>
                 <div className="flex flex-1 flex-wrap items-center gap-3">
                   {readOnly ? (
                     <span className="font-medium">{opName || 'Unknown operation'}</span>
@@ -255,7 +255,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   )}
                   {!readOnly && (
                     <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" title="Remove step"
-                      onClick={() => window.confirm(`Remove step ${(opIndex + 1) * 10}${opName ? ` (${opName})` : ''}?`) && removeOp(opIndex)}>
+                      onClick={() => window.confirm(`Remove step ${opIndex + 1}${opName ? ` (${opName})` : ''}?`) && removeOp(opIndex)}>
                       <Trash2 className="h-3 w-3" />
                     </Button>
                   )}
@@ -469,5 +469,31 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** The step's number; type another number (Enter or click away) to move the step there. */
+function StepNumber({ value, max, onMove }: { value: number; max: number; onMove: (to: number) => void }) {
+  const [draft, setDraft] = useState(String(value))
+  const commit = () => {
+    const to = Number(draft)
+    if (Number.isInteger(to) && to >= 1 && to !== value) onMove(Math.min(to, max))
+    else setDraft(String(value))
+  }
+  return (
+    <input
+      value={draft}
+      inputMode="numeric"
+      title={`Step ${value} of ${max} — type a number to move it`}
+      aria-label={`Step number, 1 to ${max}`}
+      className="h-8 w-10 shrink-0 rounded-full border-2 border-primary bg-primary text-center text-xs font-bold text-primary-foreground outline-none focus:bg-background focus:text-foreground"
+      onChange={e => setDraft(e.target.value.replace(/\D/g, ''))}
+      onFocus={e => e.target.select()}
+      onBlur={commit}
+      onKeyDown={e => {
+        if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur() }
+        if (e.key === 'Escape') setDraft(String(value))
+      }}
+    />
   )
 }

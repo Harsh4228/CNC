@@ -20,6 +20,7 @@ type MaterialRow = {
   minStockQty: string | null
   reorderQty: string | null
   unitCost?: string | null   // absent for roles without cost access
+  scrapRate?: string | null
   isActive: boolean
   currentStock: string
   lotCount: number
@@ -109,11 +110,14 @@ export default function Materials() {
     },
     {
       id: 'cost',
-      header: 'Unit Cost',
+      header: 'Price / Scrap price',
       cell: ({ row }) => (
-        <span className="text-sm">
-          {row.original.unitCost ? `₹${Number(row.original.unitCost).toFixed(2)}` : '—'}
-        </span>
+        <div className="text-sm">
+          <p>{row.original.unitCost ? `₹${Number(row.original.unitCost).toFixed(2)} / ${row.original.unit}` : '—'}</p>
+          <p className="text-xs text-muted-foreground">
+            Scrap {row.original.scrapRate ? `₹${Number(row.original.scrapRate).toFixed(2)} / kg` : '—'}
+          </p>
+        </div>
       ),
     },
     {
