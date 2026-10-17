@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useForm, Controller } from 'react-hook-form'
+import { useNavigate } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
 import { ColumnDef } from '@tanstack/react-table'
 import { Plus, Download, CheckCircle, XCircle, Upload } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -8,43 +9,11 @@ import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { ItemCombobox } from '@/components/shared/ItemCombobox'
-import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import { formatDate, getFileUrl } from '@/lib/utils'
-
-const PPAP_DOC_TYPES = [
-  'Design Records',
-  'Engineering Change Documents',
-  'Customer Engineering Approval',
-  'DFMEA',
-  'PFMEA',
-  'Control Plan',
-  'MSA Study',
-  'Dimensional Results',
-  'Material / Performance Test Results',
-  'Initial Process Studies (Cpk)',
-  'Qualified Lab Documentation',
-  'Appearance Approval Report',
-  'Sample Parts',
-  'Master Sample',
-  'Checking Aids',
-  'PSW (Part Submission Warrant)',
-]
-
-type CreateForm = {
-  itemId: string
-  customerId: string
-  docType: string
-  notes: string
-  status: 'PENDING' | 'SUBMITTED'
-  file: FileList | null
-}
 
 type PpapRow = {
   id: string
@@ -62,41 +31,15 @@ type PpapRow = {
 
 export default function PPAP() {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
-  const [createOpen, setCreateOpen] = useState(false)
   const [reuploadDoc, setReuploadDoc] = useState<PpapRow | null>(null)
-
-  const { register, handleSubmit, control, reset, watch, setValue, formState: { errors } } = useForm<CreateForm>({
-    defaultValues: { itemId: '', customerId: '', docType: '', notes: '', status: 'PENDING', file: null },
-  })
-  const itemId = watch('itemId')
-  const customerId = watch('customerId')
 
   const { data, isLoading } = useQuery({
     queryKey: ['ppap-docs', page, search],
     queryFn: () => engineeringApi.getPPAPDocuments({ page, pageSize: 20 }),
     select: (d: any) => d,
-  })
-
-  const createMutation = useMutation({
-    mutationFn: (form: CreateForm) => {
-      const fd = new FormData()
-      fd.append('itemId', form.itemId)
-      fd.append('customerId', form.customerId)
-      fd.append('docType', form.docType)
-      fd.append('status', form.status)
-      if (form.notes) fd.append('notes', form.notes)
-      if (form.file?.[0]) fd.append('file', form.file[0])
-      return engineeringApi.createPPAPDocument(fd)
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['ppap-docs'] })
-      toast({ title: 'PPAP document created' })
-      setCreateOpen(false)
-      reset()
-    },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
   const updateMutation = useMutation({
@@ -214,7 +157,7 @@ export default function PPAP() {
         description="Production Part Approval Process — document submission and approval tracking"
         breadcrumbs={[{ label: 'Engineering' }, { label: 'PPAP' }]}
         actions={
-          <Button onClick={() => setCreateOpen(true)}>
+          <Button onClick={() => navigate('/engineering/ppap/new')}>
             <Plus className="mr-2 h-4 w-4" />Add Document
           </Button>
         }
@@ -230,86 +173,6 @@ export default function PPAP() {
         onSearch={setSearch}
         searchPlaceholder="Search PPAP documents..."
       />
-
-      {/* Create Modal */}
-      <Modal
-        open={createOpen}
-        onOpenChange={(o) => { setCreateOpen(o); if (!o) reset() }}
-        title="Add PPAP Document"
-        description="Record a PPAP document for a part and customer. Upload the file if available."
-        footer={
-          <>
-            <Button variant="outline" onClick={() => { setCreateOpen(false); reset() }}>Cancel</Button>
-            <Button
-              onClick={handleSubmit((d) => createMutation.mutate(d))}
-              disabled={createMutation.isPending || !itemId || !customerId}
-            >
-              {createMutation.isPending ? 'Saving...' : 'Save'}
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <FormField label="Part / Item" required error={errors.itemId?.message}>
-            <Controller
-              control={control}
-              name="itemId"
-              rules={{ required: 'Select a part' }}
-              render={({ field }) => <ItemCombobox value={field.value} onChange={field.onChange} />}
-            />
-          </FormField>
-          <FormField label="Customer" required error={errors.customerId?.message}>
-            <Controller
-              control={control}
-              name="customerId"
-              rules={{ required: 'Select a customer' }}
-              render={({ field }) => <CustomerCombobox value={field.value} onChange={field.onChange} />}
-            />
-          </FormField>
-          <FormField label="Document Type" required error={errors.docType?.message}>
-            <Controller
-              control={control}
-              name="docType"
-              rules={{ required: 'Select document type' }}
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select PPAP document type..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PPAP_DOC_TYPES.map(t => (
-                      <SelectItem key={t} value={t}>{t}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </FormField>
-          <FormField label="Initial Status">
-            <Controller
-              control={control}
-              name="status"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={(v) => field.onChange(v as 'PENDING' | 'SUBMITTED')}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="PENDING">Pending</SelectItem>
-                    <SelectItem value="SUBMITTED">Submitted</SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </FormField>
-          <FormField label="Document File (optional)">
-            <Input type="file" accept=".pdf,.xlsx,.xls,.doc,.docx,.png,.jpg" {...register('file')} />
-          </FormField>
-          <FormField label="Notes">
-            <Textarea {...register('notes')} rows={2} placeholder="Any additional notes..." />
-          </FormField>
-        </div>
-      </Modal>
 
       {/* File Re-upload Modal */}
       <Modal

@@ -1,20 +1,17 @@
-import { useEffect, useState } from 'react'
-import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { Plus, Eye } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
 import { formatDateTime } from '@/lib/utils'
-import { JobCardCombobox } from '@/components/shared/JobCardCombobox'
 
 const STATUS_COLORS: Record<string, string> = {
   PENDING: 'bg-yellow-100 text-yellow-800',
@@ -31,29 +28,13 @@ type InspectionItem = {
   itemCode?: string; itemName?: string
 }
 
-const EMPTY_PARAM = {
-  parameterName: '',
-  nominalValue: '',
-  tolerancePlus: '',
-  toleranceMinus: '',
-  notes: '',
-  readings: Array.from({ length: 10 }, (_, i) => ({ pieceNo: i + 1, actualValue: '' })),
-}
-
 export default function PieceWiseInspection() {
+  const navigate = useNavigate()
   const qc = useQueryClient()
   const [page, setPage] = useState(1)
   const [typeFilter, setTypeFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
-  const [createOpen, setCreateOpen] = useState(false)
   const [viewItem, setViewItem] = useState<any>(null)
-
-  // Create form state
-  const [jobCardId, setJobCardId] = useState('')
-  const [inspectionType, setInspectionType] = useState('PATROL')
-  const [inspectedAt, setInspectedAt] = useState(new Date().toISOString().slice(0, 16))
-  const [notes, setNotes] = useState('')
-  const [parameters, setParameters] = useState([{ ...EMPTY_PARAM }])
 
   const { data, isLoading } = useQuery({
     queryKey: ['inspections', page, typeFilter, statusFilter],
@@ -69,51 +50,6 @@ export default function PieceWiseInspection() {
     onSuccess: (d) => setViewItem(d),
   })
 
-  // Readings are nested under their parameter; OK/NG is decided by the API on save.
-  const toPayload = (list: typeof parameters) => list.map((p) => ({
-    parameterName: p.parameterName,
-    nominalValue: p.nominalValue,
-    tolerancePlus: p.tolerancePlus,
-    toleranceMinus: p.toleranceMinus,
-    notes: p.notes,
-    readings: p.readings.filter((r) => r.actualValue !== '').map((r) => ({ pieceNo: r.pieceNo, actualValue: r.actualValue })),
-  }))
-
-  // Live in-tolerance highlighting while typing: debounced call to the server-side evaluator.
-  const [evalParams, setEvalParams] = useState<ReturnType<typeof toPayload> | null>(null)
-  useEffect(() => {
-    if (!createOpen) return
-    const t = setTimeout(() => setEvalParams(toPayload(parameters)), 300)
-    return () => clearTimeout(t)
-  }, [parameters, createOpen])
-  const { data: evaluation } = useQuery({
-    queryKey: ['inspection-evaluate', evalParams],
-    queryFn: () => qualityApi.evaluateInspection({ parameters: evalParams }),
-    enabled: createOpen && !!evalParams?.some((p) => p.readings.length > 0),
-    placeholderData: keepPreviousData,
-    retry: false,
-  })
-  const readingResult = (pi: number, pieceNo: number): 'OK' | 'NG' | null =>
-    evaluation?.parameters?.[pi]?.readings?.find((r: any) => r.pieceNo === pieceNo)?.result ?? null
-
-  const createMutation = useMutation({
-    mutationFn: () => qualityApi.createInspection({
-      jobCardId,
-      inspectionType,
-      inspectedAt,
-      notes,
-      parameters: toPayload(parameters.filter((p) => p.parameterName.trim() !== '')),
-    }),
-    onSuccess: () => {
-      toast({ title: 'Inspection created' })
-      qc.invalidateQueries({ queryKey: ['inspections'] })
-      setCreateOpen(false)
-      setParameters([{ ...EMPTY_PARAM }])
-      setNotes('')
-    },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
-  })
-
   const approveMutation = useMutation({
     mutationFn: (id: string) => qualityApi.submitInspection(id, { status: 'APPROVED' }),
     onSuccess: (d) => { toast({ title: 'Approved' }); qc.invalidateQueries({ queryKey: ['inspections'] }); setViewItem(d) },
@@ -122,17 +58,6 @@ export default function PieceWiseInspection() {
     mutationFn: (id: string) => qualityApi.submitInspection(id, { status: 'REJECTED' }),
     onSuccess: (d) => { toast({ title: 'Rejected' }); qc.invalidateQueries({ queryKey: ['inspections'] }); setViewItem(d) },
   })
-
-  function updateParam(idx: number, field: string, val: string) {
-    setParameters((prev) => prev.map((p, i) => i === idx ? { ...p, [field]: val } : p))
-  }
-  function updateReading(paramIdx: number, pieceIdx: number, val: string) {
-    setParameters((prev) => prev.map((p, i) => {
-      if (i !== paramIdx) return p
-      const readings = p.readings.map((r, j) => j === pieceIdx ? { ...r, actualValue: val } : r)
-      return { ...p, readings }
-    }))
-  }
 
   const columns: ColumnDef<InspectionItem>[] = [
     {
@@ -179,7 +104,7 @@ export default function PieceWiseInspection() {
         description="Multi-piece dimensional inspection records — Form F-QA-13"
         breadcrumbs={[{ label: 'Quality' }, { label: 'Piece-Wise Inspection' }]}
         actions={
-          <Button onClick={() => setCreateOpen(true)}>
+          <Button onClick={() => navigate('/quality/piece-inspection/new')}>
             <Plus className="mr-2 h-4 w-4" />New Inspection
           </Button>
         }
@@ -218,100 +143,6 @@ export default function PieceWiseInspection() {
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
         onPageChange={setPage}
       />
-
-      {/* Create Modal */}
-      <Modal open={createOpen} onOpenChange={setCreateOpen} title="New Piece-Wise Inspection" size="lg">
-        <Tabs defaultValue="header" className="space-y-4">
-          <TabsList>
-            <TabsTrigger value="header">Inspection Header</TabsTrigger>
-            <TabsTrigger value="readings">Parameters & Readings</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="header" className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1 col-span-2">
-                <Label>Job Card</Label>
-                <JobCardCombobox value={jobCardId} onChange={setJobCardId} />
-              </div>
-              <div className="space-y-1">
-                <Label>Inspection Type</Label>
-                <Select value={inspectionType} onValueChange={setInspectionType}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {INSPECTION_TYPES.map((t) => (
-                      <SelectItem key={t} value={t}>{t.replace(/_/g, ' ')}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1">
-                <Label>Inspected At</Label>
-                <Input type="datetime-local" value={inspectedAt} onChange={(e) => setInspectedAt(e.target.value)} />
-              </div>
-              <div className="space-y-1 col-span-2">
-                <Label>Notes</Label>
-                <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Overall inspection notes..." />
-              </div>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="readings">
-            <div className="space-y-4">
-              {parameters.map((param, pi) => (
-                <div key={pi} className="border rounded-lg p-3 space-y-2">
-                  <div className="grid grid-cols-5 gap-2 text-sm">
-                    <div className="col-span-2 space-y-1">
-                      <Label className="text-xs">Parameter Name</Label>
-                      <Input value={param.parameterName} onChange={(e) => updateParam(pi, 'parameterName', e.target.value)} placeholder="e.g. OD, Length..." className="h-7 text-xs" />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">Nominal</Label>
-                      <Input value={param.nominalValue} onChange={(e) => updateParam(pi, 'nominalValue', e.target.value)} type="number" className="h-7 text-xs" />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">Tol +</Label>
-                      <Input value={param.tolerancePlus} onChange={(e) => updateParam(pi, 'tolerancePlus', e.target.value)} type="number" className="h-7 text-xs" />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">Tol -</Label>
-                      <Input value={param.toleranceMinus} onChange={(e) => updateParam(pi, 'toleranceMinus', e.target.value)} type="number" className="h-7 text-xs" />
-                    </div>
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground mb-1">Readings (Piece 1-10):</p>
-                    <div className="grid grid-cols-10 gap-1">
-                      {param.readings.map((r, ri) => {
-                        const isNG = r.actualValue !== '' && readingResult(pi, r.pieceNo) === 'NG'
-                        return (
-                          <div key={ri} className="space-y-0.5">
-                            <p className="text-xs text-center text-muted-foreground">P{r.pieceNo}</p>
-                            <Input
-                              value={r.actualValue}
-                              onChange={(e) => updateReading(pi, ri, e.target.value)}
-                              type="number"
-                              className={['h-7 text-xs text-center px-1', isNG ? 'border-red-500 bg-red-50' : ''].join(' ')}
-                            />
-                          </div>
-                        )
-                      })}
-                    </div>
-                  </div>
-                </div>
-              ))}
-              <Button variant="outline" size="sm" onClick={() => setParameters((p) => [...p, { ...EMPTY_PARAM }])}>
-                + Add Parameter
-              </Button>
-            </div>
-          </TabsContent>
-        </Tabs>
-
-        <div className="flex justify-end gap-2 pt-4 border-t mt-4">
-          <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-          <Button onClick={() => createMutation.mutate()} disabled={createMutation.isPending || !jobCardId}>
-            {createMutation.isPending ? 'Saving...' : 'Create Inspection'}
-          </Button>
-        </div>
-      </Modal>
 
       {/* View Modal */}
       <Modal open={!!viewItem} onOpenChange={(o) => !o && setViewItem(null)} title={`Inspection: ${viewItem?.inspectionNo}`} size="lg">

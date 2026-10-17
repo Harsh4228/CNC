@@ -1,32 +1,14 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useForm, Controller } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
+import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { Plus, Eye } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { Modal } from '@/components/shared/Modal'
-import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
-import { JobCardCombobox } from '@/components/shared/JobCardCombobox'
-
-const schema = z.object({
-  jobCardId: z.string().min(1, 'Job card is required'),
-  qty: z.coerce.number().min(1, 'Must be at least 1'),
-  description: z.string().min(5, 'Description required'),
-})
-
-type FormData = z.infer<typeof schema>
 
 const DISPOSITION_LABEL: Record<string, string> = {
   SCRAP: 'Scrap',
@@ -37,29 +19,12 @@ const DISPOSITION_LABEL: Record<string, string> = {
 
 export default function NCRList() {
   const navigate = useNavigate()
-  const qc = useQueryClient()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
-  const [modalOpen, setModalOpen] = useState(false)
 
   const { data, isLoading } = useQuery({
     queryKey: ['ncrs', page, search],
     queryFn: () => qualityApi.getNCRs({ page, pageSize: 20, search: search || undefined }),
-  })
-
-  const { register, handleSubmit, reset, control, formState: { errors } } = useForm<FormData>({
-    resolver: zodResolver(schema),
-  })
-
-  const mutation = useMutation({
-    mutationFn: (d: FormData) => qualityApi.createNCR(d),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['ncrs'] })
-      toast({ title: 'NCR created' })
-      setModalOpen(false)
-      reset()
-    },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
   })
 
   const columns: ColumnDef<any>[] = [
@@ -122,7 +87,7 @@ export default function NCRList() {
         title="Non-Conformance Reports"
         description="Track and resolve quality non-conformances"
         breadcrumbs={[{ label: 'Quality' }, { label: 'NCR' }]}
-        actions={<Button onClick={() => setModalOpen(true)}><Plus className="mr-2 h-4 w-4" />New NCR</Button>}
+        actions={<Button onClick={() => navigate('/quality/ncr/new')}><Plus className="mr-2 h-4 w-4" />New NCR</Button>}
       />
       <DataTable
         columns={columns}
@@ -134,41 +99,6 @@ export default function NCRList() {
         onSearch={setSearch}
         searchPlaceholder="Search NCRs..."
       />
-      <Modal
-        open={modalOpen}
-        onOpenChange={(o) => { setModalOpen(o); if (!o) reset() }}
-        title="New Non-Conformance Report"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
-            <Button onClick={handleSubmit((d) => mutation.mutate(d))} disabled={mutation.isPending}>
-              {mutation.isPending ? 'Creating...' : 'Create NCR'}
-            </Button>
-          </>
-        }
-      >
-        <form className="space-y-4">
-          <FormField label="Job Card" required error={errors.jobCardId?.message}>
-            <Controller
-              control={control}
-              name="jobCardId"
-              render={({ field }) => (
-                <JobCardCombobox
-                  value={field.value}
-                  onChange={(id) => field.onChange(id)}
-                  placeholder="Select job card..."
-                />
-              )}
-            />
-          </FormField>
-          <FormField label="Non-conforming Qty" required error={errors.qty?.message}>
-            <Input {...register('qty')} type="number" min="1" placeholder="Number of rejected pieces" />
-          </FormField>
-          <FormField label="Description / Defect Details" required error={errors.description?.message}>
-            <Textarea {...register('description')} rows={3} placeholder="Describe the non-conformance in detail..." />
-          </FormField>
-        </form>
-      </Modal>
     </div>
   )
 }

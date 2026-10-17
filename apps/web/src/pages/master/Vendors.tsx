@@ -1,40 +1,17 @@
 ﻿import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
 import { ColumnDef } from '@tanstack/react-table'
 import { Plus, Eye, Edit, MoreHorizontal, Phone, Mail, Star } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { Modal } from '@/components/shared/Modal'
-import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { editUrl } from '@/components/shared/DetailPage'
 import type { Vendor } from '@/types'
-
-const schema = z.object({
-  code: z.string().min(1, 'Required'),
-  name: z.string().min(1, 'Required'),
-  contactPerson: z.string().optional(),
-  phone: z.string().optional(),
-  email: z.string().email('Invalid email').or(z.literal('')).optional(),
-  address: z.string().optional(),
-  gstNumber: z.string().optional(),
-  vendorType: z.enum(['MATERIAL', 'SERVICE', 'BOTH'], { required_error: 'Required' }),
-  rating: z.coerce.number().min(1).max(5).optional(),
-  leadTimeDays: z.coerce.number().min(0).optional(),
-  paymentTerms: z.string().optional(),
-})
-
-type FormData = z.infer<typeof schema>
 
 const VENDOR_TYPE_LABELS: Record<string, string> = {
   MATERIAL: 'Material',
@@ -61,26 +38,10 @@ export default function Vendors() {
   const qc = useQueryClient()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
-  const [modalOpen, setModalOpen] = useState(false)
 
   const { data, isLoading } = useQuery({
     queryKey: ['vendors', page, search],
     queryFn: () => masterApi.getVendors({ page, limit: 20, search }),
-  })
-
-  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<FormData>({
-    resolver: zodResolver(schema),
-  })
-
-  const mutation = useMutation({
-    mutationFn: (d: FormData) => masterApi.createVendor(d),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['vendors'] })
-      toast({ title: 'Vendor created successfully' })
-      setModalOpen(false)
-      reset()
-    },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
   })
 
   const toggleMutation = useMutation({
@@ -88,9 +49,6 @@ export default function Vendors() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['vendors'] }),
     onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
   })
-
-  // "New Vendor" only — editing a vendor happens on its page (Edit opens it in edit mode)
-  const openCreate = () => { reset({}); setModalOpen(true) }
 
   const columns: ColumnDef<Vendor>[] = [
     {
@@ -202,15 +160,13 @@ export default function Vendors() {
     },
   ]
 
-  const watchedType = watch('vendorType')
-
   return (
     <div>
       <PageHeader
         title="Vendors"
         description="Manage vendor master data"
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Vendors' }]}
-        actions={<Button onClick={openCreate}><Plus className="mr-2 h-4 w-4" />New Vendor</Button>}
+        actions={<Button onClick={() => navigate('/master/vendors/new')}><Plus className="mr-2 h-4 w-4" />New Vendor</Button>}
       />
 
       <DataTable
@@ -224,64 +180,6 @@ export default function Vendors() {
         searchPlaceholder="Search vendors..."
         onRowClick={(row) => navigate(`/master/vendors/${row.id}`)}
       />
-
-      <Modal
-        open={modalOpen}
-        onOpenChange={setModalOpen}
-        title="New Vendor"
-        size="lg"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
-            <Button onClick={handleSubmit((d) => mutation.mutate(d))} disabled={mutation.isPending}>
-              {mutation.isPending ? 'Saving...' : 'Save'}
-            </Button>
-          </>
-        }
-      >
-        <form className="grid grid-cols-2 gap-4">
-          <FormField label="Code" required error={errors.code?.message}>
-            <Input {...register('code')} placeholder="VEND-001" />
-          </FormField>
-          <FormField label="Name" required error={errors.name?.message}>
-            <Input {...register('name')} />
-          </FormField>
-          <FormField label="Vendor Type" required error={errors.vendorType?.message}>
-            <Select value={watchedType} onValueChange={(v) => setValue('vendorType', v as FormData['vendorType'])}>
-              <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="MATERIAL">Material Supplier</SelectItem>
-                <SelectItem value="SERVICE">Service Provider</SelectItem>
-                <SelectItem value="BOTH">Material & Service</SelectItem>
-              </SelectContent>
-            </Select>
-          </FormField>
-          <FormField label="Contact Person" error={errors.contactPerson?.message}>
-            <Input {...register('contactPerson')} />
-          </FormField>
-          <FormField label="Phone" error={errors.phone?.message}>
-            <Input {...register('phone')} type="tel" />
-          </FormField>
-          <FormField label="Email" error={errors.email?.message}>
-            <Input {...register('email')} type="email" />
-          </FormField>
-          <FormField label="GST Number" error={errors.gstNumber?.message}>
-            <Input {...register('gstNumber')} placeholder="22AAAAA0000A1Z5" />
-          </FormField>
-          <FormField label="Payment Terms" error={errors.paymentTerms?.message}>
-            <Input {...register('paymentTerms')} placeholder="Net 30" />
-          </FormField>
-          <FormField label="Lead Time (days)" error={errors.leadTimeDays?.message}>
-            <Input {...register('leadTimeDays')} type="number" min={0} />
-          </FormField>
-          <FormField label="Rating (1–5)" error={errors.rating?.message}>
-            <Input {...register('rating')} type="number" min={1} max={5} />
-          </FormField>
-          <FormField label="Address" error={errors.address?.message} className="col-span-2">
-            <Input {...register('address')} />
-          </FormField>
-        </form>
-      </Modal>
     </div>
   )
 }

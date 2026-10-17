@@ -1,52 +1,28 @@
 ﻿import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
 import { ColumnDef } from '@tanstack/react-table'
 import { Plus, FileText, Truck } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { Modal } from '@/components/shared/Modal'
-import { FormField } from '@/components/shared/FormField'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { dispatchApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import type { DispatchNote } from '@/types'
 
-const schema = z.object({
-  soId: z.string().min(1, 'Required'),
-  vehicleNo: z.string().optional(),
-  transporter: z.string().optional(),
-  lrNo: z.string().optional(),
-  dispatchDate: z.string().min(1, 'Required'),
-  notes: z.string().optional(),
-})
-
-type FormData = z.infer<typeof schema>
-
 export default function DispatchNotes() {
+  const navigate = useNavigate()
   const qc = useQueryClient()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
-  const [modalOpen, setModalOpen] = useState(false)
   const [dispatchId, setDispatchId] = useState<string | null>(null)
 
   const { data, isLoading } = useQuery({
     queryKey: ['dispatch-notes', page, search],
     queryFn: () => dispatchApi.getDispatchNotes({ page, limit: 20, search }),
-  })
-
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
-
-  const createMutation = useMutation({
-    mutationFn: dispatchApi.createDispatchNote,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['dispatch-notes'] }); toast({ title: 'Dispatch note created' }); setModalOpen(false); reset() },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
   })
 
   const dispatchMutation = useMutation({
@@ -87,7 +63,7 @@ export default function DispatchNotes() {
         title="Dispatch Notes"
         description="Manage goods dispatch and delivery notes"
         breadcrumbs={[{ label: 'Dispatch' }, { label: 'Dispatch Notes' }]}
-        actions={<Button onClick={() => setModalOpen(true)}><Plus className="mr-2 h-4 w-4" />New DN</Button>}
+        actions={<Button onClick={() => navigate('/dispatch/notes/new')}><Plus className="mr-2 h-4 w-4" />New DN</Button>}
       />
 
       <DataTable
@@ -100,22 +76,6 @@ export default function DispatchNotes() {
         onSearch={setSearch}
         searchPlaceholder="Search dispatch notes..."
       />
-
-      <Modal open={modalOpen} onOpenChange={setModalOpen} title="New Dispatch Note" size="lg"
-        footer={<>
-          <Button variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
-          <Button onClick={handleSubmit((d) => createMutation.mutate(d))} disabled={createMutation.isPending}>{createMutation.isPending ? 'Creating...' : 'Create'}</Button>
-        </>}
-      >
-        <form className="grid grid-cols-2 gap-4">
-          <FormField label="Sales Order ID" required error={errors.soId?.message} className="col-span-2"><Input {...register('soId')} /></FormField>
-          <FormField label="Dispatch Date" required error={errors.dispatchDate?.message}><Input {...register('dispatchDate')} type="date" /></FormField>
-          <FormField label="Vehicle Number" error={errors.vehicleNo?.message}><Input {...register('vehicleNo')} placeholder="e.g. GJ-01-AA-1234" /></FormField>
-          <FormField label="Transporter" error={errors.transporter?.message}><Input {...register('transporter')} placeholder="Transporter / courier name" /></FormField>
-          <FormField label="LR Number" error={errors.lrNo?.message}><Input {...register('lrNo')} placeholder="Lorry receipt number" /></FormField>
-          <FormField label="Notes" error={errors.notes?.message} className="col-span-2"><Input {...register('notes')} /></FormField>
-        </form>
-      </Modal>
 
       <ConfirmDialog
         open={!!dispatchId}

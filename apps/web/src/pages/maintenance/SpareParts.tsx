@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -20,31 +21,19 @@ import type { SparePart } from '@/types'
 // API adds computed stock flags; unitCost / stockValue are omitted for non-cost roles
 type SparePartRow = SparePart & { isLowStock?: boolean; stockValue?: number }
 
-const schema = z.object({
-  partNo: z.string().min(1, 'Required'),
-  name: z.string().min(1, 'Required'),
-  unit: z.string().default('PCS'),
-  quantity: z.coerce.number().min(0, 'Required'),
-  minQuantity: z.coerce.number().min(0, 'Required'),
-  storageLocation: z.string().optional(),
-  unitCost: z.coerce.number().min(0, 'Required'),
-  supplier: z.string().optional(),
-})
-
 const adjustSchema = z.object({
   quantity: z.coerce.number().min(0.001, 'Must be > 0'),
   type: z.enum(['ADD', 'CONSUME']),
   reason: z.string().optional(),
 })
 
-type FormData = z.infer<typeof schema>
 type AdjustData = z.infer<typeof adjustSchema>
 
 export default function SpareParts() {
+  const navigate = useNavigate()
   const qc = useQueryClient()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
-  const [modalOpen, setModalOpen] = useState(false)
   const [adjustPart, setAdjustPart] = useState<SparePart | null>(null)
 
   const { data, isLoading } = useQuery({
@@ -52,14 +41,7 @@ export default function SpareParts() {
     queryFn: () => maintenanceApi.getSpareParts({ page, limit: 20, search }),
   })
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
   const adjustForm = useForm<AdjustData>({ resolver: zodResolver(adjustSchema) })
-
-  const createMutation = useMutation({
-    mutationFn: maintenanceApi.createSparePart,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['spare-parts'] }); toast({ title: 'Spare part added' }); setModalOpen(false); reset() },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
-  })
 
   const adjustMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: AdjustData }) => maintenanceApi.adjustSparePartQty(id, data),
@@ -111,7 +93,7 @@ export default function SpareParts() {
         title="Spare Parts"
         description="Manage maintenance spare parts inventory"
         breadcrumbs={[{ label: 'Maintenance' }, { label: 'Spare Parts' }]}
-        actions={<Button onClick={() => setModalOpen(true)}><Plus className="mr-2 h-4 w-4" />Add Part</Button>}
+        actions={<Button onClick={() => navigate('/maintenance/spare-parts/new')}><Plus className="mr-2 h-4 w-4" />Add Part</Button>}
       />
 
       <div className="grid grid-cols-3 gap-4">
@@ -130,24 +112,6 @@ export default function SpareParts() {
         onSearch={setSearch}
         searchPlaceholder="Search spare parts..."
       />
-
-      <Modal open={modalOpen} onOpenChange={setModalOpen} title="Add Spare Part"
-        footer={<>
-          <Button variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
-          <Button onClick={handleSubmit((d) => createMutation.mutate(d))} disabled={createMutation.isPending}>{createMutation.isPending ? 'Adding...' : 'Add'}</Button>
-        </>}
-      >
-        <form className="grid grid-cols-2 gap-4">
-          <FormField label="Part Number" required error={errors.partNo?.message}><Input {...register('partNo')} /></FormField>
-          <FormField label="Name" required error={errors.name?.message}><Input {...register('name')} /></FormField>
-          <FormField label="Unit" error={errors.unit?.message}><Input {...register('unit')} defaultValue="PCS" /></FormField>
-          <FormField label="Initial Quantity" required error={errors.quantity?.message}><Input {...register('quantity')} type="number" min="0" step="0.01" /></FormField>
-          <FormField label="Min Quantity" required error={errors.minQuantity?.message}><Input {...register('minQuantity')} type="number" min="0" /></FormField>
-          <FormField label="Unit Cost (₹)" required error={errors.unitCost?.message}><Input {...register('unitCost')} type="number" min="0" step="0.01" /></FormField>
-          <FormField label="Storage Location" error={errors.storageLocation?.message} className="col-span-2"><Input {...register('storageLocation')} placeholder="e.g. Cabinet B-2" /></FormField>
-          <FormField label="Supplier" error={errors.supplier?.message} className="col-span-2"><Input {...register('supplier')} /></FormField>
-        </form>
-      </Modal>
 
       <Modal open={!!adjustPart} onOpenChange={(o) => !o && setAdjustPart(null)} title={`Adjust Stock: ${adjustPart?.name || ''}`}
         footer={<>

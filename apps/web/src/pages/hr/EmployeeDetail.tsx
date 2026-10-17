@@ -19,9 +19,7 @@ import { formatDate } from '@/lib/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import type { Employee } from '@/types'
-import {
-  EmployeeFormModal, CredentialsModal, useRoleOptions, cleanEmployeePayload, type EmployeeFormData,
-} from './EmployeeForm'
+import { CredentialsModal, useRoleOptions } from './EmployeeForm'
 
 const errMsg = (e: any) => e?.response?.data?.message
 
@@ -47,7 +45,6 @@ export default function EmployeeDetail() {
   // Only an Admin manages Admin / HR accounts (the API enforces the same)
   const mayManageLogin = canEdit('hr/employees') && (isAdmin || !login || !isPrivilegedRole(login.role))
   const isSelf = !!login && login.userId === user?.id
-  const [editOpen, setEditOpen] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [loginRole, setLoginRole] = useState('')
@@ -59,16 +56,6 @@ export default function EmployeeDetail() {
     qc.invalidateQueries({ queryKey: ['hr-employees'] })
     qc.invalidateQueries({ queryKey: ['employees'] })
   }
-
-  const updateMutation = useMutation({
-    mutationFn: (d: EmployeeFormData) => {
-      const payload = cleanEmployeePayload(d, { withPassword: false })
-      if (!login || payload.role === login.role) delete payload.role
-      return hrApi.updateEmployee(id!, payload)
-    },
-    onSuccess: () => { refresh(); setEditOpen(false); toast({ title: 'Employee updated' }) },
-    onError: (e: any) => toast({ title: 'Error', description: errMsg(e), variant: 'destructive' }),
-  })
 
   // Forgot password → new initial password; or a first login for an employee that has none
   const passwordMutation = useMutation({
@@ -144,7 +131,7 @@ export default function EmployeeDetail() {
               Back
             </Button>
             {canEdit('hr/employees') && (
-              <Button variant="outline" onClick={() => setEditOpen(true)}>
+              <Button variant="outline" onClick={() => navigate(`/hr/employees/${id}/edit`)}>
                 <Edit className="mr-2 h-4 w-4" />Edit
               </Button>
             )}
@@ -454,14 +441,6 @@ export default function EmployeeDetail() {
           </Card>
         </TabsContent>
       </Tabs>
-
-      <EmployeeFormModal
-        open={editOpen}
-        onOpenChange={setEditOpen}
-        editing={employee ?? null}
-        onSubmit={(d) => updateMutation.mutate(d)}
-        isPending={updateMutation.isPending}
-      />
 
       {/* Forgot password (new initial password) / first login for an employee without one */}
       <Modal open={passwordOpen} onOpenChange={setPasswordOpen} size="sm"

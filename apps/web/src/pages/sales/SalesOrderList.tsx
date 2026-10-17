@@ -1,66 +1,26 @@
 ﻿import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useForm, Controller } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
+import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { Eye, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
-import { Modal } from '@/components/shared/Modal'
-import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Progress } from '@/components/ui/progress'
-import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
 import { formatDate, formatCurrency, daysUntil } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import type { SalesOrder } from '@/types'
 
-const schema = z.object({
-  customerId: z.string().min(1, 'Customer is required'),
-  customerPoNo: z.string().optional(),
-  soDate: z.string().min(1, 'SO date is required'),
-  deliveryDate: z.string().optional(),
-  notes: z.string().optional(),
-})
-
-type FormData = z.infer<typeof schema>
-
 export default function SalesOrderList() {
   const navigate = useNavigate()
-  const qc = useQueryClient()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
-  const [modalOpen, setModalOpen] = useState(false)
 
   const { data, isLoading } = useQuery({
     queryKey: ['sales-orders', page, search],
     queryFn: () => salesApi.getOrders({ page, limit: 20, search }),
-  })
-
-  const { register, handleSubmit, reset, control, formState: { errors } } = useForm<FormData>({
-    resolver: zodResolver(schema),
-    defaultValues: {
-      soDate: new Date().toISOString().slice(0, 10),
-    },
-  })
-
-  const mutation = useMutation({
-    mutationFn: salesApi.createOrder,
-    onSuccess: (created: any) => {
-      qc.invalidateQueries({ queryKey: ['sales-orders'] })
-      toast({ title: 'Sales order created' })
-      setModalOpen(false)
-      reset()
-      if (created?.id) navigate(`/sales/orders/${created.id}`)
-    },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
   })
 
   const columns: ColumnDef<SalesOrder>[] = [
@@ -141,7 +101,7 @@ export default function SalesOrderList() {
         description="Manage customer sales orders"
         breadcrumbs={[{ label: 'Sales' }, { label: 'Sales Orders' }]}
         actions={
-          <Button onClick={() => { reset({ soDate: new Date().toISOString().slice(0, 10) }); setModalOpen(true) }}>
+          <Button onClick={() => navigate('/sales/orders/new')}>
             <Plus className="mr-2 h-4 w-4" />New SO
           </Button>
         }
@@ -158,57 +118,6 @@ export default function SalesOrderList() {
         searchPlaceholder="Search orders..."
         onRowClick={(row) => navigate(`/sales/orders/${row.id}`)}
       />
-
-      <Modal
-        open={modalOpen}
-        onOpenChange={setModalOpen}
-        title="New Sales Order"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
-            <Button onClick={handleSubmit((d) => mutation.mutate(d))} disabled={mutation.isPending}>
-              {mutation.isPending ? 'Creating...' : 'Create SO'}
-            </Button>
-          </>
-        }
-      >
-        <form className="space-y-4">
-          <FormField label="Customer" required error={errors.customerId?.message}>
-            <Controller
-              name="customerId"
-              control={control}
-              render={({ field }) => (
-                <CustomerCombobox
-                  value={field.value}
-                  onChange={field.onChange}
-                  placeholder="Search and select customer..."
-                />
-              )}
-            />
-          </FormField>
-
-          <FormField label="Customer PO Number" error={errors.customerPoNo?.message}>
-            <Input {...register('customerPoNo')} placeholder="Customer's purchase order reference" />
-          </FormField>
-
-          <div className="grid grid-cols-2 gap-4">
-            <FormField label="SO Date" required error={errors.soDate?.message}>
-              <Input {...register('soDate')} type="date" />
-            </FormField>
-            <FormField label="Delivery Date" error={errors.deliveryDate?.message}>
-              <Input {...register('deliveryDate')} type="date" />
-            </FormField>
-          </div>
-
-          <FormField label="Notes" error={errors.notes?.message}>
-            <Textarea {...register('notes')} rows={2} placeholder="Special delivery instructions or remarks..." />
-          </FormField>
-
-          <p className="text-xs text-muted-foreground">
-            Line items can be added from the SO detail page after creation.
-          </p>
-        </form>
-      </Modal>
     </div>
   )
 }

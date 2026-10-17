@@ -1,0 +1,85 @@
+import { useNavigate } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useForm, Controller } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { FormPage } from '@/components/shared/FormPage'
+import { FormField } from '@/components/shared/FormField'
+import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { toast } from '@/components/ui/use-toast'
+import { salesApi } from '@/lib/api'
+
+const schema = z.object({
+  customerId: z.string().min(1, 'Customer is required'),
+  customerPoNo: z.string().optional(),
+  soDate: z.string().min(1, 'SO date is required'),
+  deliveryDate: z.string().optional(),
+  notes: z.string().optional(),
+})
+
+type FormData = z.infer<typeof schema>
+
+/** New sales order. Line items are added on the order's own page after creation. */
+export default function SalesOrderForm() {
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+
+  const { register, handleSubmit, control, formState: { errors } } = useForm<FormData>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      soDate: new Date().toISOString().slice(0, 10),
+    },
+  })
+
+  const mutation = useMutation({
+    mutationFn: salesApi.createOrder,
+    onSuccess: (created: any) => {
+      qc.invalidateQueries({ queryKey: ['sales-orders'] })
+      toast({ title: 'Sales order created' })
+      navigate(created?.id ? `/sales/orders/${created.id}` : '/sales/orders')
+    },
+    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  return (
+    <FormPage
+      title="New Sales Order"
+      description="Line items can be added from the SO detail page after creation."
+      breadcrumbs={[{ label: 'Sales' }, { label: 'Sales Orders', href: '/sales/orders' }, { label: 'New' }]}
+      backTo="/sales/orders"
+      onSubmit={handleSubmit((d) => mutation.mutate(d))}
+      saving={mutation.isPending}
+      submitLabel="Create SO"
+    >
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <FormField label="Customer" required error={errors.customerId?.message} className="md:col-span-2">
+          <Controller
+            name="customerId"
+            control={control}
+            render={({ field }) => (
+              <CustomerCombobox
+                value={field.value}
+                onChange={field.onChange}
+                placeholder="Search and select customer..."
+              />
+            )}
+          />
+        </FormField>
+        <FormField label="Customer PO Number" error={errors.customerPoNo?.message} className="md:col-span-2">
+          <Input {...register('customerPoNo')} placeholder="Customer's purchase order reference" />
+        </FormField>
+        <FormField label="SO Date" required error={errors.soDate?.message}>
+          <Input {...register('soDate')} type="date" />
+        </FormField>
+        <FormField label="Delivery Date" error={errors.deliveryDate?.message}>
+          <Input {...register('deliveryDate')} type="date" />
+        </FormField>
+        <FormField label="Notes" error={errors.notes?.message} className="md:col-span-2">
+          <Textarea {...register('notes')} rows={2} placeholder="Special delivery instructions or remarks..." />
+        </FormField>
+      </div>
+    </FormPage>
+  )
+}

@@ -7,7 +7,6 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
 import { UploadDrawingDialog, DRAWING_TYPES } from '@/components/shared/UploadDrawingDialog'
-import { EditDrawingDialog } from '@/components/shared/EditDrawingDialog'
 import { DrawingExtractionPanel } from '@/pages/master/DrawingExtractionPanel'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -25,9 +24,7 @@ export default function Drawings() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [tab, setTab] = useState<'all' | 'unassigned'>('all')
-  const [uploadOpen, setUploadOpen] = useState(false)
   const [revise, setRevise] = useState<Drawing | null>(null)
-  const [editing, setEditing] = useState<Drawing | null>(null)
   const [historyDrawing, setHistoryDrawing] = useState<Drawing | null>(null)
   const [extracting, setExtracting] = useState<Drawing | null>(null)
 
@@ -123,7 +120,7 @@ export default function Drawings() {
           {r.currentRevisionData?.filePath && (
             <Button variant="ghost" size="sm" onClick={() => setExtracting(r)}><Sparkles className="h-3.5 w-3.5 mr-1" />AI / Dimensions</Button>
           )}
-          <Button variant="ghost" size="sm" onClick={() => setEditing(r)}><Pencil className="h-3.5 w-3.5 mr-1" />Edit</Button>
+          <Button variant="ghost" size="sm" onClick={() => navigate(`/engineering/drawings/${r.id}/edit`)}><Pencil className="h-3.5 w-3.5 mr-1" />Edit</Button>
           <Button variant="ghost" size="sm" onClick={() => setHistoryDrawing(r)}><History className="h-3.5 w-3.5 mr-1" />Revisions</Button>
         </div>
       ),
@@ -136,7 +133,7 @@ export default function Drawings() {
         title="Drawings"
         description="Every drawing belongs to an item. Upload a drawing before creating its item, or add revisions when the customer sends a new one."
         breadcrumbs={[{ label: 'Engineering' }, { label: 'Drawings' }]}
-        actions={<Button onClick={() => setUploadOpen(true)}><Upload className="mr-2 h-4 w-4" />Upload Drawing</Button>}
+        actions={<Button onClick={() => navigate('/engineering/drawings/new')}><Upload className="mr-2 h-4 w-4" />Upload Drawing</Button>}
       />
 
       <Tabs value={tab} onValueChange={(v) => { setTab(v as 'all' | 'unassigned'); setPage(1) }} className="mb-4">
@@ -157,9 +154,7 @@ export default function Drawings() {
         searchPlaceholder="Search by drawing no, title or item..."
       />
 
-      <UploadDrawingDialog open={uploadOpen} onOpenChange={setUploadOpen} />
       <UploadDrawingDialog open={!!revise} onOpenChange={(o) => { if (!o) setRevise(null) }} reviseDrawing={revise} />
-      <EditDrawingDialog drawing={editing} onOpenChange={(o) => { if (!o) setEditing(null) }} />
 
       {/* AI extraction: title block + dimensions, process plan, routing */}
       <Modal

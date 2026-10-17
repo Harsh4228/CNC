@@ -14,17 +14,11 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import type { Routing } from '@/types'
-import { Modal } from '@/components/shared/Modal'
-import { FormField } from '@/components/shared/FormField'
-import { ItemCombobox } from '@/components/shared/ItemCombobox'
 
 export default function Routings() {
   const navigate = useNavigate()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
-  // Each item has one routing: "New Routing" picks the item and opens its Routing tab (created there on first open)
-  const [newOpen, setNewOpen] = useState(false)
-  const [pickedItemId, setPickedItemId] = useState('')
   const { canEdit } = usePermissions()
 
   const { data, isLoading } = useQuery({
@@ -94,7 +88,7 @@ export default function Routings() {
         title="Routings"
         description="One routing per item — the operation sequence used for quoting and production"
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Routings' }]}
-        actions={canEdit('master/routings') && <Button onClick={() => setNewOpen(true)}><Plus className="mr-2 h-4 w-4" />New Routing</Button>}
+        actions={canEdit('master/routings') && <Button onClick={() => navigate('/master/routings/new')}><Plus className="mr-2 h-4 w-4" />New Routing</Button>}
       />
       <DataTable
         columns={columns}
@@ -107,16 +101,6 @@ export default function Routings() {
         searchPlaceholder="Search routings..."
         onRowClick={(row) => navigate(`/master/routings/${row.id}`)}
       />
-      <Modal open={newOpen} onOpenChange={(v) => { setNewOpen(v); if (!v) setPickedItemId('') }} title="New Routing" size="sm"
-        description="Pick the item. Its routing opens in the item's Routing tab, where you add the operations."
-        footer={<>
-          <Button variant="outline" onClick={() => setNewOpen(false)}>Cancel</Button>
-          <Button disabled={!pickedItemId} onClick={() => navigate(`/master/items/${pickedItemId}?tab=routing`)}>Open Routing</Button>
-        </>}>
-        <FormField label="Item" required>
-          <ItemCombobox value={pickedItemId} onChange={setPickedItemId} placeholder="Search item..." />
-        </FormField>
-      </Modal>
     </div>
   )
 }
