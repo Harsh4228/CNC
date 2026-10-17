@@ -3,7 +3,7 @@
 // with the caller's role so restricted fields never reach the browser (or the network tab).
 // Who sees what is a permission (Admin → Roles & Permissions): costing.view for prices / costs / rates,
 // hr.pii for personal data.
-import { hasPermission } from '@/modules/access/access.service'
+import { hasPermission } from '@/modules/access/rolePermissions'
 
 /** Never sent to any client, by any endpoint. Also stripped globally by the JSON replacer in app.ts. */
 export const SECRET_KEYS = ['passwordHash', 'tokenHash', 'refreshToken', 'refreshTokenHash', 'resetToken'] as const

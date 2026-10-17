@@ -1,0 +1,142 @@
+// Process plan: AI proposal → engineer edits → confirm creates the routing and links dimensions.
+import { Request, Response, NextFunction } from 'express'
+import { and, eq, inArray } from 'drizzle-orm'
+import { db } from '@/config/database'
+import { drawingDimensions, operations, itemRoutings, routingOperations, operationGauges } from '@/db/schema'
+import { AppError } from '@/middleware/errorHandler'
+import { success } from '@/utils/response'
+import { startAiJob } from '@/services/aiJobs'
+import { findRouting } from '@/modules/master/controllers/routing.controller'
+import { ensureItemRouting, assertStepsRemovable, markRoutingEdited, routingSteps } from '@/modules/master/itemRouting'
+import { findPrimaryRevision } from '../drawingLinks'
+import { planProcessForRevision, loadRevision, assertPlanSource, dimensionColumns, balloonOrder, cut } from '../engineeringFlow'
+import type { ConfirmPlanBody } from '../engineering.types'
+
+export const processPlanController = {
+  /** AI step: runs as a background job — the response is { jobId }, poll GET /ai-jobs/:jobId. */
+  plan: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const revId = req.params.revId
+      success(res, startAiJob('plan', req.user!.userId, () => planProcessForRevision(revId)), 'Planning started', 202)
+    } catch (err) { next(err) }
+  },
+
+  /** Replaces the item's routing steps with the (engineer-edited) plan and links each dimension to its operation. */
+  confirm: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const revisionId = req.params.revId
+      const userId = req.user!.userId
+      const body = req.body as ConfirmPlanBody
+      const rev = await loadRevision(revisionId)
+      if (!body.operations.length) throw new AppError('The plan has no operations', 400)
+      if (!rev.itemId) throw new AppError('Assign this drawing to an item before creating its routing', 422)
+      await assertPlanSource(rev, 'create the routing')
+      const itemId = rev.itemId
+
+      const routingId = await db.transaction(async tx => {
+        // Resolve every operation against the master (code → name), creating missing master entries
+        const master = await tx.select({ id: operations.id, code: operations.code, name: operations.name }).from(operations)
+        const codes = new Set(master.map(m => m.code.toUpperCase()))
+        const operationIds: string[] = []
+        for (const op of body.operations) {
+          const found = master.find(m => op.existingOperationCode && m.code === op.existingOperationCode)
+            ?? master.find(m => m.name.trim().toLowerCase() === op.operationName.trim().toLowerCase())
+          if (found) { operationIds.push(found.id); continue }
+
+          const base = `OP-${op.operationName.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '')}`.slice(0, 44)
+          let code = base
+          for (let n = 2; codes.has(code.toUpperCase()); n++) code = `${base}-${n}`
+          codes.add(code.toUpperCase())
+          const [created] = await tx.insert(operations).values({
+            code, name: op.operationName.trim().slice(0, 255), operationType: op.operationType,
+            description: 'Created from AI process plan',
+          }).returning({ id: operations.id, code: operations.code, name: operations.name })
+          master.push(created)
+          operationIds.push(created.id)
+        }
+
+        // The item's one routing (master/itemRouting): the plan replaces its steps — refused when job cards use
+        // them — and the routing goes back to DRAFT, reviewed for this revision when it is the primary drawing's
+        // current one, otherwise for the primary's.
+        const routing = { id: await ensureItemRouting(tx, itemId, userId) }
+        await assertStepsRemovable(tx, await routingSteps(tx, routing.id))
+        await tx.delete(routingOperations).where(eq(routingOperations.routingId, routing.id))
+        await markRoutingEdited(tx, routing.id)
+        const builtFor = rev.isPrimary && rev.isCurrent ? revisionId : (await findPrimaryRevision(tx, itemId))?.id ?? null
+        await tx.update(itemRoutings).set({ needsReview: false, drawingRevisionId: builtFor }).where(eq(itemRoutings.id, routing.id))
+
+        const num = (v: number | null | undefined) => (v == null || !isFinite(v) ? null : String(v))
+        const inserted = await tx.insert(routingOperations).values(body.operations.map((op, i) => {
+          const fixtureLong = op.fixtureNote && op.fixtureNote.length > 100
+          return {
+            routingId: routing.id,
+            sequence: op.sequence,
+            operationId: operationIds[i],
+            machineType: op.machineType,
+            isExternal: op.isExternal,
+            setupTimeMin: num(op.setupTimeMin),
+            cycleTimeMin: num(op.cycleTimeMin),
+            cuttingSpeedMmin: num(op.cuttingSpeedMmin),
+            feedMmRev: num(op.feedMmRev),
+            depthOfCutMm: num(op.depthOfCutMm),
+            spindleRpm: op.spindleRpm ?? null,
+            coolantType: cut(op.coolantType, 50),
+            fixtureCode: cut(op.fixtureNote, 100),
+            surfaceFinishRa: num(op.surfaceFinishRa),
+            qualityCheckType: cut(op.qualityCheckType, 50),
+            inspectionFrequency: op.inspectionFrequency ?? null,
+            workInstructions: [fixtureLong ? `Fixture / clamping: ${op.fixtureNote}` : null, op.workInstructions?.trim() || null]
+              .filter(Boolean).join('\n\n') || null,
+            notes: [
+              op.tools.length ? `Tools:\n${op.tools.map(t => `- ${t}`).join('\n')}` : null,
+              op.reasoning ? `Planning note: ${op.reasoning}` : null,
+            ].filter(Boolean).join('\n\n') || null,
+          }
+        })).returning({ id: routingOperations.id })
+
+        // Re-link this drawing's dimensions to the new operations
+        await tx.update(drawingDimensions).set({ routingOperationId: null, updatedAt: new Date() })
+          .where(eq(drawingDimensions.revisionId, revisionId))
+        for (let i = 0; i < body.operations.length; i++) {
+          const ids = body.operations[i].dimensionIds
+          if (!ids.length) continue
+          await tx.update(drawingDimensions).set({ routingOperationId: inserted[i].id, updatedAt: new Date() })
+            .where(and(eq(drawingDimensions.revisionId, revisionId), inArray(drawingDimensions.id, ids)))
+        }
+
+        // Inspection plan per operation: every inspected dimension with its limits, instrument and gauge
+        const linked = await tx.select(dimensionColumns).from(drawingDimensions)
+          .where(and(eq(drawingDimensions.revisionId, revisionId), inArray(drawingDimensions.routingOperationId, inserted.map(o => o.id))))
+        const toNumber = (v: string | null) => (v != null && v.trim() !== '' && !isNaN(parseFloat(v)) ? parseFloat(v) : null)
+        const gaugeRows = linked
+          .filter(d => d.limitType !== 'REF')
+          .sort(balloonOrder)
+          .map(d => {
+            const opIdx = inserted.findIndex(o => o.id === d.routingOperationId)
+            const op = body.operations[opIdx]
+            const nominal = toNumber(d.nominalValue)
+            const upper = toNumber(d.upperLimit)
+            const lower = toNumber(d.lowerLimit)
+            const freq = op.qualityCheckType === '100%' || d.isCritical ? '1' : op.inspectionFrequency ? String(op.inspectionFrequency) : null
+            return {
+              routingOperationId: d.routingOperationId!,
+              gaugeId: d.gaugeId,
+              // Quantity in the parameter so the inspector checks every one of the identical features
+              parameter: `${d.balloonNo ? `#${d.balloonNo} ` : ''}${d.quantity > 1 ? `${d.quantity}X ` : ''}${d.dimensionName}${d.featureDescription ? ` — ${d.featureDescription}` : ''}`.slice(0, 255),
+              nominalMm: nominal != null && d.unit === 'mm' ? String(nominal) : null,
+              tolerancePlusMm: nominal != null && upper != null && d.unit === 'mm' ? String(+(upper - nominal).toFixed(4)) : null,
+              toleranceMinusMm: nominal != null && lower != null && d.unit === 'mm' ? String(+(nominal - lower).toFixed(4)) : null,
+              unit: d.unit.slice(0, 20),
+              checkFrequency: freq,
+              notes: [d.measuringInstrument, d.limitType === 'MIN' ? `min ${d.lowerLimit}` : d.limitType === 'MAX' ? `max ${d.upperLimit}` : null, d.isCritical ? 'CRITICAL' : null]
+                .filter(Boolean).join(' · ') || null,
+            }
+          })
+        if (gaugeRows.length) await tx.insert(operationGauges).values(gaugeRows)
+        return routing.id
+      })
+
+      success(res, await findRouting(routingId), 'Routing created from process plan', 201)
+    } catch (err) { next(err) }
+  },
+}

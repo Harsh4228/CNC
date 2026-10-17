@@ -1,18 +1,22 @@
 import { Router } from 'express'
-import { shopfloorController } from './shopfloor.controller'
+import { jobCardController } from './controllers/jobCard.controller'
+import { scanController } from './controllers/scan.controller'
+import { operatorJobsController } from './controllers/operatorJobs.controller'
+import { downtimeController } from './controllers/downtime.controller'
+import { reportController } from './controllers/report.controller'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   jobCardParams, machineParams, qrParams, scanBody, jobActionBody, pauseBody, logPiecesBody,
   logDowntimeBody, operatorQuery, dailyProductionQuery, downtimeReportQuery,
   pieceParams, activityBody, stopActivityBody, pieceResultBody,
-} from './shopfloor.validators'
+} from './shopfloor.validation'
 import type { ZodTypeAny } from 'zod'
-import { tasksController } from '@/modules/production/tasks.controller'
+import { taskController } from '@/modules/production/controllers/task.controller'
 import {
   taskParams, actorBody, takeTaskBody, startTaskBody, pauseTaskBody, completeTaskBody, startPiecesBody,
   completePiecesBody, requestFirstOffBody, taskActivityBody, taskStopActivityBody,
-} from '@/modules/production/tasks.validators'
+} from '@/modules/production/tasks.validation'
 
 const router = Router()
 
@@ -29,52 +33,52 @@ const logPieces = validate({ params: jobCardParams, body: logPiecesBody })
 const task = <T extends ZodTypeAny>(body: T) => validate({ params: taskParams, body })
 
 // Tasks (docs/production-tasks.md): the operator's queue and task screen
-router.get('/my-queue', operate, validate({ query: operatorQuery }), tasksController.myQueue)
-router.get('/tasks/:id', requirePermission('shopfloor.operate', 'shopfloor.view', 'production.view', 'quality.view'), validate({ params: taskParams }), tasksController.taskDetail)
-router.post('/tasks/:id/take', operate, task(takeTaskBody), tasksController.take)
-router.post('/tasks/:id/start', operate, task(startTaskBody), tasksController.start)
-router.post('/tasks/:id/pause', operate, task(pauseTaskBody), tasksController.pause)
-router.post('/tasks/:id/resume', operate, task(actorBody), tasksController.resume)
-router.post('/tasks/:id/complete', operate, task(completeTaskBody), tasksController.complete)
-router.post('/tasks/:id/pieces/start', operate, task(startPiecesBody), tasksController.startPieces)
-router.post('/tasks/:id/pieces/complete', operate, task(completePiecesBody), tasksController.completePieces)
-router.post('/tasks/:id/first-off/request', operate, task(requestFirstOffBody), tasksController.requestFirstOff)
-router.post('/tasks/:id/activity', operate, task(taskActivityBody), tasksController.startActivity)
-router.post('/tasks/:id/activity/stop', operate, task(taskStopActivityBody), tasksController.stopActivity)
+router.get('/my-queue', operate, validate({ query: operatorQuery }), taskController.myQueue)
+router.get('/tasks/:id', requirePermission('shopfloor.operate', 'shopfloor.view', 'production.view', 'quality.view'), validate({ params: taskParams }), taskController.taskDetail)
+router.post('/tasks/:id/take', operate, task(takeTaskBody), taskController.take)
+router.post('/tasks/:id/start', operate, task(startTaskBody), taskController.start)
+router.post('/tasks/:id/pause', operate, task(pauseTaskBody), taskController.pause)
+router.post('/tasks/:id/resume', operate, task(actorBody), taskController.resume)
+router.post('/tasks/:id/complete', operate, task(completeTaskBody), taskController.complete)
+router.post('/tasks/:id/pieces/start', operate, task(startPiecesBody), taskController.startPieces)
+router.post('/tasks/:id/pieces/complete', operate, task(completePiecesBody), taskController.completePieces)
+router.post('/tasks/:id/first-off/request', operate, task(requestFirstOffBody), taskController.requestFirstOff)
+router.post('/tasks/:id/activity', operate, task(taskActivityBody), taskController.startActivity)
+router.post('/tasks/:id/activity/stop', operate, task(taskStopActivityBody), taskController.stopActivity)
 
-router.get('/scan/:qrCode', view, validate({ params: qrParams }), shopfloorController.resolveQrCode)
-router.post('/scan', view, validate({ body: scanBody }), shopfloorController.resolveQrCodeByBody)
-router.post('/job-cards/:id/start', operate, jobAction, shopfloorController.startJobCard)
-router.post('/job-cards/:id/pause', operate, pause, shopfloorController.pauseJobCard)
-router.post('/job-cards/:id/resume', operate, jobAction, shopfloorController.resumeJobCard)
-router.post('/job-cards/:id/stop', operate, jobAction, shopfloorController.stopJobCard)
-router.post('/job-cards/:id/complete', operate, jobAction, shopfloorController.stopJobCard)
-router.post('/job-cards/:id/reopen', operate, jobAction, shopfloorController.reopenJobCard)
-router.post('/job-cards/:id/log-pieces', operate, logPieces, shopfloorController.logPieces)
-// Pieces of the job's lots, the operator's activity timers and piece results (pieceTracking.service.ts)
-router.get('/job-cards/:id/pieces', requirePermission('shopfloor.view', 'production.view', 'quality.view'), validate({ params: jobCardParams }), shopfloorController.jobPieces)
-router.get('/job-cards/:id/timeline', requirePermission('shopfloor.view', 'production.view', 'quality.view'), validate({ params: jobCardParams }), shopfloorController.timeline)
-router.post('/job-cards/:id/activity', operate, validate({ params: jobCardParams, body: activityBody }), shopfloorController.startActivity)
-router.post('/job-cards/:id/activity/stop', operate, validate({ params: jobCardParams, body: stopActivityBody }), shopfloorController.stopActivity)
-router.post('/job-cards/:id/pieces/:pieceId/complete', operate, validate({ params: pieceParams, body: pieceResultBody }), shopfloorController.completePiece)
-router.get('/job-cards/:id/status', view, validate({ params: jobCardParams }), shopfloorController.getJobCardStatus)
+router.get('/scan/:qrCode', view, validate({ params: qrParams }), scanController.resolveQrCode)
+router.post('/scan', view, validate({ body: scanBody }), scanController.resolveQrCodeByBody)
+router.post('/job-cards/:id/start', operate, jobAction, jobCardController.startJobCard)
+router.post('/job-cards/:id/pause', operate, pause, jobCardController.pauseJobCard)
+router.post('/job-cards/:id/resume', operate, jobAction, jobCardController.resumeJobCard)
+router.post('/job-cards/:id/stop', operate, jobAction, jobCardController.stopJobCard)
+router.post('/job-cards/:id/complete', operate, jobAction, jobCardController.stopJobCard)
+router.post('/job-cards/:id/reopen', operate, jobAction, jobCardController.reopenJobCard)
+router.post('/job-cards/:id/log-pieces', operate, logPieces, jobCardController.logPieces)
+// Pieces of the job's lots, the operator's activity timers and piece results (pieceTracking.ts)
+router.get('/job-cards/:id/pieces', requirePermission('shopfloor.view', 'production.view', 'quality.view'), validate({ params: jobCardParams }), jobCardController.jobPieces)
+router.get('/job-cards/:id/timeline', requirePermission('shopfloor.view', 'production.view', 'quality.view'), validate({ params: jobCardParams }), jobCardController.timeline)
+router.post('/job-cards/:id/activity', operate, validate({ params: jobCardParams, body: activityBody }), jobCardController.startActivity)
+router.post('/job-cards/:id/activity/stop', operate, validate({ params: jobCardParams, body: stopActivityBody }), jobCardController.stopActivity)
+router.post('/job-cards/:id/pieces/:pieceId/complete', operate, validate({ params: pieceParams, body: pieceResultBody }), jobCardController.completePiece)
+router.get('/job-cards/:id/status', view, validate({ params: jobCardParams }), jobCardController.getJobCardStatus)
 // Aliases used by frontend (without 'job-cards' prefix)
-router.post('/:id/start', operate, jobAction, shopfloorController.startJobCard)
-router.post('/:id/pause', operate, pause, shopfloorController.pauseJobCard)
-router.post('/:id/resume', operate, jobAction, shopfloorController.resumeJobCard)
-router.post('/:id/stop', operate, jobAction, shopfloorController.stopJobCard)
-router.post('/:id/complete', operate, jobAction, shopfloorController.stopJobCard)
-router.post('/:id/reopen', operate, jobAction, shopfloorController.reopenJobCard)
-router.post('/:id/log-pieces', operate, logPieces, shopfloorController.logPieces)
-router.post('/downtime', operate, validate({ body: logDowntimeBody }), shopfloorController.logDowntime)
-router.get('/available-jobs', operate, shopfloorController.getAvailableJobs)
-router.get('/my-jobs', operate, validate({ query: operatorQuery }), shopfloorController.getMyJobs)
-router.get('/my-history', operate, validate({ query: operatorQuery }), shopfloorController.getMyHistory)
-router.get('/my-summary', operate, validate({ query: operatorQuery }), shopfloorController.getMySummary)
-router.get('/machines/:id/current-job', view, validate({ params: machineParams }), shopfloorController.getMachineCurrentJob)
+router.post('/:id/start', operate, jobAction, jobCardController.startJobCard)
+router.post('/:id/pause', operate, pause, jobCardController.pauseJobCard)
+router.post('/:id/resume', operate, jobAction, jobCardController.resumeJobCard)
+router.post('/:id/stop', operate, jobAction, jobCardController.stopJobCard)
+router.post('/:id/complete', operate, jobAction, jobCardController.stopJobCard)
+router.post('/:id/reopen', operate, jobAction, jobCardController.reopenJobCard)
+router.post('/:id/log-pieces', operate, logPieces, jobCardController.logPieces)
+router.post('/downtime', operate, validate({ body: logDowntimeBody }), downtimeController.logDowntime)
+router.get('/available-jobs', operate, operatorJobsController.getAvailableJobs)
+router.get('/my-jobs', operate, validate({ query: operatorQuery }), operatorJobsController.getMyJobs)
+router.get('/my-history', operate, validate({ query: operatorQuery }), operatorJobsController.getMyHistory)
+router.get('/my-summary', operate, validate({ query: operatorQuery }), operatorJobsController.getMySummary)
+router.get('/machines/:id/current-job', view, validate({ params: machineParams }), scanController.getMachineCurrentJob)
 
 // Production Reports (F-PDN-01, F-IDLE)
-router.get('/reports/daily-production', report, validate({ query: dailyProductionQuery }), shopfloorController.getDailyProductionReport)
-router.get('/reports/downtime', report, validate({ query: downtimeReportQuery }), shopfloorController.getDowntimeReport)
+router.get('/reports/daily-production', report, validate({ query: dailyProductionQuery }), reportController.getDailyProductionReport)
+router.get('/reports/downtime', report, validate({ query: downtimeReportQuery }), reportController.getDowntimeReport)
 
 export default router

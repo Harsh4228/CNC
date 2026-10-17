@@ -1,7 +1,7 @@
 import { env } from '@/config/env'
 import { httpServer, io } from '@/app'
 import { client } from '@/config/database'
-import { syncCatalog } from '@/modules/access/access.service'
+import { syncCatalog } from '@/modules/access/rolePermissions'
 
 // Start server
 const PORT = env.PORT

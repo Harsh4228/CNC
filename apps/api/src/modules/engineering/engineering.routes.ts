@@ -1,5 +1,4 @@
 import { Router, RequestHandler } from 'express'
-import { engineeringController } from './engineering.controller'
 import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { upload } from '@/middleware/upload'
 import { validate } from '@/middleware/validate'
@@ -13,7 +12,15 @@ import {
   opIdParams, jobIdParams, itemIdParams, confirmPlanSchema, generateNcSchema, saveNcSchema, createItemFromDrawingSchema, setVariantSchema, defaultToleranceSchema,
   verifyDimensionsSchema, unverifyDimensionsSchema, importDimensionsSchema, applyDrawingFieldsSchema, dimensionTemplateQuery,
   dimensionBatchSchema,
-} from './engineering.validators'
+} from './engineering.validation'
+import { drawingController as drawing } from './controllers/drawing.controller'
+import { flowController as flow } from './controllers/flow.controller'
+import { extractionController as extraction } from './controllers/extraction.controller'
+import { dimensionController as dimension } from './controllers/dimension.controller'
+import { drawingConflictController as drawingConflict } from './controllers/drawingConflict.controller'
+import { processPlanController as processPlan } from './controllers/processPlan.controller'
+import { ncProgramController as ncProgram } from './controllers/ncProgram.controller'
+import { ppapController as ppap } from './controllers/ppap.controller'
 
 const router = Router()
 const uploadFile = upload.single('file') as unknown as RequestHandler
@@ -27,74 +34,74 @@ const revert = requirePermission('engineering.revert')
 
 // ─── DRAWINGS ────────────────────────────────────────────────────────────────
 
-router.get('/drawings', requireInternal, validate({ query: listDrawingsQuery }), engineeringController.listDrawings)
-router.get('/drawings/:id', requireInternal, validate({ params: drawingIdParams, query: emptyQuery }), engineeringController.getDrawing)
+router.get('/drawings', requireInternal, validate({ query: listDrawingsQuery }), drawing.list)
+router.get('/drawings/:id', requireInternal, validate({ params: drawingIdParams, query: emptyQuery }), drawing.get)
 // One upload for both a new drawing and a new revision (multipart; file required)
-router.post('/drawings', edit, uploadFile, validate({ body: uploadDrawingSchema }), engineeringController.uploadDrawing)
-router.put('/drawings/:id', edit, validate({ params: drawingIdParams, body: updateDrawingSchema }), engineeringController.updateDrawing)
-router.put('/drawings/revisions/:revId/set-current', edit, validate({ params: revisionIdParams, body: emptyBody }), engineeringController.setCurrentRevision)
-router.get('/drawings/revisions/:revId/routings', requireInternal, validate({ params: revisionIdParams, query: emptyQuery }), engineeringController.getRevisionRoutings)
-router.put('/drawings/revisions/:revId/approve', approve, validate({ params: revisionIdParams, body: emptyBody }), engineeringController.approveDrawingRevision)
+router.post('/drawings', edit, uploadFile, validate({ body: uploadDrawingSchema }), drawing.upload)
+router.put('/drawings/:id', edit, validate({ params: drawingIdParams, body: updateDrawingSchema }), drawing.update)
+router.put('/drawings/revisions/:revId/set-current', edit, validate({ params: revisionIdParams, body: emptyBody }), drawing.setCurrentRevision)
+router.get('/drawings/revisions/:revId/routings', requireInternal, validate({ params: revisionIdParams, query: emptyQuery }), drawing.getRevisionRoutings)
+router.put('/drawings/revisions/:revId/approve', approve, validate({ params: revisionIdParams, body: emptyBody }), drawing.approveRevision)
 // Reverting an approval / release is Admin-only and needs a reason (kept in the audit log)
-router.post('/drawings/revisions/:revId/revert-approval', revert, validate({ params: revisionIdParams, body: revertReasonSchema }), engineeringController.revertDrawingApproval)
+router.post('/drawings/revisions/:revId/revert-approval', revert, validate({ params: revisionIdParams, body: revertReasonSchema }), drawing.revertApproval)
 
 // ─── ENGINEERING FLOW: drawing → dimensions → routing → NC ────────────────────
 // AI steps (extract / analyze / plan / nc) answer 202 { jobId }; poll GET /ai-jobs/:jobId for the result.
 
-router.get('/ai-status', requireInternal, engineeringController.getAiStatus)
-router.get('/ai-jobs/:jobId', requireInternal, validate({ params: jobIdParams, query: emptyQuery }), engineeringController.getAiJob)
-router.get('/items/:itemId/flow-status', requireInternal, validate({ params: itemIdParams, query: emptyQuery }), engineeringController.getItemFlowStatus)
+router.get('/ai-status', requireInternal, flow.getAiStatus)
+router.get('/ai-jobs/:jobId', requireInternal, validate({ params: jobIdParams, query: emptyQuery }), flow.getAiJob)
+router.get('/items/:itemId/flow-status', requireInternal, validate({ params: itemIdParams, query: emptyQuery }), flow.getItemFlowStatus)
 
 // New item from drawing: 1) analyze the file (prefills the item form)  2) create item + drawing + extraction
-router.post('/drawings/analyze', edit, uploadFile, validate({ body: emptyBody }), engineeringController.analyzeDrawing)
-router.post('/items-from-drawing', edit, validate({ body: createItemFromDrawingSchema }), engineeringController.createItemFromDrawing)
+router.post('/drawings/analyze', edit, uploadFile, validate({ body: emptyBody }), extraction.analyze)
+router.post('/items-from-drawing', edit, validate({ body: createItemFromDrawingSchema }), extraction.createItemFromDrawing)
 
 // Extraction for an existing revision (re-runs; manually added dimensions are kept)
-router.post('/drawings/revisions/:revId/extract', edit, validate({ params: revisionIdParams, body: emptyBody }), engineeringController.extractRevisionDimensions)
+router.post('/drawings/revisions/:revId/extract', edit, validate({ params: revisionIdParams, body: emptyBody }), extraction.extract)
 // Table drawings: choose the size → values / limits re-resolved from the stored transcription (no AI call)
-router.put('/drawings/revisions/:revId/variant', edit, validate({ params: revisionIdParams, body: setVariantSchema }), engineeringController.setDrawingVariant)
+router.put('/drawings/revisions/:revId/variant', edit, validate({ params: revisionIdParams, body: setVariantSchema }), extraction.setVariant)
 // Tolerance for dimensions the drawing gives none for → limits recomputed (no AI call)
-router.put('/drawings/revisions/:revId/default-tolerance', edit, validate({ params: revisionIdParams, body: defaultToleranceSchema }), engineeringController.setDefaultTolerance)
-router.get('/drawings/revisions/:revId/extraction', requireInternal, validate({ params: revisionIdParams, query: emptyQuery }), engineeringController.getRevisionExtraction)
-router.post('/drawings/revisions/:revId/dimensions', edit, validate({ params: revisionIdParams, body: createDimensionSchema }), engineeringController.createDimension)
-router.put('/drawings/dimensions/:dimId', edit, validate({ params: dimIdParams, body: updateDimensionSchema }), engineeringController.updateDimension)
-router.delete('/drawings/dimensions/:dimId', edit, validate({ params: dimIdParams, body: emptyBody }), engineeringController.deleteDimension)
+router.put('/drawings/revisions/:revId/default-tolerance', edit, validate({ params: revisionIdParams, body: defaultToleranceSchema }), extraction.setDefaultTolerance)
+router.get('/drawings/revisions/:revId/extraction', requireInternal, validate({ params: revisionIdParams, query: emptyQuery }), extraction.get)
+router.post('/drawings/revisions/:revId/dimensions', edit, validate({ params: revisionIdParams, body: createDimensionSchema }), dimension.create)
+router.put('/drawings/dimensions/:dimId', edit, validate({ params: dimIdParams, body: updateDimensionSchema }), dimension.update)
+router.delete('/drawings/dimensions/:dimId', edit, validate({ params: dimIdParams, body: emptyBody }), dimension.remove)
 // Verify (AI / text / Excel rows are suggestions until a person ticks them off) and the Excel template
-router.post('/drawings/revisions/:revId/dimensions/batch', edit, validate({ params: revisionIdParams, body: dimensionBatchSchema }), engineeringController.saveDimensionBatch)
-router.post('/drawings/revisions/:revId/dimensions/verify', approve, validate({ params: revisionIdParams, body: verifyDimensionsSchema }), engineeringController.verifyDimensions)
-router.post('/drawings/revisions/:revId/dimensions/unverify', approve, validate({ params: revisionIdParams, body: unverifyDimensionsSchema }), engineeringController.unverifyDimensions)
-router.get('/drawings/revisions/:revId/dimensions/template.xlsx', requireInternal, validate({ params: revisionIdParams, query: dimensionTemplateQuery }), engineeringController.dimensionTemplate)
-router.post('/drawings/revisions/:revId/dimensions/import', edit, uploadFile, validate({ params: revisionIdParams, body: importDimensionsSchema }), engineeringController.importDimensions)
+router.post('/drawings/revisions/:revId/dimensions/batch', edit, validate({ params: revisionIdParams, body: dimensionBatchSchema }), dimension.saveBatch)
+router.post('/drawings/revisions/:revId/dimensions/verify', approve, validate({ params: revisionIdParams, body: verifyDimensionsSchema }), dimension.verify)
+router.post('/drawings/revisions/:revId/dimensions/unverify', approve, validate({ params: revisionIdParams, body: unverifyDimensionsSchema }), dimension.unverify)
+router.get('/drawings/revisions/:revId/dimensions/template.xlsx', requireInternal, validate({ params: revisionIdParams, query: dimensionTemplateQuery }), dimension.template)
+router.post('/drawings/revisions/:revId/dimensions/import', edit, uploadFile, validate({ params: revisionIdParams, body: importDimensionsSchema }), dimension.import)
 // Drawing vs Item: the primary drawing's reading compared with the item; the user picks what to take over
-router.get('/items/:itemId/drawing-conflicts', requireInternal, validate({ params: itemIdParams, query: emptyQuery }), engineeringController.getDrawingConflicts)
-router.post('/items/:itemId/drawing-conflicts/apply', edit, validate({ params: itemIdParams, body: applyDrawingFieldsSchema }), engineeringController.applyDrawingFields)
+router.get('/items/:itemId/drawing-conflicts', requireInternal, validate({ params: itemIdParams, query: emptyQuery }), drawingConflict.get)
+router.post('/items/:itemId/drawing-conflicts/apply', edit, validate({ params: itemIdParams, body: applyDrawingFieldsSchema }), drawingConflict.apply)
 
 // Process plan: AI proposal → engineer edits → confirm creates the routing and links dimensions
-router.post('/drawings/revisions/:revId/plan-process', edit, validate({ params: revisionIdParams, body: emptyBody }), engineeringController.planProcess)
-router.post('/drawings/revisions/:revId/confirm-plan', edit, validate({ params: revisionIdParams, body: confirmPlanSchema }), engineeringController.confirmPlan)
+router.post('/drawings/revisions/:revId/plan-process', edit, validate({ params: revisionIdParams, body: emptyBody }), processPlan.plan)
+router.post('/drawings/revisions/:revId/confirm-plan', edit, validate({ params: revisionIdParams, body: confirmPlanSchema }), processPlan.confirm)
 
 // NC program per routing operation: AI draft → review → save as a versioned program
-router.post('/routing-operations/:opId/generate-nc-code', edit, validate({ params: opIdParams, body: generateNcSchema }), engineeringController.generateNcCode)
-router.post('/routing-operations/:opId/nc-program', edit, validate({ params: opIdParams, body: saveNcSchema }), engineeringController.saveNcProgram)
+router.post('/routing-operations/:opId/generate-nc-code', edit, validate({ params: opIdParams, body: generateNcSchema }), ncProgram.generateNcCode)
+router.post('/routing-operations/:opId/nc-program', edit, validate({ params: opIdParams, body: saveNcSchema }), ncProgram.saveNcProgram)
 
 // ─── NC PROGRAMS ──────────────────────────────────────────────────────────────
 
-router.get('/nc-programs', requireInternal, validate({ query: listNcProgramsQuery }), engineeringController.listNcPrograms)
-router.get('/nc-programs/:id', requireInternal, validate({ params: ncProgramIdParams, query: emptyQuery }), engineeringController.getNcProgram)
+router.get('/nc-programs', requireInternal, validate({ query: listNcProgramsQuery }), ncProgram.list)
+router.get('/nc-programs/:id', requireInternal, validate({ params: ncProgramIdParams, query: emptyQuery }), ncProgram.get)
 // create program + version (multipart)
-router.post('/nc-programs/upload', edit, uploadFile, validate({ body: uploadNcProgramSchema }), engineeringController.uploadNcProgram)
+router.post('/nc-programs/upload', edit, uploadFile, validate({ body: uploadNcProgramSchema }), ncProgram.upload)
 // Prove-out: DRAFT → PROVEN (first piece OK) → RELEASED (operators get it). set-current = release (older clients)
-router.put('/nc-programs/:id/versions/:vId/prove', approve, validate({ params: ncVersionParams, body: emptyBody }), engineeringController.proveNcVersion)
-router.put('/nc-programs/:id/versions/:vId/release', edit, validate({ params: ncVersionParams, body: emptyBody }), engineeringController.releaseNcVersion)
-router.post('/nc-programs/:id/versions/:vId/revert-release', revert, validate({ params: ncVersionParams, body: revertReasonSchema }), engineeringController.revertNcRelease)
-router.put('/nc-programs/:id/versions/:vId/set-current', edit, validate({ params: ncVersionParams, body: emptyBody }), engineeringController.releaseNcVersion)
+router.put('/nc-programs/:id/versions/:vId/prove', approve, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.prove)
+router.put('/nc-programs/:id/versions/:vId/release', edit, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.release)
+router.post('/nc-programs/:id/versions/:vId/revert-release', revert, validate({ params: ncVersionParams, body: revertReasonSchema }), ncProgram.revertRelease)
+router.put('/nc-programs/:id/versions/:vId/set-current', edit, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.release)
 
 // ─── PPAP ────────────────────────────────────────────────────────────────────
 
-router.get('/ppap-documents', requireInternal, validate({ query: listPpapQuery }), engineeringController.listPpapDocuments)
+router.get('/ppap-documents', requireInternal, validate({ query: listPpapQuery }), ppap.list)
 // multipart, file optional
-router.post('/ppap-documents', approve, uploadFile, validate({ body: createPpapSchema }), engineeringController.createPpapDocument)
+router.post('/ppap-documents', approve, uploadFile, validate({ body: createPpapSchema }), ppap.create)
 // multipart (file re-upload) or JSON (status change)
-router.put('/ppap-documents/:id', approve, uploadFile, validate({ params: ppapIdParams, body: updatePpapSchema }), engineeringController.updatePpapDocument)
+router.put('/ppap-documents/:id', approve, uploadFile, validate({ params: ppapIdParams, body: updatePpapSchema }), ppap.update)
 
 export default router

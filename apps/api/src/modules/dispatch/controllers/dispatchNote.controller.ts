@@ -1,0 +1,215 @@
+import { Request, Response, NextFunction } from 'express'
+import { eq, and, count, desc, ilike, or, sql } from 'drizzle-orm'
+import { db } from '@/config/database'
+import {
+  finishedGoods, dispatchNotes, dispatchItems, soItems, salesOrders, customers, items,
+} from '@/db/schema'
+import { generateNumber } from '@/utils/numberSequence'
+import { AppError } from '@/middleware/errorHandler'
+import { success, paginated } from '@/utils/response'
+import type { DispatchNoteListQuery, CreateDispatchNote, UpdateDispatchNote } from '../dispatch.validation'
+import { dnRef, type DnStatus } from '../dispatch.types'
+import { num, pageOf, whereOf, nonEmpty } from '../dispatch.helpers'
+
+// Dispatch notes carry no money fields.
+
+export const dispatchNoteController = {
+  list: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const params = req.query as unknown as DispatchNoteListQuery
+      const { page, pageSize, offset } = pageOf(params)
+      const where = whereOf([
+        params.status ? eq(dispatchNotes.status, params.status as DnStatus) : undefined,
+        params.soId ? eq(dispatchNotes.soId, params.soId) : undefined,
+        params.customerId ? eq(dispatchNotes.customerId, params.customerId) : undefined,
+        params.search
+          ? or(
+            ilike(dispatchNotes.dnNo, `%${params.search}%`),
+            ilike(dispatchNotes.vehicleNo, `%${params.search}%`),
+            ilike(dispatchNotes.lrNo, `%${params.search}%`),
+            ilike(customers.name, `%${params.search}%`),
+            ilike(salesOrders.soNo, `%${params.search}%`),
+          )
+          : undefined,
+      ])
+
+      const rows = await db
+        .select({
+          id: dispatchNotes.id,
+          dnNo: dispatchNotes.dnNo,
+          soId: dispatchNotes.soId,
+          customerId: dispatchNotes.customerId,
+          dispatchDate: dispatchNotes.dispatchDate,
+          transporter: dispatchNotes.transporter,
+          vehicleNo: dispatchNotes.vehicleNo,
+          lrNo: dispatchNotes.lrNo,
+          status: dispatchNotes.status,
+          totalQty: dispatchNotes.totalQty,
+          createdAt: dispatchNotes.createdAt,
+          soNo: salesOrders.soNo,
+          customerName: customers.name,
+        })
+        .from(dispatchNotes)
+        .leftJoin(salesOrders, eq(dispatchNotes.soId, salesOrders.id))
+        .leftJoin(customers, eq(dispatchNotes.customerId, customers.id))
+        .where(where)
+        .limit(pageSize)
+        .offset(offset)
+        .orderBy(desc(dispatchNotes.createdAt))
+
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(dispatchNotes)
+        .leftJoin(salesOrders, eq(dispatchNotes.soId, salesOrders.id))
+        .leftJoin(customers, eq(dispatchNotes.customerId, customers.id))
+        .where(where)
+
+      const itemsOut = rows.map(({ soNo, customerName, ...r }) => ({
+        ...r,
+        salesOrder: soNo ? { soNo } : null,
+        customer: customerName ? { name: customerName } : null,
+      }))
+      paginated(res, itemsOut, Number(total), page, pageSize)
+    } catch (err) { next(err) }
+  },
+
+  create: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = req.body as CreateDispatchNote
+      const createdBy = req.user!.userId
+      // Customer comes from the sales order — never from the client.
+      const [so] = await db.select({ id: salesOrders.id, customerId: salesOrders.customerId, status: salesOrders.status })
+        .from(salesOrders).where(eq(salesOrders.id, data.soId)).limit(1)
+      if (!so) throw new AppError('Sales order not found', 404)
+      if (['CANCELLED', 'CLOSED'].includes(so.status)) throw new AppError(`Cannot dispatch against a ${so.status} sales order`, 400)
+
+      const { items: lines = [], ...header } = data
+      const resolved = []
+      for (const line of lines) {
+        const [soItem] = await db.select({ itemId: soItems.itemId, qty: soItems.qty, qtyDispatched: soItems.qtyDispatched })
+          .from(soItems).where(and(eq(soItems.id, line.soItemId), eq(soItems.soId, data.soId))).limit(1)
+        if (!soItem) throw new AppError('Sales order line not found on this order', 404)
+        const [fg] = await db.select({ itemId: finishedGoods.itemId, status: finishedGoods.status })
+          .from(finishedGoods).where(eq(finishedGoods.id, line.finishedGoodsId)).limit(1)
+        if (!fg) throw new AppError('Finished goods record not found', 404)
+        if (fg.status !== 'AVAILABLE') throw new AppError(`Finished goods are ${fg.status}`, 400)
+        if (fg.itemId !== soItem.itemId) throw new AppError('Finished goods item does not match the order line', 400)
+        if (num(line.qty) > num(soItem.qty) - num(soItem.qtyDispatched)) throw new AppError('Dispatch qty exceeds the pending order qty', 400)
+        resolved.push({ ...line, itemId: soItem.itemId })
+      }
+
+      const totalQty = resolved.reduce((s, l) => s + num(l.qty), 0)
+      const dnNo = await generateNumber('DISPATCH_NOTE')
+      const [dn] = await db.insert(dispatchNotes).values({
+        ...header,
+        dnNo,
+        customerId: so.customerId,
+        createdBy,
+        dispatchDate: header.dispatchDate ?? new Date(),
+        totalQty: String(totalQty),
+      }).returning(dnRef)
+
+      if (resolved.length) await db.insert(dispatchItems).values(resolved.map(i => ({ ...i, dnId: dn.id })))
+      success(res, dn, 'Dispatch note created', 201)
+    } catch (err) { next(err) }
+  },
+
+  get: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id
+      const [dn] = await db
+        .select({
+          id: dispatchNotes.id,
+          dnNo: dispatchNotes.dnNo,
+          soId: dispatchNotes.soId,
+          customerId: dispatchNotes.customerId,
+          dispatchDate: dispatchNotes.dispatchDate,
+          transporter: dispatchNotes.transporter,
+          vehicleNo: dispatchNotes.vehicleNo,
+          lrNo: dispatchNotes.lrNo,
+          ewayBillNo: dispatchNotes.ewayBillNo,
+          status: dispatchNotes.status,
+          totalQty: dispatchNotes.totalQty,
+          notes: dispatchNotes.notes,
+          createdAt: dispatchNotes.createdAt,
+          soNo: salesOrders.soNo,
+          customerName: customers.name,
+        })
+        .from(dispatchNotes)
+        .leftJoin(salesOrders, eq(dispatchNotes.soId, salesOrders.id))
+        .leftJoin(customers, eq(dispatchNotes.customerId, customers.id))
+        .where(eq(dispatchNotes.id, id))
+        .limit(1)
+      if (!dn) throw new AppError('Dispatch note not found', 404)
+
+      const lines = await db
+        .select({
+          id: dispatchItems.id,
+          soItemId: dispatchItems.soItemId,
+          finishedGoodsId: dispatchItems.finishedGoodsId,
+          itemId: dispatchItems.itemId,
+          qty: dispatchItems.qty,
+          lotNo: finishedGoods.lotNo,
+          itemCode: items.code,
+          itemName: items.name,
+        })
+        .from(dispatchItems)
+        .leftJoin(finishedGoods, eq(dispatchItems.finishedGoodsId, finishedGoods.id))
+        .leftJoin(items, eq(dispatchItems.itemId, items.id))
+        .where(eq(dispatchItems.dnId, id))
+
+      const { soNo, customerName, ...rest } = dn
+      success(res, {
+        ...rest,
+        salesOrder: soNo ? { soNo } : null,
+        customer: customerName ? { name: customerName } : null,
+        items: lines.map(({ itemCode, itemName, ...l }) => ({ ...l, item: itemName ? { code: itemCode, name: itemName } : null })),
+      })
+    } catch (err) { next(err) }
+  },
+
+  update: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = req.body as UpdateDispatchNote
+      const [dn] = await db.update(dispatchNotes).set(nonEmpty(data)).where(eq(dispatchNotes.id, req.params.id)).returning(dnRef)
+      if (!dn) throw new AppError('Dispatch note not found', 404)
+      success(res, dn, 'Dispatch note updated')
+    } catch (err) { next(err) }
+  },
+
+  dispatch: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id
+      const [dn] = await db.select({ status: dispatchNotes.status }).from(dispatchNotes).where(eq(dispatchNotes.id, id)).limit(1)
+      if (!dn) throw new AppError('Dispatch note not found', 404)
+      if (dn.status !== 'DRAFT') throw new AppError(`Dispatch note is already ${dn.status}`, 400)
+
+      const dnItems = await db.select({ finishedGoodsId: dispatchItems.finishedGoodsId, soItemId: dispatchItems.soItemId, qty: dispatchItems.qty })
+        .from(dispatchItems).where(eq(dispatchItems.dnId, id))
+
+      for (const item of dnItems) {
+        await db.update(finishedGoods).set({ status: 'DISPATCHED' }).where(eq(finishedGoods.id, item.finishedGoodsId))
+        await db.update(soItems)
+          .set({ qtyDispatched: sql`${soItems.qtyDispatched} + ${item.qty}` })
+          .where(eq(soItems.id, item.soItemId))
+      }
+
+      const [updated] = await db.update(dispatchNotes)
+        .set({ status: 'DISPATCHED', dispatchDate: new Date() })
+        .where(eq(dispatchNotes.id, id))
+        .returning(dnRef)
+      success(res, updated, 'Goods dispatched')
+    } catch (err) { next(err) }
+  },
+
+  deliver: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id
+      const [dn] = await db.select({ status: dispatchNotes.status }).from(dispatchNotes).where(eq(dispatchNotes.id, id)).limit(1)
+      if (!dn) throw new AppError('Dispatch note not found', 404)
+      if (dn.status !== 'DISPATCHED') throw new AppError(`Only a DISPATCHED note can be delivered (is ${dn.status})`, 400)
+      const [updated] = await db.update(dispatchNotes).set({ status: 'DELIVERED' }).where(eq(dispatchNotes.id, id)).returning(dnRef)
+      success(res, updated, 'Marked as delivered')
+    } catch (err) { next(err) }
+  },
+}

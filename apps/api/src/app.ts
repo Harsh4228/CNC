@@ -13,7 +13,7 @@ import { errorHandler } from '@/middleware/errorHandler'
 import routes from '@/modules/router'
 import { initializeSockets, socketRequestAllowed } from '@/sockets'
 import { INLINE_EXTENSIONS } from '@/middleware/upload'
-import { loginLookupKey } from '@/modules/auth/auth.service'
+import { loginLookupKey } from '@/modules/auth/accounts'
 import { secretReplacer } from '@/utils/visibility'
 
 const app = express()

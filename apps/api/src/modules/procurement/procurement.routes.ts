@@ -1,11 +1,13 @@
 import { Router } from 'express'
-import { procurementController } from './procurement.controller'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   idParams, poItemParams, poListQuery, createPoSchema, updatePoSchema, poItemSchema,
   receivePoSchema, grnListQuery, emptyBody,
-} from './procurement.validators'
+} from './procurement.validation'
+import { purchaseOrderController as po } from './controllers/purchaseOrder.controller'
+import { grnController as grn } from './controllers/grn.controller'
+import { vendorAnalyticsController as vendorAnalytics } from './controllers/vendorAnalytics.controller'
 
 const router = Router()
 
@@ -16,29 +18,29 @@ const approvers = requirePermission('procurement.approve')
 
 // ─── PURCHASE ORDERS ─────────────────────────────────────────────────────────
 
-router.get('/purchase-orders', readers, validate({ query: poListQuery }), procurementController.listPurchaseOrders)
-router.post('/purchase-orders', editors, validate({ body: createPoSchema }), procurementController.createPurchaseOrder)
-router.get('/purchase-orders/:id', readers, validate({ params: idParams }), procurementController.getPurchaseOrder)
-router.put('/purchase-orders/:id', editors, validate({ params: idParams, body: updatePoSchema }), procurementController.updatePurchaseOrder)
+router.get('/purchase-orders', readers, validate({ query: poListQuery }), po.list)
+router.post('/purchase-orders', editors, validate({ body: createPoSchema }), po.create)
+router.get('/purchase-orders/:id', readers, validate({ params: idParams }), po.get)
+router.put('/purchase-orders/:id', editors, validate({ params: idParams, body: updatePoSchema }), po.update)
 
 // Line item management (DRAFT only)
-router.post('/purchase-orders/:id/items', editors, validate({ params: idParams, body: poItemSchema }), procurementController.addPoItem)
-router.delete('/purchase-orders/:id/items/:itemId', editors, validate({ params: poItemParams }), procurementController.removePoItem)
+router.post('/purchase-orders/:id/items', editors, validate({ params: idParams, body: poItemSchema }), po.addItem)
+router.delete('/purchase-orders/:id/items/:itemId', editors, validate({ params: poItemParams }), po.removeItem)
 
 // Status transitions
-router.post('/purchase-orders/:id/send', approvers, validate({ params: idParams, body: emptyBody }), procurementController.sendPurchaseOrder)
-router.post('/purchase-orders/:id/cancel', approvers, validate({ params: idParams, body: emptyBody }), procurementController.cancelPurchaseOrder)
-router.post('/purchase-orders/:id/close', approvers, validate({ params: idParams, body: emptyBody }), procurementController.closePurchaseOrder)
-router.post('/purchase-orders/:id/receive', editors, validate({ params: idParams, body: receivePoSchema }), procurementController.receivePurchaseOrder)
+router.post('/purchase-orders/:id/send', approvers, validate({ params: idParams, body: emptyBody }), po.send)
+router.post('/purchase-orders/:id/cancel', approvers, validate({ params: idParams, body: emptyBody }), po.cancel)
+router.post('/purchase-orders/:id/close', approvers, validate({ params: idParams, body: emptyBody }), po.close)
+router.post('/purchase-orders/:id/receive', editors, validate({ params: idParams, body: receivePoSchema }), grn.receive)
 
 // ─── GOODS RECEIPTS ───────────────────────────────────────────────────────────
 
-router.get('/grn', readers, validate({ query: grnListQuery }), procurementController.listGrns)
-router.get('/grn/:id', readers, validate({ params: idParams }), procurementController.getGrn)
+router.get('/grn', readers, validate({ query: grnListQuery }), grn.list)
+router.get('/grn/:id', readers, validate({ params: idParams }), grn.get)
 
 // ─── VENDOR ANALYTICS ────────────────────────────────────────────────────────
 
-router.get('/vendors/:id/po-history', readers, validate({ params: idParams }), procurementController.getVendorPoHistory)
-router.get('/vendors/:id/performance', readers, validate({ params: idParams }), procurementController.getVendorPerformance)
+router.get('/vendors/:id/po-history', readers, validate({ params: idParams }), vendorAnalytics.poHistory)
+router.get('/vendors/:id/performance', readers, validate({ params: idParams }), vendorAnalytics.performance)
 
 export default router

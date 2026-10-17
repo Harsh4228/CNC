@@ -1,0 +1,85 @@
+// Drawing reading: AI / text extraction of a revision, "new item from drawing", size / default tolerance re-resolve.
+// AI steps run as background jobs: the response is { jobId }, poll GET /ai-jobs/:jobId.
+import { Request, Response, NextFunction } from 'express'
+import { and, eq, sql } from 'drizzle-orm'
+import { db } from '@/config/database'
+import { drawings, drawingRevisions, drawingExtractionRuns, items } from '@/db/schema'
+import { AppError } from '@/middleware/errorHandler'
+import { success } from '@/utils/response'
+import { startAiJob } from '@/services/aiJobs'
+import { syncItemPrimary } from '../drawingLinks'
+import {
+  extractRevision, analyzeUpload, reresolve, getRevisionExtraction, saveExtraction, resolveUploadedFile, cut,
+} from '../engineeringFlow'
+import type { CreateItemFromDrawingData } from '../engineering.types'
+
+export const extractionController = {
+  /** Extraction for an existing revision (re-runs; manually added dimensions are kept). */
+  extract: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const revId = req.params.revId
+      success(res, startAiJob('extract', req.user!.userId, () => extractRevision(revId)), 'Extraction started', 202)
+    } catch (err) { next(err) }
+  },
+
+  /** Step 1 of "new item from drawing": read the drawing before the item exists, to prefill the form. */
+  analyze: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (!req.file) throw new AppError('Attach the drawing file', 400)
+      const filePath = req.file.path
+      success(res, startAiJob('analyze', req.user!.userId, () => analyzeUpload(filePath)), 'Analysis started', 202)
+    } catch (err) { next(err) }
+  },
+
+  /** Step 2: item + drawing + revision + extraction in one transaction, reusing the analysis (no second AI call). */
+  createItemFromDrawing: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = req.body as CreateItemFromDrawingData
+      const filePath = resolveUploadedFile(data.fileName)
+      const drawingNo = cut(data.drawingNo || data.extraction.titleBlock.drawingNo || data.extraction.titleBlock.partNumber || data.item.code, 100)!
+      const [dup] = await db.select({ id: drawings.id }).from(drawings).where(eq(drawings.drawingNo, drawingNo)).limit(1)
+      if (dup) throw new AppError(`Drawing ${drawingNo} already exists. Upload it as a revision of that drawing, or change the drawing no`, 409)
+      const created = await db.transaction(async tx => {
+        const [item] = await tx.insert(items).values(data.item).returning({ id: items.id, code: items.code, name: items.name })
+        // The item's first (and primary) drawing; items.drawing_no is copied from it by syncItemPrimary
+        const [drawing] = await tx.insert(drawings).values({
+          itemId: item.id, currentRevision: data.revision, isPrimary: true,
+          drawingNo,
+          title: cut(data.extraction.titleBlock.title, 300),
+        }).returning({ id: drawings.id })
+        await syncItemPrimary(tx, item.id, drawing.id)
+        const [revision] = await tx.insert(drawingRevisions).values({
+          drawingId: drawing.id, revision: data.revision, filePath, changeNotes: data.changeNotes ?? null, isCurrent: true,
+        }).returning({ id: drawingRevisions.id })
+        // Only a run of this same upload that is not linked to a drawing yet
+        const [run] = data.runId
+          ? await tx.select({ id: drawingExtractionRuns.id }).from(drawingExtractionRuns)
+            .where(and(eq(drawingExtractionRuns.id, data.runId), eq(drawingExtractionRuns.fileName, data.fileName), sql`${drawingExtractionRuns.revisionId} IS NULL`)).limit(1)
+          : []
+        await saveExtraction(tx, revision.id, item.id, data.extraction, data.method, { variant: data.selectedVariant, runId: run?.id ?? null })
+        return { item, drawingId: drawing.id, revisionId: revision.id }
+      })
+      success(res, created, 'Item created from drawing', 201)
+    } catch (err) { next(err) }
+  },
+
+  /** Table drawings: choose the size → values / limits re-resolved from the stored transcription (no AI call). */
+  setVariant: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await reresolve(req.params.revId, { variant: req.body.size }), 'Size updated')
+    } catch (err) { next(err) }
+  },
+
+  /** Tolerance for dimensions the drawing gives none for → limits recomputed (no AI call). */
+  setDefaultTolerance: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await reresolve(req.params.revId, { defaults: { linear: req.body.linear ?? null, angular: req.body.angular ?? null } }), 'Default tolerance applied')
+    } catch (err) { next(err) }
+  },
+
+  get: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await getRevisionExtraction(req.params.revId))
+    } catch (err) { next(err) }
+  },
+}

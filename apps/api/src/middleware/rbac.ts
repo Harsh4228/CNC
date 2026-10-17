@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express'
 import { error } from '../utils/response'
-import { hasAnyPermission, CUSTOMER_ROLE } from '../modules/access/access.service'
+import { hasAnyPermission, CUSTOMER_ROLE } from '../modules/access/rolePermissions'
 
 /**
  * Allows the request when the caller's role holds ANY of the permissions (modules/access/permissions.ts).

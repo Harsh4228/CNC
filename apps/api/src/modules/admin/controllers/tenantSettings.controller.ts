@@ -1,0 +1,27 @@
+import { Request, Response, NextFunction } from 'express'
+import { success } from '@/utils/response'
+import { TENANT_SETTING_KEYS, type TenantSettingField } from '../admin.validation'
+import { upsertConfig } from '../admin.helpers'
+import { getTenantSettings } from '../tenantSettings'
+
+export const tenantSettingsController = {
+  get: async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await getTenantSettings())
+    } catch (err) { next(err) }
+  },
+
+  update: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data: Partial<Record<TenantSettingField, string>> = req.body
+      const updatedBy: string | undefined = req.user?.userId
+      const entries = (Object.entries(data) as [TenantSettingField, string | undefined][])
+        .filter((e): e is [TenantSettingField, string] => e[1] !== undefined)
+      for (const [field, value] of entries) {
+        await upsertConfig(TENANT_SETTING_KEYS[field], value, 'COMPANY', updatedBy)
+      }
+      const settings = await getTenantSettings()
+      success(res, settings, 'Settings updated')
+    } catch (err) { next(err) }
+  },
+}

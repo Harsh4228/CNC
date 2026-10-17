@@ -63,14 +63,14 @@ const fakeDb = {
 mock.module('../src/config/database', () => ({ db: fakeDb }))
 
 const { generateNumber } = await import('../src/utils/numberSequence')
-const { computeQuotationLine } = await import('../src/modules/sales/sales.service')
-const { computeInvoiceTotals } = await import('../src/modules/dispatch/dispatch.service')
+const { computeQuotationLine } = await import('../src/modules/sales/quotationLine')
+const { computeInvoiceTotals } = await import('../src/modules/dispatch/invoiceTotals')
 const mc = await import('../src/modules/master/machineCost')
 const { pct, agingBucket, daysBetween, money } = await import('../src/modules/master/master.helpers')
 const { listQuery, optUuid, bool, optDate } = await import('../src/utils/validation')
-const { receivePoSchema } = await import('../src/modules/procurement/procurement.validators')
-const { adjustStockSchema, returnMaterialSchema } = await import('../src/modules/stores/stores.validators')
-const { monthRange } = await import('../src/modules/hr/hr.validators')
+const { receivePoSchema } = await import('../src/modules/procurement/procurement.validation')
+const { adjustStockSchema, returnMaterialSchema } = await import('../src/modules/stores/stores.validation')
+const { monthRange } = await import('../src/modules/hr/hr.validation')
 const { toDate } = await import('../src/utils/dateUtils')
 
 const YY = new Date().getFullYear().toString().slice(-2)
@@ -118,7 +118,7 @@ describe('document number sequences (utils/numberSequence.ts)', () => {
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-describe('quotation line pricing (sales.service.ts computeQuotationLine)', () => {
+describe('quotation line pricing (sales/quotationLine.ts computeQuotationLine)', () => {
   const defaults = { overheadPct: 15, marginPct: 20, scrapPct: 0, packingPct: 0, freightPerKg: 0 }
 
   test('base → overhead → margin', () => {

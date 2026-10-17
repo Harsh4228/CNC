@@ -1,0 +1,159 @@
+import { Request, Response, NextFunction } from 'express'
+import { and, count, desc, eq, ilike, or, SQL } from 'drizzle-orm'
+import crypto from 'crypto'
+import { db } from '@/config/database'
+import { users, employees } from '@/db/schema'
+import { hashPassword } from '@/utils/password'
+import { success, paginated } from '@/utils/response'
+import { AppError } from '@/middleware/errorHandler'
+import { forgetUser, revokeUserSessions } from '../session'
+import { auditSafely } from '../audit'
+import {
+  safeUserColumns, setInitialPassword, assertEmployeeFree, assertMayManageAccount, findUserById,
+} from '../accounts'
+import type { CreateUserInput, UpdateUserInput, ListUsersParams } from '../auth.types'
+
+const accountActor = (req: Request) => ({ userId: req.user!.userId, role: req.user!.role, ip: req.ip ?? null })
+
+/** Admin → User Management (also reached through /auth/users). */
+export const userController = {
+  /** Admin → User Management (email logins, e.g. office staff). The password is initial: changed at first login. */
+  createUser: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const input: CreateUserInput = req.body
+      const actor = accountActor(req)
+      await assertMayManageAccount(actor, undefined, input.role)
+      const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
+      if (existing) throw new AppError('Email already in use', 409)
+      await assertEmployeeFree(input.employeeId)
+
+      const passwordHash = await hashPassword(input.password)
+      const [user] = await db
+        .insert(users)
+        .values({
+          email: input.email,
+          passwordHash,
+          role: input.role,
+          employeeId: input.employeeId ?? null,
+          mustChangePassword: true,
+        })
+        .returning(safeUserColumns)
+
+      await auditSafely({
+        userId: actor.userId, action: 'USER_CREATED', entityType: 'user', entityId: user.id, ipAddress: actor.ip,
+        newValues: { email: user.email, role: user.role, employeeId: user.employeeId },
+      })
+      success(res, user, 'User created', 201)
+    } catch (err) { next(err) }
+  },
+
+  listUsers: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const params = req.query as unknown as ListUsersParams
+      const page = params.page ?? 1
+      const pageSize = params.pageSize ?? 20
+
+      const conditions: SQL[] = []
+      if (params.search) {
+        const term = `%${params.search}%`
+        const cond = or(ilike(users.email, term), ilike(users.username, term), ilike(employees.name, term))
+        if (cond) conditions.push(cond)
+      }
+      if (params.role) conditions.push(eq(users.role, params.role))
+      if (params.isActive !== undefined) conditions.push(eq(users.isActive, params.isActive))
+      const where = conditions.length ? and(...conditions) : undefined
+
+      const [items, [{ total }]] = await Promise.all([
+        db
+          .select({ ...safeUserColumns, name: employees.name })
+          .from(users)
+          .leftJoin(employees, eq(users.employeeId, employees.id))
+          .where(where)
+          .orderBy(desc(users.createdAt))
+          .limit(pageSize)
+          .offset((page - 1) * pageSize),
+        db
+          .select({ total: count() })
+          .from(users)
+          .leftJoin(employees, eq(users.employeeId, employees.id))
+          .where(where),
+      ])
+
+      const result = { items, total: Number(total), page, pageSize }
+      paginated(res, result.items, result.total, result.page, result.pageSize)
+    } catch (err) { next(err) }
+  },
+
+  getUser: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const user = await findUserById(req.params.id)
+      if (!user) throw new AppError('User not found', 404)
+      success(res, user)
+    } catch (err) { next(err) }
+  },
+
+  updateUser: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id
+      const data: UpdateUserInput = req.body
+      const actor = accountActor(req)
+      // Guard against locking yourself out
+      if (actor.userId === id && ((data.role && data.role !== actor.role) || data.isActive === false)) {
+        throw new AppError('You cannot change your own role or deactivate your own account', 400)
+      }
+      await assertMayManageAccount(actor, id, data.role)
+      if (data.employeeId) await assertEmployeeFree(data.employeeId, id)
+      const [before] = await db.select({ role: users.role, employeeId: users.employeeId, isActive: users.isActive })
+        .from(users).where(eq(users.id, id)).limit(1)
+
+      const [user] = await db
+        .update(users)
+        .set({ ...data, updatedAt: new Date() })
+        .where(eq(users.id, id))
+        .returning(safeUserColumns)
+
+      if (!user) throw new AppError('User not found', 404)
+      // A role change needs no sign-out: the next request sees it (middleware/auth.ts) and the browser renews its token
+      if (data.isActive === false) await revokeUserSessions(db, id, 'DEACTIVATED')
+      else if (data.role) forgetUser(id)
+      await auditSafely({
+        userId: actor.userId, action: data.isActive === false ? 'USER_DEACTIVATED' : 'USER_UPDATED', entityType: 'user', entityId: id,
+        ipAddress: actor.ip, oldValues: before ?? null, newValues: { ...data },
+      })
+      success(res, user, 'User updated')
+    } catch (err) { next(err) }
+  },
+
+  deactivateUser: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id
+      const actor = accountActor(req)
+      if (actor.userId === id) throw new AppError('You cannot deactivate your own account', 400)
+      await assertMayManageAccount(actor, id)
+      const [user] = await db
+        .update(users)
+        .set({ isActive: false, updatedAt: new Date() })
+        .where(eq(users.id, id))
+        .returning({ id: users.id })
+      if (!user) throw new AppError('User not found', 404)
+      await revokeUserSessions(db, id, 'DEACTIVATED')
+      await auditSafely({ userId: actor.userId, action: 'USER_DEACTIVATED', entityType: 'user', entityId: id, ipAddress: actor.ip, newValues: { isActive: false } })
+      success(res, user, 'User deactivated')
+    } catch (err) { next(err) }
+  },
+
+  /** Sets a random temporary password (changed at next login) and returns it once so the admin can hand it over. */
+  resetPassword: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id
+      const actor = accountActor(req)
+      await assertMayManageAccount(actor, id)
+      const tempPassword = `Tmp-${crypto.randomBytes(9).toString('base64url')}`
+      const user = await setInitialPassword(db, id, tempPassword)
+      // Never the password itself
+      await auditSafely({ userId: actor.userId, action: 'PASSWORD_RESET', entityType: 'user', entityId: id, ipAddress: actor.ip, newValues: { mustChangePassword: true } })
+      const result = { id: user.id, tempPassword }
+      success(res, result, 'Password reset — share the temporary password with the user')
+    } catch (err) { next(err) }
+  },
+}

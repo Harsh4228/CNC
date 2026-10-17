@@ -11,7 +11,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { drawingDimensions, dimensionTypeEnum } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
-import { loadRevision, recompute, dimensionColumns, type DimensionInput, type DimensionType } from './engineeringFlow.service'
+import { loadRevision, recompute, dimensionColumns, type DimensionInput, type DimensionType } from './engineeringFlow'
 
 const DATA_SHEET = 'Dimensions'
 const MAX_ROWS = 1000

@@ -1,8 +1,8 @@
 import { Request, Response, NextFunction } from 'express'
 import { verifyAccessToken, JwtPayload } from '../utils/jwt'
 import { error } from '../utils/response'
-import { sessionState, TOKEN_STALE } from '../modules/auth/session.service'
-import { portalAccessLive } from '../modules/portal/portal.service'
+import { sessionState, TOKEN_STALE } from '../modules/auth/session'
+import { portalAccessLive } from '../modules/portal/portalAccess'
 
 declare global {
   namespace Express {

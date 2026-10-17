@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'http'
 import { verifyAccessToken } from '../utils/jwt'
 import { env } from '../config/env'
 import { checkAccessToken, type AccessTokenClaims } from '../middleware/auth'
-import { onSessionsRevoked } from '../modules/auth/session.service'
+import { onSessionsRevoked } from '../modules/auth/session'
 
 let ioInstance: Server | null = null
 

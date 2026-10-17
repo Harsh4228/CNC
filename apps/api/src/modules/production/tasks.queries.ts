@@ -9,9 +9,9 @@ import {
   operationTools, operationGauges, tools, gauges,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
-import { listLots } from '@/modules/shopfloor/pieceTracking.service'
+import { listLots } from '@/modules/shopfloor/pieceTracking'
 import { classifyPiece, addToCounts, emptyCounts, type StateCounts, type PieceOpStatus, type PieceTrackStatus, type TaskPieceState } from './taskRules'
-import { taskPieces, workOrderMode, finishedGoodsSummary } from './tasks.service'
+import { taskPieces, workOrderMode, finishedGoodsSummary } from './taskEngine'
 
 const LIVE_WO = ['RELEASED', 'IN_PROGRESS'] as const
 const ACTIVE = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'PAUSED'] as const

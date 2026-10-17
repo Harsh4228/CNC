@@ -1,12 +1,14 @@
 import { Router } from 'express'
-import { authController } from '@/modules/auth/auth.controller'
-import { adminController } from './admin.controller'
+import { userController } from '@/modules/auth/controllers/user.controller'
+import { auditLogController as auditLog } from './controllers/auditLog.controller'
+import { tenantSettingsController as tenantSettings } from './controllers/tenantSettings.controller'
+import { moduleController as modules } from './controllers/module.controller'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   createUserSchema, updateUserSchema, listUsersQuery, userIdParams,
   auditLogsQuery, updateTenantSettingsSchema, updateModulesSchema, emptyQuery, emptyBody,
-} from './admin.validators'
+} from './admin.validation'
 
 const router = Router()
 
@@ -15,22 +17,22 @@ const users = requirePermission('admin.users')
 const settings = requirePermission('admin.settings')
 
 // Users (alias to auth user management)
-router.get('/users', users, validate({ query: listUsersQuery }), authController.listUsers)
-router.post('/users', users, validate({ body: createUserSchema }), authController.createUser)
-router.get('/users/:id', users, validate({ params: userIdParams, query: emptyQuery }), authController.getUser)
-router.put('/users/:id', users, validate({ params: userIdParams, body: updateUserSchema }), authController.updateUser)
-router.post('/users/:id/deactivate', users, validate({ params: userIdParams, body: emptyBody }), authController.deactivateUser)
-router.post('/users/:id/reset-password', users, validate({ params: userIdParams, body: emptyBody }), authController.resetPassword)
+router.get('/users', users, validate({ query: listUsersQuery }), userController.listUsers)
+router.post('/users', users, validate({ body: createUserSchema }), userController.createUser)
+router.get('/users/:id', users, validate({ params: userIdParams, query: emptyQuery }), userController.getUser)
+router.put('/users/:id', users, validate({ params: userIdParams, body: updateUserSchema }), userController.updateUser)
+router.post('/users/:id/deactivate', users, validate({ params: userIdParams, body: emptyBody }), userController.deactivateUser)
+router.post('/users/:id/reset-password', users, validate({ params: userIdParams, body: emptyBody }), userController.resetPassword)
 
 // Audit Logs
-router.get('/audit-logs', requirePermission('admin.audit'), validate({ query: auditLogsQuery }), adminController.listAuditLogs)
+router.get('/audit-logs', requirePermission('admin.audit'), validate({ query: auditLogsQuery }), auditLog.list)
 
 // Tenant / System Settings
-router.get('/tenant/settings', settings, validate({ query: emptyQuery }), adminController.getTenantSettings)
-router.put('/tenant/settings', settings, validate({ body: updateTenantSettingsSchema }), adminController.updateTenantSettings)
+router.get('/tenant/settings', settings, validate({ query: emptyQuery }), tenantSettings.get)
+router.put('/tenant/settings', settings, validate({ body: updateTenantSettingsSchema }), tenantSettings.update)
 
 // Module Toggles
-router.get('/modules', settings, validate({ query: emptyQuery }), adminController.getModules)
-router.put('/modules', settings, validate({ body: updateModulesSchema }), adminController.updateModules)
+router.get('/modules', settings, validate({ query: emptyQuery }), modules.get)
+router.put('/modules', settings, validate({ body: updateModulesSchema }), modules.update)
 
 export default router

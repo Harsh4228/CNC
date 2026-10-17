@@ -6,7 +6,7 @@ import crypto from 'crypto'
 import { eq } from 'drizzle-orm'
 import { employees, users, roles } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
-import { isPrivilegedRole, staffRoles, CUSTOMER_ROLE } from '@/modules/access/access.service'
+import { isPrivilegedRole, staffRoles, CUSTOMER_ROLE } from '@/modules/access/rolePermissions'
 import type { Db } from '@/modules/engineering/drawingLinks'
 
 export interface RoleOption { role: string; label: string; prefix: string; privileged: boolean }

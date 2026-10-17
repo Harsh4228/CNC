@@ -1,5 +1,4 @@
 import { Router } from 'express'
-import { hrController } from './hr.controller'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
@@ -7,8 +6,12 @@ import {
   trainingListQuery, createTrainingSchema, updateTrainingSchema,
   employeeListQuery, createEmployeeSchema, updateEmployeeSchema, createEmployeeLoginSchema, setEmployeePasswordSchema,
   createCertificationSchema, certParams,
-} from './hr.validators'
-import { employeeController as employee } from './employee.controller'
+} from './hr.validation'
+import { employeeController as employee } from './controllers/employee.controller'
+import { productivityController as productivity } from './controllers/productivity.controller'
+import { incentiveController as incentive } from './controllers/incentive.controller'
+import { trainingController as training } from './controllers/training.controller'
+import { certificationController as certification } from './controllers/certification.controller'
 
 const router = Router()
 
@@ -33,27 +36,27 @@ router.post('/employees/:id/certifications', hrWrite, validate({ params: idParam
 router.delete('/employees/:id/certifications/:certId', hrWrite, validate({ params: certParams }), employee.removeCertification)
 router.get('/employees/:id/productivity', hrStaff, validate({ params: idParams }), employee.getProductivity)
 
-router.get('/productivity', hrStaff, validate({ query: productivityQuery }), hrController.getProductivity)
-router.get('/productivity/:employeeId', hrStaff, validate({ params: employeeIdParams }), hrController.getEmployeeProductivityTrend)
+router.get('/productivity', hrStaff, validate({ query: productivityQuery }), productivity.list)
+router.get('/productivity/:employeeId', hrStaff, validate({ params: employeeIdParams }), productivity.employeeTrend)
 
-router.get('/incentives', hrStaff, validate({ query: incentiveListQuery }), hrController.listIncentives)
-router.post('/incentives/calculate', hrWrite, validate({ body: calculateIncentivesSchema }), hrController.calculateIncentives)
-router.post('/incentives/:id/approve', approvers, validate({ params: idParams, body: emptyBody }), hrController.approveIncentive)
-router.post('/incentives/:id/pay', approvers, validate({ params: idParams, body: emptyBody }), hrController.payIncentive)
+router.get('/incentives', hrStaff, validate({ query: incentiveListQuery }), incentive.list)
+router.post('/incentives/calculate', hrWrite, validate({ body: calculateIncentivesSchema }), incentive.calculate)
+router.post('/incentives/:id/approve', approvers, validate({ params: idParams, body: emptyBody }), incentive.approve)
+router.post('/incentives/:id/pay', approvers, validate({ params: idParams, body: emptyBody }), incentive.pay)
 
-router.get('/training-records', hrStaff, validate({ query: trainingListQuery }), hrController.listTrainingRecords)
-router.post('/training-records', hrWrite, validate({ body: createTrainingSchema }), hrController.createTrainingRecord)
-router.get('/training-records/:id', hrStaff, validate({ params: idParams }), hrController.getTrainingRecord)
-router.put('/training-records/:id', hrWrite, validate({ params: idParams, body: updateTrainingSchema }), hrController.updateTrainingRecord)
-router.delete('/training-records/:id', hrWrite, validate({ params: idParams }), hrController.deleteTrainingRecord)
+router.get('/training-records', hrStaff, validate({ query: trainingListQuery }), training.list)
+router.post('/training-records', hrWrite, validate({ body: createTrainingSchema }), training.create)
+router.get('/training-records/:id', hrStaff, validate({ params: idParams }), training.get)
+router.put('/training-records/:id', hrWrite, validate({ params: idParams, body: updateTrainingSchema }), training.update)
+router.delete('/training-records/:id', hrWrite, validate({ params: idParams }), training.remove)
 // Aliases used by frontend
-router.get('/training/expiring', hrStaff, validate({ query: emptyBody }), hrController.getExpiringTraining)
-router.get('/training', hrStaff, validate({ query: trainingListQuery }), hrController.listTrainingRecords)
-router.post('/training', hrWrite, validate({ body: createTrainingSchema }), hrController.createTrainingRecord)
-router.get('/training/:id', hrStaff, validate({ params: idParams }), hrController.getTrainingRecord)
-router.put('/training/:id', hrWrite, validate({ params: idParams, body: updateTrainingSchema }), hrController.updateTrainingRecord)
-router.delete('/training/:id', hrWrite, validate({ params: idParams }), hrController.deleteTrainingRecord)
+router.get('/training/expiring', hrStaff, validate({ query: emptyBody }), training.expiring)
+router.get('/training', hrStaff, validate({ query: trainingListQuery }), training.list)
+router.post('/training', hrWrite, validate({ body: createTrainingSchema }), training.create)
+router.get('/training/:id', hrStaff, validate({ params: idParams }), training.get)
+router.put('/training/:id', hrWrite, validate({ params: idParams, body: updateTrainingSchema }), training.update)
+router.delete('/training/:id', hrWrite, validate({ params: idParams }), training.remove)
 
-router.get('/certifications-expiring', hrStaff, validate({ query: emptyBody }), hrController.getExpiringCertifications)
+router.get('/certifications-expiring', hrStaff, validate({ query: emptyBody }), certification.expiring)
 
 export default router

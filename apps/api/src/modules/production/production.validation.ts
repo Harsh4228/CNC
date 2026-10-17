@@ -1,0 +1,90 @@
+// production request validation schemas.
+// Wire with validate() / validateQuery() / validateParams() from @/middleware/validate
+import { z } from 'zod'
+import { woPriorityEnum, woStatusEnum, jcStatusEnum } from '@/db/schema'
+import { uuid, optUuid, optText, optNum, optDate, bool, idParams, listQueryWith, emptyObject } from '@/utils/validation'
+
+// ── Local primitives ─────────────────────────────────────────────────────────
+/** Planned quantity: must be > 0, stored in a numeric column (string). */
+const positiveQty = z.coerce.number().positive('Quantity must be greater than 0').max(10_000_000).transform(String)
+
+// ── Params ───────────────────────────────────────────────────────────────────
+export const workOrderParams = idParams
+export const jobCardParams = idParams
+
+// ── Work orders ──────────────────────────────────────────────────────────────
+const workOrderShape = {
+  itemId: uuid,
+  soId: optUuid.optional(),
+  qty: positiveQty,
+  startDate: optDate.optional(),
+  dueDate: optDate.optional(),
+  priority: z.enum(woPriorityEnum.enumValues).optional(),
+  notes: optText(5000).optional(),
+}
+
+const datesInOrder = (d: { startDate?: Date | null; dueDate?: Date | null }) =>
+  !d.startDate || !d.dueDate || d.dueDate >= d.startDate
+const datesMessage = { message: 'Due date must be on or after the start date', path: ['dueDate'] }
+
+/** From a Sales Order line (`soItemId`) item, SO, qty and due date default from the line. */
+export const createWorkOrderBody = z
+  .object({ ...workOrderShape, itemId: uuid.optional(), qty: positiveQty.optional(), soItemId: optUuid.optional() })
+  .refine(datesInOrder, datesMessage)
+  .refine(d => !!d.itemId || !!d.soItemId, { message: 'Pick the item (or the Sales Order line)', path: ['itemId'] })
+  .refine(d => !!d.qty || !!d.soItemId, { message: 'Enter the quantity', path: ['qty'] })
+// Status is changed only through release / hold / cancel
+export const updateWorkOrderBody = z.object(workOrderShape).partial().refine(datesInOrder, datesMessage)
+
+export const cancelWorkOrderBody = z.object({ reason: optText(1000).optional() })
+
+export const listWorkOrdersQuery = listQueryWith({
+  status: z.enum(woStatusEnum.enumValues).optional(),
+  itemId: uuid.optional(),
+  soId: uuid.optional(),
+  soItemId: uuid.optional(),
+})
+
+// ── Job cards ────────────────────────────────────────────────────────────────
+export const listJobCardsQuery = listQueryWith({
+  status: z.enum(jcStatusEnum.enumValues).optional(),
+  machineId: uuid.optional(),
+  operatorId: uuid.optional(),
+  woId: uuid.optional(),
+})
+
+export const assignJobCardBody = z.object({
+  machineId: uuid,
+  operatorId: uuid,
+})
+
+// Planning fields only — status and piece counts are owned by the shopfloor flow
+export const updateJobCardBody = z.object({
+  machineId: optUuid.optional(),
+  operatorId: optUuid.optional(),
+  plannedQty: positiveQty.optional(),
+  setupTimeActualMin: optNum.optional(),
+  materialLotId: optUuid.optional(),
+  isExternal: bool.optional(),
+  vendorId: optUuid.optional(),
+  sendDate: optDate.optional(),
+  expectedReturn: optDate.optional(),
+})
+
+// ── Scheduling ───────────────────────────────────────────────────────────────
+export const schedulingQuery = emptyObject
+
+export type CreateWorkOrderBody = z.infer<typeof createWorkOrderBody>
+export type UpdateWorkOrderBody = z.infer<typeof updateWorkOrderBody>
+export type UpdateJobCardBody = z.infer<typeof updateJobCardBody>
+export type ListWorkOrdersQuery = z.infer<typeof listWorkOrdersQuery>
+export type ListJobCardsQuery = z.infer<typeof listJobCardsQuery>
+
+// Production lots: pieces numbered 1…n (serial = lot no. + piece no.). Planners, and operators at the machine.
+export const createLotBody = z.object({
+  qty: z.coerce.number().int().min(1).max(5000),
+  materialLotId: optUuid.optional(),
+  notes: optText(1000).optional(),
+  /** More pieces than the work order (planners only) */
+  allowExcess: z.boolean().optional(),
+})

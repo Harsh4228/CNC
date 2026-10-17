@@ -1,0 +1,302 @@
+import { Request, Response, NextFunction } from 'express'
+import { eq, and, count, desc, ilike, or, ne, sql } from 'drizzle-orm'
+import { db } from '@/config/database'
+import {
+  dispatchNotes, dispatchItems, invoices, invoiceItems, payments, soItems, salesOrders, customers, items,
+} from '@/db/schema'
+import { generateNumber } from '@/utils/numberSequence'
+import { AppError } from '@/middleware/errorHandler'
+import { success } from '@/utils/response'
+import type { InvoiceListQuery, CreateInvoice, UpdateInvoice, RecordPayment } from '../dispatch.validation'
+import { invoiceRef, type InvoiceStatus } from '../dispatch.types'
+import { round, num, money, pageOf, whereOf, nonEmpty } from '../dispatch.helpers'
+import { computeInvoiceTotals } from '../invoiceTotals'
+
+// Invoice routes are limited to roles with finance.view / finance.edit, so prices and totals
+// need no further redaction here.
+
+const DEFAULT_TAX_PCT = 18
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const invoiceComputed = (inv: { totalAmount: string; paidAmount: string; dueDate: Date | null; status: InvoiceStatus }) => ({
+  balanceDue: round(num(inv.totalAmount) - num(inv.paidAmount)),
+  isOverdue: !!inv.dueDate && inv.dueDate.getTime() < Date.now() && !['PAID', 'CANCELLED'].includes(inv.status),
+})
+
+export const invoiceController = {
+  /** Creates an invoice from a dispatch note. */
+  create: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = req.body as CreateInvoice
+      const createdBy = req.user!.userId
+      const [dn] = await db.select({ id: dispatchNotes.id, soId: dispatchNotes.soId, customerId: dispatchNotes.customerId })
+        .from(dispatchNotes).where(eq(dispatchNotes.id, data.dnId)).limit(1)
+      if (!dn) throw new AppError('Dispatch note not found', 404)
+
+      const [existing] = await db.select({ invNo: invoices.invNo }).from(invoices)
+        .where(and(eq(invoices.dnId, data.dnId), ne(invoices.status, 'CANCELLED'))).limit(1)
+      if (existing) throw new AppError(`Dispatch note is already invoiced (${existing.invNo})`, 400)
+
+      // Prices come from the sales order lines, not from the client.
+      const dnLines = await db
+        .select({ soItemId: dispatchItems.soItemId, itemId: dispatchItems.itemId, qty: dispatchItems.qty, unitPrice: soItems.unitPrice })
+        .from(dispatchItems)
+        .innerJoin(soItems, eq(dispatchItems.soItemId, soItems.id))
+        .where(eq(dispatchItems.dnId, data.dnId))
+      if (!dnLines.length) throw new AppError('Dispatch note has no items to invoice', 400)
+
+      const taxPct = data.taxPct ?? DEFAULT_TAX_PCT
+      const lines = dnLines.map(l => ({ ...l, taxPct, amount: round(num(l.qty) * num(l.unitPrice)) }))
+      const totals = computeInvoiceTotals(lines, data.discountAmount ?? 0)
+
+      const [customer] = await db.select({ creditTermsDays: customers.creditTermsDays }).from(customers).where(eq(customers.id, dn.customerId)).limit(1)
+      const invoiceDate = data.invoiceDate ?? new Date()
+      const dueDate = data.dueDate ?? new Date(invoiceDate.getTime() + (customer?.creditTermsDays ?? 30) * DAY_MS)
+
+      const invNo = await generateNumber('INVOICE')
+      const [invoice] = await db.insert(invoices).values({
+        invNo,
+        soId: dn.soId,
+        dnId: data.dnId,
+        customerId: dn.customerId,
+        invoiceDate,
+        dueDate,
+        subtotal: money(totals.subtotal),
+        taxAmount: money(totals.taxAmount),
+        discountAmount: money(totals.discountAmount),
+        totalAmount: money(totals.totalAmount),
+        notes: data.notes ?? null,
+        status: 'DRAFT',
+        createdBy,
+      }).returning(invoiceRef)
+
+      await db.insert(invoiceItems).values(lines.map(l => ({
+        invoiceId: invoice.id,
+        soItemId: l.soItemId,
+        itemId: l.itemId,
+        qty: l.qty,
+        unitPrice: l.unitPrice,
+        taxPct: String(l.taxPct),
+        amount: money(l.amount),
+      })))
+      success(res, invoice, 'Invoice created', 201)
+    } catch (err) { next(err) }
+  },
+
+  list: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const params = req.query as unknown as InvoiceListQuery
+      const { page, pageSize, offset } = pageOf(params)
+      const where = whereOf([
+        params.status ? eq(invoices.status, params.status as InvoiceStatus) : undefined,
+        params.customerId ? eq(invoices.customerId, params.customerId) : undefined,
+        params.search ? or(ilike(invoices.invNo, `%${params.search}%`), ilike(customers.name, `%${params.search}%`)) : undefined,
+      ])
+
+      const rows = await db
+        .select({
+          id: invoices.id,
+          invNo: invoices.invNo,
+          soId: invoices.soId,
+          dnId: invoices.dnId,
+          customerId: invoices.customerId,
+          invoiceDate: invoices.invoiceDate,
+          dueDate: invoices.dueDate,
+          subtotal: invoices.subtotal,
+          taxAmount: invoices.taxAmount,
+          discountAmount: invoices.discountAmount,
+          totalAmount: invoices.totalAmount,
+          paidAmount: invoices.paidAmount,
+          status: invoices.status,
+          createdAt: invoices.createdAt,
+          customerName: customers.name,
+          dnNo: dispatchNotes.dnNo,
+        })
+        .from(invoices)
+        .leftJoin(customers, eq(invoices.customerId, customers.id))
+        .leftJoin(dispatchNotes, eq(invoices.dnId, dispatchNotes.id))
+        .where(where)
+        .limit(pageSize)
+        .offset(offset)
+        .orderBy(desc(invoices.createdAt))
+
+      const [{ total: totalRows }] = await db
+        .select({ total: count() })
+        .from(invoices)
+        .leftJoin(customers, eq(invoices.customerId, customers.id))
+        .where(where)
+
+      // KPI cards: computed across all invoices (not just this page)
+      const [s] = await db
+        .select({
+          pending: sql<string>`count(*) filter (where ${invoices.status} in ('DRAFT', 'SENT'))`,
+          overdue: sql<string>`count(*) filter (where ${invoices.dueDate} < now() and ${invoices.status} not in ('PAID', 'CANCELLED'))`,
+          outstanding: sql<string>`coalesce(sum(${invoices.totalAmount} - ${invoices.paidAmount}) filter (where ${invoices.status} not in ('PAID', 'CANCELLED')), 0)`,
+        })
+        .from(invoices)
+
+      const itemsOut = rows.map(({ customerName, dnNo, ...r }) => ({
+        ...r,
+        ...invoiceComputed(r),
+        customer: customerName ? { name: customerName } : null,
+        dispatchNote: dnNo ? { dnNo } : null,
+      }))
+      const total = Number(totalRows)
+      const summary = { pending: num(s?.pending), overdue: num(s?.overdue), outstanding: round(num(s?.outstanding)) }
+      success(res, { items: itemsOut, total, page, pageSize, limit: pageSize, totalPages: Math.ceil(total / pageSize), summary })
+    } catch (err) { next(err) }
+  },
+
+  get: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id
+      const [invoice] = await db
+        .select({
+          id: invoices.id,
+          invNo: invoices.invNo,
+          soId: invoices.soId,
+          dnId: invoices.dnId,
+          customerId: invoices.customerId,
+          invoiceDate: invoices.invoiceDate,
+          dueDate: invoices.dueDate,
+          subtotal: invoices.subtotal,
+          taxAmount: invoices.taxAmount,
+          discountAmount: invoices.discountAmount,
+          totalAmount: invoices.totalAmount,
+          paidAmount: invoices.paidAmount,
+          status: invoices.status,
+          notes: invoices.notes,
+          createdAt: invoices.createdAt,
+          customerName: customers.name,
+          customerGstNumber: customers.gstNumber,
+          dnNo: dispatchNotes.dnNo,
+          soNo: salesOrders.soNo,
+        })
+        .from(invoices)
+        .leftJoin(customers, eq(invoices.customerId, customers.id))
+        .leftJoin(dispatchNotes, eq(invoices.dnId, dispatchNotes.id))
+        .leftJoin(salesOrders, eq(invoices.soId, salesOrders.id))
+        .where(eq(invoices.id, id))
+        .limit(1)
+      if (!invoice) throw new AppError('Invoice not found', 404)
+
+      const lines = await db
+        .select({
+          id: invoiceItems.id,
+          itemId: invoiceItems.itemId,
+          description: invoiceItems.description,
+          qty: invoiceItems.qty,
+          unitPrice: invoiceItems.unitPrice,
+          taxPct: invoiceItems.taxPct,
+          amount: invoiceItems.amount,
+          itemCode: items.code,
+          itemName: items.name,
+        })
+        .from(invoiceItems)
+        .leftJoin(items, eq(invoiceItems.itemId, items.id))
+        .where(eq(invoiceItems.invoiceId, id))
+
+      const paymentList = await db
+        .select({
+          id: payments.id,
+          paymentDate: payments.paymentDate,
+          amount: payments.amount,
+          paymentMode: payments.paymentMode,
+          referenceNo: payments.referenceNo,
+          notes: payments.notes,
+        })
+        .from(payments)
+        .where(eq(payments.invoiceId, id))
+        .orderBy(desc(payments.paymentDate))
+
+      const { customerName, customerGstNumber, dnNo, soNo, ...rest } = invoice
+      success(res, {
+        ...rest,
+        ...invoiceComputed(invoice),
+        customer: { id: invoice.customerId, name: customerName, gstNumber: customerGstNumber },
+        dispatchNote: dnNo ? { dnNo } : null,
+        salesOrder: soNo ? { soNo } : null,
+        items: lines.map(({ itemCode, itemName, ...l }) => ({ ...l, item: itemName ? { code: itemCode, name: itemName } : null })),
+        payments: paymentList,
+      })
+    } catch (err) { next(err) }
+  },
+
+  update: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id
+      const data = req.body as UpdateInvoice
+      const [current] = await db.select({ status: invoices.status }).from(invoices).where(eq(invoices.id, id)).limit(1)
+      if (!current) throw new AppError('Invoice not found', 404)
+      const { discountAmount, ...rest } = data
+
+      let totals: Partial<Record<'subtotal' | 'taxAmount' | 'discountAmount' | 'totalAmount', string>> = {}
+      if (discountAmount !== undefined) {
+        if (current.status !== 'DRAFT') throw new AppError('Discount can only be changed on a DRAFT invoice', 400)
+        const lines = await db.select({ amount: invoiceItems.amount, taxPct: invoiceItems.taxPct })
+          .from(invoiceItems).where(eq(invoiceItems.invoiceId, id))
+        const t = computeInvoiceTotals(lines.map(l => ({ amount: num(l.amount), taxPct: l.taxPct == null ? DEFAULT_TAX_PCT : num(l.taxPct) })), discountAmount)
+        totals = { subtotal: money(t.subtotal), taxAmount: money(t.taxAmount), discountAmount: money(t.discountAmount), totalAmount: money(t.totalAmount) }
+      }
+
+      const [invoice] = await db.update(invoices).set(nonEmpty({ ...rest, ...totals })).where(eq(invoices.id, id)).returning(invoiceRef)
+      success(res, invoice, 'Invoice updated')
+    } catch (err) { next(err) }
+  },
+
+  send: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id
+      const [current] = await db.select({ status: invoices.status }).from(invoices).where(eq(invoices.id, id)).limit(1)
+      if (!current) throw new AppError('Invoice not found', 404)
+      if (current.status !== 'DRAFT') throw new AppError(`Cannot send a ${current.status} invoice`, 400)
+      const [invoice] = await db.update(invoices).set({ status: 'SENT' }).where(eq(invoices.id, id)).returning(invoiceRef)
+      success(res, invoice, 'Invoice sent')
+    } catch (err) { next(err) }
+  },
+
+  cancel: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id
+      const reason = req.body.reason as string | null | undefined
+      const [current] = await db.select({ status: invoices.status, paidAmount: invoices.paidAmount, notes: invoices.notes })
+        .from(invoices).where(eq(invoices.id, id)).limit(1)
+      if (!current) throw new AppError('Invoice not found', 404)
+      if (current.status === 'CANCELLED') throw new AppError('Invoice is already cancelled', 400)
+      if (num(current.paidAmount) > 0) throw new AppError('Cannot cancel an invoice with recorded payments', 400)
+      const notes = reason ? [current.notes, `Cancelled: ${reason}`].filter(Boolean).join('\n') : current.notes
+      const [invoice] = await db.update(invoices).set({ status: 'CANCELLED', notes }).where(eq(invoices.id, id)).returning(invoiceRef)
+      success(res, invoice, 'Invoice cancelled')
+    } catch (err) { next(err) }
+  },
+
+  /** Handles both /invoices/:id/record-payment and /invoices/payments (invoiceId in the body). */
+  recordPayment: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { invoiceId: bodyInvoiceId, ...data } = req.body as RecordPayment & { invoiceId?: string }
+      const invoiceId = req.params.id ?? bodyInvoiceId
+      const createdBy = req.user!.userId
+      const [invoice] = await db.select({ status: invoices.status, totalAmount: invoices.totalAmount, paidAmount: invoices.paidAmount })
+        .from(invoices).where(eq(invoices.id, invoiceId)).limit(1)
+      if (!invoice) throw new AppError('Invoice not found', 404)
+      if (['CANCELLED', 'PAID'].includes(invoice.status)) throw new AppError(`Cannot record a payment on a ${invoice.status} invoice`, 400)
+
+      const balance = round(num(invoice.totalAmount) - num(invoice.paidAmount))
+      if (data.amount > balance + 0.005) throw new AppError(`Payment exceeds the balance due (${balance.toFixed(2)})`, 400)
+
+      const [payment] = await db.insert(payments).values({
+        ...data,
+        amount: money(data.amount),
+        invoiceId,
+        createdBy,
+        paymentDate: data.paymentDate ?? new Date(),
+      }).returning({ id: payments.id, amount: payments.amount, paymentDate: payments.paymentDate, paymentMode: payments.paymentMode })
+
+      const newPaid = round(num(invoice.paidAmount) + data.amount)
+      const status: InvoiceStatus = newPaid >= num(invoice.totalAmount) ? 'PAID' : 'PARTIALLY_PAID'
+      await db.update(invoices).set({ paidAmount: money(newPaid), status }).where(eq(invoices.id, invoiceId))
+
+      success(res, { ...payment, invoiceStatus: status, balanceDue: round(num(invoice.totalAmount) - newPaid) }, 'Payment recorded', 201)
+    } catch (err) { next(err) }
+  },
+}

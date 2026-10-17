@@ -1,5 +1,4 @@
 import { Router } from 'express'
-import { qualityController } from './quality.controller'
 import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
@@ -11,53 +10,59 @@ import {
   qualityReportQuery, traceabilityQuery,
   listSettingApprovalsQuery, createSettingApprovalBody, updateSettingApprovalBody,
   inspectorApproveBody, qualityApproveBody, rejectSettingApprovalBody, settingApprovalPrefillQuery,
-} from './quality.validators'
+} from './quality.validation'
 import { emptyObject } from '@/utils/validation'
+import { inspectionController as inspection } from './controllers/inspection.controller'
+import { firstPieceController as firstPiece } from './controllers/firstPiece.controller'
+import { ncrController as ncr } from './controllers/ncr.controller'
+import { capaController as capa } from './controllers/capa.controller'
+import { settingApprovalController as settingApproval } from './controllers/settingApproval.controller'
+import { reportController as report } from './controllers/report.controller'
 
 const router = Router()
 
 const QA = requirePermission('quality.edit')
 
 // Inspections
-router.get('/inspections', requireInternal, validate({ query: listInspectionsQuery }), qualityController.listInspections)
-router.post('/inspections', QA, validate({ body: createInspectionBody }), qualityController.createInspection)
-router.post('/inspections/evaluate', QA, validate({ body: evaluateInspectionBody }), qualityController.evaluateParameters)
-router.get('/inspections/:id', requireInternal, validate({ params: idParams }), qualityController.getInspection)
-router.put('/inspections/:id', QA, validate({ params: idParams, body: updateInspectionBody }), qualityController.updateInspection)
-router.post('/inspections/:id/parameters', QA, validate({ params: idParams, body: addParametersBody }), qualityController.addParameters)
+router.get('/inspections', requireInternal, validate({ query: listInspectionsQuery }), inspection.list)
+router.post('/inspections', QA, validate({ body: createInspectionBody }), inspection.create)
+router.post('/inspections/evaluate', QA, validate({ body: evaluateInspectionBody }), inspection.evaluateParameters)
+router.get('/inspections/:id', requireInternal, validate({ params: idParams }), inspection.get)
+router.put('/inspections/:id', QA, validate({ params: idParams, body: updateInspectionBody }), inspection.update)
+router.post('/inspections/:id/parameters', QA, validate({ params: idParams, body: addParametersBody }), inspection.addParameters)
 
 // First piece approvals
-router.get('/first-piece-approvals', requireInternal, validate({ query: listFpaQuery }), qualityController.listFirstPieceApprovals)
-router.post('/first-piece-approvals/:jobCardId/approve', QA, validate({ params: jobCardParams, body: emptyObject }), qualityController.approveFirstPiece)
-router.post('/first-piece-approvals/:jobCardId/reject', QA, validate({ params: jobCardParams, body: rejectFpaBody }), qualityController.rejectFirstPiece)
+router.get('/first-piece-approvals', requireInternal, validate({ query: listFpaQuery }), firstPiece.list)
+router.post('/first-piece-approvals/:jobCardId/approve', QA, validate({ params: jobCardParams, body: emptyObject }), firstPiece.approve)
+router.post('/first-piece-approvals/:jobCardId/reject', QA, validate({ params: jobCardParams, body: rejectFpaBody }), firstPiece.reject)
 
 // NCR
-router.get('/ncr', requireInternal, validate({ query: listNcrQuery }), qualityController.listNcr)
-router.post('/ncr', QA, validate({ body: createNcrBody }), qualityController.createNcr)
-router.get('/ncr/:id', requireInternal, validate({ params: idParams }), qualityController.getNcr)
-router.put('/ncr/:id', QA, validate({ params: idParams, body: updateNcrBody }), qualityController.updateNcr)
-router.post('/ncr/:id/dispose', QA, validate({ params: idParams, body: disposeNcrBody }), qualityController.disposeNcr)
-router.post('/ncr/:id/close', QA, validate({ params: idParams, body: closeNcrBody }), qualityController.closeNcr)
+router.get('/ncr', requireInternal, validate({ query: listNcrQuery }), ncr.list)
+router.post('/ncr', QA, validate({ body: createNcrBody }), ncr.create)
+router.get('/ncr/:id', requireInternal, validate({ params: idParams }), ncr.get)
+router.put('/ncr/:id', QA, validate({ params: idParams, body: updateNcrBody }), ncr.update)
+router.post('/ncr/:id/dispose', QA, validate({ params: idParams, body: disposeNcrBody }), ncr.dispose)
+router.post('/ncr/:id/close', QA, validate({ params: idParams, body: closeNcrBody }), ncr.close)
 
 // CAPA
-router.get('/capa', requireInternal, validate({ query: listCapaQuery }), qualityController.listCapa)
-router.post('/capa', QA, validate({ body: createCapaBody }), qualityController.createCapa)
-router.get('/capa/:id', requireInternal, validate({ params: idParams }), qualityController.getCapa)
-router.put('/capa/:id', QA, validate({ params: idParams, body: updateCapaBody }), qualityController.updateCapa)
-router.post('/capa/:id/close', QA, validate({ params: idParams, body: closeCapaBody }), qualityController.closeCapa)
+router.get('/capa', requireInternal, validate({ query: listCapaQuery }), capa.list)
+router.post('/capa', QA, validate({ body: createCapaBody }), capa.create)
+router.get('/capa/:id', requireInternal, validate({ params: idParams }), capa.get)
+router.put('/capa/:id', QA, validate({ params: idParams, body: updateCapaBody }), capa.update)
+router.post('/capa/:id/close', QA, validate({ params: idParams, body: closeCapaBody }), capa.close)
 
 // Setting Approval Report (F-QA-11)
-router.get('/setting-approvals', requireInternal, validate({ query: listSettingApprovalsQuery }), qualityController.listSettingApprovals)
-router.get('/setting-approvals/prefill', requireInternal, validate({ query: settingApprovalPrefillQuery }), qualityController.prefillSettingApproval)
-router.post('/setting-approvals', requirePermission('quality.setting_request'), validate({ body: createSettingApprovalBody }), qualityController.createSettingApproval)
-router.get('/setting-approvals/:id', requireInternal, validate({ params: idParams }), qualityController.getSettingApproval)
-router.put('/setting-approvals/:id', QA, validate({ params: idParams, body: updateSettingApprovalBody }), qualityController.updateSettingApproval)
-router.post('/setting-approvals/:id/inspector-approve', QA, validate({ params: idParams, body: inspectorApproveBody }), qualityController.inspectorApprove)
-router.post('/setting-approvals/:id/quality-approve', QA, validate({ params: idParams, body: qualityApproveBody }), qualityController.qualityApprove)
-router.post('/setting-approvals/:id/reject', QA, validate({ params: idParams, body: rejectSettingApprovalBody }), qualityController.rejectSettingApproval)
+router.get('/setting-approvals', requireInternal, validate({ query: listSettingApprovalsQuery }), settingApproval.list)
+router.get('/setting-approvals/prefill', requireInternal, validate({ query: settingApprovalPrefillQuery }), settingApproval.prefill)
+router.post('/setting-approvals', requirePermission('quality.setting_request'), validate({ body: createSettingApprovalBody }), settingApproval.create)
+router.get('/setting-approvals/:id', requireInternal, validate({ params: idParams }), settingApproval.get)
+router.put('/setting-approvals/:id', QA, validate({ params: idParams, body: updateSettingApprovalBody }), settingApproval.update)
+router.post('/setting-approvals/:id/inspector-approve', QA, validate({ params: idParams, body: inspectorApproveBody }), settingApproval.inspectorApprove)
+router.post('/setting-approvals/:id/quality-approve', QA, validate({ params: idParams, body: qualityApproveBody }), settingApproval.qualityApprove)
+router.post('/setting-approvals/:id/reject', QA, validate({ params: idParams, body: rejectSettingApprovalBody }), settingApproval.reject)
 
 // Reports & Traceability
-router.get('/reports/summary', requireInternal, validate({ query: qualityReportQuery }), qualityController.getQualityReport)
-router.get('/traceability', requireInternal, validate({ query: traceabilityQuery }), qualityController.getTraceability)
+router.get('/reports/summary', requireInternal, validate({ query: qualityReportQuery }), report.summary)
+router.get('/traceability', requireInternal, validate({ query: traceabilityQuery }), report.traceability)
 
 export default router

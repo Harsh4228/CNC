@@ -5,8 +5,8 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { drawingDimensions } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
-import { engineeringFlowService, loadRevision, type DimensionInput, type DimensionType } from './engineeringFlow.service'
-import { drawingQualityService } from './drawingQuality.service'
+import { loadRevision, createDimension, updateDimension, deleteDimension, type DimensionInput, type DimensionType } from './engineeringFlow'
+import { verifyDimensions, unverifyDimensions } from './drawingQuality'
 
 export interface DimensionBatch {
   updates: { id: string; data: DimensionInput }[]
@@ -27,15 +27,15 @@ export const saveDimensionBatch = async (revisionId: string, batch: DimensionBat
     const foreign = touched.find(id => !ownIds.has(id))
     if (foreign) throw new AppError('A changed dimension does not belong to this drawing revision — reload and try again', 409)
   }
-  for (const id of batch.deletes) await engineeringFlowService.deleteDimension(id)
+  for (const id of batch.deletes) await deleteDimension(id)
   for (const u of batch.updates) {
-    if (Object.keys(u.data).length) await engineeringFlowService.updateDimension(u.id, u.data, userId)
+    if (Object.keys(u.data).length) await updateDimension(u.id, u.data, userId)
   }
-  for (const c of batch.creates) await engineeringFlowService.createDimension(revisionId, c, userId)
+  for (const c of batch.creates) await createDimension(revisionId, c, userId)
   const kept = (ids: string[]) => ids.filter(id => !batch.deletes.includes(id))
   const verify = kept(batch.verify), unverify = kept(batch.unverify)
-  if (verify.length) await drawingQualityService.verifyDimensions(revisionId, userId, verify)
-  if (unverify.length) await drawingQualityService.unverifyDimensions(revisionId, unverify)
+  if (verify.length) await verifyDimensions(revisionId, userId, verify)
+  if (unverify.length) await unverifyDimensions(revisionId, unverify)
   const result = {
     updated: batch.updates.length, created: batch.creates.length, deleted: batch.deletes.length,
     verified: verify.length, unverified: unverify.length,
