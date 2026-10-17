@@ -508,8 +508,8 @@ export interface Material {
   name: string
   materialType: 'RAW_MATERIAL' | 'CONSUMABLE' | 'SPARE_PART'
   unit: string
-  minStockQty: string | null
-  reorderQty: string | null
+  ownerType?: 'OWN' | 'CUSTOMER'
+  weightPerPieceKg?: string | null
   unitCost: string | null
   isActive: boolean
   currentStock?: string
@@ -965,10 +965,8 @@ export interface StockItem {
   currentStock: number | string
   reservedStock?: number | string
   availableStock?: number | string
-  minStock?: number | string
-  reorderQty?: number | string
   unit: string
-  status: 'OK' | 'LOW' | 'OUT' | 'EXCESS'
+  status: 'OK' | 'OUT' | 'EXCESS'
   lastUpdated?: string
 }
 

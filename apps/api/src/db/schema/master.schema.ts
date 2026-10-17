@@ -15,6 +15,7 @@ export const costBasisEnum = pgEnum('cost_basis', ['PER_HOUR', 'PER_KWH', 'PER_M
 export const machineStatusEnum = pgEnum('machine_status', ['RUNNING', 'IDLE', 'BREAKDOWN', 'MAINTENANCE', 'OFFLINE'])
 export const operationTypeEnum = pgEnum('operation_type', ['MACHINING', 'INSPECTION', 'QUALITY_CHECK', 'EXTERNAL', 'DEBURRING', 'ASSEMBLY'])
 export const materialTypeEnum = pgEnum('material_type', ['RAW_MATERIAL', 'CONSUMABLE', 'SPARE_PART'])
+export const materialOwnerEnum = pgEnum('material_owner', ['OWN', 'CUSTOMER'])
 export const toolLifeUnitEnum = pgEnum('tool_life_unit', ['HOURS', 'PIECES'])
 export const calibrationStatusEnum = pgEnum('calibration_status', ['VALID', 'OVERDUE', 'IN_CALIBRATION'])
 
@@ -324,8 +325,10 @@ export const materials = pgTable('materials', {
   name: varchar('name', { length: 255 }).notNull(),
   materialType: materialTypeEnum('material_type').notNull(),
   unit: varchar('unit', { length: 20 }).notNull(),
-  minStockQty: numeric('min_stock_qty', { precision: 12, scale: 3 }),
-  reorderQty: numeric('reorder_qty', { precision: 12, scale: 3 }),
+  // OWN = in-house material (MI###); CUSTOMER = customer-supplied job-work material (MJ###, not built yet)
+  ownerType: materialOwnerEnum('owner_type').notNull().default('OWN'),
+  // Same for every piece of this material (a different weight is a different material). Piece units only.
+  weightPerPieceKg: numeric('weight_per_piece_kg', { precision: 10, scale: 3 }),
   unitCost: numeric('unit_cost', { precision: 12, scale: 2 }),
   isActive: boolean('is_active').notNull().default(true),
 })

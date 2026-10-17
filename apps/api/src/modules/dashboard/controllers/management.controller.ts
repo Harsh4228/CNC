@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, asc, gte, lte, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { workOrders, jobCards, maintenanceTickets, materials, materialLots, items } from '@/db/schema'
+import { workOrders, jobCards, maintenanceTickets, items } from '@/db/schema'
 import { success } from '@/utils/response'
 import { canSeeCosts } from '@/utils/visibility'
 import {
@@ -17,20 +17,12 @@ export const managementController = {
       const todayStart = startOfToday()
       const in2Days = new Date(Date.now() + 2 * DAY_MS)
 
-      const [[activeWo], [atRisk], machineStatus, [dispatched], [breakdowns], lowStockRows, receivables] = await Promise.all([
+      const [[activeWo], [atRisk], machineStatus, [dispatched], [breakdowns], receivables] = await Promise.all([
         db.select({ total: count() }).from(workOrders).where(sql`${workOrders.status} IN ('RELEASED', 'IN_PROGRESS')`),
         db.select({ total: count() }).from(workOrders).where(and(lte(workOrders.dueDate, in2Days), OPEN_WO)),
         machineStatusCounts(),
         db.select({ total: count() }).from(jobCards).where(and(eq(jobCards.status, 'COMPLETED'), gte(jobCards.completedAt, todayStart))),
         db.select({ total: count() }).from(maintenanceTickets).where(and(eq(maintenanceTickets.ticketType, 'BREAKDOWN'), gte(maintenanceTickets.createdAt, todayStart))),
-        // Materials at or below minimum stock — one grouped query instead of one query per material
-        db
-          .select({ id: materials.id })
-          .from(materials)
-          .leftJoin(materialLots, and(eq(materialLots.materialId, materials.id), eq(materialLots.status, 'AVAILABLE')))
-          .where(and(eq(materials.isActive, true), sql`${materials.minStockQty} IS NOT NULL AND ${materials.minStockQty} > 0`))
-          .groupBy(materials.id, materials.minStockQty)
-          .having(sql`coalesce(sum(${materialLots.qtyAvailable}), 0) <= ${materials.minStockQty}`),
         includeCosts ? outstandingAmount() : Promise.resolve(null),
       ])
 
@@ -45,7 +37,6 @@ export const managementController = {
         dispatchedToday: Number(dispatched.total),
         ...(receivables && { pendingInvoicesAmount: receivables.amount, pendingInvoicesCount: receivables.count }),
         breakdownsToday: Number(breakdowns.total),
-        lowStockMaterials: lowStockRows.length,
         machineStatus,
       })
     } catch (err) { next(err) }

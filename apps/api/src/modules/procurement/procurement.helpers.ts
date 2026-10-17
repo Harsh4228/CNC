@@ -1,9 +1,10 @@
 // Shared helpers for the procurement controllers: paging, line maths, PO totals, PO header lookup.
-import { eq, and, sql } from 'drizzle-orm'
+import { eq, and, sql, inArray } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { purchaseOrders, poItems } from '@/db/schema'
+import { purchaseOrders, poItems, materials } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
+import { assertWholeQty } from '@/utils/units'
 import type { PoItemInput } from './procurement.validation'
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -65,3 +66,15 @@ export const toItemRow = (poId: string, i: PoItemInput) => ({
   taxPct: i.taxPct,
   notes: i.notes,
 })
+
+/** PO lines for a piece-unit material (PCS / NOS) must be a whole number of pieces. */
+export const assertPoLinesWhole = async (lines: { materialId?: string | null; qty: string | number }[]) => {
+  const withMaterial = lines.filter(l => l.materialId)
+  if (!withMaterial.length) return
+  const rows = await db
+    .select({ id: materials.id, unit: materials.unit })
+    .from(materials)
+    .where(inArray(materials.id, withMaterial.map(l => l.materialId!)))
+  const unitById = new Map(rows.map(r => [r.id, r.unit]))
+  for (const l of withMaterial) assertWholeQty(unitById.get(l.materialId!), l.qty, 'Quantity')
+}

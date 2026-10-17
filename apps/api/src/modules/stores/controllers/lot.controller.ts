@@ -4,6 +4,7 @@ import { db } from '@/config/database'
 import { materialLots, stockLedger, materials, goodsReceipts } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
+import { assertWholeQty } from '@/utils/units'
 import type { LotListQuery } from '../stores.validation'
 import type { LotStatus } from '../stores.types'
 import { lotColumns, lotResult } from '../stores.types'
@@ -82,12 +83,13 @@ export const lotController = {
       const createdBy = req.user!.userId
       const result = await db.transaction(async (tx) => {
         const [lot] = await tx
-          .select({ id: materialLots.id, materialId: materialLots.materialId, qtyAvailable: materialLots.qtyAvailable })
+          .select({ id: materialLots.id, materialId: materialLots.materialId, qtyAvailable: materialLots.qtyAvailable, unit: materialLots.unit })
           .from(materialLots)
           .where(eq(materialLots.id, lotId))
           .for('update')
           .limit(1)
         if (!lot) throw new AppError('Lot not found', 404)
+        assertWholeQty(lot.unit, qty, 'Adjustment')
 
         const newQty = round3(Number(lot.qtyAvailable) + qty)
         if (newQty < 0) throw new AppError('Insufficient stock for adjustment', 400)

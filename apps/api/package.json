@@ -10,6 +10,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:seed": "bun run src/db/seed.ts",
+    "db:seed:procurement": "bun run src/db/seedProcurement.ts",
     "setup": "bun run src/db/setup.ts"
   },
   "dependencies": {

@@ -487,7 +487,6 @@ exports[`routes of every module stay the same 1`] = `
   "stores/stores.routes.ts": [
     "GET /stock  handlers=3",
     "GET /stock/:materialId/lots  handlers=3",
-    "GET /low-stock  handlers=3",
     "GET /lots  handlers=3",
     "GET /lots/:id  handlers=3",
     "PUT /lots/:id/status  handlers=3",

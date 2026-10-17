@@ -3,6 +3,7 @@ import { eq, and, count, desc, asc, gte } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { materialLots, stockLedger, materialIssues, materials, jobCards } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
+import { assertWholeQty } from '@/utils/units'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
 import type { IssueListQuery, IssueMaterialInput, ReturnMaterialInput } from '../stores.validation'
@@ -64,7 +65,7 @@ export const issueController = {
             gte(materialLots.qtyAvailable, String(data.qtyIssued)),
           )
         const [lot] = await tx
-          .select({ id: materialLots.id, materialId: materialLots.materialId, status: materialLots.status, qtyAvailable: materialLots.qtyAvailable })
+          .select({ id: materialLots.id, materialId: materialLots.materialId, status: materialLots.status, qtyAvailable: materialLots.qtyAvailable, unit: materialLots.unit })
           .from(materialLots)
           .where(lotWhere)
           .orderBy(asc(materialLots.createdAt))
@@ -75,6 +76,7 @@ export const issueController = {
         }
         if (lot.materialId !== data.materialId) throw new AppError('Selected lot does not belong to this material', 400)
         if (lot.status !== 'AVAILABLE') throw new AppError('Lot is not available for issuance', 400)
+        assertWholeQty(lot.unit, data.qtyIssued, 'Issue quantity')
         if (Number(lot.qtyAvailable) < data.qtyIssued) {
           throw new AppError(`Insufficient stock in lot (available: ${Number(lot.qtyAvailable)})`, 400)
         }
@@ -133,13 +135,14 @@ export const issueController = {
       const data: ReturnMaterialInput & { returnedBy: string } = { ...req.body, returnedBy: req.user!.userId }
       const result = await db.transaction(async (tx) => {
         const [lot] = await tx
-          .select({ id: materialLots.id, materialId: materialLots.materialId, qtyAvailable: materialLots.qtyAvailable })
+          .select({ id: materialLots.id, materialId: materialLots.materialId, qtyAvailable: materialLots.qtyAvailable, unit: materialLots.unit })
           .from(materialLots)
           .where(eq(materialLots.id, data.materialLotId))
           .for('update')
           .limit(1)
         if (!lot) throw new AppError('Material lot not found', 404)
         if (lot.materialId !== data.materialId) throw new AppError('Selected lot does not belong to this material', 400)
+        assertWholeQty(lot.unit, data.qtyReturned, 'Return quantity')
 
         const newLotQty = round3(Number(lot.qtyAvailable) + data.qtyReturned)
         await tx.update(materialLots).set({ qtyAvailable: String(newLotQty) }).where(eq(materialLots.id, lot.id))

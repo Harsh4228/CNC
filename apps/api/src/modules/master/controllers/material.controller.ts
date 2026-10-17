@@ -7,12 +7,14 @@ import { success } from '@/utils/response'
 import { redact, type RedactRules } from '@/utils/visibility'
 import { materialCols, type MaterialInsert, type StockStatus } from '../master.types'
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n } from '../master.helpers'
+import { isPieceUnit } from '@/utils/units'
+import { nextMaterialCode } from '../materialCode'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
 const materialRules: RedactRules = { cost: ['unitCost'] }
 
 export const materialController = {
-  /** Materials with available stock, lot count and a stock status (OUT / LOW / OK). */
+  /** Materials with available stock, lot count and a stock status (OUT / OK). */
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const params = listParams(req)
@@ -34,9 +36,7 @@ export const materialController = {
           .limit(limit)
           .offset(offset))
       const rows = result.items.map(m => {
-        const stock = n(m.currentStock)
-        const min = n(m.minStockQty)
-        const stockStatus: StockStatus = stock <= 0 ? 'OUT' : min > 0 && stock <= min ? 'LOW' : 'OK'
+        const stockStatus: StockStatus = n(m.currentStock) <= 0 ? 'OUT' : 'OK'
         return { ...m, stockStatus }
       })
       const page = { ...result, items: rows }
@@ -44,20 +44,29 @@ export const materialController = {
     } catch (err) { next(err) }
   },
 
+  /** The code (MI###) is generated here, in the insert transaction — the client never sends one. */
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = req.body as MaterialInsert
-      const [mat] = await db.insert(materials).values(data).returning(materialCols)
-      success(res, redact(role(req), mat, materialRules), 'Material created', 201)
+      const data = req.body as Omit<MaterialInsert, 'code' | 'ownerType'>
+      const [mat] = await db.transaction(async (tx) => {
+        const code = await nextMaterialCode('OWN', tx)
+        return tx.insert(materials)
+          .values({ ...data, code, ownerType: 'OWN', weightPerPieceKg: isPieceUnit(data.unit) ? data.weightPerPieceKg : null })
+          .returning(materialCols)
+      })
+      success(res, redact(role(req), mat, materialRules), `Material ${mat.code} – ${mat.name} created`, 201)
     } catch (err) { next(err) }
   },
 
   update: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = req.body as Partial<MaterialInsert>
-      const [mat] = await db.update(materials).set(data).where(eq(materials.id, req.params.id)).returning(materialCols)
-      if (!mat) throw new AppError('Material not found', 404)
-      success(res, redact(role(req), mat, materialRules), 'Material updated')
+      const [current] = await db.select({ unit: materials.unit }).from(materials).where(eq(materials.id, req.params.id)).limit(1)
+      if (!current) throw new AppError('Material not found', 404)
+      // Weight per piece only makes sense for piece units — clear it when the unit is not one
+      const set = isPieceUnit(data.unit ?? current.unit) ? data : { ...data, weightPerPieceKg: null }
+      const [mat] = await db.update(materials).set(set).where(eq(materials.id, req.params.id)).returning(materialCols)
+      success(res, redact(role(req), mat, materialRules), `Material ${mat.code} – ${mat.name} updated`)
     } catch (err) { next(err) }
   },
 

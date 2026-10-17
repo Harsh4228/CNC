@@ -4,7 +4,7 @@ import { db } from '@/config/database'
 import { materialLots, materials } from '@/db/schema'
 import { success } from '@/utils/response'
 import type { StockQuery } from '../stores.validation'
-import { round3, pageOf, whereOf, availableQtySql, stockStatusOf, isExpired } from '../stores.helpers'
+import { pageOf, whereOf, availableQtySql, stockStatusOf, isExpired } from '../stores.helpers'
 
 // Visibility: stores responses carry quantities only — no unit cost / stock valuation is selected,
 // so there is nothing to redact per role.
@@ -28,8 +28,7 @@ export const stockController = {
           name: materials.name,
           materialType: materials.materialType,
           unit: materials.unit,
-          minStockQty: materials.minStockQty,
-          reorderQty: materials.reorderQty,
+          weightPerPieceKg: materials.weightPerPieceKg,
           totalAvailable: sql<string>`${availableQtySql}::text`,
           lotCount: sql<number>`count(case when ${materialLots.status} = 'AVAILABLE' then 1 end)::int`,
         })
@@ -44,7 +43,6 @@ export const stockController = {
       // Counts over every matching material (not just this page)
       const perMaterial = db
         .select({
-          minStock: sql<string>`coalesce(${materials.minStockQty}, 0)`.as('min_stock'),
           available: availableQtySql.as('available'),
         })
         .from(materials)
@@ -57,13 +55,12 @@ export const stockController = {
         .select({
           total: count(),
           outCount: sql<number>`count(*) filter (where ${perMaterial.available} = 0)::int`,
-          lowCount: sql<number>`count(*) filter (where ${perMaterial.available} > 0 and ${perMaterial.minStock} > 0 and ${perMaterial.available} <= ${perMaterial.minStock})::int`,
         })
         .from(perMaterial)
 
       const items = rows.map((r) => {
         const available = Number(r.totalAvailable)
-        return { ...r, totalAvailable: available, stockStatus: stockStatusOf(available, Number(r.minStockQty ?? 0)) }
+        return { ...r, totalAvailable: available, stockStatus: stockStatusOf(available) }
       })
 
       const result = {
@@ -73,7 +70,6 @@ export const stockController = {
         pageSize,
         summary: {
           totalMaterials: Number(agg?.total ?? 0),
-          lowCount: Number(agg?.lowCount ?? 0),
           outCount: Number(agg?.outCount ?? 0),
         },
       }
@@ -100,43 +96,6 @@ export const stockController = {
         .orderBy(asc(materialLots.createdAt))
       const now = new Date()
       success(res, lots.map(l => ({ ...l, isExpired: isExpired(l.expiryDate, now) })))
-    } catch (err) { next(err) }
-  },
-
-  /** Materials at or below min stock, with the shortfall and a reorder suggestion. */
-  lowStock: async (_req: Request, res: Response, next: NextFunction) => {
-    try {
-      const rows = await db
-        .select({
-          id: materials.id,
-          code: materials.code,
-          name: materials.name,
-          materialType: materials.materialType,
-          unit: materials.unit,
-          minStockQty: materials.minStockQty,
-          reorderQty: materials.reorderQty,
-          totalAvailable: sql<string>`${availableQtySql}::text`,
-        })
-        .from(materials)
-        .leftJoin(materialLots, eq(materialLots.materialId, materials.id))
-        .where(eq(materials.isActive, true))
-        .groupBy(materials.id)
-        .having(sql`${materials.minStockQty} is not null and ${availableQtySql} <= ${materials.minStockQty}`)
-        .orderBy(materials.name)
-
-      success(res, rows.map(r => {
-        const available = Number(r.totalAvailable)
-        const minStock = Number(r.minStockQty ?? 0)
-        const shortfall = round3(Math.max(minStock - available, 0))
-        return {
-          ...r,
-          totalAvailable: available,
-          stockStatus: stockStatusOf(available, minStock),
-          shortfall,
-          // Order the configured reorder qty, but never less than what brings stock back to min
-          suggestedOrderQty: round3(Math.max(Number(r.reorderQty ?? 0), shortfall)),
-        }
-      }))
     } catch (err) { next(err) }
   },
 }

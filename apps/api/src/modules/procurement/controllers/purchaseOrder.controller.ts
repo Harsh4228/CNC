@@ -7,7 +7,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
 import type { PoListQuery, PoItemInput, CreatePoInput, UpdatePoInput } from '../procurement.validation'
 import {
-  round2, round3, pageOf, whereOf, lineAmounts, recalcPoTotal, getPoHeader, statusResult, toItemRow,
+  round2, round3, pageOf, whereOf, lineAmounts, recalcPoTotal, getPoHeader, statusResult, toItemRow, assertPoLinesWhole,
 } from '../procurement.helpers'
 
 // Visibility decision: every procurement route is limited (procurement.routes.ts) to
@@ -141,6 +141,7 @@ export const purchaseOrderController = {
     try {
       const data = req.body as CreatePoInput
       const createdBy = req.user!.userId
+      await assertPoLinesWhole(data.items ?? [])
       const poNo = await generateNumber('PURCHASE_ORDER')
       const poId = await db.transaction(async (tx) => {
         const [po] = await tx.insert(purchaseOrders).values({
@@ -187,6 +188,7 @@ export const purchaseOrderController = {
       const data = req.body as PoItemInput
       const po = await getPoHeader(poId)
       if (po.status !== 'DRAFT') throw new AppError('Can only edit items on DRAFT purchase orders', 400)
+      await assertPoLinesWhole([data])
 
       const result = await db.transaction(async (tx) => {
         const [item] = await tx.insert(poItems).values(toItemRow(poId, data)).returning({

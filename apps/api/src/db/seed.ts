@@ -255,39 +255,31 @@ async function seedAll() {
   if (existingMaterials.length === 0) {
     const materialDefs = [
       {
-        code: 'MAT001',
+        code: 'MI001',
         name: 'EN8 Steel Rod 50mm dia',
         materialType: 'RAW_MATERIAL' as const,
         unit: 'kg',
-        minStockQty: '100',
-        reorderQty: '200',
         unitCost: '85.00',
       },
       {
-        code: 'MAT002',
+        code: 'MI002',
         name: 'EN31 Steel Bar 30mm',
         materialType: 'RAW_MATERIAL' as const,
         unit: 'kg',
-        minStockQty: '50',
-        reorderQty: '100',
         unitCost: '110.00',
       },
       {
-        code: 'MAT003',
+        code: 'MI003',
         name: 'Coolant Oil',
         materialType: 'CONSUMABLE' as const,
         unit: 'liters',
-        minStockQty: '20',
-        reorderQty: '50',
         unitCost: '180.00',
       },
       {
-        code: 'MAT004',
+        code: 'MI004',
         name: 'Cutting Insert CNMG',
         materialType: 'CONSUMABLE' as const,
         unit: 'pcs',
-        minStockQty: '10',
-        reorderQty: '30',
         unitCost: '450.00',
       },
     ]
@@ -487,20 +479,20 @@ async function seedAll() {
     log('  Created 2 items.')
 
     // BOM for Item 1
-    if (materialMap['MAT001']) {
+    if (materialMap['MI001']) {
       await db.insert(schema.itemBom).values({
         itemId: item1.id,
-        materialId: materialMap['MAT001'],
+        materialId: materialMap['MI001'],
         quantityPerPiece: '1.200',
         unit: 'kg',
         notes: 'EN8 steel rod, includes 20% scrap allowance',
       })
     }
     // BOM for Item 2
-    if (materialMap['MAT002']) {
+    if (materialMap['MI002']) {
       await db.insert(schema.itemBom).values({
         itemId: item2.id,
-        materialId: materialMap['MAT002'],
+        materialId: materialMap['MI002'],
         quantityPerPiece: '0.800',
         unit: 'kg',
         notes: 'EN31 bar stock',

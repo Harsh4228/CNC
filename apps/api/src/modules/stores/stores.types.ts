@@ -6,7 +6,7 @@ import { materialLots, goodsReceipts } from '@/db/schema'
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 export type LotStatus = typeof materialLots.$inferSelect['status']
 
-export type StockStatus = 'OUT' | 'LOW' | 'OK'
+export type StockStatus = 'OUT' | 'OK'
 
 export const lotColumns = {
   id: materialLots.id,

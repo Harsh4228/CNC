@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { masterApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
+import { formatQty } from '@/lib/utils'
 
 type MaterialRow = {
   id: string
@@ -17,14 +18,13 @@ type MaterialRow = {
   name: string
   materialType: 'RAW_MATERIAL' | 'CONSUMABLE' | 'SPARE_PART'
   unit: string
-  minStockQty: string | null
-  reorderQty: string | null
+  weightPerPieceKg: string | null
   unitCost?: string | null   // absent for roles without cost access
   isActive: boolean
   currentStock: string
   lotCount: number
-  /** computed by the API from available stock vs min stock */
-  stockStatus: 'OUT' | 'LOW' | 'OK'
+  /** computed by the API from available stock */
+  stockStatus: 'OUT' | 'OK'
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -83,12 +83,11 @@ export default function Materials() {
       header: 'Current Stock',
       cell: ({ row: { original: m } }) => {
         const stock = Number(m.currentStock)
-        const isLow = m.stockStatus === 'LOW'
         const isOut = m.stockStatus === 'OUT'
         return (
           <div>
-            <p className={`font-semibold ${isOut ? 'text-red-600' : isLow ? 'text-yellow-600' : 'text-foreground'}`}>
-              {stock.toFixed(3)} {m.unit}
+            <p className={`font-semibold ${isOut ? 'text-red-600' : 'text-foreground'}`}>
+              {formatQty(stock, m.unit, m.weightPerPieceKg)}
             </p>
             {m.lotCount > 0 && (
               <p className="text-xs text-muted-foreground">{m.lotCount} lot{m.lotCount !== 1 ? 's' : ''}</p>
@@ -96,16 +95,6 @@ export default function Materials() {
           </div>
         )
       },
-    },
-    {
-      id: 'levels',
-      header: 'Min / Reorder',
-      cell: ({ row: { original: m } }) => (
-        <div className="text-xs text-muted-foreground">
-          <p>Min: {m.minStockQty ? Number(m.minStockQty).toFixed(3) : '—'}</p>
-          <p>Reorder: {m.reorderQty ? Number(m.reorderQty).toFixed(3) : '—'}</p>
-        </div>
-      ),
     },
     {
       id: 'cost',

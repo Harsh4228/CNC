@@ -35,7 +35,6 @@ export const lotPiecesQuery = listQueryWith({
 })
 
 export const emptyBody = emptyObject
-export const noQuery = emptyObject
 
 // ── Ledger ───────────────────────────────────────────────────────────────────
 export const ledgerQuery = listQueryWith({

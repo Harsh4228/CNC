@@ -5,6 +5,7 @@ import {
   purchaseOrders, poItems, goodsReceipts, grItems, materialLots, stockLedger, vendors, materials,
 } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
+import { assertWholeQty } from '@/utils/units'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
 import type { ReceivePoInput, GrnListQuery } from '../procurement.validation'
@@ -45,6 +46,12 @@ export const grnController = {
       const poLineById = new Map(poLines.map(l => [l.id, l]))
       const foreign = lines.find(l => poLineById.get(l.poItemId)?.poId !== poId)
       if (foreign) throw new AppError('Receipt line does not belong to this purchase order', 400)
+      for (const l of lines) {
+        const unit = poLineById.get(l.poItemId)?.materialUnit
+        assertWholeQty(unit, l.qtyReceived, 'Received quantity')
+        assertWholeQty(unit, l.qtyAccepted, 'Accepted quantity')
+        assertWholeQty(unit, l.qtyRejected, 'Rejected quantity')
+      }
 
       const grnNo = await generateNumber('GRN')
 

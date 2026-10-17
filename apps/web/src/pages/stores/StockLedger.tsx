@@ -7,7 +7,7 @@ import { DataTable } from '@/components/shared/DataTable'
 import { MaterialCombobox } from '@/components/shared/MaterialCombobox'
 import { FormField } from '@/components/shared/FormField'
 import { storesApi } from '@/lib/api'
-import { formatDateTime } from '@/lib/utils'
+import { formatDateTime, formatQty } from '@/lib/utils'
 
 type LedgerRow = {
   id: string
@@ -83,7 +83,7 @@ export default function StockLedger() {
         const isNeg = qty < 0
         return (
           <span className={`font-semibold ${isNeg ? 'text-red-600' : 'text-green-600'}`}>
-            {isNeg ? '' : '+'}{qty.toFixed(3)} {r.material?.unit ?? ''}
+            {isNeg ? '' : '+'}{formatQty(qty, r.material?.unit)}
           </span>
         )
       },
@@ -93,8 +93,7 @@ export default function StockLedger() {
       header: 'Balance After',
       cell: ({ row }) => (
         <span className="font-mono text-sm">
-          {row.original.balanceAfter ? Number(row.original.balanceAfter).toFixed(3) : '—'}
-          {' '}{row.original.material?.unit ?? ''}
+          {row.original.balanceAfter ? formatQty(row.original.balanceAfter, row.original.material?.unit) : '—'}
         </span>
       ),
     },

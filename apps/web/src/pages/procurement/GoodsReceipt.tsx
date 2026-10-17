@@ -8,7 +8,7 @@ import { Modal } from '@/components/shared/Modal'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { procurementApi } from '@/lib/api'
-import { formatDate, formatDateTime } from '@/lib/utils'
+import { formatDate, formatDateTime, formatQty } from '@/lib/utils'
 
 type GrnRow = {
   id: string
@@ -190,14 +190,14 @@ export default function GoodsReceipt() {
                       </div>
                       <div className="mt-2 flex gap-4 text-xs">
                         <span className="text-muted-foreground">
-                          Received: <span className="font-medium text-foreground">{received.toFixed(3)}</span>
+                          Received: <span className="font-medium text-foreground">{formatQty(received, item.material?.unit)}</span>
                         </span>
                         <span className="text-green-600 flex items-center gap-0.5">
-                          <CheckCircle className="h-3 w-3" />{accepted.toFixed(3)} accepted
+                          <CheckCircle className="h-3 w-3" />{formatQty(accepted, item.material?.unit)} accepted
                         </span>
                         {rejected > 0 && (
                           <span className="text-destructive flex items-center gap-0.5">
-                            <XCircle className="h-3 w-3" />{rejected.toFixed(3)} rejected
+                            <XCircle className="h-3 w-3" />{formatQty(rejected, item.material?.unit)} rejected
                           </span>
                         )}
                       </div>

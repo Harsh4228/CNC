@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { storesApi } from '@/lib/api'
-import { formatDateTime } from '@/lib/utils'
+import { formatDateTime, formatQty, isPieceUnit } from '@/lib/utils'
 
 type IssueRow = {
   id: string
@@ -119,17 +119,21 @@ export default function MaterialIssuance() {
     handleSubmit: handleReturn,
     control: returnCtrl,
     reset: resetReturn,
+    watch: watchReturn,
     setValue: setReturnVal,
     formState: { errors: returnErrors },
   } = useForm<ReturnForm>({
     defaultValues: { materialId: '', materialLotId: '', qtyReturned: '', jobCardId: '', notes: '' },
   })
 
+  const returnLotId = watchReturn('materialLotId')
+  const returnWhole = isPieceUnit((returnLots ?? []).find((l) => l.id === returnLotId)?.unit)
   const selectedIssueLotId = watchIssue('materialLotId')
   const selectedIssueLot = (issueLots ?? []).find((l) => l.id === selectedIssueLotId)
   const issueQty = watchIssue('qtyIssued')
   const availableQty = selectedIssueLot ? Number(selectedIssueLot.qtyAvailable) : null
   const isOverIssue = availableQty !== null && Number(issueQty) > availableQty
+  const issueWhole = isPieceUnit(selectedIssueLot?.unit)
 
   const openIssue = () => {
     setIssueMaterialId('')
@@ -210,7 +214,7 @@ export default function MaterialIssuance() {
       header: 'Qty Issued',
       cell: ({ row: { original: r } }) => (
         <span className="font-semibold text-red-600">
-          {Number(r.qtyIssued).toFixed(3)} {r.material?.unit ?? ''}
+          {formatQty(r.qtyIssued, r.material?.unit)}
         </span>
       ),
     },
@@ -362,7 +366,7 @@ export default function MaterialIssuance() {
                           <div className="flex items-center gap-2">
                             <span className="font-mono">{l.lotNo}</span>
                             <span className="text-muted-foreground text-xs">
-                              {Number(l.qtyAvailable).toFixed(3)} {l.unit} avail
+                              {formatQty(l.qtyAvailable, l.unit)} avail
                               {l.storageLocation ? ` · ${l.storageLocation}` : ''}
                               {expired ? ' · ⚠ EXPIRED' : ''}
                             </span>
@@ -384,7 +388,7 @@ export default function MaterialIssuance() {
               <div>
                 <span className="text-muted-foreground">Available in lot: </span>
                 <span className="font-semibold">
-                  {Number(selectedIssueLot.qtyAvailable).toFixed(3)} {selectedIssueLot.unit}
+                  {formatQty(selectedIssueLot.qtyAvailable, selectedIssueLot.unit)}
                 </span>
                 {selectedIssueLot.storageLocation && (
                   <span className="ml-2 text-muted-foreground">· {selectedIssueLot.storageLocation}</span>
@@ -405,16 +409,17 @@ export default function MaterialIssuance() {
                 required: 'Quantity is required',
                 validate: (v) => {
                   if (Number(v) <= 0) return 'Must be greater than 0'
+                  if (issueWhole && !Number.isInteger(Number(v))) return 'Must be a whole number'
                   if (availableQty !== null && Number(v) > availableQty)
-                    return `Cannot exceed available qty (${availableQty.toFixed(3)})`
+                    return `Cannot exceed available qty (${formatQty(availableQty, selectedIssueLot?.unit)})`
                   return true
                 },
               })}
               type="number"
-              step="0.001"
-              min="0.001"
+              step={issueWhole ? 1 : 0.001}
+              min={issueWhole ? 1 : 0.001}
               max={availableQty ?? undefined}
-              placeholder="0.000"
+              placeholder={issueWhole ? "0" : "0.000"}
             />
           </FormField>
         </div>
@@ -491,7 +496,7 @@ export default function MaterialIssuance() {
                       <SelectItem key={l.id} value={l.id}>
                         <span className="font-mono">{l.lotNo}</span>
                         <span className="ml-2 text-muted-foreground text-xs">
-                          (current: {Number(l.qtyAvailable).toFixed(3)} {l.unit}
+                          (current: {formatQty(l.qtyAvailable, l.unit)}
                           {l.storageLocation ? ` · ${l.storageLocation}` : ''})
                         </span>
                       </SelectItem>
@@ -506,12 +511,12 @@ export default function MaterialIssuance() {
             <Input
               {...regReturn('qtyReturned', {
                 required: 'Quantity is required',
-                validate: (v) => Number(v) > 0 || 'Must be greater than 0',
+                validate: (v) => Number(v) <= 0 ? 'Must be greater than 0' : returnWhole && !Number.isInteger(Number(v)) ? 'Must be a whole number' : true,
               })}
               type="number"
-              step="0.001"
-              min="0.001"
-              placeholder="0.000"
+              step={returnWhole ? 1 : 0.001}
+              min={returnWhole ? 1 : 0.001}
+              placeholder={returnWhole ? "0" : "0.000"}
             />
           </FormField>
 

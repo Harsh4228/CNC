@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  Factory, Cpu, AlertTriangle, TrendingDown, DollarSign, CheckSquare, Wrench, Package, Send
+  Factory, Cpu, AlertTriangle, TrendingDown, DollarSign, CheckSquare, Wrench, Send
 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { KPICard } from '@/components/shared/KPICard'
@@ -155,7 +155,7 @@ export default function ManagementDashboard() {
       </Card>
 
       {/* Delivery Risk Orders */}
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -194,32 +194,6 @@ export default function ManagementDashboard() {
                     </tbody>
                   </table>
                 )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Inventory Alert */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Package className="h-5 w-5 text-orange-500" />
-              Low Stock Materials
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Skeleton className="h-40" />
-            ) : (
-              <div className="flex flex-col items-center justify-center py-8 space-y-2">
-                <span className={cn('text-5xl font-bold', (data?.lowStockMaterials ?? 0) > 0 ? 'text-orange-500' : 'text-green-500')}>
-                  {data?.lowStockMaterials ?? 0}
-                </span>
-                <p className="text-sm text-muted-foreground">
-                  {(data?.lowStockMaterials ?? 0) === 0
-                    ? 'All materials are adequately stocked'
-                    : 'material(s) below minimum stock level'}
-                </p>
               </div>
             )}
           </CardContent>

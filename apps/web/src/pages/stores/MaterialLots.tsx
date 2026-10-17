@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { storesApi } from '@/lib/api'
-import { formatDate } from '@/lib/utils'
+import { formatDate, formatQty, isPieceUnit } from '@/lib/utils'
 
 type LotRow = {
   id: string
@@ -130,8 +130,8 @@ export default function MaterialLots() {
       header: 'Received / Available',
       cell: ({ row: { original: r } }) => (
         <div className="text-sm">
-          <p className="text-muted-foreground">Rcvd: {Number(r.qtyReceived).toFixed(3)} {r.unit}</p>
-          <p className="font-semibold text-foreground">Avail: {Number(r.qtyAvailable).toFixed(3)} {r.unit}</p>
+          <p className="text-muted-foreground">Rcvd: {formatQty(r.qtyReceived, r.unit)}</p>
+          <p className="font-semibold text-foreground">Avail: {formatQty(r.qtyAvailable, r.unit)}</p>
         </div>
       ),
     },
@@ -223,7 +223,7 @@ export default function MaterialLots() {
         open={adjustOpen}
         onOpenChange={setAdjustOpen}
         title="Adjust Stock"
-        description={selectedLot ? `Lot: ${selectedLot.lotNo} • Available: ${Number(selectedLot.qtyAvailable).toFixed(3)} ${selectedLot.unit}` : ''}
+        description={selectedLot ? `Lot: ${selectedLot.lotNo} • Available: ${formatQty(selectedLot.qtyAvailable, selectedLot.unit)}` : ''}
         footer={
           <>
             <Button variant="outline" onClick={() => setAdjustOpen(false)}>Cancel</Button>
@@ -241,9 +241,12 @@ export default function MaterialLots() {
             error={adjustForm.formState.errors.qty?.message}
           >
             <Input
-              {...adjustForm.register('qty', { required: 'Required' })}
+              {...adjustForm.register('qty', {
+                required: 'Required',
+                validate: (v) => !isPieceUnit(selectedLot?.unit) || Number.isInteger(Number(v)) || 'Must be a whole number',
+              })}
               type="number"
-              step="0.001"
+              step={isPieceUnit(selectedLot?.unit) ? 1 : 0.001}
               placeholder="e.g. 10 or -5"
             />
           </FormField>

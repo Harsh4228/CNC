@@ -39,6 +39,28 @@ export function formatNumber(n: number | null | undefined): string {
   return n.toLocaleString('en-IN')
 }
 
+/** PCS / NOS are counted in whole pieces: shown as 200, never 200.000 (and entered without decimals). */
+export function isPieceUnit(unit: string | null | undefined): boolean {
+  return ['PCS', 'NOS'].includes((unit ?? '').trim().toUpperCase())
+}
+
+/**
+ * Stock quantity with its unit: "200 PCS" for piece units, "12.500 KG" otherwise.
+ * With a weight per piece the total weight follows: "200 PCS (4,000 kg)".
+ */
+export function formatQty(
+  qty: number | string | null | undefined,
+  unit: string | null | undefined,
+  weightPerPieceKg?: number | string | null,
+): string {
+  const q = Number(qty ?? 0)
+  const u = (unit ?? '').toUpperCase()
+  if (!isPieceUnit(unit)) return `${q.toFixed(3)} ${u}`.trim()
+  const base = `${Math.round(q).toLocaleString('en-IN')} ${u}`
+  const w = Number(weightPerPieceKg ?? 0)
+  return w > 0 ? `${base} (${(q * w).toLocaleString('en-IN', { maximumFractionDigits: 3 })} kg)` : base
+}
+
 export function getInitials(name: string): string {
   if (!name) return '?'
   return name

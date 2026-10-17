@@ -17,7 +17,7 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { toast } from '@/components/ui/use-toast'
 import { procurementApi } from '@/lib/api'
-import { formatDate, formatCurrency, formatDateTime } from '@/lib/utils'
+import { formatDate, formatCurrency, formatDateTime, formatQty, isPieceUnit } from '@/lib/utils'
 
 type AddItemForm = {
   materialId: string
@@ -67,6 +67,9 @@ export default function PurchaseOrderDetail() {
     defaultValues: { materialId: '', description: '', qty: '', unitPrice: '', taxPct: '18', notes: '' },
   })
   const matId = watchItem('materialId')
+  const [pickedMat, setPickedMat] = useState<{ unit: string; weightPerPieceKg?: string | null } | null>(null)
+  const qtyUnit = pickedMat?.unit
+  const qtyWhole = isPieceUnit(qtyUnit)
 
   // Receive form — pre-fill with PO items
   const { register: regRcv, handleSubmit: submitRcv, control: ctrlRcv, reset: resetRcv, watch: watchRcv } = useForm<ReceiveForm>({
@@ -89,6 +92,7 @@ export default function PurchaseOrderDetail() {
       toast({ title: 'Line item added' })
       setAddItemOpen(false)
       resetItem()
+      setPickedMat(null)
     },
     onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
   })
@@ -316,11 +320,11 @@ export default function PurchaseOrderDetail() {
                             <p className="text-muted-foreground">{item.description || '—'}</p>
                           )}
                         </td>
-                        <td className="py-2 text-right">{Number(item.qty).toFixed(3)}</td>
-                        <td className="py-2 text-right text-green-600">{Number(item.qtyReceived).toFixed(3)}</td>
+                        <td className="py-2 text-right">{formatQty(item.qty, item.material?.unit)}</td>
+                        <td className="py-2 text-right text-green-600">{formatQty(item.qtyReceived, item.material?.unit)}</td>
                         <td className="py-2 text-right">
                           <span className={pending > 0 ? 'text-orange-600' : 'text-muted-foreground'}>
-                            {pending > 0 ? pending.toFixed(3) : '—'}
+                            {pending > 0 ? formatQty(pending, item.material?.unit) : '—'}
                           </span>
                         </td>
                         <td className="py-2 text-right">{money(item.unitPrice)}</td>
@@ -358,12 +362,12 @@ export default function PurchaseOrderDetail() {
       {/* Add Line Item Modal */}
       <Modal
         open={addItemOpen}
-        onOpenChange={(o) => { setAddItemOpen(o); if (!o) resetItem() }}
+        onOpenChange={(o) => { setAddItemOpen(o); if (!o) { resetItem(); setPickedMat(null) } }}
         title="Add Line Item"
         description="Add a material or service to this purchase order."
         footer={
           <>
-            <Button variant="outline" onClick={() => { setAddItemOpen(false); resetItem() }}>Cancel</Button>
+            <Button variant="outline" onClick={() => { setAddItemOpen(false); resetItem(); setPickedMat(null) }}>Cancel</Button>
             <Button
               onClick={submitItem((d) => addItemMutation.mutate(d))}
               disabled={addItemMutation.isPending}
@@ -378,15 +382,34 @@ export default function PurchaseOrderDetail() {
             <Controller
               control={ctrlItem}
               name="materialId"
-              render={({ field }) => <MaterialCombobox value={field.value} onChange={field.onChange} />}
+              render={({ field }) => (
+                <MaterialCombobox
+                  value={field.value}
+                  onChange={(id, m) => { field.onChange(id); setPickedMat(m ? { unit: m.unit, weightPerPieceKg: m.weightPerPieceKg } : null) }}
+                />
+              )}
             />
           </FormField>
           <FormField label="Description">
             <Input {...regItem('description')} placeholder="e.g. MS Round Bar 50mm, Turning job work..." />
           </FormField>
           <div className="grid grid-cols-3 gap-3">
-            <FormField label="Qty" required error={itemErrors.qty?.message}>
-              <Input {...regItem('qty', { required: true })} type="number" step="0.001" placeholder="0.000" />
+            <FormField
+              label={qtyUnit ? `Qty (${qtyUnit})` : 'Qty'}
+              required
+              error={itemErrors.qty?.message}
+              hint={qtyWhole ? 'Number of pieces' : qtyUnit ? 'Quantity in ' + qtyUnit : undefined}
+            >
+              <Input
+                {...regItem('qty', {
+                  required: 'Required',
+                  validate: (v) => !qtyWhole || Number.isInteger(Number(v)) || 'Must be a whole number of pieces',
+                })}
+                type="number"
+                step={qtyWhole ? 1 : 0.001}
+                min={qtyWhole ? 1 : 0.001}
+                placeholder={qtyWhole ? '0' : '0.000'}
+              />
             </FormField>
             <FormField label="Unit Price (₹)" required error={itemErrors.unitPrice?.message}>
               <Input {...regItem('unitPrice', { required: true })} type="number" step="0.01" placeholder="0.00" />
@@ -395,6 +418,11 @@ export default function PurchaseOrderDetail() {
               <Input {...regItem('taxPct')} type="number" step="0.5" placeholder="18" />
             </FormField>
           </div>
+          {qtyWhole && Number(pickedMat?.weightPerPieceKg) > 0 && Number(watchItem('qty')) > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Total weight: {formatQty(watchItem('qty'), qtyUnit, pickedMat?.weightPerPieceKg)}
+            </p>
+          )}
           {matId && (
             <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
               <span className="text-muted-foreground">Line Total (est.): </span>
@@ -451,19 +479,19 @@ export default function PurchaseOrderDetail() {
                       {poItem?.material?.name || poItem?.description || `Item ${idx + 1}`}
                     </p>
                     <span className="text-xs text-muted-foreground font-mono">
-                      Ordered: {Number(poItem?.qty).toFixed(3)} | Prev received: {Number(poItem?.qtyReceived).toFixed(3)}
+                      Ordered: {formatQty(poItem?.qty, poItem?.material?.unit)} | Prev received: {formatQty(poItem?.qtyReceived, poItem?.material?.unit)}
                     </span>
                   </div>
                   <input type="hidden" {...regRcv(`items.${idx}.poItemId`)} />
                   <div className="grid grid-cols-3 gap-2">
                     <FormField label="Qty Received">
-                      <Input {...regRcv(`items.${idx}.qtyReceived`)} type="number" step="0.001" />
+                      <Input {...regRcv(`items.${idx}.qtyReceived`)} type="number" step={isPieceUnit(poItem?.material?.unit) ? 1 : 0.001} />
                     </FormField>
                     <FormField label="Qty Accepted">
-                      <Input {...regRcv(`items.${idx}.qtyAccepted`)} type="number" step="0.001" />
+                      <Input {...regRcv(`items.${idx}.qtyAccepted`)} type="number" step={isPieceUnit(poItem?.material?.unit) ? 1 : 0.001} />
                     </FormField>
                     <FormField label="Qty Rejected">
-                      <Input {...regRcv(`items.${idx}.qtyRejected`)} type="number" step="0.001" defaultValue="0" />
+                      <Input {...regRcv(`items.${idx}.qtyRejected`)} type="number" step={isPieceUnit(poItem?.material?.unit) ? 1 : 0.001} defaultValue="0" />
                     </FormField>
                   </div>
                   {Number(rcvItems[idx]?.qtyRejected) > 0 && (

@@ -3,7 +3,7 @@ import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   idParams, materialIdParams, jobCardIdParams, stockQuery, lotListQuery, lotStatusSchema, adjustStockSchema,
-  lotPiecesQuery, ledgerQuery, issueListQuery, issueMaterialSchema, returnMaterialSchema, emptyBody, noQuery,
+  lotPiecesQuery, ledgerQuery, issueListQuery, issueMaterialSchema, returnMaterialSchema, emptyBody,
 } from './stores.validation'
 import { stockController as stock } from './controllers/stock.controller'
 import { lotController as lot } from './controllers/lot.controller'
@@ -20,7 +20,6 @@ const storeKeepers = requirePermission('stores.edit')
 // Stock overview (paginated, with material join)
 router.get('/stock', staff, validate({ query: stockQuery }), stock.list)
 router.get('/stock/:materialId/lots', staff, validate({ params: materialIdParams }), stock.materialLots)
-router.get('/low-stock', staff, validate({ query: noQuery }), stock.lowStock)
 
 // Material lots
 router.get('/lots', staff, validate({ query: lotListQuery }), lot.list)

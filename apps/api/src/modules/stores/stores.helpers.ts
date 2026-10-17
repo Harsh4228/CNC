@@ -17,9 +17,8 @@ export const whereOf = (conditions: (SQL | undefined)[]) => {
 
 export const availableQtySql = sql<string>`coalesce(sum(case when ${materialLots.status} = 'AVAILABLE' then ${materialLots.qtyAvailable}::numeric else 0 end), 0)`
 
-/** OUT = nothing available, LOW = at or below min stock, OK otherwise. */
-export const stockStatusOf = (available: number, minStock: number): StockStatus =>
-  available === 0 ? 'OUT' : minStock > 0 && available <= minStock ? 'LOW' : 'OK'
+/** OUT = nothing available, OK otherwise. */
+export const stockStatusOf = (available: number): StockStatus => (available === 0 ? 'OUT' : 'OK')
 
 export const isExpired = (expiryDate: Date | null, now = new Date()) => !!expiryDate && expiryDate < now
 

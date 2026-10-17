@@ -45,7 +45,7 @@ export type RoutingOperationInput = z.infer<typeof routingOperationLine>
 
 export type RoutingStatus = 'OBSOLETE' | 'APPROVED' | 'DRAFT'
 export type AgingBucket = '0-30' | '31-60' | '61-90' | '90+'
-export type StockStatus = 'OUT' | 'LOW' | 'OK'
+export type StockStatus = 'OUT' | 'OK'
 
 // ── Machine hour rate (see machineCost.ts) ───────────────────────────────────
 export type CostBasis = (typeof costBasisEnum.enumValues)[number]
@@ -145,7 +145,7 @@ export const operationCols = {
 
 export const materialCols = {
   id: materials.id, code: materials.code, name: materials.name, materialType: materials.materialType,
-  unit: materials.unit, minStockQty: materials.minStockQty, reorderQty: materials.reorderQty,
+  unit: materials.unit, ownerType: materials.ownerType, weightPerPieceKg: materials.weightPerPieceKg,
   unitCost: materials.unitCost, isActive: materials.isActive,
 }
 
