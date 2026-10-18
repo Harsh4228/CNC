@@ -3,10 +3,12 @@ import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   soIdParams, arListQuery, recordPaymentSchema, costReportQuery, tallyExportSchema, noQuery,
+  createShopCostSchema, updateShopCostSchema, shopCostIdParams, shopCalendarSchema,
 } from './finance.validation'
 import { receivableController as receivable } from './controllers/receivable.controller'
 import { costAnalysisController as costAnalysis } from './controllers/costAnalysis.controller'
 import { tallyExportController as tallyExport } from './controllers/tallyExport.controller'
+import { shopCostController as shopCost } from './controllers/shopCost.controller'
 
 const router = Router()
 
@@ -23,5 +25,14 @@ router.get('/cost-analysis', financeStaff, validate({ query: noQuery }), costAna
 router.get('/cost-analysis/order/:soId', financeStaff, validate({ params: soIdParams }), costAnalysis.getForOrder)
 router.get('/cost-analysis/report', financeStaff, validate({ query: costReportQuery }), costAnalysis.getReport)
 router.post('/export/tally', requirePermission('finance.export'), validate({ body: tallyExportSchema }), tallyExport.exportXml)
+
+// Shop costs (salaries, rent, power…) → overhead per day / hour / minute and per machine hour.
+// The summary is also read by the dashboard card and quotes (costing.view).
+router.get('/shop-costs', financeStaff, validate({ query: noQuery }), shopCost.list)
+router.get('/shop-costs/summary', requirePermission('finance.view', 'costing.view'), validate({ query: noQuery }), shopCost.summary)
+router.post('/shop-costs', requirePermission('finance.edit'), validate({ body: createShopCostSchema }), shopCost.create)
+router.put('/shop-costs/calendar', requirePermission('finance.edit'), validate({ body: shopCalendarSchema }), shopCost.updateCalendar)
+router.put('/shop-costs/:id', requirePermission('finance.edit'), validate({ params: shopCostIdParams, body: updateShopCostSchema }), shopCost.update)
+router.delete('/shop-costs/:id', requirePermission('finance.edit'), validate({ params: shopCostIdParams }), shopCost.remove)
 
 export default router

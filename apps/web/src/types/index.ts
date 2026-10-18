@@ -666,6 +666,8 @@ export interface CostBreakdown {
   metalScrap?: { inputKg: number; finishKg: number; scrapKg: number; scrapPct: number; scrapRate: number | null; scrapValue: number | null; materialId?: string; materialName?: string | null } | null
   operations: OperationCostLine[]
   scrap: { pct: number; source: 'HISTORY' | 'DEFAULT'; pieces: number }
+  /** Shop overhead on the in-house machine time (absent on older lines) */
+  overhead?: { perMachineHour: number; minutesPerPiece: number; cost: number } | null
   routing: { id: string; status: 'APPROVED' | 'DRAFT' } | null
   warnings: string[]
   /** Missing inputs that leave the price too low (subset of warnings) */
@@ -681,6 +683,7 @@ export interface PriceLine {
   baseCost: number; scrapAmount: number; overheadAmount: number; nrePerPiece: number
   exWorksPrice: number; packingAmount: number; marginAmount: number
   calculatedUnitPrice: number; unitPrice: number; totalPrice: number; isOverride: boolean
+  overheadCost?: number | null
 }
 
 /** GET /master/items/:id/cost */
@@ -710,6 +713,8 @@ export interface ItemCostEstimate {
   toolingCost: number
   outsourcingCost: number
   scrapPct: number
+  /** Overhead ₹/pc from Shop costs × machine time; null = no shop costs entered */
+  overheadCost: number | null
   lotSize: number
   routingId: string | null
   isEstimate: boolean
@@ -742,6 +747,8 @@ export interface QuotationItem {
   scrapPct?: string | number
   nreCost?: string | number
   overheadPct?: string | number
+  /** Overhead ₹/pc from Shop costs; null = overheadPct of the cost */
+  overheadCost?: string | number | null
   marginPct?: string | number
   packingPct?: string | number
   freightCost?: string | number
@@ -1544,4 +1551,32 @@ export interface PieceHistory {
     lowerLimit: number | null; upperLimit: number | null; measured: number | null; measuredText: string | null
     result: 'OK' | 'NG' | 'MARGINAL' | null; unit: string | null; instrument: string | null; source: string; measuredAt: string
   }[]
+}
+
+// ─── Shop costs (Finance → Shop costs) ───────────────────────────────────────
+export type ShopCostFrequency = 'DAILY' | 'MONTHLY' | 'YEARLY'
+export interface ShopCost {
+  id: string
+  name: string
+  category: string
+  amount: string
+  frequency: ShopCostFrequency
+  notes: string | null
+  isActive: boolean
+  updatedAt: string
+}
+/** What running the shop costs per month / day / hour / minute, and per productive machine hour */
+export interface ShopOverhead {
+  workingDaysPerMonth: number
+  hoursPerDay: number
+  monthly: number
+  yearly: number
+  perDay: number
+  perHour: number
+  perMinute: number
+  machineHoursPerMonth: number
+  machineCount: number
+  perMachineHour: number | null
+  perMachineMinute: number | null
+  byCategory: { category: string; monthly: number; count: number }[]
 }

@@ -241,6 +241,7 @@ export const quotationController = {
           scrapPct: quotationItems.scrapPct,
           nreCost: quotationItems.nreCost,
           overheadPct: quotationItems.overheadPct,
+          overheadCost: quotationItems.overheadCost,
           marginPct: quotationItems.marginPct,
           packingPct: quotationItems.packingPct,
           freightCost: quotationItems.freightCost,

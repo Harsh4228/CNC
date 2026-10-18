@@ -13,7 +13,7 @@ import type { CostingSettings, QuoteTerms } from '@/types'
 type NumField = keyof CostingSettings
 
 const NUMBER_FIELDS: { key: NumField; label: string; hint: string; suffix: string }[] = [
-  { key: 'defaultOverheadPercent', label: 'Overhead', hint: 'Rent, office staff, admin… as % of cost', suffix: '%' },
+  { key: 'defaultOverheadPercent', label: 'Overhead', hint: 'Only when no Shop costs are entered (Finance → Shop costs)', suffix: '%' },
   { key: 'defaultMarginPercent', label: 'Margin', hint: 'Profit on top of cost', suffix: '%' },
   { key: 'defaultScrapPercent', label: 'Rejection allowance', hint: 'Bad pieces the good ones pay for — used until an item has production history', suffix: 'pcs' },
   { key: 'packingPercent', label: 'Packing & forwarding', hint: '% of the ex-works price, on every new line', suffix: '%' },

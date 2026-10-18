@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import {
   ArrowLeft, Send, Check, X, Plus, Edit2, Trash2, Calculator, RefreshCw, GitBranch, CalendarClock,
-  AlertTriangle, ListTree, Printer,
+  AlertTriangle, ListTree, Printer, ChevronRight, ChevronsUpDown,
 } from 'lucide-react'
 import { QuotationTermsCard } from '@/components/sales/QuotationTermsCard'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -22,9 +22,9 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
-import { salesApi } from '@/lib/api'
+import { salesApi, financeApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
-import type { CostingSettings, ItemCostEstimate, Quotation, QuotationItem } from '@/types'
+import type { CostingSettings, ItemCostEstimate, Quotation, QuotationItem, ShopOverhead } from '@/types'
 
 type ItemFormData = {
   id?: string
@@ -39,6 +39,8 @@ type ItemFormData = {
   scrapPct: string
   nreCost: string
   overheadPct: string
+  /** ₹/pc; blank on a routing line = from Shop costs × machine time */
+  overheadCost: string
   marginPct: string
   packingPct: string
   freightCost: string
@@ -62,6 +64,13 @@ export default function QuotationDetail() {
   const [itemModal, setItemModal] = useState(false)
   const [removeItemId, setRemoveItemId] = useState<string | null>(null)
   const [breakdownLine, setBreakdownLine] = useState<QuotationItem | null>(null)
+  // Lines opened to show their price build-up
+  const [openLines, setOpenLines] = useState<Set<string>>(new Set())
+  const toggleLine = (lineId: string) => setOpenLines(prev => {
+    const next = new Set(prev)
+    if (next.has(lineId)) next.delete(lineId); else next.add(lineId)
+    return next
+  })
   // Line form: costs from the routing (auto) vs typed in; recost = re-read the routing on save
   const [autoCost, setAutoCost] = useState(true)
   const [recost, setRecost] = useState(false)
@@ -101,7 +110,7 @@ export default function QuotationDetail() {
   // ── Line form ──
   const emptyLine = (): ItemFormData => ({
     itemId: '', qty: '1', lotSize: '', materialCost: '', machineCost: '', toolingCost: '', outsourcingCost: '',
-    otherCost: '', scrapPct: '', nreCost: '', overheadPct: defaultOh, marginPct: defaultMargin,
+    otherCost: '', scrapPct: '', nreCost: '', overheadPct: defaultOh, overheadCost: '', marginPct: defaultMargin,
     packingPct: String(settings?.packingPercent ?? 0), freightCost: '', unitPrice: '',
   })
   const { control, register, watch, handleSubmit, reset: resetItem, formState: { errors: itemErrors, dirtyFields } } = useForm<ItemFormData>({
@@ -120,6 +129,11 @@ export default function QuotationDetail() {
     staleTime: 30_000,
   })
   const routingValues = wantEstimate && estimate ? estimate : null
+  // Overhead in ₹/pc once Shop costs exist (Finance → Shop costs), else the old %
+  const { data: shopOh } = useQuery<ShopOverhead>({ queryKey: ['shop-overhead'], queryFn: financeApi.getShopOverhead, enabled: itemModal && showCosts, staleTime: 60_000 })
+  const editingLine = form.id ? items.find(i => i.id === form.id) : undefined
+  const overheadInRupees = (shopOh?.monthly ?? 0) > 0 || routingValues?.overheadCost != null || (editingLine?.overheadCost ?? null) !== null
+  const autoOverhead = routingValues?.overheadCost ?? null
   // Freight from the finished weight when the shop quotes freight per kg (the server applies the same default)
   const weightKg = estimate?.breakdown?.weightKg ?? null
   const autoFreight = !form.id && settings?.freightPerKg && weightKg ? Math.round(settings.freightPerKg * weightKg * 100) / 100 : undefined
@@ -135,6 +149,7 @@ export default function QuotationDetail() {
     scrapPct: form.scrapPct !== '' ? form.scrapPct : routingValues?.scrapPct,
     nreCost: form.nreCost,
     overheadPct: form.overheadPct,
+    overheadCost: !overheadInRupees ? undefined : form.overheadCost !== '' ? form.overheadCost : autoOverhead ?? undefined,
     marginPct: form.marginPct,
     packingPct: form.packingPct,
     freightCost: form.freightCost !== '' ? form.freightCost : autoFreight,
@@ -171,6 +186,7 @@ export default function QuotationDetail() {
       scrapPct: s(item.scrapPct, '0'),
       nreCost: s(item.nreCost, '0'),
       overheadPct: s(item.overheadPct, defaultOh),
+      overheadCost: s(item.overheadCost),
       marginPct: s(item.marginPct, defaultMargin),
       packingPct: s(item.packingPct, '0'),
       freightCost: s(item.freightCost, '0'),
@@ -193,7 +209,8 @@ export default function QuotationDetail() {
         )
         return salesApi.updateQuotationItem(id!, data.id, { ...changed, qty: data.qty, unitPrice: data.unitPrice, ...(recost && { recost: true }) })
       }
-      const { id: _id, ...line } = data
+      const { id: _id, overheadCost: ohCost, ...rest } = data
+      const line = { ...rest, overheadCost: ohCost === '' || !overheadInRupees ? undefined : ohCost }
       const payload = autoCost
         ? { ...line, materialCost: undefined, machineCost: undefined, toolingCost: undefined, outsourcingCost: undefined, autoCost: true }
         : { ...line, autoCost: false }
@@ -279,7 +296,6 @@ export default function QuotationDetail() {
 
   if (isLoading) return <div className="flex h-48 items-center justify-center text-muted-foreground">Loading…</div>
 
-  const costCell = (v: unknown) => <td className="py-2 text-right">{formatCurrency(Number(v ?? 0))}</td>
   const costInput = (name: keyof ItemFormData, label: string, fromRouting?: number) => (
     <FormField label={label}>
       <Input
@@ -455,33 +471,32 @@ export default function QuotationDetail() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b">
+                    <th className="w-8 pb-2">
+                      {showCosts && items.length > 1 && (
+                        <Button variant="ghost" size="icon" className="h-6 w-6" title={openLines.size ? 'Close all' : 'Open all'}
+                          onClick={() => setOpenLines(openLines.size ? new Set() : new Set(items.map(i => i.id)))}>
+                          <ChevronsUpDown className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </th>
                     <th className="pb-2 text-left font-medium text-muted-foreground">Item</th>
                     <th className="pb-2 text-right font-medium text-muted-foreground">Qty</th>
-                    {showCosts && (
-                      <>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Material</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Machine</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Tooling</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Outsourced</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Other</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Rejection</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">OH%</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Margin%</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">NRE</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground" title="Packing & forwarding">P&amp;F%</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Freight</th>
-                      </>
-                    )}
-                    <th className="pb-2 text-right font-medium text-muted-foreground">Unit Price</th>
+                    <th className="pb-2 text-right font-medium text-muted-foreground">Price / pc</th>
                     <th className="pb-2 text-right font-medium text-muted-foreground">Total</th>
                     <th className="pb-2 w-24" />
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody>
                   {items.map((item) => {
                     const check = item.check
+                    const isLineOpen = showCosts && openLines.has(item.id)
                     return (
-                      <tr key={item.id} className="align-top">
+                      <Fragment key={item.id}>
+                      <tr className={`align-top border-t ${showCosts ? 'cursor-pointer hover:bg-muted/40' : ''} ${isLineOpen ? 'bg-muted/30' : ''}`}
+                        onClick={showCosts ? () => toggleLine(item.id) : undefined}>
+                        <td className="py-2 pl-1">
+                          {showCosts && <ChevronRight className={`mt-0.5 h-4 w-4 text-muted-foreground transition-transform ${isLineOpen ? 'rotate-90' : ''}`} />}
+                        </td>
                         <td className="py-2">
                           <p className="font-medium">{item.item?.name || item.itemId}</p>
                           <p className="text-xs text-muted-foreground">{item.item?.code}</p>
@@ -501,42 +516,27 @@ export default function QuotationDetail() {
                             )}
                           </div>
                         </td>
-                        <td className="py-2 text-right">
-                          {Number(item.qty).toLocaleString()}
+                        <td className="py-2 text-right whitespace-nowrap">
+                          {Number(item.qty).toLocaleString()} pcs
                           {item.lotSize && Number(item.lotSize) !== Number(item.qty) && (
                             <p className="text-xs text-muted-foreground">lot {item.lotSize}</p>
                           )}
                         </td>
-                        {showCosts && (
-                          <>
-                            {costCell(item.materialCost)}
-                            {costCell(item.machineCost)}
-                            {costCell(item.toolingCost)}
-                            {costCell(item.outsourcingCost)}
-                            {costCell(item.otherCost)}
-                            <td className="py-2 text-right whitespace-nowrap">{rejectionText(item.scrapPct)}</td>
-                            <td className="py-2 text-right">{item.overheadPct ?? '-'}%</td>
-                            <td className="py-2 text-right">{item.marginPct ?? '-'}%</td>
-                            {costCell(item.nreCost)}
-                            <td className="py-2 text-right">{Number(item.packingPct ?? 0)}%</td>
-                            {costCell(item.freightCost)}
-                          </>
-                        )}
-                        <td className="py-2 text-right font-medium">{formatCurrency(Number(item.unitPrice ?? 0))}</td>
-                        <td className="py-2 text-right font-bold">{formatCurrency(Number(item.totalPrice ?? 0))}</td>
-                        <td className="py-2">
+                        <td className="py-2 text-right font-medium whitespace-nowrap">{formatCurrency(Number(item.unitPrice ?? 0))}</td>
+                        <td className="py-2 text-right font-bold whitespace-nowrap">{formatCurrency(Number(item.totalPrice ?? 0))}</td>
+                        <td className="py-2" onClick={e => e.stopPropagation()}>
                           <div className="flex gap-1 justify-end">
                             {showCosts && item.costBreakdown && (
-                              <Button variant="ghost" size="icon" className="h-7 w-7" title="Cost build-up" onClick={() => setBreakdownLine(item)}>
+                              <Button variant="ghost" size="icon" className="h-7 w-7" title="Cost build-up per routing step" onClick={() => setBreakdownLine(item)}>
                                 <ListTree className="h-3.5 w-3.5" />
                               </Button>
                             )}
                             {isDraft && (
                               <>
-                                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEditItem(item)}>
+                                <Button variant="ghost" size="icon" className="h-7 w-7" title="Edit line" onClick={() => openEditItem(item)}>
                                   <Edit2 className="h-3.5 w-3.5" />
                                 </Button>
-                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => setRemoveItemId(item.id)}>
+                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" title="Remove line" onClick={() => setRemoveItemId(item.id)}>
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </Button>
                               </>
@@ -544,12 +544,21 @@ export default function QuotationDetail() {
                           </div>
                         </td>
                       </tr>
+                      {isLineOpen && (
+                        <tr className="bg-muted/30">
+                          <td />
+                          <td colSpan={5} className="pb-4 pr-2">
+                            <LinePriceBreakdown item={item} />
+                          </td>
+                        </tr>
+                      )}
+                      </Fragment>
                     )
                   })}
                 </tbody>
                 <tfoot>
                   <tr className="border-t font-semibold">
-                    <td colSpan={showCosts ? 15 : 3} className="pt-3 text-right">Subtotal</td>
+                    <td colSpan={4} className="pt-3 text-right">Subtotal</td>
                     <td className="pt-3 text-right">{formatCurrency(summary?.subtotal)}</td>
                     <td />
                   </tr>
@@ -698,9 +707,18 @@ export default function QuotationDetail() {
           </div>
 
           <div className="grid grid-cols-3 gap-3">
-            <FormField label="Overhead %">
-              <Input {...register('overheadPct')} type="number" step="0.1" min="0" max="100" placeholder={defaultOh} />
-            </FormField>
+            {overheadInRupees ? (
+              <FormField label="Overhead (₹/pc)" hint={autoOverhead != null && routingValues?.breakdown?.overhead
+                ? `${routingValues.breakdown.overhead.minutesPerPiece} machine min × ₹${routingValues.breakdown.overhead.perMachineHour}/hr`
+                : 'Shop costs × machine time'}>
+                <Input {...register('overheadCost')} type="number" step="0.01" min="0"
+                  placeholder={autoOverhead != null ? `${autoOverhead.toFixed(2)} (auto)` : '0'} />
+              </FormField>
+            ) : (
+              <FormField label="Overhead %" hint="Enter Shop costs to charge overhead in ₹">
+                <Input {...register('overheadPct')} type="number" step="0.1" min="0" max="100" placeholder={defaultOh} />
+              </FormField>
+            )}
             <FormField label="Margin %">
               <Input {...register('marginPct')} type="number" step="0.1" min="0" max="100" placeholder={defaultMargin} />
             </FormField>
@@ -719,7 +737,7 @@ export default function QuotationDetail() {
             )}
             {preview && (
               <p className="w-full text-xs text-muted-foreground">
-                Base {formatCurrency(preview.baseCost)} + scrap {formatCurrency(preview.scrapAmount)} + overhead {formatCurrency(preview.overheadAmount)}
+                Base {formatCurrency(preview.baseCost)} + rejection {formatCurrency(preview.scrapAmount)} + overhead {formatCurrency(preview.overheadAmount)}
                 {' '}+ margin {formatCurrency(preview.marginAmount)}
                 {preview.packingAmount ? ` + P&F ${formatCurrency(preview.packingAmount)}` : ''}
                 {preview.freightCost ? ` + freight ${formatCurrency(preview.freightCost)}` : ''}
@@ -793,6 +811,67 @@ export default function QuotationDetail() {
         isLoading={removeItemMutation.isPending}
         confirmLabel="Remove"
       />
+    </div>
+  )
+}
+
+/**
+ * A line's price per piece, built up the same way the API prices it (sales/quotationLine.ts):
+ * direct cost → + rejection → + overhead → + margin = ex-works → + packing & forwarding + freight + one-time ÷ qty.
+ */
+function LinePriceBreakdown({ item }: { item: QuotationItem }) {
+  const n = (v: unknown) => Number(v ?? 0) || 0
+  const qty = n(item.qty) || 1
+  const direct = n(item.materialCost) + n(item.machineCost) + n(item.toolingCost) + n(item.outsourcingCost) + n(item.otherCost)
+  const rejPct = Math.min(n(item.scrapPct), 50)
+  const rejection = direct * (rejPct / (100 - rejPct))
+  const ohRupees = item.overheadCost !== null && item.overheadCost !== undefined
+  const overhead = ohRupees ? n(item.overheadCost) : (direct + rejection) * (n(item.overheadPct) / 100)
+  const ohInfo = item.costBreakdown?.overhead
+  const cost = direct + rejection + overhead
+  const margin = cost * (n(item.marginPct) / 100)
+  const exWorks = cost + margin
+  const packing = exWorks * (n(item.packingPct) / 100)
+  const freight = n(item.freightCost)
+  const nrePerPc = n(item.nreCost) / qty
+  const calculated = exWorks + packing + freight + nrePerPc
+  const unitPrice = n(item.unitPrice)
+  const setByHand = Math.abs(unitPrice - calculated) > 0.01
+
+  const row = (label: ReactNode, value: number, opts: { strong?: boolean; muted?: boolean; sign?: string } = {}) => (
+    <div className={`flex justify-between gap-4 py-0.5 ${opts.strong ? 'border-t pt-1.5 font-semibold' : ''} ${opts.muted ? 'text-muted-foreground' : ''}`}>
+      <span>{label}</span>
+      <span className="whitespace-nowrap">{opts.sign ?? ''}{formatCurrency(value)}</span>
+    </div>
+  )
+  return (
+    <div className="grid gap-3 pt-1 text-xs md:grid-cols-2">
+      <div className="rounded-md border bg-background p-3">
+        <p className="mb-1.5 font-medium uppercase tracking-wide text-muted-foreground">Cost to make one piece</p>
+        {row('Material', n(item.materialCost))}
+        {row('Machining & hand work', n(item.machineCost))}
+        {row('Tooling', n(item.toolingCost))}
+        {row('Outsourced', n(item.outsourcingCost))}
+        {n(item.otherCost) > 0 && row('Other', n(item.otherCost))}
+        {row('Direct cost', direct, { strong: true })}
+        {row(`Rejection allowance (${rejectionText(item.scrapPct)})`, rejection, { sign: '+ ' })}
+        {row(ohRupees
+          ? `Shop overhead${ohInfo ? ` (${ohInfo.minutesPerPiece} machine min × ₹${ohInfo.perMachineHour}/hr)` : ''}`
+          : `Overhead (${n(item.overheadPct)}%)`, overhead, { sign: '+ ' })}
+        {row('Cost per piece', cost, { strong: true })}
+      </div>
+      <div className="rounded-md border bg-background p-3">
+        <p className="mb-1.5 font-medium uppercase tracking-wide text-muted-foreground">Price for the customer</p>
+        {row('Cost per piece', cost)}
+        {row(`Margin (${n(item.marginPct)}%)`, margin, { sign: '+ ' })}
+        {row('Ex-works price', exWorks, { strong: true })}
+        {row(`Packing & forwarding (${n(item.packingPct)}%)`, packing, { sign: '+ ' })}
+        {row('Freight', freight, { sign: '+ ' })}
+        {n(item.nreCost) > 0 && row(`One-time cost ${formatCurrency(n(item.nreCost))} ÷ ${qty.toLocaleString()} pcs`, nrePerPc, { sign: '+ ' })}
+        {setByHand && row('Calculated price', calculated, { strong: true, muted: true })}
+        {row(setByHand ? 'Price per piece (set by hand)' : 'Price per piece', unitPrice, { strong: true })}
+        {row(`Total for ${qty.toLocaleString()} pcs`, n(item.totalPrice), { muted: true })}
+      </div>
     </div>
   )
 }

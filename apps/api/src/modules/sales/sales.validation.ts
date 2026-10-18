@@ -97,6 +97,8 @@ const quotationCostFields = {
   /** Freight ₹ per piece, passed on at cost */
   freightCost: optMoney,
   overheadPct: optPct,
+  /** Overhead ₹ per piece (from Shop costs); null = use overheadPct */
+  overheadCost: z.preprocess(v => (v === '' ? null : v), z.coerce.number().min(0).nullable().optional()),
   marginPct: optPct,
   /** Optional override of the computed unit price */
   unitPrice: optMoney,

@@ -97,7 +97,9 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
                   <Row label="Outsourced processes" value={p.outsourcingCost} />
                   <Row label="Direct cost" value={p.baseCost} strong />
                   <Row label={`Rejection allowance (${rejectionText(p.scrapPct)}${b.scrap.source === 'HISTORY' ? `, from ${b.scrap.pieces} pcs made` : ', shop default'})`} value={p.scrapAmount} />
-                  <Row label={`Overhead (${p.overheadPct}%)`} value={p.overheadAmount} />
+                  <Row label={b.overhead
+                    ? `Shop overhead (${b.overhead.minutesPerPiece} machine min × ₹${b.overhead.perMachineHour}/hr)`
+                    : `Overhead (${p.overheadPct}% — no shop costs entered)`} value={p.overheadAmount} />
                   <Row label="Cost per piece" value={manufacturingCost} strong big />
                   {b.metalScrap && (
                     <div className="mt-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">

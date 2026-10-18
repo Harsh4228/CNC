@@ -62,6 +62,8 @@ export interface CostBreakdown {
   } | null
   operations: OperationCostLine[]
   scrap: { pct: number; source: 'HISTORY' | 'DEFAULT'; pieces: number }
+  /** Shop overhead charged on the in-house machine time. Absent on lines costed before this existed. */
+  overhead?: { perMachineHour: number; minutesPerPiece: number; cost: number } | null
   routing: { id: string; status: 'APPROVED' | 'DRAFT' } | null
   warnings: string[]
   /** Missing inputs that leave the price too low (subset of warnings). Absent on lines costed before this existed. */
@@ -74,6 +76,8 @@ export interface ItemCostEstimate {
   toolingCost: number
   outsourcingCost: number
   scrapPct: number
+  /** Overhead ₹ per piece from Shop costs (₹ per machine minute × machine minutes); null = no shop costs entered */
+  overheadCost: number | null
   lotSize: number
   routingId: string | null
   /** Routing not approved yet — the quote can be drafted but not sent */

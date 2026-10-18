@@ -82,6 +82,8 @@ export const quotationItems = pgTable('quotation_items', {
   /** Freight ₹ per piece (passed on at cost, no margin) */
   freightCost: numeric('freight_cost', { precision: 12, scale: 4 }).notNull().default('0'),
   overheadPct: numeric('overhead_pct', { precision: 5, scale: 2 }).default('15'),
+  // Overhead ₹ per piece (shop costs per machine minute × machine time); null = overheadPct of the cost
+  overheadCost: numeric('overhead_cost', { precision: 12, scale: 4 }),
   marginPct: numeric('margin_pct', { precision: 5, scale: 2 }).default('20'),
   unitPrice: numeric('unit_price', { precision: 12, scale: 4 }),
   totalPrice: numeric('total_price', { precision: 14, scale: 2 }),

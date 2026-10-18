@@ -148,6 +148,13 @@
       "when": 1792262938167,
       "tag": "0020_colorful_amazoness",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1792303079172,
+      "tag": "0021_shop_costs",
+      "breakpoints": true
     }
   ]
 }
