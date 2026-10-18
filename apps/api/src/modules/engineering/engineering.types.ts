@@ -3,6 +3,7 @@
 import {
   drawings, drawingRevisions, ncPrograms, ncProgramVersions, ppapDocuments, items,
 } from '@/db/schema'
+import type { NewItemBody } from '@/modules/master/master.types'
 import type { AiExtractResult, PlannedOperation } from '@/services/ai.service'
 
 export type PpapStatus = typeof ppapDocuments.$inferSelect['status']
@@ -126,8 +127,8 @@ export type CreatePpapData = {
 export type UpdatePpapData = Partial<{ itemId: string; customerId: string; docType: string; status: PpapStatus; notes: string | null }>
 
 export type CreateItemFromDrawingData = {
-  item: typeof items.$inferInsert
-  /** Drawing no confirmed in the form; else the title block's; else the item code */
+  item: NewItemBody
+  /** Drawing no confirmed in the form, else the title block's (the item code is generated, so it is no fallback) */
   drawingNo?: string | null
   revision: string
   changeNotes?: string | null

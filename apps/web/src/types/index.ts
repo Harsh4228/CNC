@@ -320,9 +320,15 @@ export interface Machine {
 
 export type OperationType = 'MACHINING' | 'INSPECTION' | 'QUALITY_CHECK' | 'EXTERNAL' | 'DEBURRING' | 'ASSEMBLY'
 
+export type ItemType = 'IN_HOUSE' | 'JOB_WORK'
+
 export interface Item {
   id: string
   code: string
+  /** IN_HOUSE (GI####) or JOB_WORK (GJ####, customer-supplied material). Fixed at creation. */
+  itemType?: ItemType
+  /** JOB_WORK only: ₹ per piece charged instead of material */
+  handlingCharge?: string | null
   name: string
   description?: string
   category?: string
@@ -662,6 +668,8 @@ export interface CostBreakdown {
   lotSize: number
   weightKg: number | null
   material: { materialId: string; code: string | null; name: string | null; qtyPerPiece: number; unit: string; unitCost: number | null; cost: number; fromItemWeight?: boolean }[]
+  /** Job-work item: customer-supplied material, priced on this handling charge instead */
+  jobWork?: { handlingCharge: number | null } | null
   /** Machining scrap per piece (input − finish weight) and what it sells for — info only, never in the price */
   metalScrap?: { inputKg: number; finishKg: number; scrapKg: number; scrapPct: number; scrapRate: number | null; scrapValue: number | null; materialId?: string; materialName?: string | null } | null
   operations: OperationCostLine[]
@@ -675,7 +683,7 @@ export interface CostBreakdown {
 /** Price build-up of one piece (POST /sales/quotations/calculate, GET /master/items/:id/cost) */
 export interface PriceLine {
   qty: number
-  materialCost: number; machineCost: number; toolingCost: number; outsourcingCost: number; otherCost: number
+  materialCost: number; machineCost: number; toolingCost: number; outsourcingCost: number; handlingCost: number; otherCost: number
   scrapPct: number; overheadPct: number; marginPct: number; packingPct: number
   freightCost: number; nreCost: number
   baseCost: number; scrapAmount: number; overheadAmount: number; nrePerPiece: number
@@ -709,6 +717,8 @@ export interface ItemCostEstimate {
   machineCost: number
   toolingCost: number
   outsourcingCost: number
+  /** Job-work items: handling charge per piece (their material is the customer's) */
+  handlingCost: number
   scrapPct: number
   lotSize: number
   routingId: string | null
@@ -738,6 +748,7 @@ export interface QuotationItem {
   machineCost?: string | number
   toolingCost?: string | number
   outsourcingCost?: string | number
+  handlingCost?: string | number
   otherCost?: string | number
   scrapPct?: string | number
   nreCost?: string | number

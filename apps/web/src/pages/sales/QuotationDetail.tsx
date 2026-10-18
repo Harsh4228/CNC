@@ -35,6 +35,7 @@ type ItemFormData = {
   machineCost: string
   toolingCost: string
   outsourcingCost: string
+  handlingCost: string
   otherCost: string
   scrapPct: string
   nreCost: string
@@ -46,7 +47,7 @@ type ItemFormData = {
 }
 
 /** Costs that come from the routing when a line is costed automatically */
-const ROUTING_COSTS = ['materialCost', 'machineCost', 'toolingCost', 'outsourcingCost'] as const
+const ROUTING_COSTS = ['materialCost', 'machineCost', 'toolingCost', 'outsourcingCost', 'handlingCost'] as const
 
 const errMsg = (err: any) => err?.response?.data?.message
 
@@ -95,12 +96,14 @@ export default function QuotationDetail() {
   const summary = quot?.summary
   // Cost breakdown columns are only sent to cost roles (ADMIN / MANAGER / FINANCE)
   const showCosts = items.some((i) => i.materialCost !== undefined)
+  // Handling charge (job-work items) is its own column, shown only when a line has one
+  const hasHandling = items.some((i) => Number(i.handlingCost) > 0)
   const defaultOh = String(settings?.defaultOverheadPercent ?? 15)
   const defaultMargin = String(settings?.defaultMarginPercent ?? 20)
 
   // ── Line form ──
   const emptyLine = (): ItemFormData => ({
-    itemId: '', qty: '1', lotSize: '', materialCost: '', machineCost: '', toolingCost: '', outsourcingCost: '',
+    itemId: '', qty: '1', lotSize: '', materialCost: '', machineCost: '', toolingCost: '', outsourcingCost: '', handlingCost: '',
     otherCost: '', scrapPct: '', nreCost: '', overheadPct: defaultOh, marginPct: defaultMargin,
     packingPct: String(settings?.packingPercent ?? 0), freightCost: '', unitPrice: '',
   })
@@ -131,6 +134,7 @@ export default function QuotationDetail() {
     machineCost: routingValues ? routingValues.machineCost : form.machineCost,
     toolingCost: routingValues ? routingValues.toolingCost : form.toolingCost,
     outsourcingCost: routingValues ? routingValues.outsourcingCost : form.outsourcingCost,
+    handlingCost: routingValues ? routingValues.handlingCost : form.handlingCost,
     otherCost: form.otherCost,
     scrapPct: form.scrapPct !== '' ? form.scrapPct : routingValues?.scrapPct,
     nreCost: form.nreCost,
@@ -167,6 +171,7 @@ export default function QuotationDetail() {
       machineCost: s(item.machineCost, '0'),
       toolingCost: s(item.toolingCost, '0'),
       outsourcingCost: s(item.outsourcingCost, '0'),
+      handlingCost: s(item.handlingCost, '0'),
       otherCost: s(item.otherCost, '0'),
       scrapPct: s(item.scrapPct, '0'),
       nreCost: s(item.nreCost, '0'),
@@ -195,7 +200,7 @@ export default function QuotationDetail() {
       }
       const { id: _id, ...line } = data
       const payload = autoCost
-        ? { ...line, materialCost: undefined, machineCost: undefined, toolingCost: undefined, outsourcingCost: undefined, autoCost: true }
+        ? { ...line, materialCost: undefined, machineCost: undefined, toolingCost: undefined, outsourcingCost: undefined, handlingCost: undefined, autoCost: true }
         : { ...line, autoCost: false }
       return salesApi.addQuotationItem(id!, payload)
     },
@@ -463,6 +468,7 @@ export default function QuotationDetail() {
                         <th className="pb-2 text-right font-medium text-muted-foreground">Machine</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">Tooling</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">Outsourced</th>
+                        {hasHandling && <th className="pb-2 text-right font-medium text-muted-foreground">Handling</th>}
                         <th className="pb-2 text-right font-medium text-muted-foreground">Other</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">Rejection</th>
                         <th className="pb-2 text-right font-medium text-muted-foreground">OH%</th>
@@ -513,6 +519,7 @@ export default function QuotationDetail() {
                             {costCell(item.machineCost)}
                             {costCell(item.toolingCost)}
                             {costCell(item.outsourcingCost)}
+                            {hasHandling && costCell(item.handlingCost)}
                             {costCell(item.otherCost)}
                             <td className="py-2 text-right whitespace-nowrap">{rejectionText(item.scrapPct)}</td>
                             <td className="py-2 text-right">{item.overheadPct ?? '-'}%</td>
@@ -669,6 +676,7 @@ export default function QuotationDetail() {
             {costInput('machineCost', 'Machining (₹/pc)', routingValues?.machineCost ?? (usesRouting ? Number(form.machineCost) : undefined))}
             {costInput('toolingCost', 'Tooling (₹/pc)', routingValues?.toolingCost ?? (usesRouting ? Number(form.toolingCost) : undefined))}
             {costInput('outsourcingCost', 'Outsourced (₹/pc)', routingValues?.outsourcingCost ?? (usesRouting ? Number(form.outsourcingCost) : undefined))}
+            {(Number(routingValues?.handlingCost ?? form.handlingCost) > 0) && costInput('handlingCost', 'Handling (₹/pc)', routingValues?.handlingCost ?? (usesRouting ? Number(form.handlingCost) : undefined))}
           </div>
           {usesRouting && !form.id && !form.itemId && (
             <p className="-mt-2 text-xs text-muted-foreground">Pick an item — these come from its routing and BOM.</p>

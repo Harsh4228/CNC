@@ -7,11 +7,13 @@ import {
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { redact, type RedactRules } from '@/utils/visibility'
-import { itemCols, type BomInput, type ItemWithLinks } from '../master.types'
+import { itemCols, type BomInput, type ItemWithLinks, type NewItemBody } from '../master.types'
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n, pct, money } from '../master.helpers'
 import { findRouting } from './routing.controller'
 import { setItemDrawings, syncItemPrimary, flagRoutingForReview } from '@/modules/engineering/drawingLinks'
 import { ensureItemRouting } from '../itemRouting'
+import { nextItemCode } from '../itemCode'
+import { assertMaterialOwners, normaliseHandling, prepareNewItem } from '../itemRules'
 import { releaseItem, unreleaseItem, releaseBlockers, findDuplicateItems } from '../itemRelease'
 import { itemScrap, bomRawMaterial } from '../itemScrap'
 
@@ -165,10 +167,14 @@ export const itemController = {
   /** Item with its BOM lines and drawings (at least one, one primary), saved in one transaction. */
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { bom, drawingIds, primaryDrawingId, ...fields } = req.body as ItemWithLinks
-      await assertMaterialsExist([...(bom ?? []).map(b => b.materialId), ...(fields.rawMaterialId ? [fields.rawMaterialId] : [])])
+      const { bom, drawingIds, primaryDrawingId, ...fields } = req.body as NewItemBody
+      const materialIds = [...(bom ?? []).map(b => b.materialId), ...(fields.rawMaterialId ? [fields.rawMaterialId] : [])]
+      await assertMaterialsExist(materialIds)
+      const { handlingCharge } = await prepareNewItem(fields, (bom ?? []).map(b => b.materialId))
       const itemId = await db.transaction(async (tx) => {
-        const [item] = await tx.insert(items).values(fields).returning({ id: items.id })
+        // The code is generated here, in the insert transaction — the client never sends one
+        const code = await nextItemCode(fields.itemType, tx)
+        const [item] = await tx.insert(items).values({ ...fields, code, handlingCharge }).returning({ id: items.id })
         await replaceItemLinks(tx, item.id, bom, drawingIds, primaryDrawingId)
         return item.id
       })
@@ -180,8 +186,16 @@ export const itemController = {
   update: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = req.params.id
-      const { bom, drawingIds, primaryDrawingId, ...fields } = req.body as Partial<ItemWithLinks>
-      await assertMaterialsExist([...(bom ?? []).map(b => b.materialId), ...(fields.rawMaterialId ? [fields.rawMaterialId] : [])])
+      const { bom, drawingIds, primaryDrawingId, ...rest } = req.body as Partial<ItemWithLinks>
+      // Neither the code nor the type can be changed after creation
+      const { code: _code, itemType: _type, ...fields } = rest as typeof rest & { code?: string; itemType?: string }
+      const [current] = await db.select({ itemType: items.itemType, rawMaterialId: items.rawMaterialId }).from(items).where(eq(items.id, id)).limit(1)
+      if (!current) throw new AppError('Item not found', 404)
+      const materialIds = [...(bom ?? []).map(b => b.materialId), ...(fields.rawMaterialId ? [fields.rawMaterialId] : [])]
+      await assertMaterialsExist(materialIds)
+      await assertMaterialOwners(current.itemType, materialIds)
+      if (current.itemType === 'JOB_WORK' && fields.customerId === null) throw new AppError('A job-work item needs its customer', 422)
+      if (fields.handlingCharge !== undefined) fields.handlingCharge = normaliseHandling(current.itemType, fields.handlingCharge)
       await db.transaction(async (tx) => {
         const [item] = Object.keys(fields).length
           ? await tx.update(items).set(fields).where(eq(items.id, id)).returning({ id: items.id })

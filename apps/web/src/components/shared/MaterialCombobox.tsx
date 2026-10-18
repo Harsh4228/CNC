@@ -15,15 +15,17 @@ interface MaterialComboboxProps {
   placeholder?: string
   disabled?: boolean
   className?: string
+  /** Only the shop's own materials (OWN) or only customers' (CUSTOMER) */
+  ownerType?: 'OWN' | 'CUSTOMER'
 }
 
-export function MaterialCombobox({ value, onChange, selectedName, placeholder = 'Select material...', disabled, className }: MaterialComboboxProps) {
+export function MaterialCombobox({ value, onChange, selectedName, placeholder = 'Select material...', disabled, className, ownerType }: MaterialComboboxProps) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
 
   const { data: listData } = useQuery({
-    queryKey: ['materials-combo', search],
-    queryFn: () => masterApi.getMaterials({ search, pageSize: 50, isActive: true }),
+    queryKey: ['materials-combo', search, ownerType ?? 'ALL'],
+    queryFn: () => masterApi.getMaterials({ search, pageSize: 50, isActive: true, ownerType }),
     enabled: open,
     staleTime: 30_000,
   })

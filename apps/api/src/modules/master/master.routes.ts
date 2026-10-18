@@ -114,7 +114,7 @@ router.post('/routings/:id/revert-approval', requirePermission('routings.revert'
 router.get('/routings/:id/history', byId, routing.history)
 
 // MATERIALS
-router.get('/materials', list, material.list)
+router.get('/materials', validate({ query: v.materialListQuery }), material.list)
 router.post('/materials', requirePermission('materials.edit'), validate({ body: v.createMaterialSchema }), material.create)
 router.put('/materials/:id', requirePermission('materials.edit'), validate({ params: v.idParams, body: v.updateMaterialSchema }), material.update)
 router.delete('/materials/:id', requirePermission('materials.delete'), byId, material.remove)

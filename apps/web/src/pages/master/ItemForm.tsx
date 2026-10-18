@@ -11,13 +11,14 @@ import { FormField } from '@/components/shared/FormField'
 import { AiProgress } from '@/components/shared/AiProgress'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi, engineeringApi, runAiJob } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { ItemExtraFields, DuplicateItemWarning, extraPayload } from './ItemExtraFields'
 
 const schema = z.object({
-  code: z.string().min(1, 'Required'),
+  itemType: z.enum(['IN_HOUSE', 'JOB_WORK'], { errorMap: () => ({ message: 'Choose In-house or Job work' }) }),
   name: z.string().min(1, 'Required'),
   category: z.string().optional(),
   drawingNo: z.string().optional(),
@@ -34,7 +35,8 @@ const schema = z.object({
   stockWeightKg: z.string().optional(),
   weightKg: z.string().optional(),
   rawMaterialId: z.string().optional(),
-})
+  handlingCharge: z.string().optional(),
+}).refine(v => v.itemType !== 'JOB_WORK' || !!v.customerId, { path: ['customerId'], message: 'A job-work item needs its customer' })
 
 type FormData = z.infer<typeof schema>
 
@@ -76,6 +78,19 @@ export default function ItemForm() {
     resolver: zodResolver(schema),
     defaultValues: { unit: 'PCS' },
   })
+  const itemType = watch('itemType')
+  const jobWork = itemType === 'JOB_WORK'
+  const customerField = (
+    <FormField label="Customer" required={jobWork} error={errors.customerId?.message} className={jobWork || !analysis ? 'md:col-span-2' : ''}>
+      <Controller
+        name="customerId"
+        control={control}
+        render={({ field }) => (
+          <CustomerCombobox value={field.value} onChange={field.onChange} placeholder={jobWork ? 'Select the customer…' : 'Select customer (optional)'} />
+        )}
+      />
+    </FormField>
+  )
 
   const analyzeMutation = useMutation({
     mutationFn: (file: File) => {
@@ -91,7 +106,6 @@ export default function ItemForm() {
       }
       fill('name', tb.title)
       fill('drawingNo', tb.drawingNo ?? tb.partNumber)
-      fill('code', tb.partNumber ?? tb.drawingNo)
       fill('materialSpec', part.material)
       fill('description', part.description)
       fill('category', part.partType === 'OTHER' ? null : part.partType)
@@ -112,8 +126,8 @@ export default function ItemForm() {
     mutationFn: async (d: FormData) => {
       // items.drawing_no mirrors the item's primary drawing, so it is never saved on the item itself:
       // with a drawing upload it becomes that drawing's number; otherwise drawings are added in the Drawings tab
-      const { revision, drawingNo, customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, ...rest } = d
-      const item = { ...rest, ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId }) }
+      const { revision, drawingNo, customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, ...rest } = d
+      const item = { ...rest, ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge }) }
       if (analysis) {
         return engineeringApi.createItemFromDrawing({
           item,
@@ -147,7 +161,8 @@ export default function ItemForm() {
     setSize(value)
     const row = a?.extraction.sizeTable.rows.find(r => r.size === value)
     if (!row) return
-    if (row.itemCode) setValue('code', row.itemCode, { shouldValidate: true })
+    // The size row's code (SAP / part no.) stays the customer's part number — the item code is generated
+    if (row.itemCode && !getValues('customerPartNo')) setValue('customerPartNo', row.itemCode, { shouldValidate: true })
     const title = a?.extraction.titleBlock.title
     if (title) setValue('name', `${title} ${row.size}`.slice(0, 255), { shouldValidate: true })
   }
@@ -258,8 +273,28 @@ export default function ItemForm() {
           )}
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <FormField label="Code" required error={errors.code?.message}><Input {...register('code')} placeholder="ITEM-001" /></FormField>
-            <FormField label="Name" required error={errors.name?.message}><Input {...register('name')} /></FormField>
+            {/* Type (small, left) and Name share one row */}
+            <div className="flex flex-col gap-4 md:col-span-2 md:flex-row">
+              <FormField label="Item type" required error={errors.itemType?.message} className="md:w-44 md:shrink-0">
+                <Controller
+                  name="itemType"
+                  control={control}
+                  render={({ field }) => (
+                    <Select value={field.value ?? ''} onValueChange={field.onChange}>
+                      <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="IN_HOUSE">In-house</SelectItem>
+                        <SelectItem value="JOB_WORK">Job work</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </FormField>
+              <FormField label="Name" required error={errors.name?.message} className="md:flex-1">
+                <Input {...register('name')} autoComplete="off" />
+              </FormField>
+            </div>
+            {jobWork && customerField}
             <FormField label="Category" error={errors.category?.message}><Input {...register('category')} placeholder="MACHINED_PART" /></FormField>
             <FormField label="Unit" error={errors.unit?.message}><Input {...register('unit')} defaultValue="PCS" /></FormField>
             {analysis && (
@@ -269,18 +304,10 @@ export default function ItemForm() {
             {analysis && (
               <FormField label="Drawing Revision" error={errors.revision?.message}><Input {...register('revision')} placeholder="A" /></FormField>
             )}
-            <ItemExtraFields register={register} watch={watch} setValue={setValue} showCost={canSeeCosts}
+            <ItemExtraFields register={register} watch={watch} setValue={setValue} showCost={canSeeCosts} jobWork={itemType === 'JOB_WORK'}
               drawingWeights={analysis?.extraction.part.estimatedWeightKg ? [{ label: 'Drawing', weightKg: Math.round(analysis.extraction.part.estimatedWeightKg * 1000) / 1000 }] : []} />
-            <DuplicateItemWarning code={watch('code')} customerPartNo={watch('customerPartNo')} excludeId={undefined} />
-            <FormField label="Customer" error={errors.customerId?.message} className={analysis ? '' : 'md:col-span-2'}>
-              <Controller
-                name="customerId"
-                control={control}
-                render={({ field }) => (
-                  <CustomerCombobox value={field.value} onChange={field.onChange} placeholder="Link to customer (optional)..." />
-                )}
-              />
-            </FormField>
+            <DuplicateItemWarning customerPartNo={watch('customerPartNo')} excludeId={undefined} />
+            {!jobWork && customerField}
             {(
               <FormField label="Description" error={errors.description?.message} className="md:col-span-2">
                 <Input {...register('description')} placeholder="Brief description…" />

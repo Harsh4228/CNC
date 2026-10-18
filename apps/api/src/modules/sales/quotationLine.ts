@@ -11,7 +11,7 @@ export const PRICING_DEFAULTS: PricingDefaults = { overheadPct: DEFAULT_OVERHEAD
 
 /**
  * Single source of truth for quotation line pricing (per piece):
- *   base       = material + machine + tooling + outsourcing + other
+ *   base       = material + machine + tooling + outsourcing + handling + other
  *   with scrap = base ÷ (1 − scrap%)                      — the good pieces carry the rejected ones
  *   ex-works   = with scrap × (1 + overhead%) × (1 + margin%)
  *   unitPrice  = ex-works × (1 + packing%) + freight + NRE ÷ qty   (freight and NRE passed on at cost)
@@ -23,6 +23,7 @@ export const computeQuotationLine = (i: QuotationCostInput, defaults: PricingDef
   const machineCost = num(i.machineCost)
   const toolingCost = num(i.toolingCost)
   const outsourcingCost = num(i.outsourcingCost)
+  const handlingCost = num(i.handlingCost)
   const otherCost = num(i.otherCost)
   const scrapPct = Math.min(i.scrapPct ?? defaults.scrapPct, 50)
   const nreCost = num(i.nreCost)
@@ -30,7 +31,7 @@ export const computeQuotationLine = (i: QuotationCostInput, defaults: PricingDef
   const marginPct = i.marginPct ?? defaults.marginPct
   const packingPct = i.packingPct ?? defaults.packingPct
   const freightCost = num(i.freightCost)
-  const baseCost = materialCost + machineCost + toolingCost + outsourcingCost + otherCost
+  const baseCost = materialCost + machineCost + toolingCost + outsourcingCost + handlingCost + otherCost
   const scrapAmount = baseCost * (scrapPct / (100 - scrapPct))
   const costWithScrap = baseCost + scrapAmount
   const overheadAmount = costWithScrap * (overheadPct / 100)
@@ -46,6 +47,7 @@ export const computeQuotationLine = (i: QuotationCostInput, defaults: PricingDef
     machineCost: round(machineCost, 4),
     toolingCost: round(toolingCost, 4),
     outsourcingCost: round(outsourcingCost, 4),
+    handlingCost: round(handlingCost, 4),
     otherCost: round(otherCost, 4),
     scrapPct,
     nreCost: round(nreCost, 2),
