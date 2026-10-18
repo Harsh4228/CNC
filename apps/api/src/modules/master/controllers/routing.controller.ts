@@ -57,7 +57,9 @@ export const findRouting = async (id: string) => {
         quantity: operationTools.quantity, expectedLifePieces: operationTools.expectedLifePieces,
         toolPosition: operationTools.toolPosition, insertGrade: operationTools.insertGrade,
         cuttingSpeedMmin: operationTools.cuttingSpeedMmin, feedMmRev: operationTools.feedMmRev,
+        costPerPiece: operationTools.costPerPiece,
         toolCode: tools.code, toolName: tools.name, toolType: tools.toolType, toolSpec: tools.specification,
+        toolEdges: tools.cuttingEdges, toolPiecesPerEdge: tools.totalLife, toolIsConsumable: tools.isConsumable,
       })
         .from(operationTools)
         .leftJoin(tools, eq(operationTools.toolId, tools.id))

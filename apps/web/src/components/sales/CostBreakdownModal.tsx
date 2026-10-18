@@ -147,7 +147,15 @@ export function CostBreakdownView({ breakdown: b }: { breakdown: CostBreakdown }
                             {o.tools.length > 0 && (
                               <div className="mt-0.5 space-y-0.5 text-xs text-muted-foreground">
                                 {o.tools.map(t => (
-                                  <p key={t.toolId}>{t.code} × {t.quantity} · {money(t.costPerUnit)} / {t.lifePieces ?? '?'} pcs</p>
+                                  <p key={t.toolId}>
+                                    {t.code}{t.quantity > 1 ? ` × ${t.quantity}` : ''}:{' '}
+                                    {t.source === 'DIRECT' ? <>typed {money(t.costPerPiece)}/pc</>
+                                      : t.source === 'HOLDER' ? <>holder — not charged</>
+                                      : t.source === 'MISSING' ? <span className="text-destructive">no {t.costPerUnit === null ? 'price' : 'pcs / edge'} — not costed</span>
+                                      : t.cuttingEdges !== undefined
+                                        ? <>{money(t.costPerUnit)} ÷ {t.cuttingEdges} edge{t.cuttingEdges === 1 ? '' : 's'} = {money(t.costPerEdge)}/edge ÷ {t.lifePieces} pcs = <b>{money(t.costPerPiece)}/pc</b></>
+                                        : <>{money(t.costPerUnit)} / {t.lifePieces ?? '?'} pcs = {money(t.costPerPiece)}/pc</>}
+                                  </p>
                                 ))}
                               </div>
                             )}

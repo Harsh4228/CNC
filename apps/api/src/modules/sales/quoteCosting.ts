@@ -123,17 +123,8 @@ const quotedDrawing = async (itemId: string, routingDrawingRevisionId: string | 
   return primary ? { id: primary.id, revision: primary.revision, drawingNo: primary.drawingNo } : null
 }
 
-/** Pieces one tool lasts: the step's expected life, else the tool's life (hours converted with the cycle time). */
 /** Machine types that are really hand work: costed at the labour rate when no machine of the type has a rate */
 const HAND_WORK = new Set(['INSPECTION', 'OTHER'])
-
-const toolLifePieces = (expected: number | null, lifeUnit: string | null, totalLife: number | null, cycleMin: number) => {
-  if (expected && expected > 0) return expected
-  if (!totalLife || totalLife <= 0) return null
-  if (lifeUnit === 'PIECES') return totalLife
-  if (lifeUnit === 'HOURS' && cycleMin > 0) return (totalLife * 60) / cycleMin
-  return null
-}
 
 export const costItem = async (itemId: string, opts: CostItemOptions): Promise<ItemCostEstimate> => {
   const [item] = await db.select({
@@ -250,7 +241,8 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       .select({
         routingOperationId: operationTools.routingOperationId, toolId: operationTools.toolId,
         quantity: operationTools.quantity, expectedLifePieces: operationTools.expectedLifePieces,
-        code: tools.code, name: tools.name, costPerUnit: tools.costPerUnit, lifeUnit: tools.lifeUnit, totalLife: tools.totalLife,
+        code: tools.code, name: tools.name, costPerUnit: tools.costPerUnit, totalLife: tools.totalLife,
+        cuttingEdges: tools.cuttingEdges, isConsumable: tools.isConsumable, stepCostPerPiece: operationTools.costPerPiece,
       })
       .from(operationTools)
       .leftJoin(tools, eq(operationTools.toolId, tools.id))
@@ -296,15 +288,22 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     }
     const perMin = (rate ?? 0) / 60
 
+    // Tool cost per piece: typed on the step, else price ÷ cutting edges ÷ pieces per edge; holders are free
     const toolLines = toolRows.filter(t => t.routingOperationId === o.id).map((t): ToolCostLine => {
       const costPerUnit = numOrNull(t.costPerUnit)
-      const lifePieces = toolLifePieces(t.expectedLifePieces, t.lifeUnit, numOrNull(t.totalLife), cycleMin)
-      if (costPerUnit === null || lifePieces === null) warnings.push(`${label}: tool ${t.code ?? ''} has no cost or life — not costed`)
-      const costPerPiece = costPerUnit !== null && lifePieces ? (costPerUnit * t.quantity) / lifePieces : 0
-      return {
-        toolId: t.toolId, code: t.code, name: t.name, quantity: t.quantity, costPerUnit,
-        lifePieces: lifePieces === null ? null : round(lifePieces, 1), costPerPiece: round(costPerPiece),
+      const edges = Math.max(t.cuttingEdges ?? 1, 1)
+      const costPerEdge = costPerUnit === null ? null : costPerUnit / edges
+      const lifePieces = t.expectedLifePieces && t.expectedLifePieces > 0 ? t.expectedLifePieces : numOrNull(t.totalLife)
+      const typed = numOrNull(t.stepCostPerPiece)
+      const base = { toolId: t.toolId, code: t.code, name: t.name, quantity: t.quantity, costPerUnit, cuttingEdges: edges,
+        costPerEdge: costPerEdge === null ? null : round(costPerEdge), lifePieces: lifePieces ? round(lifePieces, 1) : null }
+      if (typed !== null) return { ...base, source: 'DIRECT', costPerPiece: round(typed) }
+      if (t.isConsumable === false) return { ...base, source: 'HOLDER', costPerPiece: 0 }
+      if (costPerEdge === null || !lifePieces) {
+        gap(`${label}: tool ${t.code ?? ''} has no ${costPerEdge === null ? 'price' : 'pieces per edge'} — tooling too low`)
+        return { ...base, source: 'MISSING', costPerPiece: 0 }
       }
+      return { ...base, source: 'EDGES', costPerPiece: round((costPerEdge * t.quantity) / lifePieces) }
     })
 
     const actual = actualByOp.get(o.operationId)

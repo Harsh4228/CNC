@@ -187,6 +187,8 @@ const toolLine = z.object({
   insertGrade: optText(100),
   cuttingSpeedMmin: optNum,
   feedMmRev: optNum,
+  /** ₹ per piece typed for this tool; blank = from price ÷ edges ÷ pieces per edge */
+  costPerPiece: optNum,
 })
 
 const gaugeLine = z.object({
@@ -321,14 +323,17 @@ const toolFields = {
   name: reqText(255),
   toolType: optText(100),
   specification: optText(255),
-  lifeUnit: z.enum(toolLifeUnitEnum.enumValues),
+  // Life is pieces per cutting edge (the Hours option was dropped)
+  lifeUnit: z.enum(toolLifeUnitEnum.enumValues).default('PIECES'),
   totalLife: optNum,
   currentLifeRemaining: optNum,
   costPerUnit: optNum,
+  cuttingEdges: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(1).max(20).optional()),
+  isConsumable: bool.optional(),
   isActive: bool.optional(),
 }
 export const createToolSchema = z.object(toolFields)
-export const updateToolSchema = z.object(toolFields).partial()
+export const updateToolSchema = z.object({ ...toolFields, lifeUnit: z.enum(toolLifeUnitEnum.enumValues) }).partial()
 
 // ── GAUGES ───────────────────────────────────────────────────────────────────
 const gaugeFields = {

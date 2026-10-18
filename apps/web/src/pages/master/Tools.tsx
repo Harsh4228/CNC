@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { masterApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
+import { toolCostPerPiece } from '@/lib/toolCost'
 import { formatCurrency } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import type { Tool } from '@/types'
@@ -30,8 +31,12 @@ export default function Tools() {
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Name' },
     { accessorKey: 'toolType', header: 'Type' },
-    { accessorKey: 'lifeUnit', header: 'Life Unit' },
-    { accessorKey: 'totalLife', header: 'Total Life' },
+    {
+      id: 'life', header: 'Edges · pcs / edge',
+      cell: ({ row: { original: t } }) => t.isConsumable === false
+        ? <span className="text-xs text-muted-foreground">Holder</span>
+        : <span>{t.cuttingEdges ?? 1} · {t.totalLife ? Number(t.totalLife) : '—'}</span>,
+    },
     {
       id: 'currentLifeRemaining', header: 'Remaining Life',
       cell: ({ row }) => {
@@ -48,7 +53,18 @@ export default function Tools() {
         )
       }
     },
-    { accessorKey: 'costPerUnit', header: 'Cost/Unit', cell: ({ getValue }) => formatCurrency(getValue() as number) },
+    {
+      accessorKey: 'costPerUnit', header: 'Price → ₹ / pc',
+      cell: ({ row: { original: t } }) => {
+        const pc = t.isConsumable === false ? null : toolCostPerPiece(t.costPerUnit, t.cuttingEdges, t.totalLife)
+        return (
+          <div className="text-sm">
+            <p>{t.costPerUnit != null ? formatCurrency(Number(t.costPerUnit)) : '—'}</p>
+            <p className="text-xs text-muted-foreground">{t.isConsumable === false ? 'not charged' : pc !== null ? `${formatCurrency(pc)} / pc` : 'set price & pcs / edge'}</p>
+          </div>
+        )
+      },
+    },
     {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (

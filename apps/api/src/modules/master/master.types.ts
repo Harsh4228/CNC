@@ -157,7 +157,7 @@ export const materialCols = {
 export const toolCols = {
   id: tools.id, code: tools.code, name: tools.name, toolType: tools.toolType, specification: tools.specification,
   lifeUnit: tools.lifeUnit, totalLife: tools.totalLife, currentLifeRemaining: tools.currentLifeRemaining,
-  costPerUnit: tools.costPerUnit, isActive: tools.isActive,
+  costPerUnit: tools.costPerUnit, cuttingEdges: tools.cuttingEdges, isConsumable: tools.isConsumable, isActive: tools.isActive,
 }
 
 export const gaugeCols = {

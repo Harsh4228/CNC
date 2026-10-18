@@ -21,6 +21,9 @@ import { NcProgramDialog } from './NcProgramDialog'
 import { masterApi } from '@/lib/api'
 import type { RoutingOperation, OperationTool, OperationGauge } from '@/types'
 import { MACHINE_TYPES } from '@/lib/machineCost'
+import { toolCostPerPiece } from '@/lib/toolCost'
+import { usePermissions } from '@/hooks/usePermissions'
+import { formatCurrency } from '@/lib/utils'
 
 const COOLANT_TYPES = ['DRY', 'FLOOD', 'MIST', 'THROUGH_SPINDLE']
 const QUALITY_CHECK_TYPES = ['NONE', 'FIRST_PIECE', 'PATROL', 'FINAL']
@@ -60,6 +63,8 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
     queryFn: () => masterApi.getOperations({ limit: 200 }),
     select: (d: any) => d?.items ?? d ?? [],
   })
+  // Tool prices come with the tool list only for roles that see costs
+  const showToolCost = usePermissions().can('costing.view')
   const { data: allTools = [] } = useQuery({
     queryKey: ['tools-all'],
     queryFn: () => masterApi.getTools({ limit: 500 }),
@@ -123,6 +128,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
           insertGrade: t.insertGrade,
           cuttingSpeedMmin: num(t.cuttingSpeedMmin),
           feedMmRev: num(t.feedMmRev),
+          costPerPiece: num(t.costPerPiece) ?? null,
         })),
         gauges: op.gauges.filter(g => g.parameter).map(g => ({
           gaugeId: g.gaugeId || null,
@@ -353,7 +359,8 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                               <th className="px-2 py-2 text-left font-medium">Tool</th>
                               <th className="px-2 py-2 text-left font-medium">Insert grade / spec</th>
                               <th className="px-2 py-2 text-left font-medium">Qty</th>
-                              <th className="px-2 py-2 text-left font-medium">Life (pcs)</th>
+                              <th className="px-2 py-2 text-left font-medium" title="Pieces one cutting edge makes on this part (blank = tool master)">Pcs / edge</th>
+                              {showToolCost && <th className="px-2 py-2 text-left font-medium" title="Blank = price ÷ edges ÷ pcs per edge; type to set it yourself">₹ / pc</th>}
                               <th className="px-2 py-2 text-left font-medium">Speed (m/min)</th>
                               <th className="px-2 py-2 text-left font-medium">Feed (mm/rev)</th>
                               {!readOnly && <th className="px-2 py-2"></th>}
@@ -373,7 +380,22 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                                 </td>
                                 <td className="px-2 py-1"><Input className={`h-7 text-xs ${ed}`} value={tool.insertGrade ?? ''} onChange={e => updateTool(opIndex, ti, 'insertGrade', e.target.value)} placeholder="TNMG 160408 P30" disabled={readOnly} /></td>
                                 <td className="px-2 py-1"><Input className={`h-7 w-12 text-xs ${ed}`} type="number" value={tool.quantity ?? 1} onChange={e => updateTool(opIndex, ti, 'quantity', e.target.value)} disabled={readOnly} /></td>
-                                <td className="px-2 py-1"><Input className={`h-7 w-16 text-xs ${ed}`} type="number" value={tool.expectedLifePieces ?? ''} onChange={e => updateTool(opIndex, ti, 'expectedLifePieces', e.target.value)} placeholder="500" disabled={readOnly} /></td>
+                                <td className="px-2 py-1"><Input className={`h-7 w-16 text-xs ${ed}`} type="number" value={tool.expectedLifePieces ?? ''} onChange={e => updateTool(opIndex, ti, 'expectedLifePieces', e.target.value)}
+                                  placeholder={(() => { const m = (allTools as any[]).find((x: any) => x.id === tool.toolId); return m?.totalLife ? String(Number(m.totalLife)) : '—' })()} disabled={readOnly} /></td>
+                                {showToolCost && (() => {
+                                  const m = (allTools as any[]).find((x: any) => x.id === tool.toolId)
+                                  const auto = m && m.isConsumable !== false
+                                    ? toolCostPerPiece(m.costPerUnit, m.cuttingEdges, tool.expectedLifePieces || m.totalLife, tool.quantity) : null
+                                  return (
+                                    <td className="px-2 py-1">
+                                      <Input className={`h-7 w-20 text-xs ${ed}`} type="number" step="0.01" min="0" value={tool.costPerPiece ?? ''}
+                                        onChange={e => updateTool(opIndex, ti, 'costPerPiece', e.target.value)} disabled={readOnly}
+                                        placeholder={m?.isConsumable === false ? 'holder' : auto !== null ? auto.toFixed(2) : 'no price'}
+                                        title={m && m.isConsumable !== false && m.costPerUnit != null
+                                          ? `₹${Number(m.costPerUnit)} ÷ ${m.cuttingEdges ?? 1} edges ÷ ${tool.expectedLifePieces || m.totalLife || '?'} pcs${Number(tool.quantity) > 1 ? ` × ${tool.quantity}` : ''}` : undefined} />
+                                    </td>
+                                  )
+                                })()}
                                 <td className="px-2 py-1"><Input className={`h-7 w-16 text-xs ${ed}`} type="number" value={tool.cuttingSpeedMmin ?? ''} onChange={e => updateTool(opIndex, ti, 'cuttingSpeedMmin', e.target.value)} disabled={readOnly} /></td>
                                 <td className="px-2 py-1"><Input className={`h-7 w-16 text-xs ${ed}`} type="number" step="0.001" value={tool.feedMmRev ?? ''} onChange={e => updateTool(opIndex, ti, 'feedMmRev', e.target.value)} disabled={readOnly} /></td>
                                 {!readOnly && (
@@ -384,6 +406,16 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                           </tbody>
                         </table>
                         {op.tools.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">No tools added</p>}
+                        {showToolCost && op.tools.length > 0 && (
+                          <p className="border-t bg-muted/30 px-2 py-1.5 text-right text-xs">
+                            Tooling for this step: <b>{formatCurrency(op.tools.reduce((sum, t) => {
+                              const m = (allTools as any[]).find((x: any) => x.id === t.toolId)
+                              if (t.costPerPiece !== undefined && t.costPerPiece !== null && t.costPerPiece !== '') return sum + Number(t.costPerPiece)
+                              if (!m || m.isConsumable === false) return sum
+                              return sum + (toolCostPerPiece(m.costPerUnit, m.cuttingEdges, t.expectedLifePieces || m.totalLife, t.quantity) ?? 0)
+                            }, 0))}</b> / pc
+                          </p>
+                        )}
                       </div>
                       {!readOnly && (
                         <Button size="sm" variant="outline" className="mt-2 h-7 text-xs" onClick={() => addTool(opIndex)}><Plus className="mr-1 h-3 w-3" />Add tool</Button>

@@ -6,7 +6,9 @@ import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Checkbox } from '@/components/ui/checkbox'
+import { formatCurrency } from '@/lib/utils'
+import { costPerEdge, toolCostPerPiece } from '@/lib/toolCost'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import type { Tool } from '@/types'
@@ -16,9 +18,10 @@ const schema = z.object({
   name: z.string().min(1, 'Required'),
   toolType: z.string().min(1, 'Required'),
   specification: z.string().optional(),
-  lifeUnit: z.enum(['HOURS', 'PIECES']).default('PIECES'),
   totalLife: z.coerce.number().min(0),
   costPerUnit: z.coerce.number().min(0),
+  cuttingEdges: z.coerce.number().int().min(1, 'At least 1').max(20),
+  isConsumable: z.boolean(),
 })
 
 type FormData = z.infer<typeof schema>
@@ -45,21 +48,26 @@ function ToolFormBody({ editing }: { editing: Tool | null }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
 
-  const { register, handleSubmit, setValue, formState: { errors } } = useForm<FormData>({
+  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: editing ? {
       code: editing.code,
       name: editing.name,
       toolType: editing.toolType || '',
       specification: editing.specification || '',
-      lifeUnit: editing.lifeUnit,
       totalLife: Number(editing.totalLife ?? 0),
       costPerUnit: Number(editing.costPerUnit ?? 0),
-    } : {},
+      cuttingEdges: Number(editing.cuttingEdges ?? 1),
+      isConsumable: editing.isConsumable ?? true,
+    } : { cuttingEdges: 1, isConsumable: true },
   })
+  const v = watch()
+  const edge = costPerEdge(v.costPerUnit, v.cuttingEdges)
+  const perPiece = toolCostPerPiece(v.costPerUnit, v.cuttingEdges, v.totalLife)
 
   const mutation = useMutation({
-    mutationFn: (d: FormData) => editing ? masterApi.updateTool(editing.id, d) : masterApi.createTool(d),
+    // Life is always pieces (per cutting edge)
+    mutationFn: (d: FormData) => editing ? masterApi.updateTool(editing.id, { ...d, lifeUnit: 'PIECES' }) : masterApi.createTool({ ...d, lifeUnit: 'PIECES' }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['tools'] }); toast({ title: 'Tool saved' }); navigate('/master/tools') },
     onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
   })
@@ -78,17 +86,31 @@ function ToolFormBody({ editing }: { editing: Tool | null }) {
         <FormField label="Name" required error={errors.name?.message}><Input {...register('name')} /></FormField>
         <FormField label="Tool Type" required error={errors.toolType?.message}><Input {...register('toolType')} placeholder="DRILL / ENDMILL / INSERT" /></FormField>
         <FormField label="Specification" error={errors.specification?.message}><Input {...register('specification')} /></FormField>
-        <FormField label="Life Unit" error={errors.lifeUnit?.message}>
-          <Select onValueChange={(v) => setValue('lifeUnit', v as 'HOURS' | 'PIECES')} defaultValue={editing?.lifeUnit || 'PIECES'}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="PIECES">Pieces</SelectItem>
-              <SelectItem value="HOURS">Hours</SelectItem>
-            </SelectContent>
-          </Select>
+        <label className="flex items-center gap-2 md:col-span-2">
+          <Checkbox checked={v.isConsumable} onCheckedChange={(c) => setValue('isConsumable', !!c, { shouldDirty: true })} />
+          <span className="text-sm">Wears out — charge it per piece</span>
+          <span className="text-xs text-muted-foreground">(untick for holders, boring bars, chucks: they last for years)</span>
+        </label>
+        <FormField label="Price (₹ per insert / tool)" error={errors.costPerUnit?.message}><Input {...register('costPerUnit')} type="number" step="0.01" min="0" /></FormField>
+        <FormField label="Cutting edges" hint="Insert corners you can use (CNMG 4, TNMG 6, WNMG 6…). Solid drill / end mill = 1" error={errors.cuttingEdges?.message}>
+          <Input {...register('cuttingEdges')} type="number" min="1" max="20" step="1" />
         </FormField>
-        <FormField label="Total Life" error={errors.totalLife?.message}><Input {...register('totalLife')} type="number" /></FormField>
-        <FormField label="Cost/Unit (₹)" error={errors.costPerUnit?.message}><Input {...register('costPerUnit')} type="number" /></FormField>
+        <FormField label="Pieces per edge" hint="Normal pieces one edge makes before it is changed" error={errors.totalLife?.message}>
+          <Input {...register('totalLife')} type="number" min="0" step="1" />
+        </FormField>
+        <div className="flex items-end">
+          <div className="w-full rounded-md border bg-muted/40 px-3 py-2 text-sm">
+            {!v.isConsumable ? (
+              <span className="text-muted-foreground">Holder — not charged per piece</span>
+            ) : (
+              <>
+                <span className="text-muted-foreground">Cost per edge </span><b>{edge !== null ? formatCurrency(edge) : '—'}</b>
+                <span className="mx-2 text-muted-foreground">→</span>
+                <span className="text-muted-foreground">per piece </span><b className="text-primary">{perPiece !== null ? formatCurrency(perPiece) : '—'}</b>
+              </>
+            )}
+          </div>
+        </div>
       </div>
     </FormPage>
   )

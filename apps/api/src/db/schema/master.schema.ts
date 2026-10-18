@@ -269,9 +269,14 @@ export const tools = pgTable('tools', {
   toolType: varchar('tool_type', { length: 100 }),
   specification: varchar('specification', { length: 255 }),
   lifeUnit: toolLifeUnitEnum('life_unit').notNull(),
+  // Tool cost per piece = costPerUnit ÷ cuttingEdges ÷ totalLife (pieces per edge); holders are never charged
   totalLife: numeric('total_life', { precision: 10, scale: 2 }),
   currentLifeRemaining: numeric('current_life_remaining', { precision: 10, scale: 2 }),
   costPerUnit: numeric('cost_per_unit', { precision: 12, scale: 2 }),
+  // Cutting edges of an insert (CNMG 4, TNMG 6…); 1 for solid tools
+  cuttingEdges: integer('cutting_edges').notNull().default(1),
+  // false = holder / boring bar / chuck: lasts for years, not charged per piece
+  isConsumable: boolean('is_consumable').notNull().default(true),
   isActive: boolean('is_active').notNull().default(true),
 })
 
@@ -312,6 +317,8 @@ export const operationTools = pgTable('operation_tools', {
   insertGrade: varchar('insert_grade', { length: 100 }),
   cuttingSpeedMmin: numeric('cutting_speed_m_min', { precision: 8, scale: 2 }),
   feedMmRev: numeric('feed_mm_rev', { precision: 8, scale: 4 }),
+  // ₹ per piece typed for this tool on this step; null = price ÷ edges ÷ pieces per edge
+  costPerPiece: numeric('cost_per_piece', { precision: 10, scale: 4 }),
 })
 
 export const operationGauges = pgTable('operation_gauges', {

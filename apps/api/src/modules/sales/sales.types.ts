@@ -19,8 +19,13 @@ export interface ToolCostLine {
   name: string | null
   quantity: number
   costPerUnit: number | null
-  /** Pieces one tool lasts (from the step, else the tool's life) */
+  /** Pieces one cutting edge lasts (from the step, else the tool master) */
   lifePieces: number | null
+  /** Insert edges (1 = solid tool); absent on lines costed before this existed */
+  cuttingEdges?: number
+  costPerEdge?: number | null
+  /** EDGES = price ÷ edges ÷ pieces per edge · DIRECT = ₹/pc typed on the step · HOLDER = not charged · MISSING = no price / life */
+  source?: 'EDGES' | 'DIRECT' | 'HOLDER' | 'MISSING'
   costPerPiece: number
 }
 

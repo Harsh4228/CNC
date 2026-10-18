@@ -442,6 +442,8 @@ export interface OperationTool {
   insertGrade?: string
   cuttingSpeedMmin?: string | number
   feedMmRev?: string | number
+  /** ₹ per piece typed for this tool; blank = price ÷ edges ÷ pieces per edge */
+  costPerPiece?: string | number | null
 }
 
 export interface OperationGauge {
@@ -532,6 +534,10 @@ export interface Tool {
   totalLife: number
   currentLifeRemaining: number
   costPerUnit?: number
+  /** Insert edges (1 = solid tool) */
+  cuttingEdges?: number
+  /** false = holder / boring bar: never charged per piece */
+  isConsumable?: boolean
   isActive: boolean
   lifeLowAlert?: boolean
 }
@@ -654,7 +660,7 @@ export interface OperationCostLine {
   setupCost: number
   cycleCost: number
   toolingCost: number
-  tools: { toolId: string; code: string | null; name: string | null; quantity: number; costPerUnit: number | null; lifePieces: number | null; costPerPiece: number }[]
+  tools: { toolId: string; code: string | null; name: string | null; quantity: number; costPerUnit: number | null; lifePieces: number | null; costPerPiece: number; cuttingEdges?: number; costPerEdge?: number | null; source?: 'EDGES' | 'DIRECT' | 'HOLDER' | 'MISSING' }[]
   isExternal: boolean
   vendorName: string | null
   externalRate: number | null
