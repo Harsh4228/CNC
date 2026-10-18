@@ -1,0 +1,111 @@
+import { pgTable, uuid, varchar, timestamp, pgEnum, numeric, text, uniqueIndex, index } from 'drizzle-orm/pg-core'
+import { relations, sql } from 'drizzle-orm'
+import { items, vendors, customers } from './master.schema'
+import { workOrders } from './production.schema'
+import { lotStatusEnum } from './stores.schema'
+
+// Items that ARRIVE to be machined (a casting, a blank): bought from a vendor (the shop's own stock) or sent by a
+// customer on their challan (the customer's stock — job work). Materials (bar, inserts, coolant) are a separate master.
+export const itemOwnerEnum = pgEnum('item_owner', ['OWN', 'CUSTOMER'])
+export const itemTxnTypeEnum = pgEnum('item_txn_type', ['RECEIPT', 'ISSUE', 'ADJUSTMENT'])
+export const itemReceiptSourceEnum = pgEnum('item_receipt_source', ['VENDOR', 'CUSTOMER'])
+
+/** One inward challan: what arrived, from whom, on which challan. */
+export const itemReceipts = pgTable('item_receipts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  receiptNo: varchar('receipt_no', { length: 50 }).notNull().unique(),
+  source: itemReceiptSourceEnum('source').notNull(),
+  // VENDOR receipts carry the vendor, CUSTOMER receipts the customer (exactly one of the two)
+  vendorId: uuid('vendor_id').references(() => vendors.id),
+  customerId: uuid('customer_id').references(() => customers.id),
+  challanNo: varchar('challan_no', { length: 100 }).notNull(),
+  challanDate: timestamp('challan_date').notNull(),
+  vehicleNo: varchar('vehicle_no', { length: 50 }),
+  notes: text('notes'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  // One sender cannot book the same challan number twice (case-insensitive)
+  challanUnique: uniqueIndex('item_receipts_challan_uq')
+    .on(t.source, sql`coalesce(${t.vendorId}, ${t.customerId})`, sql`lower(${t.challanNo})`),
+}))
+
+export const itemReceiptLines = pgTable('item_receipt_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  receiptId: uuid('receipt_id').notNull().references(() => itemReceipts.id),
+  itemId: uuid('item_id').notNull().references(() => items.id),
+  qtyReceived: numeric('qty_received', { precision: 12, scale: 3 }).notNull(),
+  qtyAccepted: numeric('qty_accepted', { precision: 12, scale: 3 }).notNull(),
+  qtyRejected: numeric('qty_rejected', { precision: 12, scale: 3 }).notNull().default('0'),
+  rejectionReason: text('rejection_reason'),
+  lotId: uuid('lot_id'),
+})
+
+/** Accepted stock of an item with its owner. A CUSTOMER lot is never the shop's stock and never in its valuation. */
+export const itemLots = pgTable('item_lots', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  lotNo: varchar('lot_no', { length: 50 }).notNull().unique(),
+  itemId: uuid('item_id').notNull().references(() => items.id),
+  ownerType: itemOwnerEnum('owner_type').notNull(),
+  customerId: uuid('customer_id').references(() => customers.id),
+  receiptId: uuid('receipt_id').notNull().references(() => itemReceipts.id),
+  qtyReceived: numeric('qty_received', { precision: 12, scale: 3 }).notNull(),
+  qtyAvailable: numeric('qty_available', { precision: 12, scale: 3 }).notNull(),
+  status: lotStatusEnum('status').notNull().default('AVAILABLE'),
+  storageLocation: varchar('storage_location', { length: 255 }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  itemIdx: index('item_lots_item_idx').on(t.itemId),
+  customerIdx: index('item_lots_customer_idx').on(t.customerId),
+}))
+
+/** Stock handed to a work order for machining. */
+export const itemIssues = pgTable('item_issues', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  lotId: uuid('lot_id').notNull().references(() => itemLots.id),
+  woId: uuid('wo_id').notNull().references(() => workOrders.id),
+  qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
+  issuedBy: uuid('issued_by'),
+  issuedAt: timestamp('issued_at').notNull().defaultNow(),
+}, (t) => ({
+  woIdx: index('item_issues_wo_idx').on(t.woId),
+  lotIdx: index('item_issues_lot_idx').on(t.lotId),
+}))
+
+/**
+ * Every movement of item stock, never edited or deleted: who did it, when, how much, and the balance after it.
+ * qty is signed (+ in, − out); balance_after is the item's on-hand quantity for that owner (own stock, or one customer's).
+ */
+export const itemStockLedger = pgTable('item_stock_ledger', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  itemId: uuid('item_id').notNull().references(() => items.id),
+  lotId: uuid('lot_id').references(() => itemLots.id),
+  ownerType: itemOwnerEnum('owner_type').notNull(),
+  customerId: uuid('customer_id').references(() => customers.id),
+  txnType: itemTxnTypeEnum('txn_type').notNull(),
+  qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
+  balanceAfter: numeric('balance_after', { precision: 12, scale: 3 }).notNull(),
+  // What caused it: the inward receipt, or the work order it was issued to
+  referenceType: varchar('reference_type', { length: 30 }),
+  referenceId: uuid('reference_id'),
+  referenceNo: varchar('reference_no', { length: 50 }),
+  // The sender's challan for a receipt (the paper the quantity came from)
+  challanNo: varchar('challan_no', { length: 100 }),
+  notes: text('notes'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  itemIdx: index('item_stock_ledger_item_idx').on(t.itemId, t.createdAt),
+  customerIdx: index('item_stock_ledger_customer_idx').on(t.customerId),
+}))
+
+export const itemReceiptsRelations = relations(itemReceipts, ({ one, many }) => ({
+  vendor: one(vendors, { fields: [itemReceipts.vendorId], references: [vendors.id] }),
+  customer: one(customers, { fields: [itemReceipts.customerId], references: [customers.id] }),
+  lines: many(itemReceiptLines),
+}))
+
+export type ItemReceipt = typeof itemReceipts.$inferSelect
+export type ItemLot = typeof itemLots.$inferSelect
+export type ItemIssue = typeof itemIssues.$inferSelect
+export type ItemStockLedgerRow = typeof itemStockLedger.$inferSelect

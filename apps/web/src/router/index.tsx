@@ -359,6 +359,11 @@ export const router = createBrowserRouter([
           // ── Stores ─────────────────────────────────────────────────────
           { path: 'stores/stock',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/Stock'))}</ProtectedRoute> },
           { path: 'stores/lots',      element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/MaterialLots'))}</ProtectedRoute> },
+          { path: 'stores/item-inward',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemInward'))}</ProtectedRoute> },
+          { path: 'stores/item-inward/new', element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemInwardForm'))}</ProtectedRoute> },
+          { path: 'stores/item-stock',      element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemStock'))}</ProtectedRoute> },
+          { path: 'stores/item-ledger',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemLedger'))}</ProtectedRoute> },
+          { path: 'stores/customer-items',  element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/CustomerItems'))}</ProtectedRoute> },
           { path: 'stores/issuance',  element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/MaterialIssuance'))}</ProtectedRoute> },
           { path: 'stores/ledger',    element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/StockLedger'))}</ProtectedRoute> },
 

@@ -10,6 +10,7 @@ import { getCostingSettings, getQuoteTerms } from '@/services/costingSettings'
 import { getMachineTypeRates } from '@/modules/master/machineRates'
 import { findPrimaryRevision, type Db } from '@/modules/engineering/drawingLinks'
 import { assertItemsReleased } from '@/modules/master/itemRelease'
+import { assertItemsForCustomer } from '@/modules/master/itemRules'
 import { getTenantSettings } from '@/modules/admin/tenantSettings'
 import { env } from '@/config/env'
 import { activeRouting } from '../quoteCosting'
@@ -366,6 +367,7 @@ export const quotationController = {
         .from(rfqItems).where(eq(rfqItems.rfqId, rfqId))
       if (!rfqItemList.length) throw new AppError('RFQ has no items to quote', 400)
       await assertItemsReleased(rfqItemList.map(i => i.itemId), 'quote them')
+      await assertItemsForCustomer(rfqItemList.map(i => i.itemId), rfq.customerId)
 
       const [defaults, typeRates, settings, terms] = await Promise.all([pricingDefaults(), getMachineTypeRates(), getCostingSettings(), getQuoteTerms()])
       const costed = await Promise.all(rfqItemList.map(async rfqItem => ({

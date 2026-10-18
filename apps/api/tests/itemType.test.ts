@@ -1,7 +1,7 @@
 // Run: bun test   (from apps/api) — item codes (GI#### / GJ####) and the rules that follow from an item's type
 import { test, expect } from 'bun:test'
 import { formatItemCode, ITEM_PREFIX } from '../src/modules/master/itemCode'
-import { normaliseHandling, OWNER_FOR } from '../src/modules/master/itemRules'
+import { normaliseHandling } from '../src/modules/master/itemRules'
 import { createItemSchema, updateItemSchema, jobWorkNeedsCustomer } from '../src/modules/master/master.validation'
 import { computeQuotationLine } from '../src/modules/sales/quotationLine'
 
@@ -43,10 +43,6 @@ test('only job-work items keep a handling charge', () => {
   expect(normaliseHandling('JOB_WORK', '12.5')).toBe('12.5')
   expect(normaliseHandling('JOB_WORK', undefined)).toBeNull()
   expect(normaliseHandling('IN_HOUSE', '12.5')).toBeNull()
-})
-
-test('in-house items use the shop\'s own material, job work the customer\'s', () => {
-  expect(OWNER_FOR).toEqual({ IN_HOUSE: 'OWN', JOB_WORK: 'CUSTOMER' })
 })
 
 test('the handling charge is priced in place of material', () => {

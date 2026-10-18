@@ -1,13 +1,14 @@
 import { Request, Response, NextFunction } from 'express'
 import { eq, and } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { quotationItems } from '@/db/schema'
+import { quotationItems, quotations } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { redact } from '@/utils/visibility'
 import { getCostingSettings } from '@/services/costingSettings'
 import { getMachineTypeRates } from '@/modules/master/machineRates'
 import { assertItemsReleased } from '@/modules/master/itemRelease'
+import { assertItemsForCustomer } from '@/modules/master/itemRules'
 import { costItem } from '../quoteCosting'
 import type { QuotationCostInput, CreateQuotationItem, UpdateQuotationItem } from '../sales.validation'
 import { num, defined, quotationLineRules, estimateRules } from '../sales.helpers'
@@ -41,6 +42,8 @@ export const quotationItemController = {
       const data = req.body as CreateQuotationItem
       await assertDraftQuotation(quotationId)
       await assertItemsReleased([data.itemId], 'quote them')
+      const [quot] = await db.select({ customerId: quotations.customerId }).from(quotations).where(eq(quotations.id, quotationId)).limit(1)
+      if (quot) await assertItemsForCustomer([data.itemId], quot.customerId)
       const { itemId, lotSize, autoCost, ...input } = data
       const defaults = await pricingDefaults()
       const { line, snapshot, warnings } = autoCost === false
