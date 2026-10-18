@@ -251,7 +251,12 @@ export default function ItemForm() {
       fd.append('drawingType', 'CASTING')
       fd.append('revision', castingRev.trim() || 'A')
       fd.append('isPrimary', 'false')
-      try { await engineeringApi.uploadDrawing(fd) } catch (e: any) {
+      try {
+        const c = await engineeringApi.uploadDrawing(fd)
+        // Package link: the finish drawing's first revision is made from this casting revision
+        const castingRevisionId = (c.revisions ?? []).find((r: any) => r.isCurrent)?.id
+        if (revisionId && castingRevisionId) await engineeringApi.setRevisionCasting(revisionId, castingRevisionId)
+      } catch (e: any) {
         toast({ title: 'Casting drawing not attached', description: `${e?.response?.data?.message ?? e?.message ?? ''} — add it in the Drawings tab`, variant: 'destructive' })
       }
     }

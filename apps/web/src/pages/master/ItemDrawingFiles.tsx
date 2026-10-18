@@ -110,7 +110,7 @@ function DrawingCard({ drawing, itemId, kind, unused }: {
                 <Button size="sm" variant="outline"><Eye className="mr-1 h-3.5 w-3.5" />View</Button>
               </a>
             )}
-            {editing && !drawing.isPrimary && (
+            {editing && !drawing.isPrimary && kind === 'FINISH' && (
               <Button size="sm" variant="outline" disabled={primary.isPending}
                 onClick={() => window.confirm(`Make ${drawing.drawingNo} the primary drawing? The routing and item are built for the primary drawing.`) && primary.mutate()}>
                 <Star className="mr-1 h-3.5 w-3.5" />Make primary
@@ -243,7 +243,10 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
   const finishAll = drawings.filter(d => FINISH_TYPES.includes(d.drawingType ?? 'PART'))
   const finish = finishAll.find(d => d.isPrimary) ?? null
   const unusedFinish = finishAll.filter(d => d !== finish)
-  const castingDrawing = drawings.find(d => d.drawingType === 'CASTING') ?? null
+  const castingAll = drawings.filter(d => d.drawingType === 'CASTING')
+  const castingDrawing = castingAll[0] ?? null
+  // Extra casting drawings (old data): listed with the unused drawings
+  const extraCastings = castingAll.slice(1)
   const legacyDocs = drawings.filter(d => LEGACY_DOC_TYPES.includes(d.drawingType ?? ''))
 
   const { data: finishDetail } = useQuery({
@@ -334,6 +337,23 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
       </div>
 
       {/* ── One row per finish revision: finish drawing · 3D model · casting drawing ── */}
+      {!finish && (
+        <div className="rounded-md border px-4 py-3 text-sm">
+          <p className="font-medium">No finish drawing yet</p>
+          <p className="text-muted-foreground">
+            {editing ? 'Use "Upload finish drawing" — it becomes the item\'s primary drawing and is read for dimensions.' : 'Click "Edit" at the top to upload it.'}
+          </p>
+          {castingDrawing && (
+            <p className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="text-muted-foreground">Casting / forging drawing:</span>
+              {link(castingDrawing.currentRevisionData?.filePath, <><span className="font-mono">{castingDrawing.drawingNo}</span> Rev {castingDrawing.currentRevision ?? '—'}</>, <FileText className="h-3.5 w-3.5" />)
+                ?? <span><span className="font-mono">{castingDrawing.drawingNo}</span> Rev {castingDrawing.currentRevision ?? '—'}</span>}
+              <span className="text-xs text-muted-foreground">— linked to the finish drawing when you upload it</span>
+            </p>
+          )}
+        </div>
+      )}
+
       {finish && (
         <div className="overflow-x-auto rounded-md border">
           <table className="w-full text-sm">
@@ -438,14 +458,17 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
         <CastingCheckPanel itemId={itemId} revisionId={castingCheck.revisionId} label={castingCheck.label} onClose={() => setCastingCheck(null)} />
       )}
 
-      {unusedFinish.length > 0 && (
+      {(unusedFinish.length > 0 || extraCastings.length > 0) && (
         <details className="rounded-md border bg-muted/20 px-3 py-2">
-          <summary className="cursor-pointer text-sm text-muted-foreground">Other part drawings on this item — not used ({unusedFinish.length})</summary>
+          <summary className="cursor-pointer text-sm text-muted-foreground">Other drawings on this item — not used ({unusedFinish.length + extraCastings.length})</summary>
           <p className="mt-2 text-xs text-muted-foreground">
-            Separate drawings (another number), not revisions of the finish drawing. Make one primary to use it instead,
-            or remove it from the item if it was attached by mistake.
+            Separate drawings (another number), not revisions of the package's drawings. Make a part drawing primary to use it
+            instead, or remove a drawing from the item if it was attached by mistake.
           </p>
-          <div className="mt-2 space-y-2">{unusedFinish.map(d => <DrawingCard key={d.id} drawing={d} itemId={itemId} kind="FINISH" unused />)}</div>
+          <div className="mt-2 space-y-2">
+            {unusedFinish.map(d => <DrawingCard key={d.id} drawing={d} itemId={itemId} kind="FINISH" unused />)}
+            {extraCastings.map(d => <DrawingCard key={d.id} drawing={d} itemId={itemId} kind="CASTING" unused />)}
+          </div>
         </details>
       )}
 
@@ -496,7 +519,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
           <UploadForm inDialog itemId={itemId} drawingId={finish.id} kind="FINISH" title="New revision"
             revisionOf={{ drawingNo: finish.drawingNo, currentRevision: finish.currentRevision }}
             defaultRevision={nextRevision(finish.currentRevision)}
-            casting={castingDrawing ? { id: castingDrawing.id, drawingNo: castingDrawing.drawingNo, currentRevision: castingDrawing.currentRevision, currentRevisionId: currentCasting?.id ?? null } : null}
+            casting={castingDrawing ? { id: castingDrawing.id, drawingNo: castingDrawing.drawingNo, currentRevision: castingDrawing.currentRevision, currentRevisionId: currentCasting?.id ?? castingDrawing.currentRevisionData?.id ?? null } : null}
             onCancel={close}
             onDone={(res) => {
               close()
@@ -507,7 +530,15 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
       </Modal>
       <Modal open={dialog?.type === 'finish'} onOpenChange={(o) => { if (!o) close() }} size="lg" title="Upload finish (machining) drawing"
         description="It becomes the item's primary drawing and is read for dimensions.">
-        {dialog?.type === 'finish' && <UploadForm inDialog itemId={itemId} newDrawing kind="FINISH" title="Finish drawing" defaultRevision="A" onCancel={close} onDone={() => { close(); refresh() }} />}
+        {dialog?.type === 'finish' && (
+          <UploadForm inDialog itemId={itemId} newDrawing kind="FINISH" title="Finish drawing" defaultRevision="A" onCancel={close}
+            casting={castingDrawing ? { id: castingDrawing.id, drawingNo: castingDrawing.drawingNo, currentRevision: castingDrawing.currentRevision, currentRevisionId: currentCasting?.id ?? castingDrawing.currentRevisionData?.id ?? null } : null}
+            onDone={(res) => {
+              close()
+              refresh()
+              if (res?.castingRevisionId) setCastingCheck({ revisionId: res.castingRevisionId, label: res.castingLabel ?? 'Casting drawing' })
+            }} />
+        )}
       </Modal>
       <Modal open={dialog?.type === 'casting'} onOpenChange={(o) => { if (!o) close() }} size="lg"
         title={dialog?.type === 'casting' ? `Casting / forging drawing of Rev ${dialog.finishRev.revision}` : ''}

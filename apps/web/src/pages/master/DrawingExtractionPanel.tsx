@@ -383,7 +383,7 @@ export function UploadForm({ itemId, drawingId, newDrawing, title, defaultRevisi
           <legend className="px-1 text-sm font-medium">Casting / forging drawing of this revision</legend>
           <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
             {(casting
-              ? [['SAME', `Same as before — ${casting.drawingNo} Rev ${casting.currentRevision ?? '—'}`], ['CHANGED', 'Casting changed — new revision'], ['NONE', 'No casting (bar stock)']]
+              ? [['SAME', `${drawingId ? 'Same as before' : 'Made from'} — ${casting.drawingNo} Rev ${casting.currentRevision ?? '—'}`], ['CHANGED', drawingId ? 'Casting changed — new revision' : `A new revision of ${casting.drawingNo}`], ['NONE', 'No casting (bar stock)']]
               : [['NONE', 'No casting (bar stock)'], ['ADD', 'Add the casting / forging drawing']]
             ).map(([value, label]) => (
               <label key={value} className="flex items-center gap-1.5">
