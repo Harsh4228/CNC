@@ -86,32 +86,36 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const saveMutation = useMutation({
     mutationFn: () => {
       const missing = ops.findIndex(op => !op.operationId)
-      if (missing >= 0) throw new Error(`Step ${(missing + 1) * 10}: choose the operation`)
-      return masterApi.updateRoutingOperations(routingId, ops.map((op, i) => ({
+      if (missing >= 0) throw new Error(`Step ${missing + 1}: choose the operation`)
+      return masterApi.updateRoutingOperations(routingId, ops.map((op, i) => {
+        // Outsourced: the vendor does the work — no machine, times, cutting data, tools or NC program
+        const ext = op.isExternal
+        const mc = <T,>(v: T) => (ext ? null : v)
+        return {
         // Existing steps keep their id so drawing dimensions, NC programs and job cards stay linked
         id: op.id || undefined,
         operationId: op.operationId,
-        machineType: op.machineType || null,
-        setupTimeMin: num(op.setupTimeMin),
-        cycleTimeMin: num(op.cycleTimeMin),
+        machineType: mc(op.machineType || null),
+        setupTimeMin: mc(num(op.setupTimeMin)),
+        cycleTimeMin: mc(num(op.cycleTimeMin)),
         isExternal: op.isExternal,
         vendorId: op.isExternal ? op.vendorId || null : null,
         externalRate: op.isExternal ? num(op.externalRate) ?? null : null,
         externalRateUnit: op.isExternal && num(op.externalRate) !== undefined ? op.externalRateUnit || 'PIECE' : null,
         notes: op.notes,
-        cuttingSpeedMmin: num(op.cuttingSpeedMmin),
-        feedMmRev: num(op.feedMmRev),
-        depthOfCutMm: num(op.depthOfCutMm),
-        spindleRpm: num(op.spindleRpm),
-        coolantType: op.coolantType,
-        fixtureCode: op.fixtureCode,
-        surfaceFinishRa: num(op.surfaceFinishRa),
+        cuttingSpeedMmin: mc(num(op.cuttingSpeedMmin)),
+        feedMmRev: mc(num(op.feedMmRev)),
+        depthOfCutMm: mc(num(op.depthOfCutMm)),
+        spindleRpm: mc(num(op.spindleRpm)),
+        coolantType: mc(op.coolantType),
+        fixtureCode: mc(op.fixtureCode),
+        surfaceFinishRa: mc(num(op.surfaceFinishRa)),
         workInstructions: op.workInstructions,
         qualityCheckType: op.qualityCheckType,
         inspectionFrequency: num(op.inspectionFrequency),
-        ncProgramRef: op.ncProgramRef,
+        ncProgramRef: mc(op.ncProgramRef),
         sequence: i + 1,
-        tools: op.tools.filter(t => t.toolId).map(t => ({
+        tools: ext ? [] : op.tools.filter(t => t.toolId).map(t => ({
           toolId: t.toolId,
           toolPosition: t.toolPosition,
           quantity: Number(t.quantity) || 1,
@@ -130,7 +134,8 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
           checkFrequency: g.checkFrequency,
           notes: g.notes,
         })),
-      })))
+      }
+      }))
     },
     onSuccess: () => {
       setDirty(false)
@@ -232,12 +237,22 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                       </SelectContent>
                     </Select>
                   )}
-                  {op.machineType && <Badge variant="secondary" className="text-xs">{op.machineType}</Badge>}
-                  {op.setupTimeMin != null && op.setupTimeMin !== '' && <span className="text-xs text-muted-foreground">Setup {op.setupTimeMin} min</span>}
-                  {op.cycleTimeMin != null && op.cycleTimeMin !== '' && <span className="text-xs text-muted-foreground">Cycle {op.cycleTimeMin} min</span>}
-                  {op.ncProgramRef && <span className="rounded bg-blue-50 px-1 font-mono text-xs text-blue-700">NC: {op.ncProgramRef}</span>}
-                  {op.isExternal && <Badge variant="outline" className="text-xs">Outsourced</Badge>}
-                  {op.tools.length > 0 && <span className="text-xs text-muted-foreground"><Wrench className="mr-0.5 inline h-3 w-3" />{op.tools.length} tools</span>}
+                  {op.isExternal ? (
+                    <>
+                      <Badge variant="outline" className="text-xs">Outsourced</Badge>
+                      {op.externalRate != null && op.externalRate !== '' && (
+                        <span className="text-xs text-muted-foreground">₹{op.externalRate} / {op.externalRateUnit === 'KG' ? 'kg' : 'pc'}</span>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {op.machineType && <Badge variant="secondary" className="text-xs">{op.machineType}</Badge>}
+                      {op.setupTimeMin != null && op.setupTimeMin !== '' && <span className="text-xs text-muted-foreground">Setup {op.setupTimeMin} min</span>}
+                      {op.cycleTimeMin != null && op.cycleTimeMin !== '' && <span className="text-xs text-muted-foreground">Cycle {op.cycleTimeMin} min</span>}
+                      {op.ncProgramRef && <span className="rounded bg-blue-50 px-1 font-mono text-xs text-blue-700">NC: {op.ncProgramRef}</span>}
+                      {op.tools.length > 0 && <span className="text-xs text-muted-foreground"><Wrench className="mr-0.5 inline h-3 w-3" />{op.tools.length} tools</span>}
+                    </>
+                  )}
                   {op.gauges.length > 0 && <span className="text-xs text-muted-foreground"><Gauge className="mr-0.5 inline h-3 w-3" />{op.gauges.length} checks</span>}
                 </div>
                 <div className="flex gap-1">
@@ -245,7 +260,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                     {isOpen ? <EyeOff className="mr-1 h-3 w-3" /> : <Eye className="mr-1 h-3 w-3" />}
                     {isOpen ? 'Collapse' : readOnly ? 'Details' : 'Edit details'}
                   </Button>
-                  {!readOnly && (
+                  {!readOnly && !op.isExternal && (
                     <Button variant="ghost" size="sm" className="h-7 text-xs text-violet-700"
                       disabled={!op.id}
                       title={op.id ? 'Create / manage the NC program of this step (AI, write or upload)' : 'Save the new step first'}
@@ -266,14 +281,20 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                 <div className="border-t px-4 pb-4">
                   <Tabs defaultValue="params" className="mt-3">
                     <TabsList className="h-8">
-                      <TabsTrigger value="params" className="h-7 text-xs"><Settings2 className="mr-1 h-3 w-3" />Parameters</TabsTrigger>
-                      <TabsTrigger value="tooling" className="h-7 text-xs"><Wrench className="mr-1 h-3 w-3" />Tooling ({op.tools.length})</TabsTrigger>
+                      <TabsTrigger value="params" className="h-7 text-xs"><Settings2 className="mr-1 h-3 w-3" />{op.isExternal ? 'Vendor' : 'Parameters'}</TabsTrigger>
+                      {!op.isExternal && <TabsTrigger value="tooling" className="h-7 text-xs"><Wrench className="mr-1 h-3 w-3" />Tooling ({op.tools.length})</TabsTrigger>}
                       <TabsTrigger value="quality" className="h-7 text-xs"><Gauge className="mr-1 h-3 w-3" />Quality ({op.gauges.length})</TabsTrigger>
                       <TabsTrigger value="instructions" className="h-7 text-xs"><FileText className="mr-1 h-3 w-3" />Instructions</TabsTrigger>
                     </TabsList>
 
                     {/* PARAMETERS */}
                     <TabsContent value="params" className="mt-3 space-y-3">
+                      <label className="flex w-fit items-center gap-2">
+                        <Checkbox checked={op.isExternal} onCheckedChange={v => updateOp(opIndex, 'isExternal', !!v)} disabled={readOnly} />
+                        <span className="text-xs font-medium">Outsourced (done by a vendor)</span>
+                        {op.isExternal && <span className="text-xs text-muted-foreground">— machine, cutting data, tools and NC program don't apply</span>}
+                      </label>
+                      {!op.isExternal && (
                       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                         {field('Machine type', (
                           <Select value={op.machineType || NONE} onValueChange={v => updateOp(opIndex, 'machineType', v === NONE ? null : v)} disabled={readOnly}>
@@ -302,11 +323,8 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                         ))}
                         {field('Surface finish Ra (µm)', <Input className={`h-8 text-xs ${ed}`} type="number" step="0.1" value={op.surfaceFinishRa ?? ''} onChange={e => updateOp(opIndex, 'surfaceFinishRa', e.target.value)} disabled={readOnly} />)}
                         {field('Fixture / jig code', <Input className={`h-8 text-xs ${ed}`} value={op.fixtureCode ?? ''} onChange={e => updateOp(opIndex, 'fixtureCode', e.target.value)} placeholder="JIG-001" disabled={readOnly} />)}
-                        <div className="flex items-center gap-2 pt-4">
-                          <Checkbox checked={op.isExternal} onCheckedChange={v => updateOp(opIndex, 'isExternal', !!v)} disabled={readOnly} />
-                          <span className="text-xs">Outsourced (done by a vendor)</span>
-                        </div>
                       </div>
+                      )}
                       {op.isExternal && (
                         <div className="grid grid-cols-2 gap-3 rounded-md border border-dashed p-3 md:grid-cols-4">
                           {field('Vendor', <VendorCombobox value={op.vendorId ?? ''} onChange={(v: string) => updateOp(opIndex, 'vendorId', v)} disabled={readOnly} className={ed} />)}
@@ -326,7 +344,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                     </TabsContent>
 
                     {/* TOOLING */}
-                    <TabsContent value="tooling" className="mt-3">
+                    {!op.isExternal && <TabsContent value="tooling" className="mt-3">
                       <div className="overflow-x-auto rounded-md border">
                         <table className="w-full text-xs">
                           <thead className="bg-muted/50">
@@ -370,7 +388,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                       {!readOnly && (
                         <Button size="sm" variant="outline" className="mt-2 h-7 text-xs" onClick={() => addTool(opIndex)}><Plus className="mr-1 h-3 w-3" />Add tool</Button>
                       )}
-                    </TabsContent>
+                    </TabsContent>}
 
                     {/* QUALITY */}
                     <TabsContent value="quality" className="mt-3">

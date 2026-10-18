@@ -213,7 +213,7 @@ describe('machine hour rate (master/machineCost.ts)', () => {
     expect(mc.lineCostPerHour({ basis: 'PER_HOUR', amount: '100' } as never, m)).toBe(125)
     expect(mc.lineCostPerHour({ basis: 'PER_MONTH', amount: '20800' } as never, m)).toBe(125)
     expect(mc.lineCostPerHour({ basis: 'PER_YEAR', amount: '249600' } as never, m)).toBe(125)
-    expect(mc.lineCostPerHour({ basis: 'PER_KWH', amount: '10' } as never, m)).toBe(105) // 10 × 15 kW × 70 %
+    expect(mc.lineCostPerHour({ basis: 'PER_KWH', amount: '10' } as never, m)).toBe(150) // 10 × 15 kW (full rated power)
     expect(mc.lineCostPerHour({ basis: 'PER_HOUR', amount: 'abc' } as never, m)).toBe(0)
   })
 

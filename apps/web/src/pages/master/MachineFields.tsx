@@ -63,7 +63,6 @@ export const machineSchema = z.object({
   shiftCapacityHours: z.string(),
   shiftsPerDay: z.string(),
   workingDaysPerMonth: z.string(),
-  avgLoadPercent: z.string(),
 
   purchaseCost: z.string(),
   installationCost: z.string(),
@@ -90,7 +89,7 @@ export const EMPTY_MACHINE: MachineFormData = {
   controllerMake: '', manufacturer: '', model: '', serialNo: '', yearOfManufacture: '', location: '',
   numberOfAxes: '', spindleMaxRpm: '', spindlePowerKw: '', energyRatingKw: '', toolMagazineCapacity: '',
   xTravelMm: '', yTravelMm: '', zTravelMm: '', tableSize: '', maxJobWeightKg: '', maxTurningDiaMm: '',
-  shiftCapacityHours: '', shiftsPerDay: '', workingDaysPerMonth: '', avgLoadPercent: '',
+  shiftCapacityHours: '', shiftsPerDay: '', workingDaysPerMonth: '',
   purchaseCost: '0', installationCost: '0', salvageValue: '0', usefulLifeYears: '', depreciationRate: '',
   purchaseDate: '', installationDate: '', warrantyExpiry: '', amcExpiry: '',
   hourlyRate: '', notes: '', costs: [],
@@ -106,7 +105,7 @@ export function machineToForm(m: Machine): MachineFormData {
     xTravelMm: str(m.xTravelMm), yTravelMm: str(m.yTravelMm), zTravelMm: str(m.zTravelMm), tableSize: str(m.tableSize),
     maxJobWeightKg: str(m.maxJobWeightKg), maxTurningDiaMm: str(m.maxTurningDiaMm),
     shiftCapacityHours: str(m.shiftCapacityHours), shiftsPerDay: str(m.shiftsPerDay),
-    workingDaysPerMonth: str(m.workingDaysPerMonth), avgLoadPercent: str(m.avgLoadPercent),
+    workingDaysPerMonth: str(m.workingDaysPerMonth),
     purchaseCost: str(m.purchaseCost ?? 0), installationCost: str(m.installationCost ?? 0), salvageValue: str(m.salvageValue ?? 0),
     usefulLifeYears: str(m.usefulLifeYears), depreciationRate: str(m.depreciationRate),
     purchaseDate: dateStr(m.purchaseDate), installationDate: dateStr(m.installationDate),
@@ -125,7 +124,7 @@ export function machinePayload(d: MachineFormData, withCosts: boolean) {
     // Cost fields were never loaded for this role — leave them untouched on the server
     const {
       purchaseCost: _pc, installationCost: _ic, salvageValue: _sv, usefulLifeYears: _ul,
-      depreciationRate: _dr, hourlyRate: _hr, avgLoadPercent: _al, ...rest
+      depreciationRate: _dr, hourlyRate: _hr, ...rest
     } = fields
     return rest
   }
@@ -145,7 +144,7 @@ export function machineErrorMessage(error: any): string | undefined {
 
 /** Only the inputs of the machine hour rate — the preview query is keyed on these. */
 const RATE_FIELDS = [
-  'shiftCapacityHours', 'shiftsPerDay', 'workingDaysPerMonth', 'energyRatingKw', 'avgLoadPercent',
+  'shiftCapacityHours', 'shiftsPerDay', 'workingDaysPerMonth', 'energyRatingKw',
   'purchaseCost', 'installationCost', 'salvageValue', 'usefulLifeYears', 'depreciationRate',
 ] as const
 
@@ -232,7 +231,6 @@ export function MachineFields({ form, showCosts, part = 'all' }: { form: Form; s
           <FormField label="Hours per Shift">{numInput('shiftCapacityHours', '8')}</FormField>
           <FormField label="Shifts per Day">{numInput('shiftsPerDay', '1', '1')}</FormField>
           <FormField label="Working Days / Month">{numInput('workingDaysPerMonth', '26', '1')}</FormField>
-          {showCosts && <FormField label="Avg Power Load (%)" hint="Blank = 100%">{numInput('avgLoadPercent', '70')}</FormField>}
         </CardContent>
       </Card>}
 

@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, FileText, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, FileText, Plus, Trash2 } from 'lucide-react'
 import { useForm, Controller } from 'react-hook-form'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -14,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
-import { salesApi } from '@/lib/api'
+import { salesApi, masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 
 type AddItemForm = { itemId: string; qty: string; lotSize: string; drawingNo: string; notes: string }
@@ -35,9 +35,23 @@ export default function RFQDetail() {
   const isOpen = rfq?.status === 'OPEN'
 
   // Add item form
-  const { control, register, handleSubmit, reset: resetAdd, formState: { errors: addErrors } } = useForm<AddItemForm>({
+  const { control, register, handleSubmit, reset: resetAdd, watch: watchAdd, setValue: setAddValue, formState: { errors: addErrors } } = useForm<AddItemForm>({
     defaultValues: { itemId: '', qty: '', lotSize: '', drawingNo: '', notes: '' },
   })
+
+  // The picked item: its primary drawing goes on the line, the rest is shown so the right part is quoted
+  const pickedItemId = watchAdd('itemId')
+  const { data: pickedItem, isFetching: pickedLoading } = useQuery({
+    queryKey: ['item', pickedItemId],
+    queryFn: () => masterApi.getItem(pickedItemId),
+    enabled: !!pickedItemId,
+  })
+  const picked = pickedItemId && pickedItem?.id === pickedItemId ? pickedItem : null
+  const primaryDrawing = picked?.drawings?.find((d: any) => d.isPrimary) ?? picked?.drawings?.[0] ?? null
+  const rfqCustomerId = rfq?.customer?.id ?? rfq?.customerId
+  useEffect(() => {
+    setAddValue('drawingNo', primaryDrawing?.drawingNo ?? '')
+  }, [pickedItemId, primaryDrawing?.drawingNo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const addItemMutation = useMutation({
     mutationFn: (data: AddItemForm) =>
@@ -205,10 +219,43 @@ export default function RFQDetail() {
                       placeholder="100"
                     />
                   </FormField>
-                  <FormField label="Drawing No.">
-                    <Input {...register('drawingNo')} placeholder="DWG-001" />
+                  <FormField label="Lot size (pcs / setup)" hint="Blank = whole qty">
+                    <Input {...register('lotSize')} type="number" min="1" placeholder="= qty" />
                   </FormField>
                 </div>
+                {pickedItemId && (
+                  <div className="space-y-1.5 rounded-md bg-muted/50 p-2.5 text-xs">
+                    {!picked ? (
+                      <p className="text-muted-foreground">{pickedLoading ? 'Loading item…' : 'Item details not available'}</p>
+                    ) : (
+                      <>
+                        <div>
+                          <span className="text-muted-foreground">Drawing: </span>
+                          {primaryDrawing ? (
+                            <>
+                              <span className="font-mono font-medium">{primaryDrawing.drawingNo}</span>
+                              {primaryDrawing.title && <span> — {primaryDrawing.title}</span>}
+                              {primaryDrawing.currentRevision && <span className="text-muted-foreground"> · Rev {primaryDrawing.currentRevision}</span>}
+                              {primaryDrawing.isPrimary && <Badge variant="outline" className="ml-1.5 text-[10px]">Primary</Badge>}
+                            </>
+                          ) : <span className="text-amber-700">no drawing on this item</span>}
+                        </div>
+                        <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-muted-foreground">
+                          {picked.customerPartNo && <span>Customer part: <span className="font-mono text-foreground">{picked.customerPartNo}</span></span>}
+                          {picked.materialSpec && <span>Material: <span className="text-foreground">{picked.materialSpec}</span></span>}
+                          {picked.weightKg && <span>Finish weight: <span className="text-foreground">{Number(picked.weightKg)} kg</span></span>}
+                          {picked.customer?.name && <span>Customer: <span className="text-foreground">{picked.customer.name}</span></span>}
+                        </div>
+                        {picked.status !== 'RELEASED' && (
+                          <p className="flex items-center gap-1 text-amber-700"><AlertTriangle className="h-3 w-3" />Item is still Draft — release it (approved drawing + routing) before it can be quoted</p>
+                        )}
+                        {picked.customerId && rfqCustomerId && picked.customerId !== rfqCustomerId && (
+                          <p className="flex items-center gap-1 text-amber-700"><AlertTriangle className="h-3 w-3" />This item belongs to another customer ({picked.customer?.name ?? 'other'})</p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
                 <FormField label="Notes">
                   <Input {...register('notes')} placeholder="Special requirements..." />
                 </FormField>
