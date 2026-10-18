@@ -7,6 +7,7 @@ import { lotStatusEnum } from './stores.schema'
 // Items that ARRIVE to be machined (a casting, a blank): bought from a vendor (the shop's own stock) or sent by a
 // customer on their challan (the customer's stock — job work). Materials (bar, inserts, coolant) are a separate master.
 export const itemOwnerEnum = pgEnum('item_owner', ['OWN', 'CUSTOMER'])
+export const itemTxnTypeEnum = pgEnum('item_txn_type', ['RECEIPT', 'ISSUE', 'ADJUSTMENT'])
 export const itemReceiptSourceEnum = pgEnum('item_receipt_source', ['VENDOR', 'CUSTOMER'])
 
 /** One inward challan: what arrived, from whom, on which challan. */
@@ -71,6 +72,33 @@ export const itemIssues = pgTable('item_issues', {
   lotIdx: index('item_issues_lot_idx').on(t.lotId),
 }))
 
+/**
+ * Every movement of item stock, never edited or deleted: who did it, when, how much, and the balance after it.
+ * qty is signed (+ in, − out); balance_after is the item's on-hand quantity for that owner (own stock, or one customer's).
+ */
+export const itemStockLedger = pgTable('item_stock_ledger', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  itemId: uuid('item_id').notNull().references(() => items.id),
+  lotId: uuid('lot_id').references(() => itemLots.id),
+  ownerType: itemOwnerEnum('owner_type').notNull(),
+  customerId: uuid('customer_id').references(() => customers.id),
+  txnType: itemTxnTypeEnum('txn_type').notNull(),
+  qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
+  balanceAfter: numeric('balance_after', { precision: 12, scale: 3 }).notNull(),
+  // What caused it: the inward receipt, or the work order it was issued to
+  referenceType: varchar('reference_type', { length: 30 }),
+  referenceId: uuid('reference_id'),
+  referenceNo: varchar('reference_no', { length: 50 }),
+  // The sender's challan for a receipt (the paper the quantity came from)
+  challanNo: varchar('challan_no', { length: 100 }),
+  notes: text('notes'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  itemIdx: index('item_stock_ledger_item_idx').on(t.itemId, t.createdAt),
+  customerIdx: index('item_stock_ledger_customer_idx').on(t.customerId),
+}))
+
 export const itemReceiptsRelations = relations(itemReceipts, ({ one, many }) => ({
   vendor: one(vendors, { fields: [itemReceipts.vendorId], references: [vendors.id] }),
   customer: one(customers, { fields: [itemReceipts.customerId], references: [customers.id] }),
@@ -80,3 +108,4 @@ export const itemReceiptsRelations = relations(itemReceipts, ({ one, many }) => 
 export type ItemReceipt = typeof itemReceipts.$inferSelect
 export type ItemLot = typeof itemLots.$inferSelect
 export type ItemIssue = typeof itemIssues.$inferSelect
+export type ItemStockLedgerRow = typeof itemStockLedger.$inferSelect

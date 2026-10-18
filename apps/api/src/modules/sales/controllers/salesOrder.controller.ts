@@ -3,6 +3,7 @@ import { eq, and, count, desc, ilike, or, inArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { quotations, salesOrders, soItems, items, customers } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
+import { assertItemsForCustomer } from '@/modules/master/itemRules'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
 import type { CreateSalesOrder, UpdateSalesOrder, SoItemInput, ListParams } from '../sales.validation'
@@ -164,6 +165,7 @@ export const salesOrderController = {
       const data = req.body as CreateSalesOrder
       const createdBy = req.user!.userId
       await assertActiveCustomer(data.customerId)
+      await assertItemsForCustomer((data.items ?? []).map(i => i.itemId), data.customerId)
       if (data.quotationId) {
         const [quot] = await db.select({ id: quotations.id }).from(quotations).where(eq(quotations.id, data.quotationId)).limit(1)
         if (!quot) throw new AppError('Quotation not found', 404)
@@ -230,6 +232,8 @@ export const salesOrderController = {
       const soId = req.params.id
       const data = req.body as SoItemInput
       await assertOpenSalesOrder(soId, 'add items to')
+      const [so] = await db.select({ customerId: salesOrders.customerId }).from(salesOrders).where(eq(salesOrders.id, soId)).limit(1)
+      if (so) await assertItemsForCustomer([data.itemId], so.customerId)
       const [item] = await db.insert(soItems).values({ ...data, soId })
         .returning({ id: soItems.id, itemId: soItems.itemId, qty: soItems.qty, unitPrice: soItems.unitPrice })
       success(res, item, 'SO item added', 201)

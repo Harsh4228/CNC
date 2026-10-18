@@ -1,6 +1,6 @@
 // Item inward (vendor or customer challan), item stock and issue to a work order.
 import { z } from 'zod'
-import { itemReceiptSourceEnum } from '@/db/schema/itemStock.schema'
+import { itemReceiptSourceEnum, itemTxnTypeEnum } from '@/db/schema/itemStock.schema'
 import { uuid, optText, optDate, listQueryWith } from '@/utils/validation'
 
 const isBlank = (v: unknown) => v === '' || v === undefined || v === null
@@ -71,7 +71,15 @@ export const itemReceiptListQuery = listQueryWith({
   vendorId: uuid.optional(),
 })
 
+export const itemLedgerQuery = listQueryWith({
+  itemId: uuid.optional(),
+  customerId: uuid.optional(),
+  owner: z.enum(['OWN', 'CUSTOMER']).optional(),
+  txnType: z.enum(itemTxnTypeEnum.enumValues).optional(),
+})
+
 export type ReceiveItemsInput = z.infer<typeof receiveItemsSchema>
 export type IssueItemInput = z.infer<typeof issueItemSchema>
 export type ItemLotListQuery = z.infer<typeof itemLotListQuery>
+export type ItemLedgerQuery = z.infer<typeof itemLedgerQuery>
 export type ItemReceiptListQuery = z.infer<typeof itemReceiptListQuery>

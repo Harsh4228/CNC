@@ -15,6 +15,7 @@ import { success } from '@/utils/response'
 import { canSeeCosts } from '@/utils/visibility'
 import { emitToRoom } from '@/sockets'
 import { assertItemsReleased } from '@/modules/master/itemRelease'
+import { issuedQtyForWo } from '@/modules/stores/itemStockLedger'
 import { closeOpenDowntime } from '@/modules/shopfloor/shopfloorOps'
 import { workOrderTimeAnalysis } from '@/modules/shopfloor/pieceTracking'
 import { TERMINAL_TASK } from '../taskRules'
@@ -319,6 +320,11 @@ export const workOrderController = {
         const wo = await lockWorkOrder(tx, woId)
         if (wo.status !== 'PLANNED') throw new AppError(`Work order ${wo.woNo} is ${wo.status} — only a PLANNED work order can be released`, 400)
         await assertItemsReleased([wo.itemId], 'release the work order')
+        // The incoming item (from the vendor or the customer) must be issued to the work order before it can start
+        const issued = await issuedQtyForWo(tx, wo.id)
+        if (issued + 1e-9 < Number(wo.qty)) {
+          throw new AppError(`Issue the item to ${wo.woNo} before releasing it: ${issued} of ${Number(wo.qty)} issued (Stores → Item Stock → Issue)`, 422)
+        }
 
         const qty = Number(wo.qty)
         if (!Number.isInteger(qty) || qty < 1) throw new AppError('The work order quantity must be a whole number of pieces to release it', 422)

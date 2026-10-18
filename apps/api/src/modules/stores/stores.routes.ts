@@ -11,7 +11,7 @@ import { pieceController as piece } from './controllers/piece.controller'
 import { ledgerController as ledger } from './controllers/ledger.controller'
 import { issueController as issue } from './controllers/issue.controller'
 import { itemStockController as itemStock } from './controllers/itemStock.controller'
-import { receiveItemsSchema, issueItemSchema, itemLotListQuery, itemReceiptListQuery } from './itemStock.validation'
+import { receiveItemsSchema, issueItemSchema, itemLotListQuery, itemReceiptListQuery, itemLedgerQuery } from './itemStock.validation'
 
 const router = Router()
 
@@ -49,6 +49,8 @@ router.get('/item-receipts/:id', staff, validate({ params: idParams }), itemStoc
 router.post('/item-receipts', storeKeepers, validate({ body: receiveItemsSchema }), itemStock.receive)
 router.get('/item-lots', staff, validate({ query: itemLotListQuery }), itemStock.listLots)
 router.post('/item-issues', storeKeepers, validate({ body: issueItemSchema }), itemStock.issue)
+router.get('/item-stock-ledger', staff, validate({ query: itemLedgerQuery }), itemStock.ledger)
+router.get('/item-stock/work-orders/:id', staff, validate({ params: idParams }), itemStock.workOrderReconciliation)
 router.get('/item-ledger/customers/:id', staff, validate({ params: idParams }), itemStock.customerLedger)
 
 export default router

@@ -702,6 +702,8 @@ export const storesApi = {
   getItemReceipt: (id: string) => api.get(`/stores/item-receipts/${id}`).then((r) => r.data),
   getItemLots: (params?: Record<string, unknown>) => api.get('/stores/item-lots', { params }).then((r) => r.data),
   issueItem: (data: unknown) => api.post('/stores/item-issues', data).then((r) => r.data),
+  getItemStockLedger: (params?: Record<string, unknown>) => api.get('/stores/item-stock-ledger', { params }).then((r) => r.data),
+  getWorkOrderItemReconciliation: (woId: string) => api.get(`/stores/item-stock/work-orders/${woId}`).then((r) => r.data),
   getCustomerItemLedger: (customerId: string) => api.get(`/stores/item-ledger/customers/${customerId}`).then((r) => r.data),
   getStock: (params?: Record<string, unknown>) =>
     api.get('/stores/stock', { params }).then((r) => r.data),

@@ -511,6 +511,8 @@ exports[`routes of every module stay the same 1`] = `
     "POST /item-receipts  handlers=3",
     "GET /item-lots  handlers=3",
     "POST /item-issues  handlers=3",
+    "GET /item-stock-ledger  handlers=3",
+    "GET /item-stock/work-orders/:id  handlers=3",
     "GET /item-ledger/customers/:id  handlers=3",
   ],
   "toolroom/toolroom.routes.ts": [

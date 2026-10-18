@@ -2,14 +2,16 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, desc, count, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  items, vendors, customers, workOrders, itemReceipts, itemReceiptLines, itemLots, itemIssues,
+  items, vendors, customers, workOrders, itemReceipts, itemReceiptLines, itemLots, itemIssues, itemStockLedger, users, employees,
+  productionLots, productionPieces,
 } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { assertWholeQty } from '@/utils/units'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
-import type { ReceiveItemsInput, IssueItemInput, ItemLotListQuery, ItemReceiptListQuery } from '../itemStock.validation'
+import type { ReceiveItemsInput, IssueItemInput, ItemLotListQuery, ItemReceiptListQuery, ItemLedgerQuery } from '../itemStock.validation'
 import { pageOf, whereOf, round3 } from '../stores.helpers'
+import { recordItemMovement } from '../itemStockLedger'
 
 // Items are counted in the item's own unit (pieces for a casting, kg for a bar-like item).
 // An item is either the shop's own stock (bought from a vendor) or a customer's (job work, sent on their challan).
@@ -17,6 +19,81 @@ import { pageOf, whereOf, round3 } from '../stores.helpers'
 const OPEN_WO = ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
 
 export const itemStockController = {
+  /** GET /item-stock-ledger — every movement of item stock, newest first, with who did it. */
+  ledger: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const q = req.query as unknown as ItemLedgerQuery
+      const { page, pageSize, offset } = pageOf(q, 50)
+      const where = whereOf([
+        q.itemId ? eq(itemStockLedger.itemId, q.itemId) : undefined,
+        q.customerId ? eq(itemStockLedger.customerId, q.customerId) : undefined,
+        q.owner ? eq(itemStockLedger.ownerType, q.owner) : undefined,
+        q.txnType ? eq(itemStockLedger.txnType, q.txnType) : undefined,
+      ])
+      const rows = await db
+        .select({
+          id: itemStockLedger.id, createdAt: itemStockLedger.createdAt, txnType: itemStockLedger.txnType, qty: itemStockLedger.qty,
+          balanceAfter: itemStockLedger.balanceAfter, ownerType: itemStockLedger.ownerType, referenceType: itemStockLedger.referenceType,
+          referenceNo: itemStockLedger.referenceNo, challanNo: itemStockLedger.challanNo, notes: itemStockLedger.notes,
+          itemId: itemStockLedger.itemId, itemCode: items.code, itemName: items.name, unit: items.unit,
+          customerName: customers.name, lotNo: itemLots.lotNo,
+          doneBy: sql<string | null>`coalesce(${employees.name}, ${users.username})`, doneByCode: users.username,
+        })
+        .from(itemStockLedger)
+        .innerJoin(items, eq(itemStockLedger.itemId, items.id))
+        .leftJoin(customers, eq(itemStockLedger.customerId, customers.id))
+        .leftJoin(itemLots, eq(itemStockLedger.lotId, itemLots.id))
+        .leftJoin(users, eq(itemStockLedger.createdBy, users.id))
+        .leftJoin(employees, eq(users.employeeId, employees.id))
+        .where(where).orderBy(desc(itemStockLedger.createdAt), desc(itemStockLedger.id)).limit(pageSize).offset(offset)
+      const [{ total }] = await db.select({ total: count() }).from(itemStockLedger).where(where)
+      paginated(res, rows, Number(total), page, pageSize)
+    } catch (err) { next(err) }
+  },
+
+  /**
+   * GET /item-stock/work-orders/:id — issued against produced for one work order: how much item stock it was given, how
+   * many pieces are good, rejected and still open, and how many are unaccounted for (issued − good − rejected − open).
+   */
+  workOrderReconciliation: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const [wo] = await db
+        .select({ id: workOrders.id, woNo: workOrders.woNo, qty: workOrders.qty, status: workOrders.status, itemId: workOrders.itemId, itemCode: items.code, itemName: items.name, unit: items.unit })
+        .from(workOrders).innerJoin(items, eq(workOrders.itemId, items.id)).where(eq(workOrders.id, req.params.id)).limit(1)
+      if (!wo) throw new AppError('Work order not found', 404)
+      const issues = await db
+        .select({
+          id: itemIssues.id, qty: itemIssues.qty, issuedAt: itemIssues.issuedAt, lotNo: itemLots.lotNo, ownerType: itemLots.ownerType,
+          customerName: customers.name, challanNo: itemReceipts.challanNo,
+          doneBy: sql<string | null>`coalesce(${employees.name}, ${users.username})`,
+        })
+        .from(itemIssues)
+        .innerJoin(itemLots, eq(itemIssues.lotId, itemLots.id))
+        .innerJoin(itemReceipts, eq(itemLots.receiptId, itemReceipts.id))
+        .leftJoin(customers, eq(itemLots.customerId, customers.id))
+        .leftJoin(users, eq(itemIssues.issuedBy, users.id))
+        .leftJoin(employees, eq(users.employeeId, employees.id))
+        .where(eq(itemIssues.woId, wo.id)).orderBy(desc(itemIssues.issuedAt))
+      const [pc] = await db
+        .select({
+          total: sql<number>`count(*)::int`,
+          good: sql<number>`count(*) filter (where ${productionPieces.status} = 'OK')::int`,
+          rejected: sql<number>`count(*) filter (where ${productionPieces.status} in ('REJECTED', 'SCRAPPED'))::int`,
+          open: sql<number>`count(*) filter (where ${productionPieces.status} in ('IN_PROCESS', 'REWORK'))::int`,
+        })
+        .from(productionPieces).innerJoin(productionLots, eq(productionPieces.lotId, productionLots.id)).where(eq(productionLots.woId, wo.id))
+      const issued = round3(issues.reduce((s, i) => s + Number(i.qty), 0))
+      const good = Number(pc?.good ?? 0), rejected = Number(pc?.rejected ?? 0), open = Number(pc?.open ?? 0)
+      success(res, {
+        workOrder: { ...wo, qty: Number(wo.qty) },
+        issued, good, rejected, open,
+        // Issued minus every piece that is accounted for. Positive = pieces we gave out but cannot find in production.
+        unaccounted: round3(issued - good - rejected - open),
+        issues,
+      })
+    } catch (err) { next(err) }
+  },
+
   /** POST /item-receipts — books an inward challan: one lot per accepted line, owned by the shop or the customer. */
   receive: async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -83,6 +160,11 @@ export const itemStockController = {
               storageLocation: l.storageLocation, status: 'AVAILABLE',
             }).returning({ id: itemLots.id })
             lotId = lot.id
+            await recordItemMovement(tx, {
+              itemId: l.itemId, lotId: lot.id, ownerType: isCustomer ? 'CUSTOMER' : 'OWN', customerId: isCustomer ? data.customerId! : null,
+              txnType: 'RECEIPT', qty: l.qtyAccepted, referenceType: 'ITEM_RECEIPT', referenceId: receipt.id, referenceNo: receipt.receiptNo,
+              challanNo: data.challanNo, notes: l.qtyRejected > 0 ? `${l.qtyRejected} rejected: ${l.rejectionReason}` : null, userId: createdBy,
+            })
           }
           await tx.insert(itemReceiptLines).values({
             receiptId: receipt.id, itemId: l.itemId, qtyReceived: String(l.qtyReceived), qtyAccepted: String(l.qtyAccepted),
@@ -209,6 +291,10 @@ export const itemStockController = {
         const left = round3(Number(lot.qtyAvailable) - data.qty)
         await tx.update(itemLots).set({ qtyAvailable: String(left), status: left === 0 ? 'DEPLETED' : 'AVAILABLE' }).where(eq(itemLots.id, lot.id))
         const [issue] = await tx.insert(itemIssues).values({ lotId: lot.id, woId: wo.id, qty: String(data.qty), issuedBy }).returning({ id: itemIssues.id })
+        await recordItemMovement(tx, {
+          itemId: lot.itemId, lotId: lot.id, ownerType: lot.ownerType, customerId: lot.customerId,
+          txnType: 'ISSUE', qty: -data.qty, referenceType: 'WORK_ORDER', referenceId: wo.id, referenceNo: wo.woNo, userId: issuedBy,
+        })
         return { id: issue.id, lotNo: lot.lotNo, woNo: wo.woNo, qty: data.qty, balance: left }
       })
       success(res, result, 'Issued to work order', 201)

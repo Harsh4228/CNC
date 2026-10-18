@@ -169,6 +169,13 @@
       "when": 1792310017249,
       "tag": "0023_safe_trish_tilby",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1792313340584,
+      "tag": "0024_wonderful_imperial_guard",
+      "breakpoints": true
     }
   ]
 }
