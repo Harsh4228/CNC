@@ -696,6 +696,13 @@ export const procurementApi = {
 // ─── Stores ───────────────────────────────────────────────────────────────────
 
 export const storesApi = {
+  // Items that arrive to be machined: vendor challan (own stock) or customer challan (job work)
+  receiveItems: (data: unknown) => api.post('/stores/item-receipts', data).then((r) => r.data),
+  getItemReceipts: (params?: Record<string, unknown>) => api.get('/stores/item-receipts', { params }).then((r) => r.data),
+  getItemReceipt: (id: string) => api.get(`/stores/item-receipts/${id}`).then((r) => r.data),
+  getItemLots: (params?: Record<string, unknown>) => api.get('/stores/item-lots', { params }).then((r) => r.data),
+  issueItem: (data: unknown) => api.post('/stores/item-issues', data).then((r) => r.data),
+  getCustomerItemLedger: (customerId: string) => api.get(`/stores/item-ledger/customers/${customerId}`).then((r) => r.data),
   getStock: (params?: Record<string, unknown>) =>
     api.get('/stores/stock', { params }).then((r) => r.data),
   getMaterialLots: (params?: Record<string, unknown>) =>

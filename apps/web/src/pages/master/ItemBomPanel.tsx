@@ -101,7 +101,7 @@ export function ItemBomPanel({ item }: { item: Item }) {
             {lines.map(l => (
               <div key={l.key} className="grid grid-cols-12 items-center gap-2">
                 <div className="col-span-5">
-                  <MaterialCombobox ownerType={item.itemType === 'JOB_WORK' ? 'CUSTOMER' : 'OWN'} value={l.materialId} selectedName={l.materialName} onChange={(v: string) => change(l.key, { materialId: v })} className={EDITABLE} />
+                  <MaterialCombobox value={l.materialId} selectedName={l.materialName} onChange={(v: string) => change(l.key, { materialId: v })} className={EDITABLE} />
                 </div>
                 <Input className={`col-span-2 h-9 text-right ${EDITABLE}`} type="number" min="0" step="0.0001" placeholder="Qty / pc"
                   value={l.quantityPerPiece} onChange={e => change(l.key, { quantityPerPiece: e.target.value })} />
