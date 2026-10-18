@@ -127,7 +127,7 @@ export function ScrapSummary({ input, finish, material: given, showValue }: {
 }
 
 /** Customer part no + raw material, input weight (casting / bar), finish weight and the scrap between them. */
-export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, setValue, rawMaterial, drawingWeights = [], showCost, jobWork = false }: {
+export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, setValue, rawMaterial, drawingWeights = [], showCost, jobWork = false, requireMaterial = false }: {
   register: UseFormRegister<T>
   watch: UseFormWatch<T>
   setValue: UseFormSetValue<T>
@@ -139,6 +139,8 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
   showCost: boolean
   /** Job-work item: customer-supplied material, priced on a handling charge instead of material */
   jobWork?: boolean
+  /** New item: point out a missing raw material (it prices the material in quotes) */
+  requireMaterial?: boolean
 }) {
   // react-hook-form's generics don't narrow through the shared keys; the casts only name the fields
   const reg = register as unknown as UseFormRegister<ItemExtraValues>
@@ -196,6 +198,9 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
               }}
               placeholder="Pick the casting / bar material…"
             />
+            {requireMaterial && !w('rawMaterialId') && (
+              <p className="mt-1 text-xs text-amber-700">Pick the raw material from the material master — quotes price the material from it.</p>
+            )}
           </FormField>
           <FormField label="Form">
             <select {...reg('stockShape')} className="h-9 w-full rounded-md border bg-background px-2 text-sm">

@@ -1,12 +1,13 @@
 import {
-  pgTable, uuid, varchar, boolean, timestamp, pgEnum, integer, text, jsonb
+  pgTable, uuid, varchar, boolean, timestamp, pgEnum, integer, text, jsonb, type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { items, customers, machines, operations, routingOperations, gauges } from './master.schema'
 
 export const ppapStatusEnum = pgEnum('ppap_status', ['PENDING', 'SUBMITTED', 'APPROVED', 'REJECTED'])
 
-export const drawingTypeEnum = pgEnum('drawing_type', ['PART', 'ASSEMBLY', 'PROCESS', 'INSPECTION'])
+// CASTING = casting / forging (blank) drawing, MODEL_3D = 3D model file (STEP, IGES, STL…) — kept with the item, never the primary
+export const drawingTypeEnum = pgEnum('drawing_type', ['PART', 'ASSEMBLY', 'PROCESS', 'INSPECTION', 'CASTING', 'MODEL_3D'])
 
 export const dimensionTypeEnum = pgEnum('dimension_type', [
   'DIAMETER', 'RADIUS', 'LENGTH', 'ANGLE', 'THREAD', 'GDT', 'DEPTH', 'CHAMFER', 'OTHER',
@@ -31,6 +32,10 @@ export const drawingRevisions = pgTable('drawing_revisions', {
   drawingId: uuid('drawing_id').notNull().references(() => drawings.id),
   revision: varchar('revision', { length: 20 }).notNull(),
   filePath: varchar('file_path', { length: 500 }),
+  // 3D model (STEP / IGES / STL…) of this same revision — same drawing number, same revision letter
+  modelFilePath: varchar('model_file_path', { length: 500 }),
+  // Finish-drawing revision → the casting / forging drawing revision it is made from (the package of this revision)
+  castingRevisionId: uuid('casting_revision_id').references((): AnyPgColumn => drawingRevisions.id),
   changeNotes: text('change_notes'),
   // When the customer sent this revision, and their reference (ECN / letter no)
   receivedDate: timestamp('received_date'),

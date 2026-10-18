@@ -1,0 +1,1 @@
+ALTER TABLE "drawing_revisions" ADD COLUMN "model_file_path" varchar(500);

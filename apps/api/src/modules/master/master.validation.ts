@@ -379,3 +379,7 @@ export const machineTypeParams = z.object({ machineType: z.enum(machineTypeEnum.
 export const setMachineTypeRateSchema = z.object({
   hourlyRate: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().min(0).nullable()),
 })
+
+// ── Item documents (not drawings) ────────────────────────────────────────────
+export const itemDocumentSchema = z.object({ name: reqText(255), refNo: optText(100), notes: optText(2000) })
+export const itemDocParams = z.object({ id: uuid, docId: uuid })

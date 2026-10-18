@@ -337,6 +337,8 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
   const overhead = shop.monthly > 0 && shop.perMachineMinute !== null && minutesPerPiece > 0
     ? { perMachineHour: shop.perMachineHour!, minutesPerPiece: round(minutesPerPiece, 3), cost: round(minutesPerPiece * shop.perMachineMinute, 4) }
     : null
+  // Overhead comes only from Shop costs — never a guessed %; missing shop costs are a gap on the quote
+  if (shop.monthly <= 0) gap('No shop costs entered (Finance → Shop costs) — overhead not charged')
 
   const estimate: ItemCostEstimate = {
     materialCost: round(material.reduce((s, m) => s + m.cost, 0)),
@@ -345,7 +347,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     outsourcingCost: round(operationLines.reduce((s, o) => s + o.outsourcingCost, 0)),
     handlingCost: round(handlingCharge ?? 0),
     scrapPct: Math.min(scrapPct, 50),
-    overheadCost: overhead?.cost ?? null,
+    overheadCost: overhead?.cost ?? 0,
     lotSize,
     routingId: routing?.id ?? null,
     isEstimate: !!routing && !routing.approvedAt,

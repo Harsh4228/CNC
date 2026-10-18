@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
@@ -6,6 +6,7 @@ import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
 import { DRAWING_TYPES, nextRevision } from '@/components/shared/UploadDrawingDialog'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -49,6 +50,27 @@ export default function UploadDrawingPage() {
   const [fileError, setFileError] = useState('')
 
   // Drawings of the chosen item (revision mode)
+  // Same drawing number = a new revision of that drawing, never a second drawing (industry rule)
+  const [typedNo, setTypedNo] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setTypedNo(values.isRevision ? '' : (values.drawingNo ?? '').trim()), 400)
+    return () => clearTimeout(t)
+  }, [values.drawingNo, values.isRevision])
+  const { data: sameNoData } = useQuery({
+    queryKey: ['drawings', 'same-no', typedNo],
+    queryFn: () => engineeringApi.getDrawings({ search: typedNo, pageSize: 20 }),
+    enabled: typedNo.length >= 2,
+    staleTime: 30_000,
+  })
+  const existing: Drawing | undefined = (sameNoData?.items as Drawing[] | undefined)
+    ?.find(d => d.drawingNo?.trim().toUpperCase() === typedNo.toUpperCase())
+  function uploadAsRevision(d: Drawing) {
+    setValue('isRevision', true)
+    setValue('itemId', d.itemId ?? '')
+    setValue('drawingId', d.id)
+    setValue('revision', nextRevision(d.currentRevision))
+  }
+
   const { data: itemDrawingData } = useQuery({
     queryKey: ['drawings', 'of-item', values.itemId],
     queryFn: () => engineeringApi.getDrawings({ itemId: values.itemId, pageSize: 100 }),
@@ -151,6 +173,17 @@ export default function UploadDrawingPage() {
             <FormField label="Drawing No" required error={errors.drawingNo?.message}>
               <Input {...register('drawingNo', { validate: (v, f) => f.isRevision || !!v.trim() || 'Drawing no is required' })} placeholder="KHL-DRG-1021" />
             </FormField>
+            {existing && (
+              <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 md:col-span-2">
+                <span>
+                  <b className="font-mono">{existing.drawingNo}</b> already exists{existing.currentRevision ? ` (Rev ${existing.currentRevision})` : ''} —
+                  the same drawing number means a new revision, not a new drawing.
+                </span>
+                <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => uploadAsRevision(existing)}>
+                  Upload as Rev {nextRevision(existing.currentRevision) || 'next'}
+                </Button>
+              </div>
+            )}
             <FormField label="Drawing Type">
               <Select value={values.drawingType} onValueChange={(v) => setValue('drawingType', v as DrawingType)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>

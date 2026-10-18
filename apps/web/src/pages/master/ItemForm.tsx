@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
@@ -16,6 +16,9 @@ import { toast } from '@/components/ui/use-toast'
 import { masterApi, engineeringApi, runAiJob } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { ItemExtraFields, DuplicateItemWarning, extraPayload } from './ItemExtraFields'
+import { MODEL_3D_ACCEPT, DRAWING_ACCEPT } from '@/components/shared/UploadDrawingDialog'
+import type { CastingReading } from '@/types'
+import { findRawMaterial } from '@/lib/materialMatch'
 
 const schema = z.object({
   itemType: z.enum(['IN_HOUSE', 'JOB_WORK'], { errorMap: () => ({ message: 'Choose In-house or Job work' }) }),
@@ -69,6 +72,16 @@ export default function ItemForm() {
   const [analysis, setAnalysis] = useState<DrawingAnalysis | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [size, setSize] = useState('')
+  // Supporting files attached to the new item (not read by AI, never its primary drawing)
+  const [modelFile, setModelFile] = useState<File | null>(null)
+  const [castingFile, setCastingFile] = useState<File | null>(null)
+  // Casting drawing: its own number + revision (never made up) and what the AI read from it
+  const [castingNo, setCastingNo] = useState('')
+  const [castingRev, setCastingRev] = useState('A')
+  const [casting, setCasting] = useState<CastingReading | null>(null)
+  const [castingElapsed, setCastingElapsed] = useState(0)
+  // Raw material matched from the drawing's material callout (shown in the picker)
+  const [matchedMaterial, setMatchedMaterial] = useState<{ id: string; name: string; code: string; unit?: string; scrapRate?: string | null } | null>(null)
 
   const canSeeCosts = usePermissions().can('costing.view')
   const { data: aiStatus } = useQuery({ queryKey: ['ai-status'], queryFn: engineeringApi.getAiStatus, staleTime: 60_000 })
@@ -107,6 +120,7 @@ export default function ItemForm() {
       fill('name', tb.title)
       fill('drawingNo', tb.drawingNo ?? tb.partNumber)
       fill('materialSpec', part.material)
+      matchMaterial(part.material)
       fill('description', part.description)
       fill('category', part.partType === 'OTHER' ? null : part.partType)
       if (!getValues('revision')) setValue('revision', tb.revision || 'A')
@@ -121,6 +135,40 @@ export default function ItemForm() {
       toast({ title: 'Could not read the drawing', description: e?.response?.data?.message ?? e?.message, variant: 'destructive' })
     },
   })
+
+  const castingMutation = useMutation({
+    mutationFn: (file: File) => {
+      setCastingElapsed(0)
+      return runAiJob<{ fileName: string; reading: CastingReading }>(() => engineeringApi.readCastingDrawing(file), setCastingElapsed)
+    },
+    onSuccess: ({ reading }) => {
+      setCasting(reading)
+      if (reading.drawingNo && !castingNo) setCastingNo(reading.drawingNo)
+      if (reading.revision) setCastingRev(reading.revision)
+      if (reading.kind === 'OTHER') toast({ title: 'This does not look like a casting / forging drawing', description: 'Check the file.', variant: 'destructive' })
+      else toast({ title: `${reading.kind === 'FORGING' ? 'Forging' : 'Casting'} drawing read`, description: 'Use the values you want below.' })
+    },
+    onError: (e: any) => toast({ title: 'Could not read the casting drawing', description: e?.response?.data?.message ?? e?.message, variant: 'destructive' }),
+  })
+
+  function onPickCasting(file: File | null) {
+    setCastingFile(file)
+    setCasting(null)
+    if (!file) { setCastingNo(''); setCastingRev('A'); return }
+    if (aiReady && /\.(pdf|png|jpe?g|gif|webp)$/i.test(file.name)) castingMutation.mutate(file)
+  }
+
+  /** Copies the casting's heat treatment / tests / notes into the item description. */
+  function castingRequirementsToDescription(r: CastingReading) {
+    const parts = [
+      r.heatTreatment ? `Heat treatment: ${r.heatTreatment}` : null,
+      r.tests.length ? `Tests: ${r.tests.map(t => t.detail || t.test).join('; ')}` : null,
+      ...r.notes,
+    ].filter(Boolean)
+    if (!parts.length) return
+    const current = getValues('description')?.trim()
+    setValue('description', [current, `${r.kind === 'FORGING' ? 'Forging' : 'Casting'}: ${parts.join(' · ')}`].filter(Boolean).join('\n').slice(0, 5000), { shouldDirty: true })
+  }
 
   const mutation = useMutation({
     mutationFn: async (d: FormData) => {
@@ -143,8 +191,10 @@ export default function ItemForm() {
       }
       return masterApi.createItem(item)
     },
-    onSuccess: (res: any) => {
+    onSuccess: async (res: any) => {
       qc.invalidateQueries({ queryKey: ['items'] })
+      const created = res?.item ?? res
+      if (created?.id) await attachFiles(created.id, res?.revisionId, created.code)
       if (analysis && res?.item?.id) {
         toast({ title: 'Item created from drawing', description: 'Review the dimensions, then plan the process.' })
         navigate(`/master/items/${res.item.id}?tab=drawings`)
@@ -165,6 +215,62 @@ export default function ItemForm() {
     if (row.itemCode && !getValues('customerPartNo')) setValue('customerPartNo', row.itemCode, { shouldValidate: true })
     const title = a?.extraction.titleBlock.title
     if (title) setValue('name', `${title} ${row.size}`.slice(0, 255), { shouldValidate: true })
+  }
+
+  /**
+   * Supporting files of the new item: the 3D model goes with the main drawing's revision (same number and
+   * revision letter); the casting / forging drawing is its own drawing with its own number and revision.
+   */
+  async function attachFiles(itemId: string, revisionId: string | undefined, itemCode?: string) {
+    if (modelFile) {
+      try {
+        if (revisionId) await engineeringApi.uploadRevisionModel(revisionId, modelFile)
+        else {
+          // No drawing yet: the model is the item's own 3D document (customer part no, else the item code)
+          const fd = new FormData()
+          fd.append('file', modelFile)
+          fd.append('itemId', itemId)
+          fd.append('drawingNo', (getValues('customerPartNo')?.trim() || itemCode || 'MODEL').slice(0, 100))
+          fd.append('title', '3D model')
+          fd.append('drawingType', 'MODEL_3D')
+          fd.append('revision', 'A')
+          fd.append('isPrimary', 'false')
+          await engineeringApi.uploadDrawing(fd)
+        }
+      } catch (e: any) {
+        toast({ title: '3D model not attached', description: `${e?.response?.data?.message ?? e?.message ?? ''} — attach it in the Drawings tab`, variant: 'destructive' })
+      }
+    }
+    if (castingFile && castingNo.trim()) {
+      const forging = casting?.kind === 'FORGING' || getValues('stockShape') === 'FORGING'
+      const fd = new FormData()
+      fd.append('file', castingFile)
+      fd.append('itemId', itemId)
+      fd.append('drawingNo', castingNo.trim())
+      fd.append('title', casting?.title || (forging ? 'Forging drawing' : 'Casting drawing'))
+      fd.append('drawingType', 'CASTING')
+      fd.append('revision', castingRev.trim() || 'A')
+      fd.append('isPrimary', 'false')
+      try { await engineeringApi.uploadDrawing(fd) } catch (e: any) {
+        toast({ title: 'Casting drawing not attached', description: `${e?.response?.data?.message ?? e?.message ?? ''} — add it in the Drawings tab`, variant: 'destructive' })
+      }
+    }
+  }
+
+  /** A material grade (EN8, ASTM A216 WCB, FG 260…) → the matching raw material of the material master. */
+  async function matchMaterial(spec: string | null | undefined, force = false) {
+    if (!spec?.trim() || (!force && getValues('rawMaterialId'))) return
+    try {
+      const best = await findRawMaterial(spec, getValues('itemType') === 'JOB_WORK' ? 'CUSTOMER' : 'OWN')
+      if (best) {
+        setValue('rawMaterialId', best.id, { shouldDirty: true })
+        setMatchedMaterial(best)
+        if (!getValues('materialSpec')) setValue('materialSpec', spec.trim())
+        toast({ title: `Raw material matched: ${best.name}`, description: 'Check it in "Material & weight per piece".' })
+      } else if (force) {
+        toast({ title: `No raw material for "${spec}" in the material master`, description: 'Add it in Master → Materials, then pick it.', variant: 'destructive' })
+      }
+    } catch { /* matching is a convenience only */ }
   }
 
   async function matchCustomer(names: Array<string | null>) {
@@ -204,7 +310,11 @@ export default function ItemForm() {
       description="Parts and items master data"
       breadcrumbs={[{ label: 'Master Data' }, { label: 'Items', href: '/master/items' }, { label: 'New' }]}
       backTo="/master/items"
-      onSubmit={handleSubmit((d) => { if (needsSize || analyzeMutation.isPending) return; mutation.mutate(d) })}
+      onSubmit={handleSubmit((d) => {
+        if (needsSize || analyzeMutation.isPending || castingMutation.isPending) return
+        if (castingFile && !castingNo.trim()) { toast({ title: 'Enter the casting drawing number', description: 'A drawing keeps its own number — revisions change, the number never does.', variant: 'destructive' }); return }
+        mutation.mutate(d)
+      })}
       saving={mutation.isPending}
       submitLabel={analysis ? 'Create Item with Drawing' : 'Save'}
       card={false}
@@ -272,6 +382,35 @@ export default function ItemForm() {
             </div>
           )}
 
+          {/* ── Supporting files (optional): 3D model and casting / forging drawing ── */}
+          <div className="grid gap-3 md:grid-cols-2">
+            <FileSlot label="3D model (optional)" accept={MODEL_3D_ACCEPT} file={modelFile} onChange={setModelFile}
+              hint={drawingFile
+                ? `Kept with the drawing's revision (same number, Rev ${watch('revision') || 'A'}) — STEP, IGES, STL, Parasolid, SolidWorks…`
+                : 'STEP, IGES, STL, Parasolid, SolidWorks… — kept with the drawing once you upload it, else as the item\'s 3D model'} />
+            <FileSlot label="Casting / forging drawing (optional)" hint={aiReady ? 'PDF or image is read by AI: weight, material, number…' : 'PDF, image, DXF or DWG'}
+              accept={DRAWING_ACCEPT} file={castingFile} onChange={onPickCasting}>
+              {castingFile && (
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  <FormField label="Casting drawing no" required className="col-span-2">
+                    <Input value={castingNo} onChange={e => setCastingNo(e.target.value)} placeholder="As printed on the drawing" />
+                  </FormField>
+                  <FormField label="Revision"><Input value={castingRev} onChange={e => setCastingRev(e.target.value)} /></FormField>
+                </div>
+              )}
+              {castingMutation.isPending && <div className="mt-2"><AiProgress label="Reading the casting drawing…" elapsedSec={castingElapsed} /></div>}
+              {casting && casting.kind !== 'OTHER' && (
+                <CastingReadingPanel r={casting}
+                  onUseWeight={() => {
+                    setValue('stockShape', casting.kind === 'FORGING' ? 'FORGING' : 'CASTING', { shouldDirty: true })
+                    setValue('stockWeightKg', String(casting.castingWeightKg), { shouldDirty: true, shouldValidate: true })
+                  }}
+                  onUseMaterial={() => matchMaterial(casting.material, true)}
+                  onUseRequirements={() => castingRequirementsToDescription(casting)} />
+              )}
+            </FileSlot>
+          </div>
+
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* Type (small, left) and Name share one row */}
             <div className="flex flex-col gap-4 md:col-span-2 md:flex-row">
@@ -305,6 +444,7 @@ export default function ItemForm() {
               <FormField label="Drawing Revision" error={errors.revision?.message}><Input {...register('revision')} placeholder="A" /></FormField>
             )}
             <ItemExtraFields register={register} watch={watch} setValue={setValue} showCost={canSeeCosts} jobWork={itemType === 'JOB_WORK'}
+              rawMaterial={matchedMaterial} requireMaterial
               drawingWeights={analysis?.extraction.part.estimatedWeightKg ? [{ label: 'Drawing', weightKg: Math.round(analysis.extraction.part.estimatedWeightKg * 1000) / 1000 }] : []} />
             <DuplicateItemWarning customerPartNo={watch('customerPartNo')} excludeId={undefined} />
             {!jobWork && customerField}
@@ -315,5 +455,62 @@ export default function ItemForm() {
             )}
           </div>
     </FormPage>
+  )
+}
+
+/** One optional file picker: shows the chosen file with a remove button. */
+function FileSlot({ label, hint, accept, file, onChange, disabled, children }: {
+  label: string; hint: string; accept: string; file: File | null; onChange: (f: File | null) => void
+  disabled?: boolean; children?: ReactNode
+}) {
+  return (
+    <div className={`rounded-md border border-dashed p-3 ${disabled ? 'opacity-60' : ''}`}>
+      <p className="text-sm font-medium">{label}</p>
+      <p className="mb-2 text-xs text-muted-foreground">{hint}</p>
+      {file ? (
+        <div className="flex items-center justify-between gap-2 rounded bg-muted/40 px-2 py-1.5 text-sm">
+          <span className="truncate">{file.name}</span>
+          <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => onChange(null)}><X className="mr-1 h-3.5 w-3.5" />Remove</Button>
+        </div>
+      ) : (
+        <label className={`flex items-center justify-center gap-2 rounded-md bg-muted/40 py-2.5 text-sm text-muted-foreground ${disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-muted/70'}`}>
+          <FileUp className="h-4 w-4" /> Choose file…
+          <input type="file" className="hidden" accept={accept} disabled={disabled} onChange={e => onChange(e.target.files?.[0] ?? null)} />
+        </label>
+      )}
+      {children}
+    </div>
+  )
+}
+
+/** What the AI read from the casting / forging drawing, each with a button to use it on the item. */
+function CastingReadingPanel({ r, onUseWeight, onUseMaterial, onUseRequirements }: {
+  r: CastingReading; onUseWeight: () => void; onUseMaterial: () => void; onUseRequirements: () => void
+}) {
+  const size = [r.overallLengthMm, r.overallWidthMm, r.overallHeightMm].filter(v => v != null)
+  const hasRequirements = !!r.heatTreatment || r.tests.length > 0 || r.notes.length > 0
+  const row = (label: string, value: ReactNode, action?: ReactNode) => (
+    <div className="flex items-start justify-between gap-2 py-1">
+      <div className="min-w-0"><span className="text-muted-foreground">{label}: </span>{value}</div>
+      {action}
+    </div>
+  )
+  const use = (onClick: () => void, text = 'Use') => (
+    <Button type="button" size="sm" variant="outline" className="h-6 shrink-0 px-2 text-[11px]" onClick={onClick}>{text}</Button>
+  )
+  return (
+    <div className="mt-2 divide-y rounded-md border bg-background px-2 text-xs">
+      {row('Weight', r.castingWeightKg != null
+        ? <><b>{r.castingWeightKg} kg</b> {r.weightPrinted ? <span className="text-muted-foreground">(printed)</span> : <span className="text-amber-700">(estimate — weigh one casting)</span>}</>
+        : <span className="text-muted-foreground">not found</span>,
+        r.castingWeightKg != null && use(onUseWeight, 'Use as input weight'))}
+      {row('Material', r.material ? <b>{r.material}{r.materialStandard ? ` (${r.materialStandard})` : ''}</b> : <span className="text-muted-foreground">not found</span>,
+        r.material && use(onUseMaterial, 'Find in material master'))}
+      {(size.length > 0 || r.machiningAllowanceMm != null || r.patternNo) && row('Blank',
+        <>{size.length ? `${size.join(' × ')} mm` : ''}{r.machiningAllowanceMm != null ? ` · allowance ${r.machiningAllowanceMm} mm` : ''}{r.patternNo ? ` · pattern ${r.patternNo}` : ''}</>)}
+      {hasRequirements && row('Requirements',
+        <span>{[r.heatTreatment && `HT: ${r.heatTreatment}`, ...r.tests.map(t => t.detail || t.test), ...r.notes].filter(Boolean).join(' · ')}</span>,
+        use(onUseRequirements, 'Add to description'))}
+    </div>
   )
 }

@@ -220,6 +220,20 @@ export const items = pgTable('items', {
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
+// Item documents that are not drawings (material test certificate, packing standard, customer spec, PO terms…)
+export const itemDocuments = pgTable('item_documents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  itemId: uuid('item_id').notNull().references(() => items.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 255 }).notNull(),
+  // Optional reference: spec no, certificate no, revision…
+  refNo: varchar('ref_no', { length: 100 }),
+  filePath: varchar('file_path', { length: 500 }).notNull(),
+  fileName: varchar('file_name', { length: 255 }),
+  notes: text('notes'),
+  uploadedBy: uuid('uploaded_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
 export const operations = pgTable('operations', {
   id: uuid('id').primaryKey().defaultRandom(),
   code: varchar('code', { length: 50 }).notNull().unique(),

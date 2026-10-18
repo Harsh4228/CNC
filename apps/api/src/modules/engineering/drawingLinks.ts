@@ -9,16 +9,21 @@ import { AppError } from '@/middleware/errorHandler'
 /** A transaction handle or the db itself. */
 export type Db = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
 
+/** Supporting files of an item — never its primary drawing */
+export const NEVER_PRIMARY: string[] = ['CASTING', 'MODEL_3D']
+
 /**
  * Makes sure the item has exactly one primary drawing (the requested one, else the current one, else its oldest)
  * and copies its drawing no onto items.drawing_no. No drawings → drawing_no is cleared.
+ * A casting drawing or 3D model is never the primary (the primary is the drawing the part is made and quoted to).
  */
 export const syncItemPrimary = async (tx: Db, itemId: string, preferredPrimaryId?: string | null) => {
-  const itemDrawings = await tx
-    .select({ id: drawings.id, drawingNo: drawings.drawingNo, isPrimary: drawings.isPrimary })
+  const itemDrawings = (await tx
+    .select({ id: drawings.id, drawingNo: drawings.drawingNo, isPrimary: drawings.isPrimary, drawingType: drawings.drawingType })
     .from(drawings)
     .where(eq(drawings.itemId, itemId))
-    .orderBy(asc(drawings.createdAt), asc(drawings.id))
+    .orderBy(asc(drawings.createdAt), asc(drawings.id)))
+    .filter(d => !NEVER_PRIMARY.includes(d.drawingType))
 
   const primary = itemDrawings.find(d => d.id === preferredPrimaryId)
     ?? itemDrawings.find(d => d.isPrimary)

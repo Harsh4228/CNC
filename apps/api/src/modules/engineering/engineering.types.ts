@@ -26,6 +26,8 @@ export const revisionColumns = {
   id: drawingRevisions.id,
   revision: drawingRevisions.revision,
   filePath: drawingRevisions.filePath,
+  modelFilePath: drawingRevisions.modelFilePath,
+  castingRevisionId: drawingRevisions.castingRevisionId,
   changeNotes: drawingRevisions.changeNotes,
   receivedDate: drawingRevisions.receivedDate,
   customerRef: drawingRevisions.customerRef,

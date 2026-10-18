@@ -55,6 +55,8 @@ export function EditDrawingDialog({ drawing, onOpenChange }: EditDrawingDialogPr
     onError: (e: any) => toast({ title: 'Could not save drawing', description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
+  // Industry rule: the drawing number never changes once a revision is released (approved)
+  const numberLocked = !!((drawing as any)?.approvedAt ?? (drawing as any)?.currentRevisionData?.approvedAt)
   return (
     <Modal
       open={!!drawing}
@@ -67,8 +69,9 @@ export function EditDrawingDialog({ drawing, onOpenChange }: EditDrawingDialogPr
       </>}
     >
       <div className="grid grid-cols-2 gap-4">
-        <FormField label="Drawing No" required error={errors.drawingNo?.message}>
-          <Input {...register('drawingNo', { validate: v => !!v?.trim() || 'Drawing no is required' })} />
+        <FormField label="Drawing No" required error={errors.drawingNo?.message}
+          hint={numberLocked ? 'Fixed — a revision is approved. Changes come as a new revision.' : 'Can be corrected until a revision is approved'}>
+          <Input {...register('drawingNo', { validate: v => !!v?.trim() || 'Drawing no is required' })} disabled={numberLocked} />
         </FormField>
         <FormField label="Drawing Type">
           <Select value={values.drawingType} onValueChange={(v) => setValue('drawingType', v as DrawingType)}>

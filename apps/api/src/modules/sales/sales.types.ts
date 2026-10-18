@@ -85,8 +85,8 @@ export interface ItemCostEstimate {
   /** Job-work items: handling charge per piece (their material is the customer's, so materialCost is 0) */
   handlingCost: number
   scrapPct: number
-  /** Overhead ₹ per piece from Shop costs (₹ per machine minute × machine minutes); null = no shop costs entered */
-  overheadCost: number | null
+  /** Overhead ₹ per piece from Shop costs (₹ per machine minute × machine minutes); 0 when no shop costs (a gap) */
+  overheadCost: number
   lotSize: number
   routingId: string | null
   /** Routing not approved yet — the quote can be drafted but not sent */

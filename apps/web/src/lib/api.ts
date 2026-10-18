@@ -272,6 +272,11 @@ export const masterApi = {
     api.get(`/master/customers/${id}/dispatch-notes`).then((r) => r.data),
   getCustomerActiveProduction: (id: string) =>
     api.get(`/master/customers/${id}/active-production`).then((r) => r.data),
+  // Other documents of an item (not drawings): name + file
+  getItemDocuments: (itemId: string) => api.get(`/master/items/${itemId}/documents`).then((r) => r.data),
+  addItemDocument: (itemId: string, data: FormData) =>
+    api.post(`/master/items/${itemId}/documents`, data, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data),
+  deleteItemDocument: (itemId: string, docId: string) => api.delete(`/master/items/${itemId}/documents/${docId}`).then((r) => r.data),
   getCustomerSummary: (id: string) =>
     api.get(`/master/customers/${id}/summary`).then((r) => r.data),
 
@@ -563,6 +568,24 @@ export const engineeringApi = {
   },
   createItemFromDrawing: (data: unknown) =>
     api.post('/engineering/items-from-drawing', data, NO_RETRY).then((r) => r.data),
+  /** Casting / forging drawing → weight, material, number / revision, size, heat treatment, tests (AI job) */
+  readCastingDrawing: (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post('/engineering/drawings/read-casting', fd, AI_UPLOAD).then((r) => r.data as AiJobStart)
+  },
+  /** Re-read a saved casting / forging drawing revision (AI job) */
+  readCastingRevision: (revisionId: string) =>
+    api.post(`/engineering/drawings/revisions/${revisionId}/read-casting`, {}, NO_RETRY).then((r) => r.data as AiJobStart),
+  /** Package link: the casting / forging revision a finish revision is made from (null = none) */
+  setRevisionCasting: (revisionId: string, castingRevisionId: string | null) =>
+    api.put(`/engineering/drawings/revisions/${revisionId}/casting`, { castingRevisionId }).then((r) => r.data),
+  /** 3D model of a drawing revision (same number and revision letter) */
+  uploadRevisionModel: (revisionId: string, file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post(`/engineering/drawings/revisions/${revisionId}/model`, fd, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data)
+  },
 
   extractDrawingDimensions: (revId: string) =>
     api.post(`/engineering/drawings/revisions/${revId}/extract`, undefined, NO_RETRY).then((r) => r.data as AiJobStart),

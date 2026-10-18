@@ -49,7 +49,7 @@ const findDrawings = async (itemId: string) => {
     .select({
       id: drawings.id, drawingNo: drawings.drawingNo, title: drawings.title, drawingType: drawings.drawingType,
       isPrimary: drawings.isPrimary, currentRevision: drawings.currentRevision,
-      filePath: drawingRevisions.filePath, approvedAt: drawingRevisions.approvedAt,
+      filePath: drawingRevisions.filePath, modelFilePath: drawingRevisions.modelFilePath, approvedAt: drawingRevisions.approvedAt,
       // Part weight read from the drawing (AI reading) — offered for the item's input / finish weight
       weightKg: sql<string | null>`(${drawingExtractions.rawResult} -> 'part' ->> 'estimatedWeightKg')`,
     })

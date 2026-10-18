@@ -5,7 +5,7 @@ import { validate } from '@/middleware/validate'
 import { revertReasonSchema } from '@/utils/validation'
 import {
   emptyQuery, emptyBody,
-  listDrawingsQuery, drawingIdParams, revisionIdParams, uploadDrawingSchema, updateDrawingSchema,
+  listDrawingsQuery, drawingIdParams, revisionIdParams, uploadDrawingSchema, updateDrawingSchema, revisionCastingSchema,
   listNcProgramsQuery, ncProgramIdParams, ncVersionParams, uploadNcProgramSchema,
   listPpapQuery, ppapIdParams, createPpapSchema, updatePpapSchema,
   dimIdParams, createDimensionSchema, updateDimensionSchema,
@@ -54,6 +54,10 @@ router.get('/items/:itemId/flow-status', requireInternal, validate({ params: ite
 
 // New item from drawing: 1) analyze the file (prefills the item form)  2) create item + drawing + extraction
 router.post('/drawings/analyze', edit, uploadFile, validate({ body: emptyBody }), extraction.analyze)
+router.post('/drawings/read-casting', edit, uploadFile, validate({ body: emptyBody }), extraction.readCasting)
+router.post('/drawings/revisions/:revId/read-casting', edit, validate({ params: revisionIdParams, body: emptyBody }), extraction.readCastingRevision)
+router.post('/drawings/revisions/:revId/model', edit, uploadFile, validate({ params: revisionIdParams, body: emptyBody }), drawing.uploadModel)
+router.put('/drawings/revisions/:revId/casting', edit, validate({ params: revisionIdParams, body: revisionCastingSchema }), drawing.setRevisionCasting)
 router.post('/items-from-drawing', edit, validate({ body: createItemFromDrawingSchema }), extraction.createItemFromDrawing)
 
 // Extraction for an existing revision (re-runs; manually added dimensions are kept)

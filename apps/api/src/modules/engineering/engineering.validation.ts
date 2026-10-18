@@ -240,3 +240,6 @@ export const dimensionBatchSchema = z.object({
   verify: z.array(uuid).max(1000).default([]),
   unverify: z.array(uuid).max(1000).default([]),
 }).refine(b => b.updates.length + b.creates.length + b.deletes.length + b.verify.length + b.unverify.length > 0, { message: 'Nothing to save' })
+
+/** Package link of a finish revision to its casting revision (null = none) */
+export const revisionCastingSchema = z.object({ castingRevisionId: uuid.nullable() })

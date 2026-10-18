@@ -99,7 +99,7 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
                   <Row label={`Rejection allowance (${rejectionText(p.scrapPct)}${b.scrap.source === 'HISTORY' ? `, from ${b.scrap.pieces} pcs made` : ', shop default'})`} value={p.scrapAmount} />
                   <Row label={b.overhead
                     ? `Shop overhead (${b.overhead.minutesPerPiece} machine min × ₹${b.overhead.perMachineHour}/hr)`
-                    : `Overhead (${p.overheadPct}% — no shop costs entered)`} value={p.overheadAmount} />
+                    : 'Shop overhead (no shop costs entered)'} value={p.overheadAmount} missing={!b.overhead} />
                   <Row label="Cost per piece" value={manufacturingCost} strong big />
                   {b.metalScrap && (
                     <div className="mt-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
@@ -139,6 +139,9 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
                   )}
                   {gaps.some((g) => g.includes('vendor rate') || g.includes('Routing has no steps') || g.includes('No routing')) && (
                     <Button size="sm" variant="outline" onClick={() => onGoToTab('routing')}>Open the routing</Button>
+                  )}
+                  {gaps.some((g) => g.includes('Shop costs')) && (
+                    <Button size="sm" variant="outline" asChild><Link to="/finance/shop-costs">Enter shop costs</Link></Button>
                   )}
                   {gaps.some((g) => g.includes('Materials')) && (
                     <Button size="sm" variant="outline" asChild><Link to="/master/materials">Set material prices</Link></Button>

@@ -1,6 +1,7 @@
 // Drawing reading: AI / text extraction of a revision, "new item from drawing", size / default tolerance re-resolve.
 // AI steps run as background jobs: the response is { jobId }, poll GET /ai-jobs/:jobId.
 import { Request, Response, NextFunction } from 'express'
+import { readCastingDrawing, isAiConfigured } from '@/services/ai.service'
 import { and, eq, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { drawings, drawingRevisions, drawingExtractionRuns, items } from '@/db/schema'
@@ -25,6 +26,30 @@ export const extractionController = {
   },
 
   /** Step 1 of "new item from drawing": read the drawing before the item exists, to prefill the form. */
+  /** Casting / forging drawing → weight, material, number / revision, size, heat treatment, tests (AI job). */
+  readCasting: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (!req.file) throw new AppError('Attach the casting drawing', 400)
+      if (!isAiConfigured()) throw new AppError('AI is not configured — enter the casting weight and material by hand', 503)
+      const filePath = req.file.path
+      const fileName = req.file.filename
+      success(res, startAiJob('casting', req.user!.userId, async () => ({ fileName, reading: await readCastingDrawing(filePath) })), 'Reading started', 202)
+    } catch (err) { next(err) }
+  },
+
+  /** A saved revision of a casting / forging drawing → the same reading (new casting revision: weight / material changed?). */
+  readCastingRevision: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (!isAiConfigured()) throw new AppError('AI is not configured — enter the casting weight and material by hand', 503)
+      const [rev] = await db.select({ filePath: drawingRevisions.filePath }).from(drawingRevisions)
+        .where(eq(drawingRevisions.id, req.params.revId)).limit(1)
+      if (!rev) throw new AppError('Drawing revision not found', 404)
+      if (!rev.filePath) throw new AppError('This revision has no file', 422)
+      const filePath = rev.filePath
+      success(res, startAiJob('casting', req.user!.userId, async () => ({ reading: await readCastingDrawing(filePath) })), 'Reading started', 202)
+    } catch (err) { next(err) }
+  },
+
   analyze: async (req: Request, res: Response, next: NextFunction) => {
     try {
       if (!req.file) throw new AppError('Attach the drawing file', 400)

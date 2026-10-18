@@ -18,7 +18,13 @@ export const DRAWING_TYPES: { value: DrawingType; label: string }[] = [
   { value: 'ASSEMBLY', label: 'Assembly' },
   { value: 'PROCESS', label: 'Process / plating / heat-treat spec' },
   { value: 'INSPECTION', label: 'Inspection / QC' },
+  { value: 'CASTING', label: 'Casting / forging drawing' },
+  { value: 'MODEL_3D', label: '3D model (STEP / IGES / STL…)' },
 ]
+
+/** File types for a 3D model upload (the API stores them as downloads) */
+export const MODEL_3D_ACCEPT = '.step,.stp,.igs,.iges,.stl,.x_t,.x_b,.sldprt,.sldasm,.ipt,.iam,.catpart,.catproduct,.prt,.zip'
+export const DRAWING_ACCEPT = '.pdf,.dxf,.dwg,.png,.jpg,.jpeg'
 
 /** Suggests the next revision label: A → B, Z → AA, 3 → 4, Rev-02 → Rev-03. Blank when unsure. */
 export function nextRevision(current?: string | null): string {
@@ -104,6 +110,27 @@ export function UploadDrawingDialog({ open, onOpenChange, onUploaded, reviseDraw
     enabled: open && values.isRevision && !!values.itemId && !reviseDrawing,
   })
   const itemDrawings: Drawing[] = itemDrawingData?.items ?? []
+
+  // Same drawing number = a new revision of that drawing, never a second drawing (industry rule)
+  const [typedNo, setTypedNo] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setTypedNo(values.isRevision ? '' : (values.drawingNo ?? '').trim()), 400)
+    return () => clearTimeout(t)
+  }, [values.drawingNo, values.isRevision])
+  const { data: sameNoData } = useQuery({
+    queryKey: ['drawings', 'same-no', typedNo],
+    queryFn: () => engineeringApi.getDrawings({ search: typedNo, pageSize: 20 }),
+    enabled: open && typedNo.length >= 2,
+    staleTime: 30_000,
+  })
+  const existing: Drawing | undefined = (sameNoData?.items as Drawing[] | undefined)
+    ?.find(d => d.drawingNo?.trim().toUpperCase() === typedNo.toUpperCase())
+  function uploadAsRevision(d: Drawing) {
+    setValue('isRevision', true)
+    setValue('itemId', d.itemId ?? '')
+    setValue('drawingId', d.id)
+    setValue('revision', nextRevision(d.currentRevision))
+  }
 
   function pickDrawingToRevise(drawingId: string) {
     setValue('drawingId', drawingId)
@@ -214,6 +241,17 @@ export function UploadDrawingDialog({ open, onOpenChange, onUploaded, reviseDraw
             <FormField label="Drawing No" required error={errors.drawingNo?.message}>
               <Input {...register('drawingNo', { validate: (v, f) => f.isRevision || !!v.trim() || 'Drawing no is required' })} placeholder="KHL-DRG-1021" />
             </FormField>
+              {existing && (
+                <div className="col-span-2 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  <span>
+                    <b className="font-mono">{existing.drawingNo}</b> already exists{existing.currentRevision ? ` (Rev ${existing.currentRevision})` : ''} —
+                    the same drawing number means a new revision, not a new drawing.
+                  </span>
+                  <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => uploadAsRevision(existing)}>
+                    Upload as Rev {nextRevision(existing.currentRevision) || 'next'}
+                  </Button>
+                </div>
+              )}
             <FormField label="Drawing Type">
               <Select value={values.drawingType} onValueChange={(v) => setValue('drawingType', v as DrawingType)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -236,7 +274,7 @@ export function UploadDrawingDialog({ open, onOpenChange, onUploaded, reviseDraw
         <FormField label="Received Date"><Input type="date" {...register('receivedDate')} /></FormField>
         <FormField label="Customer Ref / ECN No" className="col-span-2"><Input {...register('customerRef')} placeholder="ECN-2026-014 / letter ref" /></FormField>
         <FormField label="Drawing File (PDF / DXF / DWG / image)" required error={fileError} className="col-span-2">
-          <Input type="file" accept=".pdf,.dxf,.dwg,.png,.jpg,.jpeg" {...register('file', { onChange: () => setFileError('') })} />
+          <Input type="file" accept={`${DRAWING_ACCEPT},${MODEL_3D_ACCEPT}`} {...register('file', { onChange: () => setFileError('') })} />
         </FormField>
         <FormField label="Change Notes" className="col-span-2">
           <Textarea {...register('changeNotes')} rows={2} placeholder={values.isRevision ? 'What changed in this revision?' : 'Initial release'} />

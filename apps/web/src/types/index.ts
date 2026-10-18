@@ -384,7 +384,7 @@ export interface ItemBomLine {
 }
 
 /** A library drawing linked to an item, with its current revision file. */
-export type DrawingType = 'PART' | 'ASSEMBLY' | 'PROCESS' | 'INSPECTION'
+export type DrawingType = 'PART' | 'ASSEMBLY' | 'PROCESS' | 'INSPECTION' | 'CASTING' | 'MODEL_3D'
 
 /** A drawing of an item, with its current revision file. */
 export interface ItemDrawing {
@@ -1596,4 +1596,25 @@ export interface ShopOverhead {
   perMachineHour: number | null
   perMachineMinute: number | null
   byCategory: { category: string; monthly: number; count: number }[]
+}
+
+/** What the AI read from a casting / forging drawing (POST /engineering/drawings/read-casting) */
+export interface CastingReading {
+  kind: 'CASTING' | 'FORGING' | 'OTHER'
+  drawingNo: string | null
+  revision: string | null
+  title: string | null
+  patternNo: string | null
+  material: string | null
+  materialStandard: string | null
+  castingWeightKg: number | null
+  /** true = printed on the drawing; false = estimated from the geometry */
+  weightPrinted: boolean
+  overallLengthMm: number | null
+  overallWidthMm: number | null
+  overallHeightMm: number | null
+  machiningAllowanceMm: number | null
+  heatTreatment: string | null
+  tests: { test: string; detail: string }[]
+  notes: string[]
 }

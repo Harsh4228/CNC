@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express'
+import path from 'path'
 import { eq, desc, and, count, ilike, or, sql, isNull, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { drawings, drawingRevisions, items, customers, itemRoutings, routingOperations, ncPrograms } from '@/db/schema'
@@ -6,6 +7,9 @@ import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { writeAudit } from '@/services/auditLog'
 import { syncItemPrimary, flagRoutingForReview } from '../drawingLinks'
+
+/** 3D model files a revision can carry */
+const MODEL_EXTENSIONS = ['.step', '.stp', '.igs', '.iges', '.stl', '.x_t', '.x_b', '.sldprt', '.sldasm', '.ipt', '.iam', '.catpart', '.catproduct', '.prt', '.zip']
 import { assertDimensionsVerified } from '../drawingQuality'
 import {
   drawingColumns, revisionColumns,
@@ -73,6 +77,7 @@ export const drawingController = {
           customerName: customers.name,
           revisionId: drawingRevisions.id,
           filePath: drawingRevisions.filePath,
+          modelFilePath: drawingRevisions.modelFilePath,
           changeNotes: drawingRevisions.changeNotes,
           approvedBy: drawingRevisions.approvedBy,
           approvedAt: drawingRevisions.approvedAt,
@@ -93,11 +98,11 @@ export const drawingController = {
         .leftJoin(items, eq(drawings.itemId, items.id))
         .where(where)
 
-      const result = rows.map(({ itemCode, itemName, customerName, revisionId, filePath, changeNotes, approvedBy, approvedAt, revCreatedAt, ...d }) => ({
+      const result = rows.map(({ itemCode, itemName, customerName, revisionId, filePath, modelFilePath, changeNotes, approvedBy, approvedAt, revCreatedAt, ...d }) => ({
         ...d,
         item: d.itemId ? { id: d.itemId, code: itemCode, name: itemName, customerName } : null,
         currentRevisionData: revisionId ? {
-          id: revisionId, filePath, changeNotes, approvedBy, approvedAt, createdAt: revCreatedAt,
+          id: revisionId, filePath, modelFilePath, changeNotes, approvedBy, approvedAt, createdAt: revCreatedAt,
         } : null,
       }))
 
@@ -141,8 +146,11 @@ export const drawingController = {
         if (dupRev) throw new AppError(`Revision ${params.revision} already exists for ${drawing.drawingNo}`, 409)
 
         await db.transaction(async (tx) => {
+          // Package rule: a new finish revision is made from the same casting as the previous one until changed
+          const [prev] = await tx.select({ castingRevisionId: drawingRevisions.castingRevisionId }).from(drawingRevisions)
+            .where(and(eq(drawingRevisions.drawingId, drawing.id), eq(drawingRevisions.isCurrent, true))).limit(1)
           await tx.update(drawingRevisions).set({ isCurrent: false }).where(eq(drawingRevisions.drawingId, drawing.id))
-          await tx.insert(drawingRevisions).values({ ...revisionValues, drawingId: drawing.id })
+          await tx.insert(drawingRevisions).values({ ...revisionValues, drawingId: drawing.id, castingRevisionId: prev?.castingRevisionId ?? null })
           await tx.update(drawings).set({ currentRevision: params.revision }).where(eq(drawings.id, drawing.id))
           if (drawing.itemId && drawing.isPrimary) await flagRoutingForReview(tx, drawing.itemId)
         })
@@ -185,7 +193,12 @@ export const drawingController = {
       const params = req.body as UpdateDrawingParams
       const [drawing] = await db.select(drawingColumns).from(drawings).where(eq(drawings.id, id)).limit(1)
       if (!drawing) throw new AppError('Drawing not found', 404)
-      if (params.drawingNo && params.drawingNo !== drawing.drawingNo) await assertDrawingNoFree(params.drawingNo)
+      if (params.drawingNo && params.drawingNo !== drawing.drawingNo) {
+        const [approved] = await db.select({ id: drawingRevisions.id }).from(drawingRevisions)
+          .where(and(eq(drawingRevisions.drawingId, id), sql`${drawingRevisions.approvedAt} IS NOT NULL`)).limit(1)
+        if (approved) throw new AppError(`Drawing ${drawing.drawingNo} has an approved revision — its number can no longer change. Upload a new revision instead.`, 422)
+        await assertDrawingNoFree(params.drawingNo)
+      }
       if (params.itemId) await assertItemExists(params.itemId)
 
       const newItemId = params.itemId === undefined ? drawing.itemId : params.itemId
@@ -205,7 +218,8 @@ export const drawingController = {
         }).where(eq(drawings.id, id))
         if (itemChanged && drawing.itemId) {
           await syncItemPrimary(tx, drawing.itemId)
-          await flagRoutingForReview(tx, drawing.itemId)
+          // Only the primary drawing drives the routing — removing another drawing changes nothing there
+          if (drawing.isPrimary) await flagRoutingForReview(tx, drawing.itemId)
         }
         if (newItemId) {
           await syncItemPrimary(tx, newItemId, params.isPrimary ? id : undefined)
@@ -295,6 +309,43 @@ export const drawingController = {
         return revision
       })
       success(res, revision, 'Drawing approval reverted')
+    } catch (err) { next(err) }
+  },
+
+  /** 3D model of a revision (same number and revision letter as the drawing); replaces the previous model file. */
+  uploadModel: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (!req.file) throw new AppError('Attach the 3D model file', 400)
+      const fileName = req.file.filename
+      if (!MODEL_EXTENSIONS.includes(path.extname(fileName).toLowerCase())) {
+        throw new AppError(`A 3D model must be one of ${MODEL_EXTENSIONS.join(' ')}`, 415)
+      }
+      const [rev] = await db.update(drawingRevisions).set({ modelFilePath: req.file.path })
+        .where(eq(drawingRevisions.id, req.params.revId)).returning({ id: drawingRevisions.id, modelFilePath: drawingRevisions.modelFilePath })
+      if (!rev) throw new AppError('Drawing revision not found', 404)
+      success(res, rev, '3D model attached')
+    } catch (err) { next(err) }
+  },
+
+  /** Package link: which casting / forging drawing revision this finish revision is made from (null = none, bar stock). */
+  setRevisionCasting: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const castingRevisionId = (req.body as { castingRevisionId: string | null }).castingRevisionId
+      const [rev] = await db.select({ id: drawingRevisions.id, itemId: drawings.itemId, drawingType: drawings.drawingType })
+        .from(drawingRevisions).innerJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
+        .where(eq(drawingRevisions.id, req.params.revId)).limit(1)
+      if (!rev) throw new AppError('Drawing revision not found', 404)
+      if (rev.drawingType === 'CASTING' || rev.drawingType === 'MODEL_3D') throw new AppError('Only a finish drawing revision links a casting drawing', 422)
+      if (castingRevisionId) {
+        const [cast] = await db.select({ itemId: drawings.itemId, drawingType: drawings.drawingType })
+          .from(drawingRevisions).innerJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
+          .where(eq(drawingRevisions.id, castingRevisionId)).limit(1)
+        if (!cast || cast.drawingType !== 'CASTING') throw new AppError('That is not a casting / forging drawing revision', 422)
+        if (cast.itemId !== rev.itemId) throw new AppError('The casting drawing belongs to another item', 422)
+      }
+      const [updated] = await db.update(drawingRevisions).set({ castingRevisionId }).where(eq(drawingRevisions.id, rev.id))
+        .returning({ id: drawingRevisions.id, castingRevisionId: drawingRevisions.castingRevisionId })
+      success(res, updated, castingRevisionId ? 'Casting drawing linked' : 'Casting drawing unlinked')
     } catch (err) { next(err) }
   },
 }
