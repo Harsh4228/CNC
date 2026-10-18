@@ -130,6 +130,12 @@ exports[`routes of every module stay the same 1`] = `
     "GET /cost-analysis/order/:soId  handlers=3",
     "GET /cost-analysis/report  handlers=3",
     "POST /export/tally  handlers=3",
+    "GET /shop-costs  handlers=3",
+    "GET /shop-costs/summary  handlers=3",
+    "POST /shop-costs  handlers=3",
+    "PUT /shop-costs/calendar  handlers=3",
+    "PUT /shop-costs/:id  handlers=3",
+    "DELETE /shop-costs/:id  handlers=3",
   ],
   "hr/hr.routes.ts": [
     "GET /roles  handlers=3",

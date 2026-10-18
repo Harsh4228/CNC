@@ -7,7 +7,7 @@ import {
   CalendarDays, CheckSquare, AlertTriangle, Hammer, Clipboard, Send,
   Receipt, DollarSign, BarChart3, UserCog, Shield, ChevronDown,
   ChevronRight, Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu,
-  Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck
+  Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -120,6 +120,7 @@ const navItems: NavItem[] = [
     children: [
       { label: 'Accounts Receivable', href: '/finance/ar', icon: DollarSign, module: 'finance' },
       { label: 'Cost Analysis', href: '/finance/cost-analysis', icon: BarChart3, module: 'finance' },
+      { label: 'Shop Costs', href: '/finance/shop-costs', icon: Wallet, module: 'finance' },
     ],
   },
   {

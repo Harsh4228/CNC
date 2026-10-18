@@ -1,5 +1,5 @@
 {
-  "id": "162544b4-7e1d-46f6-9582-95f652996f17",
+  "id": "b690c8d4-9e06-45bd-a023-99b7ba2746ce",
   "prevId": "9611d794-92a5-446f-9047-4527988be131",
   "version": "7",
   "dialect": "postgresql",
@@ -723,20 +723,6 @@
           "type": "varchar(50)",
           "primaryKey": false,
           "notNull": true
-        },
-        "item_type": {
-          "name": "item_type",
-          "type": "item_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'IN_HOUSE'"
-        },
-        "handling_charge": {
-          "name": "handling_charge",
-          "type": "numeric(12, 4)",
-          "primaryKey": false,
-          "notNull": false
         },
         "name": {
           "name": "name",
@@ -4132,13 +4118,6 @@
           "notNull": true,
           "default": "'0'"
         },
-        "handling_cost": {
-          "name": "handling_cost",
-          "type": "numeric(12, 4)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0'"
-        },
         "other_cost": {
           "name": "other_cost",
           "type": "numeric(12, 4)",
@@ -4180,6 +4159,12 @@
           "primaryKey": false,
           "notNull": false,
           "default": "'15'"
+        },
+        "overhead_cost": {
+          "name": "overhead_cost",
+          "type": "numeric(12, 4)",
+          "primaryKey": false,
+          "notNull": false
         },
         "margin_pct": {
           "name": "margin_pct",
@@ -10429,6 +10414,79 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.shop_costs": {
+      "name": "shop_costs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "varchar(30)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'OTHER'"
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "frequency": {
+          "name": "frequency",
+          "type": "varchar(10)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'MONTHLY'"
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.system_configs": {
       "name": "system_configs",
       "schema": "",
@@ -11871,14 +11929,6 @@
         "OVERHEAD",
         "INSURANCE",
         "OTHER"
-      ]
-    },
-    "public.item_type": {
-      "name": "item_type",
-      "schema": "public",
-      "values": [
-        "IN_HOUSE",
-        "JOB_WORK"
       ]
     },
     "public.machine_control_type": {

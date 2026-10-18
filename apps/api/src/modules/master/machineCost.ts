@@ -46,7 +46,7 @@ const rawLineCostPerHour = (line: CostLineInput, m: MachineRateInput): number =>
   const hours = productiveHours(m)
   switch (line.basis) {
     case 'PER_HOUR': return amount / share
-    case 'PER_KWH': return amount * num(m.energyRatingKw) * ((numOrNull(m.avgLoadPercent) ?? 100) / 100)
+    case 'PER_KWH': return amount * num(m.energyRatingKw)  // full rated power
     case 'PER_MONTH': return amount / hours
     case 'PER_YEAR': return amount / (hours * 12)
     default: return 0

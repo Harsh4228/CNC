@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, timestamp, boolean,
-  text, json, integer, index
+  text, json, integer, index, numeric,
 } from 'drizzle-orm/pg-core'
 
 export const notifications = pgTable('notifications', {
@@ -53,6 +53,22 @@ export const portalAccess = pgTable('portal_access', {
   tokenHash: varchar('token_hash', { length: 255 }).notNull(),
   expiresAt: timestamp('expires_at').notNull(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+// Costs of running the shop that no machine carries on its own: staff salaries, rent, office power, interest,
+// insurance… (Finance → Shop costs). Their total, per machine hour, is the overhead quotes charge.
+export const shopCosts = pgTable('shop_costs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: varchar('name', { length: 255 }).notNull(),
+  // SALARY | RENT | ELECTRICITY | INTEREST | INSURANCE | MAINTENANCE | ADMIN | TRANSPORT | OTHER
+  category: varchar('category', { length: 30 }).notNull().default('OTHER'),
+  amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+  // DAILY | MONTHLY | YEARLY — the amount is per day, per month or per year
+  frequency: varchar('frequency', { length: 10 }).notNull().default('MONTHLY'),
+  notes: text('notes'),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
 })
 
 export type Notification = typeof notifications.$inferSelect

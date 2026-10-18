@@ -1107,6 +1107,13 @@ export const financeApi = {
     api.get('/finance/cost-analysis/report', { params }).then((r) => r.data),
   exportReport: (type: string, params?: Record<string, unknown>) =>
     api.get(`/finance/export/${type}`, { params, responseType: 'blob' }).then((r) => r.data),
+  // Shop costs (salaries, rent, power…) → overhead per day / hour / minute / machine hour
+  getShopCosts: () => api.get('/finance/shop-costs').then((r) => r.data),
+  getShopOverhead: () => api.get('/finance/shop-costs/summary').then((r) => r.data),
+  createShopCost: (data: unknown) => api.post('/finance/shop-costs', data).then((r) => r.data),
+  updateShopCost: (id: string, data: unknown) => api.put(`/finance/shop-costs/${id}`, data).then((r) => r.data),
+  deleteShopCost: (id: string) => api.delete(`/finance/shop-costs/${id}`).then((r) => r.data),
+  updateShopCalendar: (data: unknown) => api.put('/finance/shop-costs/calendar', data).then((r) => r.data),
 }
 
 // ─── HR ───────────────────────────────────────────────────────────────────────

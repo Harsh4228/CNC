@@ -13,7 +13,8 @@ export const PRICING_DEFAULTS: PricingDefaults = { overheadPct: DEFAULT_OVERHEAD
  * Single source of truth for quotation line pricing (per piece):
  *   base       = material + machine + tooling + outsourcing + handling + other
  *   with scrap = base ÷ (1 − scrap%)                      — the good pieces carry the rejected ones
- *   ex-works   = with scrap × (1 + overhead%) × (1 + margin%)
+ *   overhead   = overhead ₹/pc when set (Shop costs × machine time), else with scrap × overhead%
+ *   ex-works   = (with scrap + overhead) × (1 + margin%)
  *   unitPrice  = ex-works × (1 + packing%) + freight + NRE ÷ qty   (freight and NRE passed on at cost)
  * unless overridden.
  */
@@ -28,13 +29,14 @@ export const computeQuotationLine = (i: QuotationCostInput, defaults: PricingDef
   const scrapPct = Math.min(i.scrapPct ?? defaults.scrapPct, 50)
   const nreCost = num(i.nreCost)
   const overheadPct = i.overheadPct ?? defaults.overheadPct
+  const overheadCost = i.overheadCost ?? null
   const marginPct = i.marginPct ?? defaults.marginPct
   const packingPct = i.packingPct ?? defaults.packingPct
   const freightCost = num(i.freightCost)
   const baseCost = materialCost + machineCost + toolingCost + outsourcingCost + handlingCost + otherCost
   const scrapAmount = baseCost * (scrapPct / (100 - scrapPct))
   const costWithScrap = baseCost + scrapAmount
-  const overheadAmount = costWithScrap * (overheadPct / 100)
+  const overheadAmount = overheadCost !== null ? overheadCost : costWithScrap * (overheadPct / 100)
   const costWithOverhead = costWithScrap + overheadAmount
   const nrePerPiece = qty > 0 ? nreCost / qty : 0
   const exWorksPrice = costWithOverhead * (1 + marginPct / 100)
@@ -52,6 +54,7 @@ export const computeQuotationLine = (i: QuotationCostInput, defaults: PricingDef
     scrapPct,
     nreCost: round(nreCost, 2),
     overheadPct,
+    overheadCost: overheadCost === null ? null : round(overheadCost, 4),
     marginPct,
     packingPct,
     freightCost: round(freightCost, 4),

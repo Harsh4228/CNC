@@ -1,13 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import {
-  Factory, Cpu, AlertTriangle, TrendingDown, DollarSign, CheckSquare, Wrench, Send
+  Factory, Cpu, AlertTriangle, TrendingDown, DollarSign, CheckSquare, Wrench, Send, Wallet, ChevronRight,
 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { KPICard } from '@/components/shared/KPICard'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { dashboardApi } from '@/lib/api'
+import { dashboardApi, financeApi } from '@/lib/api'
+import { usePermissions } from '@/hooks/usePermissions'
+import type { ShopOverhead } from '@/types'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 
@@ -30,6 +33,16 @@ export default function ManagementDashboard() {
     queryKey: ['dashboard', 'shop-floor'],
     queryFn: dashboardApi.getShopFloor,
     refetchInterval: 30000,
+  })
+
+  // Shop overhead (Finance → Shop costs) — money, so only for roles that see costs
+  const perms = usePermissions()
+  const canSeeOverhead = perms.can('costing.view') || perms.can('finance.view')
+  const { data: overhead } = useQuery<ShopOverhead>({
+    queryKey: ['shop-overhead'],
+    queryFn: financeApi.getShopOverhead,
+    enabled: canSeeOverhead,
+    staleTime: 60_000,
   })
 
   const { data: deliveryRisk, isLoading: drLoading } = useQuery({
@@ -75,6 +88,38 @@ export default function ManagementDashboard() {
           </>
         )}
       </div>
+
+      {/* Shop overhead: what running the shop costs (Finance → Shop costs) */}
+      {overhead && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="flex items-center gap-2 text-base"><Wallet className="h-4 w-4" />Shop overhead</CardTitle>
+            <Link to="/finance/shop-costs" className="flex items-center text-xs text-primary hover:underline">
+              {overhead.monthly > 0 ? 'Manage costs' : 'Add shop costs'}<ChevronRight className="h-3.5 w-3.5" />
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {overhead.monthly > 0 ? (
+              <div className="grid grid-cols-2 gap-3 text-center md:grid-cols-5">
+                {[
+                  ['Per month', formatCurrency(overhead.monthly)],
+                  ['Per day', formatCurrency(overhead.perDay)],
+                  ['Per hour', formatCurrency(overhead.perHour)],
+                  ['Per minute', `₹${overhead.perMinute.toFixed(2)}`],
+                  ['Per machine hour', overhead.perMachineHour !== null ? formatCurrency(overhead.perMachineHour) : '—'],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-md bg-muted/40 p-2">
+                    <p className="text-xs text-muted-foreground">{label}</p>
+                    <p className="text-lg font-bold">{value}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No shop costs entered yet — add salaries, rent and other costs to see what the shop costs per day and hour.</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Machine OEE Summary */}
       {data?.machineOEE && (

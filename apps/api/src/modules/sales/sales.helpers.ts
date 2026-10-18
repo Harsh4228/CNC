@@ -54,7 +54,7 @@ export const daysFromNow = (days: number) => { const d = startOfToday(); d.setDa
 // unitPrice / totalPrice / totals are customer-facing and stay visible to sales roles.
 const QUOTE_COST_FIELDS = [
   'materialCost', 'machineCost', 'toolingCost', 'outsourcingCost', 'handlingCost', 'otherCost', 'scrapPct', 'nreCost',
-  'overheadPct', 'marginPct', 'baseCost', 'scrapAmount', 'overheadAmount', 'nrePerPiece',
+  'overheadPct', 'overheadCost', 'marginPct', 'baseCost', 'scrapAmount', 'overheadAmount', 'nrePerPiece',
   'calculatedUnitPrice', 'marginAmount',
 ] as const
 export const quotationLineRules: RedactRules = { cost: QUOTE_COST_FIELDS, costOnly: ['costBreakdown'] }

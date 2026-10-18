@@ -89,6 +89,7 @@ export const quotationItemController = {
         scrapPct: num(existing.scrapPct),
         nreCost: num(existing.nreCost),
         overheadPct: num(existing.overheadPct),
+        overheadCost: existing.overheadCost === null ? null : num(existing.overheadCost),
         marginPct: num(existing.marginPct),
         packingPct: num(existing.packingPct),
         freightCost: num(existing.freightCost),
@@ -97,7 +98,7 @@ export const quotationItemController = {
       let result: { line: ReturnType<typeof computeQuotationLine>; snapshot?: LineSnapshot; warnings: string[] }
       if (needsRecost) {
         // Fresh routing costs; the line's own other / NRE / overhead / margin stay unless patched
-        const { materialCost: _m, machineCost: _c, toolingCost: _t, outsourcingCost: _o, handlingCost: _h, scrapPct: _s, ...kept } = stored
+        const { materialCost: _m, machineCost: _c, toolingCost: _t, outsourcingCost: _o, handlingCost: _h, scrapPct: _s, overheadCost: _oh, ...kept } = stored
         result = await costedLine(itemId, { ...kept, ...defined(patch), qty }, lot, defaults)
       } else {
         const snapshot = itemChanged ? await manualSnapshot(itemId, lot ?? null) : lotSize !== undefined ? { lotSize } : undefined

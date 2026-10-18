@@ -6,6 +6,7 @@ import { db } from '@/config/database'
 import { quotations, quotationItems } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { getCostingSettings, type CostingSettings } from '@/services/costingSettings'
+import type { ShopOverhead } from '@/services/shopOverhead'
 import type { MachineTypeRate } from '@/modules/master/machineRates'
 import { findPrimaryRevision, type Db } from '@/modules/engineering/drawingLinks'
 import { costItem } from './quoteCosting'
@@ -61,6 +62,7 @@ export const quotationLineValues = (
   scrapPct: String(line.scrapPct),
   nreCost: String(line.nreCost),
   overheadPct: String(line.overheadPct),
+  overheadCost: line.overheadCost === null ? null : String(line.overheadCost),
   marginPct: String(line.marginPct),
   packingPct: String(line.packingPct),
   freightCost: String(line.freightCost),
@@ -86,7 +88,7 @@ export const assertDraftQuotation = async (quotationId: string) => {
 /** Costs of one piece from the item's routing; `input` values that are set override the calculated ones. */
 export const costedLine = async (
   itemId: string, input: QuotationCostInput, lotSize: number | null | undefined, defaults: PricingDefaults,
-  shared?: { typeRates: MachineTypeRate[]; settings: CostingSettings },
+  shared?: { typeRates: MachineTypeRate[]; settings: CostingSettings; overhead?: ShopOverhead },
 ) => {
   const estimate = await costItem(itemId, { qty: input.qty, lotSize, ...shared })
   // Freight from the finished weight when the shop quotes freight per kg (else ex-works, freight extra)
@@ -100,6 +102,7 @@ export const costedLine = async (
     outsourcingCost: estimate.outsourcingCost,
     handlingCost: estimate.handlingCost,
     scrapPct: estimate.scrapPct,
+    overheadCost: estimate.overheadCost,
     ...defined(input),
     qty: input.qty,
   }, defaults)

@@ -67,6 +67,9 @@ export function CostBreakdownView({ breakdown: b }: { breakdown: CostBreakdown }
             <Badge variant="outline">Qty {b.qty}</Badge>
             <Badge variant="outline">Lot size {b.lotSize}</Badge>
             {b.weightKg !== null && <Badge variant="outline">Finish {b.weightKg} kg</Badge>}
+            {b.overhead && (
+              <Badge variant="outline">Overhead {money(b.overhead.cost)}/pc · {b.overhead.minutesPerPiece} min × {money(b.overhead.perMachineHour)}/hr</Badge>
+            )}
             <Badge variant={b.scrap.source === 'HISTORY' ? 'info' : 'outline'}>
               Rejection {rejectionText(b.scrap.pct)} · {b.scrap.source === 'HISTORY' ? `from ${b.scrap.pieces} pcs made` : 'shop default'}
             </Badge>

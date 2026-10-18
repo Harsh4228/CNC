@@ -21,6 +21,7 @@ import { getMachineTypeRates, type MachineTypeRate } from '@/modules/master/mach
 import { findPrimaryRevision } from '@/modules/engineering/drawingLinks'
 import { getCostingSettings, type CostingSettings } from '@/services/costingSettings'
 import { itemScrap, isKg, bomRawMaterial } from '@/modules/master/itemScrap'
+import { shopOverhead, type ShopOverhead } from '@/services/shopOverhead'
 import type { ItemCostEstimate, MaterialCostLine, OperationCostLine, ToolCostLine } from './sales.types'
 
 const round = (n: number, dp = 4) => Math.round((n + Number.EPSILON) * 10 ** dp) / 10 ** dp
@@ -33,6 +34,7 @@ export interface CostItemOptions {
   /** Pass when costing several lines so rates / settings are read once */
   typeRates?: MachineTypeRate[]
   settings?: CostingSettings
+  overhead?: ShopOverhead
 }
 
 /** The item's active routing with its approval / review state. */
@@ -329,6 +331,14 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
   const drawing = await quotedDrawing(itemId, routing?.drawingRevisionId ?? null)
   if (!drawing) warnings.push('Item has no primary drawing')
 
+  // ── Overhead: Shop costs (salaries, rent…) per productive machine minute × this part's in-house minutes ──
+  const shop = opts.overhead ?? await shopOverhead()
+  const minutesPerPiece = operationLines.filter(o => !o.isExternal)
+    .reduce((s, o) => s + o.cycleMin + (lotSize > 0 ? o.setupMin / lotSize : 0), 0)
+  const overhead = shop.monthly > 0 && shop.perMachineMinute !== null && minutesPerPiece > 0
+    ? { perMachineHour: shop.perMachineHour!, minutesPerPiece: round(minutesPerPiece, 3), cost: round(minutesPerPiece * shop.perMachineMinute, 4) }
+    : null
+
   const estimate: ItemCostEstimate = {
     materialCost: round(material.reduce((s, m) => s + m.cost, 0)),
     machineCost: round(operationLines.reduce((s, o) => s + o.setupCost + o.cycleCost, 0)),
@@ -336,6 +346,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     outsourcingCost: round(operationLines.reduce((s, o) => s + o.outsourcingCost, 0)),
     handlingCost: round(handlingCharge ?? 0),
     scrapPct: Math.min(scrapPct, 50),
+    overheadCost: overhead?.cost ?? null,
     lotSize,
     routingId: routing?.id ?? null,
     isEstimate: !!routing && !routing.approvedAt,
@@ -346,6 +357,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       qty, lotSize, weightKg, material, operations: operationLines, metalScrap,
       jobWork: isJobWork ? { handlingCharge } : null,
       scrap: { pct: Math.min(scrapPct, 50), source: fromHistory ? 'HISTORY' : 'DEFAULT', pieces: historyPieces },
+      overhead,
       routing: routing ? { id: routing.id, status: routing.approvedAt ? 'APPROVED' : 'DRAFT' } : null,
       warnings,
       gaps,

@@ -68,7 +68,8 @@ export const processPlanController = {
 
         const num = (v: number | null | undefined) => (v == null || !isFinite(v) ? null : String(v))
         // Planned cutting tools → tool master (matched or created) → each step's tool list
-        const planTools = await resolvePlanTools(tx, body.operations)
+        // Outsourced steps are the vendor's work: no tools, machine or cutting data
+        const planTools = await resolvePlanTools(tx, body.operations.map(op => (op.isExternal ? { ...op, tools: [] } : op)))
         // Steps are numbered 1, 2, 3 in the plan's order (the AI may number them 10, 20, 30)
         const stepNo = new Map(body.operations.map((op, i) => [i, op.sequence] as const)
           .sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([i], rank) => [i, rank + 1]))
@@ -82,13 +83,13 @@ export const processPlanController = {
             isExternal: op.isExternal,
             setupTimeMin: num(op.setupTimeMin),
             cycleTimeMin: num(op.cycleTimeMin),
-            cuttingSpeedMmin: num(op.cuttingSpeedMmin),
-            feedMmRev: num(op.feedMmRev),
-            depthOfCutMm: num(op.depthOfCutMm),
-            spindleRpm: op.spindleRpm ?? null,
-            coolantType: cut(op.coolantType, 50),
+            cuttingSpeedMmin: op.isExternal ? null : num(op.cuttingSpeedMmin),
+            feedMmRev: op.isExternal ? null : num(op.feedMmRev),
+            depthOfCutMm: op.isExternal ? null : num(op.depthOfCutMm),
+            spindleRpm: op.isExternal ? null : op.spindleRpm ?? null,
+            coolantType: op.isExternal ? null : cut(op.coolantType, 50),
             fixtureCode: cut(op.fixtureNote, 100),
-            surfaceFinishRa: num(op.surfaceFinishRa),
+            surfaceFinishRa: op.isExternal ? null : num(op.surfaceFinishRa),
             qualityCheckType: cut(op.qualityCheckType, 50),
             inspectionFrequency: op.inspectionFrequency ?? null,
             workInstructions: [fixtureLong ? `Fixture / clamping: ${op.fixtureNote}` : null, op.workInstructions?.trim() || null]

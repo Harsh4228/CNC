@@ -24,6 +24,9 @@ export interface CostingSettings {
   packingPercent: number
   /** Freight ₹ per kg of finished weight (0 = ex-works, freight extra). Needs the item weight. */
   freightPerKg: number
+  /** Shop calendar for Shop costs: working days a month and hours a working day */
+  shopWorkingDaysPerMonth: number
+  shopHoursPerDay: number
 }
 
 export const COSTING_DEFAULTS: CostingSettings = {
@@ -36,6 +39,8 @@ export const COSTING_DEFAULTS: CostingSettings = {
   labourRatePerHour: 250,
   packingPercent: 2,
   freightPerKg: 0,
+  shopWorkingDaysPerMonth: 26,
+  shopHoursPerDay: 8,
 }
 
 const key = (field: keyof CostingSettings) => `costing.${field}`
