@@ -54,6 +54,8 @@ export interface CostBreakdown {
   lotSize: number
   weightKg: number | null
   material: MaterialCostLine[]
+  /** Job-work item: the customer supplies the material; this is the handling charge priced instead. Absent on earlier lines. */
+  jobWork?: { handlingCharge: number | null } | null
   /** Machining scrap per piece (input − finish weight) and what it sells for — info only, not in the price.
    *  Absent on lines costed before this existed. */
   metalScrap?: {
@@ -75,6 +77,8 @@ export interface ItemCostEstimate {
   machineCost: number
   toolingCost: number
   outsourcingCost: number
+  /** Job-work items: handling charge per piece (their material is the customer's, so materialCost is 0) */
+  handlingCost: number
   scrapPct: number
   /** Overhead ₹ per piece from Shop costs (₹ per machine minute × machine minutes); null = no shop costs entered */
   overheadCost: number | null

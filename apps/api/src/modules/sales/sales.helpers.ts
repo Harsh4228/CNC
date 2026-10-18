@@ -53,10 +53,10 @@ export const daysFromNow = (days: number) => { const d = startOfToday(); d.setDa
 // Internal cost build-up and margins on quotations are costing.view only;
 // unitPrice / totalPrice / totals are customer-facing and stay visible to sales roles.
 const QUOTE_COST_FIELDS = [
-  'materialCost', 'machineCost', 'toolingCost', 'outsourcingCost', 'otherCost', 'scrapPct', 'nreCost',
+  'materialCost', 'machineCost', 'toolingCost', 'outsourcingCost', 'handlingCost', 'otherCost', 'scrapPct', 'nreCost',
   'overheadPct', 'overheadCost', 'marginPct', 'baseCost', 'scrapAmount', 'overheadAmount', 'nrePerPiece',
   'calculatedUnitPrice', 'marginAmount',
 ] as const
 export const quotationLineRules: RedactRules = { cost: QUOTE_COST_FIELDS, costOnly: ['costBreakdown'] }
-export const estimateRules: RedactRules = { costOnly: ['materialCost', 'machineCost', 'toolingCost', 'outsourcingCost', 'breakdown'] }
+export const estimateRules: RedactRules = { costOnly: ['materialCost', 'machineCost', 'toolingCost', 'outsourcingCost', 'handlingCost', 'breakdown'] }
 export const quotationRules: RedactRules = { nested: { items: quotationLineRules } }

@@ -71,6 +71,8 @@ export const quotationItems = pgTable('quotation_items', {
   machineCost: numeric('machine_cost', { precision: 12, scale: 4 }).default('0'),
   toolingCost: numeric('tooling_cost', { precision: 12, scale: 4 }).default('0'),
   outsourcingCost: numeric('outsourcing_cost', { precision: 12, scale: 4 }).notNull().default('0'),
+  // Job-work items: the handling charge per piece, in place of material cost
+  handlingCost: numeric('handling_cost', { precision: 12, scale: 4 }).notNull().default('0'),
   // Packing / freight / other per piece
   otherCost: numeric('other_cost', { precision: 12, scale: 4 }).notNull().default('0'),
   // Expected rejection: cost ÷ (1 − scrap%)

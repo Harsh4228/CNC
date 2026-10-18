@@ -17,10 +17,11 @@ export const materialController = {
   /** Materials with available stock, lot count and a stock status (OUT / OK). */
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const params = listParams(req)
+      const params = listParams(req) as ReturnType<typeof listParams> & { ownerType?: 'OWN' | 'CUSTOMER' }
       const where = whereAll([
         searchOn(params.search, materials.name, materials.code),
         params.isActive !== undefined ? eq(materials.isActive, params.isActive) : undefined,
+        params.ownerType ? eq(materials.ownerType, params.ownerType) : undefined,
       ])
       const result = await paginate(params, materials, where, (limit, offset) =>
         db.select({

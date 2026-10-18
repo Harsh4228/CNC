@@ -75,9 +75,19 @@ export function CostBreakdownView({ breakdown: b }: { breakdown: CostBreakdown }
             </Badge>
           </div>
 
+          {b.jobWork && (
+            <section>
+              <h4 className="mb-2 font-semibold">Handling charge</h4>
+              <p className="rounded-md border bg-muted/30 px-3 py-2">
+                Job work: the customer supplies the material, so it is not priced. Handling charge{' '}
+                <b>{b.jobWork.handlingCharge === null ? 'not set' : money(b.jobWork.handlingCharge)}</b>{b.jobWork.handlingCharge === null ? '' : ' / pc'}.
+              </p>
+            </section>
+          )}
+
           <section>
             <h4 className="mb-2 font-semibold">Material</h4>
-            {b.material.length === 0 ? <p className="text-muted-foreground">No raw material</p> : (
+            {b.material.length === 0 ? <p className="text-muted-foreground">{b.jobWork ? "No material cost — the customer supplies the material" : 'No raw material'}</p> : (
               <table className="w-full">
                 <thead><tr className="border-b text-xs text-muted-foreground">
                   <th className="pb-1 text-left font-medium">Material</th>

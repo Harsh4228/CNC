@@ -35,6 +35,7 @@ type ItemFormData = {
   machineCost: string
   toolingCost: string
   outsourcingCost: string
+  handlingCost: string
   otherCost: string
   scrapPct: string
   nreCost: string
@@ -48,7 +49,7 @@ type ItemFormData = {
 }
 
 /** Costs that come from the routing when a line is costed automatically */
-const ROUTING_COSTS = ['materialCost', 'machineCost', 'toolingCost', 'outsourcingCost'] as const
+const ROUTING_COSTS = ['materialCost', 'machineCost', 'toolingCost', 'outsourcingCost', 'handlingCost'] as const
 
 const errMsg = (err: any) => err?.response?.data?.message
 
@@ -109,7 +110,7 @@ export default function QuotationDetail() {
 
   // ── Line form ──
   const emptyLine = (): ItemFormData => ({
-    itemId: '', qty: '1', lotSize: '', materialCost: '', machineCost: '', toolingCost: '', outsourcingCost: '',
+    itemId: '', qty: '1', lotSize: '', materialCost: '', machineCost: '', toolingCost: '', outsourcingCost: '', handlingCost: '',
     otherCost: '', scrapPct: '', nreCost: '', overheadPct: defaultOh, overheadCost: '', marginPct: defaultMargin,
     packingPct: String(settings?.packingPercent ?? 0), freightCost: '', unitPrice: '',
   })
@@ -145,6 +146,7 @@ export default function QuotationDetail() {
     machineCost: routingValues ? routingValues.machineCost : form.machineCost,
     toolingCost: routingValues ? routingValues.toolingCost : form.toolingCost,
     outsourcingCost: routingValues ? routingValues.outsourcingCost : form.outsourcingCost,
+    handlingCost: routingValues ? routingValues.handlingCost : form.handlingCost,
     otherCost: form.otherCost,
     scrapPct: form.scrapPct !== '' ? form.scrapPct : routingValues?.scrapPct,
     nreCost: form.nreCost,
@@ -182,6 +184,7 @@ export default function QuotationDetail() {
       machineCost: s(item.machineCost, '0'),
       toolingCost: s(item.toolingCost, '0'),
       outsourcingCost: s(item.outsourcingCost, '0'),
+      handlingCost: s(item.handlingCost, '0'),
       otherCost: s(item.otherCost, '0'),
       scrapPct: s(item.scrapPct, '0'),
       nreCost: s(item.nreCost, '0'),
@@ -212,7 +215,7 @@ export default function QuotationDetail() {
       const { id: _id, overheadCost: ohCost, ...rest } = data
       const line = { ...rest, overheadCost: ohCost === '' || !overheadInRupees ? undefined : ohCost }
       const payload = autoCost
-        ? { ...line, materialCost: undefined, machineCost: undefined, toolingCost: undefined, outsourcingCost: undefined, autoCost: true }
+        ? { ...line, materialCost: undefined, machineCost: undefined, toolingCost: undefined, outsourcingCost: undefined, handlingCost: undefined, autoCost: true }
         : { ...line, autoCost: false }
       return salesApi.addQuotationItem(id!, payload)
     },
@@ -678,6 +681,7 @@ export default function QuotationDetail() {
             {costInput('machineCost', 'Machining (₹/pc)', routingValues?.machineCost ?? (usesRouting ? Number(form.machineCost) : undefined))}
             {costInput('toolingCost', 'Tooling (₹/pc)', routingValues?.toolingCost ?? (usesRouting ? Number(form.toolingCost) : undefined))}
             {costInput('outsourcingCost', 'Outsourced (₹/pc)', routingValues?.outsourcingCost ?? (usesRouting ? Number(form.outsourcingCost) : undefined))}
+            {(Number(routingValues?.handlingCost ?? form.handlingCost) > 0) && costInput('handlingCost', 'Handling (₹/pc)', routingValues?.handlingCost ?? (usesRouting ? Number(form.handlingCost) : undefined))}
           </div>
           {usesRouting && !form.id && !form.itemId && (
             <p className="-mt-2 text-xs text-muted-foreground">Pick an item — these come from its routing and BOM.</p>
@@ -822,7 +826,7 @@ export default function QuotationDetail() {
 function LinePriceBreakdown({ item }: { item: QuotationItem }) {
   const n = (v: unknown) => Number(v ?? 0) || 0
   const qty = n(item.qty) || 1
-  const direct = n(item.materialCost) + n(item.machineCost) + n(item.toolingCost) + n(item.outsourcingCost) + n(item.otherCost)
+  const direct = n(item.materialCost) + n(item.machineCost) + n(item.toolingCost) + n(item.outsourcingCost) + n(item.handlingCost) + n(item.otherCost)
   const rejPct = Math.min(n(item.scrapPct), 50)
   const rejection = direct * (rejPct / (100 - rejPct))
   const ohRupees = item.overheadCost !== null && item.overheadCost !== undefined
@@ -852,6 +856,7 @@ function LinePriceBreakdown({ item }: { item: QuotationItem }) {
         {row('Machining & hand work', n(item.machineCost))}
         {row('Tooling', n(item.toolingCost))}
         {row('Outsourced', n(item.outsourcingCost))}
+        {n(item.handlingCost) > 0 && row('Handling charge (customer supplies the material)', n(item.handlingCost))}
         {n(item.otherCost) > 0 && row('Other', n(item.otherCost))}
         {row('Direct cost', direct, { strong: true })}
         {row(`Rejection allowance (${rejectionText(item.scrapPct)})`, rejection, { sign: '+ ' })}

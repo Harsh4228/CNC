@@ -28,6 +28,8 @@ export interface ItemExtraValues {
   stockWeightKg?: string
   /** Finish weight per piece after machining */
   weightKg?: string
+  /** Job-work items: ₹ per piece charged instead of material */
+  handlingCharge?: string
 }
 
 /** A weight read from one of the item's drawings, offered with one click. */
@@ -111,7 +113,7 @@ export function ScrapSummary({ input, finish, material: given, showValue }: {
     return <p className="text-xs text-destructive">Input weight is lower than the finish weight — check both weights.</p>
   }
   const s = scrapOf(input, finish, material?.scrapRate)
-  if (!s) return <p className="text-xs text-muted-foreground">Enter the input and finish weight to see the scrap per piece.</p>
+  if (!s) return null
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
       <span>Scrap <b>{kgText(s.kg)}</b>/pc <span className="text-muted-foreground">({s.pct}% of input)</span></span>
@@ -119,14 +121,13 @@ export function ScrapSummary({ input, finish, material: given, showValue }: {
         ? <span className="text-emerald-700">Sells for <b>{rupees(s.value)}</b>/pc <span className="text-muted-foreground">at {rupees(s.rate!)}/kg</span></span>
         : material?.id
           ? <ScrapPriceInline materialId={material.id} materialName={material.name} onSaved={setSavedRate} />
-          : <span className="text-xs text-muted-foreground">Pick the raw material to see its value</span>)}
-      {showValue && <span className="text-xs text-muted-foreground">Your income — not taken off the quote price</span>}
+          : null)}
     </div>
   )
 }
 
 /** Customer part no + raw material, input weight (casting / bar), finish weight and the scrap between them. */
-export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, setValue, rawMaterial, drawingWeights = [], showCost }: {
+export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, setValue, rawMaterial, drawingWeights = [], showCost, jobWork = false }: {
   register: UseFormRegister<T>
   watch: UseFormWatch<T>
   setValue: UseFormSetValue<T>
@@ -136,6 +137,8 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
   drawingWeights?: DrawingWeight[]
   /** Roles with costing.view see the scrap value */
   showCost: boolean
+  /** Job-work item: customer-supplied material, priced on a handling charge instead of material */
+  jobWork?: boolean
 }) {
   // react-hook-form's generics don't narrow through the shared keys; the casts only name the fields
   const reg = register as unknown as UseFormRegister<ItemExtraValues>
@@ -175,10 +178,16 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
       </FormField>
       <div />
       <div className="col-span-2 space-y-3 rounded-md border bg-muted/20 p-3">
-        <p className="text-sm font-medium">Material &amp; weight per piece</p>
+        <p className="text-sm font-medium">{jobWork ? "Customer's material, handling charge & weight per piece" : 'Material & weight per piece'}</p>
+        {jobWork && showCost && (
+          <FormField label="Handling charge (₹ / pc)">
+            <Input {...reg('handlingCharge')} type="number" step="0.01" min="0" placeholder="0.00" />
+          </FormField>
+        )}
         <div className="grid grid-cols-2 gap-3">
-          <FormField label="Raw material" hint="Its price is charged on the input weight">
+          <FormField label={jobWork ? "Customer's raw material" : 'Raw material'}>
             <MaterialCombobox
+              ownerType={jobWork ? 'CUSTOMER' : 'OWN'}
               value={w('rawMaterialId') || ''}
               selectedName={rawMaterial?.name ? `${rawMaterial.name}${rawMaterial.code ? ` (${rawMaterial.code})` : ''}` : undefined}
               onChange={(id, row) => {
@@ -205,11 +214,11 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <FormField label={`${inputLabel} (kg/pc)`} hint="Before machining — weigh it, or take it from the drawing">
+          <FormField label={`${inputLabel} (kg/pc)`}>
             <Input {...reg('stockWeightKg')} type="number" step="0.001" min="0" placeholder="0.000" />
             {fillButtons('stockWeightKg')}
           </FormField>
-          <FormField label="Finish weight (kg/pc)" hint="The finished part after machining">
+          <FormField label="Finish weight (kg/pc)">
             <Input {...reg('weightKg')} type="number" step="0.001" min="0" placeholder="0.000" />
             {fillButtons('weightKg')}
           </FormField>
@@ -264,5 +273,7 @@ export const extraPayload = (v: ItemExtraValues) => {
     stockLengthMm: bar ? v.stockLengthMm || null : null,
     stockWeightKg: v.stockWeightKg || null,
     weightKg: v.weightKg || null,
+    // Only a job-work item has one; the server drops it for in-house items
+    ...(v.handlingCharge !== undefined ? { handlingCharge: v.handlingCharge || null } : {}),
   }
 }

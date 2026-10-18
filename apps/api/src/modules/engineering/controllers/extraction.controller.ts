@@ -8,6 +8,8 @@ import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { startAiJob } from '@/services/aiJobs'
 import { syncItemPrimary } from '../drawingLinks'
+import { nextItemCode } from '@/modules/master/itemCode'
+import { prepareNewItem } from '@/modules/master/itemRules'
 import {
   extractRevision, analyzeUpload, reresolve, getRevisionExtraction, saveExtraction, resolveUploadedFile, cut,
 } from '../engineeringFlow'
@@ -36,11 +38,17 @@ export const extractionController = {
     try {
       const data = req.body as CreateItemFromDrawingData
       const filePath = resolveUploadedFile(data.fileName)
-      const drawingNo = cut(data.drawingNo || data.extraction.titleBlock.drawingNo || data.extraction.titleBlock.partNumber || data.item.code, 100)!
+      // The item code is generated, so the drawing number falls back to the drawing's own part number, never to a code
+      const drawingNoRaw = data.drawingNo || data.extraction.titleBlock.drawingNo || data.extraction.titleBlock.partNumber
+      if (!drawingNoRaw) throw new AppError('The drawing has no drawing number — enter one', 400)
+      const drawingNo = cut(drawingNoRaw, 100)!
+      const { handlingCharge } = await prepareNewItem(data.item, (data.item.bom ?? []).map(b => b.materialId))
       const [dup] = await db.select({ id: drawings.id }).from(drawings).where(eq(drawings.drawingNo, drawingNo)).limit(1)
       if (dup) throw new AppError(`Drawing ${drawingNo} already exists. Upload it as a revision of that drawing, or change the drawing no`, 409)
       const created = await db.transaction(async tx => {
-        const [item] = await tx.insert(items).values(data.item).returning({ id: items.id, code: items.code, name: items.name })
+        const { bom: _bom, ...itemFields } = data.item
+        const code = await nextItemCode(data.item.itemType, tx)
+        const [item] = await tx.insert(items).values({ ...itemFields, code, handlingCharge }).returning({ id: items.id, code: items.code, name: items.name })
         // The item's first (and primary) drawing; items.drawing_no is copied from it by syncItemPrimary
         const [drawing] = await tx.insert(drawings).values({
           itemId: item.id, currentRevision: data.revision, isPrimary: true,

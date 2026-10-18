@@ -155,6 +155,13 @@
       "when": 1792303079172,
       "tag": "0021_shop_costs",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1792304605939,
+      "tag": "0022_adorable_mister_sinister",
+      "breakpoints": true
     }
   ]
 }

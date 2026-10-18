@@ -33,7 +33,6 @@ import { ItemReleaseBar, DrawingConflictsCard } from './ItemQualityCards'
 // ── Item edit schema ──────────────────────────────────────────────────────────
 
 const itemSchema = z.object({
-  code: z.string().min(1, 'Required'),
   name: z.string().min(1, 'Required'),
   category: z.string().optional(),
   materialSpec: z.string().optional(),
@@ -49,6 +48,7 @@ const itemSchema = z.object({
   stockLengthMm: z.string().optional(),
   stockWeightKg: z.string().optional(),
   rawMaterialId: z.string().optional(),
+  handlingCharge: z.string().optional(),
 })
 type ItemFormData = z.infer<typeof itemSchema>
 
@@ -137,7 +137,6 @@ function ItemDetailPage() {
   } = useForm<ItemFormData>({ resolver: zodResolver(itemSchema) })
 
   const itemValues = (it: any): ItemFormData => ({
-    code: it.code ?? '',
     name: it.name ?? '',
     category: it.category ?? '',
     materialSpec: it.materialSpec ?? '',
@@ -153,6 +152,7 @@ function ItemDetailPage() {
     stockLengthMm: it.stockLengthMm ?? '',
     stockWeightKg: it.stockWeightKg != null ? String(Number(it.stockWeightKg)) : '',
     rawMaterialId: it.rawMaterialId ?? it.rawMaterial?.id ?? '',
+    handlingCharge: it.handlingCharge != null ? String(Number(it.handlingCharge)) : '',
   })
   // The form follows the saved item; fields you changed and haven't saved are kept (e.g. after taking a value
   // over from "Drawing vs Item", the other fields update without losing your edits)
@@ -161,9 +161,9 @@ function ItemDetailPage() {
   }, [item, editing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateItemMutation = useMutation({
-    mutationFn: ({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, ...d }: ItemFormData) => masterApi.updateItem(id!, {
+    mutationFn: ({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, ...d }: ItemFormData) => masterApi.updateItem(id!, {
       ...d,
-      ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId }),
+      ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge }),
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['item', id] })
@@ -191,11 +191,18 @@ function ItemDetailPage() {
         <DetailHeader
           breadcrumbs={[{ label: 'Master Data' }, { label: 'Items', href: '/master/items' }, { label: (item as any)?.name ?? '' }]}
           title={(item as any)?.name ?? ''}
-          badges={(item as any)?.status && (
-            <Badge variant={(item as any).status === 'RELEASED' ? 'success' : 'warning'} className="text-xs">
-              {(item as any).status === 'RELEASED' ? 'Released' : 'Draft'}
-            </Badge>
-          )}
+          badges={<>
+            {(item as any)?.itemType && (
+              <Badge variant={(item as any).itemType === 'JOB_WORK' ? 'info' : 'outline'} className="text-xs">
+                {(item as any).itemType === 'JOB_WORK' ? 'Job work' : 'In-house'}
+              </Badge>
+            )}
+            {(item as any)?.status && (
+              <Badge variant={(item as any).status === 'RELEASED' ? 'success' : 'warning'} className="text-xs">
+                {(item as any).status === 'RELEASED' ? 'Released' : 'Draft'}
+              </Badge>
+            )}
+          </>}
           subtitle={<>
             Item code <span className="font-mono text-foreground">{(item as any)?.code ?? ''}</span>
             {(item as any)?.customerPartNo && <> · Customer part <span className="font-mono text-foreground">{(item as any).customerPartNo}</span></>}
@@ -227,8 +234,11 @@ function ItemDetailPage() {
             {editing ? (
               <CardContent>
                 <form className="grid grid-cols-2 gap-4" onSubmit={e => e.preventDefault()}>
-                  <FormField label="Code" required error={itemErrors.code?.message}>
-                    <Input {...regItem('code')} placeholder="ITEM-001" className={EDITABLE} />
+                  <FormField label="Item type">
+                    <Input value={(item as any)?.itemType === 'JOB_WORK' ? 'Job work' : 'In-house'} disabled readOnly />
+                  </FormField>
+                  <FormField label="Code">
+                    <Input value={(item as any)?.code ?? ''} disabled readOnly className="font-mono" />
                   </FormField>
                   <FormField label="Name" required error={itemErrors.name?.message}>
                     <Input {...regItem('name')} className={EDITABLE} />
@@ -257,12 +267,12 @@ function ItemDetailPage() {
                       )}
                     />
                   </FormField>
-                  <FormField label="Customer" error={itemErrors.customerId?.message}>
+                  <FormField label="Customer" required={(item as any)?.itemType === 'JOB_WORK'} error={itemErrors.customerId?.message}>
                     <Controller
                       name="customerId"
                       control={ctrlItem}
                       render={({ field }) => (
-                        <CustomerCombobox value={field.value} onChange={field.onChange} placeholder="Link to customer (optional)…" />
+                        <CustomerCombobox value={field.value} onChange={field.onChange} placeholder={(item as any)?.itemType === 'JOB_WORK' ? 'Select the customer…' : 'Link to customer (optional)…'} />
                       )}
                     />
                   </FormField>
@@ -270,8 +280,9 @@ function ItemDetailPage() {
                     <Input {...regItem('description')} placeholder="Brief description…" className={EDITABLE} />
                   </FormField>
                   <ItemExtraFields register={regItem} watch={watchItem} setValue={setItemValue}
-                    rawMaterial={(item as any)?.rawMaterial} drawingWeights={drawingWeights} showCost={canSeeCosts} />
-                  <DuplicateItemWarning code={watchItem('code')} customerPartNo={watchItem('customerPartNo')} excludeId={id} />
+                    rawMaterial={(item as any)?.rawMaterial} drawingWeights={drawingWeights} showCost={canSeeCosts}
+                    jobWork={(item as any)?.itemType === 'JOB_WORK'} />
+                  <DuplicateItemWarning customerPartNo={watchItem('customerPartNo')} excludeId={id} />
                 </form>
               </CardContent>
             ) : (
@@ -279,6 +290,10 @@ function ItemDetailPage() {
               <div>
                 <p className="text-sm text-muted-foreground">Code</p>
                 <p className="font-mono font-medium">{(item as any)?.code}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Item type</p>
+                <p className="font-medium">{(item as any)?.itemType === 'JOB_WORK' ? 'Job work (customer-supplied material)' : 'In-house'}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Name</p>
@@ -304,6 +319,12 @@ function ItemDetailPage() {
                 <p className="text-sm text-muted-foreground">Customer</p>
                 <p>{(item as any)?.customer?.name || '-'}</p>
               </div>
+              {(item as any)?.itemType === 'JOB_WORK' && canSeeCosts && (
+                <div>
+                  <p className="text-sm text-muted-foreground">Handling charge</p>
+                  <p>{(item as any)?.handlingCharge != null ? `₹${Number((item as any).handlingCharge).toFixed(2)} / pc` : '-'}</p>
+                </div>
+              )}
               <div>
                 <p className="text-sm text-muted-foreground">Customer Part No.</p>
                 <p className="font-mono">{(item as any)?.customerPartNo || '-'}</p>

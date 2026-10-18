@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { masterApi } from '@/lib/api'
 import type { Item } from '@/types'
@@ -23,6 +24,11 @@ export default function Items() {
 
   const columns: ColumnDef<Item>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
+    {
+      accessorKey: 'itemType', header: 'Type',
+      cell: ({ getValue }) => (getValue() as string) === 'JOB_WORK'
+        ? <Badge variant="info" className="whitespace-nowrap text-xs">Job work</Badge> : <Badge variant="outline" className="whitespace-nowrap text-xs">In-house</Badge>,
+    },
     { accessorKey: 'name', header: 'Name' },
     { accessorKey: 'category', header: 'Category', cell: ({ getValue }) => (getValue() as string) || '-' },
     { accessorKey: 'drawingNo', header: 'Drawing No', cell: ({ getValue }) => (getValue() as string) || '-' },

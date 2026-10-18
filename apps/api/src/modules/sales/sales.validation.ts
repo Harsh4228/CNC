@@ -86,6 +86,8 @@ const quotationCostFields = {
   machineCost: optMoney,
   toolingCost: optMoney,
   outsourcingCost: optMoney,
+  /** Job-work items: handling charge per piece, in place of material */
+  handlingCost: optMoney,
   /** Packing, freight, inspection certificates… per piece */
   otherCost: optMoney,
   /** Expected rejection %; the price is grossed up so the good pieces carry the scrap */

@@ -237,6 +237,7 @@ export const quotationController = {
           machineCost: quotationItems.machineCost,
           toolingCost: quotationItems.toolingCost,
           outsourcingCost: quotationItems.outsourcingCost,
+          handlingCost: quotationItems.handlingCost,
           otherCost: quotationItems.otherCost,
           scrapPct: quotationItems.scrapPct,
           nreCost: quotationItems.nreCost,

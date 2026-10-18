@@ -137,7 +137,7 @@ const toolLifePieces = (expected: number | null, lifeUnit: string | null, totalL
 
 export const costItem = async (itemId: string, opts: CostItemOptions): Promise<ItemCostEstimate> => {
   const [item] = await db.select({
-    id: items.id, code: items.code, weightKg: items.weightKg, stockWeightKg: items.stockWeightKg, stockShape: items.stockShape,
+    id: items.id, code: items.code, itemType: items.itemType, handlingCharge: items.handlingCharge, weightKg: items.weightKg, stockWeightKg: items.stockWeightKg, stockShape: items.stockShape,
     rawMaterialId: items.rawMaterialId, rmCode: materials.code, rmName: materials.name, rmUnit: materials.unit,
     rmUnitCost: materials.unitCost, rmScrapRate: materials.scrapRate,
   })
@@ -167,11 +167,12 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     .from(itemBom)
     .leftJoin(materials, eq(itemBom.materialId, materials.id))
     .where(eq(itemBom.itemId, itemId))
+  const isJobWork = item.itemType === 'JOB_WORK'
   const material: MaterialCostLine[] = []
   const inputKg = numOrNull(item.stockWeightKg)
   // Main raw material: the one picked on the item, else (with an input weight) the BOM's raw material in kg
-  const fromBom = !item.rawMaterialId && inputKg ? bomRawMaterial(bomRows) : null
-  const raw = item.rawMaterialId
+  const fromBom = !isJobWork && !item.rawMaterialId && inputKg ? bomRawMaterial(bomRows) : null
+  const raw = isJobWork ? null : item.rawMaterialId
     ? { id: item.rawMaterialId, code: item.rmCode, name: item.rmName, unit: item.rmUnit, unitCost: item.rmUnitCost, scrapRate: item.rmScrapRate }
     : fromBom && { id: fromBom.materialId, code: fromBom.code, name: fromBom.name, unit: fromBom.materialUnit, unitCost: fromBom.unitCost, scrapRate: fromBom.scrapRate }
   // Charged on the full input weight
@@ -187,7 +188,8 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       unitCost, cost: round((inputKg ?? 0) * (unitCost ?? 0)), fromItemWeight: true,
     })
   }
-  for (const b of bomRows) {
+  // Job work: the customer supplies the material, so no BOM line is charged (consumables the shop adds go in 'other')
+  for (const b of isJobWork ? [] : bomRows) {
     if (raw && b.materialId === raw.id) {
       if (Number(b.qtyPerPiece) !== inputKg) {
         warnings.push(`BOM qty ${Number(b.qtyPerPiece)} ${b.unit} of ${b.code ?? ''} not used — the raw material is costed on the item's input weight (${inputKg} kg)`)
@@ -201,7 +203,11 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       unitCost, cost: round(Number(b.qtyPerPiece) * (unitCost ?? 0)),
     })
   }
-  if (!material.length) {
+  const handlingCharge = isJobWork ? numOrNull(item.handlingCharge) : null
+  if (isJobWork) {
+    if (handlingCharge === null) gap(`Job-work item ${item.code} has no handling charge (Item → Details) — material is the customer's, so only machining is priced`)
+    else warnings.push(`Job work: the customer supplies the material — priced on machining + handling charge ${handlingCharge}/pc, no material cost`)
+  } else if (!material.length) {
     gap(inputKg
       ? `No raw material — material not costed. Input weight is ${inputKg} kg/pc: pick its raw material on the item (Details)`
       : 'No raw material — pick it with the input weight on the item (Details), or add it to the BOM')
@@ -338,6 +344,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     machineCost: round(operationLines.reduce((s, o) => s + o.setupCost + o.cycleCost, 0)),
     toolingCost: round(operationLines.reduce((s, o) => s + o.toolingCost, 0)),
     outsourcingCost: round(operationLines.reduce((s, o) => s + o.outsourcingCost, 0)),
+    handlingCost: round(handlingCharge ?? 0),
     scrapPct: Math.min(scrapPct, 50),
     overheadCost: overhead?.cost ?? null,
     lotSize,
@@ -348,6 +355,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     drawingRevision: drawing?.revision ?? null,
     breakdown: {
       qty, lotSize, weightKg, material, operations: operationLines, metalScrap,
+      jobWork: isJobWork ? { handlingCharge } : null,
       scrap: { pct: Math.min(scrapPct, 50), source: fromHistory ? 'HISTORY' : 'DEFAULT', pieces: historyPieces },
       overhead,
       routing: routing ? { id: routing.id, status: routing.approvedAt ? 'APPROVED' : 'DRAFT' } : null,
