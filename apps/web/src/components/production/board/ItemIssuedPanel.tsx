@@ -1,0 +1,83 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { AlertTriangle } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { storesApi } from '@/lib/api'
+import { formatDateTime, formatQty } from '@/lib/utils'
+
+type Recon = {
+  workOrder: { id: string; woNo: string; qty: number; unit: string; itemCode: string; itemName: string; status: string }
+  issued: number; good: number; rejected: number; open: number; unaccounted: number
+  issues: { id: string; qty: string; issuedAt: string; lotNo: string; ownerType: 'OWN' | 'CUSTOMER'; customerName: string | null; challanNo: string; doneBy: string | null }[]
+}
+
+const Stat = ({ label, value, tone }: { label: string; value: string; tone?: string }) => (
+  <div>
+    <p className="text-xs text-muted-foreground">{label}</p>
+    <p className={`text-2xl font-bold tabular-nums ${tone ?? ''}`}>{value}</p>
+  </div>
+)
+
+/** Item stock handed to the work order against what production made: good, rejected, still open — and what is unaccounted for. */
+export function ItemIssuedPanel({ woId }: { woId: string }) {
+  const { data, isLoading } = useQuery<Recon>({
+    queryKey: ['wo-item-recon', woId],
+    queryFn: () => storesApi.getWorkOrderItemReconciliation(woId),
+  })
+  if (isLoading || !data) return <p className="p-6 text-center text-sm text-muted-foreground">Loading...</p>
+
+  const u = data.workOrder.unit
+  const short = data.issued < data.workOrder.qty
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-4 rounded-lg border p-4 md:grid-cols-5">
+        <Stat label="Work order qty" value={formatQty(data.workOrder.qty, u)} />
+        <Stat label="Issued" value={formatQty(data.issued, u)} tone={short ? 'text-amber-600' : ''} />
+        <Stat label="Good" value={formatQty(data.good, u)} tone="text-green-600" />
+        <Stat label="Rejected" value={formatQty(data.rejected, u)} tone={data.rejected ? 'text-red-600' : ''} />
+        <Stat label="Unaccounted" value={formatQty(data.unaccounted, u)} tone={data.unaccounted !== 0 ? 'text-red-600' : ''} />
+      </div>
+
+      {short && (
+        <p className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          Only {formatQty(data.issued, u)} of {formatQty(data.workOrder.qty, u)} issued.{' '}
+          <Link to="/stores/item-stock" className="underline">Issue the item from Stores → Item Stock</Link>
+        </p>
+      )}
+      {data.unaccounted !== 0 && (
+        <p className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          {data.unaccounted > 0
+            ? `${formatQty(data.unaccounted, u)} were issued but are not in production as good, rejected or open.`
+            : `Production has ${formatQty(-data.unaccounted, u)} more pieces than were issued.`}
+        </p>
+      )}
+
+      <div className="rounded-lg border">
+        <p className="border-b px-4 py-2 text-sm font-medium">Issued to this work order</p>
+        {data.issues.length === 0 ? (
+          <p className="p-6 text-center text-sm text-muted-foreground">Nothing issued yet.</p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead><tr className="border-b text-left text-xs text-muted-foreground">
+              <th className="px-4 py-2 font-medium">When</th><th className="px-4 py-2 font-medium">Lot</th>
+              <th className="px-4 py-2 font-medium">From</th><th className="px-4 py-2 text-right font-medium">Qty</th><th className="px-4 py-2 font-medium">By</th>
+            </tr></thead>
+            <tbody className="divide-y">
+              {data.issues.map((i) => (
+                <tr key={i.id}>
+                  <td className="whitespace-nowrap px-4 py-2 text-xs">{formatDateTime(i.issuedAt)}</td>
+                  <td className="px-4 py-2 font-mono text-xs">{i.lotNo}<p className="text-muted-foreground">Challan {i.challanNo}</p></td>
+                  <td className="px-4 py-2">{i.ownerType === 'CUSTOMER' ? <Badge variant="info" className="whitespace-nowrap text-xs">{i.customerName}</Badge> : <Badge variant="outline" className="text-xs">Own</Badge>}</td>
+                  <td className="px-4 py-2 text-right font-semibold">{formatQty(i.qty, u)}</td>
+                  <td className="px-4 py-2 text-xs">{i.doneBy ?? '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  )
+}

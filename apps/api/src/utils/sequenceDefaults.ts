@@ -8,6 +8,8 @@ export const DEFAULT_SEQUENCES: Record<string, { prefix: string; padLength: numb
   QUOTATION: { prefix: 'QT', padLength: 5 },
   PURCHASE_ORDER: { prefix: 'PO', padLength: 5 },
   GRN: { prefix: 'GRN', padLength: 5 },
+  ITEM_RECEIPT: { prefix: 'IR', padLength: 5 },
+  ITEM_LOT: { prefix: 'ILOT', padLength: 6 },
   DISPATCH_NOTE: { prefix: 'DN', padLength: 5 },
   INVOICE: { prefix: 'INV', padLength: 5 },
   NCR: { prefix: 'NCR', padLength: 5 },

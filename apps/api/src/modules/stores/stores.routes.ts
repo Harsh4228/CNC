@@ -10,6 +10,8 @@ import { lotController as lot } from './controllers/lot.controller'
 import { pieceController as piece } from './controllers/piece.controller'
 import { ledgerController as ledger } from './controllers/ledger.controller'
 import { issueController as issue } from './controllers/issue.controller'
+import { itemStockController as itemStock } from './controllers/itemStock.controller'
+import { receiveItemsSchema, issueItemSchema, itemLotListQuery, itemReceiptListQuery, itemLedgerQuery } from './itemStock.validation'
 
 const router = Router()
 
@@ -40,5 +42,15 @@ router.get('/issuance', staff, validate({ query: issueListQuery }), issue.list)
 router.post('/issuance', requirePermission('stores.issue'), validate({ body: issueMaterialSchema }), issue.create)
 router.post('/returns', storeKeepers, validate({ body: returnMaterialSchema }), issue.returnMaterial)
 router.get('/issuance/by-job/:jobCardId', staff, validate({ params: jobCardIdParams }), issue.listByJobCard)
+
+// ─── ITEM INWARD (items that arrive to be machined: vendor challan = own stock, customer challan = job work) ───
+router.get('/item-receipts', staff, validate({ query: itemReceiptListQuery }), itemStock.listReceipts)
+router.get('/item-receipts/:id', staff, validate({ params: idParams }), itemStock.getReceipt)
+router.post('/item-receipts', storeKeepers, validate({ body: receiveItemsSchema }), itemStock.receive)
+router.get('/item-lots', staff, validate({ query: itemLotListQuery }), itemStock.listLots)
+router.post('/item-issues', storeKeepers, validate({ body: issueItemSchema }), itemStock.issue)
+router.get('/item-stock-ledger', staff, validate({ query: itemLedgerQuery }), itemStock.ledger)
+router.get('/item-stock/work-orders/:id', staff, validate({ params: idParams }), itemStock.workOrderReconciliation)
+router.get('/item-ledger/customers/:id', staff, validate({ params: idParams }), itemStock.customerLedger)
 
 export default router

@@ -13,7 +13,7 @@ import { findRouting } from './routing.controller'
 import { setItemDrawings, syncItemPrimary, flagRoutingForReview } from '@/modules/engineering/drawingLinks'
 import { ensureItemRouting } from '../itemRouting'
 import { nextItemCode } from '../itemCode'
-import { assertMaterialOwners, normaliseHandling, prepareNewItem } from '../itemRules'
+import { normaliseHandling, prepareNewItem } from '../itemRules'
 import { releaseItem, unreleaseItem, releaseBlockers, findDuplicateItems } from '../itemRelease'
 import { itemScrap, bomRawMaterial } from '../itemScrap'
 
@@ -170,7 +170,7 @@ export const itemController = {
       const { bom, drawingIds, primaryDrawingId, ...fields } = req.body as NewItemBody
       const materialIds = [...(bom ?? []).map(b => b.materialId), ...(fields.rawMaterialId ? [fields.rawMaterialId] : [])]
       await assertMaterialsExist(materialIds)
-      const { handlingCharge } = await prepareNewItem(fields, (bom ?? []).map(b => b.materialId))
+      const { handlingCharge } = await prepareNewItem(fields)
       const itemId = await db.transaction(async (tx) => {
         // The code is generated here, in the insert transaction — the client never sends one
         const code = await nextItemCode(fields.itemType, tx)
@@ -193,7 +193,6 @@ export const itemController = {
       if (!current) throw new AppError('Item not found', 404)
       const materialIds = [...(bom ?? []).map(b => b.materialId), ...(fields.rawMaterialId ? [fields.rawMaterialId] : [])]
       await assertMaterialsExist(materialIds)
-      await assertMaterialOwners(current.itemType, materialIds)
       if (current.itemType === 'JOB_WORK' && fields.customerId === null) throw new AppError('A job-work item needs its customer', 422)
       if (fields.handlingCharge !== undefined) fields.handlingCharge = normaliseHandling(current.itemType, fields.handlingCharge)
       await db.transaction(async (tx) => {

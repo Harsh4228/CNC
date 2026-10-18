@@ -67,7 +67,7 @@ export const extractionController = {
       const drawingNoRaw = data.drawingNo || data.extraction.titleBlock.drawingNo || data.extraction.titleBlock.partNumber
       if (!drawingNoRaw) throw new AppError('The drawing has no drawing number — enter one', 400)
       const drawingNo = cut(drawingNoRaw, 100)!
-      const { handlingCharge } = await prepareNewItem(data.item, (data.item.bom ?? []).map(b => b.materialId))
+      const { handlingCharge } = await prepareNewItem(data.item)
       const [dup] = await db.select({ id: drawings.id }).from(drawings).where(eq(drawings.drawingNo, drawingNo)).limit(1)
       if (dup) throw new AppError(`Drawing ${drawingNo} already exists. Upload it as a revision of that drawing, or change the drawing no`, 409)
       const created = await db.transaction(async tx => {
