@@ -362,6 +362,13 @@ export const router = createBrowserRouter([
           { path: 'stores/item-inward',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemInward'))}</ProtectedRoute> },
           { path: 'stores/item-inward/new', element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemInwardForm'))}</ProtectedRoute> },
           { path: 'stores/item-stock',      element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemStock'))}</ProtectedRoute> },
+          // ── Scrap ──────────────────────────────────────────────────────
+          { path: 'scrap/stock',      element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapStock'))}</ProtectedRoute> },
+          { path: 'scrap/orders',     element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapOrders'))}</ProtectedRoute> },
+          { path: 'scrap/orders/:id', element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapOrderDetail'))}</ProtectedRoute> },
+          { path: 'scrap/sales',      element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapSales'))}</ProtectedRoute> },
+          { path: 'scrap/ledger',     element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapLedger'))}</ProtectedRoute> },
+          { path: 'scrap/types',      element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapTypes'))}</ProtectedRoute> },
           { path: 'stores/item-ledger',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemLedger'))}</ProtectedRoute> },
           { path: 'stores/customer-items',  element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/CustomerItems'))}</ProtectedRoute> },
           { path: 'stores/issuance',  element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/MaterialIssuance'))}</ProtectedRoute> },

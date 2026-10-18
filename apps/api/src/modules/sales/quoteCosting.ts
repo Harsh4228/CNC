@@ -13,7 +13,7 @@
 import { eq, and, inArray, isNotNull, asc, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  items, itemBom, materials, itemRoutings, routingOperations, operations, vendors, operationTools, tools,
+  items, itemBom, materials, scrapTypes, itemRoutings, routingOperations, operations, vendors, operationTools, tools,
   drawings, drawingRevisions, jobCards, workOrders, jobTimeLogs, pieceOperations,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -130,9 +130,10 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
   const [item] = await db.select({
     id: items.id, code: items.code, itemType: items.itemType, handlingCharge: items.handlingCharge, weightKg: items.weightKg, stockWeightKg: items.stockWeightKg, stockShape: items.stockShape,
     rawMaterialId: items.rawMaterialId, rmCode: materials.code, rmName: materials.name, rmUnit: materials.unit,
-    rmUnitCost: materials.unitCost, rmScrapRate: materials.scrapRate,
+    rmUnitCost: materials.unitCost, rmScrapRate: scrapTypes.ratePerKg,
   })
-    .from(items).leftJoin(materials, eq(items.rawMaterialId, materials.id)).where(eq(items.id, itemId)).limit(1)
+    .from(items).leftJoin(materials, eq(items.rawMaterialId, materials.id)).leftJoin(scrapTypes, eq(materials.scrapTypeId, scrapTypes.id))
+    .where(eq(items.id, itemId)).limit(1)
   if (!item) throw new AppError('Item not found', 404)
 
   const qty = Math.max(opts.qty || 1, 0.001)
@@ -153,10 +154,11 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     .select({
       materialId: itemBom.materialId, qtyPerPiece: itemBom.quantityPerPiece, unit: itemBom.unit,
       code: materials.code, name: materials.name, unitCost: materials.unitCost,
-      materialType: materials.materialType, materialUnit: materials.unit, scrapRate: materials.scrapRate,
+      materialType: materials.materialType, materialUnit: materials.unit, scrapRate: scrapTypes.ratePerKg,
     })
     .from(itemBom)
     .leftJoin(materials, eq(itemBom.materialId, materials.id))
+    .leftJoin(scrapTypes, eq(materials.scrapTypeId, scrapTypes.id))
     .where(eq(itemBom.itemId, itemId))
   const isJobWork = item.itemType === 'JOB_WORK'
   const material: MaterialCostLine[] = []

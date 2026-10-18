@@ -16,6 +16,7 @@ export * from './procurement.schema'
 // Stores
 export * from './stores.schema'
 export * from './itemStock.schema'
+export * from './scrap.schema'
 
 // Production
 export * from './production.schema'

@@ -146,6 +146,14 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
+    module: 'scrap', label: 'Scrap',
+    permissions: [
+      { key: 'scrap.view', label: 'Scrap screens (stock, per-order scrap, sales, ledger)', defaults: [M, SK, F] },
+      { key: 'scrap.sell', label: 'Record scrap sales', defaults: [M, SK] },
+      { key: 'scrap.manage', label: 'Scrap types & prices, stock adjustments', defaults: [M] },
+    ],
+  },
+  {
     module: 'dispatch', label: 'Dispatch',
     permissions: [
       { key: 'dispatch.view', label: 'Dispatch screens (finished goods, dispatch notes)', defaults: [M, F] },

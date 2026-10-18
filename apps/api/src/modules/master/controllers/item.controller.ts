@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  items, customers, itemBom, materials, workOrders, drawings, drawingRevisions, drawingExtractions,
+  items, customers, itemBom, materials, scrapTypes, workOrders, drawings, drawingRevisions, drawingExtractions,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
@@ -30,10 +30,11 @@ const findBom = async (itemId: string) => {
       id: itemBom.id, materialId: itemBom.materialId, quantityPerPiece: itemBom.quantityPerPiece,
       unit: itemBom.unit, notes: itemBom.notes, materialCode: materials.code, materialName: materials.name,
       unitCost: materials.unitCost, materialType: materials.materialType, materialUnit: materials.unit,
-      scrapRate: materials.scrapRate,
+      scrapRate: scrapTypes.ratePerKg, scrapTypeName: scrapTypes.name,
     })
     .from(itemBom)
     .leftJoin(materials, eq(itemBom.materialId, materials.id))
+    .leftJoin(scrapTypes, eq(materials.scrapTypeId, scrapTypes.id))
     .where(eq(itemBom.itemId, itemId))
   const bom = rows.map(({ materialCode, materialName, ...b }) => ({
     ...b,
@@ -68,23 +69,24 @@ const findItem = async (id: string) => {
       stockShape: items.stockShape, stockSizeMm: items.stockSizeMm, stockWidthMm: items.stockWidthMm,
       stockLengthMm: items.stockLengthMm, stockWeightKg: items.stockWeightKg, releasedAt: items.releasedAt,
       rawMaterialId: items.rawMaterialId, rmCode: materials.code, rmName: materials.name, rmUnit: materials.unit,
-      rmUnitCost: materials.unitCost, rmScrapRate: materials.scrapRate,
+      rmUnitCost: materials.unitCost, rmScrapRate: scrapTypes.ratePerKg, rmScrapType: scrapTypes.name,
     })
     .from(items)
     .leftJoin(customers, eq(items.customerId, customers.id))
     .leftJoin(materials, eq(items.rawMaterialId, materials.id))
+    .leftJoin(scrapTypes, eq(materials.scrapTypeId, scrapTypes.id))
     .where(eq(items.id, id))
     .limit(1)
   if (!row) throw new AppError('Item not found', 404)
-  const { customerName, rmCode, rmName, rmUnit, rmUnitCost, rmScrapRate, ...rest } = row
+  const { customerName, rmCode, rmName, rmUnit, rmUnitCost, rmScrapRate, rmScrapType, ...rest } = row
   const [bom, itemDrawingList, blockers] = await Promise.all([findBom(id), findDrawings(id), releaseBlockers(id)])
   // Not picked on the item yet: the BOM's raw material (fromBom — the item form preselects it, costing uses it)
   const bomRaw = rest.rawMaterialId || !rest.stockWeightKg ? null : bomRawMaterial(bom)
   const rawMaterial = rest.rawMaterialId
-    ? { id: rest.rawMaterialId, code: rmCode, name: rmName, unit: rmUnit, unitCost: rmUnitCost, scrapRate: rmScrapRate, fromBom: false }
+    ? { id: rest.rawMaterialId, code: rmCode, name: rmName, unit: rmUnit, unitCost: rmUnitCost, scrapRate: rmScrapRate, scrapTypeName: rmScrapType, fromBom: false }
     : bomRaw && {
       id: bomRaw.materialId, code: bomRaw.material?.code ?? null, name: bomRaw.material?.name ?? null, unit: bomRaw.materialUnit,
-      unitCost: bomRaw.unitCost, scrapRate: bomRaw.scrapRate, fromBom: true,
+      unitCost: bomRaw.unitCost, scrapRate: bomRaw.scrapRate, scrapTypeName: bomRaw.scrapTypeName, fromBom: true,
     }
   const numOrNull = (v: string | null) => (v === null ? null : Number(v))
   const item = {

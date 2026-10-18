@@ -204,6 +204,13 @@
       "when": 1792319266521,
       "tag": "0028_item_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1792322419922,
+      "tag": "0029_crazy_virginia_dare",
+      "breakpoints": true
     }
   ]
 }

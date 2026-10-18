@@ -361,6 +361,8 @@ export const materials = pgTable('materials', {
   unitCost: numeric('unit_cost', { precision: 12, scale: 2 }),
   // What the scrap dealer pays per kg of this material's chips / turnings (₹/kg)
   scrapRate: numeric('scrap_rate', { precision: 12, scale: 2 }),
+  // The scrap type this material turns into when machined (its price comes from the type). Replaces the per-material scrap rate.
+  scrapTypeId: uuid('scrap_type_id'),
   isActive: boolean('is_active').notNull().default(true),
 })
 

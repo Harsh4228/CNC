@@ -1,0 +1,71 @@
+import { sql } from 'drizzle-orm'
+import { pgTable, uuid, varchar, timestamp, pgEnum, numeric, text, boolean, index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { items, customers } from './master.schema'
+import { workOrders } from './production.schema'
+import { salesOrders } from './sales.schema'
+
+// Machining scrap (chips, turnings, cut-off ends and rejected pieces) is its own inventory, separate from material and item
+// stock. A scrap TYPE (MS, SS, brass …) carries the reference price; a material points at the type its scrap becomes.
+export const scrapTxnTypeEnum = pgEnum('scrap_txn_type', ['PRODUCED', 'SOLD', 'ADJUSTMENT'])
+export const scrapSourceEnum = pgEnum('scrap_source', ['MACHINING', 'REJECTION'])
+
+export const scrapTypes = pgTable('scrap_types', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: varchar('code', { length: 20 }).notNull().unique(),
+  name: varchar('name', { length: 100 }).notNull(),
+  // Reference price the dealer pays per kg. A sale may use any price — this one drives the expected value on items.
+  ratePerKg: numeric('rate_per_kg', { precision: 12, scale: 2 }),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+/** Every movement of scrap stock — never edited or deleted. qty is signed (+ produced, − sold). */
+export const scrapLedger = pgTable('scrap_ledger', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  scrapTypeId: uuid('scrap_type_id').notNull().references(() => scrapTypes.id),
+  txnType: scrapTxnTypeEnum('txn_type').notNull(),
+  source: scrapSourceEnum('source'),
+  qtyKg: numeric('qty_kg', { precision: 12, scale: 3 }).notNull(),
+  balanceAfter: numeric('balance_after', { precision: 12, scale: 3 }).notNull(),
+  // Where it came from (produced) or went to (sold)
+  woId: uuid('wo_id').references(() => workOrders.id),
+  soId: uuid('so_id').references(() => salesOrders.id),
+  itemId: uuid('item_id').references(() => items.id),
+  saleId: uuid('sale_id'),
+  pieces: numeric('pieces', { precision: 12, scale: 3 }),
+  notes: text('notes'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  typeIdx: index('scrap_ledger_type_idx').on(t.scrapTypeId, t.createdAt),
+  woIdx: index('scrap_ledger_wo_idx').on(t.woId),
+  soIdx: index('scrap_ledger_so_idx').on(t.soId),
+  // Completing a work order twice must not book its scrap twice
+  producedOnce: uniqueIndex('scrap_ledger_produced_once').on(t.woId, t.source).where(sql`${t.txnType} = 'PRODUCED' and ${t.woId} is not null`),
+}))
+
+/** A scrap sale: to a customer or to anyone who turns up — name and phone are enough. */
+export const scrapSales = pgTable('scrap_sales', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  saleNo: varchar('sale_no', { length: 50 }).notNull().unique(),
+  scrapTypeId: uuid('scrap_type_id').notNull().references(() => scrapTypes.id),
+  customerId: uuid('customer_id').references(() => customers.id),
+  buyerName: varchar('buyer_name', { length: 255 }).notNull(),
+  buyerPhone: varchar('buyer_phone', { length: 20 }),
+  buyerAddress: text('buyer_address'),
+  vehicleNo: varchar('vehicle_no', { length: 50 }),
+  qtyKg: numeric('qty_kg', { precision: 12, scale: 3 }).notNull(),
+  ratePerKg: numeric('rate_per_kg', { precision: 12, scale: 2 }).notNull(),
+  amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+  saleDate: timestamp('sale_date').notNull(),
+  notes: text('notes'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  typeIdx: index('scrap_sales_type_idx').on(t.scrapTypeId),
+  dateIdx: index('scrap_sales_date_idx').on(t.saleDate),
+}))
+
+export type ScrapType = typeof scrapTypes.$inferSelect
+export type ScrapSale = typeof scrapSales.$inferSelect
+export type ScrapLedgerRow = typeof scrapLedger.$inferSelect

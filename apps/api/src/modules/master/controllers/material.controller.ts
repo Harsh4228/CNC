@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express'
 import { eq, asc, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { materials, materialLots } from '@/db/schema'
+import { materials, materialLots, scrapTypes } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { redact, type RedactRules } from '@/utils/visibility'
@@ -12,6 +12,12 @@ import { nextMaterialCode } from '../materialCode'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
 const materialRules: RedactRules = { cost: ['unitCost', 'scrapRate'] }
+
+/** The scrap type a material turns into, with the price per kg that comes from it. */
+const scrapCols = {
+  scrapTypeName: scrapTypes.name,
+  scrapRate: scrapTypes.ratePerKg,
+}
 
 export const materialController = {
   /** Materials with available stock, lot count and a stock status (OUT / OK). */
@@ -26,13 +32,15 @@ export const materialController = {
       const result = await paginate(params, materials, where, (limit, offset) =>
         db.select({
           ...materialCols,
+          ...scrapCols,
           currentStock: sql<string>`coalesce(sum(case when ${materialLots.status} = 'AVAILABLE' then ${materialLots.qtyAvailable}::numeric else 0 end), 0)::text`,
           lotCount: sql<number>`count(case when ${materialLots.status} = 'AVAILABLE' then 1 end)::int`,
         })
           .from(materials)
           .leftJoin(materialLots, eq(materialLots.materialId, materials.id))
+          .leftJoin(scrapTypes, eq(materials.scrapTypeId, scrapTypes.id))
           .where(where)
-          .groupBy(materials.id)
+          .groupBy(materials.id, scrapTypes.id)
           .orderBy(asc(materials.code))
           .limit(limit)
           .offset(offset))

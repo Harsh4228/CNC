@@ -151,7 +151,7 @@ export const operationCols = {
 export const materialCols = {
   id: materials.id, code: materials.code, name: materials.name, materialType: materials.materialType,
   unit: materials.unit, ownerType: materials.ownerType, weightPerPieceKg: materials.weightPerPieceKg,
-  unitCost: materials.unitCost, scrapRate: materials.scrapRate, isActive: materials.isActive,
+  unitCost: materials.unitCost, scrapTypeId: materials.scrapTypeId, isActive: materials.isActive,
 }
 
 export const toolCols = {

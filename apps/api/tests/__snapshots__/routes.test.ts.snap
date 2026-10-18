@@ -454,6 +454,18 @@ exports[`routes of every module stay the same 1`] = `
     "PUT /complaints/:id  handlers=3",
     "POST /complaints/:id/close  handlers=3",
   ],
+  "scrap/scrap.routes.ts": [
+    "GET /types  handlers=3",
+    "POST /types  handlers=3",
+    "PUT /types/:id  handlers=3",
+    "GET /stock  handlers=2",
+    "GET /ledger  handlers=3",
+    "POST /adjustments  handlers=3",
+    "GET /orders  handlers=3",
+    "GET /orders/:id  handlers=3",
+    "GET /sales  handlers=3",
+    "POST /sales  handlers=3",
+  ],
   "shopfloor/shopfloor.routes.ts": [
     "GET /my-queue  handlers=3",
     "GET /tasks/:id  handlers=3",

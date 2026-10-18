@@ -109,7 +109,7 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
                         {b.metalScrap.scrapValue !== null
                           ? <> · sells for <b>{money(b.metalScrap.scrapValue)}</b>/pc, <b>{money(b.metalScrap.scrapValue * p.qty)}</b> for {p.qty} pcs</>
                           : b.metalScrap.materialId
-                            ? <span className="mt-1 block"><ScrapPriceInline materialId={b.metalScrap.materialId} materialName={b.metalScrap.materialName} /></span>
+                            ? <span className="mt-1 block"><ScrapPriceInline materialName={b.metalScrap.materialName} /></span>
                             : <> · set a scrap price on the material to see its value</>}
                       </p>
                     </div>

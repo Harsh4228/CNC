@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import type { UseFormRegister, UseFormWatch, UseFormSetValue } from 'react-hook-form'
 import { AlertTriangle } from 'lucide-react'
 import { FormField } from '@/components/shared/FormField'
@@ -36,7 +36,7 @@ export interface ItemExtraValues {
 export interface DrawingWeight { label: string; weightKg: number }
 
 /** The picked raw material (scrapRate is absent for roles without cost access). */
-export interface RawMaterialInfo { id?: string | null; name?: string | null; code?: string | null; unit?: string | null; scrapRate?: string | number | null }
+export interface RawMaterialInfo { id?: string | null; name?: string | null; code?: string | null; unit?: string | null; scrapRate?: string | number | null; scrapTypeName?: string | null }
 
 const STEEL_DENSITY = 7.85 // g/cm³ — a starting point; adjust the weight for aluminium (2.7), brass (8.5) …
 
@@ -68,35 +68,15 @@ const kgText = (v: number) => `${v.toLocaleString('en-IN', { maximumFractionDigi
 const rupees = (v: number) => `₹${v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 /**
- * The material has no scrap price yet: enter it here (saved on the material, so every item made from it gets
- * its scrap value). Roles that can't edit materials get a hint instead.
+ * The material's scrap has no price: it either has no scrap type yet, or its type has no price. Both are set elsewhere —
+ * the scrap type on the material, the price on the scrap type — so this only says which.
  */
-export function ScrapPriceInline({ materialId, materialName, onSaved }: { materialId: string; materialName?: string | null; onSaved?: (rate: number) => void }) {
-  const qc = useQueryClient()
-  const canEdit = usePermissions().can('materials.edit')
-  const [rate, setRate] = useState('')
-  const save = useMutation({
-    mutationFn: () => masterApi.updateMaterial(materialId, { scrapRate: rate }),
-    onSuccess: () => {
-      toast({ title: `Scrap price saved on ${materialName ?? 'the material'}` })
-      onSaved?.(Number(rate))
-      void qc.invalidateQueries({ queryKey: ['item'] })
-      void qc.invalidateQueries({ queryKey: ['item-cost'] })
-      void qc.invalidateQueries({ queryKey: ['materials'] })
-    },
-    onError: (e: any) => toast({ title: 'Could not save the scrap price', description: e?.response?.data?.message, variant: 'destructive' }),
-  })
-  if (!canEdit) {
-    return <span className="text-xs text-muted-foreground">No scrap price on {materialName ?? 'the material'} yet (Master → Materials)</span>
-  }
+export function ScrapPriceInline({ materialName, scrapTypeName }: { materialName?: string | null; scrapTypeName?: string | null }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs">
-      <span className="text-muted-foreground">Scrap price of {materialName ?? 'the material'}:</span>
-      <Input className="h-7 w-24 text-xs" type="number" min="0" step="0.01" placeholder="₹ / kg" value={rate}
-        onChange={(e) => setRate(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (Number(rate) > 0) save.mutate() } }} />
-      <Button type="button" size="sm" className="h-7 px-2 text-xs" disabled={!(Number(rate) > 0) || save.isPending} onClick={() => save.mutate()}>
-        {save.isPending ? 'Saving…' : 'Save'}
-      </Button>
+    <span className="text-xs text-muted-foreground">
+      {scrapTypeName
+        ? scrapTypeName + ' has no price yet (Scrap → Scrap types)'
+        : (materialName ?? 'The material') + ' has no scrap type (Master → Materials)'}
     </span>
   )
 }
@@ -105,9 +85,7 @@ export function ScrapPriceInline({ materialId, materialName, onSaved }: { materi
 export function ScrapSummary({ input, finish, material: given, showValue }: {
   input?: string | number | null; finish?: string | number | null; material?: RawMaterialInfo | null; showValue: boolean
 }) {
-  // A scrap price entered inline shows at once (the item reloads it too)
-  const [savedRate, setSavedRate] = useState<number | null>(null)
-  const material = given && savedRate !== null && !given.scrapRate ? { ...given, scrapRate: savedRate } : given
+  const material = given
   const i = Number(input), f = Number(finish)
   if (i > 0 && f > 0 && i < f) {
     return <p className="text-xs text-destructive">Input weight is lower than the finish weight — check both weights.</p>
@@ -118,9 +96,9 @@ export function ScrapSummary({ input, finish, material: given, showValue }: {
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
       <span>Scrap <b>{kgText(s.kg)}</b>/pc <span className="text-muted-foreground">({s.pct}% of input)</span></span>
       {showValue && (s.value !== null
-        ? <span className="text-emerald-700">Sells for <b>{rupees(s.value)}</b>/pc <span className="text-muted-foreground">at {rupees(s.rate!)}/kg</span></span>
+        ? <span className="text-emerald-700">Sells for <b>{rupees(s.value)}</b>/pc <span className="text-muted-foreground">at {rupees(s.rate!)}/kg{material?.scrapTypeName ? ' · ' + material.scrapTypeName : ''}</span></span>
         : material?.id
-          ? <ScrapPriceInline materialId={material.id} materialName={material.name} onSaved={setSavedRate} />
+          ? <ScrapPriceInline materialName={material.name} scrapTypeName={material.scrapTypeName} />
           : null)}
     </div>
   )
@@ -193,7 +171,7 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
               selectedName={rawMaterial?.name ? `${rawMaterial.name}${rawMaterial.code ? ` (${rawMaterial.code})` : ''}` : undefined}
               onChange={(id, row) => {
                 set('rawMaterialId', id, { shouldDirty: true })
-                setPicked(id ? { id, name: row?.name, code: row?.code, unit: row?.unit, scrapRate: row?.scrapRate } : null)
+                setPicked(id ? { id, name: row?.name, code: row?.code, unit: row?.unit, scrapRate: row?.scrapRate, scrapTypeName: row?.scrapTypeName } : null)
               }}
               placeholder="Pick the casting / bar material…"
             />

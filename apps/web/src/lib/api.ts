@@ -718,6 +718,23 @@ export const procurementApi = {
 
 // ─── Stores ───────────────────────────────────────────────────────────────────
 
+export const scrapApi = {
+  // Scrap types (names + reference prices)
+  getTypes: () => api.get('/scrap/types').then((r) => r.data),
+  createType: (data: unknown) => api.post('/scrap/types', data).then((r) => r.data),
+  updateType: (id: string, data: unknown) => api.put(`/scrap/types/${id}`, data).then((r) => r.data),
+  // The inventory
+  getStock: () => api.get('/scrap/stock').then((r) => r.data),
+  getLedger: (params?: Record<string, unknown>) => api.get('/scrap/ledger', { params }).then((r) => r.data),
+  adjust: (data: unknown) => api.post('/scrap/adjustments', data).then((r) => r.data),
+  // Per sales order: expected against produced
+  getOrders: (params?: Record<string, unknown>) => api.get('/scrap/orders', { params }).then((r) => r.data),
+  getOrder: (soId: string) => api.get(`/scrap/orders/${soId}`).then((r) => r.data),
+  // Sales
+  getSales: (params?: Record<string, unknown>) => api.get('/scrap/sales', { params }).then((r) => r.data),
+  createSale: (data: unknown) => api.post('/scrap/sales', data).then((r) => r.data),
+}
+
 export const storesApi = {
   // Items that arrive to be machined: vendor challan (own stock) or customer challan (job work)
   receiveItems: (data: unknown) => api.post('/stores/item-receipts', data).then((r) => r.data),

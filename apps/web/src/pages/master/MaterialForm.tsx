@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { toast } from '@/components/ui/use-toast'
-import { masterApi } from '@/lib/api'
+import { masterApi, scrapApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { isPieceUnit } from '@/lib/utils'
 
@@ -20,7 +20,7 @@ type MaterialRow = {
   unit: string
   weightPerPieceKg: string | null
   unitCost?: string | null   // absent for roles without cost access
-  scrapRate?: string | null
+  scrapTypeId?: string | null
   isActive: boolean
 }
 
@@ -31,14 +31,14 @@ type MaterialFormData = {
   unit: string
   weightPerPieceKg: string
   unitCost: string
-  scrapRate: string
+  scrapTypeId: string
   isActive: boolean
 }
 
 const UNITS = ['KG', 'GM', 'LTR', 'ML', 'MTR', 'MM', 'NOS', 'PCS', 'SET', 'BOX', 'ROLL', 'SHEET']
 
 const EMPTY: MaterialFormData = {
-  code: '', name: '', materialType: 'RAW_MATERIAL', unit: 'KG', weightPerPieceKg: '', unitCost: '', scrapRate: '', isActive: true,
+  code: '', name: '', materialType: 'RAW_MATERIAL', unit: 'KG', weightPerPieceKg: '', unitCost: '', scrapTypeId: '', isActive: true,
 }
 
 const toForm = (m: MaterialRow): MaterialFormData => ({
@@ -48,7 +48,7 @@ const toForm = (m: MaterialRow): MaterialFormData => ({
   unit: m.unit,
   weightPerPieceKg: m.weightPerPieceKg ? String(Number(m.weightPerPieceKg)) : '',
   unitCost: m.unitCost ? String(Number(m.unitCost)) : '',
-  scrapRate: m.scrapRate ? String(Number(m.scrapRate)) : '',
+  scrapTypeId: m.scrapTypeId ?? '',
   isActive: m.isActive,
 })
 
@@ -79,6 +79,7 @@ function MaterialFormBody({ editing }: { editing: MaterialRow | null }) {
     defaultValues: editing ? toForm(editing) : EMPTY,
   })
   const unit = watch('unit')
+  const { data: scrapTypes } = useQuery<{ id: string; name: string; ratePerKg: string | null; isActive: boolean }[]>({ queryKey: ['scrap-types'], queryFn: scrapApi.getTypes })
 
   const saveMutation = useMutation({
     mutationFn: (form: MaterialFormData) => {
@@ -88,8 +89,10 @@ function MaterialFormBody({ editing }: { editing: MaterialRow | null }) {
         weightPerPieceKg: isPieceUnit(form.unit) && form.weightPerPieceKg ? String(form.weightPerPieceKg) : null,
         // Roles without cost access never see unitCost — don't overwrite it
         ...(showCost
-          ? { unitCost: form.unitCost ? String(form.unitCost) : null, scrapRate: form.scrapRate ? String(form.scrapRate) : null }
-          : { unitCost: undefined, scrapRate: undefined }),
+          ? { unitCost: form.unitCost ? String(form.unitCost) : null }
+          : { unitCost: undefined }),
+        // The scrap price lives on the scrap type (Scrap → Scrap types); the material only says which type it becomes
+        scrapTypeId: form.scrapTypeId || null,
       }
       return editing ? masterApi.updateMaterial(editing.id, payload) : masterApi.createMaterial(payload)
     },
@@ -172,9 +175,23 @@ function MaterialFormBody({ editing }: { editing: MaterialRow | null }) {
           <Input {...register('unitCost')} type="number" step="0.01" min="0" placeholder="0.00" />
         </FormField>}
 
-        {showCost && <FormField label="Scrap price (₹ per kg)" hint="What the scrap dealer pays for its chips / turnings">
-          <Input {...register('scrapRate')} type="number" step="0.01" min="0" placeholder="0.00" />
-        </FormField>}
+        <FormField label="Scrap type">
+          <Controller
+            control={control}
+            name="scrapTypeId"
+            render={({ field }) => (
+              <Select value={field.value || 'NONE'} onValueChange={(v) => field.onChange(v === 'NONE' ? '' : v)}>
+                <SelectTrigger><SelectValue placeholder="Select scrap type" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="NONE">No scrap type</SelectItem>
+                  {(scrapTypes ?? []).filter((t) => t.isActive || t.id === field.value).map((t) => (
+                    <SelectItem key={t.id} value={t.id}>{t.name}{showCost && t.ratePerKg ? ' · ₹' + Number(t.ratePerKg).toFixed(2) + '/kg' : ''}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        </FormField>
 
         {editing && (
           <div className="flex items-center gap-3 rounded-md border px-3 py-2 md:col-span-2">

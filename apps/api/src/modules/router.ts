@@ -8,6 +8,7 @@ import engineeringRoutes from './engineering/engineering.routes'
 import salesRoutes from './sales/sales.routes'
 import procurementRoutes from './procurement/procurement.routes'
 import storesRoutes from './stores/stores.routes'
+import scrapRoutes from './scrap/scrap.routes'
 import productionRoutes from './production/production.routes'
 import shopfloorRoutes from './shopfloor/shopfloor.routes'
 import qualityRoutes from './quality/quality.routes'
@@ -45,6 +46,7 @@ router.use('/engineering', ...staff, engineeringRoutes)
 router.use('/sales', ...staff, salesRoutes)
 router.use('/procurement', ...staff, procurementRoutes)
 router.use('/stores', ...staff, storesRoutes)
+router.use('/scrap', ...staff, scrapRoutes)
 router.use('/production', ...staff, productionRoutes)
 router.use('/shopfloor', ...staff, shopfloorRoutes)
 router.use('/quality', ...staff, qualityRoutes)

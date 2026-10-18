@@ -309,7 +309,8 @@ const materialFields = {
   unit: reqText(20),
   weightPerPieceKg: optNum,
   unitCost: optNum,
-  scrapRate: optNum,
+  // The scrap type this material turns into (its price lives on the type: Scrap → Scrap types)
+  scrapTypeId: optUuid,
   isActive: bool.optional(),
 }
 /** Material list filter: the shop's own materials (MI…) or customers' (MJ…) — item pickers use it */

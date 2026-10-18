@@ -15,6 +15,7 @@ import {
   finishedGoods, type ActivityType,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
+import { bookScrapForCompletedWorkOrder } from '@/modules/scrap/scrapProduction'
 import { generateNumber } from '@/utils/numberSequence'
 import { emitToRoom } from '@/sockets'
 import type { Db } from '@/modules/engineering/drawingLinks'
@@ -365,6 +366,13 @@ export const recomputeWorkOrder = async (tx: Db, woId: string) => {
 
   // Every piece done: the tasks still open have nothing left to do
   if (status === 'COMPLETED' && wo.status !== 'COMPLETED') {
+    // The work order's scrap enters the scrap inventory. In a savepoint: whatever goes wrong there (no weights, no scrap
+    // type …) must never stop the work order from completing.
+    try {
+      await tx.transaction(async (sp) => { await bookScrapForCompletedWorkOrder(sp, woId, null) })
+    } catch (err) {
+      console.error('[scrap] could not book the scrap of', woId, err)
+    }
     const left = await tx.update(lotTasks).set({ status: 'DONE', completedAt: now, updatedAt: now })
       .where(and(eq(lotTasks.woId, woId), notInArray(lotTasks.status, TERMINAL_TASK)))
       .returning({ id: lotTasks.id, jobCardId: lotTasks.jobCardId, machineId: lotTasks.machineId })

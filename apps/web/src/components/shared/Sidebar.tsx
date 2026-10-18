@@ -75,6 +75,16 @@ const navItems: NavItem[] = [
     ],
   },
   {
+    label: 'Scrap', icon: Layers, module: 'scrap',
+    children: [
+      { label: 'Scrap Stock', href: '/scrap/stock', icon: Box, module: 'scrap' },
+      { label: 'By Sales Order', href: '/scrap/orders', icon: ListOrdered, module: 'scrap' },
+      { label: 'Sell Scrap', href: '/scrap/sales', icon: DollarSign, module: 'scrap' },
+      { label: 'Scrap Ledger', href: '/scrap/ledger', icon: BookOpen, module: 'scrap' },
+      { label: 'Scrap Types', href: '/scrap/types', icon: Settings2, module: 'scrap' },
+    ],
+  },
+  {
     label: 'Production', icon: Factory, module: 'production',
     children: [
       { label: 'Work Orders', href: '/production/work-orders', icon: Clipboard, module: 'production' },
