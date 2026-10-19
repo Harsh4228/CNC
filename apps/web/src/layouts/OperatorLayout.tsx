@@ -28,23 +28,16 @@ export function OperatorLayout() {
     <div className="operator-layout flex min-h-screen flex-col bg-slate-50">
       {/* Narrow phones (below sm): tighter padding, long texts truncate and Logout shows as an icon — it always stays
           on screen. From sm up it looks as before. */}
-      <header className="flex items-center justify-between gap-3 bg-white border-b px-3 py-3 sm:px-6 sm:py-4 shadow-sm">
+      <header className="flex items-center justify-between gap-3 bg-white border-b px-3 py-2 sm:px-6 sm:py-4 shadow-sm">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-blue-600 font-bold text-lg text-white">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-blue-600 text-sm font-bold text-white sm:h-10 sm:w-10 sm:text-lg">
             CNC
           </div>
-          <div className="min-w-0">
-            <p className="truncate font-semibold text-lg text-foreground">CNC MES — Shop Floor</p>
-            <p className="truncate text-sm text-muted-foreground">Manufacturing Execution System</p>
-          </div>
+          <p className="truncate text-lg font-semibold text-foreground">Shop Floor</p>
         </div>
         <div className="flex min-w-0 items-center gap-2 sm:gap-4">
-          <div className="min-w-0 text-right">
-            <p className="truncate font-semibold text-foreground">{user?.name ?? user?.email}</p>
-            <p className="text-sm text-muted-foreground">Operator</p>
-          </div>
-          <Button variant="outline" size="lg" onClick={handleLogout} className="min-h-[48px] shrink-0 px-3 sm:px-8" aria-label="Logout">
-            <LogOut className="h-5 w-5 sm:mr-2" />
+          <Button variant="outline" onClick={handleLogout} className="h-10 shrink-0 px-3 sm:h-12 sm:px-8" aria-label="Logout">
+            <LogOut className="h-4 w-4 sm:mr-2 sm:h-5 sm:w-5" />
             <span className="hidden sm:inline">Logout</span>
           </Button>
         </div>
@@ -63,7 +56,7 @@ export function OperatorLayout() {
             end={end}
             className={({ isActive }) =>
               cn(
-                'flex flex-col items-center justify-center gap-1 py-3 text-xs font-medium transition-colors',
+                'flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium transition-colors sm:gap-1 sm:py-3',
                 isActive
                   ? 'text-primary border-t-2 border-primary -mt-px'
                   : 'text-muted-foreground hover:text-foreground'

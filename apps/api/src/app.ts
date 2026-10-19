@@ -23,7 +23,7 @@ const httpServer = createServer(app)
 // session list see real addresses. Unset = as before (the direct peer).
 if (env.TRUST_PROXY !== undefined) {
   const v = env.TRUST_PROXY.trim()
-  app.set('trust proxy', v === 'true' ? true : v === 'false' ? false : /^d+$/.test(v) ? Number(v) : v)
+  app.set('trust proxy', v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? Number(v) : v)
 }
 
 // Last line of defence: password / token hashes are dropped from every JSON response
