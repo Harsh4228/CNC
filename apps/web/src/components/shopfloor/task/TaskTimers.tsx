@@ -46,6 +46,8 @@ interface Props {
   canAct: boolean
   /** May stop the running timer — also while the work order is on hold (the server allows it). Defaults to canAct. */
   canStop?: boolean
+  /** The task has a machine (setup and first-off are booked on it). Defaults to true. */
+  hasMachine?: boolean
   onChanged: () => void
 }
 
@@ -54,7 +56,7 @@ interface Props {
  * A tap shows at once (the clock runs from the tap) while the server books it in the background; the server's
  * answer then replaces it. Clocks count on the server's clock (lib/serverClock), like the start times they show.
  */
-export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop = canAct, onChanged }: Props) {
+export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop = canAct, hasMachine = true, onChanged }: Props) {
   const qc = useQueryClient()
   const current = timeline.current
   const runningSec = useElapsedSec(current?.startedAt)
@@ -109,6 +111,11 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
       }
     },
   })
+  /** Why an activity cannot start (same rule as the server): a piece activity needs a piece, setup needs a machine */
+  const blockOf = (key: ActivityType, perPiece: boolean) =>
+    perPiece && !piece ? `Select a piece first — ${ACTIVITY_LABEL[key].toLowerCase()} is booked on a piece`
+      : (key === 'SETUP' || key === 'FIRST_PIECE') && !hasMachine ? `Pick a machine first — ${ACTIVITY_LABEL[key].toLowerCase()} is booked on a machine`
+      : null
   const tap = (activity: ActivityType | null, onPiece: TaskPiece | null) => timerMutation.mutate({
     activity, pieceId: onPiece?.id ?? null, serialNo: onPiece?.serialNo ?? null, clientAt: new Date(serverNow()).toISOString(),
   })
@@ -140,23 +147,31 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
       </div>
 
       {!started && <p className="rounded-lg bg-amber-50 p-3 text-center text-sm text-amber-800">Start the task to book time.</p>}
+      {started && canAct && !piece && (
+        <p className="rounded-lg bg-slate-50 p-2 text-center text-xs text-muted-foreground">
+          Loading, cycle, unloading, inspection and deburring stay off until one piece is selected.
+        </p>
+      )}
 
       {started && (
         // As many columns as fit the card (it is narrow beside the pieces on a large screen, full width on a phone)
         <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
           {ACTIVITIES.map((a) => {
             const running = current?.activity === a.key && (!a.perPiece || !piece || current?.pieceId === piece.id)
+            const block = blockOf(a.key, !!a.perPiece)
             const Icon = a.icon
             return (
               <button
                 key={a.key}
                 type="button"
-                disabled={!canAct || running}
+                // Off (greyed, with the reason on hover) until the rule is met; the server checks the same rule
+                disabled={!canAct || running || !!block}
+                title={block ?? undefined}
                 onClick={() => tap(a.key, a.perPiece ? piece : null)}
                 className={cn(
                   'flex min-h-[4.5rem] min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 py-2 text-center text-sm font-semibold leading-tight transition-colors disabled:cursor-not-allowed',
                   running ? `${TONE[a.key]} border-transparent text-white` : 'border-slate-200 bg-white text-slate-800 hover:border-slate-400',
-                  !canAct && 'opacity-50',
+                  (!canAct || block) && 'opacity-40',
                 )}
               >
                 <Icon className="h-6 w-6 shrink-0" /><span className="break-words">{ACTIVITY_LABEL[a.key]}</span>

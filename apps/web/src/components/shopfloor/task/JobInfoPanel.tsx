@@ -7,12 +7,8 @@ type Operation = NonNullable<TaskDetail['operation']>
 
 const num = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? null : Number(v))
 
-/** Collapsible "Job info": instructions, drawing, NC program, fixture, cutting data, tools and gauges of the step. */
-export function JobInfoPanel({ operation, drawingNo }: { operation: Operation | null; drawingNo: string | null }) {
-  const [open, setOpen] = useState(false)
-  if (!operation) return null
-  const o = operation
-
+/** The step's key facts, in the order the operator reads them; empty ones are left out */
+const factsOf = (o: Operation, drawingNo: string | null) => {
   const facts: [string, string | null][] = [
     ['Drawing no.', drawingNo ?? o.drawingNo],
     ['NC program', o.ncProgramRef],
@@ -27,7 +23,45 @@ export function JobInfoPanel({ operation, drawingNo }: { operation: Operation | 
     ['Surface finish', num(o.surfaceFinishRa) !== null ? `Ra ${num(o.surfaceFinishRa)}` : null],
     ['Inspection', o.qualityCheckType ? `${o.qualityCheckType.replace(/_/g, ' ')}${o.inspectionFrequency ? ` · every ${o.inspectionFrequency} pcs` : ''}` : null],
   ]
-  const shown = facts.filter(([, v]) => !!v) as [string, string][]
+  return facts.filter(([, v]) => !!v) as [string, string][]
+}
+
+/**
+ * Always visible, at the top of the task screen: the instructions and the key facts of the step (drawing, NC program,
+ * fixture, setup and cycle time, cutting data, coolant, finish, inspection). Tools and checks stay in JobInfoPanel.
+ */
+export function JobFacts({ operation, drawingNo }: { operation: Operation | null; drawingNo: string | null }) {
+  if (!operation) return null
+  const o = operation
+  const shown = factsOf(o, drawingNo)
+  if (!o.workInstructions && !shown.length) return null
+  return (
+    <div className="space-y-3 rounded-xl border bg-white p-3 shadow-sm sm:p-4">
+      {o.workInstructions && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-800">Instructions</p>
+          <p className="whitespace-pre-wrap text-base text-amber-950">{o.workInstructions}</p>
+        </div>
+      )}
+      {shown.length > 0 && (
+        <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          {shown.map(([label, value]) => (
+            <div key={label} className={cn('rounded-lg border p-2.5', label === 'Drawing no.' || label === 'NC program' ? 'border-blue-200 bg-blue-50' : 'bg-slate-50')}>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+              <p className="mt-0.5 break-words font-mono font-semibold">{value}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Collapsible "Tools & checks": the tools and gauges of the step (the key facts are in JobFacts, on top). */
+export function JobInfoPanel({ operation, drawingNo }: { operation: Operation | null; drawingNo: string | null }) {
+  const [open, setOpen] = useState(false)
+  if (!operation) return null
+  const o = operation
   const summary = [drawingNo ?? o.drawingNo ? `Drg ${drawingNo ?? o.drawingNo}` : null, o.ncProgramRef ? `NC ${o.ncProgramRef}` : null,
     o.tools.length ? `${o.tools.length} tool${o.tools.length === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ')
 
@@ -35,28 +69,12 @@ export function JobInfoPanel({ operation, drawingNo }: { operation: Operation | 
     <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
       <button type="button" className="flex min-h-[3.5rem] w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50" onClick={() => setOpen((v) => !v)}>
         <FileText className="h-5 w-5 text-primary" />
-        <span className="font-semibold">Job info</span>
-        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{summary || 'instructions, tools, drawing'}</span>
+        <span className="font-semibold">Tools &amp; checks</span>
+        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{summary || 'tools, gauges'}</span>
         {open ? <ChevronUp className="h-5 w-5 text-muted-foreground" /> : <ChevronDown className="h-5 w-5 text-muted-foreground" />}
       </button>
       {open && (
         <div className="space-y-4 border-t p-4">
-          {o.workInstructions && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-800">Instructions</p>
-              <p className="whitespace-pre-wrap text-base text-amber-950">{o.workInstructions}</p>
-            </div>
-          )}
-          {shown.length > 0 && (
-            <div className="grid grid-cols-2 gap-2 text-sm md:grid-cols-3">
-              {shown.map(([label, value]) => (
-                <div key={label} className={cn('rounded-lg border p-2.5', label === 'Drawing no.' || label === 'NC program' ? 'border-blue-200 bg-blue-50' : 'bg-slate-50')}>
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-                  <p className="mt-0.5 font-mono font-semibold">{value}</p>
-                </div>
-              ))}
-            </div>
-          )}
           {o.tools.length > 0 && (
             <div>
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tools</p>
@@ -96,8 +114,8 @@ export function JobInfoPanel({ operation, drawingNo }: { operation: Operation | 
             </div>
           )}
           {o.notes && <p className="text-sm text-muted-foreground">{o.notes}</p>}
-          {!o.workInstructions && !shown.length && !o.tools.length && !o.gauges.length && (
-            <p className="text-sm text-muted-foreground">No instructions recorded for this operation.</p>
+          {!o.tools.length && !o.gauges.length && !o.notes && (
+            <p className="text-sm text-muted-foreground">No tools or checks recorded for this operation.</p>
           )}
         </div>
       )}
