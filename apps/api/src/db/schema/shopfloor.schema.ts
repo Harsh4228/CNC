@@ -27,6 +27,8 @@ export const jobCardLogs = pgTable('job_card_logs', {
 }, (t) => ({
   jobIdx: index('job_card_logs_job_idx').on(t.jobCardId),
   operatorTimeIdx: index('job_card_logs_operator_time_idx').on(t.operatorId, t.timestamp),
+  machineTimeIdx: index('job_card_logs_machine_time_idx').on(t.machineId, t.timestamp),
+  shiftIdx: index('job_card_logs_shift_idx').on(t.shiftId),
 }))
 
 export const pieceLogs = pgTable('piece_logs', {
@@ -39,6 +41,8 @@ export const pieceLogs = pgTable('piece_logs', {
   loggedAt: timestamp('logged_at').notNull().defaultNow(),
 }, (t) => ({
   jobIdx: index('piece_logs_job_idx').on(t.jobCardId),
+  operatorTimeIdx: index('piece_logs_operator_time_idx').on(t.operatorId, t.loggedAt),
+  shiftIdx: index('piece_logs_shift_idx').on(t.shiftId),
 }))
 
 export const pieceRejectLog = pgTable('piece_reject_log', {
@@ -64,6 +68,9 @@ export const downtimeLogs = pgTable('downtime_logs', {
 }, (t) => ({
   // "Is this machine down right now?" — only the open downtime rows
   machineOpenIdx: index('downtime_logs_machine_open_idx').on(t.machineId).where(sql`${t.endTime} is null`),
+  jobIdx: index('downtime_logs_job_idx').on(t.jobCardId),
+  operatorIdx: index('downtime_logs_operator_idx').on(t.operatorId),
+  shiftIdx: index('downtime_logs_shift_idx').on(t.shiftId),
 }))
 
 export const toolConsumptionLogs = pgTable('tool_consumption_logs', {
@@ -76,6 +83,7 @@ export const toolConsumptionLogs = pgTable('tool_consumption_logs', {
   loggedAt: timestamp('logged_at').notNull().defaultNow(),
 }, (t) => ({
   jobIdx: index('tool_consumption_logs_job_idx').on(t.jobCardId),
+  toolIdx: index('tool_consumption_logs_tool_idx').on(t.toolId),
 }))
 
 export const jobCardLogsRelations = relations(jobCardLogs, ({ one }) => ({

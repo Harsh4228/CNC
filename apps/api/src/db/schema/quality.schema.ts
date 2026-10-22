@@ -25,6 +25,7 @@ export const inspections = pgTable('inspections', {
   notes: text('notes'),
 }, (t) => ({
   jobIdx: index('inspections_job_idx').on(t.jobCardId),
+  inspectorIdx: index('inspections_inspector_idx').on(t.inspectorId),
 }))
 
 export const inspectionParameters = pgTable('inspection_parameters', {

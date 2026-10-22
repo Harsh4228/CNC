@@ -49,7 +49,7 @@ export function QRScanner({ onScan, onError }: QRScannerProps) {
     if (scannerRef.current) {
       try {
         await scannerRef.current.stop()
-      } catch {}
+      } catch { /* already stopped */ }
     }
     setIsScanning(false)
   }

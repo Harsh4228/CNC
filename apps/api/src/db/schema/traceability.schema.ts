@@ -130,6 +130,11 @@ export const lotTasks = pgTable('lot_tasks', {
   // An operator's task list; the tasks of one lot
   operatorIdx: index('lot_tasks_operator_idx').on(t.operatorId, t.status),
   lotIdx: index('lot_tasks_lot_idx').on(t.lotId),
+  // FK lookups: first-off piece / approver / reused task, outsourcing vendor
+  firstOffPieceIdx: index('lot_tasks_first_off_piece_idx').on(t.firstOffPieceId),
+  firstOffByIdx: index('lot_tasks_first_off_by_idx').on(t.firstOffBy),
+  firstOffReusedFromIdx: index('lot_tasks_first_off_reused_from_idx').on(t.firstOffReusedFrom),
+  vendorIdx: index('lot_tasks_vendor_idx').on(t.vendorId),
 }))
 
 /** One piece at one operation (job card): who, which machine, when, result. */
@@ -150,6 +155,8 @@ export const pieceOperations = pgTable('piece_operations', {
   pieceJobUq: uniqueIndex('piece_operations_piece_job_uq').on(t.pieceId, t.jobCardId),
   jobIdx: index('piece_operations_job_idx').on(t.jobCardId),
   taskIdx: index('piece_operations_task_idx').on(t.taskId),
+  operatorIdx: index('piece_operations_operator_idx').on(t.operatorId),
+  machineStartedIdx: index('piece_operations_machine_started_idx').on(t.machineId, t.startedAt),
 }))
 
 /** Operator timeline: one row per activity period. Open row (ended_at null) = running now. */
@@ -176,6 +183,10 @@ export const jobTimeLogs = pgTable('job_time_logs', {
   taskIdx: index('job_time_logs_task_idx').on(t.taskId),
   // An operator's timers (running one, shift / productivity reports)
   operatorStartedIdx: index('job_time_logs_operator_started_idx').on(t.operatorId, t.startedAt),
+  // A machine's timeline (OEE, machine reports); the timers of one lot / shift
+  machineStartedIdx: index('job_time_logs_machine_started_idx').on(t.machineId, t.startedAt),
+  lotIdx: index('job_time_logs_lot_idx').on(t.lotId),
+  shiftIdx: index('job_time_logs_shift_idx').on(t.shiftId),
 }))
 
 /** Inspection result of one characteristic on one piece. */

@@ -1,0 +1,23 @@
+CREATE INDEX "stock_ledger_lot_idx" ON "stock_ledger" USING btree ("lot_id");--> statement-breakpoint
+CREATE INDEX "job_cards_operation_idx" ON "job_cards" USING btree ("operation_id");--> statement-breakpoint
+CREATE INDEX "job_cards_routing_operation_idx" ON "job_cards" USING btree ("routing_operation_id");--> statement-breakpoint
+CREATE INDEX "job_cards_material_lot_idx" ON "job_cards" USING btree ("material_lot_id");--> statement-breakpoint
+CREATE INDEX "job_cards_vendor_idx" ON "job_cards" USING btree ("vendor_id");--> statement-breakpoint
+CREATE INDEX "downtime_logs_job_idx" ON "downtime_logs" USING btree ("job_card_id");--> statement-breakpoint
+CREATE INDEX "downtime_logs_operator_idx" ON "downtime_logs" USING btree ("operator_id");--> statement-breakpoint
+CREATE INDEX "downtime_logs_shift_idx" ON "downtime_logs" USING btree ("shift_id");--> statement-breakpoint
+CREATE INDEX "job_card_logs_machine_time_idx" ON "job_card_logs" USING btree ("machine_id","timestamp");--> statement-breakpoint
+CREATE INDEX "job_card_logs_shift_idx" ON "job_card_logs" USING btree ("shift_id");--> statement-breakpoint
+CREATE INDEX "piece_logs_operator_time_idx" ON "piece_logs" USING btree ("operator_id","logged_at");--> statement-breakpoint
+CREATE INDEX "piece_logs_shift_idx" ON "piece_logs" USING btree ("shift_id");--> statement-breakpoint
+CREATE INDEX "tool_consumption_logs_tool_idx" ON "tool_consumption_logs" USING btree ("tool_id");--> statement-breakpoint
+CREATE INDEX "inspections_inspector_idx" ON "inspections" USING btree ("inspector_id");--> statement-breakpoint
+CREATE INDEX "job_time_logs_machine_started_idx" ON "job_time_logs" USING btree ("machine_id","started_at");--> statement-breakpoint
+CREATE INDEX "job_time_logs_lot_idx" ON "job_time_logs" USING btree ("lot_id");--> statement-breakpoint
+CREATE INDEX "job_time_logs_shift_idx" ON "job_time_logs" USING btree ("shift_id");--> statement-breakpoint
+CREATE INDEX "lot_tasks_first_off_piece_idx" ON "lot_tasks" USING btree ("first_off_piece_id");--> statement-breakpoint
+CREATE INDEX "lot_tasks_first_off_by_idx" ON "lot_tasks" USING btree ("first_off_by");--> statement-breakpoint
+CREATE INDEX "lot_tasks_first_off_reused_from_idx" ON "lot_tasks" USING btree ("first_off_reused_from");--> statement-breakpoint
+CREATE INDEX "lot_tasks_vendor_idx" ON "lot_tasks" USING btree ("vendor_id");--> statement-breakpoint
+CREATE INDEX "piece_operations_operator_idx" ON "piece_operations" USING btree ("operator_id");--> statement-breakpoint
+CREATE INDEX "piece_operations_machine_started_idx" ON "piece_operations" USING btree ("machine_id","started_at");

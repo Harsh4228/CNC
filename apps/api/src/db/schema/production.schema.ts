@@ -58,6 +58,11 @@ export const jobCards = pgTable('job_cards', {
   woSeqIdx: index('job_cards_wo_seq_idx').on(t.woId, t.sequence),
   machineStatusIdx: index('job_cards_machine_status_idx').on(t.machineId, t.status),
   operatorIdx: index('job_cards_operator_idx').on(t.operatorId),
+  // FK lookups: operation, routing step, material lot, outsourcing vendor
+  operationIdx: index('job_cards_operation_idx').on(t.operationId),
+  routingOperationIdx: index('job_cards_routing_operation_idx').on(t.routingOperationId),
+  materialLotIdx: index('job_cards_material_lot_idx').on(t.materialLotId),
+  vendorIdx: index('job_cards_vendor_idx').on(t.vendorId),
 }))
 
 export const workOrdersRelations = relations(workOrders, ({ one, many }) => ({

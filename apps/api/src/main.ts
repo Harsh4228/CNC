@@ -2,6 +2,7 @@ import { env } from '@/config/env'
 import { httpServer, io } from '@/app'
 import { client } from '@/config/database'
 import { syncCatalog } from '@/modules/access/rolePermissions'
+import { startTimerJanitor } from '@/modules/production/timerJanitor'
 
 // Start server
 const PORT = env.PORT
@@ -24,6 +25,9 @@ httpServer.listen(PORT, () => {
   console.log(`==================================\n`)
 })
 
+// Forgotten shop-floor timers are closed at the cap (TIMER_MAX_HOURS) every 5 minutes
+const stopTimerJanitor = startTimerJanitor()
+
 // Graceful shutdown
 let shuttingDown = false
 const gracefulShutdown = async (signal: string) => {
@@ -36,8 +40,8 @@ const gracefulShutdown = async (signal: string) => {
     process.exit(1)
   }, 10000)
 
-  // ── INTEGRATION POINT: stop background jobs here — e.g. call the stop function returned by
-  //    startTimerJanitor() (modules/production/timerJanitor.ts) once it is started after httpServer.listen ──
+  // Background jobs stop before the pool closes under them
+  stopTimerJanitor()
 
   try {
     // Disconnects the sockets and closes the HTTP server it is attached to (waits for open requests)

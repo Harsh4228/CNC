@@ -40,6 +40,7 @@ export const stockLedger = pgTable('stock_ledger', {
 }, (t) => ({
   // Running balance / stock card of one material
   materialIdx: index('stock_ledger_material_idx').on(t.materialId),
+  lotIdx: index('stock_ledger_lot_idx').on(t.lotId),
 }))
 
 export const materialIssues = pgTable('material_issues', {

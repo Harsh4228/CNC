@@ -10,6 +10,7 @@ import fs from 'fs'
 
 import { env } from '@/config/env'
 import { errorHandler } from '@/middleware/errorHandler'
+import { requireFileAccess } from '@/middleware/auth'
 import routes from '@/modules/router'
 import { initializeSockets, socketRequestAllowed } from '@/sockets'
 import { INLINE_EXTENSIONS } from '@/middleware/upload'
@@ -108,10 +109,11 @@ app.use('/api/v1/auth/refresh', refreshLimiter)
 
 // Static file serving for uploads (multer does not create the folder itself)
 fs.mkdirSync(path.resolve(env.UPLOAD_DIR), { recursive: true })
-// Links stay plain URLs (img / a href / PDF viewer send no token). Files are only ever data: never sniffed into
+// Links stay plain URLs (img / a href / PDF viewer send no token): the files cookie set with every access token
+// proves a live staff session (middleware/auth.ts requireFileAccess). Files are only ever data: never sniffed into
 // another type, run with no script / no requests (sandbox), and anything but an image or PDF downloads instead of
 // opening on the API origin. PDFs keep the default policy — Chrome's PDF viewer refuses sandboxed documents.
-app.use('/uploads', express.static(path.resolve(env.UPLOAD_DIR), {
+app.use('/uploads', requireFileAccess, express.static(path.resolve(env.UPLOAD_DIR), {
   setHeaders: (res, filePath) => {
     const ext = path.extname(filePath).toLowerCase()
     res.setHeader('X-Content-Type-Options', 'nosniff')

@@ -36,12 +36,12 @@ export function Topbar({ onMenuToggle }: TopbarProps) {
 
   const handleMarkRead = async (id: string) => {
     markRead(id)
-    try { await notificationsApi.markRead(id) } catch {}
+    try { await notificationsApi.markRead(id) } catch { /* shown read locally; the next fetch corrects it */ }
   }
 
   const handleMarkAllRead = async () => {
     markAllRead()
-    try { await notificationsApi.markAllRead() } catch {}
+    try { await notificationsApi.markAllRead() } catch { /* shown read locally; the next fetch corrects it */ }
   }
 
   return (

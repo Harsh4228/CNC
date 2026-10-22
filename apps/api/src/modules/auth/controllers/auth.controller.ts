@@ -6,7 +6,7 @@ import { hashPassword, comparePassword } from '@/utils/password'
 import { success } from '@/utils/response'
 import { AppError } from '@/middleware/errorHandler'
 import { permissionsOf } from '@/modules/access/rolePermissions'
-import { readSessionCookie, setSessionCookie, clearSessionCookie } from '../sessionCookie'
+import { readSessionCookie, setSessionCookie, clearSessionCookie, setFilesCookie } from '../sessionCookie'
 import {
   NO_SESSION, createSession, rotateSession, revokeByToken, revokeSession, revokeUserSessions, listUserSessions, sessionInfo,
   type NewSessionContext,
@@ -19,9 +19,15 @@ import type { LoginInput } from '../auth.types'
 // (the answer time does not tell which usernames exist). Hash of a random value nobody knows.
 const DUMMY_HASH = '$2a$12$XD.vMCyATUywp8hsEz9wnunTJhRpWEJ5hiDMpiw5dp7Gu/Jgt94Du'
 
+/** A new access token also renews the /uploads cookie (plain file links carry no Authorization header). */
+const withFilesCookie = <T extends { accessToken: string; accessExpiresAt: string }>(res: Response, result: T) => {
+  setFilesCookie(res, result.accessToken, new Date(result.accessExpiresAt))
+  return result
+}
+
 /** Sets the (rotated) refresh-token cookie and returns the rest for the JSON body — the token never goes in it. */
-const withCookie = <T extends { refreshToken: string | null; session: { expiresAt: string } }>(res: Response, result: T) => {
-  const { refreshToken, ...body } = result
+const withCookie = <T extends { refreshToken: string | null; session: { expiresAt: string }; accessToken: string; accessExpiresAt: string }>(res: Response, result: T) => {
+  const { refreshToken, ...body } = withFilesCookie(res, result)
   if (refreshToken) setSessionCookie(res, refreshToken, new Date(result.session.expiresAt))
   return body
 }
@@ -154,7 +160,7 @@ export const authController = {
         .returning({ id: users.id, email: users.email, username: users.username, role: users.role, mustChangePassword: users.mustChangePassword })
       await revokeUserSessions(db, userId, 'PASSWORD_CHANGED', sessionId)
       await auditSafely({ userId, action: 'PASSWORD_CHANGED', entityType: 'user', entityId: userId, newValues: { sessionId, otherSessionsEnded: true } })
-      const result = accessFor(updated, sessionId)
+      const result = withFilesCookie(res, accessFor(updated, sessionId))
       success(res, result, 'Password changed successfully')
     } catch (err) { next(err) }
   },
@@ -186,7 +192,7 @@ export const authController = {
         .returning({ id: users.id, email: users.email, username: users.username, role: users.role, mustChangePassword: users.mustChangePassword })
       await revokeUserSessions(db, userId, 'PASSWORD_CHANGED', sessionId)
       await auditSafely({ userId, action: 'INITIAL_PASSWORD_REPLACED', entityType: 'user', entityId: userId, newValues: { sessionId } })
-      const result = accessFor(updated, sessionId)
+      const result = withFilesCookie(res, accessFor(updated, sessionId))
       success(res, result, 'Password set')
     } catch (err) { next(err) }
   },

@@ -3,6 +3,7 @@ import { verifyAccessToken, JwtPayload } from '../utils/jwt'
 import { error } from '../utils/response'
 import { sessionState, TOKEN_STALE } from '../modules/auth/session'
 import { portalAccessLive } from '../modules/portal/portalAccess'
+import { readFilesCookie } from '../modules/auth/sessionCookie'
 
 declare global {
   namespace Express {
@@ -96,6 +97,32 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
     return
   }
   req.user = decoded
+  next()
+}
+
+/**
+ * /uploads: drawings, NC programs and PPAP files are opened as plain links, so the access token comes from the
+ * files cookie (or a Bearer header). Only a live staff session that has set its password gets a file — a customer
+ * portal login, a signed-out session or an expired token gets a 401.
+ */
+export const requireFileAccess = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  const header = req.headers.authorization
+  const token = header?.startsWith('Bearer ') ? header.substring(7) : readFilesCookie(req)
+  const denied = (message: string) => { res.status(401).type('text/plain').send(message) }
+  if (!token) return denied('Sign in to the MES to open this file.')
+
+  let decoded: AccessTokenClaims
+  try {
+    decoded = verifyAccessToken(token)
+  } catch {
+    return denied('Your sign-in for files has expired: go back to the MES tab and open the file again.')
+  }
+  try {
+    const check = await checkAccessToken(decoded)
+    if (!check.ok || check.kind !== 'staff' || decoded.mustChangePassword) return denied('Sign in to the MES to open this file.')
+  } catch (err) {
+    return next(err)
+  }
   next()
 }
 

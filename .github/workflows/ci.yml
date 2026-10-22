@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main, harshbutani]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: API typecheck
+        working-directory: apps/api
+        run: bun x tsc --noEmit -p .
+
+      # The API tests never connect to a database; config/env.ts only needs valid-looking values
+      - name: API tests
+        working-directory: apps/api
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgres://ci:ci@127.0.0.1:1/ci_never_connects
+          JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-else-0123456789
+        run: bun test
+
+      - name: Web typecheck
+        working-directory: apps/web
+        run: bun x tsc --noEmit -p .
+
+      - name: Web lint (errors fail, warnings are reported)
+        working-directory: apps/web
+        run: bun x eslint src
+
+      - name: Web tests
+        working-directory: apps/web
+        run: bun test
+
+      - name: Web build
+        working-directory: apps/web
+        run: bun x vite build

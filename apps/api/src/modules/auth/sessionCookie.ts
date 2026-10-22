@@ -20,14 +20,34 @@ export const setSessionCookie = (res: Response, refreshToken: string, expiresAt:
 
 export const clearSessionCookie = (res: Response) => {
   res.clearCookie(SESSION_COOKIE, options())
+  clearFilesCookie(res)   // signed out: file links stop working too
 }
 
-export const readSessionCookie = (req: Request): string | null => {
+const readCookie = (req: Request, name: string): string | null => {
   for (const part of (req.headers.cookie ?? '').split(';')) {
     const eq = part.indexOf('=')
-    if (eq > 0 && part.slice(0, eq).trim() === SESSION_COOKIE) {
+    if (eq > 0 && part.slice(0, eq).trim() === name) {
       try { return decodeURIComponent(part.slice(eq + 1).trim()) } catch { return null }
     }
   }
   return null
 }
+
+export const readSessionCookie = (req: Request): string | null => readCookie(req, SESSION_COOKIE)
+
+// Uploaded files open as plain links (img / a href / PDF viewer send no Authorization header): a copy of the access
+// token rides along in this HttpOnly cookie, sent only to /uploads. It is renewed with every access token and dies
+// with it; /uploads still checks the session is live (middleware/auth.ts requireFileAccess).
+export const FILES_COOKIE = 'cnc_files'
+
+const filesOptions = (): CookieOptions => ({ ...options(), path: '/uploads' })
+
+export const setFilesCookie = (res: Response, accessToken: string, expiresAt: Date) => {
+  res.cookie(FILES_COOKIE, accessToken, { ...filesOptions(), expires: expiresAt })
+}
+
+export const clearFilesCookie = (res: Response) => {
+  res.clearCookie(FILES_COOKIE, filesOptions())
+}
+
+export const readFilesCookie = (req: Request): string | null => readCookie(req, FILES_COOKIE)
