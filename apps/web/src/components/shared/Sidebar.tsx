@@ -34,6 +34,7 @@ const navItems: NavItem[] = [
       { label: 'Materials', href: '/master/materials', icon: Boxes, module: 'master/materials' },
       { label: 'Tools', href: '/master/tools', icon: Wrench, module: 'master/tools' },
       { label: 'Gauges', href: '/master/gauges', icon: Gauge, module: 'master/gauges' },
+      { label: 'Shifts', href: '/master/shifts', icon: Clock, module: 'master/shifts' },
     ],
   },
   {
@@ -163,6 +164,8 @@ const navItems: NavItem[] = [
       { label: 'Cost', href: '/reports/cost', icon: DollarSign, module: 'reports' },
       { label: 'Daily Production', href: '/reports/daily-production', icon: Factory, module: 'reports' },
       { label: 'Downtime', href: '/reports/downtime', icon: Clock, module: 'reports' },
+      { label: 'Operator Shift', href: '/reports/operator-shift', icon: UserCheck, module: 'reports' },
+      { label: 'Machine Hourly', href: '/reports/machine-hourly', icon: Gauge, module: 'reports' },
     ],
   },
   {

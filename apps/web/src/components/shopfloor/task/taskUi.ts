@@ -143,7 +143,9 @@ export const PRIORITY_TONE: Record<string, string> = {
 }
 
 /** Same list the job-card screen uses */
-export const PAUSE_REASONS: DowntimeReason[] = ['BREAKDOWN', 'NO_MATERIAL', 'POWER_CUT', 'CHANGEOVER', 'WAITING_INSPECTION', 'NO_OPERATOR', 'OTHER']
+export const PAUSE_REASONS: DowntimeReason[] = [
+  'BREAKDOWN', 'POWER_CUT', 'AIR_FAULT', 'CUTTING_OIL', 'NO_LOAD', 'SCRAP_REMOVE', 'NO_MATERIAL', 'CHANGEOVER', 'WAITING_INSPECTION', 'NO_OPERATOR', 'OTHER',
+]
 /** Same list PieceWorkPanel uses */
 export const REJECT_REASONS = ['DIMENSION', 'TOOL_WEAR', 'MATERIAL', 'OPERATOR_ERROR', 'SETUP', 'MACHINE', 'OTHER']
 export const words = (code: string) => code.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())

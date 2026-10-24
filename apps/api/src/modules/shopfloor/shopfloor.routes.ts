@@ -4,12 +4,14 @@ import { scanController } from './controllers/scan.controller'
 import { operatorJobsController } from './controllers/operatorJobs.controller'
 import { downtimeController } from './controllers/downtime.controller'
 import { reportController } from './controllers/report.controller'
+import { shiftFloorController } from './controllers/shiftFloor.controller'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   jobCardParams, machineParams, qrParams, scanBody, jobActionBody, pauseBody, logPiecesBody,
   logDowntimeBody, operatorQuery, dailyProductionQuery, downtimeReportQuery,
   pieceParams, activityBody, stopActivityBody, pieceResultBody,
+  startBreakBody, endBreakBody, handoverBody, urgentStopBody, preemptBody,
 } from './shopfloor.validation'
 import type { ZodTypeAny } from 'zod'
 import { taskController } from '@/modules/production/controllers/task.controller'
@@ -45,6 +47,15 @@ router.post('/tasks/:id/pieces/complete', operate, task(completePiecesBody), tas
 router.post('/tasks/:id/first-off/request', operate, task(requestFirstOffBody), taskController.requestFirstOff)
 router.post('/tasks/:id/activity', operate, task(taskActivityBody), taskController.startActivity)
 router.post('/tasks/:id/activity/stop', operate, task(taskStopActivityBody), taskController.stopActivity)
+
+// Breaks, handover, urgent stop (operators) and P1 pre-empt (supervisors) — shiftFloor.controller.ts
+router.get('/breaks/current', operate, validate({ query: operatorQuery }), shiftFloorController.currentBreak)
+router.post('/breaks/start', operate, validate({ body: startBreakBody }), shiftFloorController.startBreak)
+router.post('/breaks/end', operate, validate({ body: endBreakBody }), shiftFloorController.endBreak)
+router.post('/handover', operate, validate({ body: handoverBody }), shiftFloorController.handover)
+router.get('/handovers', requirePermission('shopfloor.view', 'production.view', 'reports.view'), shiftFloorController.handovers)
+router.post('/tasks/:id/urgent-stop', operate, task(urgentStopBody), shiftFloorController.urgentStop)
+router.post('/tasks/:id/preempt', requirePermission('production.edit'), task(preemptBody), shiftFloorController.preempt)
 
 router.get('/scan/:qrCode', view, validate({ params: qrParams }), scanController.resolveQrCode)
 router.post('/scan', view, validate({ body: scanBody }), scanController.resolveQrCodeByBody)

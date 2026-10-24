@@ -62,6 +62,9 @@ export const shifts = pgTable('shifts', {
   startTime: time('start_time').notNull(),
   endTime: time('end_time').notNull(),
   breakMinutes: integer('break_minutes').notNull().default(0),
+  /** Scheduled break window (wall clock). On a night shift it is the first occurrence after the shift starts. */
+  breakStart: time('break_start'),
+  breakEnd: time('break_end'),
   isActive: boolean('is_active').notNull().default(true),
 })
 

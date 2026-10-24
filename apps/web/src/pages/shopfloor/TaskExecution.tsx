@@ -3,8 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { onlineManager, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import {
-  AlertCircle, AlertOctagon, ArrowLeft, Calendar, Check, CheckCircle2, Cpu, Layers, Lock, Pause, Play, RotateCcw,
-  Square, Truck, UserCheck, X,
+  AlertCircle, AlertOctagon, ArrowLeft, ArrowRightLeft, Calendar, Check, CheckCircle2, Coffee, Cpu, Layers, Lock, OctagonX, Pause, Play, RotateCcw,
+  Square, Truck, UserCheck, X, Zap,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/shared/Modal'
@@ -21,6 +21,10 @@ import { FirstOffBanner } from '@/components/shopfloor/task/FirstOffBanner'
 import { RejectReasonDialog } from '@/components/shopfloor/task/RejectReasonDialog'
 import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDialog'
 import { PauseTaskDialog } from '@/components/shopfloor/task/PauseTaskDialog'
+import { BreakDialog } from '@/components/shopfloor/task/BreakDialog'
+import { HandoverDialog } from '@/components/shopfloor/task/HandoverDialog'
+import { UrgentStopDialog } from '@/components/shopfloor/task/UrgentStopDialog'
+import { PreemptDialog } from '@/components/shopfloor/task/PreemptDialog'
 import { FinishTaskDialog } from '@/components/shopfloor/task/FinishTaskDialog'
 import { JobFacts, JobInfoPanel } from '@/components/shopfloor/task/JobInfoPanel'
 import { FirstOffBadge, PriorityBadge, TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
@@ -104,6 +108,22 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const [finishOpen, setFinishOpen] = useState(false)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [confirmOk, setConfirmOk] = useState(false)
+  const [breakOpen, setBreakOpen] = useState(false)
+  const [handoverOpen, setHandoverOpen] = useState(false)
+  const [urgentOpen, setUrgentOpen] = useState(false)
+  const [preemptOpen, setPreemptOpen] = useState(false)
+
+  // The operator's open break (one at a time): shown as a bar, and the task buttons wait until it is ended
+  const breakQuery = useQuery({ queryKey: ['my-break'], queryFn: () => shopfloorApi.getCurrentBreak(), refetchInterval: 30_000 })
+  const onBreak = breakQuery.data ?? null
+  const endBreakMutation = useMutation({
+    mutationFn: () => shopfloorApi.endBreak(),
+    onSuccess: (r: { taskResumed?: boolean }) => {
+      toast({ title: 'Break ended', description: r?.taskResumed ? 'The task is running again.' : undefined })
+      void breakQuery.refetch(); refresh()
+    },
+    onError: (e) => { toast({ title: 'Cannot end the break', description: errMsg(e), variant: 'destructive' }); void breakQuery.refetch() },
+  })
 
   // ── Task actions ──
   const startMutation = useMutation({
@@ -283,10 +303,24 @@ function TaskScreen({ id }: { id: string | undefined }) {
     )
   }
 
+  // On a break: the whole task screen waits; the operator ends the break to carry on
+  const breakStrip = onBreak && (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-300 bg-sky-50 px-3 py-2 text-sky-900 sm:px-4">
+      <span className="flex items-center gap-2 font-semibold">
+        <Coffee className="h-5 w-5" />On a {onBreak.breakType.toLowerCase()} break since {format(new Date(onBreak.startedAt), 'HH:mm')}
+        {onBreak.machineRunning ? ' — machine keeps running' : ' — machine stopped'}
+      </span>
+      <Button className="h-12 bg-sky-600 px-5 text-base text-white hover:bg-sky-700" disabled={endBreakMutation.isPending} onClick={() => endBreakMutation.mutate()}>
+        {endBreakMutation.isPending ? 'Ending…' : 'End break'}
+      </Button>
+    </div>
+  )
+
   return (
     <div className="min-h-screen bg-slate-50">
       {header}
       {staleStrip}
+      {breakStrip}
 
       <div className="space-y-4 p-3 sm:p-4">
         {/* Why the operator cannot act */}
@@ -420,6 +454,17 @@ function TaskScreen({ id }: { id: string | undefined }) {
         pending={pauseMutation.isPending}
         onConfirm={(reason, notes) => pauseMutation.mutate({ reason, notes })}
       />
+      <BreakDialog open={breakOpen} onOpenChange={setBreakOpen} runningTaskId={running ? task.id : null}
+        onStarted={() => { void breakQuery.refetch(); refresh() }} />
+      {task.machine && (
+        <HandoverDialog open={handoverOpen} onOpenChange={setHandoverOpen} taskId={task.id} machineId={task.machine.id}
+          currentOperator={task.operator} onDone={refresh} />
+      )}
+      <UrgentStopDialog open={urgentOpen} onOpenChange={setUrgentOpen} taskId={task.id} onDone={refresh} />
+      {task.machine && (
+        <PreemptDialog open={preemptOpen} onOpenChange={setPreemptOpen} runningTaskId={task.id} machineId={task.machine.id}
+          machineType={task.machineType} onDone={refresh} />
+      )}
       <FinishTaskDialog
         open={finishOpen}
         onOpenChange={setFinishOpen}
@@ -493,13 +538,38 @@ function TaskScreen({ id }: { id: string | undefined }) {
           onClick={() => { setPauseReason('BREAKDOWN'); setPauseOpen(true) }}>
           <AlertOctagon className="mr-2 h-5 w-5" />Breakdown
         </Button>,
+        <Button key="urgent" variant="outline" className="h-14 border-2 border-red-500 px-4 text-red-700 hover:bg-red-50" disabled={pauseMutation.isPending}
+          onClick={() => setUrgentOpen(true)}>
+          <OctagonX className="mr-2 h-5 w-5" />Urgent stop
+        </Button>,
       )
+      if (supervisor && task.machine) {
+        items.push(
+          <Button key="p1" variant="outline" className="h-14 border-2 border-red-300 px-4 text-red-700 hover:bg-red-50" onClick={() => setPreemptOpen(true)}>
+            <Zap className="mr-2 h-5 w-5" />P1 lot first
+          </Button>,
+        )
+      }
     }
     if (task.status === 'PAUSED') {
       items.push(
         <Button key="resume" className="h-14 min-w-[10rem] bg-emerald-600 px-6 text-xl font-bold text-white hover:bg-emerald-700"
-          disabled={!!woBlock || resumeMutation.isPending} onClick={() => resumeMutation.mutate()}>
+          disabled={!!woBlock || resumeMutation.isPending || !!onBreak} onClick={() => resumeMutation.mutate()}>
           <Play className="mr-2 h-6 w-6" />{resumeMutation.isPending ? 'Resuming…' : 'Resume'}
+        </Button>,
+      )
+    }
+    if (!onBreak) {
+      items.push(
+        <Button key="break" variant="outline" className="h-14 border-2 border-sky-400 px-4 text-sky-800 hover:bg-sky-50" onClick={() => setBreakOpen(true)}>
+          <Coffee className="mr-2 h-5 w-5" />Break
+        </Button>,
+      )
+    }
+    if (task.machine && (started || task.status === 'ASSIGNED')) {
+      items.push(
+        <Button key="handover" variant="outline" className="h-14 border-2 px-4 text-lg" onClick={() => setHandoverOpen(true)}>
+          <ArrowRightLeft className="mr-2 h-5 w-5" />Hand over
         </Button>,
       )
     }

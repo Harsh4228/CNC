@@ -10,6 +10,7 @@ import type {
 import type {
   WorkOrderBoard, PiecesMatrix, MachineQueues, MyQueue, TaskDetail, FirstOffRequest, ReleaseResult, CompleteTaskResult,
   PieceResultResponse, SplitResult, FinishedGoodsResult, PieceResult, DowntimeReason, TimerTap, TimerAnswer,
+  OperatorBreak, StartBreakInput, HandoverInput,
 } from '@/types/production'
 
 // ─── Axios Instance ───────────────────────────────────────────────────────────
@@ -907,6 +908,16 @@ export const shopfloorApi = {
     api.post(`/shopfloor/tasks/${taskId}/pause`, data).then((r) => r.data),
   resumeTask: (taskId: string, data: { operatorId?: string } = {}) =>
     api.post(`/shopfloor/tasks/${taskId}/resume`, data).then((r) => r.data),
+  // ── Shift floor: breaks, handover, urgent stop, P1 pre-empt (api: shiftFloor.controller.ts) ──
+  getCurrentBreak: (operatorId?: string): Promise<OperatorBreak | null> =>
+    api.get('/shopfloor/breaks/current', { params: operatorId ? { operatorId } : undefined }).then((r) => r.data),
+  startBreak: (data: StartBreakInput) => api.post('/shopfloor/breaks/start', data).then((r) => r.data),
+  endBreak: (data: { operatorId?: string; endedAt?: string } = {}) => api.post('/shopfloor/breaks/end', data).then((r) => r.data),
+  handover: (data: HandoverInput) => api.post('/shopfloor/handover', data).then((r) => r.data),
+  urgentStop: (taskId: string, data: { reason: string; piece: 'KEEP' | 'REWORK'; operatorId?: string }) =>
+    api.post(`/shopfloor/tasks/${taskId}/urgent-stop`, data).then((r) => r.data),
+  preemptTask: (runningTaskId: string, data: { p1TaskId: string; notes?: string }) =>
+    api.post(`/shopfloor/tasks/${runningTaskId}/preempt`, data).then((r) => r.data),
   /** completed = false: pieces still to do (remainingPieces) — split them or keep the task open; splitRemaining moves them to a new task */
   completeTask: (taskId: string, data: { splitRemaining?: boolean; operatorId?: string } = {}): Promise<CompleteTaskResult> =>
     api.post(`/shopfloor/tasks/${taskId}/complete`, data).then((r) => r.data),
@@ -1297,6 +1308,15 @@ export const reportsApi = {
   /** The entries behind a report number: who logged what, when, where — and the downtime */
   getDetail: (params: Record<string, unknown>) =>
     api.get('/reports/detail', { params }).then((r) => r.data),
+  /** One operator, one shift: where the time went, jobs, pieces, breaks, handovers */
+  operatorShift: (params: { operatorId: string; date: string; shiftId: string }) =>
+    api.get('/reports/operator-shift', { params }).then((r) => r.data as import('@/types/shiftReports').OperatorShiftReport),
+  /** One machine, one shift, hour by hour */
+  machineHourly: (params: { machineId: string; date: string; shiftId: string }) =>
+    api.get('/reports/machine-hourly', { params }).then((r) => r.data as import('@/types/shiftReports').MachineHourlyReport),
+  /** The same report as an Excel file */
+  shiftReportExcel: (kind: 'operator-shift' | 'machine-hourly', params: Record<string, string>) =>
+    api.get(`/reports/${kind}`, { params: { ...params, format: 'xlsx' }, responseType: 'blob' }).then((r) => r.data as Blob),
 }
 
 // ─── Portal (Customer-facing) ─────────────────────────────────────────────────
