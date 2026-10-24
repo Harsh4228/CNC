@@ -1,7 +1,7 @@
 // Run: bun test   (from apps/api) — piece readiness, first-off and work order status rules of production tasks
 import { test, expect } from 'bun:test'
 import {
-  classifyPiece, initialFirstOff, nextWoStatus, addToCounts, emptyCounts, FIRST_OFF_CLEARED, FIRST_OFF_REUSABLE,
+  classifyPiece, initialFirstOff, nextWoStatus, addToCounts, emptyCounts, FIRST_OFF_CLEARED, FIRST_OFF_REUSABLE, activityBlock,
 } from '../src/modules/production/taskRules'
 
 test('piece readiness at a task', () => {
@@ -50,4 +50,17 @@ test('counts skip pieces rejected earlier', () => {
   addToCounts(c, 'OK', 4)
   addToCounts(c, 'REJECTED_EARLIER', 5)
   expect(c).toEqual({ planned: 9, ready: 3, waiting: 2, inProcess: 0, ok: 4, rejected: 0, rework: 0, atVendor: 0 })
+})
+
+test('a cycle needs a piece, a setup needs a machine', () => {
+  const cycle = { perPiece: true, needsMachine: false, label: 'cycle' }
+  const setup = { perPiece: false, needsMachine: true, label: 'setup' }
+  const other = { perPiece: false, needsMachine: false, label: 'waiting' }
+  expect(activityBlock(cycle, { pieceId: null, machineId: 'm' })).toContain('Select a piece')
+  expect(activityBlock(cycle, { pieceId: undefined, machineId: 'm' })).toContain('Select a piece')
+  expect(activityBlock(cycle, { pieceId: 'p', machineId: null })).toBeNull()
+  expect(activityBlock(setup, { pieceId: null, machineId: null })).toContain('Pick a machine')
+  expect(activityBlock(setup, { pieceId: null, machineId: 'm' })).toBeNull()
+  // tool change / waiting / other need neither
+  expect(activityBlock(other, { pieceId: null, machineId: null })).toBeNull()
 })

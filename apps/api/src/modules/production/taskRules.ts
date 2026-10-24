@@ -99,3 +99,16 @@ export const nextWoStatus = <S extends string>(current: S, r: { totalPieces: num
   if (current === 'RELEASED' && r.anyStarted) return 'IN_PROGRESS'
   return current
 }
+
+/**
+ * Why an activity cannot start yet (null = fine): a per-piece activity (loading, cycle, unloading, inspection,
+ * deburring) is booked on a piece, and setup / first-off on a machine.
+ */
+export const activityBlock = (
+  a: { perPiece: boolean; needsMachine: boolean; label: string },
+  ctx: { pieceId: string | null | undefined; machineId: string | null | undefined },
+): string | null => {
+  if (a.perPiece && !ctx.pieceId) return `Select a piece first — ${a.label} is booked on a piece`
+  if (a.needsMachine && !ctx.machineId) return `Pick a machine first — ${a.label} is booked on a machine`
+  return null
+}

@@ -22,7 +22,7 @@ import { RejectReasonDialog } from '@/components/shopfloor/task/RejectReasonDial
 import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDialog'
 import { PauseTaskDialog } from '@/components/shopfloor/task/PauseTaskDialog'
 import { FinishTaskDialog } from '@/components/shopfloor/task/FinishTaskDialog'
-import { JobInfoPanel } from '@/components/shopfloor/task/JobInfoPanel'
+import { JobFacts, JobInfoPanel } from '@/components/shopfloor/task/JobInfoPanel'
 import { FirstOffBadge, PriorityBadge, TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
 import {
   SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, compactNos, errMsg, timerMutationKey, timerScope, type TaskLivePayload,
@@ -302,6 +302,9 @@ function TaskScreen({ id }: { id: string | undefined }) {
           </Notice>
         )}
 
+        {/* The step's key facts, always in view */}
+        <JobFacts operation={operation} drawingNo={data.item.drawingNo} />
+
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_440px]">
           {/* Left: first-off + pieces */}
           <div className="min-w-0 space-y-4">
@@ -345,6 +348,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               piece={singlePiece}
               canAct={canAct}
               canStop={mayAct && !closed && !task.isExternal}
+              hasMachine={!!task.machine}
               onChanged={refresh}
             />
             <JobInfoPanel operation={operation} drawingNo={data.item.drawingNo} />
