@@ -31,6 +31,11 @@ export const MAX_LOT_PIECES = 5000
 export const SETUP_ACTIVITIES: ActivityType[] = ['SETUP', 'FIRST_PIECE']
 /** Per-piece activities: naming a piece that is not started yet starts it */
 export const PIECE_ACTIVITIES: ActivityType[] = ['LOADING', 'CYCLE', 'UNLOADING', 'INSPECTION', 'DEBURRING']
+/** Activity names used in messages to the operator */
+export const ACTIVITY_TEXT: Record<ActivityType, string> = {
+  SETUP: 'setup', FIRST_PIECE: 'first-off', LOADING: 'loading', CYCLE: 'cycle', UNLOADING: 'unloading',
+  INSPECTION: 'inspection', DEBURRING: 'deburring', TOOL_CHANGE: 'tool change', WAITING: 'waiting', OTHER: 'other',
+}
 
 export const STATE_TEXT: Record<TaskPieceState, string> = {
   READY: 'ready',

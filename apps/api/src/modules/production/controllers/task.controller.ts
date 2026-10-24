@@ -27,11 +27,11 @@ import {
   closeOpenDowntime, openDowntime, announceDowntime, bookOutput, notifyLowTools, type DowntimeReason,
 } from '@/modules/shopfloor/shopfloorOps'
 import {
-  STARTABLE, COMPLETABLE, MOVABLE, OPEN_STATES, BUSY_STATES, FIRST_OFF_CLEARED, TERMINAL_TASK,
+  STARTABLE, COMPLETABLE, MOVABLE, OPEN_STATES, BUSY_STATES, FIRST_OFF_CLEARED, TERMINAL_TASK, activityBlock,
   type TaskPieceState, type TaskStatus, type FirstOffStatus,
 } from '../taskRules'
 import {
-  SETUP_ACTIVITIES, PIECE_ACTIVITIES, STATE_TEXT, WO_BLOCK_TEXT, announce, listNos,
+  SETUP_ACTIVITIES, PIECE_ACTIVITIES, ACTIVITY_TEXT, STATE_TEXT, WO_BLOCK_TEXT, announce, listNos,
   lockWorkOrder, assertWoOpen, assertTaskOpen, assertTaskOwner, lockTask, lockTasks, refOf,
   lastJobCardId, taskPieces, pickPieces, firstOffBlockText,
   checkMachine, checkOperator, nextQueueRank, refreshMachine, closeTaskActivity, tapTime, clampTap, pausedSince, logJobAction,
@@ -799,6 +799,11 @@ export const taskController = {
       const tappedAt = await clampTap(tx, task.id, tapped)
 
       const pieceId = input.pieceId ?? null
+      const blocked = activityBlock(
+        { perPiece: PIECE_ACTIVITIES.includes(input.activity), needsMachine: SETUP_ACTIVITIES.includes(input.activity), label: ACTIVITY_TEXT[input.activity] },
+        { pieceId, machineId: task.machineId },
+      )
+      if (blocked) throw new AppError(blocked, 422)
       let pieceStarted = false
       if (pieceId) {
         const [piece] = await taskPieces(tx, task, [pieceId])
