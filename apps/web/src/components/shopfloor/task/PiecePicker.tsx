@@ -1,10 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Info, ListChecks, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Info, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import type { TaskPiece, TaskPieceState } from '@/types/production'
-import { PIECE_CHIP, PIECE_STATE_LABEL, SELECTABLE, compactNos, parsePieceRange } from './taskUi'
+import { PIECE_CHIP, PIECE_STATE_LABEL, SELECTABLE } from './taskUi'
 
 interface Group {
   key: string
@@ -42,8 +41,8 @@ interface Props {
 }
 
 /**
- * Pick the pieces to work on: groups Ready / In process / Rework / Waiting / Done / Rejected, tap chips to select,
- * "Select all ready", "First N", a range like `1-20, 25, 30-32`. Long-press a chip for its serial.
+ * Pick the pieces to work on: groups Ready / In process / Rework / Waiting / Done / Rejected, tap chips to select.
+ * Long-press a chip for its serial.
  */
 export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runningPieceId }: Props) {
   const selectedSet = useMemo(() => new Set(selected), [selected])
@@ -57,46 +56,15 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
     return m
   }, [pieces])
   const of = (states: TaskPieceState[]) => states.flatMap((s) => byState.get(s) ?? [])
-  const ready = byState.get('READY') ?? []
   const selectable = useMemo(() => pieces.filter((p) => SELECTABLE.includes(p.state)).sort((a, b) => a.pieceNo - b.pieceNo), [pieces])
 
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
   const [showAll, setShowAll] = useState<Record<string, boolean>>({})
   const [info, setInfo] = useState<TaskPiece | null>(null)
-  const [range, setRange] = useState('')
-  const [rangeNote, setRangeNote] = useState<{ tone: 'ok' | 'warn' | 'error'; text: string } | null>(null)
-  const [firstN, setFirstN] = useState('')
 
   const toggle = (p: TaskPiece) => {
     if (!SELECTABLE.includes(p.state)) { setInfo(p); return }
     onChange(selectedSet.has(p.id) ? selected.filter((id) => id !== p.id) : [...selected, p.id])
-  }
-
-  const selectFirst = (n: number) => {
-    if (!n || n < 1) return
-    const ids = ready.slice(0, n).map((p) => p.id)
-    onChange(ids)
-    setRangeNote(ids.length < n
-      ? { tone: 'warn', text: `Only ${ids.length} ready piece${ids.length === 1 ? '' : 's'} — all selected` }
-      : { tone: 'ok', text: `Pieces ${compactNos(ready.slice(0, n).map((p) => p.pieceNo))} selected` })
-  }
-
-  const applyRange = () => {
-    const nos = parsePieceRange(range)
-    if (!nos) { setRangeNote({ tone: 'error', text: 'Type piece numbers like 1-20, 25, 30-32' }); return }
-    const byNo = new Map(pieces.map((p) => [p.pieceNo, p]))
-    const ok: TaskPiece[] = [], blocked: number[] = [], missing: number[] = []
-    for (const n of nos) {
-      const p = byNo.get(n)
-      if (!p) missing.push(n)
-      else if (SELECTABLE.includes(p.state)) ok.push(p)
-      else blocked.push(n)
-    }
-    onChange(ok.map((p) => p.id))
-    const notes: string[] = [`${ok.length} selected`]
-    if (blocked.length) notes.push(`${blocked.length} not available here (${compactNos(blocked, 6)}) — waiting, done or rejected`)
-    if (missing.length) notes.push(`${missing.length} not in this task (${compactNos(missing, 6)})`)
-    setRangeNote({ tone: blocked.length || missing.length ? 'warn' : 'ok', text: notes.join(' · ') })
   }
 
   // Long-press = show the piece's serial and state instead of selecting it
@@ -144,51 +112,9 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
 
   return (
     <div className="space-y-4">
-      {/* Selection tools */}
-      <div className="space-y-3 rounded-xl border bg-slate-50 p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className={cn('mr-auto rounded-lg px-3 py-2 text-lg font-bold tabular-nums', selected.length ? 'bg-primary text-primary-foreground' : 'bg-white text-muted-foreground border')}>
-            {selected.length} selected
-          </div>
-          <Button type="button" variant="outline" className="h-12 px-4 text-base" disabled={!ready.length} onClick={() => { onChange(ready.map((p) => p.id)); setRangeNote(null) }}>
-            <ListChecks className="mr-2 h-5 w-5" />All ready ({ready.length})
-          </Button>
-          {(byState.get('IN_PROCESS')?.length ?? 0) > 0 && (
-            <Button type="button" variant="outline" className="h-12 border-sky-400 px-4 text-base text-sky-900"
-              onClick={() => { onChange((byState.get('IN_PROCESS') ?? []).map((p) => p.id)); setRangeNote(null) }}>
-              All in process ({byState.get('IN_PROCESS')?.length})
-            </Button>
-          )}
-          <Button type="button" variant="ghost" className="h-12 px-4 text-base" disabled={!selected.length} onClick={() => { onChange([]); setRangeNote(null) }}>
-            <X className="mr-1 h-5 w-5" />Clear
-          </Button>
-        </div>
-
-        <div className="grid gap-2 md:grid-cols-[auto_1fr]">
-          <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); selectFirst(Number(firstN)) }}>
-            <span className="text-sm font-medium text-muted-foreground">First</span>
-            {[5, 10, 20].map((n) => (
-              <Button key={n} type="button" variant="outline" className="h-12 w-12 text-base" disabled={!ready.length} onClick={() => selectFirst(n)}>{n}</Button>
-            ))}
-            <Input inputMode="numeric" pattern="[0-9]*" placeholder="N" value={firstN} aria-label="Select the first N ready pieces"
-              onChange={(e) => setFirstN(e.target.value.replace(/\D/g, ''))} className="h-12 w-20 text-center text-lg" />
-            <Button type="submit" variant="outline" className="h-12 px-3" disabled={!Number(firstN) || !ready.length}>Select</Button>
-          </form>
-          <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); applyRange() }}>
-            <Input placeholder="Pieces e.g. 1-20, 25, 30-32" value={range} aria-label="Piece numbers or ranges"
-              onChange={(e) => { setRange(e.target.value); setRangeNote(null) }} className="h-12 min-w-0 flex-1 text-lg" inputMode="text" />
-            <Button type="submit" className="h-12 px-5 text-base" disabled={!range.trim()}>Select</Button>
-          </form>
-        </div>
-        {rangeNote && (
-          <p className={cn('text-sm font-medium', rangeNote.tone === 'error' ? 'text-red-700' : rangeNote.tone === 'warn' ? 'text-amber-800' : 'text-emerald-800')}>
-            {rangeNote.text}
-          </p>
-        )}
-        {selectable.length === 0 && pieces.length > 0 && (
-          <p className="text-sm text-muted-foreground">No piece can be worked on right now{(byState.get('WAITING')?.length ?? 0) > 0 ? ' — the rest are still at the previous operation' : ''}.</p>
-        )}
-      </div>
+      {selectable.length === 0 && pieces.length > 0 && (
+        <p className="text-sm text-muted-foreground">No piece can be worked on right now{(byState.get('WAITING')?.length ?? 0) > 0 ? ' — the rest are still at the previous operation' : ''}.</p>
+      )}
 
       {/* Long-press info */}
       {info && (
