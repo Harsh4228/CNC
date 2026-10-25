@@ -359,8 +359,11 @@ export const router = createBrowserRouter([
           // ── Stores ─────────────────────────────────────────────────────
           { path: 'stores/stock',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/Stock'))}</ProtectedRoute> },
           { path: 'stores/lots',      element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/MaterialLots'))}</ProtectedRoute> },
-          { path: 'stores/item-inward',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemInward'))}</ProtectedRoute> },
-          { path: 'stores/item-inward/new', element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemInwardForm'))}</ProtectedRoute> },
+          // Item Inward lives under Master Data now; the old addresses keep working
+          { path: 'master/item-inward',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/master/ItemInward'))}</ProtectedRoute> },
+          { path: 'master/item-inward/new', element: <ProtectedRoute module="stores">{lp(() => import('@/pages/master/ItemInwardForm'))}</ProtectedRoute> },
+          { path: 'stores/item-inward',     element: <Navigate to="/master/item-inward" replace /> },
+          { path: 'stores/item-inward/new', element: <Navigate to="/master/item-inward/new" replace /> },
           // Item Stock is now the "Items" tab of Stock; keep old bookmarks and links working
           { path: 'stores/item-stock',      element: <Navigate to="/stores/stock?tab=items" replace /> },
           // ── Scrap ──────────────────────────────────────────────────────
