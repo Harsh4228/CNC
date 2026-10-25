@@ -479,6 +479,8 @@ export const assertTaskMode = async (tx: Db, wo: { id: string; woNo: string }) =
 
 export interface TaskOp {
   jobCardId: string; sequence: number; isExternal: boolean; vendorId: string | null; operationType: string | null
+  /** routing_operations.setting_approval_required (the step's toggle; undefined = on) */
+  settingApprovalRequired?: boolean | null
   /** routing_operations.first_off_qty of the step (null = shop default) */
   firstOffQty?: number | null
 }
@@ -493,7 +495,7 @@ export const createLotTasks = async (tx: Db, woId: string, lotId: string, pieceI
     const [task] = await tx.insert(lotTasks).values({
       taskNo, woId, jobCardId: op.jobCardId, lotId, sequence: op.sequence, status: 'OPEN',
       plannedQty: pieceIds.length, firstOffStatus: firstOff, isExternal: op.isExternal, vendorId: op.vendorId,
-      trialQty: trialQtyFor({ stepQty: op.firstOffQty, shopQty, noSetup: firstOff === 'NOT_REQUIRED', pieces: pieceIds.length }),
+      trialQty: trialQtyFor({ required: op.settingApprovalRequired, stepQty: op.firstOffQty, shopQty, noSetup: firstOff === 'NOT_REQUIRED', pieces: pieceIds.length }),
     }).returning({ id: lotTasks.id, taskNo: lotTasks.taskNo, jobCardId: lotTasks.jobCardId })
     const rows = pieceIds.map(pieceId => ({ pieceId, jobCardId: op.jobCardId, taskId: task.id, status: 'QUEUED' as const }))
     for (let i = 0; i < rows.length; i += 1000) await tx.insert(pieceOperations).values(rows.slice(i, i + 1000))
@@ -507,6 +509,7 @@ const taskOpsOf = async (tx: Db, woId: string): Promise<TaskOp[]> =>
   tx.select({
     jobCardId: jobCards.id, sequence: jobCards.sequence, isExternal: jobCards.isExternal, vendorId: jobCards.vendorId,
     operationType: operations.operationType, firstOffQty: routingOperations.firstOffQty,
+    settingApprovalRequired: routingOperations.settingApprovalRequired,
   })
     .from(jobCards)
     .leftJoin(operations, eq(jobCards.operationId, operations.id))

@@ -4,17 +4,18 @@
 // A rejected report sends the task back (REJECTED) with the reason.
 //
 // Called from the production task controller (send) and from the setting approval controller (decide).
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   lotTasks, settingApprovals, settingMachineParams, settingProductParams, jobCards, workOrders, items, productionLots,
-  firstPieceApprovals, pieceOperations, productionPieces,
+  firstPieceApprovals, pieceOperations, productionPieces, jobTimeLogs,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { generateNumber } from '@/utils/numberSequence'
 import { settingApprovalPrefill } from '@/modules/quality/settingApprovalPrefill'
 import type { Db } from '@/modules/engineering/drawingLinks'
-import { employeeOfUser, taskPieces, taskTrial, announce, recomputeWorkOrder } from './taskEngine'
+import { employeeOfUser, taskPieces, taskTrial, announce, recomputeWorkOrder, closeTaskActivity, loadOperation, refOf, serialList } from './taskEngine'
+import { bookOutput, resolveShiftId } from '@/modules/shopfloor/shopfloorOps'
 import type { Task } from './taskEngine'
 
 /** Observation columns on the report: one per trial piece, never fewer than the report form shows */
@@ -106,22 +107,54 @@ export const applySettingDecision = async (
     jobCardId: task.jobCardId, approvedBy: await employeeOfUser(tx, userId), approvedAt: now,
     status, rejectionReason: decision.approved ? null : decision.reason ?? null,
   })
+  let rejected: { count: number; ncrNo: string | null; lowTools: { code: string; life: number }[] } = { count: 0, ncrNo: null, lowTools: [] }
   if (!decision.approved) {
-    // The trial pieces of a rejected setting are not good enough: back to rework, so they have to be made again before
-    // the task can be sent a second time (otherwise the same pieces could be sent again with nothing changed)
+    // A rejected setting means those pieces are rejected: they stop here and never move to the next operation
     const [report] = await tx.select({ trialPieceIds: settingApprovals.trialPieceIds }).from(settingApprovals).where(eq(settingApprovals.id, sa.id)).limit(1)
-    const pieceIds = report?.trialPieceIds ?? []
-    if (pieceIds.length) {
-      const back = await tx.update(pieceOperations)
-        .set({ status: 'REWORK', completedAt: now, notes: `Setting approval ${sa.approvalNo} rejected` })
-        .where(and(eq(pieceOperations.taskId, task.id), inArray(pieceOperations.pieceId, pieceIds), eq(pieceOperations.status, 'IN_PROCESS')))
-        .returning({ pieceId: pieceOperations.pieceId })
-      if (back.length) await tx.update(productionPieces).set({ status: 'REWORK' }).where(inArray(productionPieces.id, back.map(b => b.pieceId)))
-    }
+    rejected = await rejectTrialPieces(tx, task, report?.trialPieceIds ?? [], decision.reason ?? `Setting approval ${sa.approvalNo} rejected`, sa.approvalNo)
     await recomputeWorkOrder(tx, task.woId)
   }
-  return { taskId: task.id, woId: task.woId, machineId: task.machineId, status, taskNo: task.taskNo }
+  return { taskId: task.id, woId: task.woId, machineId: task.machineId, status, taskNo: task.taskNo, rejected: rejected.count, ncrNo: rejected.ncrNo, lowTools: rejected.lowTools }
 }
+
+/**
+ * The trial pieces of a rejected setting approval are rejected: each piece stops at this operation and is never sent
+ * on (its later operations stay queued and are ignored), an NCR is raised, and the rejection is booked on the
+ * operation like any other reject. Only pieces still in process are touched (a piece already finished some other way is
+ * left alone). Returns how many pieces were rejected.
+ */
+export const rejectTrialPieces = async (tx: Db, task: Task, pieceIds: string[], reason: string, approvalNo: string) => {
+  const none = { count: 0, ncrNo: null as string | null, lowTools: [] as { code: string; life: number }[] }
+  if (!pieceIds.length) return none
+  const now = new Date()
+  const rows = await tx.select({ opId: pieceOperations.id, pieceId: pieceOperations.pieceId, serialNo: productionPieces.serialNo, operatorId: pieceOperations.operatorId })
+    .from(pieceOperations).innerJoin(productionPieces, eq(pieceOperations.pieceId, productionPieces.id))
+    .where(and(eq(pieceOperations.taskId, task.id), inArray(pieceOperations.pieceId, pieceIds), eq(pieceOperations.status, 'IN_PROCESS')))
+  if (!rows.length) return none
+
+  const text = `Setting approval ${approvalNo} rejected: ${reason}`.slice(0, 100)
+  await tx.update(pieceOperations).set({ status: 'REJECTED', completedAt: now, rejectReason: text, notes: text })
+    .where(inArray(pieceOperations.id, rows.map(r => r.opId)))
+  await tx.update(productionPieces).set({ status: 'REJECTED', rejectReason: text })
+    .where(inArray(productionPieces.id, rows.map(r => r.pieceId)))
+
+  // A running timer on one of these pieces ends with it
+  const [running] = await tx.select({ pieceId: jobTimeLogs.pieceId }).from(jobTimeLogs)
+    .where(and(eq(jobTimeLogs.taskId, task.id), isNull(jobTimeLogs.endedAt))).limit(1)
+  if (running?.pieceId && rows.some(r => r.pieceId === running.pieceId)) await closeTaskActivity(tx, task.id, 'PIECE_DONE', now)
+
+  // NCR + reject log + tool wear, as when the operator rejects pieces: booked on the operator who made them
+  const op = await loadOperation(tx, task.jobCardId)
+  const operatorId = task.operatorId ?? rows.find(r => r.operatorId)?.operatorId ?? null
+  const shiftId = operatorId ? await resolveShiftId(operatorId).catch(() => null) : null
+  if (!operatorId || !shiftId) return { count: rows.length, ncrNo: null, lowTools: [] }
+  const out = await bookOutput(tx, {
+    jobCardId: task.jobCardId, refNo: refOf(op, task), routingOperationId: op.routingOperationId, operatorId, shiftId,
+    goodQty: 0, rejectQty: rows.length, reasons: [], ncrDetail: `Setting approval ${approvalNo} rejected: ${reason}. ${serialList(rows)}`,
+  })
+  return { count: rows.length, ncrNo: out.ncrNo, lowTools: out.lowTools }
+}
+
 
 /** Announces the change to the screens (after the transaction has committed). */
 export const announceTaskDecision = (r: { taskId: string; woId: string; machineId: string | null; status: string } | null) => {

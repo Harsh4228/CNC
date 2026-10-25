@@ -343,7 +343,7 @@ export const workOrderController = {
           .select({
             id: routingOperations.id, operationId: routingOperations.operationId, sequence: routingOperations.sequence,
             isExternal: routingOperations.isExternal, vendorId: routingOperations.vendorId, operationType: operations.operationType,
-            firstOffQty: routingOperations.firstOffQty,
+            firstOffQty: routingOperations.firstOffQty, settingApprovalRequired: routingOperations.settingApprovalRequired,
           })
           .from(routingOperations)
           .leftJoin(operations, eq(routingOperations.operationId, operations.id))
@@ -362,7 +362,7 @@ export const workOrderController = {
             plannedQty: wo.qty, status: 'PENDING', isExternal: step.isExternal, vendorId: step.vendorId ?? null, qrCode,
           }).returning({ id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status })
           createdJobCards.push(jc)
-          ops.push({ jobCardId: jc.id, sequence: step.sequence, isExternal: step.isExternal, vendorId: step.vendorId ?? null, operationType: step.operationType, firstOffQty: step.firstOffQty })
+          ops.push({ jobCardId: jc.id, sequence: step.sequence, isExternal: step.isExternal, vendorId: step.vendorId ?? null, operationType: step.operationType, firstOffQty: step.firstOffQty, settingApprovalRequired: step.settingApprovalRequired })
         }
 
         // 1 lot = the whole work order, pieces 1…qty

@@ -11,6 +11,10 @@
 //
 //   Trial pieces are the N lowest piece numbers still alive at the task, so a trial piece that is rejected is replaced by
 //   the next piece and there are always N pieces to judge while that many exist.
+//
+//   A REJECTED setting approval rejects the trial pieces: they stop at this operation for good (no rework, never moved
+//   to the next operation). The task goes back to PENDING-like work: the operator corrects the setup and makes the next
+//   N pieces, which are sent again as a new report.
 import type { TaskPieceState } from './taskRules'
 
 /** Shop default when neither the routing step nor the shop settings say otherwise */
@@ -23,15 +27,17 @@ export const MAX_TRIAL_QTY = 50
  * then 5. Never more than the pieces of the task; 0 when the step has no machine setup.
  */
 export const trialQtyFor = (o: {
-  /** routing_operations.first_off_qty (null = not set on the step; 0 = no trial batch for this step) */
+  /** The step's toggle: setting approval is required on this step (routing_operations.setting_approval_required) */
+  required: boolean | null | undefined
+  /** routing_operations.first_off_qty (null = not set on the step) */
   stepQty: number | null | undefined
   /** shop-wide default (null = not set) */
   shopQty: number | null | undefined
-  /** the step has no machine setup (inspection, deburring …) or is outsourced */
+  /** the step has no machine setup (inspection, deburring …) or is outsourced: never has a trial, whatever the toggle says */
   noSetup: boolean
   pieces: number
 }): number => {
-  if (o.noSetup) return 0
+  if (o.noSetup || o.required === false) return 0
   const pick = [o.stepQty, o.shopQty].find(v => v !== null && v !== undefined && Number.isFinite(v)) ?? DEFAULT_TRIAL_QTY
   const wanted = Math.min(MAX_TRIAL_QTY, Math.max(0, Math.floor(pick)))
   return Math.min(wanted, Math.max(0, Math.floor(o.pieces)))
@@ -60,7 +66,7 @@ export type TrialStatus =
   | 'READY_TO_SEND'  // all trial pieces are made — send them for setting approval
   | 'WAITING'        // sent, waiting for the inspector and quality
   | 'APPROVED'
-  | 'REJECTED'       // the setting approval was rejected — correct the setup and make the trial pieces again
+  | 'REJECTED'       // the setting approval was rejected and its pieces with it — correct the setup and make the next pieces
 
 export type FirstOffState = 'NOT_REQUIRED' | 'PENDING' | 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'OVERRIDDEN' | 'REUSED'
 
@@ -93,8 +99,10 @@ export const trialView = (o: { qty: number; firstOff: FirstOffState; pieces: Tri
   const locked = o.pieces.filter(p => (p.state === 'READY' || p.state === 'REWORK') && !pieceIds.includes(p.pieceId)).length
   const allMade = trial.length > 0 && made === trial.length
   const canSend = (o.firstOff === 'PENDING' || o.firstOff === 'REJECTED') && allMade
+  // After a rejection the rejected pieces are gone (a new set takes their seats): it is a rejection until the new
+  // trial pieces are all made, then it can be sent again
   const status: TrialStatus = o.firstOff === 'REQUESTED' ? 'WAITING'
-    : o.firstOff === 'REJECTED' ? 'REJECTED'
+    : o.firstOff === 'REJECTED' ? (allMade ? 'READY_TO_SEND' : 'REJECTED')
     : allMade ? 'READY_TO_SEND' : 'IN_TRIAL'
   return { status, qty: o.qty, made, pieceIds, lockedCount: locked, canSend }
 }
@@ -109,7 +117,7 @@ export const pieceLockReason = (o: { trial: TrialView; pieceId: string }): strin
   return o.trial.status === 'WAITING'
     ? 'This piece waits for the setting approval of the first pieces'
     : o.trial.status === 'REJECTED'
-      ? 'The setting approval was rejected — correct the setup and make the first pieces again'
+      ? 'The setting approval was rejected — correct the setup and make the next pieces first'
       : `Make the first ${o.trial.qty} piece${o.trial.qty === 1 ? '' : 's'} and get the setting approved before the others`
 }
 
@@ -119,7 +127,7 @@ export const trialMessage = (t: TrialView, extra?: { rejectedNote?: string | nul
     case 'NOT_REQUIRED': return ''
     case 'APPROVED': return 'Setting approved — all pieces can be made.'
     case 'WAITING': return 'Waiting for the inspector and quality to approve the setting. The other pieces stay locked.'
-    case 'REJECTED': return `Setting rejected${extra?.rejectedNote ? `: ${extra.rejectedNote}` : ''}. Correct the setup, rework or reject the first pieces, and make the first ${t.qty} again.`
+    case 'REJECTED': return `Setting rejected${extra?.rejectedNote ? `: ${extra.rejectedNote}` : ''}. Those pieces are rejected. Correct the setup and make the next ${t.qty} piece${t.qty === 1 ? '' : 's'}.`
     case 'READY_TO_SEND': return `All ${t.qty} first piece${t.qty === 1 ? ' is' : 's are'} made. Send ${t.qty === 1 ? 'it' : 'them'} for setting approval.`
     default: return `Make the first ${t.qty} piece${t.qty === 1 ? '' : 's'} (${t.made} of ${t.qty} made), then send ${t.qty === 1 ? 'it' : 'them'} for setting approval.`
   }

@@ -33,7 +33,7 @@ test('a task made before trial batches existed (trial size 0) is never locked', 
   expect(() => assertNotLocked(task({ firstOffStatus: 'NOT_REQUIRED' }), lot(100), ids(50))).not.toThrow()
 })
 
-test('a trial piece that was rejected is replaced by the next piece, which then opens', () => {
+test('a trial piece that was rejected (alone or with a rejected setting) is replaced by the next piece, which then opens', () => {
   const rows = lot(100, { 2: 'REJECTED' })
   expect(() => assertNotLocked(task(), rows, ids(6))).not.toThrow()     // piece 6 is now a trial piece
   expect(() => assertNotLocked(task(), rows, ids(7))).toThrow()

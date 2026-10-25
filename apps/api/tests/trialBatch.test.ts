@@ -8,27 +8,39 @@ const piece = (n: number, state: TrialPiece['state'] = 'READY'): TrialPiece => (
 const lot = (n: number, states: Record<number, TrialPiece['state']> = {}) => Array.from({ length: n }, (_, i) => piece(i + 1, states[i + 1] ?? 'READY'))
 const made = (...nos: number[]) => Object.fromEntries(nos.map(n => [n, 'IN_PROCESS' as const]))
 
+const size = (o: { required?: boolean | null; stepQty?: number | null; shopQty?: number | null; noSetup?: boolean; pieces?: number }) =>
+  trialQtyFor({ required: true, stepQty: null, shopQty: null, noSetup: false, pieces: 100, ...o })
+
 test('trial size: the step wins over the shop default, which wins over 5', () => {
-  expect(trialQtyFor({ stepQty: 3, shopQty: 8, noSetup: false, pieces: 100 })).toBe(3)
-  expect(trialQtyFor({ stepQty: null, shopQty: 8, noSetup: false, pieces: 100 })).toBe(8)
-  expect(trialQtyFor({ stepQty: null, shopQty: null, noSetup: false, pieces: 100 })).toBe(DEFAULT_TRIAL_QTY)
-  expect(trialQtyFor({ stepQty: undefined, shopQty: undefined, noSetup: false, pieces: 100 })).toBe(5)
+  expect(size({ stepQty: 3, shopQty: 8 })).toBe(3)
+  expect(size({ stepQty: null, shopQty: 8 })).toBe(8)
+  expect(size({})).toBe(DEFAULT_TRIAL_QTY)
+  expect(size({ stepQty: undefined, shopQty: undefined })).toBe(5)
 })
 
-test('0 on the step means no trial, even when the shop default is set', () => {
-  expect(trialQtyFor({ stepQty: 0, shopQty: 5, noSetup: false, pieces: 100 })).toBe(0)
+test('the step toggle: off means no trial at all, whatever the size says', () => {
+  expect(size({ required: false })).toBe(0)
+  expect(size({ required: false, stepQty: 5, shopQty: 5 })).toBe(0)
+  expect(size({ required: true })).toBe(5)
+  // a step saved before the toggle existed (undefined / null) counts as on
+  expect(size({ required: undefined })).toBe(5)
+  expect(size({ required: null })).toBe(5)
 })
 
-test('steps without a machine setup have no trial', () => {
-  expect(trialQtyFor({ stepQty: 5, shopQty: 5, noSetup: true, pieces: 100 })).toBe(0)
+test('a size of 0 still means no trial', () => {
+  expect(size({ stepQty: 0, shopQty: 5 })).toBe(0)
+})
+
+test('steps without a machine setup have no trial, even with the toggle on', () => {
+  expect(size({ stepQty: 5, shopQty: 5, noSetup: true })).toBe(0)
 })
 
 test('the trial is never bigger than the task, never negative, never absurd', () => {
-  expect(trialQtyFor({ stepQty: 5, shopQty: null, noSetup: false, pieces: 3 })).toBe(3)
-  expect(trialQtyFor({ stepQty: 5, shopQty: null, noSetup: false, pieces: 0 })).toBe(0)
-  expect(trialQtyFor({ stepQty: -2, shopQty: null, noSetup: false, pieces: 10 })).toBe(0)
-  expect(trialQtyFor({ stepQty: 500, shopQty: null, noSetup: false, pieces: 1000 })).toBe(MAX_TRIAL_QTY)
-  expect(trialQtyFor({ stepQty: 2.9, shopQty: null, noSetup: false, pieces: 10 })).toBe(2)
+  expect(size({ stepQty: 5, pieces: 3 })).toBe(3)
+  expect(size({ stepQty: 5, pieces: 0 })).toBe(0)
+  expect(size({ stepQty: -2, pieces: 10 })).toBe(0)
+  expect(size({ stepQty: 500, pieces: 1000 })).toBe(MAX_TRIAL_QTY)
+  expect(size({ stepQty: 2.9, pieces: 10 })).toBe(2)
 })
 
 test('the trial pieces are the lowest numbers that are still alive', () => {
@@ -70,23 +82,41 @@ test('stage: a rejected trial piece is replaced; the trial is ready only when th
   expect(trialView({ qty: 5, firstOff: 'PENDING', pieces: lot(100, { ...states, 6: 'IN_PROCESS' }) }).status).toBe('READY_TO_SEND')
 })
 
-test('stage: requested, rejected, approved', () => {
+test('stage: requested, approved', () => {
   const all = lot(100, made(1, 2, 3, 4, 5))
   expect(trialView({ qty: 5, firstOff: 'REQUESTED', pieces: all })).toMatchObject({ status: 'WAITING', canSend: false })
-  const rejected = trialView({ qty: 5, firstOff: 'REJECTED', pieces: all })
-  expect(rejected.status).toBe('REJECTED')
-  expect(rejected.canSend).toBe(true)   // the setup was corrected and the trial pieces made again → send again
   const approved = trialView({ qty: 5, firstOff: 'APPROVED', pieces: all })
   expect(approved).toMatchObject({ status: 'APPROVED', lockedCount: 0, canSend: false })
   for (const f of ['OVERRIDDEN', 'REUSED'] as const) expect(trialView({ qty: 5, firstOff: f, pieces: all }).status).toBe('APPROVED')
 })
 
-test('stage: a rejected setting with trial pieces sent back to rework needs them made again before it can be sent', () => {
-  // QC rejected; the operator reworked piece 2, which is no longer "made" until restarted
-  const v = trialView({ qty: 5, firstOff: 'REJECTED', pieces: lot(100, { ...made(1, 3, 4, 5), 2: 'REWORK' }) })
+test('a rejected setting rejects its pieces: they are out, the next pieces become the trial', () => {
+  // pieces 1-5 were rejected with the setting; 6-100 are still ready
+  const rejected = Object.fromEntries([1, 2, 3, 4, 5].map(n => [n, 'REJECTED' as const]))
+  const v = trialView({ qty: 5, firstOff: 'REJECTED', pieces: lot(100, rejected) })
   expect(v.status).toBe('REJECTED')
-  expect(v.canSend).toBe(false)
-  expect(trialView({ qty: 5, firstOff: 'REJECTED', pieces: lot(100, made(1, 2, 3, 4, 5)) }).canSend).toBe(true)
+  expect(v.pieceIds).toEqual(['p6', 'p7', 'p8', 'p9', 'p10'])
+  expect(v).toMatchObject({ made: 0, canSend: false, lockedCount: 90 })
+  expect(pieceLockReason({ trial: v, pieceId: 'p6' })).toBeNull()
+  expect(pieceLockReason({ trial: v, pieceId: 'p11' })).not.toBeNull()
+  // the rejected pieces never come back as trial pieces
+  expect(v.pieceIds.some(id => ['p1', 'p2', 'p3', 'p4', 'p5'].includes(id))).toBe(false)
+})
+
+test('after a rejection the new trial pieces are made, then it can be sent again', () => {
+  const rejected = Object.fromEntries([1, 2, 3, 4, 5].map(n => [n, 'REJECTED' as const]))
+  const some = trialView({ qty: 5, firstOff: 'REJECTED', pieces: lot(100, { ...rejected, ...made(6, 7) }) })
+  expect(some).toMatchObject({ status: 'REJECTED', made: 2, canSend: false })
+  const all = trialView({ qty: 5, firstOff: 'REJECTED', pieces: lot(100, { ...rejected, ...made(6, 7, 8, 9, 10) }) })
+  expect(all).toMatchObject({ status: 'READY_TO_SEND', made: 5, canSend: true })
+})
+
+test('the rejected pieces stay rejected whatever happens next (they are never ready or locked)', () => {
+  const rejected = Object.fromEntries([1, 2, 3, 4, 5].map(n => [n, 'REJECTED' as const]))
+  const v = trialView({ qty: 5, firstOff: 'APPROVED', pieces: lot(100, rejected) })
+  expect(v.status).toBe('APPROVED')
+  expect(v.lockedCount).toBe(0)
+  expect(v.pieceIds).not.toContain('p1')
 })
 
 test('locked pieces: only the trial pieces can be worked on until the approval', () => {
@@ -145,5 +175,6 @@ test('banner texts', () => {
   expect(trialMessage(t('PENDING', made(1, 2, 3, 4, 5)))).toContain('Send them for setting approval')
   expect(trialMessage(t('REQUESTED'))).toContain('Waiting for the inspector')
   expect(trialMessage(t('REJECTED'), { rejectedNote: 'bore oversize' })).toContain('bore oversize')
+  expect(trialMessage(t('REJECTED'))).toContain('Those pieces are rejected')
   expect(trialMessage(t('APPROVED'))).toContain('all pieces can be made')
 })

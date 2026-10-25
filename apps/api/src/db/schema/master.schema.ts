@@ -322,7 +322,12 @@ export const routingOperations = pgTable('routing_operations', {
   qualityCheckType: varchar('quality_check_type', { length: 50 }),
   inspectionFrequency: integer('inspection_frequency'),
   ncProgramRef: varchar('nc_program_ref', { length: 100 }),
-  /** Pieces of the trial batch that need setting approval before the rest can be made (null = shop default, 0 = none) */
+  /**
+   * Setting approval on this step: the first pieces (trial batch) must be approved before the rest can be made.
+   * Off for steps without a machine setup (inspection, deburring, assembly) and for outsourced steps.
+   */
+  settingApprovalRequired: boolean('setting_approval_required').notNull().default(true),
+  /** Pieces of the trial batch (null = the shop default, 5). Only used when setting approval is required. */
   firstOffQty: integer('first_off_qty'),
 })
 

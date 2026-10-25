@@ -174,6 +174,9 @@ function OperationCard({
                 : null
             } />
             <InfoPill label="NC Prog" value={op.ncProgramRef} />
+            {!op.isExternal && (
+              <InfoPill label="Setting approval" value={op.settingApprovalRequired === false ? 'Off' : `First ${op.firstOffQty ?? 5} pcs`} />
+            )}
             {op.isExternal && <InfoPill label="Vendor" value={op.vendor?.name} />}
           </div>
 

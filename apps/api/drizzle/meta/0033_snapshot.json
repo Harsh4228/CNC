@@ -1,5 +1,5 @@
 {
-  "id": "7b5b4d0d-e1ab-4bfb-898d-99f5858df4b9",
+  "id": "be13e98c-ad24-4eb3-b8f9-4a12a205c4c0",
   "prevId": "4db174a3-1084-43a8-8a6c-fd20a9a9c925",
   "version": "7",
   "dialect": "postgresql",
@@ -2016,6 +2016,13 @@
           "type": "varchar(100)",
           "primaryKey": false,
           "notNull": false
+        },
+        "setting_approval_required": {
+          "name": "setting_approval_required",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "first_off_qty": {
           "name": "first_off_qty",
