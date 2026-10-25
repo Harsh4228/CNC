@@ -45,6 +45,8 @@ router.post('/tasks/:id/complete', operate, task(completeTaskBody), taskControll
 router.post('/tasks/:id/pieces/start', operate, task(startPiecesBody), taskController.startPieces)
 router.post('/tasks/:id/pieces/complete', operate, task(completePiecesBody), taskController.completePieces)
 router.post('/tasks/:id/first-off/request', operate, task(requestFirstOffBody), taskController.requestFirstOff)
+// The first N pieces of a task (trial batch) are made: send them for setting approval
+router.post('/tasks/:id/trial/send', operate, task(actorBody), taskController.sendTrial)
 router.post('/tasks/:id/activity', operate, task(taskActivityBody), taskController.startActivity)
 router.post('/tasks/:id/activity/stop', operate, task(taskStopActivityBody), taskController.stopActivity)
 

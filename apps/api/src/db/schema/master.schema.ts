@@ -322,6 +322,8 @@ export const routingOperations = pgTable('routing_operations', {
   qualityCheckType: varchar('quality_check_type', { length: 50 }),
   inspectionFrequency: integer('inspection_frequency'),
   ncProgramRef: varchar('nc_program_ref', { length: 100 }),
+  /** Pieces of the trial batch that need setting approval before the rest can be made (null = shop default, 0 = none) */
+  firstOffQty: integer('first_off_qty'),
 })
 
 export const operationTools = pgTable('operation_tools', {

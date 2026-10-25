@@ -230,6 +230,7 @@ export const routingOperationLine = z.object({
   workInstructions: optText(10_000),
   qualityCheckType: optText(50),
   inspectionFrequency: optPosInt,
+  firstOffQty: optPosInt,
   ncProgramRef: optText(100),
   tools: z.array(toolLine).max(50).default([]),
   gauges: z.array(gaugeLine).max(50).default([]),

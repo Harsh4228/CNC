@@ -13,6 +13,7 @@ import {
 } from '../quality.types'
 import { q, paging, whereAll, endOfDay, num, evaluateBounds, summarise, employeeIdOf } from '../quality.helpers'
 import { settingApprovalPrefill } from '../settingApprovalPrefill'
+import { applySettingDecision, announceTaskDecision } from '@/modules/production/trialApproval'
 
 /** Name of an approver: the employee's name, else the login (username / e-mail and role). */
 const approverName = async (employeeId: string | null, userId: string | null) => {
@@ -308,7 +309,10 @@ export const settingApprovalController = {
         qualityUserId: userId,
         qualityApprovedAt: new Date(),
       })
-      success(res, sa, 'Quality approved')
+      // A report of a task's trial batch: quality's approval opens the task for the other pieces
+      const opened = await db.transaction(tx => applySettingDecision(tx, id, { approved: true }, userId))
+      announceTaskDecision(opened)
+      success(res, sa, opened ? 'Quality approved — the task is open for all pieces' : 'Quality approved')
     } catch (err) { next(err) }
   },
 
@@ -324,6 +328,9 @@ export const settingApprovalController = {
         rejectedAt: new Date(),
         rejectionReason,
       })
+      // A report of a task's trial batch: the task goes back to the operator with the reason
+      const sentBack = await db.transaction(tx => applySettingDecision(tx, id, { approved: false, reason: rejectionReason }, userId))
+      announceTaskDecision(sentBack)
       success(res, sa, 'Setting approval rejected')
     } catch (err) { next(err) }
   },

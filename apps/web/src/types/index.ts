@@ -485,6 +485,8 @@ export interface RoutingOperation {
   workInstructions?: string
   qualityCheckType?: string
   inspectionFrequency?: number
+  /** Pieces of the first-off trial batch that need setting approval (blank = shop default 5, 0 = none) */
+  firstOffQty?: number | null
   ncProgramRef?: string
   tools?: OperationTool[]
   gauges?: OperationGauge[]

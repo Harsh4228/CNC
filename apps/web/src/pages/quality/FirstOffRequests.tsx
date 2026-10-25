@@ -149,9 +149,10 @@ export default function FirstOffRequests() {
                             </Link>
                           ) : <span className="text-muted-foreground">—</span>}
                           <div className="mt-1 flex flex-col gap-0.5 text-xs">
-                            <Link to={`/quality/setting-approval?jobCardId=${r.operationId}`} className="inline-flex items-center gap-1 text-primary hover:underline">
-                              <ClipboardCheck className="h-3 w-3" />Open setting approval
+                            <Link to={r.settingApprovalId ? `/quality/setting-approval?open=${r.settingApprovalId}` : `/quality/setting-approval?jobCardId=${r.operationId}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                              <ClipboardCheck className="h-3 w-3" />{r.settingApprovalId ? `Open report ${r.approvalNo ?? ''}`.trim() : 'Open setting approval'}
                             </Link>
+                            {(r.trialQty ?? 0) > 0 && <span className="text-muted-foreground">First {r.trialQty} pieces</span>}
                             {r.itemId && (
                               <Link to={`/master/items/${r.itemId}?tab=dimensions`} className="inline-flex items-center gap-1 text-primary hover:underline">
                                 <Ruler className="h-3 w-3" />Drawing dimensions
@@ -161,12 +162,16 @@ export default function FirstOffRequests() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex flex-wrap justify-end gap-2">
+                            {r.settingApprovalId && (r.trialQty ?? 0) > 0 ? (
+                              <Button size="sm" asChild><Link to={`/quality/setting-approval?open=${r.settingApprovalId}`}><ClipboardCheck className="mr-1 h-4 w-4" />Open report</Link></Button>
+                            ) : <>
                             <Button size="sm" className="bg-green-600 hover:bg-green-700" disabled={!mayDecide} onClick={() => open(r, 'approve')}>
                               <CheckCircle2 className="mr-1 h-4 w-4" />Approve
                             </Button>
                             <Button size="sm" variant="destructive" disabled={!mayDecide} onClick={() => open(r, 'reject')}>
                               <XCircle className="mr-1 h-4 w-4" />Reject
                             </Button>
+                            </>}
                             {mayOverride && (
                               <Button size="sm" variant="ghost" title="Supervisor: clear without QC" onClick={() => open(r, 'override')}>
                                 <ShieldAlert className="mr-1 h-4 w-4" />Override

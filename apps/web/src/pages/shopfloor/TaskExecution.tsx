@@ -18,6 +18,7 @@ import type { DowntimeReason, MyQueue, PieceResult, PieceResultResponse, TaskDet
 import { PiecePicker } from '@/components/shopfloor/task/PiecePicker'
 import { TaskTimers } from '@/components/shopfloor/task/TaskTimers'
 import { FirstOffBanner } from '@/components/shopfloor/task/FirstOffBanner'
+import { TrialBanner } from '@/components/shopfloor/task/TrialBanner'
 import { RejectReasonDialog } from '@/components/shopfloor/task/RejectReasonDialog'
 import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDialog'
 import { PauseTaskDialog } from '@/components/shopfloor/task/PauseTaskDialog'
@@ -96,7 +97,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
       return keep.length === s.length ? s : keep
     })
   }, [pieceById])
-  const selPieces = selected.map((pid) => pieceById.get(pid)).filter((p): p is TaskPiece => !!p && SELECTABLE.includes(p.state))
+  const selPieces = selected.map((pid) => pieceById.get(pid)).filter((p): p is TaskPiece => !!p && SELECTABLE.includes(p.state) && !p.lockedReason)
   const singlePiece = selPieces.length === 1 ? selPieces[0] : null
   const [lastResult, setLastResult] = useState<string | null>(null)
   useEffect(() => { if (selected.length) setLastResult(null) }, [selected.length])
@@ -190,6 +191,14 @@ function TaskScreen({ id }: { id: string | undefined }) {
       refresh()
     },
     onError: (e) => { toast({ title: 'Cannot record the pieces', description: errMsg(e), variant: 'destructive' }); refresh() },
+  })
+  const sendTrialMutation = useMutation({
+    mutationFn: () => shopfloorApi.sendTrial(id!),
+    onSuccess: (r) => {
+      toast({ title: 'Sent for setting approval', description: `Report ${r.approvalNo}. The other pieces stay locked until it is approved.` })
+      refresh()
+    },
+    onError: (e) => { toast({ title: 'Cannot send the first pieces', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const firstOffMutation = useMutation({
     mutationFn: (pieceId: string) => shopfloorApi.requestFirstOff(id!, pieceId),
@@ -360,14 +369,18 @@ function TaskScreen({ id }: { id: string | undefined }) {
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_440px]">
           {/* Left: first-off + pieces */}
           <div className="min-w-0 space-y-4">
-            <FirstOffBanner
-              firstOff={firstOff}
-              taskStatus={task.status}
-              selected={selPieces}
-              canAct={canAct}
-              pending={firstOffMutation.isPending}
-              onRequest={(pieceId) => firstOffMutation.mutate(pieceId)}
-            />
+            {data.trial && data.trial.status !== 'NOT_REQUIRED' ? (
+              <TrialBanner trial={data.trial} running={running} canAct={canAct} pending={sendTrialMutation.isPending} onSend={() => sendTrialMutation.mutate()} />
+            ) : (
+              <FirstOffBanner
+                firstOff={firstOff}
+                taskStatus={task.status}
+                selected={selPieces}
+                canAct={canAct}
+                pending={firstOffMutation.isPending}
+                onRequest={(pieceId) => firstOffMutation.mutate(pieceId)}
+              />
+            )}
 
             <div className="lg:hidden">{countsStrip()}</div>
 

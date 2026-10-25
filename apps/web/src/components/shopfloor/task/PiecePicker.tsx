@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Info, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Info, Lock, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { TaskPiece, TaskPieceState } from '@/types/production'
@@ -63,7 +63,7 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
   const [info, setInfo] = useState<TaskPiece | null>(null)
 
   const toggle = (p: TaskPiece) => {
-    if (!SELECTABLE.includes(p.state)) { setInfo(p); return }
+    if (!SELECTABLE.includes(p.state) || p.lockedReason) { setInfo(p); return }
     onChange(selectedSet.has(p.id) ? selected.filter((id) => id !== p.id) : [...selected, p.id])
   }
 
@@ -79,7 +79,8 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
 
   const chip = (p: TaskPiece) => {
     const isSel = selectedSet.has(p.id)
-    const can = SELECTABLE.includes(p.state)
+    const locked = !!p.lockedReason
+    const can = SELECTABLE.includes(p.state) && !locked
     return (
       <button
         key={p.id}
@@ -96,11 +97,16 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
         className={cn(
           'relative h-12 min-w-[3rem] select-none rounded-lg border-2 px-2 text-lg font-bold tabular-nums transition-transform active:scale-95',
           isSel ? 'border-primary bg-primary text-primary-foreground ring-2 ring-primary ring-offset-2' : PIECE_CHIP[p.state],
+          locked && 'border-dashed border-slate-300 bg-slate-100 text-slate-400',
           !can && 'cursor-default',
         )}
       >
         {p.pieceNo}
-        {p.id === firstOffPieceId && (
+        {locked && <Lock className="absolute -right-1.5 -top-1.5 h-4 w-4 rounded-full bg-white p-0.5 text-slate-500 ring-1 ring-slate-300" />}
+        {p.inTrial && !locked && p.id !== firstOffPieceId && (
+          <span className="absolute -right-1.5 -top-1.5 rounded-full bg-blue-600 px-1 text-[9px] font-bold leading-4 text-white">1st</span>
+        )}
+        {p.id === firstOffPieceId && !p.inTrial && (
           <span className="absolute -right-1.5 -top-1.5 rounded-full bg-blue-600 px-1 text-[9px] font-bold leading-4 text-white">1st</span>
         )}
         {p.id === runningPieceId && (
@@ -126,6 +132,7 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
               {info.startedAt && ` · started ${new Date(info.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
               {info.completedAt && ` · finished ${new Date(info.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
               {info.rejectReason && ` · ${info.rejectReason.replace(/_/g, ' ').toLowerCase()}`}
+              {info.lockedReason && <span className="mt-1 block font-semibold text-amber-800">Locked: {info.lockedReason}</span>}
             </span>
           </p>
           <button type="button" className="-my-1.5 -mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded hover:bg-blue-100" aria-label="Close" onClick={() => setInfo(null)}><X className="h-4 w-4" /></button>
