@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { ColumnDef } from '@tanstack/react-table'
-import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { MaterialCombobox } from '@/components/shared/MaterialCombobox'
 import { FormField } from '@/components/shared/FormField'
@@ -32,7 +31,8 @@ const TXN_COLORS: Record<string, string> = {
   SCRAP:      'bg-gray-100 text-gray-600',
 }
 
-export default function StockLedger() {
+/** Every movement of materials. The "Materials" tab of Stores → Ledger. */
+export function MaterialLedger() {
   const [searchParams] = useSearchParams()
   const [page, setPage] = useState(1)
   const [materialId, setMaterialId] = useState(searchParams.get('materialId') ?? '')
@@ -117,12 +117,6 @@ export default function StockLedger() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Stock Ledger"
-        description="Complete transaction history for all material movements"
-        breadcrumbs={[{ label: 'Stores' }, { label: 'Ledger' }]}
-      />
-
       <div className="flex items-end gap-4 px-1">
         <FormField label="Filter by Material" className="w-80">
           <MaterialCombobox

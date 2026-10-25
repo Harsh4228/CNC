@@ -373,10 +373,11 @@ export const router = createBrowserRouter([
           { path: 'scrap/sales',      element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapSales'))}</ProtectedRoute> },
           { path: 'scrap/ledger',     element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapLedger'))}</ProtectedRoute> },
           { path: 'scrap/types',      element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapTypes'))}</ProtectedRoute> },
-          { path: 'stores/item-ledger',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemLedger'))}</ProtectedRoute> },
+          // Item Ledger is now the "Items" tab of Ledger; keep old bookmarks working
+          { path: 'stores/item-ledger',     element: <Navigate to="/stores/ledger?tab=items" replace /> },
           { path: 'stores/customer-items',  element: <Navigate to="/stores/stock?tab=items" replace /> },
           { path: 'stores/issuance',  element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/MaterialIssuance'))}</ProtectedRoute> },
-          { path: 'stores/ledger',    element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/StockLedger'))}</ProtectedRoute> },
+          { path: 'stores/ledger',    element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/Ledger'))}</ProtectedRoute> },
 
           // ── Production ─────────────────────────────────────────────────
           { path: 'production/work-orders',     element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/WorkOrders'))}</ProtectedRoute> },
