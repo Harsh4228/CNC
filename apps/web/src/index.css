@@ -59,13 +59,21 @@
 }
 
 /* Operator/Shopfloor tablet styles */
+/* Phones: normal-size text and small controls; bigger text and 56px buttons only from a tablet (640px) up.
+   The main action buttons set their own height, so they stay easy to press. */
 .operator-layout {
-  font-size: 18px;
+  font-size: 15px;
 }
 
-.operator-layout button {
-  min-height: 56px;
-  font-size: 1.125rem;
+@media (min-width: 640px) {
+  .operator-layout {
+    font-size: 18px;
+  }
+
+  .operator-layout button {
+    min-height: 56px;
+    font-size: 1.125rem;
+  }
 }
 
 /* Print styles for dispatch notes */

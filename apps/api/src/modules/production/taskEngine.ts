@@ -12,7 +12,7 @@ import { db } from '@/config/database'
 import {
   workOrders, jobCards, routingOperations, operations, machines, employees, users,
   productionLots, productionPieces, pieceOperations, lotTasks, jobTimeLogs, jobCardLogs,
-  finishedGoods, type ActivityType,
+  finishedGoods, systemConfigs, type ActivityType,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { bookScrapForCompletedWorkOrder } from '@/modules/scrap/scrapProduction'
@@ -23,6 +23,7 @@ import { resolveShiftId, closeOpenDowntime, type Actor } from '@/modules/shopflo
 import {
   classifyPiece, initialFirstOff, nextWoStatus, TERMINAL_TASK, FIRST_OFF_REUSABLE, type TaskPieceState,
 } from './taskRules'
+import { trialView, pieceLockReason, trialQtyFor } from './trialBatch'
 
 export type Task = typeof lotTasks.$inferSelect
 export type WoStatus = typeof workOrders.$inferSelect['status']
@@ -420,6 +421,36 @@ export const recomputeWorkOrder = async (tx: Db, woId: string) => {
   return { status, qtyCompleted: Number(okLast?.n ?? 0), qtyRejected: Number(pieces?.rejected ?? 0) }
 }
 
+// ── Trial batch (first N pieces) ─────────────────────────────────────────────
+
+/** Shop-wide default size of the trial batch (system_configs production.first_off_qty); null = not set → 5 */
+export const shopTrialQty = async (tx: Db = db): Promise<number | null> => {
+  const [row] = await tx.select({ v: systemConfigs.configValue }).from(systemConfigs).where(eq(systemConfigs.configKey, 'production.first_off_qty')).limit(1)
+  const n = row?.v === undefined || row?.v === null || row.v === '' ? NaN : Number(row.v)
+  return Number.isFinite(n) ? n : null
+}
+
+/** The trial of a task as the operator and the rules see it. */
+export const taskTrial = (task: Pick<Task, 'trialQty' | 'firstOffStatus'>, rows: TaskPiece[]) =>
+  trialView({
+    qty: task.trialQty,
+    firstOff: task.firstOffStatus,
+    pieces: rows.map(r => ({ pieceId: r.pieceId, pieceNo: r.pieceNo, state: r.state })),
+  })
+
+/**
+ * Pieces outside the trial batch cannot be started or recorded until the setting approval is APPROVED.
+ * Throws a message naming the pieces; `pieceIds` are the pieces the action is about.
+ */
+export const assertNotLocked = (task: Task, rows: TaskPiece[], pieceIds: string[]) => {
+  const trial = taskTrial(task, rows)
+  if (trial.status === 'NOT_REQUIRED' || trial.status === 'APPROVED') return
+  const locked = rows.filter(r => pieceIds.includes(r.pieceId) && pieceLockReason({ trial, pieceId: r.pieceId }))
+  if (!locked.length) return
+  const nos = locked.map(r => r.pieceNo).sort((a, b) => a - b)
+  throw new AppError(`${nos.length === 1 ? 'Piece' : 'Pieces'} ${listNos(nos)} cannot be worked on yet — ${pieceLockReason({ trial, pieceId: locked[0].pieceId })!.toLowerCase()}`, 409)
+}
+
 // ── Mode ─────────────────────────────────────────────────────────────────────
 
 export type WoMode = 'tasks' | 'legacy'
@@ -446,16 +477,25 @@ export const assertTaskMode = async (tx: Db, wo: { id: string; woNo: string }) =
 
 // ── Release ──────────────────────────────────────────────────────────────────
 
-export interface TaskOp { jobCardId: string; sequence: number; isExternal: boolean; vendorId: string | null; operationType: string | null }
+export interface TaskOp {
+  jobCardId: string; sequence: number; isExternal: boolean; vendorId: string | null; operationType: string | null
+  /** routing_operations.setting_approval_required (the step's toggle; undefined = on) */
+  settingApprovalRequired?: boolean | null
+  /** routing_operations.first_off_qty of the step (null = shop default) */
+  firstOffQty?: number | null
+}
 
 /** One task per operation holding all the pieces (QUEUED). */
 export const createLotTasks = async (tx: Db, woId: string, lotId: string, pieceIds: string[], ops: TaskOp[]) => {
   const created: { id: string; taskNo: string; jobCardId: string }[] = []
+  const shopQty = await shopTrialQty(tx)
   for (const op of ops) {
+    const firstOff = initialFirstOff(op)
     const taskNo = await generateNumber('LOT_TASK', tx)
     const [task] = await tx.insert(lotTasks).values({
       taskNo, woId, jobCardId: op.jobCardId, lotId, sequence: op.sequence, status: 'OPEN',
-      plannedQty: pieceIds.length, firstOffStatus: initialFirstOff(op), isExternal: op.isExternal, vendorId: op.vendorId,
+      plannedQty: pieceIds.length, firstOffStatus: firstOff, isExternal: op.isExternal, vendorId: op.vendorId,
+      trialQty: trialQtyFor({ required: op.settingApprovalRequired, stepQty: op.firstOffQty, shopQty, noSetup: firstOff === 'NOT_REQUIRED', pieces: pieceIds.length }),
     }).returning({ id: lotTasks.id, taskNo: lotTasks.taskNo, jobCardId: lotTasks.jobCardId })
     const rows = pieceIds.map(pieceId => ({ pieceId, jobCardId: op.jobCardId, taskId: task.id, status: 'QUEUED' as const }))
     for (let i = 0; i < rows.length; i += 1000) await tx.insert(pieceOperations).values(rows.slice(i, i + 1000))
@@ -468,10 +508,12 @@ export const createLotTasks = async (tx: Db, woId: string, lotId: string, pieceI
 const taskOpsOf = async (tx: Db, woId: string): Promise<TaskOp[]> =>
   tx.select({
     jobCardId: jobCards.id, sequence: jobCards.sequence, isExternal: jobCards.isExternal, vendorId: jobCards.vendorId,
-    operationType: operations.operationType,
+    operationType: operations.operationType, firstOffQty: routingOperations.firstOffQty,
+    settingApprovalRequired: routingOperations.settingApprovalRequired,
   })
     .from(jobCards)
     .leftJoin(operations, eq(jobCards.operationId, operations.id))
+    .leftJoin(routingOperations, eq(jobCards.routingOperationId, routingOperations.id))
     .where(eq(jobCards.woId, woId))
     .orderBy(asc(jobCards.sequence))
 
@@ -542,6 +584,8 @@ export const splitOff = async (
     plannedQty: pieces.length,
     // A new task is a new setup — unless the step needs none
     firstOffStatus: task.firstOffStatus === 'NOT_REQUIRED' ? 'NOT_REQUIRED' : 'PENDING',
+    // A split-off task is a new setup: its own trial, as big as the task it came from (never more than its pieces)
+    trialQty: task.firstOffStatus === 'NOT_REQUIRED' ? 0 : Math.min(task.trialQty, pieces.length),
     isExternal: task.isExternal, vendorId: task.vendorId,
     assignedBy: opts.machineId || opts.operatorId ? opts.userId ?? null : null,
     assignedAt: opts.machineId || opts.operatorId ? now : null,

@@ -119,8 +119,14 @@ export const settingApprovals = pgTable('setting_approvals', {
   qualityUserId: uuid('quality_user_id').references(() => users.id, { onDelete: 'set null' }),
   rejectedByUserId: uuid('rejected_by_user_id').references(() => users.id, { onDelete: 'set null' }),
   remarks: text('remarks'),
+  /** The production task whose trial batch this report approves (null for a report filled by hand) */
+  taskId: uuid('task_id'),
+  /** Trial pieces the report covers, as piece ids */
+  trialPieceIds: jsonb('trial_piece_ids').$type<string[]>(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-})
+}, (t) => ({
+  taskIdx: index('setting_approvals_task_idx').on(t.taskId),
+}))
 
 export const settingMachineParams = pgTable('setting_machine_params', {
   id: uuid('id').primaryKey().defaultRandom(),

@@ -107,6 +107,13 @@ export const lotTasks = pgTable('lot_tasks', {
   firstOffBy: uuid('first_off_by').references(() => users.id, { onDelete: 'set null' }),
   firstOffAt: timestamp('first_off_at'),
   firstOffNote: text('first_off_note'),
+  /**
+   * Pieces in this task's trial batch, frozen when the task is created. 0 = no trial batch: the older one-piece first-off
+   * applies and no piece is locked (every task created before trial batches existed is 0).
+   */
+  trialQty: integer('trial_qty').notNull().default(0),
+  /** The setting approval report that decides the trial batch (null until the batch is sent) */
+  settingApprovalId: uuid('setting_approval_id'),
   /** Task whose approved first-off this one reuses (same routing step, same machine, nothing in between) */
   firstOffReusedFrom: uuid('first_off_reused_from').references((): AnyPgColumn => lotTasks.id, { onDelete: 'set null' }),
   startedAt: timestamp('started_at'),

@@ -479,6 +479,7 @@ exports[`routes of every module stay the same 1`] = `
     "POST /tasks/:id/pieces/start  handlers=3",
     "POST /tasks/:id/pieces/complete  handlers=3",
     "POST /tasks/:id/first-off/request  handlers=3",
+    "POST /tasks/:id/trial/send  handlers=3",
     "POST /tasks/:id/activity  handlers=3",
     "POST /tasks/:id/activity/stop  handlers=3",
     "GET /breaks/current  handlers=3",

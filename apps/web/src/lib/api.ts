@@ -926,6 +926,9 @@ export const shopfloorApi = {
   /** Bulk result; reason required for REJECTED; OK needs the first-off cleared */
   completeTaskPieces: (taskId: string, data: { pieceIds: string[]; result: PieceResult; reason?: string | null; notes?: string; operatorId?: string }): Promise<PieceResultResponse> =>
     api.post(`/shopfloor/tasks/${taskId}/pieces/complete`, data).then((r) => r.data),
+  /** The first N pieces (trial batch) are made: send them for setting approval */
+  sendTrial: (taskId: string, operatorId?: string): Promise<{ id: string; taskNo: string; settingApprovalId: string; approvalNo: string; qty: number }> =>
+    api.post(`/shopfloor/tasks/${taskId}/trial/send`, { operatorId }).then((r) => r.data),
   requestFirstOff: (taskId: string, pieceId: string, operatorId?: string) =>
     api.post(`/shopfloor/tasks/${taskId}/first-off/request`, { pieceId, operatorId }).then((r) => r.data),
   /** clientAt: the tap on the server clock (lib/serverClock); the answer has the task's new timeline */

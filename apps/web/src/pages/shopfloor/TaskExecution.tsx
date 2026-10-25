@@ -18,6 +18,7 @@ import type { DowntimeReason, MyQueue, PieceResult, PieceResultResponse, TaskDet
 import { PiecePicker } from '@/components/shopfloor/task/PiecePicker'
 import { TaskTimers } from '@/components/shopfloor/task/TaskTimers'
 import { FirstOffBanner } from '@/components/shopfloor/task/FirstOffBanner'
+import { TrialBanner } from '@/components/shopfloor/task/TrialBanner'
 import { RejectReasonDialog } from '@/components/shopfloor/task/RejectReasonDialog'
 import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDialog'
 import { PauseTaskDialog } from '@/components/shopfloor/task/PauseTaskDialog'
@@ -96,7 +97,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
       return keep.length === s.length ? s : keep
     })
   }, [pieceById])
-  const selPieces = selected.map((pid) => pieceById.get(pid)).filter((p): p is TaskPiece => !!p && SELECTABLE.includes(p.state))
+  const selPieces = selected.map((pid) => pieceById.get(pid)).filter((p): p is TaskPiece => !!p && SELECTABLE.includes(p.state) && !p.lockedReason)
   const singlePiece = selPieces.length === 1 ? selPieces[0] : null
   const [lastResult, setLastResult] = useState<string | null>(null)
   useEffect(() => { if (selected.length) setLastResult(null) }, [selected.length])
@@ -191,6 +192,14 @@ function TaskScreen({ id }: { id: string | undefined }) {
     },
     onError: (e) => { toast({ title: 'Cannot record the pieces', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
+  const sendTrialMutation = useMutation({
+    mutationFn: () => shopfloorApi.sendTrial(id!),
+    onSuccess: (r) => {
+      toast({ title: 'Sent for setting approval', description: `Report ${r.approvalNo}. The other pieces stay locked until it is approved.` })
+      refresh()
+    },
+    onError: (e) => { toast({ title: 'Cannot send the first pieces', description: errMsg(e), variant: 'destructive' }); refresh() },
+  })
   const firstOffMutation = useMutation({
     mutationFn: (pieceId: string) => shopfloorApi.requestFirstOff(id!, pieceId),
     onSuccess: () => { toast({ title: 'First-off requested', description: 'QC is notified. OK unlocks when they approve.' }); setSelected([]); refresh() },
@@ -253,12 +262,12 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const header = (
     <div className="border-b bg-white px-3 py-2 shadow-sm">
       <div className="flex items-center gap-2">
-        <Button variant="ghost" className="h-12 w-12 shrink-0 px-0" onClick={() => navigate('/shopfloor')} aria-label="Back to my work">
+        <Button variant="ghost" className="h-10 w-10 shrink-0 px-0" onClick={() => navigate('/shopfloor')} aria-label="Back to my work">
           <ArrowLeft className="h-6 w-6" />
         </Button>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-lg font-bold leading-tight">{task.itemName ?? data.item.name}</p>
-          <p className="truncate text-sm text-muted-foreground">Op {task.sequence} {task.operationName ?? ''} · {machineText}</p>
+          <p className="truncate text-base font-bold leading-tight">{task.itemName ?? data.item.name}</p>
+          <p className="truncate text-xs text-muted-foreground">Op {task.sequence} {task.operationName ?? ''} · {machineText}</p>
         </div>
         <TaskStatusBadge status={task.status} />
       </div>
@@ -286,7 +295,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
       <div className="flex gap-2">
         {primary}
         {more.length > 0 && (
-          <Button variant="outline" className={cn('h-14 border-2 px-4 text-base font-semibold', !primary && 'flex-1')} onClick={() => setMoreOpen(true)}>
+          <Button variant="outline" className={cn('h-12 border-2 px-4 text-sm font-semibold sm:h-14 sm:text-base', !primary && 'flex-1')} onClick={() => setMoreOpen(true)}>
             <MoreHorizontal className="mr-2 h-5 w-5" />More
           </Button>
         )}
@@ -360,21 +369,25 @@ function TaskScreen({ id }: { id: string | undefined }) {
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_440px]">
           {/* Left: first-off + pieces */}
           <div className="min-w-0 space-y-4">
-            <FirstOffBanner
-              firstOff={firstOff}
-              taskStatus={task.status}
-              selected={selPieces}
-              canAct={canAct}
-              pending={firstOffMutation.isPending}
-              onRequest={(pieceId) => firstOffMutation.mutate(pieceId)}
-            />
+            {data.trial && data.trial.status !== 'NOT_REQUIRED' ? (
+              <TrialBanner trial={data.trial} running={running} canAct={canAct} pending={sendTrialMutation.isPending} onSend={() => sendTrialMutation.mutate()} />
+            ) : (
+              <FirstOffBanner
+                firstOff={firstOff}
+                taskStatus={task.status}
+                selected={selPieces}
+                canAct={canAct}
+                pending={firstOffMutation.isPending}
+                onRequest={(pieceId) => firstOffMutation.mutate(pieceId)}
+              />
+            )}
 
             <div className="lg:hidden">{countsStrip()}</div>
 
             <div className="rounded-xl border bg-white p-4 shadow-sm">
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-lg font-bold">Pieces</p>
-                <p className="text-sm text-muted-foreground">Tap to select · long-press for the serial number</p>
+                <p className="text-base font-bold">Pieces</p>
+                <p className="text-xs text-muted-foreground">Tap to select</p>
               </div>
               {pieces.length ? (
                 <PiecePicker
@@ -418,27 +431,27 @@ function TaskScreen({ id }: { id: string | undefined }) {
               <span className="ml-2 text-xs text-muted-foreground">{selPieces.length ? compactNos(selNos, 6) : lastResult ?? 'tap pieces above'}</span>
             </p>
             <div className="grid w-full grid-cols-4 gap-2 sm:ml-auto sm:flex sm:w-auto">
-              <Button className="h-16 flex-col gap-0.5 bg-sky-600 px-1 text-sm font-semibold text-white hover:bg-sky-700 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
+              <Button className="h-14 flex-col gap-0.5 bg-sky-600 px-1 text-xs font-semibold text-white hover:bg-sky-700 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
                 disabled={!canAct || !running || !startable.length || anyBusy}
                 title={!running ? 'Start the task first' : !startable.length ? 'Select ready pieces' : undefined}
                 onClick={() => startPiecesMutation.mutate(startable.map((p) => p.id))}>
-                <Play className="h-6 w-6" />Start{startable.length > 0 && startable.length !== selPieces.length ? ` ${startable.length}` : ''}
+                <Play className="h-5 w-5" />Start{startable.length > 0 && startable.length !== selPieces.length ? ` ${startable.length}` : ''}
               </Button>
-              <Button className="h-16 flex-col gap-0.5 bg-emerald-600 px-1 text-sm font-semibold text-white hover:bg-emerald-700 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
+              <Button className="h-14 flex-col gap-0.5 bg-emerald-600 px-1 text-xs font-semibold text-white hover:bg-emerald-700 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
                 disabled={!canAct || !started || okLocked || !selPieces.length || anyBusy}
                 title={okLocked ? 'Locked until the first-off is approved' : undefined}
                 onClick={recordOk}>
-                {okLocked ? <Lock className="h-6 w-6" /> : <Check className="h-6 w-6" />}OK
+                {okLocked ? <Lock className="h-5 w-5" /> : <Check className="h-5 w-5" />}OK
               </Button>
-              <Button variant="destructive" className="h-16 flex-col gap-0.5 px-1 text-sm font-semibold sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
+              <Button variant="destructive" className="h-14 flex-col gap-0.5 px-1 text-xs font-semibold sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
                 disabled={!canAct || !started || !selPieces.length || anyBusy}
                 onClick={() => setRejectOpen(true)}>
-                <X className="h-6 w-6" />Reject
+                <X className="h-5 w-5" />Reject
               </Button>
-              <Button variant="outline" className="h-16 flex-col gap-0.5 border-2 border-amber-500 px-1 text-sm font-semibold text-amber-900 hover:bg-amber-50 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
+              <Button variant="outline" className="h-14 flex-col gap-0.5 border-2 border-amber-500 px-1 text-xs font-semibold text-amber-900 hover:bg-amber-50 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
                 disabled={!canAct || !started || !selPieces.length || anyBusy}
                 onClick={() => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REWORK' })}>
-                <RotateCcw className="h-6 w-6" />Rework
+                <RotateCcw className="h-5 w-5" />Rework
               </Button>
             </div>
           </div>
@@ -542,7 +555,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
       if (task.status === 'PAUSED' && myEmployeeId && !woBlock) {
         return {
           primary: (
-            <Button key="take" className="h-14 flex-1 px-6 text-lg font-bold" disabled={takeOverMutation.isPending} onClick={() => takeOverMutation.mutate()}>
+            <Button key="take" className="h-12 flex-1 px-6 text-base font-bold sm:h-14 sm:text-lg" disabled={takeOverMutation.isPending} onClick={() => takeOverMutation.mutate()}>
               <UserCheck className="mr-2 h-5 w-5" />{takeOverMutation.isPending ? 'Taking over…' : 'Take over'}
             </Button>
           ),
@@ -556,7 +569,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
     let primary: React.ReactElement | null = null
     if (task.status === 'OPEN' || task.status === 'ASSIGNED') {
       primary = (
-        <Button key="start" className="h-14 flex-1 bg-emerald-600 px-6 text-xl font-bold text-white hover:bg-emerald-700"
+        <Button key="start" className="h-12 flex-1 bg-emerald-600 px-6 text-base font-bold text-white hover:bg-emerald-700 sm:h-14 sm:text-xl"
           disabled={!!woBlock || startMutation.isPending}
           onClick={() => (task.machine ? startMutation.mutate(undefined) : setMachineOpen(true))}>
           <Play className="mr-2 h-6 w-6" />{startMutation.isPending ? 'Starting…' : 'Start'}
@@ -564,14 +577,14 @@ function TaskScreen({ id }: { id: string | undefined }) {
       )
     } else if (task.status === 'IN_PROGRESS') {
       primary = (
-        <Button key="pause" className="h-14 flex-1 bg-amber-500 px-6 text-xl font-bold text-white hover:bg-amber-600" disabled={pauseMutation.isPending}
+        <Button key="pause" className="h-12 flex-1 bg-amber-500 px-6 text-base font-bold text-white hover:bg-amber-600 sm:h-14 sm:text-xl" disabled={pauseMutation.isPending}
           onClick={() => { setPauseReason(''); setPauseOpen(true) }}>
           <Pause className="mr-2 h-6 w-6" />Pause
         </Button>
       )
     } else if (task.status === 'PAUSED') {
       primary = (
-        <Button key="resume" className="h-14 flex-1 bg-emerald-600 px-6 text-xl font-bold text-white hover:bg-emerald-700"
+        <Button key="resume" className="h-12 flex-1 bg-emerald-600 px-6 text-base font-bold text-white hover:bg-emerald-700 sm:h-14 sm:text-xl"
           disabled={!!woBlock || resumeMutation.isPending || !!onBreak} onClick={() => resumeMutation.mutate()}>
           <Play className="mr-2 h-6 w-6" />{resumeMutation.isPending ? 'Resuming…' : 'Resume'}
         </Button>

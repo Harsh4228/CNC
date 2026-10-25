@@ -485,6 +485,10 @@ export interface RoutingOperation {
   workInstructions?: string
   qualityCheckType?: string
   inspectionFrequency?: number
+  /** Setting approval on this step: the first pieces (trial batch) must be approved before the rest can be made */
+  settingApprovalRequired?: boolean
+  /** Pieces in the trial batch (blank = shop default, 5) */
+  firstOffQty?: number | null
   ncProgramRef?: string
   tools?: OperationTool[]
   gauges?: OperationGauge[]

@@ -33,13 +33,14 @@ import {
 import {
   SETUP_ACTIVITIES, PIECE_ACTIVITIES, ACTIVITY_TEXT, STATE_TEXT, WO_BLOCK_TEXT, announce, listNos,
   lockWorkOrder, assertWoOpen, assertTaskOpen, assertTaskOwner, lockTask, lockTasks, refOf,
-  lastJobCardId, taskPieces, pickPieces, firstOffBlockText,
+  lastJobCardId, taskPieces, pickPieces, firstOffBlockText, assertNotLocked,
   checkMachine, checkOperator, nextQueueRank, refreshMachine, closeTaskActivity, tapTime, clampTap, pausedSince, logJobAction,
   shiftOf, shiftOrNull, recomputeWorkOrder, workOrderMode, assertTaskMode, finishedGoodsRoom,
   splitOff, assertSameOperation, cancelIfEmpty, reusableFirstOff, resumeInTx, assertRunnable, serialList, employeeOfUser,
   type WoStatus, type TaskPiece,
 } from '../taskEngine'
 import * as views from '../tasks.queries'
+import { sendTrialForApproval } from '../trialApproval'
 import type {
   AssignTaskBody, SplitTaskBody, SendTaskBody, ReceiveTaskBody, CompletePiecesBody, TaskActivityBody, TaskStopActivityBody, PauseTaskBody,
 } from '../tasks.validation'
@@ -312,6 +313,10 @@ export const taskController = {
       const { task } = await lockTask(tx, taskId, 'changed')
       if (task.firstOffStatus !== 'REQUESTED') {
         throw new AppError(`No first-off request is waiting on ${task.taskNo} (it is ${task.firstOffStatus.replace('_', ' ').toLowerCase()})`, 409)
+      }
+      // A trial batch is decided on its setting approval report (measurements, inspector, then quality) — not here
+      if (task.trialQty > 0 && task.settingApprovalId) {
+        throw new AppError(`${task.taskNo} is decided on its setting approval report — open the report to approve or reject it`, 409)
       }
       const now = new Date()
       const status: FirstOffStatus = approved ? 'APPROVED' : 'REJECTED'
@@ -640,8 +645,9 @@ export const taskController = {
       const { task } = await lockTask(tx, taskId, 'worked on')
       await assertTaskOwner(tx, task, actor)
       assertRunnable(task, 'start pieces')
-      const rows = await taskPieces(tx, task, pieceIds)
-      const { todo, skipped } = pickPieces(task, rows, pieceIds, STARTABLE, 'started', ['IN_PROCESS'])
+      const rows = await taskPieces(tx, task)
+      assertNotLocked(task, rows, pieceIds)
+      const { todo, skipped } = pickPieces(task, rows.filter(r => pieceIds.includes(r.pieceId)), pieceIds, STARTABLE, 'started', ['IN_PROCESS'])
       if (todo.length) {
         const now = new Date()
         await tx.update(pieceOperations)
@@ -674,10 +680,11 @@ export const taskController = {
       assertRunnable(task, 'record pieces', true)
       if (input.result === 'OK' && !FIRST_OFF_CLEARED.includes(task.firstOffStatus)) throw new AppError(firstOffBlockText(task), 409)
 
-      const rows = await taskPieces(tx, task, input.pieceIds)
+      const rows = await taskPieces(tx, task)
+      assertNotLocked(task, rows, input.pieceIds)
       const skip: TaskPieceState[] = input.result === 'OK' ? ['OK'] : input.result === 'REJECTED' ? ['REJECTED'] : []
       const verb = input.result === 'OK' ? 'recorded OK' : input.result === 'REJECTED' ? 'rejected' : 'sent to rework'
-      const { todo, skipped } = pickPieces(task, rows, input.pieceIds, COMPLETABLE, verb, skip)
+      const { todo, skipped } = pickPieces(task, rows.filter(r => input.pieceIds.includes(r.pieceId)), input.pieceIds, COMPLETABLE, verb, skip)
       if (!todo.length) return { changed: 0, skipped, result: input.result, ncrNo: null, woId: task.woId, machineId: task.machineId }
 
       const now = new Date()
@@ -728,6 +735,27 @@ export const taskController = {
     const { woId: _w, machineId: _m, ...rest } = result
     success(res, rest, 'Pieces recorded')
   }),
+  /**
+   * Operator: the first N pieces (the trial batch) are made — send them for setting approval. Creates the setting
+   * approval report for the task (status REQUESTED); the other pieces stay locked until quality approves it.
+   */
+  sendTrial: handle(async (req, res) => {
+    const body = bodyOf<{ operatorId?: string | null }>(req)
+    const taskId = req.params.id
+    const actor = await resolveActor(req, body.operatorId)
+    const result = await db.transaction(async (tx) => {
+      const { task } = await lockTask(tx, taskId, 'changed')
+      await assertTaskOwner(tx, task, actor)
+      if (task.isExternal) throw new AppError('Outsourced steps have no setting approval', 400)
+      if (task.status !== 'IN_PROGRESS') throw new AppError(`Start ${task.taskNo} first, then send the first pieces`, 409)
+      const sent = await sendTrialForApproval(tx, task, actor.operatorId)
+      return { ...sent, taskNo: task.taskNo, woId: task.woId, machineId: task.machineId }
+    })
+    emitToRoom('quality', 'first-off-requested', { taskId, woId: result.woId, taskNo: result.taskNo })
+    announce('task-updated', { taskId, woId: result.woId, machineId: result.machineId })
+    await createNotification(null, 'FIRST_OFF', 'Setting approval requested', `${result.taskNo}: the first ${result.qty} piece${result.qty === 1 ? '' : 's'} wait for setting approval ${result.approvalNo}`, { taskId, settingApprovalId: result.settingApprovalId })
+    success(res, { id: taskId, taskNo: result.taskNo, settingApprovalId: result.settingApprovalId, approvalNo: result.approvalNo, qty: result.qty }, 'Sent for setting approval')
+  }),
   /** Operator: the first piece after the setup is ready for QC (status REQUESTED; the piece is in process). */
   requestFirstOff: handle(async (req, res) => {
     const body = bodyOf<{ operatorId?: string | null; pieceId: string }>(req)
@@ -739,6 +767,7 @@ export const taskController = {
       const { task } = await lockTask(tx, taskId, 'changed')
       await assertTaskOwner(tx, task, actor)
       if (task.isExternal) throw new AppError('Outsourced steps have no first-off', 400)
+      if (task.trialQty > 0) throw new AppError(`${task.taskNo} has a trial batch of ${task.trialQty} — send the first pieces for setting approval instead`, 409)
       if (task.status !== 'IN_PROGRESS') throw new AppError(`Start ${task.taskNo} first, then request the first-off`, 409)
       if (task.firstOffStatus === 'REQUESTED' && task.firstOffPieceId === pieceId) {
         return { id: task.id, taskNo: task.taskNo, firstOffStatus: task.firstOffStatus, serialNo: null as string | null, woId: task.woId, machineId: task.machineId, already: true }
@@ -806,9 +835,11 @@ export const taskController = {
       if (blocked) throw new AppError(blocked, 422)
       let pieceStarted = false
       if (pieceId) {
-        const [piece] = await taskPieces(tx, task, [pieceId])
+        const all = await taskPieces(tx, task)
+        const piece = all.find(r => r.pieceId === pieceId)
         if (!piece) throw new AppError(`That piece is not in task ${task.taskNo}`, 422)
         if (!COMPLETABLE.includes(piece.state)) throw new AppError(`Piece ${piece.pieceNo} is ${STATE_TEXT[piece.state]} — pick another piece`, 422)
+        assertNotLocked(task, all, [pieceId])
         if (PIECE_ACTIVITIES.includes(input.activity) && STARTABLE.includes(piece.state)) {
           // The piece is now at this operation (again, for a rework)
           await tx.update(pieceOperations)
