@@ -118,6 +118,8 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
         workInstructions: op.workInstructions,
         qualityCheckType: op.qualityCheckType,
         inspectionFrequency: num(op.inspectionFrequency),
+        // blank → null (the shop default); undefined would be dropped and the old value kept
+        firstOffQty: op.isExternal ? null : num(op.firstOffQty) ?? null,
         ncProgramRef: mc(op.ncProgramRef),
         sequence: i + 1,
         tools: ext ? [] : op.tools.filter(t => t.toolId).map(t => ({
@@ -434,6 +436,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                             </SelectContent>
                           </Select>
                         ))}
+                        {field('First pieces for setting approval (blank = shop default, 0 = none)', <Input className={`h-8 text-xs ${ed}`} type="number" min={0} max={50} value={op.firstOffQty ?? ''} onChange={e => updateOp(opIndex, 'firstOffQty', e.target.value)} placeholder="5" disabled={readOnly || op.isExternal} />)}
                         {field('Inspection frequency (every N pcs)', <Input className={`h-8 text-xs ${ed}`} type="number" value={op.inspectionFrequency ?? ''} onChange={e => updateOp(opIndex, 'inspectionFrequency', e.target.value)} placeholder="e.g. 10" disabled={readOnly} />)}
                       </div>
                       <div className="overflow-x-auto rounded-md border">

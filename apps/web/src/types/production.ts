@@ -216,6 +216,23 @@ export interface TaskPiece {
   startedAt: string | null
   completedAt: string | null
   rejectReason: string | null
+  /** Why the piece cannot be worked on yet — it waits for the setting approval of the first pieces (null = it can) */
+  lockedReason?: string | null
+  /** One of the trial batch (the first N pieces) */
+  inTrial?: boolean
+}
+
+/** The trial batch of a task: the first N pieces need setting approval before the others can be made */
+export type TrialStatus = 'NOT_REQUIRED' | 'IN_TRIAL' | 'READY_TO_SEND' | 'WAITING' | 'APPROVED' | 'REJECTED'
+export interface TaskTrial {
+  status: TrialStatus
+  qty: number
+  made: number
+  lockedCount: number
+  canSend: boolean
+  pieceIds: string[]
+  message: string
+  approval: { id: string; approvalNo: string; status: string; rejectionReason: string | null } | null
 }
 
 /** GET /shopfloor/tasks/:id */
@@ -276,6 +293,7 @@ export interface TaskDetail {
     /** Pieces may be recorded OK */
     cleared: boolean
   }
+  trial?: TaskTrial
   pieces: TaskPiece[]
   counts: StateTotals & { total: number; rejectedEarlier: number }
   timeline: {
@@ -303,6 +321,10 @@ export interface FirstOffRequest extends TaskSummary {
   itemId: string
   drawingNo: string | null
   routingOperationId: string | null
+  /** Trial batch: the setting approval report that decides the task */
+  trialQty?: number
+  settingApprovalId?: string | null
+  approvalNo?: string | null
 }
 
 // ── Action results ───────────────────────────────────────────────────────────

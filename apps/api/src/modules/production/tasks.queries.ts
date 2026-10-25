@@ -6,12 +6,13 @@ import { db } from '@/config/database'
 import {
   workOrders, jobCards, routingOperations, operations, machines, employees, vendors, users, items, salesOrders, customers,
   productionLots, productionPieces, pieceOperations, lotTasks, jobTimeLogs, jobCardLogs, employeeCertifications,
-  operationTools, operationGauges, tools, gauges,
+  operationTools, operationGauges, tools, gauges, settingApprovals,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { listLots } from '@/modules/shopfloor/pieceTracking'
 import { classifyPiece, addToCounts, emptyCounts, type StateCounts, type PieceOpStatus, type PieceTrackStatus, type TaskPieceState } from './taskRules'
-import { taskPieces, workOrderMode, finishedGoodsSummary } from './taskEngine'
+import { taskPieces, workOrderMode, finishedGoodsSummary, taskTrial } from './taskEngine'
+import { pieceLockReason, trialMessage } from './trialBatch'
 
 const LIVE_WO = ['RELEASED', 'IN_PROGRESS'] as const
 const ACTIVE = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'PAUSED'] as const
@@ -399,6 +400,11 @@ export const taskDetail = async (taskId: string) => {
   ])
 
   const counts = pieces.reduce((c, p) => addToCounts(c, p.state), emptyCounts())
+  const trial = taskTrial(task, pieces)
+  const [approval] = task.settingApprovalId
+    ? await db.select({ id: settingApprovals.id, approvalNo: settingApprovals.approvalNo, status: settingApprovals.status, rejectionReason: settingApprovals.rejectionReason })
+      .from(settingApprovals).where(eq(settingApprovals.id, task.settingApprovalId)).limit(1)
+    : []
 
   return {
     mode: 'tasks' as const,
@@ -423,8 +429,18 @@ export const taskDetail = async (taskId: string) => {
       /** Pieces may be recorded OK */
       cleared: ['APPROVED', 'OVERRIDDEN', 'REUSED', 'NOT_REQUIRED'].includes(task.firstOffStatus),
     },
+    /** Trial batch: the first N pieces need setting approval before the others can be made */
+    trial: {
+      status: trial.status, qty: trial.qty, made: trial.made, lockedCount: trial.lockedCount, canSend: trial.canSend,
+      pieceIds: trial.pieceIds,
+      message: trialMessage(trial, { rejectedNote: approval?.rejectionReason ?? task.firstOffNote }),
+      approval: approval ?? null,
+    },
     pieces: pieces.map(p => ({
       id: p.pieceId, serialNo: p.serialNo, pieceNo: p.pieceNo, lotId: p.lotId, state: p.state,
+      /** Why the piece cannot be worked on yet (null = it can) */
+      lockedReason: pieceLockReason({ trial, pieceId: p.pieceId }),
+      inTrial: trial.pieceIds.includes(p.pieceId),
       startedAt: p.opStatus === 'QUEUED' ? null : p.startedAt, completedAt: p.completedAt, rejectReason: p.rejectReason,
     })),
     counts: { ...counts, total: pieces.length, rejectedEarlier: pieces.filter(p => p.state === 'REJECTED_EARLIER').length },
@@ -493,6 +509,7 @@ export const firstOffRequests = async () => {
   const rows = await db
     .select({
       id: lotTasks.id, requestedAt: lotTasks.firstOffRequestedAt, pieceId: lotTasks.firstOffPieceId,
+      trialQty: lotTasks.trialQty, settingApprovalId: lotTasks.settingApprovalId, approvalNo: settingApprovals.approvalNo,
       serialNo: productionPieces.serialNo, pieceNo: productionPieces.pieceNo,
       jcNo: jobCards.jcNo, routingOperationId: jobCards.routingOperationId, itemId: workOrders.itemId, drawingNo: items.drawingNo,
     })
@@ -501,6 +518,7 @@ export const firstOffRequests = async () => {
     .innerJoin(workOrders, eq(lotTasks.woId, workOrders.id))
     .leftJoin(items, eq(workOrders.itemId, items.id))
     .leftJoin(productionPieces, eq(lotTasks.firstOffPieceId, productionPieces.id))
+    .leftJoin(settingApprovals, eq(lotTasks.settingApprovalId, settingApprovals.id))
     .where(and(eq(lotTasks.firstOffStatus, 'REQUESTED'), inArray(lotTasks.status, [...ACTIVE])))
     .orderBy(asc(lotTasks.firstOffRequestedAt))
   if (!rows.length) return []
@@ -512,6 +530,7 @@ export const firstOffRequests = async () => {
       requestedAt: r.requestedAt,
       piece: r.pieceId ? { id: r.pieceId, serialNo: r.serialNo, pieceNo: r.pieceNo } : null,
       jcNo: r.jcNo, itemId: r.itemId, drawingNo: r.drawingNo, routingOperationId: r.routingOperationId,
+      trialQty: r.trialQty, settingApprovalId: r.settingApprovalId, approvalNo: r.approvalNo,
     }
   })
 }

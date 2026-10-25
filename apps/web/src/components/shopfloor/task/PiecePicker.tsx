@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Info, X } from 'lucide-react'
+import { Check, Info, Lock, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { TaskPiece, TaskPieceState } from '@/types/production'
@@ -82,7 +82,7 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
   }, [focusId])
 
   const toggle = (p: TaskPiece) => {
-    if (!SELECTABLE.includes(p.state)) { setInfo(p); return }
+    if (!SELECTABLE.includes(p.state) || p.lockedReason) { setInfo(p); return }
     if (!multi) { onTap!(p); return }
     onChange(selectedSet.has(p.id) ? selected.filter((id) => id !== p.id) : [...selected, p.id])
   }
@@ -99,7 +99,8 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
 
   const seat = (p: TaskPiece) => {
     const isSel = selectedSet.has(p.id)
-    const can = SELECTABLE.includes(p.state)
+    const locked = !!p.lockedReason
+    const can = SELECTABLE.includes(p.state) && !locked
     return (
       <button
         key={p.id}
@@ -118,7 +119,7 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
           // Seat shape: rounded back on top, a cushion line at the bottom
           'relative flex h-14 select-none flex-col items-center justify-center rounded-b-md rounded-t-2xl border-2 pb-1 text-lg font-bold tabular-nums transition-all',
           can ? 'active:scale-95' : 'cursor-default',
-          isSel ? SELECTED : SEAT[p.state],
+          isSel ? SELECTED : locked ? 'border-dashed border-slate-300 bg-slate-100 text-slate-400' : SEAT[p.state],
         )}
       >
         {p.pieceNo}
@@ -126,6 +127,10 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
         {isSel && <Check className="absolute right-1 top-1 h-3.5 w-3.5" strokeWidth={3} />}
         {!isSel && p.state === 'OK' && <Check className="absolute right-1 top-1 h-3.5 w-3.5 text-emerald-600" strokeWidth={3} />}
         {!isSel && (p.state === 'REJECTED' || p.state === 'REJECTED_EARLIER') && <X className="absolute right-1 top-1 h-3.5 w-3.5 text-red-500" strokeWidth={3} />}
+        {locked && <Lock className="absolute -right-1.5 -top-1.5 h-4 w-4 rounded-full bg-white p-0.5 text-slate-500 ring-1 ring-slate-300" />}
+        {p.inTrial && !locked && p.id !== firstOffPieceId && (
+          <span className="absolute -right-1.5 -top-1.5 rounded-full bg-blue-600 px-1 text-[9px] font-bold leading-4 text-white">1st</span>
+        )}
         {p.id === firstOffPieceId && (
           <span className="absolute -left-1.5 -top-1.5 rounded-full bg-blue-600 px-1 text-[9px] font-bold leading-4 text-white">1st</span>
         )}
@@ -192,6 +197,7 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
               {info.startedAt && ` · started ${new Date(info.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
               {info.completedAt && ` · finished ${new Date(info.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
               {info.rejectReason && ` · ${info.rejectReason.replace(/_/g, ' ').toLowerCase()}`}
+              {info.lockedReason && <span className="mt-1 block font-semibold text-amber-800">Locked: {info.lockedReason}</span>}
             </span>
           </p>
           <button type="button" className="!min-h-0 -my-1 -mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded hover:bg-blue-100" aria-label="Close" onClick={() => setInfo(null)}><X className="h-4 w-4" /></button>

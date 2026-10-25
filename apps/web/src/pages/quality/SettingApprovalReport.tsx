@@ -117,7 +117,7 @@ export default function SettingApprovalReport() {
   // The new-report page sends us back here with the saved report to show (as the popup did after saving)
   // and the old prefill links (?routingOperationId= / ?jobCardId=) are forwarded to the new-report page.
   useEffect(() => {
-    const openId = (location.state as { openId?: string } | null)?.openId
+    const openId = (location.state as { openId?: string } | null)?.openId ?? searchParams.get('open')
     if (openId) {
       openDetailMutation.mutate(openId)
       navigate(location.pathname, { replace: true, state: null })
