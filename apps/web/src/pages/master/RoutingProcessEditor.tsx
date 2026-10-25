@@ -121,9 +121,9 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
         workInstructions: op.workInstructions,
         qualityCheckType: op.qualityCheckType,
         inspectionFrequency: num(op.inspectionFrequency),
-        // Setting approval toggle; outsourced steps never have one. Blank size → null (the shop default)
+        // Setting approval is a switch; outsourced steps never have one. The size is always the default (5)
         settingApprovalRequired: op.isExternal ? false : op.settingApprovalRequired !== false,
-        firstOffQty: op.isExternal || op.settingApprovalRequired === false ? null : num(op.firstOffQty) ?? null,
+        firstOffQty: null,
         ncProgramRef: mc(op.ncProgramRef),
         sequence: i + 1,
         tools: ext ? [] : op.tools.filter(t => t.toolId).map(t => ({
@@ -453,16 +453,11 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                                 <p className="text-xs text-muted-foreground">
                                   {op.settingApprovalRequired === false
                                     ? 'Off — all pieces can be made straight away on this step.'
-                                    : `On — the first ${num(op.firstOffQty) ?? 5} pieces are made and approved before the rest.`}
+                                    : 'On — the first 5 pieces are made and approved before the rest.'}
                                 </p>
                               </div>
                               <Switch checked={op.settingApprovalRequired !== false} onCheckedChange={v => updateOp(opIndex, 'settingApprovalRequired', v)} disabled={readOnly} aria-label="Setting approval" />
                             </div>
-                            {op.settingApprovalRequired !== false && (
-                              <div className="mt-3 max-w-[16rem]">
-                                {field('Pieces to approve first (blank = 5)', <Input className={`h-8 text-xs ${ed}`} type="number" min={1} max={50} value={op.firstOffQty ?? ''} onChange={e => updateOp(opIndex, 'firstOffQty', e.target.value)} placeholder="5" disabled={readOnly} />)}
-                              </div>
-                            )}
                           </div>
                         )}
                         {field('Inspection frequency (every N pcs)', <Input className={`h-8 text-xs ${ed}`} type="number" value={op.inspectionFrequency ?? ''} onChange={e => updateOp(opIndex, 'inspectionFrequency', e.target.value)} placeholder="e.g. 10" disabled={readOnly} />)}
