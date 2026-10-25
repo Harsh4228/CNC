@@ -42,7 +42,7 @@ export function ItemIssuedPanel({ woId }: { woId: string }) {
         <p className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           Only {formatQty(data.issued, u)} of {formatQty(data.workOrder.qty, u)} issued.{' '}
-          <Link to="/stores/item-stock" className="underline">Issue the item from Stores → Item Stock</Link>
+          <Link to="/stores/stock?tab=items" className="underline">Issue the item from Stores → Stock → Items</Link>
         </p>
       )}
       {data.unaccounted !== 0 && (

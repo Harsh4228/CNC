@@ -3,7 +3,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { ColumnDef } from '@tanstack/react-table'
 import { Send } from 'lucide-react'
-import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
@@ -22,8 +21,8 @@ type Lot = {
 }
 type IssueForm = { woId: string; qty: string }
 
-/** Items on the shelf with their owner: your own (bought from a vendor) or a customer's (job work). */
-export default function ItemStock() {
+/** Items on the shelf with their owner: your own (bought from a vendor) or a customer's (job work). The "Items" tab of Stores → Stock. */
+export function ItemStockTab() {
   const qc = useQueryClient()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -101,21 +100,16 @@ export default function ItemStock() {
 
   return (
     <div>
-      <PageHeader
-        title="Item Stock"
-        description="Items on the shelf, by owner"
-        breadcrumbs={[{ label: 'Stores' }, { label: 'Item Stock' }]}
-        actions={
-          <Select value={owner} onValueChange={(v) => { setOwner(v as typeof owner); setPage(1) }}>
-            <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All stock</SelectItem>
-              <SelectItem value="OWN">Own</SelectItem>
-              <SelectItem value="CUSTOMER">Customers'</SelectItem>
-            </SelectContent>
-          </Select>
-        }
-      />
+      <div className="mb-3 flex justify-end">
+        <Select value={owner} onValueChange={(v) => { setOwner(v as typeof owner); setPage(1) }}>
+          <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All owners</SelectItem>
+            <SelectItem value="OWN">Own</SelectItem>
+            <SelectItem value="CUSTOMER">Customers'</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
       <DataTable
         columns={columns}
         data={data?.items ?? []}

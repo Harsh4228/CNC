@@ -369,7 +369,8 @@ export const router = createBrowserRouter([
           { path: 'stores/lots',      element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/MaterialLots'))}</ProtectedRoute> },
           { path: 'stores/item-inward',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemInward'))}</ProtectedRoute> },
           { path: 'stores/item-inward/new', element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemInwardForm'))}</ProtectedRoute> },
-          { path: 'stores/item-stock',      element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemStock'))}</ProtectedRoute> },
+          // Item Stock is now the "Items" tab of Stock; keep old bookmarks and links working
+          { path: 'stores/item-stock',      element: <Navigate to="/stores/stock?tab=items" replace /> },
           // ── Scrap ──────────────────────────────────────────────────────
           { path: 'scrap/stock',      element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapStock'))}</ProtectedRoute> },
           { path: 'scrap/orders',     element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapOrders'))}</ProtectedRoute> },
@@ -378,7 +379,7 @@ export const router = createBrowserRouter([
           { path: 'scrap/ledger',     element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapLedger'))}</ProtectedRoute> },
           { path: 'scrap/types',      element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapTypes'))}</ProtectedRoute> },
           { path: 'stores/item-ledger',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemLedger'))}</ProtectedRoute> },
-          { path: 'stores/customer-items',  element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/CustomerItems'))}</ProtectedRoute> },
+          { path: 'stores/customer-items',  element: <Navigate to="/stores/stock?tab=items" replace /> },
           { path: 'stores/issuance',  element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/MaterialIssuance'))}</ProtectedRoute> },
           { path: 'stores/requests',  element: <ProtectedRoute module="stores/requests">{lp(() => import('@/pages/stores/MaterialRequests'))}</ProtectedRoute> },
           { path: 'stores/ledger',    element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/StockLedger'))}</ProtectedRoute> },
