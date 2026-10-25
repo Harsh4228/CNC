@@ -428,7 +428,7 @@ export default function SalesOrderDetail() {
               control={control}
               rules={{ required: 'Item is required' }}
               render={({ field }) => (
-                <ItemCombobox value={field.value} onChange={field.onChange} placeholder="Search part..." />
+                <ItemCombobox value={field.value} onChange={field.onChange} placeholder="Search part..." addNew />
               )}
             />
           </FormField>

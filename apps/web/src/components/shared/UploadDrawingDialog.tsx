@@ -212,7 +212,7 @@ export function UploadDrawingDialog({ open, onOpenChange, onUploaded, reviseDraw
           !lockedRevision && (
             <>
               <FormField label="Item" required>
-                <ItemCombobox value={values.itemId} onChange={(id) => { setValue('itemId', id); setValue('drawingId', '') }} />
+                <ItemCombobox value={values.itemId} onChange={(id) => { setValue('itemId', id); setValue('drawingId', '') }} addNew />
               </FormField>
               <FormField label="Drawing to revise" required>
                 <Select value={values.drawingId || ''} onValueChange={pickDrawingToRevise} disabled={!values.itemId}>
@@ -232,7 +232,7 @@ export function UploadDrawingDialog({ open, onOpenChange, onUploaded, reviseDraw
           <>
             {!hideItem && (
               <FormField label="Item" className="col-span-2" hint="Optional: the part this drawing belongs to">
-                <ItemCombobox value={values.itemId} onChange={(id, item) => {
+                <ItemCombobox addNew value={values.itemId} onChange={(id, item) => {
                   setValue('itemId', id)
                   if (item && !values.title) setValue('title', item.name)
                 }} />

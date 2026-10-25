@@ -61,7 +61,7 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-3">
           <FormField label="Vendor" required className="sm:col-span-3">
-            <VendorCombobox value={vendorId} onChange={setVendorId} />
+            <VendorCombobox value={vendorId} onChange={setVendorId} addNew />
           </FormField>
           <FormField label="Challan no." required>
             <Input value={challanNo} onChange={(e) => setChallanNo(e.target.value)} placeholder="DC-…" />

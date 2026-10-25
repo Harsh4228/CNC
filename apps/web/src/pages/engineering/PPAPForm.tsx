@@ -82,7 +82,7 @@ export default function PPAPForm() {
             control={control}
             name="itemId"
             rules={{ required: 'Select a part' }}
-            render={({ field }) => <ItemCombobox value={field.value} onChange={field.onChange} />}
+            render={({ field }) => <ItemCombobox value={field.value} onChange={field.onChange} addNew />}
           />
         </FormField>
         <FormField label="Customer" required error={errors.customerId?.message}>
@@ -90,7 +90,7 @@ export default function PPAPForm() {
             control={control}
             name="customerId"
             rules={{ required: 'Select a customer' }}
-            render={({ field }) => <CustomerCombobox value={field.value} onChange={field.onChange} />}
+            render={({ field }) => <CustomerCombobox value={field.value} onChange={field.onChange} addNew />}
           />
         </FormField>
         <FormField label="Document Type" required error={errors.docType?.message}>

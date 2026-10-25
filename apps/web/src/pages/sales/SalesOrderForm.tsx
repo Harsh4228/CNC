@@ -63,6 +63,7 @@ export default function SalesOrderForm() {
                 value={field.value}
                 onChange={field.onChange}
                 placeholder="Search and select customer..."
+                addNew
               />
             )}
           />

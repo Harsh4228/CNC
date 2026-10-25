@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
+import { WithAdd } from '@/components/shared/AddNewButton'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { hrApi, masterApi } from '@/lib/api'
@@ -57,6 +58,7 @@ export default function TrainingRecordForm() {
     >
       <div className="space-y-4">
         <FormField label="Employee" required error={form.formState.errors.employeeId?.message}>
+          <WithAdd entity="employee">
           <Select onValueChange={(v) => form.setValue('employeeId', v)}>
             <SelectTrigger><SelectValue placeholder="Select employee" /></SelectTrigger>
             <SelectContent>
@@ -65,6 +67,7 @@ export default function TrainingRecordForm() {
               ))}
             </SelectContent>
           </Select>
+          </WithAdd>
         </FormField>
         <FormField label="Training Type" required error={form.formState.errors.trainingType?.message}>
           <Select onValueChange={(v) => form.setValue('trainingType', v)}>

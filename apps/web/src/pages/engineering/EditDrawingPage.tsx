@@ -83,7 +83,7 @@ export default function EditDrawingPage() {
           </FormField>
           <FormField label="Title" className="md:col-span-2"><Input {...register('title')} /></FormField>
           <FormField label="Item" className="md:col-span-2" hint="Clear to move it back to Unassigned (not allowed for an item's only drawing)">
-            <ItemCombobox value={values.itemId} onChange={(id) => setValue('itemId', id)} />
+            <ItemCombobox value={values.itemId} onChange={(id) => setValue('itemId', id)} addNew />
           </FormField>
           {values.itemId && (
             <label className="flex items-center gap-2 text-sm md:col-span-2">

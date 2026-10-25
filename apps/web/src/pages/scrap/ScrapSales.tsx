@@ -132,7 +132,7 @@ export default function ScrapSales() {
 
           <FormField label="Customer (optional)" className="md:col-span-2">
             <Controller control={control} name="customerId" render={({ field }) => (
-              <CustomerCombobox value={field.value} onChange={(v) => { field.onChange(v) }} placeholder="Pick a customer, or leave empty and type the buyer below" />
+              <CustomerCombobox addNew value={field.value} onChange={(v) => { field.onChange(v) }} placeholder="Pick a customer, or leave empty and type the buyer below" />
             )} />
           </FormField>
           <FormField label="Buyer name" required={!customerId} error={errors.buyerName?.message}>

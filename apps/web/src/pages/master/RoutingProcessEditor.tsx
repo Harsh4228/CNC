@@ -16,6 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
+import { WithAdd } from '@/components/shared/AddNewButton'
 import { EDITABLE, useEditMode, useEditSection } from '@/components/shared/editModeContext'
 import { toast } from '@/components/ui/use-toast'
 import { NcProgramDialog } from './NcProgramDialog'
@@ -242,6 +243,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   {readOnly ? (
                     <span className="font-medium">{opName || 'Unknown operation'}</span>
                   ) : (
+                    <WithAdd entity="operation" compact>
                     <Select value={op.operationId || undefined} onValueChange={v => {
                       updateOp(opIndex, 'operationId', v)
                       // inspection, deburring, assembly… have no machine setup to approve
@@ -253,6 +255,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                         {(allOperations as any[]).map((o: any) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
+                    </WithAdd>
                   )}
                   {op.isExternal ? (
                     <>
@@ -344,7 +347,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                       )}
                       {op.isExternal && (
                         <div className="grid grid-cols-2 gap-3 rounded-md border border-dashed p-3 md:grid-cols-4">
-                          {field('Vendor', <VendorCombobox value={op.vendorId ?? ''} onChange={(v: string) => updateOp(opIndex, 'vendorId', v)} disabled={readOnly} className={ed} />)}
+                          {field('Vendor', <VendorCombobox addNew value={op.vendorId ?? ''} onChange={(v: string) => updateOp(opIndex, 'vendorId', v)} disabled={readOnly} className={ed} />)}
                           {field('Vendor rate (₹)', <Input className={`h-8 text-xs ${ed}`} type="number" step="0.01" min="0" value={op.externalRate ?? ''} onChange={e => updateOp(opIndex, 'externalRate', e.target.value)} placeholder="Prices the quote" disabled={readOnly} />)}
                           {field('Rate per', (
                             <Select value={op.externalRateUnit || 'PIECE'} onValueChange={v => updateOp(opIndex, 'externalRateUnit', v)} disabled={readOnly}>

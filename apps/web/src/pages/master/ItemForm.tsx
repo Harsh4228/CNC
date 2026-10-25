@@ -99,7 +99,7 @@ export default function ItemForm() {
         name="customerId"
         control={control}
         render={({ field }) => (
-          <CustomerCombobox value={field.value} onChange={field.onChange} placeholder={jobWork ? 'Select the customer…' : 'Select customer (optional)'} />
+          <CustomerCombobox value={field.value} onChange={field.onChange} placeholder={jobWork ? 'Select the customer…' : 'Select customer (optional)'} addNew />
         )}
       />
     </FormField>

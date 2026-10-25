@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { masterApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { AddNewButton } from './AddNewButton'
 
 interface MachineComboboxProps {
   value?: string
@@ -13,9 +14,11 @@ interface MachineComboboxProps {
   placeholder?: string
   disabled?: boolean
   className?: string
+  /** Show a small "+" beside the picker that opens the page adding a new machine (hidden without permission). Leave off for filters. */
+  addNew?: boolean
 }
 
-export function MachineCombobox({ value, onChange, placeholder = 'Select machine...', disabled, className }: MachineComboboxProps) {
+export function MachineCombobox({ value, onChange, placeholder = 'Select machine...', disabled, className, addNew }: MachineComboboxProps) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
 
@@ -50,7 +53,7 @@ export function MachineCombobox({ value, onChange, placeholder = 'Select machine
     onChange('')
   }
 
-  return (
+  const picker = (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
@@ -105,5 +108,13 @@ export function MachineCombobox({ value, onChange, placeholder = 'Select machine
         </div>
       </PopoverContent>
     </Popover>
+  )
+
+  if (!addNew || disabled) return picker
+  return (
+    <div className="flex items-center gap-1.5">
+      <div className="min-w-0 flex-1">{picker}</div>
+      <AddNewButton entity="machine" />
+    </div>
   )
 }

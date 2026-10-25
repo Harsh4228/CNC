@@ -107,12 +107,12 @@ export default function ItemInwardForm() {
           {fromCustomer ? (
             <FormField label="Customer" required error={errors.customerId?.message}>
               <Controller control={control} name="customerId" rules={{ required: 'Select the customer' }}
-                render={({ field }) => <CustomerCombobox value={field.value} onChange={field.onChange} />} />
+                render={({ field }) => <CustomerCombobox value={field.value} onChange={field.onChange} addNew />} />
             </FormField>
           ) : (
             <FormField label="Vendor" required error={errors.vendorId?.message}>
               <Controller control={control} name="vendorId" rules={{ required: 'Select the vendor' }}
-                render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} />} />
+                render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} addNew />} />
             </FormField>
           )}
           <FormField label="Challan No." required error={errors.challanNo?.message}>
@@ -152,6 +152,7 @@ export default function ItemInwardForm() {
                       <Controller control={control} name={`items.${i}.itemId`} rules={{ required: 'Select an item' }}
                         render={({ field: f }) => (
                           <ItemCombobox
+                            addNew
                             value={f.value}
                             onChange={(id, it) => {
                               f.onChange(id)

@@ -76,7 +76,7 @@ export default function NCProgramForm() {
             control={control}
             name="itemId"
             rules={{ required: 'Select an item' }}
-            render={({ field }) => <ItemCombobox value={field.value} onChange={field.onChange} />}
+            render={({ field }) => <ItemCombobox value={field.value} onChange={field.onChange} addNew />}
           />
         </FormField>
         <FormField label="Routing step" required error={errors.routingOperationId?.message}
