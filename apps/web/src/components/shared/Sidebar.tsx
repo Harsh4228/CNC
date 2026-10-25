@@ -73,10 +73,9 @@ const navItems: NavItem[] = [
     children: [
       { label: 'Stock', href: '/stores/stock', icon: Box, module: 'stores' },
       { label: 'Material Lots', href: '/stores/lots', icon: Layers, module: 'stores' },
-      { label: 'Item Ledger', href: '/stores/item-ledger', icon: BookOpen, module: 'stores' },
       { label: 'Material Requests', href: '/stores/requests', icon: ClipboardList, module: 'stores/requests', badge: 'material-requests' },
       { label: 'Issuance', href: '/stores/issuance', icon: Send, module: 'stores' },
-      { label: 'Stock Ledger', href: '/stores/ledger', icon: Receipt, module: 'stores' },
+      { label: 'Ledger', href: '/stores/ledger', icon: Receipt, module: 'stores' },
     ],
   },
   {

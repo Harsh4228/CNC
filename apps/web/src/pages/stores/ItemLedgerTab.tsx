@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
 import { FormField } from '@/components/shared/FormField'
@@ -23,8 +22,8 @@ const TXN_COLORS: Record<string, string> = {
   ADJUSTMENT: 'bg-yellow-100 text-yellow-800',
 }
 
-/** Every movement of item stock: what, how much, the balance after it, the paper it came from, and who did it. */
-export default function ItemLedger() {
+/** Every movement of item stock: what, how much, the balance after it, the paper it came from, and who did it. The "Items" tab of Stores → Ledger. */
+export function ItemLedgerTab() {
   const [page, setPage] = useState(1)
   const [itemId, setItemId] = useState('')
   const [owner, setOwner] = useState<'ALL' | 'OWN' | 'CUSTOMER'>('ALL')
@@ -77,7 +76,6 @@ export default function ItemLedger() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Item Ledger" description="Every movement of item stock, with who did it" breadcrumbs={[{ label: 'Stores' }, { label: 'Item Ledger' }]} />
       <div className="flex flex-wrap items-end gap-3">
         <FormField label="Item" className="w-72"><ItemCombobox value={itemId} onChange={(id) => { setItemId(id); setPage(1) }} placeholder="All items" /></FormField>
         <FormField label="Owner" className="w-44">
