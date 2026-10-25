@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Modal } from '@/components/shared/Modal'
+import { WithAdd } from '@/components/shared/AddNewButton'
 import { FormField } from '@/components/shared/FormField'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
 import { Button } from '@/components/ui/button'
@@ -148,8 +149,10 @@ export function CreateWorkOrderDialog({ open, onOpenChange, preset, onCreated }:
       <div className="grid gap-4 sm:grid-cols-2">
         {!preset && (
           <FormField label="Against Sales Order" className="sm:col-span-2" hint="Optional — pick the SO, then its line, to fill in item, quantity and due date.">
-            <SearchPicker value={soId} onChange={(v) => { setSoId(v); setLineId(''); setTouchedQty(false); if (!v) setItemId('') }}
-              options={soOptions} loading={soLoading} clearLabel="No Sales Order (standalone work order)" emptyText="No open Sales Order" />
+            <WithAdd entity="salesOrder" tall>
+              <SearchPicker value={soId} onChange={(v) => { setSoId(v); setLineId(''); setTouchedQty(false); if (!v) setItemId('') }}
+                options={soOptions} loading={soLoading} clearLabel="No Sales Order (standalone work order)" emptyText="No open Sales Order" />
+            </WithAdd>
           </FormField>
         )}
         {soId && !preset?.line && (
@@ -166,7 +169,7 @@ export function CreateWorkOrderDialog({ open, onOpenChange, preset, onCreated }:
           </div>
         )}
         <FormField label="Item / part" required className="sm:col-span-2" hint={line ? 'From the Sales Order line' : 'Only released items (approved drawing and routing) can be made'}>
-          <ItemCombobox value={itemId} onChange={(v) => setItemId(v)} disabled={!!line} placeholder="Search and select the item…" />
+          <ItemCombobox addNew value={itemId} onChange={(v) => setItemId(v)} disabled={!!line} placeholder="Search and select the item…" />
         </FormField>
         <FormField label="Quantity (pcs)" required error={qty && errors.qty ? errors.qty : undefined}>
           <Input type="number" min={1} value={qty} onChange={(e) => { setQty(e.target.value); setTouchedQty(true) }} className="text-base font-semibold" />

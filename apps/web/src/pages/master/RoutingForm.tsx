@@ -23,7 +23,7 @@ export default function RoutingForm() {
     >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <FormField label="Item" required>
-          <ItemCombobox value={pickedItemId} onChange={setPickedItemId} placeholder="Search item..." />
+          <ItemCombobox value={pickedItemId} onChange={setPickedItemId} placeholder="Search item..." addNew />
         </FormField>
       </div>
     </FormPage>

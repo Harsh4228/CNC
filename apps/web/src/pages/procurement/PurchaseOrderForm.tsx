@@ -57,7 +57,7 @@ export default function PurchaseOrderForm() {
             control={control}
             name="vendorId"
             rules={{ required: 'Select a vendor' }}
-            render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} />}
+            render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} addNew />}
           />
         </FormField>
         <FormField label="PO Type" required error={errors.poType?.message}>

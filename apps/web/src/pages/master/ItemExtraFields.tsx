@@ -167,6 +167,7 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
         <div className="grid grid-cols-2 gap-3">
           <FormField label={jobWork ? "Customer's raw material" : 'Raw material'}>
             <MaterialCombobox
+              addNew
               value={w('rawMaterialId') || ''}
               selectedName={rawMaterial?.name ? `${rawMaterial.name}${rawMaterial.code ? ` (${rawMaterial.code})` : ''}` : undefined}
               onChange={(id, row) => {

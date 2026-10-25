@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { masterApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { AddNewButton } from './AddNewButton'
 
 interface CustomerComboboxProps {
   value?: string
@@ -13,9 +14,11 @@ interface CustomerComboboxProps {
   placeholder?: string
   disabled?: boolean
   className?: string
+  /** Show a small "+" beside the picker that opens the page adding a new customer (hidden without permission). Leave off for filters. */
+  addNew?: boolean
 }
 
-export function CustomerCombobox({ value, onChange, placeholder = 'Select customer...', disabled, className }: CustomerComboboxProps) {
+export function CustomerCombobox({ value, onChange, placeholder = 'Select customer...', disabled, className, addNew }: CustomerComboboxProps) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
 
@@ -50,7 +53,7 @@ export function CustomerCombobox({ value, onChange, placeholder = 'Select custom
     onChange('')
   }
 
-  return (
+  const picker = (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
@@ -108,5 +111,13 @@ export function CustomerCombobox({ value, onChange, placeholder = 'Select custom
         </div>
       </PopoverContent>
     </Popover>
+  )
+
+  if (!addNew || disabled) return picker
+  return (
+    <div className="flex items-center gap-1.5">
+      <div className="min-w-0 flex-1">{picker}</div>
+      <AddNewButton entity="customer" />
+    </div>
   )
 }

@@ -95,7 +95,7 @@ export default function DirectReceiptForm() {
               control={control}
               name="vendorId"
               rules={{ required: 'Select a vendor' }}
-              render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} />}
+              render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} addNew />}
             />
           </FormField>
           <FormField label="Challan No." required error={errors.challanNo?.message} hint="As written on the vendor's delivery challan">
@@ -139,6 +139,7 @@ export default function DirectReceiptForm() {
                         rules={{ required: 'Select a material' }}
                         render={({ field: f }) => (
                           <MaterialCombobox
+                  addNew
                             value={f.value}
                             onChange={(id, m) => {
                               f.onChange(id)

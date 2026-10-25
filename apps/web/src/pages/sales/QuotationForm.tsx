@@ -47,7 +47,7 @@ export default function QuotationForm() {
             control={control}
             rules={{ required: 'Customer is required' }}
             render={({ field }) => (
-              <CustomerCombobox value={field.value} onChange={field.onChange} placeholder="Search customer..." />
+              <CustomerCombobox value={field.value} onChange={field.onChange} placeholder="Search customer..." addNew />
             )}
           />
         </FormField>
