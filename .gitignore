@@ -16,3 +16,6 @@ logs/
 !.env.example
 # bun.lock is the lockfile (bun install only) — an npm lockfile here is always stale
 package-lock.json
+
+# Local-only test runs (throwaway database scripts, reports) - never committed
+/local-test/
