@@ -140,7 +140,7 @@ function OperationCard({
               {op.ncProgramRef ? 'New NC Version' : 'NC Program'}
             </span>
           )}
-          {!op.isExternal && (
+          {!op.isExternal && op.settingApprovalRequired !== false && (
             <span
               role="button"
               tabIndex={0}
@@ -174,8 +174,8 @@ function OperationCard({
                 : null
             } />
             <InfoPill label="NC Prog" value={op.ncProgramRef} />
-            {!op.isExternal && (
-              <InfoPill label="Setting approval" value={op.settingApprovalRequired === false ? 'Off' : `First ${op.firstOffQty ?? 5} pcs`} />
+            {!op.isExternal && op.settingApprovalRequired !== false && (
+              <InfoPill label="Setting approval" value="first 5 pcs" />
             )}
             {op.isExternal && <InfoPill label="Vendor" value={op.vendor?.name} />}
           </div>
