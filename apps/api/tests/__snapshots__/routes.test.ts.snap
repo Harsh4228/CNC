@@ -398,6 +398,8 @@ exports[`routes of every module stay the same 1`] = `
   "reports/reports.routes.ts": [
     "GET /oee  handlers=3",
     "GET /detail  handlers=3",
+    "GET /operator-shift  handlers=3",
+    "GET /machine-hourly  handlers=3",
   ],
   "safety/safety.routes.ts": [
     "GET /incidents  handlers=3",
@@ -479,6 +481,13 @@ exports[`routes of every module stay the same 1`] = `
     "POST /tasks/:id/first-off/request  handlers=3",
     "POST /tasks/:id/activity  handlers=3",
     "POST /tasks/:id/activity/stop  handlers=3",
+    "GET /breaks/current  handlers=3",
+    "POST /breaks/start  handlers=3",
+    "POST /breaks/end  handlers=3",
+    "POST /handover  handlers=3",
+    "GET /handovers  handlers=2",
+    "POST /tasks/:id/urgent-stop  handlers=3",
+    "POST /tasks/:id/preempt  handlers=3",
     "GET /scan/:qrCode  handlers=3",
     "POST /scan  handlers=3",
     "POST /job-cards/:id/start  handlers=3",

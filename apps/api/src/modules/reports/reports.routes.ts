@@ -1,9 +1,10 @@
 import { Router } from 'express'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
-import { oeeQuery, detailQuery } from './reports.validation'
+import { oeeQuery, detailQuery, operatorShiftQuery, machineHourlyQuery } from './reports.validation'
 import { oeeController as oee } from './controllers/oee.controller'
 import { detailController as detail } from './controllers/detail.controller'
+import { shiftReportController as shiftReport } from './controllers/shiftReport.controller'
 
 const router = Router()
 
@@ -14,5 +15,9 @@ router.get('/oee', viewer, validate({ query: oeeQuery }), oee.report)
 
 // GET /reports/detail?from=<ISO>&to=<ISO>&machineId&operatorId&jobCardId&woId&rejectsOnly&reason&downtimeReason&include
 router.get('/detail', viewer, validate({ query: detailQuery }), detail.list)
+
+// Operator shift report and machine hourly report (JSON, or format=xlsx for Excel)
+router.get('/operator-shift', viewer, validate({ query: operatorShiftQuery }), shiftReport.operator)
+router.get('/machine-hourly', viewer, validate({ query: machineHourlyQuery }), shiftReport.machine)
 
 export default router

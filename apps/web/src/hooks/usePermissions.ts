@@ -18,9 +18,10 @@ const VIEW: Record<string, string | string[]> = {
   'master/materials': 'materials.view',
   'master/tools': 'tools.view',
   'master/gauges': 'gauges.view',
+  'master/shifts': 'shifts.edit',
   /** The "Master Data" menu group: open when any of its screens is */
   master: ['customers.view', 'vendors.view', 'machines.view', 'items.view', 'operations.view', 'routings.view',
-    'materials.view', 'tools.view', 'gauges.view', 'costing.view'],
+    'materials.view', 'tools.view', 'gauges.view', 'costing.view', 'shifts.edit'],
   sales: 'sales.view',
   'sales/complaints': 'complaints.view',
   /** The "Sales" menu group */
@@ -59,6 +60,7 @@ const EDIT: Record<string, string | string[]> = {
   'master/materials': 'materials.edit',
   'master/tools': 'tools.edit',
   'master/gauges': 'gauges.edit',
+  'master/shifts': 'shifts.edit',
   'hr/employees': 'hr.employees',
   sales: 'sales.edit',
   engineering: 'engineering.edit',

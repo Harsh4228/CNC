@@ -170,7 +170,7 @@ export const gaugeCols = {
 
 export const shiftCols = {
   id: shifts.id, name: shifts.name, startTime: shifts.startTime, endTime: shifts.endTime,
-  breakMinutes: shifts.breakMinutes, isActive: shifts.isActive,
+  breakMinutes: shifts.breakMinutes, breakStart: shifts.breakStart, breakEnd: shifts.breakEnd, isActive: shifts.isActive,
 }
 
 export const rejectReasonCols = {

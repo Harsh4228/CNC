@@ -361,10 +361,15 @@ const shiftFields = {
   startTime: timeOfDay,
   endTime: timeOfDay,
   breakMinutes: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(0).max(600).optional()),
+  // Scheduled break window, both or neither; the reports cut it out of the shift
+  breakStart: z.preprocess(v => (v === '' ? null : v), timeOfDay.nullable().optional()),
+  breakEnd: z.preprocess(v => (v === '' ? null : v), timeOfDay.nullable().optional()),
   isActive: bool.optional(),
 }
-export const createShiftSchema = z.object(shiftFields)
-export const updateShiftSchema = z.object(shiftFields).partial()
+const breakWindowComplete = (d: { breakStart?: string | null; breakEnd?: string | null }) => !d.breakStart === !d.breakEnd
+const BREAK_BOTH = { message: 'Give both the break start and the break end, or neither', path: ['breakEnd'] }
+export const createShiftSchema = z.object(shiftFields).refine(breakWindowComplete, BREAK_BOTH)
+export const updateShiftSchema = z.object(shiftFields).partial().refine(breakWindowComplete, BREAK_BOTH)
 
 // ── REJECT REASONS ───────────────────────────────────────────────────────────
 export const createRejectReasonSchema = z.object({

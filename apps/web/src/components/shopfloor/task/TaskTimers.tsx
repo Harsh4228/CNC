@@ -123,10 +123,10 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
 
   return (
     <div className="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-2 font-semibold"><Timer className="h-5 w-5" />Time</p>
+      <div className="space-y-0.5">
+        <p className="flex items-center gap-2 text-lg font-bold"><Timer className="h-5 w-5" />Work timer</p>
         <p className="text-sm text-muted-foreground">
-          {piece ? <>Loading, cycle … are booked on <b className="text-foreground">piece {piece.pieceNo}</b></> : 'Select one piece to book loading, cycle … on it'}
+          {piece ? <>Time goes to <b className="text-foreground">piece {piece.pieceNo}</b>. Tap what you are doing now.</> : 'Tap what you are doing now. Pick one piece above for loading, cycle and checking.'}
         </p>
       </div>
 
@@ -147,15 +147,10 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
       </div>
 
       {!started && <p className="rounded-lg bg-amber-50 p-3 text-center text-sm text-amber-800">Start the task to book time.</p>}
-      {started && canAct && !piece && (
-        <p className="rounded-lg bg-slate-50 p-2 text-center text-xs text-muted-foreground">
-          Loading, cycle, unloading, inspection and deburring stay off until one piece is selected.
-        </p>
-      )}
 
       {started && (
         // As many columns as fit the card (it is narrow beside the pieces on a large screen, full width on a phone)
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
+        <div className="grid grid-cols-3 gap-2 min-[480px]:grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))]">
           {ACTIVITIES.map((a) => {
             const running = current?.activity === a.key && (!a.perPiece || !piece || current?.pieceId === piece.id)
             const block = blockOf(a.key, !!a.perPiece)

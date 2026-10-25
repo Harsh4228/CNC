@@ -218,6 +218,20 @@
       "when": 1792616839444,
       "tag": "0030_fk_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1792847367096,
+      "tag": "0031_shift_breaks_handover",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1792855487624,
+      "tag": "0032_downtime_form_reasons",
+      "breakpoints": true
     }
   ]
 }

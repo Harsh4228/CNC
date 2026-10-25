@@ -59,18 +59,16 @@ async function seedAll() {
   let shiftNightId: string
 
   if (existingShifts.length === 0) {
+    // The plant runs two 12-hour shifts with a one-hour break each (the night shift's break is after midnight)
     const [shiftMorning] = await db
       .insert(schema.shifts)
-      .values({ name: 'Morning', startTime: '06:00', endTime: '14:00', breakMinutes: 30, isActive: true })
-      .returning()
-    const [shiftAfternoon] = await db
-      .insert(schema.shifts)
-      .values({ name: 'Afternoon', startTime: '14:00', endTime: '22:00', breakMinutes: 30, isActive: true })
+      .values({ name: 'Day', startTime: '08:30', endTime: '20:30', breakMinutes: 60, breakStart: '12:30', breakEnd: '13:30', isActive: true })
       .returning()
     const [shiftNight] = await db
       .insert(schema.shifts)
-      .values({ name: 'Night', startTime: '22:00', endTime: '06:00', breakMinutes: 30, isActive: true })
+      .values({ name: 'Night', startTime: '20:30', endTime: '08:30', breakMinutes: 60, breakStart: '00:30', breakEnd: '01:30', isActive: true })
       .returning()
+    const shiftAfternoon = shiftMorning
     shiftMorningId = shiftMorning.id
     shiftAfternoonId = shiftAfternoon.id
     shiftNightId = shiftNight.id

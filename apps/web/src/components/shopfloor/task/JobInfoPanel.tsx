@@ -30,28 +30,34 @@ const factsOf = (o: Operation, drawingNo: string | null) => {
  * Always visible, at the top of the task screen: the instructions and the key facts of the step (drawing, NC program,
  * fixture, setup and cycle time, cutting data, coolant, finish, inspection). Tools and checks stay in JobInfoPanel.
  */
+/** On a phone only the first facts show (drawing, NC program, fixture, setup) until "Show all" is pressed */
+const PHONE_FACTS = 4
+
 export function JobFacts({ operation, drawingNo }: { operation: Operation | null; drawingNo: string | null }) {
+  const [all, setAll] = useState(false)
   if (!operation) return null
   const o = operation
   const shown = factsOf(o, drawingNo)
-  if (!o.workInstructions && !shown.length) return null
+  if (!shown.length) return null
   return (
     <div className="space-y-3 rounded-xl border bg-white p-3 shadow-sm sm:p-4">
-      {o.workInstructions && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-800">Instructions</p>
-          <p className="whitespace-pre-wrap text-base text-amber-950">{o.workInstructions}</p>
-        </div>
-      )}
       {shown.length > 0 && (
-        <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-          {shown.map(([label, value]) => (
-            <div key={label} className={cn('rounded-lg border p-2.5', label === 'Drawing no.' || label === 'NC program' ? 'border-blue-200 bg-blue-50' : 'bg-slate-50')}>
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-              <p className="mt-0.5 break-words font-mono font-semibold">{value}</p>
-            </div>
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+            {shown.map(([label, value], i) => (
+              <div key={label} className={cn('rounded-lg border p-2.5', label === 'Drawing no.' || label === 'NC program' ? 'border-blue-200 bg-blue-50' : 'bg-slate-50',
+                i >= PHONE_FACTS && !all && 'hidden sm:block')}>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+                <p className="mt-0.5 break-words font-mono font-semibold">{value}</p>
+              </div>
+            ))}
+          </div>
+          {shown.length > PHONE_FACTS && (
+            <button type="button" onClick={() => setAll((v) => !v)} className="flex h-11 w-full items-center justify-center gap-1 rounded-lg border text-sm font-semibold text-primary sm:hidden">
+              {all ? <><ChevronUp className="h-4 w-4" />Show less</> : <><ChevronDown className="h-4 w-4" />Show all {shown.length} details</>}
+            </button>
+          )}
+        </>
       )}
     </div>
   )

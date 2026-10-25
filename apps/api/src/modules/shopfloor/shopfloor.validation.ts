@@ -100,3 +100,48 @@ export const pieceResultBody = z.object({
 
 export type ActivityBody = z.infer<typeof activityBody>
 export type PieceResultBody = z.infer<typeof pieceResultBody>
+
+// ── Shift floor: breaks, handover, urgent stop, P1 pre-empt ──────────────────
+const breakTypes = ['LUNCH', 'TEA', 'WASHROOM', 'OTHER'] as const
+/** Why the machine stopped during a break (the operator-facing list; Lunch is the default for a lunch break) */
+const stopReasons = ['LUNCH_BREAK', 'NO_OPERATOR', 'NO_MATERIAL', 'WAITING_INSPECTION', 'OTHER'] as const
+const pastDate = z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.date().optional())
+
+export const startBreakBody = z.object({
+  operatorId: optUuid.optional(),
+  machineId: optUuid.optional(),
+  breakType: z.enum(breakTypes),
+  /** true: the machine keeps cycling; false: it is stopped for the break */
+  machineRunning: z.boolean(),
+  stopReason: z.enum(stopReasons).optional(),
+  startedAt: pastDate,
+  notes: optText(500).optional(),
+}).refine(d => d.machineRunning || d.stopReason !== undefined || d.breakType !== undefined, { message: 'Pick why the machine stopped', path: ['stopReason'] })
+
+export const endBreakBody = z.object({ operatorId: optUuid.optional(), endedAt: pastDate })
+
+export const handoverBody = z.object({
+  machineId: uuid,
+  taskId: optUuid.optional(),
+  /** Leave empty when the first operator of the shift arrived late */
+  fromOperatorId: optUuid.optional(),
+  toOperatorId: uuid,
+  kind: z.enum(['OPERATOR_CHANGE', 'SHIFT_CHANGE']).optional(),
+  /** When the outgoing operator really stopped (default now) */
+  endedAt: pastDate,
+  /** When the incoming operator really started (default now) */
+  startedAt: pastDate,
+  notes: optText(500).optional(),
+})
+
+export const urgentStopBody = z.object({
+  operatorId: optUuid.optional(),
+  reason: z.string().trim().min(3, 'Say why the machine is being stopped').max(300),
+  /** KEEP: the piece stays in the machine and resumes later. REWORK: it goes to rework. */
+  piece: z.enum(['KEEP', 'REWORK']).default('KEEP'),
+})
+
+export const preemptBody = z.object({
+  p1TaskId: uuid,
+  notes: optText(300).optional(),
+})

@@ -17,6 +17,50 @@ export type TaskPieceState = 'READY' | 'WAITING' | 'REJECTED_EARLIER' | 'IN_PROC
 export type PieceResult = 'OK' | 'REJECTED' | 'REWORK'
 export type DowntimeReason =
   | 'BREAKDOWN' | 'NO_MATERIAL' | 'POWER_CUT' | 'CHANGEOVER' | 'WAITING_INSPECTION' | 'NO_OPERATOR' | 'PLANNED_MAINTENANCE' | 'OTHER'
+  | 'LUNCH_BREAK' | 'URGENT_JOB' | 'P1_LOT'
+  | 'AIR_FAULT' | 'CUTTING_OIL' | 'NO_LOAD' | 'SCRAP_REMOVE'
+
+export type BreakType = 'LUNCH' | 'TEA' | 'WASHROOM' | 'OTHER'
+/** Why the machine stopped during a break */
+export type BreakStopReason = 'LUNCH_BREAK' | 'NO_OPERATOR' | 'NO_MATERIAL' | 'WAITING_INSPECTION' | 'OTHER'
+
+/** An operator's break (open while endedAt is null) */
+export interface OperatorBreak {
+  id: string
+  operatorId: string
+  machineId: string | null
+  taskId: string | null
+  breakType: BreakType
+  startedAt: string
+  endedAt: string | null
+  machineRunning: boolean
+  stopReason: BreakStopReason | null
+  notes: string | null
+}
+
+export interface StartBreakInput {
+  operatorId?: string
+  breakType: BreakType
+  /** true: the machine keeps cycling; false: it is stopped (stopReason says why) */
+  machineRunning: boolean
+  stopReason?: BreakStopReason
+  startedAt?: string
+  notes?: string
+}
+
+export interface HandoverInput {
+  machineId: string
+  taskId?: string
+  /** Empty: the first operator of the shift arrived late */
+  fromOperatorId?: string
+  toOperatorId: string
+  kind?: 'OPERATOR_CHANGE' | 'SHIFT_CHANGE'
+  /** When the outgoing operator really stopped */
+  endedAt?: string
+  /** When the incoming operator really started */
+  startedAt?: string
+  notes?: string
+}
 
 /** First-off states that let pieces be recorded OK */
 export const FIRST_OFF_CLEARED: FirstOffStatus[] = ['APPROVED', 'OVERRIDDEN', 'REUSED', 'NOT_REQUIRED']

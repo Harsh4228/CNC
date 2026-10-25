@@ -20,6 +20,13 @@ const CATEGORY_LABELS: Record<string, string> = {
   NO_OPERATOR: 'No Operator',
   PLANNED_MAINTENANCE: 'Planned Maint.',
   OTHER: 'Other',
+  LUNCH_BREAK: 'Lunch Break',
+  URGENT_JOB: 'Urgent Job',
+  P1_LOT: 'P1 Lot',
+  AIR_FAULT: 'Air Fault',
+  CUTTING_OIL: 'Cutting Oil',
+  NO_LOAD: 'No Load',
+  SCRAP_REMOVE: 'Scrap Remove',
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
