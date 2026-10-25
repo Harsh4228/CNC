@@ -39,6 +39,7 @@ const navItems: NavItem[] = [
       { label: 'Materials', href: '/master/materials', icon: Boxes, module: 'master/materials' },
       { label: 'Tools', href: '/master/tools', icon: Wrench, module: 'master/tools' },
       { label: 'Gauges', href: '/master/gauges', icon: Gauge, module: 'master/gauges' },
+      { label: 'Item Inward', href: '/master/item-inward', icon: Truck, module: 'stores' },
       { label: 'Shifts', href: '/master/shifts', icon: Clock, module: 'master/shifts' },
     ],
   },
@@ -72,7 +73,6 @@ const navItems: NavItem[] = [
     children: [
       { label: 'Stock', href: '/stores/stock', icon: Box, module: 'stores' },
       { label: 'Material Lots', href: '/stores/lots', icon: Layers, module: 'stores' },
-      { label: 'Item Inward', href: '/stores/item-inward', icon: Truck, module: 'stores' },
       { label: 'Item Ledger', href: '/stores/item-ledger', icon: BookOpen, module: 'stores' },
       { label: 'Material Requests', href: '/stores/requests', icon: ClipboardList, module: 'stores/requests', badge: 'material-requests' },
       { label: 'Issuance', href: '/stores/issuance', icon: Send, module: 'stores' },
