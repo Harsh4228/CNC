@@ -119,7 +119,7 @@ export default function Materials() {
             <Edit2 className="h-3.5 w-3.5" />
           </Button>
           <Button variant="ghost" size="sm" asChild title="View lots">
-            <Link to={`/stores/lots?materialId=${row.original.id}`}>
+            <Link to={`/stores/stock?tab=lots&materialId=${row.original.id}`}>
               <Layers className="h-3.5 w-3.5" />
             </Link>
           </Button>
