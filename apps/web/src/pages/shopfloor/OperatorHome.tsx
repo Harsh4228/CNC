@@ -23,11 +23,10 @@ const ACTIVITY_LABEL: Record<string, string> = {
   INSPECTION: 'Inspection', DEBURRING: 'Deburring', TOOL_CHANGE: 'Tool change', WAITING: 'Waiting', OTHER: 'Other',
 }
 
+/** The plant runs two 12-hour shifts: Day 08:30–20:30 and Night 20:30–08:30 */
 function getShiftLabel(date: Date): string {
-  const h = date.getHours()
-  if (h >= 6 && h < 14) return 'Morning Shift (06:00–14:00)'
-  if (h >= 14 && h < 22) return 'Afternoon Shift (14:00–22:00)'
-  return 'Night Shift (22:00–06:00)'
+  const min = date.getHours() * 60 + date.getMinutes()
+  return min >= 8 * 60 + 30 && min < 20 * 60 + 30 ? 'Day shift (08:30–20:30)' : 'Night shift (20:30–08:30)'
 }
 
 /** Live events reload the queue at most this often */
@@ -510,22 +509,21 @@ function JobCard({ task: t, tone, action, onOpen, showMachineType }: {
               </span>
             )}
           </div>
+          {/* Part name, what to do on it, how many — the three things an operator looks for */}
           <p className="text-lg font-bold leading-tight sm:text-2xl">{t.itemName ?? t.itemCode ?? t.woNo}</p>
-          <p className="inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 py-0.5 text-sm font-semibold text-primary sm:gap-2 sm:px-3 sm:py-1 sm:text-lg">
-            <Wrench className="h-4 w-4 sm:h-5 sm:w-5" />Op {t.sequence}{t.operationName ? ` · ${t.operationName}` : ''}
+          <p className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 py-0.5 text-sm font-semibold text-primary sm:gap-2 sm:px-3 sm:py-1 sm:text-lg">
+            <Wrench className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" /><span className="truncate">Op {t.sequence}{t.operationName ? ` · ${t.operationName}` : ''}</span>
           </p>
-          <p className="text-sm text-muted-foreground">
+          <p className="truncate text-sm text-muted-foreground">
             <span className="font-mono">{t.woNo}</span>
-            {t.itemName && t.itemCode && <> · <span className="font-mono">{t.itemCode}</span></>}
-            {t.lotNo && <> · lot {t.lotNo}</>}
             {t.machine?.code && <> · {t.machine.code}</>}
             {showMachineType && !t.machine && t.machineType && <> · {t.machineType.replace(/_/g, ' ')}</>}
             {t.dueDate && <> · <span className={overdue ? 'font-semibold text-red-600' : ''}>due {format(new Date(t.dueDate), 'dd MMM')}</span></>}
+            <span className="hidden sm:inline">{t.itemName && t.itemCode && <> · <span className="font-mono">{t.itemCode}</span></>}{t.lotNo && <> · lot {t.lotNo}</>}</span>
           </p>
-          <div className="flex items-center gap-3 pt-1">
-            <p className="text-xl font-bold tabular-nums sm:text-2xl">{done}<span className="text-sm font-normal text-muted-foreground sm:text-base"> / {t.plannedQty} pcs</span></p>
+          <div className="flex items-baseline gap-3 pt-0.5">
+            <p className="text-xl font-bold tabular-nums sm:text-2xl">{done}<span className="text-sm font-normal text-muted-foreground sm:text-base"> / {t.plannedQty} pieces done</span></p>
             {t.qtyRejected > 0 && <span className="text-sm font-semibold text-red-600">{t.qtyRejected} rejected</span>}
-            {t.readyQty > 0 && t.readyQty !== t.plannedQty - done && <span className="text-sm text-muted-foreground">{t.readyQty} ready to work</span>}
           </div>
           <Progress value={pct} className={cn('h-2 sm:h-3', tone === 'running' ? '[&>div]:bg-emerald-500' : '')} />
         </div>
@@ -655,9 +653,9 @@ function StepTitle({ n, text }: { n: number; text: string }) {
 /** Shown once per device: how the screen works, in three steps */
 function FirstTimeGuide({ onClose, hasMachines }: { onClose: () => void; hasMachines: boolean }) {
   const steps = [
-    ...(hasMachines ? ['Choose your machine at the top (or keep "All machines").'] : []),
-    'Find your job — it is listed under "My work". New work is under "Take a job". You can also type or scan the WO / item no.',
-    'Press START (or CONTINUE) on the job. Record each piece, and press FINISH when the job is done.',
+    ...(hasMachines ? ['Tap your machine at the top (or keep "All machines").'] : []),
+    'Your jobs are in "My work". New jobs are in "Take". You can also type or scan the job number.',
+    'Press the big green button to start. Pick a piece, press OK when it is done, press Finish at the end.',
   ]
   return (
     <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 sm:p-4">

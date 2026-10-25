@@ -4,7 +4,7 @@ import { onlineManager, useIsMutating, useMutation, useMutationState, useQuery, 
 import { format } from 'date-fns'
 import {
   AlertCircle, AlertOctagon, ArrowLeft, ArrowRightLeft, Calendar, Check, CheckCircle2, Coffee, Cpu, Layers, Lock, OctagonX, Pause, Play, RotateCcw,
-  Square, Truck, UserCheck, X, Zap,
+  MoreHorizontal, Square, Truck, UserCheck, X, Zap,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/shared/Modal'
@@ -109,6 +109,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const [rejectOpen, setRejectOpen] = useState(false)
   const [confirmOk, setConfirmOk] = useState(false)
   const [breakOpen, setBreakOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const [handoverOpen, setHandoverOpen] = useState(false)
   const [urgentOpen, setUrgentOpen] = useState(false)
   const [preemptOpen, setPreemptOpen] = useState(false)
@@ -247,33 +248,48 @@ function TaskScreen({ id }: { id: string | undefined }) {
     </div>
   )
 
-  // ── Header ──
+  // ── Header: which job, in two lines ──
+  const machineText = task.machine ? `${task.machine.code ?? ''} ${task.machine.name ?? ''}`.trim() : task.isExternal ? 'Outsourced' : 'No machine yet'
   const header = (
-    <div className="border-b bg-white px-3 py-3 shadow-sm sm:px-4">
-      <div className="flex flex-wrap items-start gap-3">
-        <Button variant="ghost" className="h-12 shrink-0 px-3" onClick={() => navigate('/shopfloor')} aria-label="Back to my work">
+    <div className="border-b bg-white px-3 py-2 shadow-sm">
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" className="h-12 w-12 shrink-0 px-0" onClick={() => navigate('/shopfloor')} aria-label="Back to my work">
           <ArrowLeft className="h-6 w-6" />
         </Button>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-lg font-bold">{task.woNo}</span>
-            <TaskStatusBadge status={task.status} />
-            <FirstOffBadge status={firstOff.status} />
-            <PriorityBadge priority={task.priority} />
-          </div>
-          <p className="mt-0.5 break-words text-lg font-bold sm:text-xl">{task.itemName ?? data.item.name}
-            <span className="ml-2 font-mono text-sm font-normal text-muted-foreground">{task.itemCode ?? data.item.code}</span>
-          </p>
-          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            <span className="font-semibold text-foreground">Op {task.sequence} {task.operationName ?? ''}</span>
-            <span className="flex items-center gap-1"><Cpu className="h-4 w-4" />{task.machine ? `${task.machine.code ?? ''} ${task.machine.name ?? ''}`.trim() : task.isExternal ? 'Outsourced' : 'No machine yet'}</span>
-            {task.lotNo && <span className="flex items-center gap-1"><Layers className="h-4 w-4" />Lot <span className="font-mono">{task.lotNo}</span></span>}
-            <span className="font-mono">{task.taskNo}</span>
-            {task.operator?.name && <span className="flex items-center gap-1"><UserCheck className="h-4 w-4" />{task.operator.name}</span>}
-            {task.dueDate && <span className="flex items-center gap-1"><Calendar className="h-4 w-4" />Due {format(new Date(task.dueDate), 'dd MMM')}</span>}
-          </div>
+          <p className="truncate text-lg font-bold leading-tight">{task.itemName ?? data.item.name}</p>
+          <p className="truncate text-sm text-muted-foreground">Op {task.sequence} {task.operationName ?? ''} · {machineText}</p>
         </div>
-        {!task.isExternal && <div className="flex w-full flex-wrap gap-2 sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none">{controls()}</div>}
+        <TaskStatusBadge status={task.status} />
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-14 text-xs text-muted-foreground">
+        <span className="font-mono font-semibold text-foreground">{task.woNo}</span>
+        <span className="font-mono">{task.itemCode ?? data.item.code}</span>
+        {task.lotNo && <span className="flex items-center gap-1"><Layers className="h-3.5 w-3.5" />Lot <span className="font-mono">{task.lotNo}</span></span>}
+        {task.operator?.name && <span className="flex items-center gap-1"><UserCheck className="h-3.5 w-3.5" />{task.operator.name}</span>}
+        {task.dueDate && <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />Due {format(new Date(task.dueDate), 'dd MMM')}</span>}
+        <FirstOffBadge status={firstOff.status} />
+        <PriorityBadge priority={task.priority} />
+      </div>
+    </div>
+  )
+
+  // ── The one thing to do now (in plain words) and a "More" button for everything else ──
+  const { primary, more } = controls()
+  const hint = closed || task.isExternal ? null
+    : task.status === 'OPEN' || task.status === 'ASSIGNED' ? 'Press START to begin this job.'
+    : task.status === 'PAUSED' ? (onBreak ? 'You are on a break. End the break to carry on.' : 'The job is paused. Press RESUME to carry on.')
+    : 'The job is running. Select a piece below, start its timer, and press OK when the piece is done.'
+  const actionCard = !closed && !task.isExternal && (primary || more.length > 0) && (
+    <div className="rounded-xl border bg-white p-3 shadow-sm">
+      {hint && <p className="mb-2 text-sm text-muted-foreground">{hint}</p>}
+      <div className="flex gap-2">
+        {primary}
+        {more.length > 0 && (
+          <Button variant="outline" className={cn('h-14 border-2 px-4 text-base font-semibold', !primary && 'flex-1')} onClick={() => setMoreOpen(true)}>
+            <MoreHorizontal className="mr-2 h-5 w-5" />More
+          </Button>
+        )}
       </div>
     </div>
   )
@@ -305,13 +321,13 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
   // On a break: the whole task screen waits; the operator ends the break to carry on
   const breakStrip = onBreak && (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-300 bg-sky-50 px-3 py-2 text-sky-900 sm:px-4">
-      <span className="flex items-center gap-2 font-semibold">
-        <Coffee className="h-5 w-5" />On a {onBreak.breakType.toLowerCase()} break since {format(new Date(onBreak.startedAt), 'HH:mm')}
-        {onBreak.machineRunning ? ' — machine keeps running' : ' — machine stopped'}
-      </span>
-      <Button className="h-12 bg-sky-600 px-5 text-base text-white hover:bg-sky-700" disabled={endBreakMutation.isPending} onClick={() => endBreakMutation.mutate()}>
-        {endBreakMutation.isPending ? 'Ending…' : 'End break'}
+    <div className="space-y-2 border-b border-sky-300 bg-sky-50 px-3 py-3 text-sky-900 sm:flex sm:items-center sm:justify-between sm:space-y-0 sm:px-4">
+      <div>
+        <p className="flex items-center gap-2 text-lg font-bold"><Coffee className="h-6 w-6" />You are on a {onBreak.breakType.toLowerCase()} break</p>
+        <p className="text-sm">Since {format(new Date(onBreak.startedAt), 'HH:mm')} · machine {onBreak.machineRunning ? 'keeps running' : 'is stopped'}</p>
+      </div>
+      <Button className="h-14 w-full bg-sky-600 px-6 text-lg font-bold text-white hover:bg-sky-700 sm:w-auto" disabled={endBreakMutation.isPending} onClick={() => endBreakMutation.mutate()}>
+        {endBreakMutation.isPending ? 'Ending…' : 'End break — I am back'}
       </Button>
     </div>
   )
@@ -335,6 +351,8 @@ function TaskScreen({ id }: { id: string | undefined }) {
             {task.status === 'PAUSED' ? ' It is paused — you can take it over (shift handover).' : ' Ask the planner to give it to you.'}
           </Notice>
         )}
+
+        {actionCard}
 
         {/* The step's key facts, always in view */}
         <JobFacts operation={operation} drawingNo={data.item.drawingNo} />
@@ -392,37 +410,36 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
       {/* Bulk actions on the selection — always in reach */}
       {!closed && (
-        <div className="sticky bottom-16 z-10 border-t bg-white/95 px-3 py-3 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur sm:px-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="mr-auto min-w-0">
-              <p className="text-lg font-bold tabular-nums">{selPieces.length} selected</p>
-              <p className="max-w-[80vw] truncate text-xs text-muted-foreground sm:max-w-[22rem]">
-                {selPieces.length ? `Pieces ${compactNos(selNos, 8)}` : lastResult ?? 'Select pieces above'}
-              </p>
-            </div>
-            <div className="grid w-full grid-cols-2 gap-2 min-[560px]:flex min-[560px]:w-auto">
-            <Button className="h-14 bg-sky-600 px-3 text-lg text-white hover:bg-sky-700 min-[560px]:min-w-[7rem]"
-              disabled={!canAct || !running || !startable.length || anyBusy}
-              title={!running ? 'Start the task first' : !startable.length ? 'Select ready pieces' : undefined}
-              onClick={() => startPiecesMutation.mutate(startable.map((p) => p.id))}>
-              <Play className="mr-2 h-5 w-5" />Start{startable.length > 0 && startable.length !== selPieces.length ? ` ${startable.length}` : ''}
-            </Button>
-            <Button className="h-14 bg-emerald-600 px-3 text-lg text-white hover:bg-emerald-700 min-[560px]:min-w-[7rem]"
-              disabled={!canAct || !started || okLocked || !selPieces.length || anyBusy}
-              title={okLocked ? 'Locked until the first-off is approved' : undefined}
-              onClick={recordOk}>
-              {okLocked ? <Lock className="mr-2 h-5 w-5" /> : <Check className="mr-2 h-6 w-6" />}OK
-            </Button>
-            <Button variant="destructive" className="h-14 px-3 text-lg min-[560px]:min-w-[7rem]"
-              disabled={!canAct || !started || !selPieces.length || anyBusy}
-              onClick={() => setRejectOpen(true)}>
-              <X className="mr-2 h-6 w-6" />Reject
-            </Button>
-            <Button variant="outline" className="h-14 border-2 border-amber-500 px-3 text-lg text-amber-900 hover:bg-amber-50 min-[560px]:min-w-[7rem]"
-              disabled={!canAct || !started || !selPieces.length || anyBusy}
-              onClick={() => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REWORK' })}>
-              <RotateCcw className="mr-2 h-5 w-5" />Rework
-            </Button>
+        <div className="sticky bottom-16 z-10 border-t bg-white/95 px-3 py-2 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur sm:px-4 sm:py-3">
+          {/* One short line: how many pieces are picked, then four big buttons in ONE row (icon above the word on a phone) */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className="min-w-0 flex-1 truncate text-sm sm:flex-none sm:text-base">
+              <b className="text-lg tabular-nums">{selPieces.length}</b> piece{selPieces.length === 1 ? '' : 's'} picked
+              <span className="ml-2 text-xs text-muted-foreground">{selPieces.length ? compactNos(selNos, 6) : lastResult ?? 'tap pieces above'}</span>
+            </p>
+            <div className="grid w-full grid-cols-4 gap-2 sm:ml-auto sm:flex sm:w-auto">
+              <Button className="h-16 flex-col gap-0.5 bg-sky-600 px-1 text-sm font-semibold text-white hover:bg-sky-700 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
+                disabled={!canAct || !running || !startable.length || anyBusy}
+                title={!running ? 'Start the task first' : !startable.length ? 'Select ready pieces' : undefined}
+                onClick={() => startPiecesMutation.mutate(startable.map((p) => p.id))}>
+                <Play className="h-6 w-6" />Start{startable.length > 0 && startable.length !== selPieces.length ? ` ${startable.length}` : ''}
+              </Button>
+              <Button className="h-16 flex-col gap-0.5 bg-emerald-600 px-1 text-sm font-semibold text-white hover:bg-emerald-700 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
+                disabled={!canAct || !started || okLocked || !selPieces.length || anyBusy}
+                title={okLocked ? 'Locked until the first-off is approved' : undefined}
+                onClick={recordOk}>
+                {okLocked ? <Lock className="h-6 w-6" /> : <Check className="h-6 w-6" />}OK
+              </Button>
+              <Button variant="destructive" className="h-16 flex-col gap-0.5 px-1 text-sm font-semibold sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
+                disabled={!canAct || !started || !selPieces.length || anyBusy}
+                onClick={() => setRejectOpen(true)}>
+                <X className="h-6 w-6" />Reject
+              </Button>
+              <Button variant="outline" className="h-16 flex-col gap-0.5 border-2 border-amber-500 px-1 text-sm font-semibold text-amber-900 hover:bg-amber-50 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
+                disabled={!canAct || !started || !selPieces.length || anyBusy}
+                onClick={() => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REWORK' })}>
+                <RotateCcw className="h-6 w-6" />Rework
+              </Button>
             </div>
           </div>
           {waitingForConnection && (
@@ -454,6 +471,26 @@ function TaskScreen({ id }: { id: string | undefined }) {
         pending={pauseMutation.isPending}
         onConfirm={(reason, notes) => pauseMutation.mutate({ reason, notes })}
       />
+      <Modal open={moreOpen} onOpenChange={setMoreOpen} size="md" title="What do you want to do?">
+        <div className="space-y-2">
+          {more.map((a) => {
+            const Icon = a.icon
+            return (
+              <button key={a.key} type="button" disabled={a.disabled}
+                // let this sheet close before the next dialog opens
+                onClick={() => { setMoreOpen(false); window.setTimeout(a.onClick, 80) }}
+                className={cn('flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left disabled:opacity-40',
+                  a.tone === 'red' ? 'border-red-300 bg-red-50 text-red-900' : a.tone === 'sky' ? 'border-sky-300 bg-sky-50 text-sky-900' : 'border-slate-200 bg-white text-slate-900')}>
+                <Icon className="h-7 w-7 shrink-0" />
+                <span className="min-w-0">
+                  <span className="block text-base font-bold">{a.label}</span>
+                  <span className="block text-sm font-normal opacity-80">{a.hint}</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </Modal>
       <BreakDialog open={breakOpen} onOpenChange={setBreakOpen} runningTaskId={running ? task.id : null}
         onStarted={() => { void breakQuery.refetch(); refresh() }} />
       {task.machine && (
@@ -497,90 +534,70 @@ function TaskScreen({ id }: { id: string | undefined }) {
     </div>
   )
 
-  /** Start / pause / resume / finish / take over */
-  function controls() {
-    const items: React.ReactElement[] = []
-    if (closed) return items
+  /** The main button (start / pause / resume / take over) and the other actions, listed under "More" */
+  function controls(): { primary: React.ReactElement | null; more: MoreAction[] } {
+    const more: MoreAction[] = []
+    if (closed) return { primary: null, more }
     if (assignedToOther && !supervisor) {
       if (task.status === 'PAUSED' && myEmployeeId && !woBlock) {
-        items.push(
-          <Button key="take" className="h-14 px-6 text-lg" disabled={takeOverMutation.isPending} onClick={() => takeOverMutation.mutate()}>
-            <UserCheck className="mr-2 h-5 w-5" />{takeOverMutation.isPending ? 'Taking over…' : 'Take over'}
-          </Button>,
-        )
+        return {
+          primary: (
+            <Button key="take" className="h-14 flex-1 px-6 text-lg font-bold" disabled={takeOverMutation.isPending} onClick={() => takeOverMutation.mutate()}>
+              <UserCheck className="mr-2 h-5 w-5" />{takeOverMutation.isPending ? 'Taking over…' : 'Take over'}
+            </Button>
+          ),
+          more,
+        }
       }
-      return items
+      return { primary: null, more }
     }
-    if (!myEmployeeId) return items
+    if (!myEmployeeId) return { primary: null, more }
+
+    let primary: React.ReactElement | null = null
     if (task.status === 'OPEN' || task.status === 'ASSIGNED') {
-      items.push(
-        <Button key="start" className="h-14 min-w-[10rem] bg-emerald-600 px-6 text-xl font-bold text-white hover:bg-emerald-700"
+      primary = (
+        <Button key="start" className="h-14 flex-1 bg-emerald-600 px-6 text-xl font-bold text-white hover:bg-emerald-700"
           disabled={!!woBlock || startMutation.isPending}
           onClick={() => (task.machine ? startMutation.mutate(undefined) : setMachineOpen(true))}>
           <Play className="mr-2 h-6 w-6" />{startMutation.isPending ? 'Starting…' : 'Start'}
-        </Button>,
+        </Button>
       )
-      if (task.machine) {
-        items.push(
-          <Button key="machine" variant="outline" className="h-14 px-4" disabled={!!woBlock || startMutation.isPending} onClick={() => setMachineOpen(true)}>
-            <Cpu className="mr-2 h-5 w-5" />Other machine
-          </Button>,
-        )
-      }
-    }
-    if (task.status === 'IN_PROGRESS') {
-      items.push(
-        <Button key="pause" className="h-14 bg-amber-500 px-5 text-lg font-bold text-white hover:bg-amber-600" disabled={pauseMutation.isPending}
+    } else if (task.status === 'IN_PROGRESS') {
+      primary = (
+        <Button key="pause" className="h-14 flex-1 bg-amber-500 px-6 text-xl font-bold text-white hover:bg-amber-600" disabled={pauseMutation.isPending}
           onClick={() => { setPauseReason(''); setPauseOpen(true) }}>
-          <Pause className="mr-2 h-5 w-5" />Pause
-        </Button>,
-        <Button key="breakdown" variant="outline" className="h-14 border-2 border-red-300 px-4 text-red-700 hover:bg-red-50" disabled={pauseMutation.isPending}
-          onClick={() => { setPauseReason('BREAKDOWN'); setPauseOpen(true) }}>
-          <AlertOctagon className="mr-2 h-5 w-5" />Breakdown
-        </Button>,
-        <Button key="urgent" variant="outline" className="h-14 border-2 border-red-500 px-4 text-red-700 hover:bg-red-50" disabled={pauseMutation.isPending}
-          onClick={() => setUrgentOpen(true)}>
-          <OctagonX className="mr-2 h-5 w-5" />Urgent stop
-        </Button>,
+          <Pause className="mr-2 h-6 w-6" />Pause
+        </Button>
       )
-      if (supervisor && task.machine) {
-        items.push(
-          <Button key="p1" variant="outline" className="h-14 border-2 border-red-300 px-4 text-red-700 hover:bg-red-50" onClick={() => setPreemptOpen(true)}>
-            <Zap className="mr-2 h-5 w-5" />P1 lot first
-          </Button>,
-        )
-      }
-    }
-    if (task.status === 'PAUSED') {
-      items.push(
-        <Button key="resume" className="h-14 min-w-[10rem] bg-emerald-600 px-6 text-xl font-bold text-white hover:bg-emerald-700"
+    } else if (task.status === 'PAUSED') {
+      primary = (
+        <Button key="resume" className="h-14 flex-1 bg-emerald-600 px-6 text-xl font-bold text-white hover:bg-emerald-700"
           disabled={!!woBlock || resumeMutation.isPending || !!onBreak} onClick={() => resumeMutation.mutate()}>
           <Play className="mr-2 h-6 w-6" />{resumeMutation.isPending ? 'Resuming…' : 'Resume'}
-        </Button>,
+        </Button>
       )
     }
+
     if (!onBreak) {
-      items.push(
-        <Button key="break" variant="outline" className="h-14 border-2 border-sky-400 px-4 text-sky-800 hover:bg-sky-50" onClick={() => setBreakOpen(true)}>
-          <Coffee className="mr-2 h-5 w-5" />Break
-        </Button>,
-      )
+      more.push({ key: 'break', label: 'Take a break', hint: 'Lunch, tea or washroom — you choose if the machine keeps running', icon: Coffee, tone: 'sky', onClick: () => setBreakOpen(true) })
     }
     if (task.machine && (started || task.status === 'ASSIGNED')) {
-      items.push(
-        <Button key="handover" variant="outline" className="h-14 border-2 px-4 text-lg" onClick={() => setHandoverOpen(true)}>
-          <ArrowRightLeft className="mr-2 h-5 w-5" />Hand over
-        </Button>,
-      )
+      more.push({ key: 'handover', label: 'Hand over the machine', hint: 'Another operator or the next shift takes over', icon: ArrowRightLeft, onClick: () => setHandoverOpen(true) })
+    }
+    if (task.status === 'IN_PROGRESS') {
+      more.push({ key: 'breakdown', label: 'Machine breakdown', hint: 'Pauses the job and calls maintenance', icon: AlertOctagon, tone: 'red', disabled: pauseMutation.isPending, onClick: () => { setPauseReason('BREAKDOWN'); setPauseOpen(true) } })
+      more.push({ key: 'urgent', label: 'Urgent stop', hint: 'Stop the machine now and decide about the piece', icon: OctagonX, tone: 'red', disabled: pauseMutation.isPending, onClick: () => setUrgentOpen(true) })
+      if (supervisor && task.machine) {
+        more.push({ key: 'p1', label: 'Run a P1 lot first', hint: 'Pause this job and put the P1 job on the machine', icon: Zap, tone: 'red', onClick: () => setPreemptOpen(true) })
+      }
+    }
+    if ((task.status === 'OPEN' || task.status === 'ASSIGNED') && task.machine) {
+      more.push({ key: 'machine', label: 'Use another machine', hint: 'Start this job on a different machine', icon: Cpu, disabled: !!woBlock || startMutation.isPending, onClick: () => setMachineOpen(true) })
     }
     if (started) {
-      items.push(
-        <Button key="finish" variant="outline" className="h-14 border-2 px-5 text-lg" disabled={!!woBlock} onClick={() => setFinishOpen(true)}>
-          <Square className="mr-2 h-5 w-5" />Finish task
-        </Button>,
-      )
+      more.push({ key: 'finish', label: 'Finish the job', hint: 'All pieces are done', icon: Square, disabled: !!woBlock, onClick: () => setFinishOpen(true) })
     }
-    return items
+    return { primary, more }
   }
 
   /** Live counts and progress */
@@ -632,3 +649,14 @@ function Notice({ tone, children }: { tone: 'amber' | 'red' | 'slate'; children:
   )
 }
 
+
+/** One entry of the "More" list: an action that is not the main button */
+interface MoreAction {
+  key: string
+  label: string
+  hint: string
+  icon: React.ElementType
+  tone?: 'red' | 'sky'
+  disabled?: boolean
+  onClick: () => void
+}

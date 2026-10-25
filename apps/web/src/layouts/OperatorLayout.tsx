@@ -56,7 +56,7 @@ export function OperatorLayout() {
             end={end}
             className={({ isActive }) =>
               cn(
-                'flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium transition-colors sm:gap-1 sm:py-3',
+                'flex min-h-[3.75rem] flex-col items-center justify-center gap-0.5 py-2 text-xs font-semibold transition-colors sm:gap-1 sm:py-3 sm:text-sm',
                 isActive
                   ? 'text-primary border-t-2 border-primary -mt-px'
                   : 'text-muted-foreground hover:text-foreground'
@@ -65,7 +65,7 @@ export function OperatorLayout() {
           >
             {({ isActive }) => (
               <>
-                <Icon className={cn('h-5 w-5', isActive ? 'text-primary' : 'text-muted-foreground')} />
+                <Icon className={cn('h-6 w-6', isActive ? 'text-primary' : 'text-muted-foreground')} />
                 {label}
               </>
             )}
