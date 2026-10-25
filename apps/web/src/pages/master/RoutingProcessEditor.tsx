@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -27,6 +28,8 @@ import { formatCurrency } from '@/lib/utils'
 
 const COOLANT_TYPES = ['DRY', 'FLOOD', 'MIST', 'THROUGH_SPINDLE']
 const QUALITY_CHECK_TYPES = ['NONE', 'FIRST_PIECE', 'PATROL', 'FINAL']
+/** Operations without a machine setup: no setting approval */
+const NO_SETUP_TYPES = ['INSPECTION', 'QUALITY_CHECK', 'DEBURRING', 'ASSEMBLY', 'EXTERNAL']
 /** Radix Select can't use '' as an item value — this stands for "none" */
 const NONE = '__none__'
 
@@ -37,7 +40,7 @@ interface EditableOp extends Omit<RoutingOperation, 'tools' | 'gauges'> {
 }
 
 const blankOp = (routingId: string): EditableOp => ({
-  id: '', _tempId: Math.random().toString(36).slice(2), routingId, sequence: 0, operationId: '', isExternal: false, tools: [], gauges: [],
+  id: '', _tempId: Math.random().toString(36).slice(2), routingId, sequence: 0, operationId: '', isExternal: false, settingApprovalRequired: true, tools: [], gauges: [],
 })
 const blankTool = (): OperationTool => ({ toolPosition: '', toolId: '', quantity: 1 })
 const blankGauge = (): OperationGauge => ({ parameter: '', unit: 'mm', checkFrequency: 'FIRST_PIECE' })
@@ -118,8 +121,9 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
         workInstructions: op.workInstructions,
         qualityCheckType: op.qualityCheckType,
         inspectionFrequency: num(op.inspectionFrequency),
-        // blank → null (the shop default); undefined would be dropped and the old value kept
-        firstOffQty: op.isExternal ? null : num(op.firstOffQty) ?? null,
+        // Setting approval toggle; outsourced steps never have one. Blank size → null (the shop default)
+        settingApprovalRequired: op.isExternal ? false : op.settingApprovalRequired !== false,
+        firstOffQty: op.isExternal || op.settingApprovalRequired === false ? null : num(op.firstOffQty) ?? null,
         ncProgramRef: mc(op.ncProgramRef),
         sequence: i + 1,
         tools: ext ? [] : op.tools.filter(t => t.toolId).map(t => ({
@@ -238,7 +242,12 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   {readOnly ? (
                     <span className="font-medium">{opName || 'Unknown operation'}</span>
                   ) : (
-                    <Select value={op.operationId || undefined} onValueChange={v => updateOp(opIndex, 'operationId', v)}>
+                    <Select value={op.operationId || undefined} onValueChange={v => {
+                      updateOp(opIndex, 'operationId', v)
+                      // inspection, deburring, assembly… have no machine setup to approve
+                      const type = (allOperations as { id: string; operationType?: string }[]).find(o => o.id === v)?.operationType
+                      if (type && NO_SETUP_TYPES.includes(type)) updateOp(opIndex, 'settingApprovalRequired', false)
+                    }}>
                       <SelectTrigger className={`h-8 w-56 text-xs ${ed}`}><SelectValue placeholder="Select operation..." /></SelectTrigger>
                       <SelectContent>
                         {(allOperations as any[]).map((o: any) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}
@@ -436,7 +445,26 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                             </SelectContent>
                           </Select>
                         ))}
-                        {field('First pieces for setting approval (blank = shop default, 0 = none)', <Input className={`h-8 text-xs ${ed}`} type="number" min={0} max={50} value={op.firstOffQty ?? ''} onChange={e => updateOp(opIndex, 'firstOffQty', e.target.value)} placeholder="5" disabled={readOnly || op.isExternal} />)}
+                        {!op.isExternal && (
+                          <div className="col-span-full rounded-md border bg-muted/20 p-3">
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="text-sm font-medium">Setting approval</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {op.settingApprovalRequired === false
+                                    ? 'Off — all pieces can be made straight away on this step.'
+                                    : `On — the first ${num(op.firstOffQty) ?? 5} pieces are made and approved before the rest.`}
+                                </p>
+                              </div>
+                              <Switch checked={op.settingApprovalRequired !== false} onCheckedChange={v => updateOp(opIndex, 'settingApprovalRequired', v)} disabled={readOnly} aria-label="Setting approval" />
+                            </div>
+                            {op.settingApprovalRequired !== false && (
+                              <div className="mt-3 max-w-[16rem]">
+                                {field('Pieces to approve first (blank = 5)', <Input className={`h-8 text-xs ${ed}`} type="number" min={1} max={50} value={op.firstOffQty ?? ''} onChange={e => updateOp(opIndex, 'firstOffQty', e.target.value)} placeholder="5" disabled={readOnly} />)}
+                              </div>
+                            )}
+                          </div>
+                        )}
                         {field('Inspection frequency (every N pcs)', <Input className={`h-8 text-xs ${ed}`} type="number" value={op.inspectionFrequency ?? ''} onChange={e => updateOp(opIndex, 'inspectionFrequency', e.target.value)} placeholder="e.g. 10" disabled={readOnly} />)}
                       </div>
                       <div className="overflow-x-auto rounded-md border">

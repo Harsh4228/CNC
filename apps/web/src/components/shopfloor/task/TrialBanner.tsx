@@ -33,6 +33,7 @@ export function TrialBanner({ trial, running, canAct, pending, onSend }: Props) 
   }
 
   const waiting = trial.status === 'WAITING'
+  // After a rejection the rejected pieces are out; once the next trial pieces are made it can be sent again
   const rejected = trial.status === 'REJECTED'
   const ready = trial.canSend
   const tone = waiting ? 'border-blue-400 bg-blue-50 text-blue-950' : rejected ? 'border-red-400 bg-red-50 text-red-950' : ready ? 'border-emerald-400 bg-emerald-50 text-emerald-950' : 'border-amber-400 bg-amber-50 text-amber-950'
@@ -45,7 +46,7 @@ export function TrialBanner({ trial, running, canAct, pending, onSend }: Props) 
         <Icon className={cn('mt-0.5 h-6 w-6 shrink-0', waiting && 'animate-pulse')} />
         <div className="min-w-0 flex-1">
           <p className="text-base font-bold leading-tight">
-            {waiting ? 'Waiting for setting approval' : rejected ? 'Setting rejected' : ready ? `First ${trial.qty} ready — send for approval` : `Make the first ${trial.qty} piece${trial.qty === 1 ? '' : 's'}`}
+            {waiting ? 'Waiting for setting approval' : rejected ? 'Setting rejected — pieces rejected' : ready ? `${trial.qty} piece${trial.qty === 1 ? '' : 's'} ready — send for approval` : `Make the first ${trial.qty} piece${trial.qty === 1 ? '' : 's'}`}
           </p>
           <p className="text-sm">{trial.message}</p>
           {trial.approval && (waiting || rejected) && <p className="text-xs opacity-80">Report {trial.approval.approvalNo}</p>}
