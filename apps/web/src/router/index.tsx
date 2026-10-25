@@ -47,6 +47,13 @@ const routeError = <RouteError />
 // Shorthand for wrapping a lazy element
 const lp = lazy_page
 
+/** /stores/lots?materialId=… → Stock, Material lots tab, same filter */
+function LotsRedirect() {
+  const { search } = useLocation()
+  const materialId = new URLSearchParams(search).get('materialId')
+  return <Navigate to={`/stores/stock?tab=lots${materialId ? `&materialId=${encodeURIComponent(materialId)}` : ''}`} replace />
+}
+
 export const router = createBrowserRouter([
   {
     element: <RootLayout />,
@@ -358,7 +365,8 @@ export const router = createBrowserRouter([
 
           // ── Stores ─────────────────────────────────────────────────────
           { path: 'stores/stock',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/Stock'))}</ProtectedRoute> },
-          { path: 'stores/lots',      element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/MaterialLots'))}</ProtectedRoute> },
+          // Material Lots is now a tab of Stock; the old address keeps working and keeps the ?materialId= filter
+          { path: 'stores/lots',      element: <LotsRedirect /> },
           // Item Inward lives under Master Data now; the old addresses keep working
           { path: 'master/item-inward',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/master/ItemInward'))}</ProtectedRoute> },
           { path: 'master/item-inward/new', element: <ProtectedRoute module="stores">{lp(() => import('@/pages/master/ItemInwardForm'))}</ProtectedRoute> },

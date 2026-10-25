@@ -67,7 +67,6 @@ const navItems: NavItem[] = [
     label: 'Stores', icon: Warehouse, module: 'stores',
     children: [
       { label: 'Stock', href: '/stores/stock', icon: Box, module: 'stores' },
-      { label: 'Material Lots', href: '/stores/lots', icon: Layers, module: 'stores' },
       { label: 'Issuance', href: '/stores/issuance', icon: Send, module: 'stores' },
       { label: 'Ledger', href: '/stores/ledger', icon: Receipt, module: 'stores' },
     ],
