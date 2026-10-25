@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { masterApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { AddNewButton } from './AddNewButton'
 
 interface MaterialComboboxProps {
   value?: string
@@ -15,11 +16,13 @@ interface MaterialComboboxProps {
   placeholder?: string
   disabled?: boolean
   className?: string
+  /** Show a small "+" beside the picker that opens the page adding a new material (hidden without permission). Leave off for filters. */
+  addNew?: boolean
   /** Only the shop's own materials (OWN) or only customers' (CUSTOMER) */
   ownerType?: 'OWN' | 'CUSTOMER'
 }
 
-export function MaterialCombobox({ value, onChange, selectedName, placeholder = 'Select material...', disabled, className, ownerType }: MaterialComboboxProps) {
+export function MaterialCombobox({ value, onChange, selectedName, placeholder = 'Select material...', disabled, className, addNew, ownerType }: MaterialComboboxProps) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
 
@@ -47,7 +50,7 @@ export function MaterialCombobox({ value, onChange, selectedName, placeholder = 
     onChange('')
   }
 
-  return (
+  const picker = (
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setSearch('') }}>
       <PopoverTrigger asChild>
         <Button
@@ -102,5 +105,13 @@ export function MaterialCombobox({ value, onChange, selectedName, placeholder = 
         </div>
       </PopoverContent>
     </Popover>
+  )
+
+  if (!addNew || disabled) return picker
+  return (
+    <div className="flex items-center gap-1.5">
+      <div className="min-w-0 flex-1">{picker}</div>
+      <AddNewButton entity="material" />
+    </div>
   )
 }

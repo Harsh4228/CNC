@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Modal } from '@/components/shared/Modal'
+import { WithAdd } from '@/components/shared/AddNewButton'
 import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
@@ -62,13 +63,15 @@ export function AssignTaskDialog({ task, focus = 'all', onClose }: {
       <div className="space-y-4">
         {focus !== 'operator' && (
           <FormField label="Machine" hint={started ? 'This task has started — split off the pieces not started to move them to another machine.' : undefined}>
-            <MachinePicker machineType={task?.machineType} value={machineId} onChange={setMachineId}
-              clearLabel="No machine (back to Unassigned)" disabled={started} />
+            <WithAdd entity="machine" tall>
+              <MachinePicker machineType={task?.machineType} value={machineId} onChange={setMachineId}
+                clearLabel="No machine (back to Unassigned)" disabled={started} />
+            </WithAdd>
           </FormField>
         )}
         {focus !== 'machine' && (
           <FormField label="Operator">
-            <OperatorPicker value={operatorId} onChange={setOperatorId} />
+            <WithAdd entity="employee" tall><OperatorPicker value={operatorId} onChange={setOperatorId} /></WithAdd>
           </FormField>
         )}
         {focus !== 'operator' && machineId && !started && (

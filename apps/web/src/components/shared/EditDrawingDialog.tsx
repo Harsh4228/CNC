@@ -81,7 +81,7 @@ export function EditDrawingDialog({ drawing, onOpenChange }: EditDrawingDialogPr
         </FormField>
         <FormField label="Title" className="col-span-2"><Input {...register('title')} /></FormField>
         <FormField label="Item" className="col-span-2" hint="Clear to move it back to Unassigned (not allowed for an item's only drawing)">
-          <ItemCombobox value={values.itemId} onChange={(id) => setValue('itemId', id)} />
+          <ItemCombobox value={values.itemId} onChange={(id) => setValue('itemId', id)} addNew />
         </FormField>
         {values.itemId && (
           <label className="col-span-2 flex items-center gap-2 text-sm">

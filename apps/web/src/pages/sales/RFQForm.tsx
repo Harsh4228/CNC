@@ -62,6 +62,7 @@ export default function RFQForm() {
                 value={field.value}
                 onChange={field.onChange}
                 placeholder="Search and select customer..."
+                addNew
               />
             )}
           />

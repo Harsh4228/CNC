@@ -384,6 +384,7 @@ export default function PurchaseOrderDetail() {
               name="materialId"
               render={({ field }) => (
                 <MaterialCombobox
+                  addNew
                   value={field.value}
                   onChange={(id, m) => { field.onChange(id); setPickedMat(m ? { unit: m.unit, weightPerPieceKg: m.weightPerPieceKg } : null) }}
                 />

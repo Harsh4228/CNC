@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { masterApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { AddNewButton } from './AddNewButton'
 
 interface ItemComboboxProps {
   value?: string
@@ -14,9 +15,11 @@ interface ItemComboboxProps {
   placeholder?: string
   disabled?: boolean
   className?: string
+  /** Show a small "+" beside the picker that opens the page adding a new item (hidden without permission). Leave off for filters. */
+  addNew?: boolean
 }
 
-export function ItemCombobox({ value, onChange, placeholder = 'Select item...', disabled, className }: ItemComboboxProps) {
+export function ItemCombobox({ value, onChange, placeholder = 'Select item...', disabled, className, addNew }: ItemComboboxProps) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
 
@@ -51,7 +54,7 @@ export function ItemCombobox({ value, onChange, placeholder = 'Select item...', 
     onChange('')
   }
 
-  return (
+  const picker = (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
@@ -108,5 +111,13 @@ export function ItemCombobox({ value, onChange, placeholder = 'Select item...', 
         </div>
       </PopoverContent>
     </Popover>
+  )
+
+  if (!addNew || disabled) return picker
+  return (
+    <div className="flex items-center gap-1.5">
+      <div className="min-w-0 flex-1">{picker}</div>
+      <AddNewButton entity="item" />
+    </div>
   )
 }

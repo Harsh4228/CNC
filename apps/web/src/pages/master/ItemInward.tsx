@@ -59,8 +59,8 @@ export default function ItemInward() {
       <PageHeader
         title="Item Inward"
         description="Items received on a challan, from vendors and customers"
-        breadcrumbs={[{ label: 'Stores' }, { label: 'Item Inward' }]}
-        actions={<Button onClick={() => navigate('/stores/item-inward/new')}><Plus className="mr-2 h-4 w-4" />Receive Items</Button>}
+        breadcrumbs={[{ label: 'Master Data' }, { label: 'Item Inward' }]}
+        actions={<Button onClick={() => navigate('/master/item-inward/new')}><Plus className="mr-2 h-4 w-4" />Receive Items</Button>}
       />
       <DataTable
         columns={columns}

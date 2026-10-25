@@ -168,7 +168,7 @@ export default function SettingApprovalForm() {
         <p className="flex items-center gap-1 text-xs font-medium text-indigo-900"><Wand2 className="h-3.5 w-3.5" />Fill from the item's routing step</p>
         <div className="flex flex-wrap items-end gap-2">
           <div className="min-w-[220px] flex-1">
-            <ItemCombobox value={pickItemId} onChange={(v: string) => { setPickItemId(v); setPickStepId('') }} placeholder="Item…" />
+            <ItemCombobox addNew value={pickItemId} onChange={(v: string) => { setPickItemId(v); setPickStepId('') }} placeholder="Item…" />
           </div>
           <select value={pickStepId} onChange={e => setPickStepId(e.target.value)} disabled={!pickItemId}
             className="h-9 min-w-[200px] rounded-md border bg-background px-2 text-sm">

@@ -4,7 +4,6 @@ import { useForm, Controller } from 'react-hook-form'
 import { useSearchParams } from 'react-router-dom'
 import { ColumnDef } from '@tanstack/react-table'
 import { Eye, SlidersHorizontal } from 'lucide-react'
-import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
@@ -45,7 +44,8 @@ const LOT_STATUS_COLORS: Record<string, string> = {
 type AdjustForm = { qty: string; notes: string }
 type StatusForm = { status: string }
 
-export default function MaterialLots() {
+/** Material lots: receipts, status and adjustments. The "Material lots" tab of Stores → Stock. */
+export function MaterialLotsTab() {
   const qc = useQueryClient()
   const [searchParams] = useSearchParams()
   const [page, setPage] = useState(1)
@@ -182,12 +182,6 @@ export default function MaterialLots() {
 
   return (
     <div>
-      <PageHeader
-        title="Material Lots"
-        description="Track material lots, receipts, and inventory"
-        breadcrumbs={[{ label: 'Stores' }, { label: 'Material Lots' }]}
-      />
-
       <div className="mb-4 flex items-end gap-4 px-1">
         <FormField label="Filter by Material" className="w-80">
           <MaterialCombobox

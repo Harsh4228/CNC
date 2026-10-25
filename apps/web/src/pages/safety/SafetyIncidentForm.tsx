@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
+import { WithAdd } from '@/components/shared/AddNewButton'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -91,6 +92,7 @@ export default function SafetyIncidentForm() {
         </FormField>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormField label="Machine Involved">
+            <WithAdd entity="machine">
             <Select onValueChange={(v) => form.setValue('machineId', v)}>
               <SelectTrigger><SelectValue placeholder="Select machine (optional)" /></SelectTrigger>
               <SelectContent>
@@ -100,8 +102,10 @@ export default function SafetyIncidentForm() {
                 ))}
               </SelectContent>
             </Select>
+            </WithAdd>
           </FormField>
           <FormField label="Employee Involved">
+            <WithAdd entity="employee">
             <Select onValueChange={(v) => form.setValue('employeeId', v)}>
               <SelectTrigger><SelectValue placeholder="Select employee (optional)" /></SelectTrigger>
               <SelectContent>
@@ -111,6 +115,7 @@ export default function SafetyIncidentForm() {
                 ))}
               </SelectContent>
             </Select>
+            </WithAdd>
           </FormField>
         </div>
         <FormField label="Description" required error={form.formState.errors.description?.message}>

@@ -67,7 +67,7 @@ export default function ItemInwardForm() {
     onSuccess: (r: any) => {
       for (const k of ['item-receipts', 'item-lots', 'customer-item-ledger']) qc.invalidateQueries({ queryKey: [k] })
       toast({ title: `${r.receiptNo} booked`, description: 'Items are in stock.' })
-      navigate('/stores/item-inward')
+      navigate('/master/item-inward')
     },
     onError: (e: any) => toast({ title: 'Could not book the challan', description: e?.response?.data?.message, variant: 'destructive' }),
   })
@@ -87,8 +87,8 @@ export default function ItemInwardForm() {
     <FormPage
       title="Receive Items"
       description="Book the items that arrived on a challan."
-      breadcrumbs={[{ label: 'Stores' }, { label: 'Item Inward', href: '/stores/item-inward' }, { label: 'New' }]}
-      backTo="/stores/item-inward"
+      breadcrumbs={[{ label: 'Master Data' }, { label: 'Item Inward', href: '/master/item-inward' }, { label: 'New' }]}
+      backTo="/master/item-inward"
       onSubmit={handleSubmit((d) => save.mutate(d))}
       saving={save.isPending}
       submitLabel="Book Receipt"
@@ -107,12 +107,12 @@ export default function ItemInwardForm() {
           {fromCustomer ? (
             <FormField label="Customer" required error={errors.customerId?.message}>
               <Controller control={control} name="customerId" rules={{ required: 'Select the customer' }}
-                render={({ field }) => <CustomerCombobox value={field.value} onChange={field.onChange} />} />
+                render={({ field }) => <CustomerCombobox value={field.value} onChange={field.onChange} addNew />} />
             </FormField>
           ) : (
             <FormField label="Vendor" required error={errors.vendorId?.message}>
               <Controller control={control} name="vendorId" rules={{ required: 'Select the vendor' }}
-                render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} />} />
+                render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} addNew />} />
             </FormField>
           )}
           <FormField label="Challan No." required error={errors.challanNo?.message}>
@@ -152,6 +152,7 @@ export default function ItemInwardForm() {
                       <Controller control={control} name={`items.${i}.itemId`} rules={{ required: 'Select an item' }}
                         render={({ field: f }) => (
                           <ItemCombobox
+                            addNew
                             value={f.value}
                             onChange={(id, it) => {
                               f.onChange(id)

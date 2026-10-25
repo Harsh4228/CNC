@@ -1,129 +1,46 @@
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { ColumnDef } from '@tanstack/react-table'
-import { Package, XCircle, BookOpen } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { DataTable } from '@/components/shared/DataTable'
-import { KPICard } from '@/components/shared/KPICard'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { storesApi } from '@/lib/api'
-import { formatQty } from '@/lib/utils'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { MaterialStock } from './MaterialStock'
+import { ItemStockTab } from './ItemStockTab'
+import { MaterialLotsTab } from './MaterialLotsTab'
 
-type StockRow = {
-  materialId: string
-  code: string
-  name: string
-  materialType: string
-  unit: string
-  weightPerPieceKg: string | null
-  totalAvailable: number
-  lotCount: number
-  stockStatus: 'OK' | 'OUT'
-}
+const TABS = ['materials', 'items', 'lots'] as const
+type Tab = (typeof TABS)[number]
 
-const statusColors: Record<string, string> = {
-  OK: 'bg-green-100 text-green-800',
-  OUT: 'bg-red-100 text-red-800',
-}
-
+/**
+ * Stores → Stock: everything on the shelf in one place — materials (bar, consumables, spares), items (parts that came
+ * in to be machined, with their owner: your own or the customer's) and the material lots behind the materials.
+ * The tab is kept in the address (?tab=items, ?tab=lots); ?materialId= filters the lots tab.
+ */
 export default function Stock() {
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'materials'
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['stock', page, search],
-    queryFn: () => storesApi.getStock({ page, pageSize: 20, search: search || undefined }),
-    select: (d: any) => d,
-  })
-
-  const items: StockRow[] = data?.items ?? []
-  // Counts cover every matching material (computed by the API), not just this page
-  const outCount = data?.summary?.outCount ?? 0
-
-  const columns: ColumnDef<StockRow>[] = [
-    {
-      id: 'material',
-      header: 'Material',
-      cell: ({ row: { original: r } }) => (
-        <div>
-          <p className="font-medium">{r.name}</p>
-          <p className="text-xs text-muted-foreground font-mono">{r.code}</p>
-        </div>
-      ),
-    },
-    {
-      accessorKey: 'materialType',
-      header: 'Type',
-      cell: ({ getValue }) => <Badge variant="outline" className="text-xs">{getValue() as string}</Badge>,
-    },
-    {
-      accessorKey: 'unit',
-      header: 'Unit',
-    },
-    {
-      id: 'stock',
-      header: 'Available Qty',
-      cell: ({ row: { original: r } }) => (
-        <span className={
-          r.stockStatus === 'OUT' ? 'text-red-600 font-bold' :
-          'font-medium'
-        }>
-          {formatQty(r.totalAvailable, r.unit, r.weightPerPieceKg)}
-        </span>
-      ),
-    },
-    {
-      accessorKey: 'lotCount',
-      header: 'Lots',
-      cell: ({ getValue }) => <span className="text-sm">{getValue() as number}</span>,
-    },
-    {
-      id: 'status',
-      header: 'Status',
-      cell: ({ row: { original: r } }) => (
-        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusColors[r.stockStatus]}`}>
-          {r.stockStatus}
-        </span>
-      ),
-    },
-    {
-      id: 'actions',
-      header: '',
-      cell: ({ row }) => (
-        <Button variant="ghost" size="sm" asChild>
-          <Link to={`/stores/ledger?materialId=${row.original.materialId}`}>
-            <BookOpen className="h-3.5 w-3.5" />
-          </Link>
-        </Button>
-      ),
-    },
-  ]
+  const choose = (v: string) => {
+    // the material filter belongs to the lots tab only
+    const next = new URLSearchParams()
+    if (v !== 'materials') next.set('tab', v)
+    setParams(next, { replace: true })
+  }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title="Stock"
-        description="Current material stock levels"
+        description="What is on the shelf: materials, items and material lots"
         breadcrumbs={[{ label: 'Stores' }, { label: 'Stock' }]}
       />
-
-      <div className="grid grid-cols-2 gap-4">
-        <KPICard title="Total Materials" value={data?.total ?? 0} icon={Package} color="blue" />
-        <KPICard title="Out of Stock" value={outCount} icon={XCircle} color="red" />
-      </div>
-
-      <DataTable
-        columns={columns}
-        data={items}
-        isLoading={isLoading}
-        pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
-        searchable
-        onSearch={setSearch}
-        searchPlaceholder="Search materials..."
-      />
+      <Tabs value={tab} onValueChange={choose}>
+        <TabsList>
+          <TabsTrigger value="materials">Materials</TabsTrigger>
+          <TabsTrigger value="items">Items</TabsTrigger>
+          <TabsTrigger value="lots">Material lots</TabsTrigger>
+        </TabsList>
+        <TabsContent value="materials" className="mt-4"><MaterialStock /></TabsContent>
+        <TabsContent value="items" className="mt-4"><ItemStockTab /></TabsContent>
+        <TabsContent value="lots" className="mt-4"><MaterialLotsTab /></TabsContent>
+      </Tabs>
     </div>
   )
 }

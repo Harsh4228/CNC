@@ -332,6 +332,7 @@ export default function MaterialIssuance() {
               rules={{ required: 'Material is required' }}
               render={({ field }) => (
                 <MaterialCombobox
+                  addNew
                   value={field.value}
                   onChange={(id) => {
                     field.onChange(id)
@@ -466,6 +467,7 @@ export default function MaterialIssuance() {
               rules={{ required: 'Material is required' }}
               render={({ field }) => (
                 <MaterialCombobox
+                  addNew
                   value={field.value}
                   onChange={(id) => {
                     field.onChange(id)

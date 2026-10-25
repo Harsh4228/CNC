@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
 import { Modal } from '@/components/shared/Modal'
+import { WithAdd } from '@/components/shared/AddNewButton'
 import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -88,12 +89,12 @@ export function SplitTaskDialog({ task, onClose }: { task: TaskSummary | null; o
         <div className="grid gap-4 sm:grid-cols-2">
           {!task?.isExternal && (
             <FormField label="Machine for the new task" hint={task?.machineType ? `${humanize(task.machineType)} machines` : undefined}>
-              <MachinePicker machineType={task?.machineType} value={machineId} onChange={setMachineId} clearLabel="No machine yet (Unassigned)" />
+              <WithAdd entity="machine" tall><MachinePicker machineType={task?.machineType} value={machineId} onChange={setMachineId} clearLabel="No machine yet (Unassigned)" /></WithAdd>
             </FormField>
           )}
           {!task?.isExternal && (
             <FormField label="Operator for the new task">
-              <OperatorPicker value={operatorId} onChange={setOperatorId} />
+              <WithAdd entity="employee" tall><OperatorPicker value={operatorId} onChange={setOperatorId} /></WithAdd>
             </FormField>
           )}
         </div>

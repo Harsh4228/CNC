@@ -272,7 +272,7 @@ function ItemDetailPage() {
                       name="customerId"
                       control={ctrlItem}
                       render={({ field }) => (
-                        <CustomerCombobox value={field.value} onChange={field.onChange} placeholder={(item as any)?.itemType === 'JOB_WORK' ? 'Select the customer…' : 'Link to customer (optional)…'} />
+                        <CustomerCombobox addNew value={field.value} onChange={field.onChange} placeholder={(item as any)?.itemType === 'JOB_WORK' ? 'Select the customer…' : 'Link to customer (optional)…'} />
                       )}
                     />
                   </FormField>

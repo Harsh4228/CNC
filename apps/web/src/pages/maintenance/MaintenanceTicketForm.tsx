@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
+import { WithAdd } from '@/components/shared/AddNewButton'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
@@ -60,6 +61,7 @@ export default function MaintenanceTicketForm() {
             control={control}
             name="machineId"
             render={({ field }) => (
+              <WithAdd entity="machine">
               <Select value={field.value} onValueChange={field.onChange}>
                 <SelectTrigger><SelectValue placeholder="Select machine" /></SelectTrigger>
                 <SelectContent>
@@ -68,6 +70,7 @@ export default function MaintenanceTicketForm() {
                   ))}
                 </SelectContent>
               </Select>
+              </WithAdd>
             )}
           />
         </FormField>
