@@ -122,9 +122,9 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
   const booked = Object.entries(timeline.minutesByActivity).filter(([, m]) => (m ?? 0) > 0) as [ActivityType, number][]
 
   return (
-    <div className="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
+    <div className="space-y-2.5 rounded-xl border bg-white p-3 shadow-sm sm:p-4">
       <div className="space-y-0.5">
-        <p className="flex items-center gap-2 text-lg font-bold"><Timer className="h-5 w-5" />Work timer</p>
+        <p className="flex items-center gap-2 text-base font-bold"><Timer className="h-5 w-5" />Work timer</p>
         <p className="text-sm text-muted-foreground">
           {piece ? <>Time goes to <b className="text-foreground">piece {piece.pieceNo}</b>. Tap what you are doing now.</> : 'Tap what you are doing now. Pick one piece above for loading, cycle and checking.'}
         </p>
@@ -136,12 +136,12 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
             <p className="text-sm uppercase tracking-widest opacity-90">
               {ACTIVITY_LABEL[current.activity]}{current.serialNo ? ` · ${current.serialNo}` : ''}
             </p>
-            <p className="font-mono text-5xl font-bold tabular-nums sm:text-6xl">{clock(runningSec)}</p>
+            <p className="font-mono text-4xl font-bold tabular-nums sm:text-6xl">{clock(runningSec)}</p>
           </>
         ) : (
           <>
             <p className="text-sm uppercase tracking-widest opacity-90">No timer running</p>
-            <p className="font-mono text-5xl font-bold sm:text-6xl">--:--</p>
+            <p className="font-mono text-4xl font-bold sm:text-6xl">--:--</p>
           </>
         )}
       </div>
@@ -164,7 +164,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
                 title={block ?? undefined}
                 onClick={() => tap(a.key, a.perPiece ? piece : null)}
                 className={cn(
-                  'flex min-h-[4.5rem] min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 py-2 text-center text-sm font-semibold leading-tight transition-colors disabled:cursor-not-allowed',
+                  'flex min-h-[3.5rem] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-1 py-1.5 text-center text-xs font-semibold leading-tight sm:min-h-[4.5rem] sm:gap-1 sm:text-sm transition-colors disabled:cursor-not-allowed',
                   running ? `${TONE[a.key]} border-transparent text-white` : 'border-slate-200 bg-white text-slate-800 hover:border-slate-400',
                   (!canAct || block) && 'opacity-40',
                 )}
@@ -177,7 +177,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
             type="button"
             disabled={!canStop || !current}
             onClick={() => tap(null, null)}
-            className="flex min-h-[4.5rem] min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-slate-400 bg-slate-100 px-1 py-2 text-sm font-semibold text-slate-800 disabled:opacity-40"
+            className="flex min-h-[3.5rem] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-slate-400 bg-slate-100 px-1 py-1.5 text-xs font-semibold sm:min-h-[4.5rem] sm:text-sm text-slate-800 disabled:opacity-40"
           >
             <Square className="h-6 w-6" />Stop
           </button>

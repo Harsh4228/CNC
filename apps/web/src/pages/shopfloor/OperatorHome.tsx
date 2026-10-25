@@ -216,7 +216,7 @@ export default function OperatorHome() {
       {/* Who · shift · today's numbers — one compact strip */}
       <ShiftHeader name={displayName} good={totalGood} rejected={totalReject} done={summary?.completedToday ?? history.length} />
 
-      <div className="space-y-3 p-3 sm:space-y-4 sm:p-4">
+      <div className="space-y-2.5 p-3 sm:space-y-4 sm:p-4">
         {noSummary && (
           <div className="flex items-center justify-between gap-2 text-sm text-red-700">
             <span>Could not load today's numbers.</span>
@@ -257,7 +257,7 @@ export default function OperatorHome() {
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') openSingleMatch(search) }}
               placeholder="Find job — WO, item, lot no…"
-              className="h-12 w-full rounded-xl border-2 bg-white pl-10 pr-10 text-base outline-none focus:border-primary sm:h-14 sm:pl-11 sm:pr-11 sm:text-lg"
+              className="h-10 w-full rounded-xl border-2 bg-white pl-9 pr-10 text-sm outline-none focus:border-primary sm:h-14 sm:text-base sm:pl-11 sm:pr-11 sm:text-lg"
             />
             {search && (
               <button type="button" aria-label="Clear" onClick={() => setSearch('')}
@@ -266,7 +266,7 @@ export default function OperatorHome() {
               </button>
             )}
           </div>
-          <Button className="h-12 px-4 text-base sm:h-14 sm:px-5 sm:text-lg" onClick={() => setScanOpen(true)}><ScanLine className="mr-1.5 h-5 w-5 sm:mr-2 sm:h-6 sm:w-6" />Scan</Button>
+          <Button className="h-10 px-3 text-sm sm:h-14 sm:px-5 sm:text-lg" onClick={() => setScanOpen(true)}><ScanLine className="mr-1.5 h-4 w-4 sm:mr-2 sm:h-6 sm:w-6" />Scan</Button>
         </div>
 
         {/* Three tabs instead of one long page */}
@@ -413,7 +413,7 @@ function ShiftHeader({ name, good, rejected, done }: { name: string; good: React
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-white px-3 py-2.5 shadow-sm sm:gap-3 sm:px-4 sm:py-3">
       <div className="min-w-0">
-        <p className="truncate text-base font-bold sm:text-xl">Hello, {name}</p>
+        <p className="truncate text-sm font-bold sm:text-xl">Hello, {name}</p>
         <p className="text-xs text-muted-foreground sm:text-sm">{getShiftLabel(time)} · <span className="font-mono">{format(time, 'HH:mm')}</span></p>
       </div>
       <div className="flex gap-1.5 sm:gap-2">
@@ -438,7 +438,7 @@ function MachineButton({ active, onClick, label, status }: { active: boolean; on
   const dot = status === 'RUNNING' ? 'bg-emerald-500' : status === 'BREAKDOWN' ? 'bg-red-500' : status === 'MAINTENANCE' ? 'bg-amber-500' : status ? 'bg-slate-400' : ''
   return (
     <button type="button" onClick={onClick}
-      className={cn('flex h-11 shrink-0 items-center gap-2 rounded-full border-2 px-3.5 text-sm font-semibold transition-colors sm:h-12 sm:px-4 sm:text-base',
+      className={cn('flex h-9 shrink-0 items-center gap-1.5 rounded-full border-2 px-3 text-xs font-semibold transition-colors sm:h-12 sm:gap-2 sm:px-4 sm:text-base',
         active ? 'border-primary bg-primary text-primary-foreground' : 'border-slate-200 bg-white text-foreground hover:border-primary/50')}>
       {status && <span className={cn('h-2.5 w-2.5 rounded-full sm:h-3 sm:w-3', dot, status === 'RUNNING' && 'animate-pulse')} />}
       <span className="font-mono">{label}</span>
@@ -449,7 +449,7 @@ function MachineButton({ active, onClick, label, status }: { active: boolean; on
 function TabButton({ active, onClick, label, short, count }: { active: boolean; onClick: () => void; label: string; short?: string; count: number }) {
   return (
     <button type="button" onClick={onClick}
-      className={cn('flex h-11 items-center justify-center gap-1.5 rounded-xl border-2 text-sm font-bold transition-colors sm:h-14 sm:gap-2 sm:text-lg',
+      className={cn('flex h-10 items-center justify-center gap-1.5 rounded-xl border-2 text-sm font-bold transition-colors sm:h-14 sm:gap-2 sm:text-lg',
         active ? 'border-primary bg-primary/10 text-primary' : 'border-slate-200 bg-white text-muted-foreground')}>
       <span className="hidden sm:inline">{label}</span><span className="sm:hidden">{short ?? label}</span>
       <span className={cn('rounded-full px-1.5 text-xs sm:px-2 sm:text-sm', active ? 'bg-primary text-primary-foreground' : 'bg-slate-100')}>{count}</span>
@@ -462,7 +462,7 @@ function Section({ title, note, dot, muted, children }: { title: string; note?: 
     <section className="space-y-2">
       <div className="flex items-center gap-2">
         {dot && <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-500" />}
-        <h2 className={cn('text-base font-bold sm:text-lg', muted && 'text-muted-foreground')}>{title}</h2>
+        <h2 className={cn('text-sm font-bold sm:text-lg', muted && 'text-muted-foreground')}>{title}</h2>
         {note && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-800">{note}</span>}
       </div>
       {children}
@@ -479,7 +479,7 @@ const ACTION_TONE = {
 function BigAction({ tone, onClick, disabled, children }: { tone: keyof typeof ACTION_TONE; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
   return (
     <Button disabled={disabled} onClick={(e) => { e.stopPropagation(); onClick() }}
-      className={cn('h-12 w-full text-base font-bold uppercase tracking-wide text-white sm:h-16 sm:w-40 sm:text-xl', ACTION_TONE[tone])}>
+      className={cn('h-11 w-full text-sm font-bold uppercase tracking-wide text-white sm:h-16 sm:w-40 sm:text-xl', ACTION_TONE[tone])}>
       {children}<ArrowRight className="ml-2 h-5 w-5 sm:h-6 sm:w-6" />
     </Button>
   )
@@ -494,7 +494,7 @@ function JobCard({ task: t, tone, action, onOpen, showMachineType }: {
   const overdue = !!t.dueDate && new Date(t.dueDate) < new Date()
   return (
     <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}
-      className={cn('cursor-pointer rounded-xl border-2 bg-white p-3 shadow-sm transition-colors active:scale-[0.99] sm:rounded-2xl sm:p-4',
+      className={cn('cursor-pointer rounded-xl border-2 bg-white p-2.5 shadow-sm transition-colors active:scale-[0.99] sm:rounded-2xl sm:p-4',
         tone === 'running' ? 'border-emerald-400' : tone === 'next' ? 'border-primary/40' : 'border-slate-200 hover:border-primary/40')}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1 space-y-1.5">
@@ -510,7 +510,7 @@ function JobCard({ task: t, tone, action, onOpen, showMachineType }: {
             )}
           </div>
           {/* Part name, what to do on it, how many — the three things an operator looks for */}
-          <p className="text-lg font-bold leading-tight sm:text-2xl">{t.itemName ?? t.itemCode ?? t.woNo}</p>
+          <p className="text-base font-bold leading-tight sm:text-2xl">{t.itemName ?? t.itemCode ?? t.woNo}</p>
           <p className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 py-0.5 text-sm font-semibold text-primary sm:gap-2 sm:px-3 sm:py-1 sm:text-lg">
             <Wrench className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" /><span className="truncate">Op {t.sequence}{t.operationName ? ` · ${t.operationName}` : ''}</span>
           </p>
@@ -522,7 +522,7 @@ function JobCard({ task: t, tone, action, onOpen, showMachineType }: {
             <span className="hidden sm:inline">{t.itemName && t.itemCode && <> · <span className="font-mono">{t.itemCode}</span></>}{t.lotNo && <> · lot {t.lotNo}</>}</span>
           </p>
           <div className="flex items-baseline gap-3 pt-0.5">
-            <p className="text-xl font-bold tabular-nums sm:text-2xl">{done}<span className="text-sm font-normal text-muted-foreground sm:text-base"> / {t.plannedQty} pieces done</span></p>
+            <p className="text-lg font-bold tabular-nums sm:text-2xl">{done}<span className="text-sm font-normal text-muted-foreground sm:text-base"> / {t.plannedQty} pieces done</span></p>
             {t.qtyRejected > 0 && <span className="text-sm font-semibold text-red-600">{t.qtyRejected} rejected</span>}
           </div>
           <Progress value={pct} className={cn('h-2 sm:h-3', tone === 'running' ? '[&>div]:bg-emerald-500' : '')} />
@@ -579,7 +579,7 @@ function LegacyRunningCard({ job, onOpen }: { job: any; onOpen: () => void }) {
               </span>
             )}
           </div>
-          <p className="text-lg font-bold leading-tight sm:text-2xl">{job.itemName ?? job.jcNo}</p>
+          <p className="text-base font-bold leading-tight sm:text-2xl">{job.itemName ?? job.jcNo}</p>
           {job.operationName && (
             <p className="inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 py-0.5 text-sm font-semibold text-primary sm:gap-2 sm:px-3 sm:py-1 sm:text-lg">
               <Wrench className="h-4 w-4 sm:h-5 sm:w-5" />{job.operationName}
@@ -593,7 +593,7 @@ function LegacyRunningCard({ job, onOpen }: { job: any; onOpen: () => void }) {
         </div>
         <div className="shrink-0">
           <Button onClick={(e) => { e.stopPropagation(); onOpen() }}
-            className={cn('h-12 w-full text-base font-bold uppercase tracking-wide text-white sm:h-16 sm:w-40 sm:text-xl', isIP ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-500 hover:bg-amber-600')}>
+            className={cn('h-11 w-full text-sm font-bold uppercase tracking-wide text-white sm:h-16 sm:w-40 sm:text-xl', isIP ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-500 hover:bg-amber-600')}>
             {isIP ? 'Continue' : 'Resume'}<ArrowRight className="ml-2 h-5 w-5 sm:h-6 sm:w-6" />
           </Button>
         </div>

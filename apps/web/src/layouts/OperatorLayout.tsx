@@ -33,17 +33,17 @@ export function OperatorLayout() {
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-blue-600 text-sm font-bold text-white sm:h-10 sm:w-10 sm:text-lg">
             CNC
           </div>
-          <p className="truncate text-lg font-semibold text-foreground">Shop Floor</p>
+          <p className="truncate text-base font-semibold text-foreground">Shop Floor</p>
         </div>
         <div className="flex min-w-0 items-center gap-2 sm:gap-4">
-          <Button variant="outline" onClick={handleLogout} className="h-10 shrink-0 px-3 sm:h-12 sm:px-8" aria-label="Logout">
+          <Button variant="outline" onClick={handleLogout} className="h-9 shrink-0 px-3 sm:h-12 sm:px-8" aria-label="Logout">
             <LogOut className="h-4 w-4 sm:mr-2 sm:h-5 sm:w-5" />
             <span className="hidden sm:inline">Logout</span>
           </Button>
         </div>
       </header>
 
-      <main className="flex-1 pb-16">
+      <main className="flex-1 pb-14">
         <Outlet />
       </main>
 
@@ -56,7 +56,7 @@ export function OperatorLayout() {
             end={end}
             className={({ isActive }) =>
               cn(
-                'flex min-h-[3.75rem] flex-col items-center justify-center gap-0.5 py-2 text-xs font-semibold transition-colors sm:gap-1 sm:py-3 sm:text-sm',
+                'flex min-h-[3.25rem] flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1 sm:py-3 sm:text-sm',
                 isActive
                   ? 'text-primary border-t-2 border-primary -mt-px'
                   : 'text-muted-foreground hover:text-foreground'
@@ -65,7 +65,7 @@ export function OperatorLayout() {
           >
             {({ isActive }) => (
               <>
-                <Icon className={cn('h-6 w-6', isActive ? 'text-primary' : 'text-muted-foreground')} />
+                <Icon className={cn('h-5 w-5', isActive ? 'text-primary' : 'text-muted-foreground')} />
                 {label}
               </>
             )}
