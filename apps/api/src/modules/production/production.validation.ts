@@ -45,6 +45,8 @@ export const listWorkOrdersQuery = listQueryWith({
   soItemId: uuid.optional(),
 })
 
+export const stockToPlanQuery = z.object({ itemId: uuid, soId: optUuid.optional() })
+
 // ── Job cards ────────────────────────────────────────────────────────────────
 export const listJobCardsQuery = listQueryWith({
   status: z.enum(jcStatusEnum.enumValues).optional(),

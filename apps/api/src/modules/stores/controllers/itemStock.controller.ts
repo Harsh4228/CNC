@@ -11,7 +11,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
 import type { ReceiveItemsInput, IssueItemInput, ItemLotListQuery, ItemReceiptListQuery, ItemLedgerQuery } from '../itemStock.validation'
 import { pageOf, whereOf, round3 } from '../stores.helpers'
-import { recordItemMovement } from '../itemStockLedger'
+import { recordItemMovement, issuedQtyForWo } from '../itemStockLedger'
 
 // Items are counted in the item's own unit (pieces for a casting, kg for a bar-like item).
 // An item is either the shop's own stock (bought from a vendor) or a customer's (job work, sent on their challan).
@@ -275,8 +275,8 @@ export const itemStockController = {
         if (lot.status !== 'AVAILABLE') throw new AppError(`Lot ${lot.lotNo} is not available for issue`, 400)
 
         const [wo] = await tx
-          .select({ id: workOrders.id, woNo: workOrders.woNo, itemId: workOrders.itemId, status: workOrders.status, customerId: sql<string | null>`(select so.customer_id from sales_orders so where so.id = ${workOrders.soId})` })
-          .from(workOrders).where(eq(workOrders.id, data.woId)).limit(1)
+          .select({ id: workOrders.id, woNo: workOrders.woNo, itemId: workOrders.itemId, status: workOrders.status, qty: workOrders.qty, customerId: sql<string | null>`(select so.customer_id from sales_orders so where so.id = ${workOrders.soId})` })
+          .from(workOrders).where(eq(workOrders.id, data.woId)).for('update', { of: workOrders }).limit(1)
         if (!wo) throw new AppError('Work order not found', 404)
         if (!(OPEN_WO as readonly string[]).includes(wo.status)) throw new AppError(`Work order ${wo.woNo} is ${wo.status} — cannot issue to it`, 400)
         // The incoming item IS the item being made
@@ -286,6 +286,12 @@ export const itemStockController = {
           throw new AppError(`Lot ${lot.lotNo} belongs to another customer than work order ${wo.woNo}`, 422)
         }
         assertWholeQty(lot.unit, data.qty, 'Issue quantity')
+        // Never more than the work order needs: every piece handed out must be made, rejected or returned (the work order row is locked, so two issues can't both squeeze through)
+        const alreadyIssued = await issuedQtyForWo(tx, wo.id)
+        const stillNeeded = round3(Number(wo.qty) - alreadyIssued)
+        if (data.qty > stillNeeded + 1e-9) {
+          throw new AppError(`${wo.woNo} needs ${Number(wo.qty)} and ${alreadyIssued} are already issued — only ${Math.max(0, stillNeeded)} more can be issued`, 422)
+        }
         if (data.qty > Number(lot.qtyAvailable) + 1e-9) throw new AppError(`Only ${Number(lot.qtyAvailable)} available in ${lot.lotNo}`, 400)
 
         const left = round3(Number(lot.qtyAvailable) - data.qty)

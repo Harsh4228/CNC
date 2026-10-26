@@ -4,7 +4,7 @@ import { validate } from '@/middleware/validate'
 import { z } from 'zod'
 import {
   workOrderParams, jobCardParams, createWorkOrderBody, updateWorkOrderBody, cancelWorkOrderBody,
-  listWorkOrdersQuery, listJobCardsQuery, assignJobCardBody, updateJobCardBody, schedulingQuery, createLotBody,
+  listWorkOrdersQuery, stockToPlanQuery, listJobCardsQuery, assignJobCardBody, updateJobCardBody, schedulingQuery, createLotBody,
 } from './production.validation'
 import {
   taskParams, assignTaskBody, splitTaskBody, movePiecesBody, mergeTaskBody, machineQueuesQuery, reorderQueueBody,
@@ -46,6 +46,7 @@ router.post('/tasks/:id/receive', planner, task(receiveTaskBody), taskController
 
 router.get('/work-orders', staff, validate({ query: listWorkOrdersQuery }), workOrder.list)
 router.post('/work-orders', planner, validate({ body: createWorkOrderBody }), workOrder.create)
+router.get('/work-orders/stock-to-plan', staff, validate({ query: stockToPlanQuery }), workOrder.stockToPlan)
 router.get('/work-orders/:id', staff, woId, workOrder.get)
 router.put('/work-orders/:id', planner, validate({ params: workOrderParams, body: updateWorkOrderBody }), workOrder.update)
 router.post('/work-orders/:id/release', planner, woId, workOrder.release)
