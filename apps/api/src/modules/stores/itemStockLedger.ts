@@ -1,7 +1,9 @@
 // The item-stock audit trail: every receipt / issue / adjustment writes one immutable ledger row (who, when, how much,
 // balance after) and one audit_logs entry. Nothing here edits or deletes a row — a mistake is corrected by a new row.
-import { and, eq, sql } from 'drizzle-orm'
-import { itemLots, itemStockLedger, itemIssues } from '@/db/schema'
+import { and, eq, inArray, ne, sql } from 'drizzle-orm'
+import type { db } from '@/config/database'
+import { AppError } from '@/middleware/errorHandler'
+import { itemLots, itemStockLedger, itemIssues, items, workOrders, salesOrders } from '@/db/schema'
 import { auditInTx } from '@/modules/auth/audit'
 import { round3 } from './stores.helpers'
 import type { Tx } from './stores.types'
@@ -55,6 +57,48 @@ export const recordItemMovement = async (tx: Tx, e: LedgerEntry) => {
     },
   })
   return balanceAfter
+}
+
+/**
+ * What a new work order of this item may still plan. The owner follows the item: a job-work item is the sales order's
+ * customer's stock (else the item's own customer), an in-house item is the shop's. free = on hand − what the other open
+ * work orders of that item and owner still need and haven't been issued yet.
+ */
+export const stockToPlan = async (tx: Tx | typeof db, itemId: string, soId: string | null, excludeWoId?: string) => {
+  const [item] = await tx
+    .select({ itemType: items.itemType, customerId: items.customerId, unit: items.unit, code: items.code })
+    .from(items).where(eq(items.id, itemId)).limit(1)
+  if (!item) throw new AppError('Item not found', 404)
+  const isCustomer = item.itemType === 'JOB_WORK'
+  let customerId: string | null = null
+  if (isCustomer) {
+    customerId = item.customerId
+    if (soId) {
+      const [so] = await tx.select({ customerId: salesOrders.customerId }).from(salesOrders).where(eq(salesOrders.id, soId)).limit(1)
+      if (so) customerId = so.customerId
+    }
+  }
+  const owner = isCustomer ? 'CUSTOMER' as const : 'OWN' as const
+  const held = (isCustomer && !customerId) ? 0 : await onHand(tx as Tx, itemId, owner, customerId)
+
+  const [c] = await tx
+    .select({
+      needed: sql<string>`coalesce(sum(greatest(${workOrders.qty} - coalesce((select sum(ii.qty) from ${itemIssues} ii where ii.wo_id = ${workOrders.id}), 0), 0)), 0)`,
+    })
+    .from(workOrders)
+    .where(and(
+      eq(workOrders.itemId, itemId),
+      inArray(workOrders.status, ['PLANNED', 'RELEASED', 'IN_PROGRESS']),
+      excludeWoId ? ne(workOrders.id, excludeWoId) : undefined,
+      isCustomer
+        ? sql`coalesce((select so.customer_id from sales_orders so where so.id = ${workOrders.soId}), ${item.customerId}) = ${customerId}`
+        : undefined,
+    ))
+  const committed = Number(c?.needed ?? 0)
+  return {
+    ownerType: owner, customerId, unit: item.unit, itemCode: item.code,
+    onHand: held, committed: round3(committed), free: Math.max(0, round3(held - committed)),
+  }
 }
 
 /** Item stock handed to a work order so far. */

@@ -389,6 +389,7 @@ export const router = createBrowserRouter([
 
           // ── Production ─────────────────────────────────────────────────
           { path: 'production/work-orders',     element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/WorkOrders'))}</ProtectedRoute> },
+          { path: 'production/work-orders/new', element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/WorkOrderNew'))}</ProtectedRoute> },
           { path: 'production/work-orders/:id', element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/WorkOrderDetail'))}</ProtectedRoute> },
           { path: 'production/job-cards',       element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/JobCards'))}</ProtectedRoute> },
           { path: 'production/job-cards/:id',   element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/JobCardDetail'))}</ProtectedRoute> },

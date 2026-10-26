@@ -19,14 +19,11 @@ import { toast } from '@/components/ui/use-toast'
 import { productionApi, salesApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
-import { CreateWorkOrderDialog, qtyOnWorkOrders, type SoLine } from '@/components/production/board/CreateWorkOrderDialog'
-import { WoStatusBadge } from '@/components/production/board/boardUi'
+import { WoStatusBadge, qtyOnWorkOrders } from '@/components/production/board/boardUi'
 
 type AddItemForm = { itemId: string; qty: string; unitPrice: string; drawingRev: string; deliveryDate: string }
 
 interface LineWo { id: string; woNo: string; qty: string; qtyCompleted: string; status: string; soItemId: string | null }
-
-type WoPreset = { soId: string; soNo?: string | null; customerName?: string | null; soDeliveryDate?: string | null; line: SoLine }
 
 export default function SalesOrderDetail() {
   const { id } = useParams<{ id: string }>()
@@ -46,7 +43,6 @@ export default function SalesOrderDetail() {
   // Work orders raised against this SO, grouped per line
   const { can } = usePermissions()
   const canPlan = can('production.edit')
-  const [woPreset, setWoPreset] = useState<WoPreset | null>(null)
   const { data: soWos = [] } = useQuery<LineWo[]>({
     queryKey: ['so-work-orders', id],
     queryFn: () => productionApi.getWorkOrders({ soId: id, pageSize: 500 }).then((r: { items?: LineWo[] }) => r?.items ?? []),
@@ -281,10 +277,7 @@ export default function SalesOrderDetail() {
                                   {lineWos.length === 0 && <span className="text-muted-foreground">none yet</span>}
                                   {mayRaiseWo && (
                                     <Button size="sm" variant="outline" className="ml-auto h-7"
-                                      onClick={() => setWoPreset({
-                                        soId: id!, soNo: so?.soNo, customerName: so?.customer?.name, soDeliveryDate: so?.deliveryDate,
-                                        line: { id: item.id, itemId: item.itemId, qty: item.qty, deliveryDate: item.deliveryDate, item: item.item },
-                                      })}>
+                                      onClick={() => navigate(`/production/work-orders/new?soId=${id}&soItemId=${item.id}`)}>
                                       <Plus className="mr-1 h-3.5 w-3.5" />Create work order
                                     </Button>
                                   )}
@@ -450,12 +443,6 @@ export default function SalesOrderDetail() {
           </div>
         </form>
       </Modal>
-
-      <CreateWorkOrderDialog
-        open={!!woPreset}
-        onOpenChange={(o) => { if (!o) setWoPreset(null) }}
-        preset={woPreset ?? undefined}
-      />
 
       <ConfirmDialog
         open={!!removeItemId}
