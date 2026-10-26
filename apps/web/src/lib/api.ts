@@ -804,6 +804,8 @@ export const productionApi = {
   getTimeAnalysis: (woId: string): Promise<TimeAnalysis> => api.get(`/production/work-orders/${woId}/time-analysis`).then((r) => r.data),
   getWorkOrders: (params?: Record<string, unknown>) =>
     api.get('/production/work-orders', { params }).then((r) => r.data),
+  getStockToPlan: (itemId: string, soId?: string) =>
+    api.get('/production/work-orders/stock-to-plan', { params: { itemId, soId: soId || undefined } }).then((r) => r.data),
   getWorkOrder: (id: string) =>
     api.get(`/production/work-orders/${id}`).then((r) => r.data),
   createWorkOrder: (data: unknown) =>

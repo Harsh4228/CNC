@@ -161,6 +161,21 @@ export const toNum = (v: string | number | null | undefined) => Number(v ?? 0) |
 export const todayIso = () => new Date().toISOString().slice(0, 10)
 export const isoDate = (d: string | null | undefined) => (d ? String(d).slice(0, 10) : '')
 
+/** A Sales Order line, as the work order page and the SO page use it */
+export interface SoLine {
+  id: string
+  itemId: string
+  qty: string | number
+  deliveryDate?: string | null
+  item?: { name?: string | null; code?: string | null } | null
+}
+
+export interface WoOfLine { id: string; woNo: string; qty: string; status: string; soItemId?: string | null }
+
+/** Qty of a line already on (not cancelled) work orders */
+export const qtyOnWorkOrders = (wos: WoOfLine[], soItemId: string) =>
+  wos.filter((w) => w.soItemId === soItemId && w.status !== 'CANCELLED').reduce((s, w) => s + toNum(w.qty), 0)
+
 /** Everything a planner action can change */
 export function useRefreshProduction() {
   const qc = useQueryClient()

@@ -15,7 +15,7 @@ import { success } from '@/utils/response'
 import { canSeeCosts } from '@/utils/visibility'
 import { emitToRoom } from '@/sockets'
 import { assertItemsReleased } from '@/modules/master/itemRelease'
-import { issuedQtyForWo } from '@/modules/stores/itemStockLedger'
+import { issuedQtyForWo, stockToPlan } from '@/modules/stores/itemStockLedger'
 import { closeOpenDowntime } from '@/modules/shopfloor/shopfloorOps'
 import { workOrderTimeAnalysis } from '@/modules/shopfloor/pieceTracking'
 import { TERMINAL_TASK } from '../taskRules'
@@ -280,6 +280,14 @@ export const workOrderController = {
         .values({ ...data, itemId, qty, soId, dueDate, woNo, createdBy })
         .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status, soItemId: workOrders.soItemId })
       success(res, wo, 'Work order created', 201)
+    } catch (err) { next(err) }
+  },
+
+  /** GET /work-orders/stock-to-plan?itemId=&soId= — item stock behind a new work order (shown on the form). */
+  stockToPlan: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { itemId, soId } = req.query as { itemId: string; soId?: string }
+      success(res, await stockToPlan(db, itemId, soId || null))
     } catch (err) { next(err) }
   },
 

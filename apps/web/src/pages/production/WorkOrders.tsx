@@ -14,7 +14,6 @@ import { productionApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { formatDate, cn } from '@/lib/utils'
 import type { WoStatus } from '@/types/production'
-import { CreateWorkOrderDialog } from '@/components/production/board/CreateWorkOrderDialog'
 import { PriorityBadge, QtyBar, WoStatusBadge, errMsg, toNum, useRefreshProduction } from '@/components/production/board/boardUi'
 
 interface WORow {
@@ -52,7 +51,6 @@ export default function WorkOrders() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<Chip>('ALL')
-  const [modalOpen, setModalOpen] = useState(false)
   const [releasing, setReleasing] = useState<WORow | null>(null)
 
   const { data, isLoading } = useQuery({
@@ -150,7 +148,7 @@ export default function WorkOrders() {
         title="Work Orders"
         description="Plan and follow production: open a work order to see its operations, tasks and pieces"
         breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders' }]}
-        actions={canEdit ? <Button onClick={() => setModalOpen(true)}><Plus className="mr-2 h-4 w-4" />New WO</Button> : undefined}
+        actions={canEdit ? <Button onClick={() => navigate('/production/work-orders/new')}><Plus className="mr-2 h-4 w-4" />New WO</Button> : undefined}
       />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -183,7 +181,6 @@ export default function WorkOrders() {
         onRowClick={(row) => navigate(`/production/work-orders/${row.id}`)}
       />
 
-      <CreateWorkOrderDialog open={modalOpen} onOpenChange={setModalOpen} onCreated={(wo) => wo?.id && navigate(`/production/work-orders/${wo.id}`)} />
 
       <ConfirmDialog
         open={!!releasing}
