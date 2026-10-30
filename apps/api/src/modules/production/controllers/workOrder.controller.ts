@@ -274,12 +274,45 @@ export const workOrderController = {
       if (!itemId || !qty) throw new AppError('Item and quantity are required', 422)
       // Only released items (approved drawing + routing) go into production
       await assertItemsReleased([itemId], 'make them')
-      const woNo = await generateNumber('WORK_ORDER')
-      const [wo] = await db
-        .insert(workOrders)
-        .values({ ...data, itemId, qty, soId, dueDate, woNo, createdBy })
-        .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status, soItemId: workOrders.soItemId })
-      success(res, wo, 'Work order created', 201)
+
+      const { operations: opRows, ...woData } = data
+
+      const result = await db.transaction(async (tx) => {
+        const woNo = await generateNumber('WORK_ORDER', tx)
+        const [wo] = await tx
+          .insert(workOrders)
+          .values({ ...woData, itemId, qty, soId, dueDate, woNo, createdBy })
+          .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status, soItemId: workOrders.soItemId })
+
+        // If manager provided operations on the form, create job cards immediately (no separate release needed)
+        if (opRows && opRows.length > 0) {
+          const sorted = [...opRows].sort((a, b) => a.sequence - b.sequence)
+          const createdJcs: { id: string; jcNo: string; sequence: number }[] = []
+          for (let i = 0; i < sorted.length; i++) {
+            const op = sorted[i]
+            const jcNo = await generateNumber('JOB_CARD', tx)
+            const qrCode = await generateJobCardQR(jcNo)
+            const [jc] = await tx.insert(jobCards).values({
+              jcNo,
+              woId: wo.id,
+              operationId: op.operationId,
+              routingOperationId: op.routingOperationId ?? null,
+              sequence: i + 1,           // re-sequence 1,2,3… in the manager's chosen order
+              plannedQty: qty,
+              status: 'PENDING',
+              isExternal: op.isExternal ?? false,
+              vendorId: op.vendorId ?? null,
+              qrCode,
+            }).returning({ id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence })
+            createdJcs.push(jc)
+          }
+          return { ...wo, jobCards: createdJcs }
+        }
+
+        return { ...wo, jobCards: [] }
+      })
+
+      success(res, result, 'Work order created', 201)
     } catch (err) { next(err) }
   },
 
@@ -338,39 +371,70 @@ export const workOrderController = {
         if (!Number.isInteger(qty) || qty < 1) throw new AppError('The work order quantity must be a whole number of pieces to release it', 422)
         if (qty > MAX_LOT_PIECES) throw new AppError(`A work order released in one lot holds at most ${MAX_LOT_PIECES} pieces — split it into several work orders`, 422)
 
-        const [routing] = await tx
-          .select({ id: itemRoutings.id, approvedAt: itemRoutings.approvedAt, needsReview: itemRoutings.needsReview })
-          .from(itemRoutings)
-          .where(and(eq(itemRoutings.itemId, wo.itemId), eq(itemRoutings.isActive, true)))
-          .limit(1)
-        if (!routing) throw new AppError('No active routing found for item', 404)
-        if (!routing.approvedAt) throw new AppError('The routing of this item is not approved yet', 422)
-        if (routing.needsReview) throw new AppError('The routing must be reviewed first (the drawing changed)', 422)
-
-        const steps = await tx
+        // ── Step 1: resolve job cards ─────────────────────────────────────────
+        // If manager already created job cards at WO-creation time, reuse them.
+        // Otherwise fall back to pulling from the item's approved routing (classic path).
+        const existingJcs = await tx
           .select({
-            id: routingOperations.id, operationId: routingOperations.operationId, sequence: routingOperations.sequence,
-            isExternal: routingOperations.isExternal, vendorId: routingOperations.vendorId, operationType: operations.operationType,
-            firstOffQty: routingOperations.firstOffQty, settingApprovalRequired: routingOperations.settingApprovalRequired,
+            id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status,
+            isExternal: jobCards.isExternal, vendorId: jobCards.vendorId,
+            operationType: operations.operationType,
+            firstOffQty: routingOperations.firstOffQty,
+            settingApprovalRequired: routingOperations.settingApprovalRequired,
           })
-          .from(routingOperations)
-          .leftJoin(operations, eq(routingOperations.operationId, operations.id))
-          .where(eq(routingOperations.routingId, routing.id))
-          .orderBy(asc(routingOperations.sequence))
-        if (!steps.length) throw new AppError('Active routing has no operations', 400)
+          .from(jobCards)
+          .leftJoin(operations, eq(jobCards.operationId, operations.id))
+          .leftJoin(routingOperations, eq(jobCards.routingOperationId, routingOperations.id))
+          .where(eq(jobCards.woId, wo.id))
+          .orderBy(asc(jobCards.sequence))
 
-        // Operations (job cards), as before
         const createdJobCards: { id: string; jcNo: string; sequence: number; status: string }[] = []
         const ops: TaskOp[] = []
-        for (const step of steps) {
-          const jcNo = await generateNumber('JOB_CARD', tx)
-          const qrCode = await generateJobCardQR(jcNo)
-          const [jc] = await tx.insert(jobCards).values({
-            jcNo, woId: wo.id, operationId: step.operationId, routingOperationId: step.id, sequence: step.sequence,
-            plannedQty: wo.qty, status: 'PENDING', isExternal: step.isExternal, vendorId: step.vendorId ?? null, qrCode,
-          }).returning({ id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status })
-          createdJobCards.push(jc)
-          ops.push({ jobCardId: jc.id, sequence: step.sequence, isExternal: step.isExternal, vendorId: step.vendorId ?? null, operationType: step.operationType, firstOffQty: step.firstOffQty, settingApprovalRequired: step.settingApprovalRequired })
+
+        if (existingJcs.length > 0) {
+          // Manager already defined the operations at creation — use them as-is
+          for (const jc of existingJcs) {
+            createdJobCards.push({ id: jc.id, jcNo: jc.jcNo, sequence: jc.sequence, status: jc.status })
+            ops.push({
+              jobCardId: jc.id, sequence: jc.sequence,
+              isExternal: jc.isExternal, vendorId: jc.vendorId,
+              operationType: jc.operationType,
+              firstOffQty: jc.firstOffQty, settingApprovalRequired: jc.settingApprovalRequired,
+            })
+          }
+        } else {
+          // Classic path: pull from the item's approved routing
+          const [routing] = await tx
+            .select({ id: itemRoutings.id, approvedAt: itemRoutings.approvedAt, needsReview: itemRoutings.needsReview })
+            .from(itemRoutings)
+            .where(and(eq(itemRoutings.itemId, wo.itemId), eq(itemRoutings.isActive, true)))
+            .limit(1)
+          if (!routing) throw new AppError('No active routing found for item — either add operations when creating the work order, or set up a routing in Engineering', 404)
+          if (!routing.approvedAt) throw new AppError('The routing of this item is not approved yet', 422)
+          if (routing.needsReview) throw new AppError('The routing must be reviewed first (the drawing changed)', 422)
+
+          const steps = await tx
+            .select({
+              id: routingOperations.id, operationId: routingOperations.operationId, sequence: routingOperations.sequence,
+              isExternal: routingOperations.isExternal, vendorId: routingOperations.vendorId, operationType: operations.operationType,
+              firstOffQty: routingOperations.firstOffQty, settingApprovalRequired: routingOperations.settingApprovalRequired,
+            })
+            .from(routingOperations)
+            .leftJoin(operations, eq(routingOperations.operationId, operations.id))
+            .where(eq(routingOperations.routingId, routing.id))
+            .orderBy(asc(routingOperations.sequence))
+          if (!steps.length) throw new AppError('Active routing has no operations', 400)
+
+          for (const step of steps) {
+            const jcNo = await generateNumber('JOB_CARD', tx)
+            const qrCode = await generateJobCardQR(jcNo)
+            const [jc] = await tx.insert(jobCards).values({
+              jcNo, woId: wo.id, operationId: step.operationId, routingOperationId: step.id, sequence: step.sequence,
+              plannedQty: wo.qty, status: 'PENDING', isExternal: step.isExternal, vendorId: step.vendorId ?? null, qrCode,
+            }).returning({ id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status })
+            createdJobCards.push(jc)
+            ops.push({ jobCardId: jc.id, sequence: step.sequence, isExternal: step.isExternal, vendorId: step.vendorId ?? null, operationType: step.operationType, firstOffQty: step.firstOffQty, settingApprovalRequired: step.settingApprovalRequired })
+          }
         }
 
         // 1 lot = the whole work order, pieces 1…qty

@@ -27,9 +27,30 @@ const datesInOrder = (d: { startDate?: Date | null; dueDate?: Date | null }) =>
   !d.startDate || !d.dueDate || d.dueDate >= d.startDate
 const datesMessage = { message: 'Due date must be on or after the start date', path: ['dueDate'] }
 
+/** One operation row supplied by the manager at work order creation time. */
+const woOperationRow = z.object({
+  /** The routing operation id (null if manually added outside the routing). */
+  routingOperationId: optUuid.optional(),
+  /** The master operation id (required). */
+  operationId: uuid,
+  /** Display order — manager can re-sequence freely. */
+  sequence: z.coerce.number().int().min(1),
+  isExternal: z.boolean().optional(),
+  vendorId: optUuid.optional(),
+  firstOffQty: z.coerce.number().int().min(1).optional(),
+  settingApprovalRequired: z.boolean().optional(),
+})
+
 /** From a Sales Order line (`soItemId`) item, SO, qty and due date default from the line. */
 export const createWorkOrderBody = z
-  .object({ ...workOrderShape, itemId: uuid.optional(), qty: positiveQty.optional(), soItemId: optUuid.optional() })
+  .object({
+    ...workOrderShape,
+    itemId: uuid.optional(),
+    qty: positiveQty.optional(),
+    soItemId: optUuid.optional(),
+    /** Operations the manager selected (pre-loaded from routing, editable). If provided, job cards are created immediately. */
+    operations: z.array(woOperationRow).min(1).optional(),
+  })
   .refine(datesInOrder, datesMessage)
   .refine(d => !!d.itemId || !!d.soItemId, { message: 'Pick the item (or the Sales Order line)', path: ['itemId'] })
   .refine(d => !!d.qty || !!d.soItemId, { message: 'Enter the quantity', path: ['qty'] })
