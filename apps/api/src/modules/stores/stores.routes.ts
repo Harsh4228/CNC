@@ -4,12 +4,14 @@ import { validate } from '@/middleware/validate'
 import {
   idParams, materialIdParams, jobCardIdParams, stockQuery, lotListQuery, lotStatusSchema, adjustStockSchema,
   lotPiecesQuery, ledgerQuery, issueListQuery, issueMaterialSchema, returnMaterialSchema, emptyBody,
+  materialRequestListQuery, requestSummaryQuery, requestMaterialsQuery, createMaterialRequestSchema, issueMaterialRequestSchema, rejectMaterialRequestSchema,
 } from './stores.validation'
 import { stockController as stock } from './controllers/stock.controller'
 import { lotController as lot } from './controllers/lot.controller'
 import { pieceController as piece } from './controllers/piece.controller'
 import { ledgerController as ledger } from './controllers/ledger.controller'
 import { issueController as issue } from './controllers/issue.controller'
+import { materialRequestController as mreq } from './controllers/materialRequest.controller'
 import { itemStockController as itemStock } from './controllers/itemStock.controller'
 import { receiveItemsSchema, issueItemSchema, itemLotListQuery, itemReceiptListQuery, itemLedgerQuery } from './itemStock.validation'
 
@@ -42,6 +44,17 @@ router.get('/issuance', staff, validate({ query: issueListQuery }), issue.list)
 router.post('/issuance', requirePermission('stores.issue'), validate({ body: issueMaterialSchema }), issue.create)
 router.post('/returns', storeKeepers, validate({ body: returnMaterialSchema }), issue.returnMaterial)
 router.get('/issuance/by-job/:jobCardId', staff, validate({ params: jobCardIdParams }), issue.listByJobCard)
+
+// Material requests: operators ask (shopfloor.operate), stores / admin issue or reject (stores.requests)
+const requesters = requirePermission('shopfloor.operate', 'stores.requests', 'production.edit')
+const requestDeciders = requirePermission('stores.requests')
+router.get('/material-requests', requesters, validate({ query: materialRequestListQuery }), mreq.list)
+router.get('/material-requests/summary', requesters, validate({ query: requestSummaryQuery }), mreq.summary)
+router.get('/material-requests/materials', requesters, validate({ query: requestMaterialsQuery }), mreq.materials)
+router.post('/material-requests', requesters, validate({ body: createMaterialRequestSchema }), mreq.create)
+router.post('/material-requests/:id/issue', requestDeciders, validate({ params: idParams, body: issueMaterialRequestSchema }), mreq.issue)
+router.post('/material-requests/:id/reject', requestDeciders, validate({ params: idParams, body: rejectMaterialRequestSchema }), mreq.reject)
+router.post('/material-requests/:id/cancel', requesters, validate({ params: idParams, body: emptyBody }), mreq.cancel)
 
 // ─── ITEM INWARD (items that arrive to be machined: vendor challan = own stock, customer challan = job work) ───
 router.get('/item-receipts', staff, validate({ query: itemReceiptListQuery }), itemStock.listReceipts)

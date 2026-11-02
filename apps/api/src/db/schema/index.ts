@@ -47,3 +47,6 @@ export * from './system.schema'
 
 // Piece traceability & operator time recording
 export * from './traceability.schema'
+
+// Material requests from the shop floor (stores issues / rejects them)
+export * from './materialRequests.schema'

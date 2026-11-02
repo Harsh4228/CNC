@@ -15,6 +15,9 @@ import {
 } from './shopfloor.validation'
 import type { ZodTypeAny } from 'zod'
 import { taskController } from '@/modules/production/controllers/task.controller'
+import { getStopReasons } from './stopReasons'
+import { success } from '@/utils/response'
+import { emptyObject } from '@/utils/validation'
 import {
   taskParams, actorBody, takeTaskBody, startTaskBody, pauseTaskBody, completeTaskBody, startPiecesBody,
   completePiecesBody, requestFirstOffBody, taskActivityBody, taskStopActivityBody,
@@ -47,6 +50,11 @@ router.post('/tasks/:id/pieces/complete', operate, task(completePiecesBody), tas
 router.post('/tasks/:id/first-off/request', operate, task(requestFirstOffBody), taskController.requestFirstOff)
 router.post('/tasks/:id/activity', operate, task(taskActivityBody), taskController.startActivity)
 router.post('/tasks/:id/activity/stop', operate, task(taskStopActivityBody), taskController.stopActivity)
+
+// Pause / stop reasons for the operator's popup (edited in Admin → Settings)
+router.get('/stop-reasons', requirePermission('shopfloor.operate', 'shopfloor.view', 'admin.settings'), validate({ query: emptyObject }), async (_req, res, next) => {
+  try { success(res, await getStopReasons()) } catch (err) { next(err) }
+})
 
 // Breaks, handover, urgent stop (operators) and P1 pre-empt (supervisors) — shiftFloor.controller.ts
 router.get('/breaks/current', operate, validate({ query: operatorQuery }), shiftFloorController.currentBreak)

@@ -10,8 +10,9 @@ import type {
 import type {
   WorkOrderBoard, PiecesMatrix, MachineQueues, MyQueue, TaskDetail, FirstOffRequest, ReleaseResult, CompleteTaskResult,
   PieceResultResponse, SplitResult, FinishedGoodsResult, PieceResult, DowntimeReason, TimerTap, TimerAnswer,
-  OperatorBreak, StartBreakInput, HandoverInput,
+  OperatorBreak, StartBreakInput, HandoverInput, StopReason,
 } from '@/types/production'
+import type { MaterialRequest, MaterialRequestReason, MaterialRequestStatus, Paged, RequestMaterialOptions } from '@/types/materialRequests'
 
 // ─── Axios Instance ───────────────────────────────────────────────────────────
 
@@ -768,6 +769,21 @@ export const storesApi = {
     api.post('/stores/returns', data).then((r) => r.data),
   getIssuesByJobCard: (jobCardId: string) =>
     api.get(`/stores/issuance/by-job/${jobCardId}`).then((r) => r.data),
+  // Material requests — operators ask, stores / admin issue (stock comes out) or reject
+  getMaterialRequests: (params?: { status?: MaterialRequestStatus; mine?: boolean; search?: string; page?: number; pageSize?: number }): Promise<Paged<MaterialRequest>> =>
+    api.get('/stores/material-requests', { params }).then((r) => r.data),
+  getMaterialRequestSummary: (mine?: boolean): Promise<Record<MaterialRequestStatus, number>> =>
+    api.get('/stores/material-requests/summary', { params: mine ? { mine: 'true' } : undefined }).then((r) => r.data),
+  getRequestMaterials: (params: { taskId?: string; search?: string }): Promise<RequestMaterialOptions> =>
+    api.get('/stores/material-requests/materials', { params }).then((r) => r.data),
+  createMaterialRequest: (data: { taskId: string; materialId: string; qty: number; reason: MaterialRequestReason; notes?: string }): Promise<MaterialRequest> =>
+    api.post('/stores/material-requests', data).then((r) => r.data),
+  issueMaterialRequest: (id: string, data: { materialId?: string; qty: number; materialLotId?: string | null; note?: string }): Promise<MaterialRequest> =>
+    api.post(`/stores/material-requests/${id}/issue`, data).then((r) => r.data),
+  rejectMaterialRequest: (id: string, note: string): Promise<MaterialRequest> =>
+    api.post(`/stores/material-requests/${id}/reject`, { note }).then((r) => r.data),
+  cancelMaterialRequest: (id: string): Promise<MaterialRequest> =>
+    api.post(`/stores/material-requests/${id}/cancel`, {}).then((r) => r.data),
   generateLotPieces: (lotId: string) =>
     api.post(`/stores/lots/${lotId}/generate-pieces`).then((r) => r.data),
   getLotPieces: (lotId: string, params?: Record<string, unknown>) =>
@@ -914,6 +930,8 @@ export const shopfloorApi = {
   startBreak: (data: StartBreakInput) => api.post('/shopfloor/breaks/start', data).then((r) => r.data),
   endBreak: (data: { operatorId?: string; endedAt?: string } = {}) => api.post('/shopfloor/breaks/end', data).then((r) => r.data),
   handover: (data: HandoverInput) => api.post('/shopfloor/handover', data).then((r) => r.data),
+  /** Pause / stop reasons for the operator's popup (Admin → Settings) */
+  getStopReasons: (): Promise<StopReason[]> => api.get('/shopfloor/stop-reasons').then((r) => r.data),
   urgentStop: (taskId: string, data: { reason: string; piece: 'KEEP' | 'REWORK'; operatorId?: string }) =>
     api.post(`/shopfloor/tasks/${taskId}/urgent-stop`, data).then((r) => r.data),
   preemptTask: (runningTaskId: string, data: { p1TaskId: string; notes?: string }) =>
@@ -1315,7 +1333,10 @@ export const reportsApi = {
   machineHourly: (params: { machineId: string; date: string; shiftId: string }) =>
     api.get('/reports/machine-hourly', { params }).then((r) => r.data as import('@/types/shiftReports').MachineHourlyReport),
   /** The same report as an Excel file */
-  shiftReportExcel: (kind: 'operator-shift' | 'machine-hourly', params: Record<string, string>) =>
+  /** The signed-in operator's own shift report (shop-floor screen) */
+  myShift: (params: { date: string; shiftId: string }) =>
+    api.get('/reports/my-shift', { params }).then((r) => r.data as import('@/types/shiftReports').OperatorShiftReport),
+  shiftReportExcel: (kind: 'operator-shift' | 'machine-hourly' | 'my-shift', params: Record<string, string>) =>
     api.get(`/reports/${kind}`, { params: { ...params, format: 'xlsx' }, responseType: 'blob' }).then((r) => r.data as Blob),
 }
 
@@ -1350,10 +1371,22 @@ export const adminApi = {
   resetUserPassword: (id: string) =>
     api.post(`/admin/users/${id}/reset-password`).then((r) => r.data),
 
+  /** The one profile picture all operator badges show (stored file path, or null) */
+  getOperatorAvatar: (): Promise<{ path: string | null }> =>
+    api.get('/admin/operator-avatar').then((r) => r.data),
+  uploadOperatorAvatar: (file: File): Promise<{ path: string }> => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post('/admin/operator-avatar', fd).then((r) => r.data)
+  },
+  removeOperatorAvatar: (): Promise<{ path: null }> =>
+    api.delete('/admin/operator-avatar').then((r) => r.data),
   getTenantSettings: () =>
     api.get('/admin/tenant/settings').then((r) => r.data),
   updateTenantSettings: (data: unknown) =>
     api.put('/admin/tenant/settings', data).then((r) => r.data),
+  saveStopReasons: (reasons: StopReason[]): Promise<StopReason[]> =>
+    api.put('/admin/stop-reasons', { reasons }).then((r) => r.data),
 
   getAuditLogs: (params?: Record<string, unknown>) =>
     api.get('/admin/audit-logs', { params }).then((r) => r.data),

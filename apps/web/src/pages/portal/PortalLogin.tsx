@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Factory, LogIn } from 'lucide-react'
+import { LogIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import api from '@/lib/api'
 import { startPortalSession } from '@/lib/session'
+import { BrandLogo } from '@/components/shared/BrandLogo'
 
 const schema = z.object({
   customerCode: z.string().min(1, 'Customer code is required'),
@@ -47,10 +48,8 @@ export default function PortalLogin() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-100 to-slate-200 flex flex-col items-center justify-center p-4">
       <div className="mb-8 text-center">
-        <div className="flex items-center justify-center gap-2 mb-2">
-          <Factory className="h-8 w-8 text-blue-600" />
-          <h1 className="text-2xl font-bold text-slate-800">Customer Portal</h1>
-        </div>
+        <BrandLogo className="mx-auto mb-4 h-24" />
+        <h1 className="mb-1 text-2xl font-bold text-slate-800">Customer Portal</h1>
         <p className="text-slate-500 text-sm">Track your orders in real-time</p>
       </div>
 

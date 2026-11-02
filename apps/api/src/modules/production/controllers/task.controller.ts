@@ -27,7 +27,7 @@ import {
   closeOpenDowntime, openDowntime, announceDowntime, bookOutput, notifyLowTools, type DowntimeReason,
 } from '@/modules/shopfloor/shopfloorOps'
 import {
-  STARTABLE, COMPLETABLE, MOVABLE, OPEN_STATES, BUSY_STATES, FIRST_OFF_CLEARED, TERMINAL_TASK, activityBlock,
+  STARTABLE, COMPLETABLE, MOVABLE, OPEN_STATES, BUSY_STATES, FIRST_OFF_CLEARED, TERMINAL_TASK, activityBlock, RESULT_FROM, resultBlock,
   type TaskPieceState, type TaskStatus, type FirstOffStatus,
 } from '../taskRules'
 import {
@@ -677,7 +677,14 @@ export const taskController = {
       const rows = await taskPieces(tx, task, input.pieceIds)
       const skip: TaskPieceState[] = input.result === 'OK' ? ['OK'] : input.result === 'REJECTED' ? ['REJECTED'] : []
       const verb = input.result === 'OK' ? 'recorded OK' : input.result === 'REJECTED' ? 'rejected' : 'sent to rework'
-      const { todo, skipped } = pickPieces(task, rows, input.pieceIds, COMPLETABLE, verb, skip)
+      // Proper order: no OK / rework during setup, and only for pieces actually machined here
+      const [runningNow] = await tx.select({ activity: jobTimeLogs.activity }).from(jobTimeLogs)
+        .where(and(eq(jobTimeLogs.taskId, task.id), isNull(jobTimeLogs.endedAt))).limit(1)
+      const wanted = new Set(input.pieceIds)
+      const notMachined = rows.filter(r => wanted.has(r.pieceId) && !skip.includes(r.state) && STARTABLE.includes(r.state)).map(r => r.pieceNo)
+      const orderBlock = resultBlock(input.result, { runningActivity: runningNow?.activity ?? null, notMachined })
+      if (orderBlock) throw new AppError(orderBlock, 409)
+      const { todo, skipped } = pickPieces(task, rows, input.pieceIds, RESULT_FROM[input.result], verb, skip)
       if (!todo.length) return { changed: 0, skipped, result: input.result, ncrNo: null, woId: task.woId, machineId: task.machineId }
 
       const now = new Date()

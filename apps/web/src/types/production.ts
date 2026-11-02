@@ -20,6 +20,13 @@ export type DowntimeReason =
   | 'LUNCH_BREAK' | 'URGENT_JOB' | 'P1_LOT'
   | 'AIR_FAULT' | 'CUTTING_OIL' | 'NO_LOAD' | 'SCRAP_REMOVE'
 
+/** A machine pause / stop reason the admin sets up: label shown to the operator, category it counts in on reports */
+export interface StopReason {
+  label: string
+  category: DowntimeReason
+  use: 'PAUSE' | 'STOP' | 'BOTH'
+}
+
 export type BreakType = 'LUNCH' | 'TEA' | 'WASHROOM' | 'OTHER'
 /** Why the machine stopped during a break */
 export type BreakStopReason = 'LUNCH_BREAK' | 'NO_OPERATOR' | 'NO_MATERIAL' | 'WAITING_INSPECTION' | 'OTHER'

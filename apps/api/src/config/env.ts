@@ -2,6 +2,8 @@ import { z } from 'zod'
 
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  /** Pool size. Keep it below the database's connection limit (hosted plans: 20 with 3 reserved) minus other clients */
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
   // CA certificate of a hosted Postgres (e.g. certs/aiven-ca.pem) — see config/dbSsl.ts
   DATABASE_CA_CERT: z.string().optional(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),

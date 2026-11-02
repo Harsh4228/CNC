@@ -1,253 +1,170 @@
+// Operator → Material: ask stores for material for a job and follow what happened to each request.
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { format } from 'date-fns'
-import {
-  Package, AlertTriangle, CheckCircle2, Clock, ChevronDown, ChevronUp, Plus,
-} from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { formatDistanceToNow, format } from 'date-fns'
+import { Package, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/use-toast'
 import { LoadError } from '@/components/shopfloor/LoadError'
-import { Badge } from '@/components/ui/badge'
-import { Modal } from '@/components/shared/Modal'
-import { storesApi, shopfloorApi } from '@/lib/api'
+import { storesApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
+import { errMsg } from '@/components/shopfloor/task/taskUi'
+import { RequestMaterialDialog } from '@/components/stores/RequestMaterialDialog'
+import { RequestStatusPill, STATUS_UI, qtyText } from '@/components/stores/materialRequestUi'
+import { reasonLabel, type MaterialRequest, type MaterialRequestStatus } from '@/types/materialRequests'
 
-function StatusBadge({ status }: { status: string }) {
-  const map: Record<string, string> = {
-    ISSUED: 'bg-blue-100 text-blue-700',
-    RETURNED: 'bg-slate-100 text-slate-600',
-    PARTIAL: 'bg-amber-100 text-amber-700',
-  }
-  return (
-    <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium', map[status] ?? 'bg-slate-100 text-slate-600')}>
-      {status}
-    </span>
-  )
-}
-
-function RequestMaterialModal({ open, onClose, jobs }: { open: boolean; onClose: () => void; jobs: any[] }) {
-  const qc = useQueryClient()
-  const { user } = useAuth()
-  const [form, setForm] = useState({ jobCardId: '', materialId: '', quantity: '', notes: '' })
-  const [error, setError] = useState('')
-
-  const mutation = useMutation({
-    mutationFn: (data: unknown) => storesApi.issueMaterial(data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['my-material-issues'] })
-      onClose()
-      setForm({ jobCardId: '', materialId: '', quantity: '', notes: '' })
-      setError('')
-    },
-    onError: (err: any) => setError(err?.response?.data?.message ?? 'Failed to request material'),
-  })
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!form.jobCardId || !form.materialId || !form.quantity) {
-      setError('Job Card, Material ID, and Quantity are required')
-      return
-    }
-    mutation.mutate({
-      jobCardId: form.jobCardId,
-      materialId: form.materialId,
-      quantity: Number(form.quantity),
-      issuedTo: user?.id,
-      notes: form.notes,
-    })
-  }
-
-  return (
-    <Modal open={open} onOpenChange={onClose} title="Request Material from Stores" size="md">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="text-sm font-medium text-foreground block mb-1.5">Job Card</label>
-          <select
-            className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm"
-            value={form.jobCardId}
-            onChange={e => setForm(f => ({ ...f, jobCardId: e.target.value }))}
-          >
-            <option value="">Select job card…</option>
-            {jobs.map(j => (
-              <option key={j.id} value={j.id}>{j.jcNo} — {j.itemName}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="text-sm font-medium text-foreground block mb-1.5">Material ID / Code</label>
-          <input
-            type="text"
-            className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm"
-            placeholder="Enter material ID or code"
-            value={form.materialId}
-            onChange={e => setForm(f => ({ ...f, materialId: e.target.value }))}
-          />
-        </div>
-        <div>
-          <label className="text-sm font-medium text-foreground block mb-1.5">Quantity</label>
-          <input
-            type="number"
-            min="0.001"
-            step="any"
-            className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm"
-            placeholder="0"
-            value={form.quantity}
-            onChange={e => setForm(f => ({ ...f, quantity: e.target.value }))}
-          />
-        </div>
-        <div>
-          <label className="text-sm font-medium text-foreground block mb-1.5">Notes (optional)</label>
-          <textarea
-            rows={2}
-            className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm"
-            placeholder="Any special instructions…"
-            value={form.notes}
-            onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
-          />
-        </div>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <Button type="submit" className="w-full" size="lg" disabled={mutation.isPending}>
-          {mutation.isPending ? 'Submitting…' : 'Submit Request'}
-        </Button>
-      </form>
-    </Modal>
-  )
-}
+type Filter = 'PENDING' | 'ISSUED' | 'REJECTED' | 'ALL'
+const FILTERS: { key: Filter; label: string; tone: string }[] = [
+  { key: 'PENDING', label: 'Waiting', tone: 'text-amber-700' },
+  { key: 'ISSUED', label: 'Issued', tone: 'text-emerald-700' },
+  { key: 'REJECTED', label: 'Rejected', tone: 'text-red-700' },
+  { key: 'ALL', label: 'All', tone: 'text-slate-700' },
+]
 
 export default function OperatorMaterial() {
-  const { data: myJobs, isError: jobsFailed, refetch: refetchJobs, isFetching: jobsFetching } = useQuery({
-    queryKey: ['my-jobs'],
-    queryFn: shopfloorApi.getMyJobs,
-    refetchInterval: 60000,
-  })
-
-  const { data: allIssues, isLoading, isError: issuesFailed, refetch: refetchIssues, isFetching: issuesFetching } = useQuery({
-    queryKey: ['my-material-issues'],
-    queryFn: () => storesApi.getMaterialIssues({ limit: 50 }),
-    refetchInterval: 60000,
-  })
-  // Either list missing → "no material issues" would be a false empty state
-  const loadFailed = (issuesFailed && !allIssues) || (jobsFailed && !myJobs)
-  const retry = () => { if (issuesFailed) void refetchIssues(); if (jobsFailed) void refetchJobs() }
-
+  const { user } = useAuth()
+  const qc = useQueryClient()
+  const [filter, setFilter] = useState<Filter>('PENDING')
   const [requestOpen, setRequestOpen] = useState(false)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
 
-  const jobs: any[] = myJobs || []
-  const issues: any[] = (allIssues?.items ?? allIssues) || []
+  const { data: summary } = useQuery({
+    queryKey: ['material-request-summary', 'mine'],
+    queryFn: () => storesApi.getMaterialRequestSummary(true),
+    refetchInterval: 30_000,
+  })
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+    queryKey: ['material-requests', 'mine', filter],
+    queryFn: () => storesApi.getMaterialRequests({ mine: true, status: filter === 'ALL' ? undefined : filter, pageSize: 100 }),
+    refetchInterval: 30_000,
+  })
+  const rows = data?.items ?? []
+  const count = (f: Filter) => !summary ? 0 : f === 'ALL' ? Object.values(summary).reduce((a, b) => a + b, 0) : summary[f as MaterialRequestStatus]
 
-  const jobIds = new Set(jobs.map(j => j.id))
-  const myIssues = issues.filter((iss: any) => iss.jobCardId && jobIds.has(iss.jobCardId))
+  const cancel = useMutation({
+    mutationFn: (id: string) => storesApi.cancelMaterialRequest(id),
+    onSuccess: (r) => {
+      toast({ title: `${r.requestNo} cancelled` })
+      void qc.invalidateQueries({ queryKey: ['material-requests'] })
+      void qc.invalidateQueries({ queryKey: ['material-request-summary'] })
+    },
+    onError: (e) => toast({ title: 'Could not cancel', description: errMsg(e), variant: 'destructive' }),
+  })
+
+  const emptyTitle = filter === 'PENDING' ? 'Nothing waiting' : filter === 'ISSUED' ? 'Nothing issued yet' : filter === 'REJECTED' ? 'No rejected requests' : 'No requests yet'
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">Material</h1>
-          <p className="text-sm text-muted-foreground">Material issued to your active jobs</p>
-        </div>
-        <Button onClick={() => setRequestOpen(true)} className="gap-2">
-          <Plus className="h-4 w-4" />
-          Request
-        </Button>
-      </div>
-
-      {/* Summary cards */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl bg-white border shadow-sm p-3 text-center">
-          <Package className="h-5 w-5 text-blue-500 mx-auto mb-1" />
-          <p className="text-2xl font-bold text-foreground">{myIssues.length}</p>
-          <p className="text-xs text-muted-foreground mt-0.5">Issues</p>
-        </div>
-        <div className="rounded-xl bg-white border shadow-sm p-3 text-center">
-          <Clock className="h-5 w-5 text-amber-500 mx-auto mb-1" />
-          <p className="text-2xl font-bold text-foreground">
-            {myIssues.filter((i: any) => i.status === 'ISSUED').length}
+    <div className="min-h-screen bg-slate-50 pb-24">
+      <div className="space-y-3 p-3 sm:p-4">
+        {!user?.employeeId && (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            Your login is not linked to an employee — ask the admin to link it before requesting material.
           </p>
-          <p className="text-xs text-muted-foreground mt-0.5">Active</p>
-        </div>
-        <div className="rounded-xl bg-white border shadow-sm p-3 text-center">
-          <CheckCircle2 className="h-5 w-5 text-emerald-500 mx-auto mb-1" />
-          <p className="text-2xl font-bold text-foreground">
-            {myIssues.filter((i: any) => i.status === 'RETURNED').length}
-          </p>
-          <p className="text-xs text-muted-foreground mt-0.5">Returned</p>
-        </div>
-      </div>
+        )}
 
-      {/* Issues list */}
-      {isLoading && (
-        <div className="text-center py-10 text-muted-foreground">Loading material issues…</div>
-      )}
-
-      {!isLoading && loadFailed && (
-        <LoadError what="material issues" onRetry={retry} retrying={issuesFetching || jobsFetching} />
-      )}
-
-      {!isLoading && !loadFailed && myIssues.length === 0 && (
-        <div className="rounded-xl bg-white border shadow-sm p-10 text-center">
-          <Package className="h-14 w-14 text-slate-300 mx-auto mb-4" />
-          <p className="text-lg font-semibold text-foreground">No material issues</p>
-          <p className="text-muted-foreground mt-1 text-sm">No material has been issued to your current jobs.</p>
-          <Button className="mt-4" onClick={() => setRequestOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" /> Request Material
-          </Button>
-        </div>
-      )}
-
-      {myIssues.length > 0 && (
-        <div className="space-y-3">
-          {myIssues.map((iss: any) => {
-            const isExpanded = expandedId === iss.id
-            return (
-              <div key={iss.id} className="rounded-xl bg-white border shadow-sm overflow-hidden">
-                <button
-                  className="w-full flex items-center justify-between p-4 text-left"
-                  onClick={() => setExpandedId(isExpanded ? null : iss.id)}
-                >
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <Package className="h-4 w-4 text-blue-500 shrink-0" />
-                      <span className="font-semibold text-foreground truncate">
-                        {iss.materialName ?? iss.materialId ?? 'Material'}
-                      </span>
-                      <StatusBadge status={iss.status ?? 'ISSUED'} />
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      Qty: <span className="font-medium text-foreground">{iss.quantity ?? iss.qty} {iss.unit}</span>
-                      {iss.issuedAt && <span className="ml-3">{format(new Date(iss.issuedAt), 'dd MMM, HH:mm')}</span>}
-                    </p>
-                  </div>
-                  {isExpanded ? <ChevronUp className="h-4 w-4 text-muted-foreground shrink-0" /> : <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />}
-                </button>
-
-                {isExpanded && (
-                  <div className="border-t px-4 py-3 bg-slate-50 text-sm space-y-1.5">
-                    {iss.materialCode && <p className="text-muted-foreground">Code: <span className="text-foreground font-medium">{iss.materialCode}</span></p>}
-                    {iss.lotNo && <p className="text-muted-foreground">Lot No: <span className="text-foreground font-medium">{iss.lotNo}</span></p>}
-                    {iss.issuedByName && <p className="text-muted-foreground">Issued by: <span className="text-foreground font-medium">{iss.issuedByName}</span></p>}
-                    {iss.notes && <p className="text-muted-foreground">Notes: <span className="text-foreground">{iss.notes}</span></p>}
-                  </div>
-                )}
+        {/* One full-width panel: title + Request button, status tabs, then the requests */}
+        <section className="flex min-h-[calc(100vh-10rem)] flex-col overflow-hidden rounded-2xl border bg-white shadow-sm">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-5 sm:py-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Package className="h-6 w-6" />
               </div>
-            )
-          })}
-        </div>
-      )}
+              <div className="min-w-0">
+                <h1 className="text-lg font-bold leading-tight sm:text-xl">Material</h1>
+                <p className="text-sm text-muted-foreground">Ask stores for material for your jobs and follow each request</p>
+              </div>
+            </div>
+            <Button className="h-11 shrink-0 rounded-xl px-4 text-base sm:h-12 sm:px-5" onClick={() => setRequestOpen(true)} disabled={!user?.employeeId}>
+              <Plus className="mr-1.5 h-5 w-5" />Request material
+            </Button>
+          </header>
 
-      {/* Stock notice */}
-      <div className="rounded-xl bg-white border shadow-sm p-4 flex items-start gap-3">
-        <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
-        <div>
-          <p className="font-semibold text-foreground text-sm">Need material urgently?</p>
-          <p className="text-muted-foreground text-sm mt-0.5">
-            Use the Request button above to notify the stores team. For breakage or urgent shortages, inform your supervisor directly.
-          </p>
-        </div>
+          {/* Status tabs with counts */}
+          <div className="grid grid-cols-4 border-b">
+            {FILTERS.map((f) => {
+              const on = filter === f.key
+              return (
+                <button key={f.key} type="button" onClick={() => setFilter(f.key)}
+                  className={cn('flex h-14 items-center justify-center gap-2 border-b-[3px] text-sm font-semibold transition-colors sm:text-base',
+                    on ? 'border-primary bg-primary/5 text-primary' : 'border-transparent text-muted-foreground hover:bg-slate-50 hover:text-foreground')}>
+                  <span>{f.label}</span>
+                  <span className={cn('min-w-[1.75rem] rounded-full px-2 text-sm font-bold leading-6 tabular-nums', on ? 'bg-primary text-primary-foreground' : cn('bg-slate-100', f.tone))}>
+                    {count(f.key)}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="flex flex-1 flex-col bg-slate-50/50 p-3 sm:p-4">
+            {isLoading ? <p className="m-auto text-muted-foreground">Loading your requests…</p>
+              : isError && !data ? <LoadError what="material requests" onRetry={() => void refetch()} retrying={isFetching} />
+              : rows.length === 0 ? (
+                <div className="m-auto max-w-sm py-12 text-center">
+                  <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100">
+                    <Package className="h-8 w-8 text-slate-400" />
+                  </div>
+                  <p className="text-lg font-semibold">{emptyTitle}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Need material for a job? Press <b>Request material</b> at the top.</p>
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                  {rows.map((r) => <RequestCard key={r.id} r={r} onCancel={() => cancel.mutate(r.id)} cancelling={cancel.isPending && cancel.variables === r.id} />)}
+                </div>
+              )}
+          </div>
+        </section>
       </div>
 
-      <RequestMaterialModal open={requestOpen} onClose={() => setRequestOpen(false)} jobs={jobs} />
+      <RequestMaterialDialog open={requestOpen} onOpenChange={setRequestOpen} />
+    </div>
+  )
+}
+
+function RequestCard({ r, onCancel, cancelling }: { r: MaterialRequest; onCancel: () => void; cancelling: boolean }) {
+  const issuedOther = r.issuedMaterial && r.issuedMaterial.id !== r.material.id
+  const unit = r.issuedMaterial?.unit ?? r.material.unit
+  return (
+    <div className={cn('flex flex-col rounded-xl border border-l-4 bg-white p-4 shadow-sm', STATUS_UI[r.status].bar)}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-base font-bold">{r.material.name}</p>
+          <p className="font-mono text-xs text-muted-foreground">{r.material.code} · {r.requestNo}</p>
+        </div>
+        <RequestStatusPill status={r.status} />
+      </div>
+
+      <div className="mt-3 flex items-baseline gap-2">
+        <span className="text-2xl font-bold tabular-nums">{qtyText(r.qtyRequested, r.material.unit)}</span>
+        <span className="text-sm text-muted-foreground">asked · {reasonLabel(r.reason)}</span>
+      </div>
+
+      <p className="mt-1 truncate text-sm text-slate-600">
+        <span className="font-mono font-semibold">{r.woNo}</span> · {r.itemName ?? r.itemCode} · Op {r.sequence} {r.operationName ?? ''}
+      </p>
+      {r.notes && <p className="mt-1 text-sm italic text-slate-500">“{r.notes}”</p>}
+
+      {r.status === 'ISSUED' && (
+        <div className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          <b>{qtyText(r.qtyIssued, unit)}</b> issued{issuedOther ? <> as <b>{r.issuedMaterial!.name}</b></> : ''}{r.lotNo ? <> · lot <span className="font-mono">{r.lotNo}</span></> : ''} — collect it from stores.
+          {r.decisionNote && <span className="block text-emerald-800">Stores: {r.decisionNote}</span>}
+        </div>
+      )}
+      {r.status === 'REJECTED' && (
+        <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">Stores: {r.decisionNote ?? 'rejected'}</div>
+      )}
+
+      <div className="mt-auto flex items-center justify-between gap-2 pt-3 text-xs text-muted-foreground">
+        <span title={format(new Date(r.requestedAt), 'dd MMM yyyy HH:mm')}>
+          Asked {formatDistanceToNow(new Date(r.requestedAt), { addSuffix: true })}
+          {r.decidedAt && r.status !== 'PENDING' && <> · {r.status.toLowerCase()} {formatDistanceToNow(new Date(r.decidedAt), { addSuffix: true })}</>}
+        </span>
+        {r.status === 'PENDING' && (
+          <Button variant="outline" size="sm" className="h-9" disabled={cancelling} onClick={onCancel}>
+            {cancelling ? 'Cancelling…' : 'Cancel request'}
+          </Button>
+        )}
+      </div>
     </div>
   )
 }

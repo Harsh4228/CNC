@@ -144,6 +144,14 @@ export const router = createBrowserRouter([
               </ProtectedRoute>
             ),
           },
+          {
+            path: 'report',
+            element: (
+              <ProtectedRoute module="shopfloor">
+                {lp(() => import('@/pages/shopfloor/OperatorMyReport'))}
+              </ProtectedRoute>
+            ),
+          },
         ],
       },
 
@@ -372,6 +380,7 @@ export const router = createBrowserRouter([
           { path: 'stores/item-ledger',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemLedger'))}</ProtectedRoute> },
           { path: 'stores/customer-items',  element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/CustomerItems'))}</ProtectedRoute> },
           { path: 'stores/issuance',  element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/MaterialIssuance'))}</ProtectedRoute> },
+          { path: 'stores/requests',  element: <ProtectedRoute module="stores/requests">{lp(() => import('@/pages/stores/MaterialRequests'))}</ProtectedRoute> },
           { path: 'stores/ledger',    element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/StockLedger'))}</ProtectedRoute> },
 
           // ── Production ─────────────────────────────────────────────────

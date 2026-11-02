@@ -112,3 +112,39 @@ export const activityBlock = (
   if (a.needsMachine && !ctx.machineId) return `Pick a machine first — ${a.label} is booked on a machine`
   return null
 }
+
+// ── Recording a piece result: the shop-floor order is setup → (first-off) → load → cycle → unload → result ──
+
+/**
+ * Piece states a result may be recorded for. OK and rework need a machined piece (in process at this operation);
+ * a reject may also be a piece not started yet (bad material / blank found before machining).
+ */
+export const RESULT_FROM: Record<'OK' | 'REJECTED' | 'REWORK', TaskPieceState[]> = {
+  OK: ['IN_PROCESS'],
+  REWORK: ['IN_PROCESS'],
+  REJECTED: ['READY', 'IN_PROCESS', 'REWORK'],
+}
+
+/** Machine-level timers during which no piece is being machined */
+const SETUP_TIMERS = ['SETUP']
+
+/**
+ * Why a result cannot be recorded now (null = fine), from what runs on the machine and the pieces' states.
+ * `notMachined`: piece numbers that were never started here (ready, or rework not started again).
+ */
+export const resultBlock = (
+  result: 'OK' | 'REJECTED' | 'REWORK',
+  ctx: { runningActivity: string | null; notMachined: number[] },
+): string | null => {
+  if (result === 'REJECTED') return null
+  const what = result === 'OK' ? 'OK' : 'rework'
+  if (ctx.runningActivity && SETUP_TIMERS.includes(ctx.runningActivity)) {
+    return `Setup is still running — no piece can be recorded ${what} during setup. When the setup is done, tap Cycle on the piece, machine it, then record it.`
+  }
+  if (ctx.notMachined.length) {
+    const nos = ctx.notMachined.join(', ')
+    const one = ctx.notMachined.length === 1
+    return `${one ? 'Piece' : 'Pieces'} ${nos} ${one ? 'has' : 'have'} not been machined yet — tap Cycle (or Start) to machine ${one ? 'it' : 'them'} first, then record ${what}.`
+  }
+  return null
+}

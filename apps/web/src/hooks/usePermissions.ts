@@ -29,6 +29,9 @@ const VIEW: Record<string, string | string[]> = {
   engineering: 'engineering.view',
   procurement: 'procurement.view',
   stores: 'stores.view',
+  /** The "Stores" menu group */
+  'stores-group': ['stores.view', 'stores.requests'],
+  'stores/requests': 'stores.requests',
   scrap: 'scrap.view',
   production: 'production.view',
   shopfloor: 'shopfloor.operate',

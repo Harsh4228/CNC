@@ -3,9 +3,8 @@ import { AlertOctagon, Pause } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Modal } from '@/components/shared/Modal'
-import { cn } from '@/lib/utils'
-import type { DowntimeReason } from '@/types/production'
-import { PAUSE_REASONS } from './taskUi'
+import type { DowntimeReason, StopReason } from '@/types/production'
+import { StopReasonPicker, reasonText, useStopReasons } from './StopReasonPicker'
 
 interface Props {
   open: boolean
@@ -14,41 +13,41 @@ interface Props {
   initialReason?: DowntimeReason | ''
   pending?: boolean
   onConfirm: (reason: DowntimeReason, notes: string) => void
+  /** Wording: 'machine' inside the job screen, 'job' on the home-screen cards */
+  subject?: 'machine' | 'job'
 }
 
-/** Pause with a downtime reason, as on the job-card screen; BREAKDOWN raises a maintenance ticket. */
-export function PauseTaskDialog({ open, onOpenChange, initialReason = '', pending, onConfirm }: Props) {
-  const [reason, setReason] = useState<DowntimeReason | ''>(initialReason)
+/** Pause the machine with a reason from Admin → Settings; a BREAKDOWN reason raises a maintenance ticket. */
+export function PauseTaskDialog({ open, onOpenChange, initialReason = '', pending, onConfirm, subject = 'machine' }: Props) {
+  const { reasons, isLoading } = useStopReasons('PAUSE')
+  const [reason, setReason] = useState<StopReason | null>(null)
   const [notes, setNotes] = useState('')
-  useEffect(() => { if (open) { setReason(initialReason); setNotes('') } }, [open, initialReason])
+  // Fresh choice each time the popup opens (only then — not on every redraw, which would clear the operator's tap)
+  useEffect(() => {
+    if (open) { setReason(null); setNotes('') }
+  }, [open])
+  // A preset reason (e.g. Breakdown) is picked once the reasons have loaded
+  useEffect(() => {
+    if (open && initialReason && reasons.length) setReason((cur) => cur ?? reasons.find((r) => r.category === initialReason) ?? null)
+  }, [open, initialReason, reasons])
 
   return (
     <Modal
       open={open}
       onOpenChange={onOpenChange}
       size="md"
-      title="Pause the task — why?"
+      title={`Pause the ${subject} — why?`}
       footer={<>
         <Button variant="outline" className="h-12 px-6" onClick={() => onOpenChange(false)} disabled={pending}>Cancel</Button>
         <Button className="h-12 bg-amber-500 px-6 text-base text-white hover:bg-amber-600" disabled={!reason || pending}
-          onClick={() => reason && onConfirm(reason, notes.trim())}>
-          <Pause className="mr-2 h-5 w-5" />{pending ? 'Pausing…' : 'Pause task'}
+          onClick={() => reason && onConfirm(reason.category, reasonText(reason, notes.trim()))}>
+          <Pause className="mr-2 h-5 w-5" />{pending ? 'Pausing…' : `Pause ${subject}`}
         </Button>
       </>}
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-2">
-          {PAUSE_REASONS.map((r) => (
-            <button key={r} type="button" onClick={() => setReason(r)}
-              className={cn('h-14 rounded-lg border-2 text-sm font-semibold',
-                reason === r
-                  ? r === 'BREAKDOWN' ? 'border-red-500 bg-red-50 text-red-800' : 'border-amber-500 bg-amber-50 text-amber-900'
-                  : 'border-slate-200 hover:border-slate-400')}>
-              {r.replace(/_/g, ' ')}
-            </button>
-          ))}
-        </div>
-        {reason === 'BREAKDOWN' && (
+        <StopReasonPicker reasons={reasons} value={reason} onChange={setReason} loading={isLoading} tone="amber" />
+        {reason?.category === 'BREAKDOWN' && (
           <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             <AlertOctagon className="mt-0.5 h-4 w-4 shrink-0" />
             A maintenance ticket is raised for this machine automatically.

@@ -15,6 +15,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Separator } from '@/components/ui/separator'
 import { toast } from '@/components/ui/use-toast'
 import { adminApi } from '@/lib/api'
+import { StopReasonsCard } from './StopReasonsCard'
+import { OperatorAvatarCard } from './OperatorAvatarCard'
 
 const ALL_MODULES = [
   { key: 'sales', label: 'Sales & CRM' },
@@ -199,6 +201,8 @@ export default function TenantSettings() {
         </Card>
       </div>
 
+      <OperatorAvatarCard />
+
       <Card>
         <CardHeader>
           <CardTitle>Module Access</CardTitle>
@@ -225,6 +229,8 @@ export default function TenantSettings() {
           </div>
         </CardContent>
       </Card>
+
+      <StopReasonsCard />
     </div>
   )
 }

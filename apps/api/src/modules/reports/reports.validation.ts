@@ -26,4 +26,6 @@ export const detailQuery = z.object({
 const reportDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').refine(d => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)), 'Not a real date')
 const reportFormat = z.enum(['json', 'xlsx']).optional()
 export const operatorShiftQuery = z.object({ operatorId: z.string().uuid('Choose an operator'), date: reportDay, shiftId: z.string().uuid('Choose a shift'), format: reportFormat })
+/** The signed-in operator's own shift report (no operatorId: always themselves) */
+export const myShiftQuery = z.object({ date: reportDay, shiftId: z.string().uuid('Choose a shift'), format: reportFormat })
 export const machineHourlyQuery = z.object({ machineId: z.string().uuid('Choose a machine'), date: reportDay, shiftId: z.string().uuid('Choose a shift'), format: reportFormat })

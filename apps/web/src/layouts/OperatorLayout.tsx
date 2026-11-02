@@ -1,24 +1,55 @@
+import { useEffect, useState } from 'react'
 import { Outlet, Navigate, NavLink } from 'react-router-dom'
+import { format } from 'date-fns'
 import { useAuth } from '@/hooks/useAuth'
-import { Button } from '@/components/ui/button'
-import { LogOut, LayoutDashboard, Package, ShieldCheck, Wrench } from 'lucide-react'
+import { ChevronDown, FileText, LogOut, LayoutDashboard, Package, ShieldCheck, Wrench } from 'lucide-react'
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
+import { OperatorHeaderSlot } from './operatorHeader'
+import { BrandLogo } from '@/components/shared/BrandLogo'
+import { OperatorAvatar } from '@/components/shared/OperatorAvatar'
 
 const navItems = [
   { to: '/shopfloor',   label: 'Jobs',     icon: LayoutDashboard, end: true },
   { to: '/shopfloor/material', label: 'Material', icon: Package,        end: false },
   { to: '/shopfloor/quality',  label: 'Quality',  icon: ShieldCheck,    end: false },
   { to: '/shopfloor/issues',   label: 'Issues',   icon: Wrench,         end: false },
+  { to: '/shopfloor/report',   label: 'Report',   icon: FileText,       end: false },
 ]
+
+/** The plant runs two 12-hour shifts: Day 08:30–20:30 and Night 20:30–08:30 */
+function getShiftLabel(date: Date): string {
+  const min = date.getHours() * 60 + date.getMinutes()
+  return min >= 8 * 60 + 30 && min < 20 * 60 + 30 ? 'Day 08:30–20:30' : 'Night 20:30–08:30'
+}
+
+/** Operator name, shift and clock (its own component: the clock ticks, the rest of the layout does not re-render) */
+function WhoAndShift({ name }: { name: string }) {
+  const [time, setTime] = useState(new Date())
+  useEffect(() => {
+    const t = setInterval(() => setTime(new Date()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <div className="min-w-0 text-right">
+      <p className="truncate text-sm font-bold leading-tight sm:text-base">{name}</p>
+      <p className="truncate text-[11px] leading-tight text-muted-foreground sm:text-xs">{getShiftLabel(time)} · <span className="font-mono">{format(time, 'HH:mm')}</span></p>
+    </div>
+  )
+}
 
 export function OperatorLayout() {
   const { isAuthenticated, user, logout } = useAuth()
   const navigate = useNavigate()
+  const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null)
 
   if (!isAuthenticated) return <Navigate to="/login" replace />
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />
 
+  const displayName = user?.name ?? user?.username ?? user?.email?.split('@')[0] ?? 'Operator'
   const handleLogout = () => {
     logout()
     navigate('/login')
@@ -28,27 +59,52 @@ export function OperatorLayout() {
     <div className="operator-layout flex min-h-screen flex-col bg-slate-50">
       {/* Narrow phones (below sm): tighter padding, long texts truncate and Logout shows as an icon — it always stays
           on screen. From sm up it looks as before. */}
-      <header className="flex items-center justify-between gap-3 bg-white border-b px-3 py-2 sm:px-6 sm:py-4 shadow-sm">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-blue-600 text-sm font-bold text-white sm:h-10 sm:w-10 sm:text-lg">
-            CNC
-          </div>
-          <p className="truncate text-lg font-semibold text-foreground">Shop Floor</p>
+      {/* A page can put its own title in the slot (the task screen: back, job, ⓘ) — then "Shop Floor" steps aside */}
+      <header className="group/hdr flex items-center justify-between gap-3 bg-white border-b px-3 py-2 sm:px-6 sm:py-3 shadow-sm">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <BrandLogo className="h-9 sm:h-11 group-has-[#operator-header-slot:not(:empty)]/hdr:max-sm:hidden" />
+          <span className="hidden h-8 w-px shrink-0 bg-slate-200 sm:block group-has-[#operator-header-slot:not(:empty)]/hdr:hidden" />
+          <p className="truncate text-lg font-semibold text-foreground group-has-[#operator-header-slot:not(:empty)]/hdr:hidden">Shop Floor</p>
+          <div id="operator-header-slot" ref={setHeaderSlot} className="min-w-0 flex-1 empty:hidden" />
         </div>
-        <div className="flex min-w-0 items-center gap-2 sm:gap-4">
-          <Button variant="outline" onClick={handleLogout} className="h-10 shrink-0 px-3 sm:h-12 sm:px-8" aria-label="Logout">
-            <LogOut className="h-4 w-4 sm:mr-2 sm:h-5 sm:w-5" />
-            <span className="hidden sm:inline">Logout</span>
-          </Button>
+        <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+          <div className="min-w-0 group-has-[#operator-header-slot:not(:empty)]/hdr:max-lg:hidden">
+            <WhoAndShift name={displayName} />
+          </div>
+          {/* Profile picture: who is signed in, and log out */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" aria-label="Account menu"
+                className="!min-h-0 flex shrink-0 items-center gap-1 rounded-full p-0.5 pr-1.5 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <OperatorAvatar name={displayName} className="h-10 w-10 text-sm ring-2 ring-white shadow sm:h-11 sm:w-11 sm:text-base" />
+                <ChevronDown className="h-4 w-4 text-muted-foreground" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuLabel className="flex items-center gap-3 py-2">
+                <OperatorAvatar name={displayName} className="h-10 w-10 text-sm" />
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">{displayName}</span>
+                  {user?.username && <span className="block truncate font-mono text-xs font-normal text-muted-foreground">{user.username}</span>}
+                </span>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="h-11 cursor-pointer text-base text-red-600 focus:bg-red-50 focus:text-red-700" onSelect={handleLogout}>
+                <LogOut className="mr-2 h-4 w-4" />Log out
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 
       <main className="flex-1 pb-16">
-        <Outlet />
+        <OperatorHeaderSlot.Provider value={headerSlot}>
+          <Outlet />
+        </OperatorHeaderSlot.Provider>
       </main>
 
       {/* Bottom navigation bar */}
-      <nav className="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-4 bg-white border-t shadow-[0_-1px_4px_rgba(0,0,0,0.06)]">
+      <nav className="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-5 bg-white border-t shadow-[0_-1px_4px_rgba(0,0,0,0.06)]">
         {navItems.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}

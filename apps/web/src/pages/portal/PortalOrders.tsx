@@ -10,6 +10,7 @@ import { Separator } from '@/components/ui/separator'
 import api from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { formatDate, formatCurrency } from '@/lib/utils'
+import { BrandLogo } from '@/components/shared/BrandLogo'
 
 interface PortalOrderItem {
   id: string
@@ -200,9 +201,10 @@ export default function PortalOrders() {
     <div className="min-h-screen bg-slate-50">
       <header className="bg-white border-b sticky top-0 z-10">
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Factory className="h-6 w-6 text-blue-600" />
-            <div>
+          <div className="flex min-w-0 items-center gap-3">
+            <BrandLogo className="h-9" />
+            <span className="h-8 w-px shrink-0 bg-slate-200" />
+            <div className="min-w-0">
               <div className="font-semibold text-sm">Order Tracking Portal</div>
               {customer && <div className="text-xs text-muted-foreground">{customer.name}</div>}
             </div>

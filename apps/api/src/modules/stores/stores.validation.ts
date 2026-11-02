@@ -80,3 +80,42 @@ export type LedgerQuery = z.infer<typeof ledgerQuery>
 export type IssueListQuery = z.infer<typeof issueListQuery>
 export type IssueMaterialInput = z.infer<typeof issueMaterialSchema>
 export type ReturnMaterialInput = z.infer<typeof returnMaterialSchema>
+
+// ── Material requests (shop floor asks, stores issues / rejects) ─────────────
+export const MATERIAL_REQUEST_REASONS = ['SHORTAGE', 'NEW_JOB', 'EXTRA', 'BREAKAGE', 'OTHER'] as const
+
+export const materialRequestListQuery = listQueryWith({
+  status: z.enum(['PENDING', 'ISSUED', 'REJECTED', 'CANCELLED']).optional(),
+  /** Only the caller's own requests (the operator screen) */
+  mine: z.preprocess(v => v === 'true' || v === true, z.boolean()).optional(),
+})
+
+export const requestSummaryQuery = z.object({ mine: z.enum(['true', 'false']).optional() })
+
+export const requestMaterialsQuery = z.object({
+  taskId: uuid.optional(),
+  search: z.string().trim().max(100).optional(),
+})
+
+export const createMaterialRequestSchema = z.object({
+  taskId: uuid,
+  materialId: uuid,
+  qty: posQty,
+  reason: z.enum(MATERIAL_REQUEST_REASONS),
+  notes: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().max(1000).nullable()).optional(),
+})
+
+export const issueMaterialRequestSchema = z.object({
+  /** Stores may issue an equivalent material instead of the one asked for */
+  materialId: uuid.optional(),
+  qty: posQty,
+  /** Blank = oldest lot that covers the quantity (FIFO) */
+  materialLotId: optUuid.optional(),
+  note: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().max(1000).nullable()).optional(),
+})
+
+export const rejectMaterialRequestSchema = z.object({ note: reqText(1000) })
+
+export type MaterialRequestListQuery = z.infer<typeof materialRequestListQuery>
+export type CreateMaterialRequestInput = z.infer<typeof createMaterialRequestSchema>
+export type IssueMaterialRequestInput = z.infer<typeof issueMaterialRequestSchema>

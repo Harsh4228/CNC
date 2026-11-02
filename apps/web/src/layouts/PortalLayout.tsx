@@ -1,7 +1,8 @@
 import { Outlet, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { Button } from '@/components/ui/button'
-import { LogOut, Package } from 'lucide-react'
+import { LogOut } from 'lucide-react'
+import { BrandLogo } from '@/components/shared/BrandLogo'
 
 export function PortalLayout() {
   const { user, logout } = useAuth()
@@ -16,8 +17,9 @@ export function PortalLayout() {
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b shadow-sm">
         <div className="max-w-5xl mx-auto flex items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-3">
-            <Package className="h-8 w-8 text-primary" />
+          <div className="flex items-center gap-4">
+            <BrandLogo className="h-11" />
+            <span className="h-9 w-px bg-slate-200" />
             <div>
               <p className="font-bold text-lg">Customer Portal</p>
               <p className="text-xs text-muted-foreground">Order Tracking</p>

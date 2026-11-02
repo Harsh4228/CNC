@@ -5,6 +5,7 @@ import { ArrowLeft, Printer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { salesApi } from '@/lib/api'
 import type { QuotationDocument } from '@/types'
+import { BrandLogo } from '@/components/shared/BrandLogo'
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 })
 const qtyFmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 })
@@ -92,7 +93,7 @@ export default function QuotationPrint() {
         {/* Letterhead */}
         <header className="relative flex items-start justify-between border-b-2 border-slate-800 pb-3">
           <div className="flex items-start gap-3">
-            {c.logoUrl && <img src={c.logoUrl} alt="" className="h-14 w-auto object-contain" />}
+            {c.logoUrl ? <img src={c.logoUrl} alt="" className="h-14 w-auto object-contain" /> : <BrandLogo className="h-14" />}
             <div>
               <h1 className="text-xl font-bold uppercase tracking-wide">{c.name}</h1>
               {c.address && <p className="whitespace-pre-line text-slate-600">{c.address}</p>}

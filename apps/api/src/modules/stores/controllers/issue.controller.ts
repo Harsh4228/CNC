@@ -1,13 +1,13 @@
 import { Request, Response, NextFunction } from 'express'
-import { eq, and, count, desc, asc, gte } from 'drizzle-orm'
+import { eq, count, desc } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { materialLots, stockLedger, materialIssues, materials, jobCards } from '@/db/schema'
-import { generateNumber } from '@/utils/numberSequence'
 import { assertWholeQty } from '@/utils/units'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
 import type { IssueListQuery, IssueMaterialInput, ReturnMaterialInput } from '../stores.validation'
 import { round3, pageOf, whereOf, availableBalance, statusAfterQtyChange } from '../stores.helpers'
+import { issueStock } from '../issueStock'
 import { assignPiecesToJobCard } from '../stockBooking'
 
 // Material issuance and returns. Visibility: quantities only — nothing to redact per role.
@@ -53,71 +53,9 @@ export const issueController = {
       if (!jc) throw new AppError('Job card not found', 404)
       if (jc.status === 'COMPLETED') throw new AppError(`Cannot issue material to a ${jc.status} job card`, 400)
 
-      const issueNo = await generateNumber('MATERIAL_ISSUE')
-
-      const issue = await db.transaction(async (tx) => {
-        // No lot chosen → oldest AVAILABLE lot of this material that can cover the quantity (FIFO)
-        const lotWhere = data.materialLotId
-          ? eq(materialLots.id, data.materialLotId)
-          : and(
-            eq(materialLots.materialId, data.materialId),
-            eq(materialLots.status, 'AVAILABLE'),
-            gte(materialLots.qtyAvailable, String(data.qtyIssued)),
-          )
-        const [lot] = await tx
-          .select({ id: materialLots.id, materialId: materialLots.materialId, status: materialLots.status, qtyAvailable: materialLots.qtyAvailable, unit: materialLots.unit })
-          .from(materialLots)
-          .where(lotWhere)
-          .orderBy(asc(materialLots.createdAt))
-          .for('update')
-          .limit(1)
-        if (!lot) {
-          throw new AppError(data.materialLotId ? 'Material lot not found' : 'No available lot has enough stock for this quantity', data.materialLotId ? 404 : 400)
-        }
-        if (lot.materialId !== data.materialId) throw new AppError('Selected lot does not belong to this material', 400)
-        if (lot.status !== 'AVAILABLE') throw new AppError('Lot is not available for issuance', 400)
-        assertWholeQty(lot.unit, data.qtyIssued, 'Issue quantity')
-        if (Number(lot.qtyAvailable) < data.qtyIssued) {
-          throw new AppError(`Insufficient stock in lot (available: ${Number(lot.qtyAvailable)})`, 400)
-        }
-
-        const [created] = await tx.insert(materialIssues).values({
-          issueNo,
-          jobCardId: data.jobCardId,
-          materialLotId: lot.id,
-          materialId: data.materialId,
-          qtyIssued: String(data.qtyIssued),
-          issuedBy: data.issuedBy,
-        }).returning({
-          id: materialIssues.id,
-          issueNo: materialIssues.issueNo,
-          jobCardId: materialIssues.jobCardId,
-          materialLotId: materialIssues.materialLotId,
-          materialId: materialIssues.materialId,
-          qtyIssued: materialIssues.qtyIssued,
-          issuedAt: materialIssues.issuedAt,
-        })
-
-        const newLotQty = round3(Number(lot.qtyAvailable) - data.qtyIssued)
-        await tx
-          .update(materialLots)
-          .set({ qtyAvailable: String(newLotQty), status: newLotQty === 0 ? 'DEPLETED' : 'AVAILABLE' })
-          .where(eq(materialLots.id, lot.id))
-
-        await tx.insert(stockLedger).values({
-          materialId: data.materialId,
-          lotId: lot.id,
-          txnType: 'ISSUE',
-          qty: String(-data.qtyIssued),
-          referenceId: data.jobCardId,
-          referenceType: 'JOB_CARD',
-          txnDate: new Date(),
-          balanceAfter: await availableBalance(tx, data.materialId),
-          createdBy: data.issuedBy,
-        })
-
-        return created
-      })
+      const issue = await db.transaction((tx) => issueStock(tx, {
+        jobCardId: data.jobCardId, materialId: data.materialId, materialLotId: data.materialLotId, qty: data.qtyIssued, issuedBy: data.issuedBy,
+      }))
 
       // Auto-generate pieces for this lot and assign qty to the job card (non-fatal)
       try {

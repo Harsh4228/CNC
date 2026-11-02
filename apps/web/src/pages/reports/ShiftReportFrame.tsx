@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { clock, hm } from '@/lib/shiftReportFormat'
 import type { ReportCheck, ReportWindow } from '@/types/shiftReports'
+import { BrandLogo } from '@/components/shared/BrandLogo'
 
 export interface ShiftOption { id: string; name: string; startTime: string; endTime: string }
 
@@ -63,7 +64,7 @@ export function ShiftHeader({ title, subtitle, window: w }: { title: string; sub
   return (
     <div className="mb-4 rounded-md border bg-card p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-xl font-semibold">{title}</h2>
+        <div className="flex items-center gap-3"><BrandLogo className="h-10" /><span className="h-8 w-px bg-slate-200" /><h2 className="text-xl font-semibold">{title}</h2></div>
         <span className="text-sm text-muted-foreground">{w.shiftName} shift · {w.date} · {clock(w.start, tz)} → {clock(w.end, tz)} ({w.hours} h)</span>
       </div>
       {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}

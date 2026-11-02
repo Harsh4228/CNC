@@ -348,10 +348,8 @@ const userName = async (userId: string | null) => {
 export const taskDetail = async (taskId: string) => {
   const [task] = await db.select().from(lotTasks).where(eq(lotTasks.id, taskId)).limit(1)
   if (!task) throw new AppError('Task not found', 404)
-  const [[summary], wo, [op]] = await Promise.all([
-    loadSummaries(eq(lotTasks.id, taskId), byQueue),
-    loadWorkOrder(task.woId),
-    db.select({
+  // One round of parallel queries (each costs a database round trip): only tools / gauges wait for the operation
+  const opQuery = db.select({
       id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status, routingOperationId: jobCards.routingOperationId,
       name: operations.name, operationType: operations.operationType, machineType: routingOperations.machineType,
       setupTimeMin: routingOperations.setupTimeMin, cycleTimeMin: routingOperations.cycleTimeMin,
@@ -366,9 +364,9 @@ export const taskDetail = async (taskId: string) => {
       .leftJoin(operations, eq(jobCards.operationId, operations.id))
       .leftJoin(routingOperations, eq(jobCards.routingOperationId, routingOperations.id))
       .where(eq(jobCards.id, task.jobCardId))
-      .limit(1),
-  ])
-  const [opTools, opGauges, pieces, timeline, decidedBy, firstOffPiece, reusedFrom] = await Promise.all([
+      .limit(1)
+      .then((r) => r)   // a real promise: the query runs once though it is awaited twice
+  const opToolsGauges = opQuery.then(([op]) => Promise.all([
     op?.routingOperationId
       ? db.select({
         code: tools.code, name: tools.name, toolType: tools.toolType, specification: tools.specification, quantity: operationTools.quantity,
@@ -382,6 +380,12 @@ export const taskDetail = async (taskId: string) => {
         gaugeCode: gauges.code, gaugeName: gauges.name,
       }).from(operationGauges).leftJoin(gauges, eq(operationGauges.gaugeId, gauges.id)).where(eq(operationGauges.routingOperationId, op.routingOperationId))
       : Promise.resolve([]),
+  ]))
+  const [[summary], wo, [op], [opTools, opGauges], pieces, timeline, decidedBy, firstOffPiece, reusedFrom] = await Promise.all([
+    loadSummaries(eq(lotTasks.id, taskId), byQueue),
+    loadWorkOrder(task.woId),
+    opQuery,
+    opToolsGauges,
     taskPieces(db, task),
     taskTimeline(taskId),
     userName(task.firstOffBy),

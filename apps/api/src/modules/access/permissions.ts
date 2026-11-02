@@ -103,6 +103,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: 'stores.view', label: 'Stores screens (stock, lots, ledger)', defaults: [M, SK] },
       { key: 'stores.edit', label: 'Adjust lots, generate pieces, material returns', defaults: [M, SK] },
       { key: 'stores.issue', label: 'Issue material to jobs', defaults: [M, SK, OP] },
+      { key: 'stores.requests', label: 'Issue / reject material requests from the shop floor', defaults: [M, SK] },
     ],
   },
   {

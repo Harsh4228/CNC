@@ -9,6 +9,7 @@ import { masterApi, reportsApi } from '@/lib/api'
 import { CATEGORY_STYLE, CATEGORY_TEXT, PLANT_TZ, clock, hm, saveBlob, todayIn, words } from '@/lib/shiftReportFormat'
 import { ReportPickers, ShiftHeader, Stat, ChecksPanel, TimeBar, PrintStyles, ViewSwitch, type ShiftOption } from './ShiftReportFrame'
 import { OperatorPaperForm } from './PaperForms'
+import type { OperatorShiftReport as OperatorShiftReportData } from '@/types/shiftReports'
 
 const list = <T,>(d: unknown): T[] => (Array.isArray(d) ? d : (d as { items?: T[] } | undefined)?.items ?? [])
 
@@ -23,7 +24,6 @@ export default function OperatorShiftReport() {
   const [shiftId, setShiftId] = useState('')
   const [date, setDate] = useState(() => todayIn(PLANT_TZ))
   const [excelBusy, setExcelBusy] = useState(false)
-  const [view, setView] = useState<'form' | 'detail'>('form')
 
   const employees = useQuery({ queryKey: ['employees-pick'], queryFn: () => masterApi.getEmployees({ pageSize: 500 }) })
   const shiftsQ = useQuery({ queryKey: ['shifts'], queryFn: masterApi.getShifts })
@@ -42,12 +42,7 @@ export default function OperatorShiftReport() {
     refetchInterval: (q) => (q.state.data?.window.inProgress ? 60_000 : false),
   })
   const r = report.data
-  const tz = r?.window.timeZone ?? PLANT_TZ
 
-  const bar = useMemo(() => (r?.timeline ?? []).map(t => ({
-    ...t, label: `${CATEGORY_TEXT[t.category] ?? t.category}${t.category === 'WORK' || t.category === 'BREAK' ? ` — ${words(t.label)}` : ''}`,
-    color: CATEGORY_STYLE[t.category] ?? 'bg-slate-300',
-  })), [r])
 
   const excel = async () => {
     setExcelBusy(true)
@@ -73,9 +68,22 @@ export default function OperatorShiftReport() {
       {report.isLoading && ready && <p className="text-sm text-muted-foreground">Loading…</p>}
       {report.isError && <Alert variant="destructive"><AlertDescription>{errText(report.error)}</AlertDescription></Alert>}
 
-      {r && (
+      {r && <OperatorShiftReportBody r={r} />}
+    </div>
+  )
+}
+
+/** The report itself: header, paper form / detail switch and every table. Shared with the operator's own report. */
+export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportData; title?: string }) {
+  const [view, setView] = useState<'form' | 'detail'>('form')
+  const tz = r.window.timeZone ?? PLANT_TZ
+  const bar = useMemo(() => r.timeline.map(t => ({
+    ...t, label: `${CATEGORY_TEXT[t.category] ?? t.category}${t.category === 'WORK' || t.category === 'BREAK' ? ` — ${words(t.label)}` : ''}`,
+    color: CATEGORY_STYLE[t.category] ?? 'bg-slate-300',
+  })), [r])
+  return (
         <div className="report-sheet space-y-4">
-          <ShiftHeader title={`${r.operator.name} (${r.operator.code})`} window={r.window} />
+          <ShiftHeader title={title ?? `${r.operator.name} (${r.operator.code})`} window={r.window} />
           <ViewSwitch value={view} onChange={setView} />
           {view === 'form' && <OperatorPaperForm r={r} />}
           {view === 'form' && <ChecksPanel checks={r.checks} allOk={r.allChecksOk} />}
@@ -244,7 +252,5 @@ export default function OperatorShiftReport() {
           <ChecksPanel checks={r.checks} allOk={r.allChecksOk} />
           </>}
         </div>
-      )}
-    </div>
   )
 }

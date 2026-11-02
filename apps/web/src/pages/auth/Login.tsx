@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Cpu, Eye, EyeOff, Info } from 'lucide-react'
+import { Eye, EyeOff, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,6 +15,7 @@ import { authApi } from '@/lib/api'
 import { startSession } from '@/lib/session'
 import { homePathFor } from '@/hooks/usePermissions'
 import { toast } from '@/components/ui/use-toast'
+import { BrandLogo } from '@/components/shared/BrandLogo'
 
 const schema = z.object({
   // Employee ID (e.g. OPI323232) — an email also works for older / office accounts
@@ -78,10 +79,8 @@ export default function Login() {
   return (
     <Card className="w-full max-w-md shadow-xl">
       <CardHeader className="text-center">
-        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-          <Cpu className="h-8 w-8" />
-        </div>
-        <CardTitle className="text-2xl">CNC MES</CardTitle>
+        <BrandLogo className="mx-auto mb-4 h-24" />
+        <CardTitle className="sr-only">Globe Overseas</CardTitle>
         <CardDescription>Manufacturing Execution System</CardDescription>
         <CardDescription className="mt-1">Sign in to your account</CardDescription>
       </CardHeader>

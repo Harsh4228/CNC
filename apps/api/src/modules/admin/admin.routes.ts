@@ -1,10 +1,14 @@
-import { Router } from 'express'
+import { Router, type RequestHandler } from 'express'
 import { userController } from '@/modules/auth/controllers/user.controller'
 import { auditLogController as auditLog } from './controllers/auditLog.controller'
 import { tenantSettingsController as tenantSettings } from './controllers/tenantSettings.controller'
 import { moduleController as modules } from './controllers/module.controller'
-import { requirePermission } from '@/middleware/rbac'
+import { requirePermission, requireInternal } from '@/middleware/rbac'
+import { upload } from '@/middleware/upload'
+import { operatorAvatarController as avatar } from './operatorAvatar'
 import { validate } from '@/middleware/validate'
+import { success } from '@/utils/response'
+import { getStopReasons, saveStopReasons, saveStopReasonsSchema } from '@/modules/shopfloor/stopReasons'
 import {
   createUserSchema, updateUserSchema, listUsersQuery, userIdParams,
   auditLogsQuery, updateTenantSettingsSchema, updateModulesSchema, emptyQuery, emptyBody,
@@ -28,8 +32,20 @@ router.post('/users/:id/reset-password', users, validate({ params: userIdParams,
 router.get('/audit-logs', requirePermission('admin.audit'), validate({ query: auditLogsQuery }), auditLog.list)
 
 // Tenant / System Settings
+// The profile picture on every operator's badge: any staff may read it, admins set it
+router.get('/operator-avatar', requireInternal, validate({ query: emptyQuery }), avatar.get)
+router.post('/operator-avatar', settings, upload.single('file') as unknown as RequestHandler, validate({ body: emptyBody }), avatar.upload)
+router.delete('/operator-avatar', settings, validate({ query: emptyQuery }), avatar.remove)
 router.get('/tenant/settings', settings, validate({ query: emptyQuery }), tenantSettings.get)
 router.put('/tenant/settings', settings, validate({ body: updateTenantSettingsSchema }), tenantSettings.update)
+
+// Machine pause / stop reasons (operator popup)
+router.put('/stop-reasons', settings, validate({ body: saveStopReasonsSchema }), async (req, res, next) => {
+  try {
+    await saveStopReasons(req.body.reasons, req.user?.userId)
+    success(res, await getStopReasons(), 'Stop reasons saved')
+  } catch (err) { next(err) }
+})
 
 // Module Toggles
 router.get('/modules', settings, validate({ query: emptyQuery }), modules.get)

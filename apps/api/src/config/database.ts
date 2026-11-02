@@ -6,7 +6,9 @@ import { withSsl } from './dbSsl'
 
 /** The raw pool — exported so shutdown can close it (client.end). */
 export const client = postgres(env.DATABASE_URL, withSsl({
-  max: 20,
+  // Over the server's limit, new connections are refused ("remaining connection slots are reserved") and requests
+  // fail; a smaller pool makes them wait a few ms for a free connection instead.
+  max: env.DB_POOL_MAX,
   idle_timeout: 30,
   connect_timeout: 10,
   connection: {

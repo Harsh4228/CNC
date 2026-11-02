@@ -1,22 +1,27 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { createPortal } from 'react-dom'
 import { onlineManager, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import {
-  AlertCircle, AlertOctagon, ArrowLeft, ArrowRightLeft, Calendar, Check, CheckCircle2, Coffee, Cpu, Layers, Lock, OctagonX, Pause, Play, RotateCcw,
-  MoreHorizontal, Square, Truck, UserCheck, X, Zap,
+  AlertCircle, AlertOctagon, ArrowLeft, ArrowRightLeft, Calendar, Check, CheckCircle2, Coffee, Cpu, Hash, Info, Layers, Lock, OctagonX, Pause, Play, RotateCcw,
+  Package, ShieldCheck, Truck, UserCheck, Wrench, X, Zap,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/shared/Modal'
 import { toast } from '@/components/ui/use-toast'
 import { shopfloorApi } from '@/lib/api'
+import { serverNow } from '@/lib/serverClock'
 import { LIVE_CLIENT_ID, useLiveEvents } from '@/lib/live'
 import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
+import { useOperatorHeaderSlot } from '@/layouts/operatorHeader'
 import type { DowntimeReason, MyQueue, PieceResult, PieceResultResponse, TaskDetail, TaskPiece } from '@/types/production'
 import { PiecePicker } from '@/components/shopfloor/task/PiecePicker'
-import { TaskTimers } from '@/components/shopfloor/task/TaskTimers'
+import { CurrentPiecePanel } from '@/components/shopfloor/task/CurrentPiecePanel'
+import { TaskTimers, TimerClock } from '@/components/shopfloor/task/TaskTimers'
+import { TaskProgress } from '@/components/shopfloor/task/TaskProgress'
 import { FirstOffBanner } from '@/components/shopfloor/task/FirstOffBanner'
 import { RejectReasonDialog } from '@/components/shopfloor/task/RejectReasonDialog'
 import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDialog'
@@ -24,9 +29,10 @@ import { PauseTaskDialog } from '@/components/shopfloor/task/PauseTaskDialog'
 import { BreakDialog } from '@/components/shopfloor/task/BreakDialog'
 import { HandoverDialog } from '@/components/shopfloor/task/HandoverDialog'
 import { UrgentStopDialog } from '@/components/shopfloor/task/UrgentStopDialog'
+import { MachineControls, MachineStatePill } from '@/components/shopfloor/task/MachineControls'
 import { PreemptDialog } from '@/components/shopfloor/task/PreemptDialog'
 import { FinishTaskDialog } from '@/components/shopfloor/task/FinishTaskDialog'
-import { JobFacts, JobInfoPanel } from '@/components/shopfloor/task/JobInfoPanel'
+import { JobFacts, JobInfoPanel, type JobFact } from '@/components/shopfloor/task/JobInfoPanel'
 import { FirstOffBadge, PriorityBadge, TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
 import {
   SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, compactNos, errMsg, timerMutationKey, timerScope, type TaskLivePayload,
@@ -58,12 +64,16 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
   // A timer tap on the way: no refetch meanwhile — it could bring back the timer from before the tap
   const timerBusy = useIsMutating({ mutationKey: timerMutationKey(id ?? '') }) > 0
+  // A piece action on the way (shown on screen at once): no reload meanwhile either — it would flash the old state
+  const pieceKey = ['task-piece-action', id ?? '']
+  const pieceBusy = useIsMutating({ mutationKey: pieceKey }) > 0
+  const actionBusy = timerBusy || pieceBusy
   const { data, isLoading, isError, error } = useQuery<TaskDetail>({
     queryKey: ['task', id],
     queryFn: () => shopfloorApi.getTask(id!),
     enabled: !!id,
     // Waiting for QC: look often so the operator sees the approval at once
-    refetchInterval: (q) => (timerBusy ? false : q.state.data?.firstOff.status === 'REQUESTED' ? 3000 : 8000),
+    refetchInterval: (q) => (actionBusy ? false : q.state.data?.firstOff.status === 'REQUESTED' ? 3000 : 8000),
   })
 
   const refresh = () => {
@@ -72,11 +82,20 @@ function TaskScreen({ id }: { id: string | undefined }) {
     void qc.invalidateQueries({ queryKey: ['my-summary'] })
   }
 
+  /** Show an action on screen at once; the server's answer (refresh) then confirms it, or onError puts it back. */
+  const patchTask = async (fn: (d: TaskDetail) => TaskDetail) => {
+    await qc.cancelQueries({ queryKey: ['task', id] })
+    const prev = qc.getQueryData<TaskDetail>(['task', id])
+    if (prev) qc.setQueryData<TaskDetail>(['task', id], fn(prev))
+    return { prev }
+  }
+  const rollback = (ctx?: { prev?: TaskDetail }) => { if (ctx?.prev) qc.setQueryData(['task', id], ctx.prev) }
+
   // Live: this task changed (another tablet, the planner, QC) or its work order moved (pieces became ready here).
   // Not the echo of this tab's own timer tap (the tap's answer already has the timeline), nor while a tap is on the way.
   useLiveEvents(TASK_LIVE_EVENTS, (_e, d) => {
     const p = d as TaskLivePayload
-    if (p.clientId === LIVE_CLIENT_ID || timerBusy) return
+    if (p.clientId === LIVE_CLIENT_ID || actionBusy) return
     if (p.taskId === id || (data && p.woId === data.task.woId)) void qc.invalidateQueries({ queryKey: ['task', id] })
   })
 
@@ -109,33 +128,45 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const [rejectOpen, setRejectOpen] = useState(false)
   const [confirmOk, setConfirmOk] = useState(false)
   const [breakOpen, setBreakOpen] = useState(false)
-  const [moreOpen, setMoreOpen] = useState(false)
   const [handoverOpen, setHandoverOpen] = useState(false)
   const [urgentOpen, setUrgentOpen] = useState(false)
   const [preemptOpen, setPreemptOpen] = useState(false)
+  const [factsOpen, setFactsOpen] = useState(false)
+  const headerSlot = useOperatorHeaderSlot()
 
   // The operator's open break (one at a time): shown as a bar, and the task buttons wait until it is ended
   const breakQuery = useQuery({ queryKey: ['my-break'], queryFn: () => shopfloorApi.getCurrentBreak(), refetchInterval: 30_000 })
   const onBreak = breakQuery.data ?? null
   const endBreakMutation = useMutation({
+    scope: timerScope(id ?? ''),
+    mutationKey: pieceKey,
+    onMutate: async () => {
+      await qc.cancelQueries({ queryKey: ['my-break'] })
+      const prevBreak = qc.getQueryData(['my-break'])
+      qc.setQueryData(['my-break'], null)
+      return { prevBreak }
+    },
     mutationFn: () => shopfloorApi.endBreak(),
     onSuccess: (r: { taskResumed?: boolean }) => {
       toast({ title: 'Break ended', description: r?.taskResumed ? 'The task is running again.' : undefined })
       void breakQuery.refetch(); refresh()
     },
-    onError: (e) => { toast({ title: 'Cannot end the break', description: errMsg(e), variant: 'destructive' }); void breakQuery.refetch() },
+    onError: (e, _v, ctx) => { qc.setQueryData(['my-break'], ctx?.prevBreak ?? null); toast({ title: 'Cannot end the break', description: errMsg(e), variant: 'destructive' }); void breakQuery.refetch() },
   })
 
   // ── Task actions ──
+  // Start / pause / resume show at once (status, buttons, clock); timer taps queue behind them
   const startMutation = useMutation({
+    scope: timerScope(id ?? ''),
+    mutationKey: pieceKey,
+    onMutate: () => { setMachineOpen(false); return patchTask((d) => ({ ...d, task: { ...d.task, status: 'IN_PROGRESS' } })) },
     mutationFn: (machineId?: string) => shopfloorApi.startTask(id!, machineId ? { machineId } : {}),
     onSuccess: (r: { firstOffStatus?: string }) => {
-      setMachineOpen(false)
       toast({ title: 'Task started', description: r?.firstOffStatus === 'REUSED' ? 'Same setup as the last task on this machine — no new first-off needed.' : undefined })
       refresh()
     },
     // The answer may have been lost after the server applied it — reload so the screen shows the truth at once
-    onError: (e) => { toast({ title: 'Cannot start the task', description: errMsg(e), variant: 'destructive' }); refresh() },
+    onError: (e, _v, ctx) => { rollback(ctx); toast({ title: 'Cannot start the task', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const takeOverMutation = useMutation({
     mutationFn: () => shopfloorApi.takeTask(id!, { machineId: data?.task.machine?.id ?? null }),
@@ -145,23 +176,32 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const pauseMutation = useMutation({
     // In the timer taps' queue: a timer tap sent before the pause cannot land after it (and resume the task)
     scope: timerScope(id ?? ''),
+    mutationKey: pieceKey,
+    // The running timer stops with the pause
+    onMutate: () => {
+      setPauseOpen(false)
+      return patchTask((d) => ({ ...d, task: { ...d.task, status: 'PAUSED' }, timeline: { ...d.timeline, current: null } }))
+    },
     mutationFn: (v: { reason: DowntimeReason; notes: string }) => shopfloorApi.pauseTask(id!, { reason: v.reason, notes: v.notes || undefined }),
     onSuccess: (r: { maintenanceTicketId?: string | null }, v) => {
-      setPauseOpen(false)
       toast({ title: 'Task paused', description: v.reason === 'BREAKDOWN' || r?.maintenanceTicketId ? 'Maintenance ticket raised — the maintenance team is notified.' : undefined })
       refresh()
     },
-    onError: (e) => { toast({ title: 'Cannot pause the task', description: errMsg(e), variant: 'destructive' }); refresh() },
+    onError: (e, _v, ctx) => { rollback(ctx); toast({ title: 'Cannot pause the task', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const resumeMutation = useMutation({
     scope: timerScope(id ?? ''),
+    mutationKey: pieceKey,
+    onMutate: () => patchTask((d) => ({ ...d, task: { ...d.task, status: 'IN_PROGRESS' } })),
     mutationFn: () => shopfloorApi.resumeTask(id!),
     onSuccess: () => { toast({ title: 'Task resumed' }); refresh() },
-    onError: (e) => { toast({ title: 'Cannot resume the task', description: errMsg(e), variant: 'destructive' }); refresh() },
+    onError: (e, _v, ctx) => { rollback(ctx); toast({ title: 'Cannot resume the task', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
 
   // ── Piece actions ──
   const startPiecesMutation = useMutation({
+    mutationKey: pieceKey,
+    onMutate: (ids: string[]) => patchTask((d) => withPieceStates(d, ids, 'IN_PROCESS', (p) => STARTABLE.includes(p.state))),
     mutationFn: (ids: string[]) => shopfloorApi.startTaskPieces(id!, ids) as Promise<{ started: number; skipped: number }>,
     onSuccess: (r) => {
       const text = `${r.started} piece${r.started === 1 ? '' : 's'} started${r.skipped ? ` · ${r.skipped} already in process (skipped)` : ''}`
@@ -169,15 +209,24 @@ function TaskScreen({ id }: { id: string | undefined }) {
       setLastResult(text)
       refresh()
     },
-    onError: (e) => { toast({ title: 'Cannot start the pieces', description: errMsg(e), variant: 'destructive' }); refresh() },
+    onError: (e, _v, ctx) => { rollback(ctx); toast({ title: 'Cannot start the pieces', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const resultMutation = useMutation({
+    mutationKey: pieceKey,
     mutationFn: (v: { ids: string[]; result: PieceResult; reason?: string }) =>
       shopfloorApi.completeTaskPieces(id!, { pieceIds: v.ids, result: v.result, reason: v.reason ?? null }),
-    onSuccess: (r: PieceResultResponse) => {
+    // The pieces turn green / red / amber at once, the running per-piece timer ends with them
+    onMutate: (v) => {
       setRejectOpen(false)
       setConfirmOk(false)
       setSelected([])
+      return patchTask((d) => {
+        const n = withPieceStates(d, v.ids, v.result, (p) => p.state !== v.result)
+        const cur = n.timeline.current
+        return cur?.pieceId && v.ids.includes(cur.pieceId) ? { ...n, timeline: { ...n.timeline, current: null } } : n
+      })
+    },
+    onSuccess: (r: PieceResultResponse) => {
       const verb = r.result === 'OK' ? 'OK' : r.result === 'REJECTED' ? 'rejected' : 'sent to rework'
       const parts = [
         r.skipped ? `${r.skipped} already recorded — skipped` : null,
@@ -189,12 +238,59 @@ function TaskScreen({ id }: { id: string | undefined }) {
       setLastResult([title, ...parts].join(' · '))
       refresh()
     },
-    onError: (e) => { toast({ title: 'Cannot record the pieces', description: errMsg(e), variant: 'destructive' }); refresh() },
+    onError: (e, _v, ctx) => { rollback(ctx); toast({ title: 'Cannot record the pieces', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const firstOffMutation = useMutation({
     mutationFn: (pieceId: string) => shopfloorApi.requestFirstOff(id!, pieceId),
     onSuccess: () => { toast({ title: 'First-off requested', description: 'QC is notified. OK unlocks when they approve.' }); setSelected([]); refresh() },
     onError: (e) => toast({ title: 'Cannot request the first-off', description: errMsg(e), variant: 'destructive' }),
+  })
+
+  // ── One-piece flow: tap a piece → start it (with or without setup); another piece before OK / reject → confirm ──
+  const [startAsk, setStartAsk] = useState<TaskPiece | null>(null)
+  const [switchAsk, setSwitchAsk] = useState<TaskPiece | null>(null)
+  const pieceStartMutation = useMutation({
+    // In the timer taps' queue, like the timer buttons
+    scope: timerScope(id ?? ''),
+    mutationKey: pieceKey,
+    mutationFn: async (v: { piece: TaskPiece; withSetup: boolean }) => {
+      const t = qc.getQueryData<TaskDetail>(['task', id])?.task
+      // Machine not started yet: start it first (a paused task resumes with the timer tap)
+      if (t && (t.status === 'OPEN' || t.status === 'ASSIGNED')) await shopfloorApi.startTask(id!, {})
+      const tap = { clientAt: new Date(serverNow()).toISOString(), clientId: LIVE_CLIENT_ID }
+      if (v.withSetup) {
+        // Setup is booked on the machine, not the piece (the tap also resumes a paused task). The piece stays
+        // ready and selected — it goes in process when the operator taps Cycle after the setup.
+        return shopfloorApi.startTaskActivity(id!, { ...tap, activity: 'SETUP', pieceId: null })
+      }
+      // The cycle timer on a ready piece puts it in process
+      return shopfloorApi.startTaskActivity(id!, { ...tap, activity: 'CYCLE', pieceId: v.piece.id })
+    },
+    // The clock starts and (cycle) the piece turns blue at once
+    onMutate: (v) => {
+      setSelected([v.piece.id]); setStartAsk(null); setSwitchAsk(null)
+      return patchTask((d) => {
+        const n = v.withSetup ? d : withPieceStates(d, [v.piece.id], 'IN_PROCESS', (p) => STARTABLE.includes(p.state))
+        return {
+          ...n,
+          task: { ...n.task, status: 'IN_PROGRESS' },
+          timeline: {
+            ...n.timeline,
+            current: {
+              id: 'pending', activity: v.withSetup ? 'SETUP' : 'CYCLE', startedAt: new Date(serverNow()).toISOString(),
+              pieceId: v.withSetup ? null : v.piece.id, serialNo: v.withSetup ? null : v.piece.serialNo,
+            },
+          },
+        }
+      })
+    },
+    onSuccess: (_r, v) => {
+      toast(v.withSetup
+        ? { title: 'Setup started', description: `Setup timer running on the machine. Piece ${v.piece.pieceNo} waits — tap Cycle when the setup is done to start it.` }
+        : { title: `Piece ${v.piece.pieceNo} started`, description: 'Cycle timer running.' })
+      refresh()
+    },
+    onError: (e, _v, ctx) => { rollback(ctx); toast({ title: 'Cannot start the piece', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
 
   if (isLoading) return <div className="flex h-[60vh] items-center justify-center text-xl text-muted-foreground">Loading task…</div>
@@ -230,15 +326,39 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const anyBusy = startPiecesMutation.isPending || resultMutation.isPending || firstOffMutation.isPending
   const recordBlock = !canAct ? null : !started ? 'Start the task first' : null
   const okLocked = !firstOff.cleared
+  // Proper order on the machine: setup → machine the piece (cycle) → record it. The server checks the same.
+  const setupRunning = data.timeline.current?.activity === 'SETUP'
+  const notMachined = selPieces.filter((p) => STARTABLE.includes(p.state))
+  const orderLock = !started || !selPieces.length ? null
+    : setupRunning
+      ? `Setup is running — no piece is OK during setup. When the setup is done, tap Cycle on the Work timer to machine ${selPieces.length === 1 ? `piece ${selPieces[0].pieceNo}` : 'the piece'}, then record it.`
+    : notMachined.length
+      ? (selPieces.length === 1
+        ? `Piece ${notMachined[0].pieceNo} is not machined yet — tap Cycle on the Work timer to machine it, then record OK.`
+        : `${notMachined.length} of the selected pieces are not started — press Start, machine them, then record OK.`)
+    : null
 
   const remaining = counts.ready + counts.waiting + counts.inProcess + counts.rework + counts.atVendor
-  const planned = Math.max(counts.planned, 1)
-  const pct = Math.round((counts.ok / planned) * 100)
 
   const recordOk = () => {
     if (!selPieces.length) return
     if (selPieces.length > CONFIRM_OK_OVER) setConfirmOk(true)
     else resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'OK' })
+  }
+
+  /** The piece in hand: the selected one, else the one the timer runs on — while it has no result yet */
+  const inHand = [singlePiece, pieces.find((p) => p.id === data.timeline.current?.pieceId)]
+    .find((p): p is TaskPiece => !!p && p.state === 'IN_PROCESS') ?? null
+  const onPieceTap = (p: TaskPiece) => {
+    if (selected.length === 1 && selected[0] === p.id) return
+    if (inHand && inHand.id !== p.id) { setSwitchAsk(p); return }
+    if (p.state === 'IN_PROCESS') { setSelected([p.id]); return }
+    setStartAsk(p)
+  }
+  /** Change to another piece: an in-process one is just picked up, a ready one starts on the cycle timer */
+  const switchTo = (p: TaskPiece) => {
+    if (p.state === 'IN_PROCESS') { setSelected([p.id]); setSwitchAsk(null) }
+    else pieceStartMutation.mutate({ piece: p, withSetup: false })
   }
 
   // Last reload failed but the last data is still on screen
@@ -248,50 +368,101 @@ function TaskScreen({ id }: { id: string | undefined }) {
     </div>
   )
 
-  // ── Header: which job, in two lines ──
-  const machineText = task.machine ? `${task.machine.code ?? ''} ${task.machine.name ?? ''}`.trim() : task.isExternal ? 'Outsourced' : 'No machine yet'
-  const header = (
-    <div className="border-b bg-white px-3 py-2 shadow-sm">
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" className="h-12 w-12 shrink-0 px-0" onClick={() => navigate('/shopfloor')} aria-label="Back to my work">
-          <ArrowLeft className="h-6 w-6" />
-        </Button>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-lg font-bold leading-tight">{task.itemName ?? data.item.name}</p>
-          <p className="truncate text-sm text-muted-foreground">Op {task.sequence} {task.operationName ?? ''} · {machineText}</p>
+  // ── Header: back · which job · ⓘ — shown in the layout's top header (falls back to a card above the page) ──
+  const machineText = task.machine ? task.machine.code ?? task.machine.name ?? '' : task.isExternal ? 'Outsourced' : 'No machine yet'
+  const jobTitle = (
+    <div className="flex min-w-0 items-center gap-1.5">
+      <Button variant="ghost" className="h-10 w-10 shrink-0 px-0" onClick={() => navigate('/shopfloor')} aria-label="Back to my work">
+        <ArrowLeft className="h-5 w-5" />
+      </Button>
+      <div className="min-w-0 space-y-0.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <p className="truncate text-base font-bold leading-tight">{task.itemName ?? data.item.name}</p>
+          <TaskStatusBadge status={task.status} />
+          <PriorityBadge priority={task.priority} />
         </div>
-        <TaskStatusBadge status={task.status} />
+        <p className="flex min-w-0 items-center gap-1.5 text-sm text-slate-600">
+          <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-700">OP {task.sequence}</span>
+          <span className="truncate">{task.operationName ?? ''}{machineText && <> · <span className="font-mono">{machineText}</span></>}</span>
+        </p>
       </div>
-      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-14 text-xs text-muted-foreground">
-        <span className="font-mono font-semibold text-foreground">{task.woNo}</span>
-        <span className="font-mono">{task.itemCode ?? data.item.code}</span>
-        {task.lotNo && <span className="flex items-center gap-1"><Layers className="h-3.5 w-3.5" />Lot <span className="font-mono">{task.lotNo}</span></span>}
-        {task.operator?.name && <span className="flex items-center gap-1"><UserCheck className="h-3.5 w-3.5" />{task.operator.name}</span>}
-        {task.dueDate && <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />Due {format(new Date(task.dueDate), 'dd MMM')}</span>}
-        <FirstOffBadge status={firstOff.status} />
+      <button type="button" onClick={() => setFactsOpen(true)} aria-label="Job details" title="Job details"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:text-slate-700">
+        <Info className="h-6 w-6" />
+      </button>
+    </div>
+  )
+  const header = headerSlot
+    ? createPortal(jobTitle, headerSlot)
+    : <div className="px-3 pt-3 sm:px-4 sm:pt-4"><div className="w-fit max-w-full rounded-lg border border-slate-200 bg-white py-2 pl-1 pr-2 shadow-sm">{jobTitle}</div></div>
+
+  // ── Job details (popup from the ⓘ in the header) — the process facts are added by JobFacts ──
+  const overdue = !!task.dueDate && new Date(task.dueDate) < new Date()
+  const jobFacts: JobFact[] = [
+    { icon: Hash, label: 'Work order', value: <span className="font-mono">{task.woNo}</span> },
+    { icon: Package, label: 'Item code', value: <span className="font-mono">{task.itemCode ?? data.item.code}</span> },
+    ...(task.lotNo ? [{ icon: Layers, label: 'Lot', value: <span className="font-mono">{task.lotNo}</span> }] : []),
+    ...(task.dueDate ? [{ icon: Calendar, label: overdue ? 'Due · late' : 'Due', value: format(new Date(task.dueDate), 'dd MMM yyyy'), alert: overdue }] : []),
+    { icon: Cpu, label: 'Machine', value: task.machine ? `${task.machine.code ?? ''} ${task.machine.name ?? ''}`.trim() : machineText },
+    ...(task.operator?.name ? [{ icon: UserCheck, label: 'Operator', value: task.operator.name }] : []),
+    { icon: ShieldCheck, label: 'First-off', value: <FirstOffBadge status={firstOff.status} showNotRequired /> },
+  ]
+  const jobSummary = (
+    <div className="rounded-xl bg-slate-50 p-4">
+      <p className="text-lg font-bold leading-snug text-slate-900">{task.itemName ?? data.item.name}</p>
+      <p className="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-slate-600">
+        <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200">OP {task.sequence}</span>
+        <span className="truncate">{task.operationName ?? ''}</span>
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <TaskStatusBadge status={task.status} />
         <PriorityBadge priority={task.priority} />
+        {overdue && <span className="rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700">Late</span>}
       </div>
     </div>
   )
 
-  // ── The one thing to do now (in plain words) and a "More" button for everything else ──
+  // ── Machine buttons + every other action as its own button, and one line saying what to do now ──
+  const machineState = task.status === 'IN_PROGRESS' ? 'RUNNING' : task.status === 'PAUSED' ? 'PAUSED' : 'NOT_STARTED'
   const { primary, more } = controls()
   const hint = closed || task.isExternal ? null
-    : task.status === 'OPEN' || task.status === 'ASSIGNED' ? 'Press START to begin this job.'
-    : task.status === 'PAUSED' ? (onBreak ? 'You are on a break. End the break to carry on.' : 'The job is paused. Press RESUME to carry on.')
-    : 'The job is running. Select a piece below, start its timer, and press OK when the piece is done.'
+    : task.status === 'OPEN' || task.status === 'ASSIGNED' ? 'Press START MACHINE to begin this job.'
+    : task.status === 'PAUSED' ? (onBreak ? 'You are on a break. End the break to carry on.' : 'The machine is paused. Press RESUME MACHINE to carry on.')
+    : 'The machine is running. Select a piece below, start its timer, and press OK when the piece is done.'
+  // Every action is its own button — press it, the popup asks the reason / details, confirm, done. No hidden menu.
   const actionCard = !closed && !task.isExternal && (primary || more.length > 0) && (
-    <div className="rounded-xl border bg-white p-3 shadow-sm">
-      {hint && <p className="mb-2 text-sm text-muted-foreground">{hint}</p>}
-      <div className="flex gap-2">
+    <section aria-label="Job controls" className="overflow-hidden rounded-xl border bg-white shadow-sm">
+      {/* Which machine, its state, and what to do now */}
+      <header className="flex items-center gap-3 border-b bg-slate-50/70 px-3 py-2">
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Machine</span>
+          <span className="font-mono text-sm font-bold">{task.machine?.code ?? task.machine?.name ?? '—'}</span>
+          <MachineStatePill state={machineState} />
+        </div>
+        {hint && <p className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground" title={hint}>{hint}</p>}
+      </header>
+      <div className="space-y-2 p-3">
         {primary}
         {more.length > 0 && (
-          <Button variant="outline" className={cn('h-14 border-2 px-4 text-base font-semibold', !primary && 'flex-1')} onClick={() => setMoreOpen(true)}>
-            <MoreHorizontal className="mr-2 h-5 w-5" />More
-          </Button>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {more.map((a) => {
+              const Icon = a.icon
+              return (
+                <button key={a.key} type="button" disabled={a.disabled} onClick={a.onClick} title={a.hint}
+                  className={cn('flex h-12 min-w-0 items-center justify-center gap-1.5 rounded-xl border-2 px-2 text-sm font-bold transition-colors disabled:opacity-40',
+                    a.tone === 'red' ? 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100'
+                      : a.tone === 'sky' ? 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'
+                      : a.tone === 'green' ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50')}>
+                  <Icon className="h-5 w-5 shrink-0" />
+                  <span className="truncate">{a.label}</span>
+                </button>
+              )
+            })}
+          </div>
         )}
       </div>
-    </div>
+    </section>
   )
 
   // ── Outsourced: not worked on the tablet ──
@@ -313,7 +484,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               </p>
             </div>
           </div>
-          {countsStrip()}
+          {progressCard()}
         </div>
       </div>
     )
@@ -352,14 +523,18 @@ function TaskScreen({ id }: { id: string | undefined }) {
           </Notice>
         )}
 
-        {actionCard}
+        {/* Top row: job controls (left half) · piece progress + running timer (right half) */}
+        <div className="grid gap-4 lg:grid-cols-2">
+          {actionCard}
+          <div className={cn('grid gap-3 min-[1400px]:grid-cols-2', !actionCard && 'lg:col-span-2')}>
+            {progressCard()}
+            <TimerClock current={data.timeline.current} started={started} />
+          </div>
+        </div>
 
-        {/* The step's key facts, always in view */}
-        <JobFacts operation={operation} drawingNo={data.item.drawingNo} />
-
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_440px]">
+        <div className="grid gap-4 lg:grid-cols-2">
           {/* Left: first-off + pieces */}
-          <div className="min-w-0 space-y-4">
+          <div className="flex min-w-0 flex-col gap-4">
             <FirstOffBanner
               firstOff={firstOff}
               taskStatus={task.status}
@@ -369,18 +544,38 @@ function TaskScreen({ id }: { id: string | undefined }) {
               onRequest={(pieceId) => firstOffMutation.mutate(pieceId)}
             />
 
-            <div className="lg:hidden">{countsStrip()}</div>
-
-            <div className="rounded-xl border bg-white p-4 shadow-sm">
+            <div className="flex-1 rounded-xl border bg-white p-4 shadow-sm">
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <p className="text-lg font-bold">Pieces</p>
-                <p className="text-sm text-muted-foreground">Tap to select · long-press for the serial number</p>
+                <p className="text-sm text-muted-foreground">Tap a piece to start it · long-press for the serial number</p>
               </div>
+              {!closed && (
+                <div className="mb-3">
+                  <CurrentPiecePanel
+                    pieces={selPieces}
+                    timer={data.timeline.current}
+                    canRecord={canAct && started}
+                    okLocked={okLocked}
+                    orderLock={canAct ? orderLock : null}
+                    busy={anyBusy || pieceStartMutation.isPending}
+                    lastResult={lastResult}
+                    note={waitingForConnection ? 'Waiting for connection — will send when back'
+                      : canAct && (recordBlock || orderLock || (okLocked && selPieces.length > 0))
+                        ? recordBlock ?? orderLock ?? (firstOff.status === 'REQUESTED' ? 'OK is locked — waiting for QC to approve the first-off.' : 'OK is locked — request the first-off first.')
+                        : null}
+                    onStartMany={selPieces.length > 1 && startable.length > 0 && running ? () => startPiecesMutation.mutate(startable.map((p) => p.id)) : undefined}
+                    onOk={recordOk}
+                    onReject={() => setRejectOpen(true)}
+                    onRework={() => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REWORK' })}
+                  />
+                </div>
+              )}
               {pieces.length ? (
                 <PiecePicker
                   pieces={pieces}
                   selected={selected}
                   onChange={setSelected}
+                  onTap={canAct ? onPieceTap : undefined}
                   firstOffPieceId={firstOff.piece?.id ?? null}
                   runningPieceId={data.timeline.current?.pieceId ?? null}
                 />
@@ -391,8 +586,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
           </div>
 
           {/* Right: counts, timers, job info */}
-          <div className="min-w-0 space-y-4">
-            <div className="hidden lg:block">{countsStrip()}</div>
+          <div className="flex min-w-0 flex-col gap-4">
             <TaskTimers
               taskId={task.id}
               timeline={data.timeline}
@@ -402,58 +596,45 @@ function TaskScreen({ id }: { id: string | undefined }) {
               canStop={mayAct && !closed && !task.isExternal}
               hasMachine={!!task.machine}
               onChanged={refresh}
+              showClock={false}
+              className="flex-1"
             />
             <JobInfoPanel operation={operation} drawingNo={data.item.drawingNo} />
           </div>
         </div>
       </div>
 
-      {/* Bulk actions on the selection — always in reach */}
-      {!closed && (
-        <div className="sticky bottom-16 z-10 border-t bg-white/95 px-3 py-2 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur sm:px-4 sm:py-3">
-          {/* One short line: how many pieces are picked, then four big buttons in ONE row (icon above the word on a phone) */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <p className="min-w-0 flex-1 truncate text-sm sm:flex-none sm:text-base">
-              <b className="text-lg tabular-nums">{selPieces.length}</b> piece{selPieces.length === 1 ? '' : 's'} picked
-              <span className="ml-2 text-xs text-muted-foreground">{selPieces.length ? compactNos(selNos, 6) : lastResult ?? 'tap pieces above'}</span>
-            </p>
-            <div className="grid w-full grid-cols-4 gap-2 sm:ml-auto sm:flex sm:w-auto">
-              <Button className="h-16 flex-col gap-0.5 bg-sky-600 px-1 text-sm font-semibold text-white hover:bg-sky-700 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
-                disabled={!canAct || !running || !startable.length || anyBusy}
-                title={!running ? 'Start the task first' : !startable.length ? 'Select ready pieces' : undefined}
-                onClick={() => startPiecesMutation.mutate(startable.map((p) => p.id))}>
-                <Play className="h-6 w-6" />Start{startable.length > 0 && startable.length !== selPieces.length ? ` ${startable.length}` : ''}
-              </Button>
-              <Button className="h-16 flex-col gap-0.5 bg-emerald-600 px-1 text-sm font-semibold text-white hover:bg-emerald-700 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
-                disabled={!canAct || !started || okLocked || !selPieces.length || anyBusy}
-                title={okLocked ? 'Locked until the first-off is approved' : undefined}
-                onClick={recordOk}>
-                {okLocked ? <Lock className="h-6 w-6" /> : <Check className="h-6 w-6" />}OK
-              </Button>
-              <Button variant="destructive" className="h-16 flex-col gap-0.5 px-1 text-sm font-semibold sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
-                disabled={!canAct || !started || !selPieces.length || anyBusy}
-                onClick={() => setRejectOpen(true)}>
-                <X className="h-6 w-6" />Reject
-              </Button>
-              <Button variant="outline" className="h-16 flex-col gap-0.5 border-2 border-amber-500 px-1 text-sm font-semibold text-amber-900 hover:bg-amber-50 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
-                disabled={!canAct || !started || !selPieces.length || anyBusy}
-                onClick={() => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REWORK' })}>
-                <RotateCcw className="h-6 w-6" />Rework
-              </Button>
-            </div>
-          </div>
-          {waitingForConnection && (
-            <p className="mt-1 text-sm font-medium text-amber-800">Waiting for connection — will send when back</p>
-          )}
-          {canAct && (recordBlock || (okLocked && selPieces.length > 0)) && (
-            <p className="mt-1 text-sm font-medium text-amber-800">
-              {recordBlock ?? (firstOff.status === 'REQUESTED' ? 'OK is locked — waiting for QC to approve the first-off.' : 'OK is locked — request the first-off first.')}
-            </p>
-          )}
-        </div>
-      )}
-
       {/* ── Dialogs ── */}
+      <Modal open={!!startAsk} onOpenChange={(o) => { if (!o) setStartAsk(null) }} size="md"
+        title={startAsk ? `Start piece ${startAsk.pieceNo}` : 'Start piece'} description="Does the machine need a setup before this piece?">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button type="button" disabled={pieceStartMutation.isPending}
+            onClick={() => startAsk && pieceStartMutation.mutate({ piece: startAsk, withSetup: true })}
+            className="flex flex-col items-start gap-1 rounded-xl border-2 border-violet-300 bg-violet-50 p-4 text-left transition-colors hover:border-violet-500 disabled:opacity-50">
+            <span className="flex items-center gap-2 text-lg font-bold text-violet-900"><Wrench className="h-5 w-5" />Start with setup</span>
+            <span className="text-sm text-violet-800">Only the setup timer starts (on the machine). The piece waits — tap <b>Cycle</b> when the setup is done to start it.</span>
+          </button>
+          <button type="button" disabled={pieceStartMutation.isPending}
+            onClick={() => startAsk && pieceStartMutation.mutate({ piece: startAsk, withSetup: false })}
+            className="flex flex-col items-start gap-1 rounded-xl border-2 border-emerald-300 bg-emerald-50 p-4 text-left transition-colors hover:border-emerald-500 disabled:opacity-50">
+            <span className="flex items-center gap-2 text-lg font-bold text-emerald-900"><Play className="h-5 w-5" />Start without setup</span>
+            <span className="text-sm text-emerald-800">Setup is already done — the cycle timer starts now.</span>
+          </button>
+        </div>
+      </Modal>
+      <Modal open={!!switchAsk} onOpenChange={(o) => { if (!o) setSwitchAsk(null) }} size="sm"
+        title={switchAsk ? `Change to piece ${switchAsk.pieceNo}?` : 'Change piece?'}
+        footer={<>
+          <Button variant="outline" className="h-12 px-6" onClick={() => setSwitchAsk(null)} disabled={pieceStartMutation.isPending}>No, stay</Button>
+          <Button className="h-12 px-6 text-base" disabled={pieceStartMutation.isPending} onClick={() => switchAsk && switchTo(switchAsk)}>
+            {pieceStartMutation.isPending ? 'Changing…' : 'Yes, change'}
+          </Button>
+        </>}>
+        <p className="text-base">
+          Piece <b>{inHand?.pieceNo}</b> has no result yet (OK / Reject). It stays <b>in process</b>
+          {switchAsk?.state === 'IN_PROCESS' ? '.' : <> and piece <b>{switchAsk?.pieceNo}</b> starts now.</>}
+        </p>
+      </Modal>
       <MachinePickerDialog
         open={machineOpen}
         onOpenChange={setMachineOpen}
@@ -471,26 +652,11 @@ function TaskScreen({ id }: { id: string | undefined }) {
         pending={pauseMutation.isPending}
         onConfirm={(reason, notes) => pauseMutation.mutate({ reason, notes })}
       />
-      <Modal open={moreOpen} onOpenChange={setMoreOpen} size="md" title="What do you want to do?">
-        <div className="space-y-2">
-          {more.map((a) => {
-            const Icon = a.icon
-            return (
-              <button key={a.key} type="button" disabled={a.disabled}
-                // let this sheet close before the next dialog opens
-                onClick={() => { setMoreOpen(false); window.setTimeout(a.onClick, 80) }}
-                className={cn('flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left disabled:opacity-40',
-                  a.tone === 'red' ? 'border-red-300 bg-red-50 text-red-900' : a.tone === 'sky' ? 'border-sky-300 bg-sky-50 text-sky-900' : 'border-slate-200 bg-white text-slate-900')}>
-                <Icon className="h-7 w-7 shrink-0" />
-                <span className="min-w-0">
-                  <span className="block text-base font-bold">{a.label}</span>
-                  <span className="block text-sm font-normal opacity-80">{a.hint}</span>
-                </span>
-              </button>
-            )
-          })}
-        </div>
+      {/* Job and process details — popup from the ⓘ in the header */}
+      <Modal open={factsOpen} onOpenChange={setFactsOpen} size="lg" title="Job details">
+        <JobFacts summary={jobSummary} job={jobFacts} operation={operation} drawingNo={data.item.drawingNo} />
       </Modal>
+
       <BreakDialog open={breakOpen} onOpenChange={setBreakOpen} runningTaskId={running ? task.id : null}
         onStarted={() => { void breakQuery.refetch(); refresh() }} />
       {task.machine && (
@@ -553,91 +719,77 @@ function TaskScreen({ id }: { id: string | undefined }) {
     }
     if (!myEmployeeId) return { primary: null, more }
 
-    let primary: React.ReactElement | null = null
-    if (task.status === 'OPEN' || task.status === 'ASSIGNED') {
-      primary = (
-        <Button key="start" className="h-14 flex-1 bg-emerald-600 px-6 text-xl font-bold text-white hover:bg-emerald-700"
-          disabled={!!woBlock || startMutation.isPending}
-          onClick={() => (task.machine ? startMutation.mutate(undefined) : setMachineOpen(true))}>
-          <Play className="mr-2 h-6 w-6" />{startMutation.isPending ? 'Starting…' : 'Start'}
-        </Button>
-      )
-    } else if (task.status === 'IN_PROGRESS') {
-      primary = (
-        <Button key="pause" className="h-14 flex-1 bg-amber-500 px-6 text-xl font-bold text-white hover:bg-amber-600" disabled={pauseMutation.isPending}
-          onClick={() => { setPauseReason(''); setPauseOpen(true) }}>
-          <Pause className="mr-2 h-6 w-6" />Pause
-        </Button>
-      )
-    } else if (task.status === 'PAUSED') {
-      primary = (
-        <Button key="resume" className="h-14 flex-1 bg-emerald-600 px-6 text-xl font-bold text-white hover:bg-emerald-700"
-          disabled={!!woBlock || resumeMutation.isPending || !!onBreak} onClick={() => resumeMutation.mutate()}>
-          <Play className="mr-2 h-6 w-6" />{resumeMutation.isPending ? 'Resuming…' : 'Resume'}
-        </Button>
-      )
-    }
+    // The machine's own buttons: Start / Pause / Resume / Stop machine — Pause and Stop ask the reason in a popup
+    const primary = (
+      <div key="machine" className="flex-1">
+        <MachineControls
+          state={machineState}
+          showHeader={false}
+          disabled={(machineState !== 'RUNNING' && !!woBlock) || (machineState === 'PAUSED' && !!onBreak)}
+          pending={null}
+          onStart={() => (task.machine ? startMutation.mutate(undefined) : setMachineOpen(true))}
+          onPause={() => { setPauseReason(''); setPauseOpen(true) }}
+          onResume={() => resumeMutation.mutate()}
+          onStop={() => setUrgentOpen(true)}
+        />
+      </div>
+    )
 
     if (!onBreak) {
-      more.push({ key: 'break', label: 'Take a break', hint: 'Lunch, tea or washroom — you choose if the machine keeps running', icon: Coffee, tone: 'sky', onClick: () => setBreakOpen(true) })
+      more.push({ key: 'break', label: 'Break', hint: 'Lunch, tea or washroom — you choose if the machine keeps running', icon: Coffee, tone: 'sky', onClick: () => setBreakOpen(true) })
     }
     if (task.machine && (started || task.status === 'ASSIGNED')) {
-      more.push({ key: 'handover', label: 'Hand over the machine', hint: 'Another operator or the next shift takes over', icon: ArrowRightLeft, onClick: () => setHandoverOpen(true) })
+      more.push({ key: 'handover', label: 'Hand over', hint: 'Another operator or the next shift takes over', icon: ArrowRightLeft, onClick: () => setHandoverOpen(true) })
     }
     if (task.status === 'IN_PROGRESS') {
-      more.push({ key: 'breakdown', label: 'Machine breakdown', hint: 'Pauses the job and calls maintenance', icon: AlertOctagon, tone: 'red', disabled: pauseMutation.isPending, onClick: () => { setPauseReason('BREAKDOWN'); setPauseOpen(true) } })
-      more.push({ key: 'urgent', label: 'Urgent stop', hint: 'Stop the machine now and decide about the piece', icon: OctagonX, tone: 'red', disabled: pauseMutation.isPending, onClick: () => setUrgentOpen(true) })
+      more.push({ key: 'breakdown', label: 'Breakdown', hint: 'Pauses the job and calls maintenance', icon: AlertOctagon, tone: 'red', disabled: pauseMutation.isPending, onClick: () => pauseMutation.mutate({ reason: 'BREAKDOWN', notes: 'Machine breakdown' }) })
       if (supervisor && task.machine) {
-        more.push({ key: 'p1', label: 'Run a P1 lot first', hint: 'Pause this job and put the P1 job on the machine', icon: Zap, tone: 'red', onClick: () => setPreemptOpen(true) })
+        more.push({ key: 'p1', label: 'Run P1 first', hint: 'Pause this job and put the P1 job on the machine', icon: Zap, tone: 'red', onClick: () => setPreemptOpen(true) })
       }
     }
     if ((task.status === 'OPEN' || task.status === 'ASSIGNED') && task.machine) {
-      more.push({ key: 'machine', label: 'Use another machine', hint: 'Start this job on a different machine', icon: Cpu, disabled: !!woBlock || startMutation.isPending, onClick: () => setMachineOpen(true) })
+      more.push({ key: 'machine', label: 'Other machine', hint: 'Start this job on a different machine', icon: Cpu, disabled: !!woBlock || startMutation.isPending, onClick: () => setMachineOpen(true) })
     }
     if (started) {
-      more.push({ key: 'finish', label: 'Finish the job', hint: 'All pieces are done', icon: Square, disabled: !!woBlock, onClick: () => setFinishOpen(true) })
+      more.push({ key: 'finish', label: 'Finish job', hint: 'All pieces are done', icon: CheckCircle2, tone: 'green', disabled: !!woBlock, onClick: () => setFinishOpen(true) })
     }
     return { primary, more }
   }
 
-  /** Live counts and progress */
-  function countsStrip() {
-    const tiles: [string, number, string][] = [
-      ['Ready', counts.ready, 'border-slate-300 bg-white text-slate-900'],
-      ['In process', counts.inProcess, 'border-sky-300 bg-sky-50 text-sky-800'],
-      ['OK', counts.ok, 'border-emerald-300 bg-emerald-50 text-emerald-700'],
-      ['Rejected', counts.rejected, 'border-red-300 bg-red-50 text-red-700'],
-      ['Remaining', remaining, 'border-slate-200 bg-slate-100 text-slate-700'],
-    ]
+  /** Live piece progress: donut + counts (beside the clock in the Work timer card) */
+  function progressCard() {
     return (
-      <div className="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
-        <div className="grid grid-cols-3 gap-2 text-center min-[480px]:grid-cols-5">
-          {tiles.map(([label, value, tone]) => (
-            <div key={label} className={cn('min-w-0 rounded-lg border px-1 py-2', tone)}>
-              <p className="text-2xl font-bold tabular-nums sm:text-3xl">{value}</p>
-              <p className="break-words text-[11px] font-medium leading-tight">{label}</p>
-            </div>
-          ))}
-        </div>
-        <div>
-          <div className="mb-1 flex justify-between text-sm text-muted-foreground">
-            <span>{counts.ok} OK of {counts.planned}{counts.rework ? ` · ${counts.rework} rework` : ''}{counts.waiting ? ` · ${counts.waiting} waiting` : ''}</span>
-            <span className="font-semibold text-foreground">{pct}%</span>
-          </div>
-          <div className="flex h-4 overflow-hidden rounded-full bg-slate-100">
-            <div className="bg-emerald-500 transition-all" style={{ width: `${(counts.ok / planned) * 100}%` }} />
-            <div className="bg-red-500 transition-all" style={{ width: `${(counts.rejected / planned) * 100}%` }} />
-            <div className="bg-sky-400 transition-all" style={{ width: `${(counts.inProcess / planned) * 100}%` }} />
-            <div className="bg-amber-400 transition-all" style={{ width: `${(counts.rework / planned) * 100}%` }} />
-          </div>
-        </div>
+      <div className="flex flex-col gap-1.5">
+        <TaskProgress className="flex-1" c={{ planned: counts.planned, ok: counts.ok, rejected: counts.rejected, inProcess: counts.inProcess, rework: counts.rework, ready: counts.ready, waiting: counts.waiting, remaining }} />
         {counts.rejectedEarlier > 0 && (
-          <p className="text-xs text-muted-foreground">{counts.rejectedEarlier} piece{counts.rejectedEarlier === 1 ? ' was' : 's were'} rejected at another operation.</p>
+          <p className="px-1 text-xs text-muted-foreground">{counts.rejectedEarlier} piece{counts.rejectedEarlier === 1 ? ' was' : 's were'} rejected at another operation.</p>
         )}
-        {task.status === 'DONE' && <p className="flex items-center gap-1 text-sm font-medium text-emerald-700"><CheckCircle2 className="h-4 w-4" />Task finished</p>}
+        {task.status === 'DONE' && <p className="flex items-center gap-1 px-1 text-sm font-medium text-emerald-700"><CheckCircle2 className="h-4 w-4" />Task finished</p>}
       </div>
     )
   }
+}
+
+/** The task with some pieces moved to a new state (those passing `when`), and its counts redone — for showing an
+ * action on screen before the server answers. */
+function withPieceStates(d: TaskDetail, ids: string[], state: TaskPiece['state'], when: (p: TaskPiece) => boolean): TaskDetail {
+  const set = new Set(ids)
+  const now = new Date().toISOString()
+  const done = state === 'OK' || state === 'REJECTED' || state === 'REWORK'
+  const pieces = d.pieces.map((p) => (set.has(p.id) && when(p)
+    ? { ...p, state, startedAt: p.startedAt ?? now, completedAt: done ? now : null }
+    : p))
+  const c = { ...d.counts, ready: 0, waiting: 0, inProcess: 0, ok: 0, rejected: 0, rework: 0, atVendor: 0 }
+  for (const p of pieces) {
+    if (p.state === 'READY') c.ready++
+    else if (p.state === 'WAITING') c.waiting++
+    else if (p.state === 'IN_PROCESS') c.inProcess++
+    else if (p.state === 'OK') c.ok++
+    else if (p.state === 'REJECTED') c.rejected++
+    else if (p.state === 'REWORK') c.rework++
+    else if (p.state === 'AT_VENDOR') c.atVendor++
+  }
+  return { ...d, pieces, counts: c }
 }
 
 function Notice({ tone, children }: { tone: 'amber' | 'red' | 'slate'; children: React.ReactNode }) {
@@ -650,13 +802,13 @@ function Notice({ tone, children }: { tone: 'amber' | 'red' | 'slate'; children:
 }
 
 
-/** One entry of the "More" list: an action that is not the main button */
+/** One side action beside the machine buttons (break, breakdown, hand over, finish…) */
 interface MoreAction {
   key: string
   label: string
   hint: string
   icon: React.ElementType
-  tone?: 'red' | 'sky'
+  tone?: 'red' | 'sky' | 'green'
   disabled?: boolean
   onClick: () => void
 }

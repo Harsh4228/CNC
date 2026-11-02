@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
-import { oeeQuery, detailQuery, operatorShiftQuery, machineHourlyQuery } from './reports.validation'
+import { oeeQuery, detailQuery, operatorShiftQuery, machineHourlyQuery, myShiftQuery } from './reports.validation'
 import { oeeController as oee } from './controllers/oee.controller'
 import { detailController as detail } from './controllers/detail.controller'
 import { shiftReportController as shiftReport } from './controllers/shiftReport.controller'
@@ -18,6 +18,8 @@ router.get('/detail', viewer, validate({ query: detailQuery }), detail.list)
 
 // Operator shift report and machine hourly report (JSON, or format=xlsx for Excel)
 router.get('/operator-shift', viewer, validate({ query: operatorShiftQuery }), shiftReport.operator)
+// The operator's own report on the shop-floor screen (operators do not hold reports.view)
+router.get('/my-shift', requirePermission('shopfloor.operate'), validate({ query: myShiftQuery }), shiftReport.mine)
 router.get('/machine-hourly', viewer, validate({ query: machineHourlyQuery }), shiftReport.machine)
 
 export default router

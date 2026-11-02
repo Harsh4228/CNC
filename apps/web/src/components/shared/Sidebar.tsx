@@ -7,10 +7,13 @@ import {
   CalendarDays, CheckSquare, AlertTriangle, Hammer, Clipboard, Send,
   Receipt, DollarSign, BarChart3, UserCog, Shield, ChevronDown,
   ChevronRight, Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu,
-  Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet,
+  Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet, ClipboardList,
 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { storesApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
+import { BrandLogo } from '@/components/shared/BrandLogo'
 
 interface NavItem {
   label: string
@@ -18,6 +21,8 @@ interface NavItem {
   icon: React.ElementType
   children?: NavItem[]
   module?: string
+  /** Show a live count next to the label */
+  badge?: 'material-requests'
 }
 
 const navItems: NavItem[] = [
@@ -63,7 +68,7 @@ const navItems: NavItem[] = [
     ],
   },
   {
-    label: 'Stores', icon: Warehouse, module: 'stores',
+    label: 'Stores', icon: Warehouse, module: 'stores-group',
     children: [
       { label: 'Stock', href: '/stores/stock', icon: Box, module: 'stores' },
       { label: 'Material Lots', href: '/stores/lots', icon: Layers, module: 'stores' },
@@ -71,6 +76,7 @@ const navItems: NavItem[] = [
       { label: 'Item Stock', href: '/stores/item-stock', icon: Package, module: 'stores' },
       { label: 'Customer Items', href: '/stores/customer-items', icon: Users, module: 'stores' },
       { label: 'Item Ledger', href: '/stores/item-ledger', icon: BookOpen, module: 'stores' },
+      { label: 'Material Requests', href: '/stores/requests', icon: ClipboardList, module: 'stores/requests', badge: 'material-requests' },
       { label: 'Issuance', href: '/stores/issuance', icon: Send, module: 'stores' },
       { label: 'Stock Ledger', href: '/stores/ledger', icon: Receipt, module: 'stores' },
     ],
@@ -253,9 +259,22 @@ function NavItemComponent({ item, depth = 0 }: { item: NavItem; depth?: number }
       )}
     >
       <item.icon className="h-3.5 w-3.5 shrink-0" />
-      {item.label}
+      <span className="flex-1">{item.label}</span>
+      {item.badge === 'material-requests' && <PendingRequestsBadge />}
     </Link>
   )
+}
+
+/** Pending material requests from the shop floor (stores menu) */
+function PendingRequestsBadge() {
+  const { data } = useQuery({
+    queryKey: ['material-request-summary', 'all'],
+    queryFn: () => storesApi.getMaterialRequestSummary(),
+    refetchInterval: 30_000,
+  })
+  const n = data?.PENDING ?? 0
+  if (!n) return null
+  return <span className="rounded-full bg-amber-500 px-1.5 text-[11px] font-bold leading-5 text-white tabular-nums">{n}</span>
 }
 
 export function Sidebar({ collapsed, mobileOpen = false }: SidebarProps) {
@@ -268,14 +287,8 @@ export function Sidebar({ collapsed, mobileOpen = false }: SidebarProps) {
         collapsed ? 'w-0 overflow-hidden' : 'w-64'
       )}
     >
-      <div className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4">
-        <div className="flex h-8 w-8 items-center justify-center rounded bg-primary text-xs font-bold tracking-wider text-primary-foreground">
-          CNC
-        </div>
-        <div>
-          <p className="text-sm font-semibold text-slate-900">CNC MES</p>
-          <p className="text-xs text-slate-400">Manufacturing ERP</p>
-        </div>
+      <div className="flex h-16 shrink-0 items-center border-b border-slate-200 px-4">
+        <BrandLogo className="h-12" />
       </div>
 
       <div className="flex-1 overflow-y-auto px-2 py-3 space-y-0.5">

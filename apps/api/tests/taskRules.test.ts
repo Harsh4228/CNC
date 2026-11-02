@@ -2,6 +2,7 @@
 import { test, expect } from 'bun:test'
 import {
   classifyPiece, initialFirstOff, nextWoStatus, addToCounts, emptyCounts, FIRST_OFF_CLEARED, FIRST_OFF_REUSABLE, activityBlock,
+  resultBlock, RESULT_FROM,
 } from '../src/modules/production/taskRules'
 
 test('piece readiness at a task', () => {
@@ -63,4 +64,21 @@ test('a cycle needs a piece, a setup needs a machine', () => {
   expect(activityBlock(setup, { pieceId: null, machineId: 'm' })).toBeNull()
   // tool change / waiting / other need neither
   expect(activityBlock(other, { pieceId: null, machineId: null })).toBeNull()
+})
+
+test('a piece result follows the process order: setup → machine the piece → record it', () => {
+  // OK / rework while the setup timer runs: refused
+  expect(resultBlock('OK', { runningActivity: 'SETUP', notMachined: [] })).toContain('Setup is still running')
+  expect(resultBlock('REWORK', { runningActivity: 'SETUP', notMachined: [] })).toContain('Setup is still running')
+  // A piece never machined here cannot be OK — start it on the cycle first
+  expect(resultBlock('OK', { runningActivity: null, notMachined: [3] })).toBe('Piece 3 has not been machined yet — tap Cycle (or Start) to machine it first, then record OK.')
+  expect(resultBlock('OK', { runningActivity: 'CYCLE', notMachined: [2, 4] })).toContain('Pieces 2, 4 have not been machined')
+  // Machined piece on the cycle / unloading: fine
+  expect(resultBlock('OK', { runningActivity: 'CYCLE', notMachined: [] })).toBeNull()
+  expect(resultBlock('OK', { runningActivity: 'UNLOADING', notMachined: [] })).toBeNull()
+  // A reject is always allowed (bad blank found before machining, or a piece scrapped during setup)
+  expect(resultBlock('REJECTED', { runningActivity: 'SETUP', notMachined: [3] })).toBeNull()
+  // States each result may come from
+  expect(RESULT_FROM.OK).toEqual(['IN_PROCESS'])
+  expect(RESULT_FROM.REJECTED).toContain('READY')
 })
