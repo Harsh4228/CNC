@@ -6,9 +6,7 @@ ALTER TABLE "lot_tasks" ADD COLUMN "trial_qty" integer DEFAULT 0 NOT NULL;--> st
 ALTER TABLE "lot_tasks" ADD COLUMN "setting_approval_id" uuid;--> statement-breakpoint
 CREATE INDEX "setting_approvals_task_idx" ON "setting_approvals" USING btree ("task_id");
 --> statement-breakpoint
--- Data: steps that have no machine setup, and outsourced steps, do not need setting approval (the same rule the first-off
--- gate has always used). Every other existing step keeps the default (required). Existing tasks are not changed
--- (trial_qty stays 0), so running work behaves exactly as before.
+-- Existing routing steps without machine setup do not need setting approval.
 UPDATE "routing_operations" ro SET "setting_approval_required" = false
 WHERE ro."is_external" = true
    OR ro."operation_id" IN (SELECT o."id" FROM "operations" o WHERE o."operation_type" IN ('INSPECTION', 'QUALITY_CHECK', 'DEBURRING', 'ASSEMBLY', 'EXTERNAL'));
