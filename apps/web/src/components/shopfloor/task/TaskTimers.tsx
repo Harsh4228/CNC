@@ -1,4 +1,3 @@
-import { format } from 'date-fns'
 import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -50,9 +49,6 @@ interface Props {
   /** The task has a machine (setup and first-off are booked on it). Defaults to true. */
   hasMachine?: boolean
   onChanged: () => void
-  /** The big clock — off when the page shows <TimerClock> elsewhere */
-  showClock?: boolean
-  className?: string
 }
 
 /**
@@ -60,9 +56,10 @@ interface Props {
  * A tap shows at once (the clock runs from the tap) while the server books it in the background; the server's
  * answer then replaces it. Clocks count on the server's clock (lib/serverClock), like the start times they show.
  */
-export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop = canAct, hasMachine = true, onChanged, showClock = true, className }: Props) {
+export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop = canAct, hasMachine = true, onChanged }: Props) {
   const qc = useQueryClient()
   const current = timeline.current
+  const runningSec = useElapsedSec(current?.startedAt)
   const [showLog, setShowLog] = useState(false)
 
   const setTimeline = (fn: (t: TaskDetail['timeline']) => TaskDetail['timeline']) =>
@@ -125,21 +122,35 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
   const booked = Object.entries(timeline.minutesByActivity).filter(([, m]) => (m ?? 0) > 0) as [ActivityType, number][]
 
   return (
-    <div className={cn('space-y-2.5 rounded-xl border bg-card p-3 shadow-sm sm:p-4', className)}>
+    <div className="space-y-2.5 rounded-xl border bg-card p-3 shadow-sm sm:p-4">
       <div className="space-y-0.5">
-        <p className="flex items-center gap-2 text-lg font-bold"><Timer className="h-5 w-5" />Work timer</p>
+        <p className="flex items-center gap-2 text-base font-bold"><Timer className="h-5 w-5" />Work timer</p>
         <p className="text-sm text-muted-foreground">
           {piece ? <>Time goes to <b className="text-foreground">piece {piece.pieceNo}</b>. Tap what you are doing now.</> : 'Tap what you are doing now. Pick one piece above for loading, cycle and checking.'}
         </p>
       </div>
 
-      {showClock && <TimerClock current={current} started={started} />}
+      <div className={cn('rounded-xl p-4 text-center text-white', current ? TONE[current.activity] : 'bg-slate-400')}>
+        {current ? (
+          <>
+            <p className="text-sm uppercase tracking-widest opacity-90">
+              {ACTIVITY_LABEL[current.activity]}{current.serialNo ? ` · ${current.serialNo}` : ''}
+            </p>
+            <p className="font-mono text-4xl font-bold tabular-nums sm:text-6xl">{clock(runningSec)}</p>
+          </>
+        ) : (
+          <>
+            <p className="text-sm uppercase tracking-widest opacity-90">No timer running</p>
+            <p className="font-mono text-4xl font-bold sm:text-6xl">--:--</p>
+          </>
+        )}
+      </div>
 
       {!started && <p className="rounded-lg bg-amber-50 p-3 text-center text-sm text-amber-800">Start the task to book time.</p>}
 
       {started && (
         // As many columns as fit the card (it is narrow beside the pieces on a large screen, full width on a phone)
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-6">
+        <div className="grid grid-cols-3 gap-2 min-[480px]:grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))]">
           {ACTIVITIES.map((a) => {
             const running = current?.activity === a.key && (!a.perPiece || !piece || current?.pieceId === piece.id)
             const block = blockOf(a.key, !!a.perPiece)
@@ -158,7 +169,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
                   (!canAct || block) && 'opacity-40',
                 )}
               >
-                <Icon className="h-6 w-6 shrink-0" /><span className="w-full truncate">{ACTIVITY_LABEL[a.key]}</span>
+                <Icon className="h-6 w-6 shrink-0" /><span className="break-words">{ACTIVITY_LABEL[a.key]}</span>
               </button>
             )
           })}
@@ -202,35 +213,6 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
             </ul>
           )}
         </div>
-      )}
-    </div>
-  )
-}
-
-/** The running work timer: activity, big time, start time — or an empty clock. Reads the same task timeline. */
-export function TimerClock({ current, started, className }: { current: TaskDetail['timeline']['current']; started: boolean; className?: string }) {
-  const runningSec = useElapsedSec(current?.startedAt)
-  return (
-    <div className={cn('flex min-h-[7.5rem] flex-col justify-center rounded-xl px-4 py-3 text-center',
-      current ? cn(TONE[current.activity], 'text-white shadow-sm') : 'border bg-white text-slate-400 shadow-sm', className)}>
-      {current ? (
-        <>
-          <p className="flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-widest text-white/90">
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white/70" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-white" />
-            </span>
-            {ACTIVITY_LABEL[current.activity]}{current.serialNo ? ` · ${current.serialNo}` : ''}
-          </p>
-          <p className="mt-1 font-mono text-5xl font-bold leading-none tabular-nums sm:text-6xl">{clock(runningSec)}</p>
-          <p className="mt-1.5 text-xs text-white/80">since {format(new Date(current.startedAt), 'HH:mm')}</p>
-        </>
-      ) : (
-        <>
-          <p className="text-xs font-semibold uppercase tracking-widest">No timer running</p>
-          <p className="mt-1 font-mono text-5xl font-bold leading-none tabular-nums text-slate-300 sm:text-6xl">00:00</p>
-          <p className="mt-1.5 text-xs">{started ? 'Tap an activity in Work timer to start' : 'Start the machine first'}</p>
-        </>
       )}
     </div>
   )

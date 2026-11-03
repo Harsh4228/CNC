@@ -8,8 +8,6 @@ import { toast } from '@/components/ui/use-toast'
 import { cn } from '@/lib/utils'
 import { shopfloorApi } from '@/lib/api'
 import { errMsg, timerScope } from './taskUi'
-import type { StopReason } from '@/types/production'
-import { StopReasonPicker, reasonText, useStopReasons } from './StopReasonPicker'
 
 interface Props {
   open: boolean
@@ -18,18 +16,15 @@ interface Props {
   onDone: () => void
 }
 
-/** Stop the machine now: pick the reason (Admin → Settings) and decide what happens to the piece that is in it. */
+/** Urgent stop: stop the machine now and decide what happens to the piece that is in it. */
 export function UrgentStopDialog({ open, onOpenChange, taskId, onDone }: Props) {
-  const { reasons, isLoading } = useStopReasons('STOP')
-  const [picked, setPicked] = useState<StopReason | null>(null)
-  const [details, setDetails] = useState('')
+  const [reason, setReason] = useState('')
   const [piece, setPiece] = useState<'KEEP' | 'REWORK'>('KEEP')
-  useEffect(() => { if (open) { setPicked(null); setDetails(''); setPiece('KEEP') } }, [open])
-  const reason = picked ? reasonText(picked, details.trim()) : ''
+  useEffect(() => { if (open) { setReason(''); setPiece('KEEP') } }, [open])
 
   const stop = useMutation({
     scope: timerScope(taskId),
-    mutationFn: () => shopfloorApi.urgentStop(taskId, { reason: reason.slice(0, 300), piece }),
+    mutationFn: () => shopfloorApi.urgentStop(taskId, { reason: reason.trim(), piece }),
     onSuccess: (r: { piecesKept?: number; piecesToRework?: number }) => {
       onOpenChange(false)
       toast({
@@ -42,16 +37,15 @@ export function UrgentStopDialog({ open, onOpenChange, taskId, onDone }: Props) 
   })
 
   return (
-    <Modal open={open} onOpenChange={onOpenChange} size="md" title="Stop the machine — why?"
+    <Modal open={open} onOpenChange={onOpenChange} size="md" title="Urgent stop"
       footer={<>
         <Button variant="outline" className="h-12 px-6" onClick={() => onOpenChange(false)} disabled={stop.isPending}>Cancel</Button>
-        <Button variant="destructive" className="h-12 px-6 text-base" disabled={!picked || stop.isPending} onClick={() => stop.mutate()}>
+        <Button variant="destructive" className="h-12 px-6 text-base" disabled={reason.trim().length < 3 || stop.isPending} onClick={() => stop.mutate()}>
           <OctagonX className="mr-2 h-5 w-5" />{stop.isPending ? 'Stopping…' : 'Stop the machine'}
         </Button>
       </>}>
       <div className="space-y-4">
-        <StopReasonPicker reasons={reasons} value={picked} onChange={setPicked} loading={isLoading} tone="red" />
-        <Textarea value={details} onChange={e => setDetails(e.target.value)} placeholder="Details (optional)" rows={2} className="text-base" />
+        <Textarea value={reason} onChange={e => setReason(e.target.value)} placeholder="Why is the machine being stopped? (required)" rows={2} className="text-base" />
         <div>
           <p className="mb-2 text-sm font-semibold">The piece in the machine</p>
           <div className="grid grid-cols-2 gap-2">

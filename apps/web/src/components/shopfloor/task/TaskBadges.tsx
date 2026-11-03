@@ -5,7 +5,7 @@ import { FIRST_OFF_LABEL, FIRST_OFF_TONE, PRIORITY_TONE, TASK_STATUS_LABEL, TASK
 
 export function TaskStatusBadge({ status, className }: { status: TaskStatus; className?: string }) {
   return (
-    <span key={status} className={cn('app-state-enter inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide', TASK_STATUS_TONE[status], className)}>
+    <span className={cn('inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide', TASK_STATUS_TONE[status], className)}>
       {status === 'IN_PROGRESS' && <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />}
       {TASK_STATUS_LABEL[status]}
     </span>
@@ -22,7 +22,7 @@ export function FirstOffBadge({ status, className, showNotRequired }: { status: 
   if (status === 'NOT_REQUIRED' && !showNotRequired) return null
   const Icon = FIRST_OFF_ICON[status]
   return (
-    <span key={status} className={cn('app-state-enter inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold', FIRST_OFF_TONE[status], className)}>
+    <span className={cn('inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold', FIRST_OFF_TONE[status], className)}>
       <Icon className="h-3.5 w-3.5" />{FIRST_OFF_LABEL[status]}
     </span>
   )

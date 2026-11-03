@@ -13,7 +13,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Progress } from '@/components/ui/progress'
 import { Modal } from '@/components/shared/Modal'
-import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
@@ -253,7 +252,7 @@ export default function JobExecution() {
   const activityLogs: any[] = jcStatus?.logs ?? []
 
   if (isLoading) {
-    return <MachineLoader label="Loading job..." />
+    return <div className="flex h-screen items-center justify-center bg-slate-50 text-muted-foreground text-xl">Loading job...</div>
   }
   // Nothing loaded (a failed background reload keeps the last data on screen)
   if (!jc && jcFailed) {
@@ -275,10 +274,10 @@ export default function JobExecution() {
   }
 
   return (
-    <div className={cn('min-w-0 max-w-full text-foreground', statusBg[jc?.status || 'PENDING'] ?? 'bg-background')}>
+    <div className={cn('min-h-screen', statusBg[jc?.status || 'PENDING'] ?? 'bg-slate-50')}>
 
       {/* Top bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-card px-4 py-3 border-b shadow-sm">
+      <div className="flex items-center justify-between bg-card px-4 py-3 border-b shadow-sm">
         <Button variant="ghost" onClick={() => navigate('/shopfloor')}>
           <ArrowLeft className="mr-2 h-5 w-5" /> Back
         </Button>
@@ -297,7 +296,7 @@ export default function JobExecution() {
         </div>
       </div>
 
-      <div className="operator-page">
+      <div className="p-4 space-y-4">
 
         {/* === Item & Job Reference === */}
         <div className="rounded-xl bg-card border shadow-sm p-4 space-y-3">
@@ -974,7 +973,7 @@ export default function JobExecution() {
           </p>
           <div className="space-y-2 max-h-72 overflow-y-auto">
             {machinesList.length === 0 && (
-              <MachineLoader label="Loading machines..." size="sm" />
+              <p className="text-sm text-center text-muted-foreground py-4">Loading machines...</p>
             )}
             {machinesList.map((m: any) => (
               <button
