@@ -1,6 +1,6 @@
 // Shared look and helpers of the operator's task screens (docs/production-tasks.md §5 "Operator app").
 import type { ActivityType } from '@/types'
-import type { DowntimeReason, FirstOffStatus, TaskPieceState, TaskStatus } from '@/types/production'
+import type { DowntimeReason, FirstOffStatus, TaskPiece, TaskPieceState, TaskStatus } from '@/types/production'
 import type { LiveEvent } from '@/lib/live'
 
 /** Socket events the task API sends (tasks.service announce) — not in lib/live's LiveEvent list yet */
@@ -71,6 +71,20 @@ export const PIECE_CHIP: Record<TaskPieceState, string> = {
 export const SELECTABLE: TaskPieceState[] = ['READY', 'IN_PROCESS', 'REWORK']
 /** Pieces "Start" applies to */
 export const STARTABLE: TaskPieceState[] = ['READY', 'REWORK']
+
+export function quickPiece(pieces: TaskPiece[]): TaskPiece | undefined {
+  return pieces.find((piece) => piece.state === 'IN_PROCESS' && !piece.lockedReason)
+    ?? pieces.find((piece) => STARTABLE.includes(piece.state) && !piece.lockedReason)
+}
+
+export async function recordPiece<T>(
+  startFirst: boolean,
+  start: () => Promise<unknown>,
+  complete: () => Promise<T>,
+): Promise<T> {
+  if (startFirst) await start()
+  return complete()
+}
 
 /**
  * "1-20, 25, 30-32" → [1..20, 25, 30, 31, 32]. Spaces / semicolons also separate; "20-1" works too.

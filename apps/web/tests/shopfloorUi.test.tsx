@@ -9,6 +9,8 @@ import OperatorQuality from '../src/pages/shopfloor/OperatorQuality'
 import OperatorMaintenance from '../src/pages/shopfloor/OperatorMaintenance'
 import OperatorHome from '../src/pages/shopfloor/OperatorHome'
 import OperatorMaterial from '../src/pages/shopfloor/OperatorMaterial'
+import { quickPiece, recordPiece } from '../src/components/shopfloor/task/taskUi'
+import type { TaskPiece } from '../src/types/production'
 
 describe('main operator panel and controls', () => {
   test('Jobs renders the main panel search, scan and employee-link guard', () => {
@@ -30,6 +32,55 @@ describe('main operator panel and controls', () => {
     } finally {
       client.clear()
     }
+  })
+
+  describe('responsive operator actions', () => {
+    const piece = (id: string, state: TaskPiece['state'], lockedReason?: string): TaskPiece => ({
+      id, state, lockedReason, serialNo: id, pieceNo: 1, lotId: 'lot',
+      startedAt: null, completedAt: null, rejectReason: null,
+    })
+
+    test('+1 uses an unlocked in-process piece before starting another piece', () => {
+      const current = piece('current', 'IN_PROCESS')
+      expect(quickPiece([piece('ready', 'READY'), current])).toBe(current)
+      expect(quickPiece([piece('locked', 'IN_PROCESS', 'QC approval needed'), piece('ready', 'READY')])?.id).toBe('ready')
+      expect(quickPiece([piece('rework', 'REWORK')])?.id).toBe('rework')
+      expect(quickPiece([piece('done', 'OK'), piece('waiting', 'WAITING'), piece('locked', 'READY', 'QC approval needed')])).toBeUndefined()
+    })
+
+    test('completion follows the start response immediately, without a fixed delay', async () => {
+      let finishStart: () => void = () => { throw new Error('Start has not been called') }
+      const started = new Promise<void>((resolve) => { finishStart = resolve })
+      const calls: string[] = []
+      const action = recordPiece(true,
+        () => { calls.push('start'); return started },
+        async () => { calls.push('complete'); return 'saved' },
+      )
+      expect(calls).toEqual(['start'])
+      finishStart()
+      await Promise.resolve()
+      expect(calls).toEqual(['start', 'complete'])
+      expect(await action).toBe('saved')
+    })
+
+    test('an in-process piece completes without the extra start request', async () => {
+      let startCalls = 0
+      expect(await recordPiece(false, async () => { startCalls++ }, async () => 'saved')).toBe('saved')
+      expect(startCalls).toBe(0)
+    })
+
+    test('a failed start never submits a completion', async () => {
+      let completed = false
+      await expect(recordPiece(true,
+        async () => { throw new Error('QC locked') },
+        async () => { completed = true },
+      )).rejects.toThrow('QC locked')
+      expect(completed).toBe(false)
+    })
+
+    test('completion failures remain errors rather than false success', async () => {
+      await expect(recordPiece(false, async () => {}, async () => { throw new Error('Connection lost') })).rejects.toThrow('Connection lost')
+    })
   })
 
   test.each([

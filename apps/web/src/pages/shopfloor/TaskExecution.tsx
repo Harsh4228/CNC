@@ -15,7 +15,7 @@ import { LIVE_CLIENT_ID, useLiveEvents } from '@/lib/live'
 import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
-import type { DowntimeReason, MyQueue, PieceResult, PieceResultResponse, TaskDetail, TaskPiece } from '@/types/production'
+import type { DowntimeReason, MyQueue, PieceResult, PieceResultResponse, TaskDetail, TaskPiece, TaskStatus } from '@/types/production'
 import { PiecePicker } from '@/components/shopfloor/task/PiecePicker'
 import { TaskTimers } from '@/components/shopfloor/task/TaskTimers'
 import { FirstOffBanner } from '@/components/shopfloor/task/FirstOffBanner'
@@ -31,7 +31,7 @@ import { FinishTaskDialog } from '@/components/shopfloor/task/FinishTaskDialog'
 import { JobFacts, JobInfoPanel } from '@/components/shopfloor/task/JobInfoPanel'
 import { FirstOffBadge, PriorityBadge, TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
 import {
-  SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, compactNos, errMsg, timerMutationKey, timerScope, type TaskLivePayload,
+  SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, compactNos, errMsg, quickPiece, recordPiece, timerMutationKey, timerScope, type TaskLivePayload,
 } from '@/components/shopfloor/task/taskUi'
 
 /** OK above this many pieces asks for a confirmation */
@@ -127,9 +127,18 @@ function TaskScreen({ id }: { id: string | undefined }) {
   })
 
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ['task', id] })
     void qc.invalidateQueries({ queryKey: ['my-queue'] })
     void qc.invalidateQueries({ queryKey: ['my-summary'] })
+    return qc.invalidateQueries({ queryKey: ['task', id] })
+  }
+  const confirmStatus = async (status: TaskStatus) => {
+    await qc.cancelQueries({ queryKey: ['task', id] })
+    qc.setQueryData<TaskDetail>(['task', id], (current) => current && {
+      ...current,
+      task: { ...current.task, status },
+      timeline: status === 'PAUSED' ? { ...current.timeline, current: null } : current.timeline,
+    })
+    return refresh()
   }
 
   useLiveEvents(TASK_LIVE_EVENTS, (_e, d) => {
@@ -190,10 +199,10 @@ function TaskScreen({ id }: { id: string | undefined }) {
   // ── Task actions ──
   const startMutation = useMutation({
     mutationFn: (machineId?: string) => shopfloorApi.startTask(id!, machineId ? { machineId } : {}),
-    onSuccess: (r: { firstOffStatus?: string }) => {
+    onSuccess: (r: { status: TaskStatus; firstOffStatus?: string }) => {
       setMachineOpen(false)
       toast({ title: 'Task started', description: r?.firstOffStatus === 'REUSED' ? 'Same setup as the last task on this machine — no new first-off needed.' : undefined })
-      refresh()
+      return confirmStatus(r.status)
     },
     onError: (e) => { toast({ title: 'Cannot start the task', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
@@ -205,17 +214,17 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const pauseMutation = useMutation({
     scope: timerScope(id ?? ''),
     mutationFn: (v: { reason: DowntimeReason; notes: string }) => shopfloorApi.pauseTask(id!, { reason: v.reason, notes: v.notes || undefined }),
-    onSuccess: (r: { maintenanceTicketId?: string | null }, v) => {
+    onSuccess: (r: { status: TaskStatus; maintenanceTicketId?: string | null }, v) => {
       setPauseOpen(false)
       toast({ title: 'Task paused', description: v.reason === 'BREAKDOWN' || r?.maintenanceTicketId ? 'Maintenance ticket raised — the maintenance team is notified.' : undefined })
-      refresh()
+      return confirmStatus(r.status)
     },
     onError: (e) => { toast({ title: 'Cannot pause the task', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const resumeMutation = useMutation({
     scope: timerScope(id ?? ''),
     mutationFn: () => shopfloorApi.resumeTask(id!),
-    onSuccess: () => { toast({ title: 'Task resumed' }); refresh() },
+    onSuccess: (r: { status: TaskStatus }) => { toast({ title: 'Task resumed' }); return confirmStatus(r.status) },
     onError: (e) => { toast({ title: 'Cannot resume the task', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
 
@@ -226,13 +235,17 @@ function TaskScreen({ id }: { id: string | undefined }) {
       const text = `${r.started} piece${r.started === 1 ? '' : 's'} started${r.skipped ? ` · ${r.skipped} already in process (skipped)` : ''}`
       toast({ title: text })
       setLastResult(text)
-      refresh()
+      return refresh()
     },
     onError: (e) => { toast({ title: 'Cannot start the pieces', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const resultMutation = useMutation({
-    mutationFn: (v: { ids: string[]; result: PieceResult; reason?: string }) =>
-      shopfloorApi.completeTaskPieces(id!, { pieceIds: v.ids, result: v.result, reason: v.reason ?? null }),
+    mutationFn: (v: { ids: string[]; result: PieceResult; reason?: string; startFirst?: boolean }) =>
+      recordPiece(
+        !!v.startFirst,
+        () => shopfloorApi.startTaskPieces(id!, v.ids),
+        () => shopfloorApi.completeTaskPieces(id!, { pieceIds: v.ids, result: v.result, reason: v.reason ?? null }),
+      ),
     onSuccess: (r: PieceResultResponse) => {
       setRejectOpen(false)
       setConfirmOk(false)
@@ -246,7 +259,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
       const title = `${r.changed} piece${r.changed === 1 ? '' : 's'} ${verb}`
       toast({ title, description: parts.join(' · ') || undefined })
       setLastResult([title, ...parts].join(' · '))
-      refresh()
+      return refresh()
     },
     onError: (e) => { toast({ title: 'Cannot record the pieces', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
@@ -305,6 +318,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const startable = selPieces.filter((p) => STARTABLE.includes(p.state))
   const selNos = selPieces.map((p) => p.pieceNo)
   const anyBusy = startPiecesMutation.isPending || resultMutation.isPending || firstOffMutation.isPending
+    || startMutation.isPending || pauseMutation.isPending || resumeMutation.isPending || timerBusy
   const okLocked = !firstOff.cleared
 
   const remaining = counts.ready + counts.waiting + counts.inProcess + counts.rework + counts.atVendor
@@ -319,22 +333,13 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
   // +1 quick action
   const quickPlusOne = () => {
-    const readyPiece = pieces.find((p) => p.state === 'READY')
-    const inProcessPiece = pieces.find((p) => p.state === 'IN_PROCESS')
-    if (readyPiece) {
-      startPiecesMutation.mutate([readyPiece.id])
-      // After starting, mark OK on the same piece once it's in process
-      // We use the result mutation after a short wait
-      setTimeout(() => {
-        resultMutation.mutate({ ids: [readyPiece.id], result: 'OK' })
-      }, 500)
+    if (anyBusy) return
+    const piece = quickPiece(pieces)
+    if (piece) {
+      resultMutation.mutate({ ids: [piece.id], result: 'OK', startFirst: STARTABLE.includes(piece.state) })
       return
     }
-    if (inProcessPiece) {
-      resultMutation.mutate({ ids: [inProcessPiece.id], result: 'OK' })
-      return
-    }
-    toast({ title: 'No pieces to record', description: 'All pieces are already done.' })
+    toast({ title: 'No pieces to record', description: 'No unlocked ready, in-process, or rework pieces are available.' })
   }
 
   const staleStrip = isError && (
@@ -851,12 +856,13 @@ function TaskScreen({ id }: { id: string | undefined }) {
           {/* +1 Piece Done card */}
           <button
             type="button"
+            aria-busy={resultMutation.isPending}
             disabled={!canAct || !started || okLocked || anyBusy}
             onClick={quickPlusOne}
             className="flex flex-col items-center justify-center bg-primary px-4 py-6 text-center transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.99]"
             style={{ minHeight: '35%' }}>
             <p className="text-6xl font-black text-primary-foreground leading-none">+1</p>
-            <p className="mt-2 text-base font-semibold text-primary-foreground">Piece done</p>
+            <p aria-live="polite" className="mt-2 text-base font-semibold text-primary-foreground">{resultMutation.isPending ? 'Saving…' : 'Piece done'}</p>
             {okLocked && <p className="mt-1 flex items-center gap-1 text-xs text-primary-foreground"><Lock className="h-3 w-3" />First-off pending</p>}
           </button>
 

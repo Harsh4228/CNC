@@ -18,7 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDialog'
 import { TASK_LIVE_EVENTS, errMsg, type TaskLivePayload } from '@/components/shopfloor/task/taskUi'
 
-const QUEUE_RELOAD_MS = 1500
+const QUEUE_RELOAD_MS = 150
 
 export default function OperatorHome() {
   const { user } = useAuth()

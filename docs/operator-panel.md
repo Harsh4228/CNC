@@ -21,3 +21,20 @@ are retained rather than deleting prior work.
 Administrative dashboards, shared UI components, and the global table refactor
 are not rolled back. In particular, daily production and machine downtime report
 pages retain their shared-table improvements.
+
+## Click response
+
+Task start/pause/resume update their displayed status from the successful action
+response rather than waiting for another task-detail request. A follow-up refresh
+still reconciles counts, QC gates, timers, and machine details with the server.
+
+The +1 action prefers an unlocked in-process piece. If a piece needs starting,
+completion runs immediately after the start request succeeds, without a fixed
+delay. A failed start never submits completion. Saving feedback appears during
+the request, and piece actions remain disabled through reconciliation to prevent
+duplicate submissions against stale counts. Counts are not optimistically marked
+successful before server confirmation.
+
+Live queue changes are coalesced over 150 ms instead of the previous 1.5-second
+window. Server/network time can still affect completion; production validation
+and request ordering are not skipped to make the screen appear faster.
