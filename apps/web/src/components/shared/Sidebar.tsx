@@ -16,6 +16,7 @@ import { storesApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useTenantSettings } from '@/hooks/useTenantSettings'
+import { BrandLogo } from './BrandLogo'
 
 interface NavItem {
   label: string
@@ -372,11 +373,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
       )}>
         {/* Logo → home */}
         <Link to="/" className={cn('flex items-center gap-2.5 flex-1 min-w-0', collapsed && 'flex-none')}>
-          {logo_url ? (
-            <img src={logo_url} alt="logo" className="h-8 w-8 rounded-md object-contain bg-white/10 p-0.5 shrink-0" />
-          ) : (
-            <img src="/logo-mark.png" alt="Globe Overseas" className="h-8 w-8 shrink-0 rounded-md bg-white object-contain p-0.5" />
-          )}
+          <BrandLogo variant="mark" src={logo_url} name={displayName} className="h-9 w-9 rounded-lg bg-white p-1" />
           {!collapsed && (
             <div className="leading-tight min-w-0">
               <p className="text-[13px] font-semibold text-white truncate">{displayName}</p>

@@ -6,6 +6,7 @@ import type { MachineLiveSnapshot } from '@/types/production'
 import type { MachineStatus } from '@/types'
 import { cn } from '@/lib/utils'
 import { MachineLoader } from '@/components/shared/MachineLoader'
+import { BrandLogo } from '@/components/shared/BrandLogo'
 
 // ── Status helpers ────────────────────────────────────────────────────────────
 
@@ -175,6 +176,7 @@ export default function TvDisplay() {
       {/* Top bar */}
       <div className="flex items-center justify-between px-6 py-3 border-b border-slate-800">
         <div className="flex items-center gap-3">
+          <BrandLogo variant="mark" className="h-10 w-10 rounded-lg bg-white p-1" />
           <h1 className="text-lg font-bold tracking-wide text-white">Live Floor</h1>
           {/* Pulsing dot */}
           <span className="relative flex h-2.5 w-2.5">

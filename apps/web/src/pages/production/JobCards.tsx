@@ -321,16 +321,18 @@ export default function JobCards() {
             <div className="flex rounded-lg border bg-muted/30 p-0.5">
               <button
                 type="button"
+                aria-pressed={view === 'board'}
                 onClick={() => setView('board')}
-                className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+                className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-200 ease-out motion-reduce:transition-none',
                   view === 'board' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground')}
               >
                 <Activity className="h-3.5 w-3.5" />Board
               </button>
               <button
                 type="button"
+                aria-pressed={view === 'table'}
                 onClick={() => setView('table')}
-                className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+                className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-200 ease-out motion-reduce:transition-none',
                   view === 'table' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground')}
               >
                 <LayoutList className="h-3.5 w-3.5" />Table
@@ -343,7 +345,7 @@ export default function JobCards() {
       {loading && view === 'board' ? (
         <MachineLoader label="Loading job cards..." />
       ) : view === 'board' ? (
-        <div className="space-y-6">
+        <div key="board" className="app-panel-enter space-y-6">
           {/* ── KPI Strip ── */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <KpiTile
@@ -413,7 +415,7 @@ export default function JobCards() {
         </div>
       ) : (
         /* ── Table view ── */
-        <div className="space-y-3">
+        <div key="table" className="app-panel-enter space-y-3">
           <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
             {STATUS_FILTERS.map((f) => (
               <button

@@ -331,7 +331,7 @@ export default function OperatorHome() {
 
         {/* ── MY WORK ── */}
         {tab === 'work' && !loadingQueue && (
-          <div className="space-y-5">
+          <div className="app-panel-enter space-y-5">
             {(runningShown.length > 0 || activeJobsShown.length > 0) && (
               <Section title="Running now" dot>
                 <CardGrid>
@@ -387,7 +387,7 @@ export default function OperatorHome() {
 
         {/* ── TAKE A JOB ── */}
         {tab === 'take' && !loadingQueue && (
-          <div className="space-y-3">
+          <div className="app-panel-enter space-y-3">
             {takeWaiting && <p className="text-sm font-medium text-amber-800">Waiting for connection — the take is sent when it is back</p>}
             {takeShown.length > 0 && (
               <CardGrid>
@@ -405,7 +405,7 @@ export default function OperatorHome() {
         )}
 
         {/* ── DONE TODAY ── */}
-        {tab === 'done' && (
+        {tab === 'done' && <div className="app-panel-enter">{
           historyShown.length === 0
             ? <EmptyState title="Nothing finished yet today" hint="Finished jobs appear here." />
             : (
@@ -428,7 +428,7 @@ export default function OperatorHome() {
                 })}
               </CardGrid>
             )
-        )}
+        }</div>}
       </div>
 
       {/* Scan a WO / item / lot QR or barcode */}
@@ -466,8 +466,8 @@ function TodayStat({ value, label, tone }: { value: React.ReactNode; label: stri
 
 function TabButton({ active, onClick, label, short, count }: { active: boolean; onClick: () => void; label: string; short?: string; count: number }) {
   return (
-    <button type="button" onClick={onClick}
-      className={cn('flex h-12 items-center justify-center gap-2 border-b-[3px] text-sm font-semibold transition-colors sm:h-14 sm:text-base',
+    <button type="button" onClick={onClick} aria-pressed={active}
+      className={cn('flex h-12 items-center justify-center gap-2 border-b-[3px] text-sm font-semibold transition-colors duration-200 ease-out motion-reduce:transition-none sm:h-14 sm:text-base',
         active ? 'border-primary bg-primary/5 text-primary' : 'border-transparent text-muted-foreground hover:bg-slate-50 hover:text-foreground')}>
       <span className="hidden sm:inline">{label}</span><span className="sm:hidden">{short ?? label}</span>
       <span className={cn('min-w-[1.5rem] rounded-full px-1.5 text-xs font-bold leading-5 sm:text-sm', active ? 'bg-primary text-primary-foreground' : 'bg-slate-100 text-slate-600')}>{count}</span>

@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Cpu, ArrowLeft, Loader2 } from 'lucide-react'
+import { ArrowLeft, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NumPad } from '@/components/auth/NumPad'
 import { MachineLoader } from '@/components/shared/MachineLoader'
+import { BrandLogo } from '@/components/shared/BrandLogo'
 import { authApi } from '@/lib/api'
 import { startSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -107,10 +108,7 @@ export default function TabletLogin() {
           <div />
         )}
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Cpu className="h-4 w-4" />
-          </div>
-          <span className="font-semibold text-sm">CNC MES</span>
+          <BrandLogo className="h-10 max-w-[160px]" />
         </div>
         <div className="text-xs text-muted-foreground">Step {step} / 4</div>
       </div>

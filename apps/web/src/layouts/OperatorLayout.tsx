@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Outlet, Navigate, NavLink } from 'react-router-dom'
+import { Outlet, Navigate, NavLink, useLocation } from 'react-router-dom'
 import { format } from 'date-fns'
 import { useAuth } from '@/hooks/useAuth'
 import { ChevronDown, FileText, LogOut, LayoutDashboard, Package, ShieldCheck, Wrench } from 'lucide-react'
@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { OperatorHeaderSlot } from './operatorHeader'
 import { BrandLogo } from '@/components/shared/BrandLogo'
 import { OperatorAvatar } from '@/components/shared/OperatorAvatar'
+import { PageWrapper } from '@/components/shared/PageWrapper'
 
 const navItems = [
   { to: '/shopfloor',   label: 'Jobs',     icon: LayoutDashboard, end: true },
@@ -41,6 +42,7 @@ function WhoAndShift({ name }: { name: string }) {
 }
 
 export function OperatorLayout() {
+  const { pathname } = useLocation()
   const { isAuthenticated, user, logout } = useAuth()
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null)
 
@@ -59,7 +61,7 @@ export function OperatorLayout() {
       {/* A page can put its own title in the slot (the task screen: back, job, ⓘ) — then "Shop Floor" steps aside */}
       <header className="group/hdr flex items-center justify-between gap-3 bg-card border-b px-3 py-2 sm:px-6 sm:py-3 shadow-sm">
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <BrandLogo className="h-9 sm:h-11 group-has-[#operator-header-slot:not(:empty)]/hdr:max-sm:hidden" />
+          <BrandLogo className="h-9 max-w-[180px] sm:h-11 group-has-[#operator-header-slot:not(:empty)]/hdr:max-sm:hidden" />
           <span className="hidden h-8 w-px shrink-0 bg-slate-200 sm:block group-has-[#operator-header-slot:not(:empty)]/hdr:hidden" />
           <div className="min-w-0 group-has-[#operator-header-slot:not(:empty)]/hdr:hidden">
             <p className="truncate text-lg font-semibold text-foreground">{machineCode ?? 'Shop Floor'}</p>
@@ -99,7 +101,7 @@ export function OperatorLayout() {
 
       <main className="min-w-0 max-w-full flex-1 pb-24">
         <OperatorHeaderSlot.Provider value={headerSlot}>
-          <Outlet />
+          <PageWrapper key={pathname}><Outlet /></PageWrapper>
         </OperatorHeaderSlot.Provider>
       </main>
 

@@ -14,6 +14,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useAuthStore } from '@/stores/auth.store'
 import { applyAccessToken } from '@/lib/session'
 import { homePathFor } from '@/hooks/usePermissions'
+import { BrandLogo } from '@/components/shared/BrandLogo'
 
 const schema = z
   .object({
@@ -52,6 +53,7 @@ export default function ChangePassword() {
   return (
     <Card className="w-full max-w-md shadow-xl">
       <CardHeader className="text-center">
+        <BrandLogo className="mx-auto mb-4 h-12 max-w-[200px]" />
         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
           <KeyRound className="h-7 w-7" />
         </div>

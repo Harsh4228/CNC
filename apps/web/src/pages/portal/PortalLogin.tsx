@@ -48,7 +48,7 @@ export default function PortalLogin() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-100 to-slate-200 flex flex-col items-center justify-center p-4">
       <div className="mb-8 text-center">
-        <BrandLogo className="mx-auto mb-4 h-24" />
+        <BrandLogo className="mx-auto mb-4 h-16 max-w-[240px]" />
         <h1 className="mb-1 text-2xl font-bold text-slate-800">Customer Portal</h1>
         <p className="text-slate-500 text-sm">Track your orders in real-time</p>
       </div>

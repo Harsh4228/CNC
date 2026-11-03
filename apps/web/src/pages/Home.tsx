@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { homePathFor } from '@/hooks/usePermissions'
+import { BrandLogo } from '@/components/shared/BrandLogo'
 
 /* ── Animate on scroll helper ─────────────── */
 function FadeUp({ children, delay = 0, className = '' }: { children: React.ReactNode; delay?: number; className?: string }) {
@@ -151,11 +152,8 @@ export default function Home() {
 
       {/* ── Nav bar ──────────────────────────────── */}
       <header className="fixed top-0 left-0 right-0 z-50 flex h-16 items-center justify-between px-6 bg-white/90 backdrop-blur border-b border-border">
-        <div className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-md bg-sidebar flex items-center justify-center text-white text-[10px] font-bold tracking-wider">
-            CNC
-          </div>
-          <span className="font-semibold text-foreground" style={{ fontFamily: 'Poppins, sans-serif' }}>CNC MES</span>
+        <div className="min-w-0 pr-4">
+          <BrandLogo className="h-10 max-w-[200px]" />
         </div>
         <Link
           to="/login"

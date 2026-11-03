@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion'
 import { cn } from '@/lib/utils'
+import { BrandLogo } from './BrandLogo'
 
 interface Props {
   fullScreen?: boolean
@@ -59,6 +60,15 @@ export function MachineLoader({ fullScreen, label, className, size = 'md' }: Pro
           {/* Center dot */}
           <circle cx="50" cy="50" r="4" fill="hsl(216 75% 29%)" />
         </motion.svg>
+
+        <BrandLogo
+          variant="mark"
+          animated={false}
+          className={cn(
+            'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white p-0.5',
+            size === 'sm' ? 'h-4 w-4' : size === 'lg' ? 'h-9 w-9' : 'h-6 w-6',
+          )}
+        />
 
         {/* Orbiting sparks */}
         {[0, 120, 240].map((deg, i) => (

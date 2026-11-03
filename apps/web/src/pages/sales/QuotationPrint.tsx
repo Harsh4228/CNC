@@ -94,7 +94,7 @@ export default function QuotationPrint() {
         {/* Letterhead */}
         <header className="relative flex items-start justify-between border-b-2 border-slate-800 pb-3">
           <div className="flex items-start gap-3">
-            {c.logoUrl ? <img src={c.logoUrl} alt="" className="h-14 w-auto object-contain" /> : <BrandLogo className="h-14" />}
+            <BrandLogo src={c.logoUrl} name={c.name} animated={false} className="h-14 max-w-[160px]" />
             <div>
               <h1 className="text-xl font-bold uppercase tracking-wide">{c.name}</h1>
               {c.address && <p className="whitespace-pre-line text-slate-600">{c.address}</p>}

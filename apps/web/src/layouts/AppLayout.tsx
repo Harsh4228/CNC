@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Outlet, Navigate, useLocation } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { PageWrapper } from '@/components/shared/PageWrapper'
 import { useAuth } from '@/hooks/useAuth'
 import { useSocket } from '@/hooks/useSocket'
 import { Sidebar } from '@/components/shared/Sidebar'
@@ -56,23 +56,14 @@ export function AppLayout() {
 
       <main
         className={cn(
-          'min-w-0 pt-16 transition-all duration-300',
+          'min-w-0 pt-16 transition-[margin-left] duration-300 ease-out motion-reduce:transition-none',
           sidebarOpen ? 'md:ml-64' : 'md:ml-16',
         )}
       >
         <div className="min-w-0 max-w-full p-4 md:p-6">
-          <AnimatePresence mode="wait">
-            <motion.div
-              className="min-w-0 max-w-full"
-              key={pathname}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
-            >
-              <Outlet />
-            </motion.div>
-          </AnimatePresence>
+          <PageWrapper key={pathname}>
+            <Outlet />
+          </PageWrapper>
         </div>
       </main>
     </div>

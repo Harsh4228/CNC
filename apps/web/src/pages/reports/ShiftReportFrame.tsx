@@ -64,7 +64,7 @@ export function ShiftHeader({ title, subtitle, window: w }: { title: string; sub
   return (
     <div className="mb-4 rounded-md border bg-card p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex items-center gap-3"><BrandLogo className="h-10" /><span className="h-8 w-px bg-slate-200" /><h2 className="text-xl font-semibold">{title}</h2></div>
+        <div className="flex min-w-0 flex-wrap items-center gap-3"><BrandLogo animated={false} className="h-10 max-w-[160px]" /><span className="h-8 w-px bg-slate-200" /><h2 className="text-xl font-semibold">{title}</h2></div>
         <span className="text-sm text-muted-foreground">{w.shiftName} shift · {w.date} · {clock(w.start, tz)} → {clock(w.end, tz)} ({w.hours} h)</span>
       </div>
       {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
@@ -148,8 +148,8 @@ export function PrintStyles() {
 /** Switch between the shop's paper form and the detailed report */
 export function ViewSwitch({ value, onChange }: { value: 'form' | 'detail'; onChange: (v: 'form' | 'detail') => void }) {
   const tab = (v: 'form' | 'detail', text: string) => (
-    <button type="button" onClick={() => onChange(v)}
-      className={`px-4 py-2 text-sm font-medium ${value === v ? 'bg-primary text-primary-foreground' : 'bg-card hover:bg-muted'}`}>{text}</button>
+    <button type="button" onClick={() => onChange(v)} aria-pressed={value === v}
+      className={`px-4 py-2 text-sm font-medium transition-colors duration-200 ease-out motion-reduce:transition-none ${value === v ? 'bg-primary text-primary-foreground' : 'bg-card hover:bg-muted'}`}>{text}</button>
   )
   return (
     <div className="no-print mb-4 inline-flex overflow-hidden rounded-md border">

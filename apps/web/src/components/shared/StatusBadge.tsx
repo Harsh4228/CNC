@@ -111,8 +111,9 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
   const config = statusConfig[status] || { label: status, className: 'bg-muted text-muted-foreground' }
   return (
     <span
+      key={status}
       className={cn(
-        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold',
+        'app-state-enter inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors duration-200 ease-out motion-reduce:transition-none',
         config.className,
         className
       )}

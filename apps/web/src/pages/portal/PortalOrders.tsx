@@ -203,7 +203,7 @@ export default function PortalOrders() {
       <header className="bg-card border-b sticky top-0 z-10">
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex min-w-0 items-center gap-3">
-            <BrandLogo className="h-9" />
+            <BrandLogo className="h-9 max-w-[160px]" />
             <span className="h-8 w-px shrink-0 bg-slate-200" />
             <div className="min-w-0">
               <div className="font-semibold text-sm">Order Tracking Portal</div>

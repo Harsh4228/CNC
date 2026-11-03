@@ -72,6 +72,48 @@
   h4 { @apply text-base font-medium; }
 }
 
+.brand-logo-animated {
+  animation: brand-logo-enter 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: filter 220ms ease;
+}
+
+.brand-logo-animated:hover,
+a:focus-visible .brand-logo-animated,
+button:focus-visible .brand-logo-animated {
+  filter: drop-shadow(0 2px 4px hsl(var(--primary) / 0.22));
+}
+
+@keyframes brand-logo-enter {
+  from { opacity: 0; transform: translateY(5px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.app-page-enter,
+.app-panel-enter[data-state="active"],
+.app-panel-enter:not([data-state]),
+.app-state-enter {
+  animation: app-content-enter 180ms ease-out;
+}
+
+@keyframes app-content-enter {
+  from { opacity: 0.65; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-logo-animated {
+    animation: none;
+    transition: none;
+    filter: none;
+  }
+
+  .app-page-enter,
+  .app-panel-enter,
+  .app-state-enter {
+    animation: none !important;
+  }
+}
+
 /* ── Operator / shopfloor tablet ──────────────────── */
 .operator-layout { font-size: 15px; }
 
@@ -82,6 +124,19 @@
 
 /* ── Print ────────────────────────────────────────── */
 @media print {
+  .app-page-enter,
+  .app-panel-enter,
+  .app-state-enter {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+  .brand-logo {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
+  }
   .no-print  { display: none !important; }
   .print-only { display: block !important; }
 }

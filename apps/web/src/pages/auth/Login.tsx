@@ -15,6 +15,7 @@ import { startSession } from '@/lib/session'
 import { homePathFor } from '@/hooks/usePermissions'
 import { toast } from '@/components/ui/use-toast'
 import { useTenantSettings } from '@/hooks/useTenantSettings'
+import { BrandLogo } from '@/components/shared/BrandLogo'
 
 const schema = z.object({
   // Employee ID (e.g. OPI323232) — an email also works for older / office accounts
@@ -92,12 +93,8 @@ export default function Login() {
           {/* Top: logo + name */}
           <div>
             <div className="flex items-center gap-3 mb-8">
-              {logo_url ? (
-                <img src={logo_url} alt="logo" className="h-10 w-10 rounded-lg object-contain bg-white/10 p-1 shrink-0" />
-              ) : (
-                <img src="/logo-mark.png" alt="Globe Overseas" className="h-10 w-10 shrink-0 rounded-lg bg-white object-contain p-1" />
-              )}
-              <div>
+              <BrandLogo variant="mark" src={logo_url} name={displayName} className="h-12 w-12 rounded-xl bg-white p-1.5" />
+              <div className="min-w-0">
                 <p className="font-bold text-white leading-tight">{displayName}</p>
                 <p className="text-xs text-white/60">Manufacturing Execution System</p>
               </div>
@@ -130,6 +127,11 @@ export default function Login() {
 
         {/* Right form panel */}
         <div className="flex-1 bg-card rounded-r-xl rounded-l-xl md:rounded-l-none p-8 md:p-10 flex flex-col justify-center">
+          <BrandLogo
+            src={logo_url}
+            name={displayName}
+            className="mb-6 h-12 max-w-[200px] self-start md:hidden"
+          />
           <h1 className="text-xl font-semibold text-foreground">Welcome back</h1>
           <p className="text-sm text-muted-foreground mt-1 mb-6">Sign in to continue</p>
 
