@@ -24,7 +24,7 @@ export function TaskCard({ task: t, variant = 'row', showMachine, onOpen, action
 
   if (variant === 'row') {
     return (
-      <div className="flex items-center gap-3 rounded-xl border bg-white p-3 shadow-sm">
+      <div className="flex items-center gap-3 rounded-xl border bg-card p-3 shadow-sm">
         <button type="button" onClick={onOpen} className="flex min-h-[3.5rem] min-w-0 flex-1 items-center gap-3 text-left">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -55,7 +55,7 @@ export function TaskCard({ task: t, variant = 'row', showMachine, onOpen, action
       type="button"
       onClick={onOpen}
       className={cn(
-        'w-full rounded-xl border-2 bg-white p-4 text-left shadow-sm transition-all active:scale-[0.99]',
+        'w-full rounded-xl border-2 bg-card p-4 text-left shadow-sm transition-all active:scale-[0.99]',
         variant === 'running' ? (isRunning ? 'border-emerald-400' : 'border-amber-400') : 'border-primary/60 ring-2 ring-primary/20',
       )}
     >
@@ -86,7 +86,7 @@ export function TaskCard({ task: t, variant = 'row', showMachine, onOpen, action
           {t.waitingQty > 0 && <p className="text-xs text-muted-foreground">{t.waitingQty} waiting</p>}
         </div>
       </div>
-      <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-slate-100">
+      <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-muted">
         <div className="bg-emerald-500" style={{ width: `${pct}%` }} />
         <div className="bg-red-500" style={{ width: `${t.plannedQty ? (t.qtyRejected / t.plannedQty) * 100 : 0}%` }} />
         <div className="bg-sky-400" style={{ width: `${t.plannedQty ? (t.inProcessQty / t.plannedQty) * 100 : 0}%` }} />

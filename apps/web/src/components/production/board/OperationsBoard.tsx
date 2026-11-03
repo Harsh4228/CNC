@@ -16,7 +16,7 @@ import { TASK_CLOSED, WO_LIVE, humanize } from './boardUi'
 type Action = 'assign' | 'split' | 'move' | 'merge' | 'send' | 'receive' | 'override'
 
 const OP_STATUS: Record<string, { label: string; cls: string; dot: string }> = {
-  PENDING: { label: 'Not started', cls: 'text-slate-600', dot: 'bg-slate-300' },
+  PENDING: { label: 'Not started', cls: 'text-muted-foreground', dot: 'bg-border' },
   ASSIGNED: { label: 'Assigned', cls: 'text-sky-700', dot: 'bg-sky-400' },
   IN_PROGRESS: { label: 'In progress', cls: 'text-blue-700', dot: 'bg-blue-500' },
   PAUSED: { label: 'Paused', cls: 'text-yellow-700', dot: 'bg-yellow-400' },
@@ -97,7 +97,7 @@ export function OperationsBoard({ operations, woStatus, canEdit }: { operations:
             <li key={op.id} className="relative pl-10">
               {i < operations.length - 1 && <span className="absolute left-[15px] top-9 h-[calc(100%-1rem)] w-0.5 bg-border" aria-hidden />}
               <span className={cn('absolute left-0 top-1 flex h-8 w-8 items-center justify-center rounded-full border-2 bg-background text-xs font-bold',
-                op.status === 'COMPLETED' ? 'border-green-500 text-green-700' : op.status === 'IN_PROGRESS' ? 'border-blue-500 text-blue-700' : 'border-slate-300 text-slate-600')}>
+                op.status === 'COMPLETED' ? 'border-green-500 text-green-700' : op.status === 'IN_PROGRESS' ? 'border-blue-500 text-blue-700' : 'border-border text-muted-foreground')}>
                 {op.sequence}
               </span>
               <div className="rounded-lg border bg-muted/20 p-3">

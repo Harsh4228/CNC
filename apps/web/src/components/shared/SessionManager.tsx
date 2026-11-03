@@ -6,6 +6,7 @@ import { initSession, completeReauth, cancelReauth, requestReauth, stayActive, l
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 
 /** Show the "session ends soon" reminder this long before the 30-day limit */
 const EXPIRY_NOTICE_MS = 15 * 60_000
@@ -37,7 +38,7 @@ export function SessionManager({ children }: { children: ReactNode }) {
   if (!booted || status === 'checking') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <MachineLoader label="Starting your session..." />
       </div>
     )
   }

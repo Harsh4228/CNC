@@ -49,7 +49,7 @@ export default function PieceWiseInspectionForm() {
     const t = setTimeout(() => setEvalParams(toPayload(parameters)), 300)
     return () => clearTimeout(t)
   }, [parameters])
-  const { data: evaluation } = useQuery({
+  const { data: evaluation, isLoading: evaluating } = useQuery({
     queryKey: ['inspection-evaluate', evalParams],
     queryFn: () => qualityApi.evaluateInspection({ parameters: evalParams }),
     enabled: !!evalParams?.some((p) => p.readings.length > 0),

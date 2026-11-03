@@ -1,0 +1,199 @@
+import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Cpu, ArrowLeft, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { NumPad } from '@/components/auth/NumPad'
+import { authApi } from '@/lib/api'
+import { startSession } from '@/lib/session'
+import { cn } from '@/lib/utils'
+
+type Machine = { id: string; code: string; name: string; machineType: string; currentStatus: string }
+type Operator = { id: string; code: string; name: string; designation?: string }
+
+const STATUS_COLOR: Record<string, string> = {
+  RUNNING: 'bg-emerald-500',
+  IDLE: 'bg-slate-400',
+  BREAKDOWN: 'bg-red-500',
+  MAINTENANCE: 'bg-amber-500',
+  OFFLINE: 'bg-slate-300',
+}
+
+export default function TabletLogin() {
+  const navigate = useNavigate()
+  const [step, setStep] = useState(1)
+  const [machines, setMachines] = useState<Machine[]>([])
+  const [operators, setOperators] = useState<Operator[]>([])
+  const [selectedMachine, setSelectedMachine] = useState<Machine | null>(null)
+  const [selectedOperator, setSelectedOperator] = useState<Operator | null>(null)
+  const [machinePin, setMachinePin] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [pinError, setPinError] = useState<string | null>(null)
+  const [fetchError, setFetchError] = useState<string | null>(null)
+
+  useEffect(() => {
+    authApi.tabletMachines()
+      .then(setMachines)
+      .catch(() => setFetchError('Could not load machines. Check your connection.'))
+  }, [])
+
+  useEffect(() => {
+    if (step === 3) {
+      authApi.tabletOperators()
+        .then(setOperators)
+        .catch(() => setFetchError('Could not load operators.'))
+    }
+  }, [step])
+
+  const pickMachine = (m: Machine) => {
+    setSelectedMachine(m)
+    setPinError(null)
+    setStep(2)
+  }
+
+  const verifyMachinePin = async (pin: string) => {
+    setMachinePin(pin)
+    setStep(3)
+  }
+
+  const pickOperator = (op: Operator) => {
+    setSelectedOperator(op)
+    setPinError(null)
+    setStep(4)
+  }
+
+  const verifyOperatorPin = async (pin: string) => {
+    if (!selectedMachine || !selectedOperator) return
+    setLoading(true)
+    setPinError(null)
+    try {
+      const response = await authApi.tabletLogin(selectedMachine.id, machinePin, selectedOperator.id, pin)
+      startSession(response)
+      // Remember the machine so OperatorHome/OperatorLayout can display it
+      if (selectedMachine) {
+        try {
+          sessionStorage.setItem('tablet-machine-id', selectedMachine.id)
+          sessionStorage.setItem('tablet-machine-code', selectedMachine.code)
+          sessionStorage.setItem('tablet-machine-name', selectedMachine.name)
+        } catch {}
+      }
+      navigate('/shopfloor')
+    } catch (err: any) {
+      setPinError(err?.response?.data?.message || 'Invalid PIN. Try again.')
+      setLoading(false)
+    }
+  }
+
+  const goBack = () => {
+    setPinError(null)
+    setStep(s => Math.max(1, s - 1))
+  }
+
+  return (
+    <div className="min-h-screen bg-background flex flex-col">
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 pt-6 pb-2">
+        {step > 1 ? (
+          <Button variant="ghost" size="sm" onClick={goBack} className="gap-1">
+            <ArrowLeft className="h-4 w-4" /> Back
+          </Button>
+        ) : (
+          <div />
+        )}
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Cpu className="h-4 w-4" />
+          </div>
+          <span className="font-semibold text-sm">CNC MES</span>
+        </div>
+        <div className="text-xs text-muted-foreground">Step {step} / 4</div>
+      </div>
+
+      {/* Body */}
+      <div className="flex-1 flex flex-col items-center px-4 py-6 max-w-lg mx-auto w-full">
+        {/* Step 1: Pick Machine */}
+        {step === 1 && (
+          <>
+            <h1 className="text-2xl font-bold mb-1">Select Your Machine</h1>
+            <p className="text-muted-foreground text-sm mb-6">Tap the machine you are working on</p>
+            {fetchError && <p className="text-destructive text-sm mb-4">{fetchError}</p>}
+            {machines.length === 0 && !fetchError && (
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            )}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 w-full">
+              {machines.map(m => (
+                <button
+                  key={m.id}
+                  onClick={() => pickMachine(m)}
+                  className="h-24 rounded-2xl bg-secondary text-secondary-foreground flex flex-col items-center
+                             justify-center gap-1 active:scale-95 transition-transform text-center p-3 relative"
+                >
+                  <div className={cn('absolute top-2.5 right-2.5 h-2.5 w-2.5 rounded-full', STATUS_COLOR[m.currentStatus] ?? 'bg-slate-400')} />
+                  <span className="font-mono text-xs text-muted-foreground">{m.code}</span>
+                  <span className="font-semibold text-sm leading-tight">{m.name}</span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-8 text-xs text-muted-foreground text-center">
+              Office staff?{' '}
+              <a href="/login" className="underline">Sign in here</a>
+            </p>
+          </>
+        )}
+
+        {/* Step 2: Machine PIN */}
+        {step === 2 && selectedMachine && (
+          <>
+            <h1 className="text-2xl font-bold mb-1">Machine PIN</h1>
+            <p className="text-muted-foreground text-sm mb-8">
+              <span className="font-mono font-semibold">{selectedMachine.code}</span>
+              {' · '}{selectedMachine.name}
+            </p>
+            <NumPad onComplete={verifyMachinePin} loading={loading} error={pinError} />
+          </>
+        )}
+
+        {/* Step 3: Pick Operator */}
+        {step === 3 && (
+          <>
+            <h1 className="text-2xl font-bold mb-1">Who are you?</h1>
+            <p className="text-muted-foreground text-sm mb-6">Select your name from the list</p>
+            {fetchError && <p className="text-destructive text-sm mb-4">{fetchError}</p>}
+            {operators.length === 0 && !fetchError && (
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            )}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 w-full">
+              {operators.map(op => (
+                <button
+                  key={op.id}
+                  onClick={() => pickOperator(op)}
+                  className="h-20 rounded-2xl bg-secondary text-secondary-foreground flex flex-col items-center
+                             justify-center gap-0.5 active:scale-95 transition-transform text-center p-3"
+                >
+                  <span className="font-semibold text-sm leading-tight">{op.name}</span>
+                  {op.designation && (
+                    <span className="text-xs text-muted-foreground">{op.designation}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* Step 4: Operator PIN */}
+        {step === 4 && selectedOperator && (
+          <>
+            <h1 className="text-2xl font-bold mb-1">Your PIN</h1>
+            <p className="text-muted-foreground text-sm mb-8 font-semibold">{selectedOperator.name}</p>
+            {loading && (
+              <div className="flex items-center gap-2 text-muted-foreground mb-4">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span className="text-sm">Signing in…</span>
+              </div>
+            )}
+            <NumPad onComplete={verifyOperatorPin} loading={loading} error={pinError} />
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

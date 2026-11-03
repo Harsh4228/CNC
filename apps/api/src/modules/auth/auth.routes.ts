@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { authController } from './controllers/auth.controller'
 import { userController } from './controllers/user.controller'
+import { tabletAuthController } from './controllers/tabletAuth.controller'
 import { authenticate } from '@/middleware/auth'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
@@ -27,5 +28,9 @@ router.post('/set-initial-password', authenticate, validate({ body: setInitialPa
 router.post('/users', authenticate, requirePermission('admin.users'), validate({ body: createUserSchema }), userController.createUser)
 router.get('/users', authenticate, requirePermission('admin.users'), validate({ query: listUsersQuery }), userController.listUsers)
 router.put('/users/:id', authenticate, requirePermission('admin.users'), validate({ params: userIdParams, body: updateUserSchema }), userController.updateUser)
+
+router.get('/tablet/machines',  validate({ query: emptyQuery }), tabletAuthController.listMachines)
+router.get('/tablet/operators', validate({ query: emptyQuery }), tabletAuthController.listOperators)
+router.post('/tablet/login', tabletAuthController.tabletLogin)
 
 export default router

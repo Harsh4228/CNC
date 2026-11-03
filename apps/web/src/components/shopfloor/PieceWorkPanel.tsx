@@ -198,15 +198,15 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
         </Button>
       </div>
     ) : (
-      <div className="rounded-xl border bg-white p-5 text-center text-muted-foreground">Loading lots and pieces…</div>
+      <div className="rounded-xl border bg-card p-5 text-center text-muted-foreground">Loading lots and pieces…</div>
     )
   }
 
   // ── No lot yet ──
   if (lots.length === 0) {
     return (
-      <div className="rounded-xl border-2 border-dashed border-slate-300 bg-white p-5 text-center space-y-3">
-        <Layers className="mx-auto h-8 w-8 text-slate-400" />
+      <div className="rounded-xl border-2 border-dashed border-border bg-card p-5 text-center space-y-3">
+        <Layers className="mx-auto h-8 w-8 text-muted-foreground" />
         <p className="font-semibold">No lot for this work order yet</p>
         <p className="text-sm text-muted-foreground">Create a lot to number the pieces 1, 2, 3… Each piece is then traced by its lot and piece number, with its times and inspection results.</p>
         {jobStatus !== 'COMPLETED' && (
@@ -222,8 +222,8 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
   return (
     <div className="space-y-4">
       {/* ── NOW: machine → piece → activity ── */}
-      <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b bg-slate-50 px-4 py-2 text-sm">
+      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b bg-muted/50 px-4 py-2 text-sm">
           <span className="flex items-center gap-1.5 font-medium"><Cpu className="h-4 w-4" />{machineName ?? 'Machine not set'}</span>
           <span className="text-muted-foreground">
             {counts.OK ?? 0} OK · {counts.REJECTED ?? 0} rejected · {workable.length} to do
@@ -296,7 +296,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
                         running ? `${TONE[step.key]} border-transparent text-white`
                           : isNext ? 'border-primary bg-primary/10 text-primary ring-2 ring-primary/40'
                           : done ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                          : 'border-slate-200 bg-slate-50 text-slate-700',
+                          : 'border-border bg-muted/50 text-foreground',
                         !selected && 'opacity-40',
                       )}
                     >
@@ -344,13 +344,13 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
                     <button key={a.key} type="button" disabled={busy || running}
                       onClick={() => startMutation.mutate({ activity: a.key, pieceId: a.key === 'FIRST_PIECE' ? selectedId : null })}
                       className={cn('flex h-16 flex-col items-center justify-center gap-0.5 rounded-lg border text-xs font-semibold',
-                        running ? `${TONE[a.key]} border-transparent text-white` : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400')}>
+                        running ? `${TONE[a.key]} border-transparent text-white` : 'border-border bg-card text-foreground hover:border-border/80')}>
                       <Icon className="h-5 w-5" />{a.label}
                     </button>
                   )
                 })}
                 <button type="button" disabled={!current || busy} onClick={() => stopMutation.mutate()}
-                  className="flex h-16 flex-col items-center justify-center gap-0.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 disabled:opacity-40">
+                  className="flex h-16 flex-col items-center justify-center gap-0.5 rounded-lg border border-border bg-card text-xs font-semibold text-foreground disabled:opacity-40">
                   <Square className="h-5 w-5" />Stop timer
                 </button>
               </div>
@@ -360,7 +360,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
       </div>
 
       {/* ── Lot progress ── */}
-      <div className="rounded-xl border bg-white p-4 shadow-sm space-y-3">
+      <div className="rounded-xl border bg-card p-4 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-2 font-semibold"><Layers className="h-5 w-5" />Lot progress at this operation</p>
           {jobStatus !== 'COMPLETED' && inLots < woQty && (
@@ -379,7 +379,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
                 <span><span className="font-mono font-semibold">{l.lotNo}</span>{l.materialLotNo ? <span className="text-muted-foreground"> · heat {l.materialLotNo}</span> : null}</span>
                 <span className="tabular-nums text-muted-foreground">{ok} OK · {rej} rej · {mine.length - ok - rej} open of {l.qty}</span>
               </div>
-              <div className="flex h-3 overflow-hidden rounded-full bg-slate-100">
+              <div className="flex h-3 overflow-hidden rounded-full bg-muted">
                 <div className="bg-emerald-500" style={{ width: `${(ok / Math.max(l.qty, 1)) * 100}%` }} />
                 <div className="bg-red-500" style={{ width: `${(rej / Math.max(l.qty, 1)) * 100}%` }} />
               </div>
@@ -388,7 +388,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
                   <button key={p.id} type="button" title={`Piece ${p.pieceNo} · ${STATE_LABEL[p.state]}`}
                     disabled={!started || !WORKABLE.includes(p.state)} onClick={() => choose(p, false)}
                     className={cn('h-7 min-w-7 rounded px-1 text-xs font-semibold tabular-nums text-white disabled:cursor-default', STATE_DOT[p.state],
-                      (p.state === 'AVAILABLE' || p.state === 'WAITING_PREVIOUS') && 'text-slate-700',
+                      (p.state === 'AVAILABLE' || p.state === 'WAITING_PREVIOUS') && 'text-foreground',
                       selectedId === p.id && 'ring-2 ring-primary ring-offset-1')}>
                     {p.pieceNo}
                   </button>
@@ -401,7 +401,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
 
       {/* ── Time on this operation ── */}
       {s && timeline!.logs.length > 0 && (
-        <div className="rounded-xl border bg-white p-4 shadow-sm space-y-3">
+        <div className="rounded-xl border bg-card p-4 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
             <p className="flex items-center gap-2 font-semibold"><Timer className="h-5 w-5" />Time on this operation</p>
             <Button variant="ghost" size="sm" onClick={() => setShowTimeline((v) => !v)}>
@@ -453,7 +453,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
               <Play className="mr-2 h-5 w-5" />Next: piece {suggestion.pieceNo} — start loading
             </Button>
           ) : (
-            <p className="rounded-lg bg-slate-50 p-3 text-center text-sm">No more pieces to do at this operation. Finish the job card below when you are done.</p>
+            <p className="rounded-lg bg-muted/50 p-3 text-center text-sm">No more pieces to do at this operation. Finish the job card below when you are done.</p>
           )}
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" className="h-12" onClick={() => { setFinished(null); setPickerOpen(true) }}>
@@ -473,7 +473,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
         <div className="grid grid-cols-2 gap-2">
           {REJECT_REASONS.map((r) => (
             <button key={r} type="button" onClick={() => setRejectReason(r)}
-              className={cn('h-14 rounded-lg border-2 text-sm font-semibold', rejectReason === r ? 'border-red-500 bg-red-50 text-red-800' : 'border-slate-200')}>
+              className={cn('h-14 rounded-lg border-2 text-sm font-semibold', rejectReason === r ? 'border-red-500 bg-red-50 text-red-800' : 'border-border')}>
               {r.replace(/_/g, ' ')}
             </button>
           ))}
@@ -610,7 +610,7 @@ function PiecePicker({ open, onOpenChange, pieces, lots, selectedId, onChoose }:
 
 function Stat({ label, value, plan }: { label: string; value: string; plan?: string }) {
   return (
-    <div className="rounded-lg border bg-slate-50 p-2.5">
+    <div className="rounded-lg border bg-muted/50 p-2.5">
       <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className="font-semibold tabular-nums">{value}</p>
       {plan && <p className="text-xs text-muted-foreground">plan {plan}</p>}

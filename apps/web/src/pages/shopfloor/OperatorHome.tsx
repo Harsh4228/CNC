@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { AlertCircle, ArrowRight, Calendar, CheckCircle2, ChevronRight, Layers, ScanLine, Search, Wrench, X } from 'lucide-react'
 import { StatusBadge } from '@/components/shared/StatusBadge'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
@@ -326,7 +327,7 @@ export default function OperatorHome() {
             <Button variant="outline" className="h-11" onClick={() => refetchQueue()}>Try again</Button>
           </div>
         )}
-        {(loadingQueue || loadingMy) && <p className="py-8 text-center text-muted-foreground">Loading your work…</p>}
+        {(loadingQueue || loadingMy) && <div className="flex justify-center py-8"><MachineLoader label="Loading your work..." /></div>}
 
         {/* ── MY WORK ── */}
         {tab === 'work' && !loadingQueue && (

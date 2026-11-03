@@ -59,7 +59,7 @@ const customerValues = (c: any): FormData => ({
 
 function PriorityBadge({ priority }: { priority: string }) {
   const styles: Record<string, string> = {
-    LOW:      'bg-slate-100 text-slate-600',
+    LOW:      'bg-muted text-muted-foreground',
     MEDIUM:   'bg-blue-100 text-blue-700',
     HIGH:     'bg-amber-100 text-amber-700',
     CRITICAL: 'bg-red-100 text-red-700',
@@ -441,7 +441,7 @@ function CustomerDetailPage() {
             ].map(({ label, value, icon: Icon, color }) => (
               <Card key={label} className="shadow-sm">
                 <CardContent className="p-4 flex items-center gap-3">
-                  <Icon className={cn('h-9 w-9 shrink-0 rounded-lg p-2 bg-slate-50', color)} />
+                  <Icon className={cn('h-9 w-9 shrink-0 rounded-lg p-2 bg-muted', color)} />
                   <div>
                     <p className="text-xs text-muted-foreground uppercase tracking-wide">{label}</p>
                     <p className="text-xl font-bold text-foreground">{value}</p>
@@ -665,8 +665,8 @@ function CustomerDetailPage() {
         {/* ── PRODUCTION ── */}
         <TabsContent value="production" className="mt-4">
           {production.length === 0 ? (
-            <div className="rounded-lg border bg-white p-10 text-center">
-              <Factory className="h-12 w-12 text-slate-300 mx-auto mb-3" />
+            <div className="rounded-lg border bg-card p-10 text-center">
+              <Factory className="h-12 w-12 text-muted-foreground/40 mx-auto mb-3" />
               <p className="font-medium text-foreground">No active work orders</p>
               <p className="text-sm text-muted-foreground mt-1">All production for this customer is complete or not yet started.</p>
             </div>

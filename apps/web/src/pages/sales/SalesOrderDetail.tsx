@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
-import { ArrowLeft, Plus, Trash2, XCircle, CheckCircle2, Package, Factory } from 'lucide-react'
+import { Plus, Trash2, XCircle, CheckCircle2, Package, Factory } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -118,11 +118,9 @@ export default function SalesOrderDetail() {
           { label: 'Sales Orders', href: '/sales/orders' },
           { label: so?.soNo || '' },
         ]}
+        backHref="/sales/orders"
         actions={
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => navigate('/sales/orders')}>
-              <ArrowLeft className="mr-2 h-4 w-4" />Back
-            </Button>
             {canClose && (
               <Button variant="outline" onClick={() => setConfirmClose(true)}>
                 <CheckCircle2 className="mr-2 h-4 w-4" />Close Order

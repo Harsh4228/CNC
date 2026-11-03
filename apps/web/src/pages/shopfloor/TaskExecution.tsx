@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/shared/Modal'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { toast } from '@/components/ui/use-toast'
 import { shopfloorApi } from '@/lib/api'
 import { serverNow } from '@/lib/serverClock'
@@ -112,7 +113,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
   // Pieces finished / moved elsewhere drop out of the selection
   useEffect(() => {
     setSelected((s) => {
-      const keep = s.filter((pid) => { const p = pieceById.get(pid); return !!p && SELECTABLE.includes(p.state) })
+      const keep = s.filter((pid) => { const p = pieceById.get(pid); return !!p && SELECTABLE.includes(p.state) && !p.lockedReason })
       return keep.length === s.length ? s : keep
     })
   }, [pieceById])
@@ -302,7 +303,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
     onError: (e, _v, ctx) => { rollback(ctx); toast({ title: 'Cannot start the piece', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
 
-  if (isLoading) return <div className="flex h-[60vh] items-center justify-center text-xl text-muted-foreground">Loading task…</div>
+  if (isLoading) return <div className="flex h-[60vh] items-center justify-center"><MachineLoader label="Loading task..." /></div>
   const notFound = isError && (error as { response?: { status?: number } })?.response?.status === 404
   // Full error page only with nothing to show (or the task is gone). A failed background reload keeps the screen
   // (and any open dialog) and shows the strip below instead.

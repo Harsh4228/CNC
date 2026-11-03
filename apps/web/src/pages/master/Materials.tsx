@@ -27,17 +27,6 @@ type MaterialRow = {
   stockStatus: 'OUT' | 'OK'
 }
 
-const TYPE_LABELS: Record<string, string> = {
-  RAW_MATERIAL: 'Raw Material',
-  CONSUMABLE: 'Consumable',
-  SPARE_PART: 'Spare Part',
-}
-
-const TYPE_COLORS: Record<string, string> = {
-  RAW_MATERIAL: 'bg-blue-100 text-blue-800',
-  CONSUMABLE: 'bg-purple-100 text-purple-800',
-  SPARE_PART: 'bg-orange-100 text-orange-800',
-}
 
 export default function Materials() {
   const navigate = useNavigate()
@@ -65,14 +54,7 @@ export default function Materials() {
     {
       accessorKey: 'materialType',
       header: 'Type',
-      cell: ({ getValue }) => {
-        const v = getValue() as string
-        return (
-          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${TYPE_COLORS[v] ?? ''}`}>
-            {TYPE_LABELS[v] ?? v}
-          </span>
-        )
-      },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
     },
     {
       accessorKey: 'unit',

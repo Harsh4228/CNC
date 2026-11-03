@@ -1,4 +1,4 @@
-import { useParams, Link } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -34,6 +34,7 @@ export default function ScrapOrderDetail() {
         title={`Scrap · ${data.soNo}`}
         description={data.customer ?? undefined}
         breadcrumbs={[{ label: 'Scrap' }, { label: 'By Sales Order', href: '/scrap/orders' }, { label: data.soNo }]}
+        backHref="/scrap/orders"
         actions={<Badge variant={st.variant}>{st.label}</Badge>}
       />
 
@@ -93,7 +94,6 @@ export default function ScrapOrderDetail() {
           </table>
         )}
       </div>
-      <p className="text-xs text-muted-foreground"><Link to="/scrap/orders" className="underline">Back to all orders</Link></p>
     </div>
   )
 }

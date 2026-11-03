@@ -1,8 +1,8 @@
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm, Controller, useFieldArray } from 'react-hook-form'
-import { ArrowLeft, Truck, Send, XCircle, CheckCircle, Plus, Trash2, PackageCheck } from 'lucide-react'
+import { Truck, Send, XCircle, CheckCircle, Plus, Trash2, PackageCheck } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Modal } from '@/components/shared/Modal'
@@ -46,7 +46,6 @@ type ReceiveForm = {
 
 export default function PurchaseOrderDetail() {
   const { id } = useParams<{ id: string }>()
-  const navigate = useNavigate()
   const qc = useQueryClient()
 
   const [addItemOpen, setAddItemOpen] = useState(false)
@@ -189,11 +188,9 @@ export default function PurchaseOrderDetail() {
           { label: 'Purchase Orders', href: '/procurement/purchase-orders' },
           { label: po.poNo },
         ]}
+        backHref="/procurement/purchase-orders"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => navigate('/procurement/purchase-orders')}>
-              <ArrowLeft className="mr-2 h-4 w-4" />Back
-            </Button>
             {canSend && (
               <Button variant="outline" onClick={() => setSendConfirm(true)}>
                 <Send className="mr-2 h-4 w-4" />Send to Vendor

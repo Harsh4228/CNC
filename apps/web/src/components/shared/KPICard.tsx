@@ -1,5 +1,4 @@
 import { LucideIcon, TrendingDown, TrendingUp } from 'lucide-react'
-import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 
 interface KPICardProps {
@@ -12,13 +11,13 @@ interface KPICardProps {
   description?: string
 }
 
-const iconColorMap: Record<string, string> = {
-  blue: 'text-blue-500',
-  green: 'text-emerald-500',
-  yellow: 'text-amber-500',
-  red: 'text-red-500',
-  purple: 'text-violet-500',
-  orange: 'text-orange-500',
+const colorMap: Record<string, { border: string; iconBg: string; iconColor: string }> = {
+  blue:   { border: 'border-l-2 border-l-blue-500',    iconBg: 'bg-blue-50',    iconColor: 'text-blue-600' },
+  green:  { border: 'border-l-2 border-l-emerald-500', iconBg: 'bg-emerald-50', iconColor: 'text-emerald-600' },
+  yellow: { border: 'border-l-2 border-l-amber-500',   iconBg: 'bg-amber-50',   iconColor: 'text-amber-600' },
+  red:    { border: 'border-l-2 border-l-red-500',     iconBg: 'bg-red-50',     iconColor: 'text-red-600' },
+  purple: { border: 'border-l-2 border-l-violet-500',  iconBg: 'bg-violet-50',  iconColor: 'text-violet-600' },
+  orange: { border: 'border-l-2 border-l-orange-500',  iconBg: 'bg-orange-50',  iconColor: 'text-orange-600' },
 }
 
 export function KPICard({
@@ -30,38 +29,40 @@ export function KPICard({
   color = 'blue',
   description,
 }: KPICardProps) {
+  const { border, iconBg, iconColor } = colorMap[color] ?? colorMap.blue
+
   return (
-    <Card className="shadow-sm">
-      <CardContent className="p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</p>
-            <div className="mt-1.5 flex items-baseline gap-1">
-              <span className="text-2xl font-semibold text-foreground">{value}</span>
-              {unit && <span className="text-sm text-muted-foreground">{unit}</span>}
-            </div>
-            {description && (
-              <p className="mt-1 text-xs text-muted-foreground">{description}</p>
-            )}
-            {trend && (
-              <div
-                className={cn(
-                  'mt-1.5 flex items-center gap-1 text-xs font-medium',
-                  trend.direction === 'up' ? 'text-emerald-600' : 'text-red-500'
-                )}
-              >
-                {trend.direction === 'up' ? (
-                  <TrendingUp className="h-3 w-3" />
-                ) : (
-                  <TrendingDown className="h-3 w-3" />
-                )}
-                <span>{Math.abs(trend.value)}%</span>
-              </div>
-            )}
-          </div>
-          <Icon className={cn('mt-0.5 h-5 w-5 shrink-0', iconColorMap[color] ?? 'text-slate-400')} />
+    <div className={cn('rounded-lg border border-border bg-card p-5 flex flex-col gap-3', border)}>
+      <div className="flex items-start justify-between">
+        <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{title}</p>
+        <div className={cn('flex h-8 w-8 items-center justify-center rounded-md', iconBg)}>
+          <Icon className={cn('h-4 w-4', iconColor)} />
         </div>
-      </CardContent>
-    </Card>
+      </div>
+      <div>
+        <div className="flex items-baseline gap-1.5">
+          <span className="text-3xl font-bold tracking-tight text-foreground">{value}</span>
+          {unit && <span className="text-sm text-muted-foreground">{unit}</span>}
+        </div>
+        {description && (
+          <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+        )}
+        {trend && (
+          <div
+            className={cn(
+              'mt-1.5 flex items-center gap-1 text-xs font-medium',
+              trend.direction === 'up' ? 'text-emerald-600' : 'text-red-600'
+            )}
+          >
+            {trend.direction === 'up' ? (
+              <TrendingUp className="h-3 w-3" />
+            ) : (
+              <TrendingDown className="h-3 w-3" />
+            )}
+            <span>{Math.abs(trend.value)}%</span>
+          </div>
+        )}
+      </div>
+    </div>
   )
 }

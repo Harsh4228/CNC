@@ -4,7 +4,6 @@ import { format } from 'date-fns'
 import {
   Wrench, AlertTriangle, CheckCircle2, Clock, Plus, ChevronDown, ChevronUp,
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { LoadError } from '@/components/shopfloor/LoadError'
 import { Modal } from '@/components/shared/Modal'
 import { maintenanceApi, shopfloorApi, masterApi } from '@/lib/api'
@@ -12,16 +11,16 @@ import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
 
 const PRIORITY_STYLES: Record<string, string> = {
-  LOW:      'bg-slate-100 text-slate-600',
-  MEDIUM:   'bg-blue-100 text-blue-700',
-  HIGH:     'bg-amber-100 text-amber-700',
-  CRITICAL: 'bg-red-100 text-red-700',
+  LOW:      'bg-slate-500/20 text-slate-400',
+  MEDIUM:   'bg-blue-500/20 text-blue-300',
+  HIGH:     'bg-amber-500/20 text-amber-300',
+  CRITICAL: 'bg-red-500/20 text-red-300',
 }
 const STATUS_STYLES: Record<string, string> = {
-  OPEN:        'bg-amber-100 text-amber-700',
-  IN_PROGRESS: 'bg-blue-100 text-blue-700',
-  RESOLVED:    'bg-emerald-100 text-emerald-700',
-  CLOSED:      'bg-slate-100 text-slate-600',
+  OPEN:        'bg-amber-500/20 text-amber-300',
+  IN_PROGRESS: 'bg-blue-500/20 text-blue-300',
+  RESOLVED:    'bg-emerald-500/20 text-emerald-300',
+  CLOSED:      'bg-slate-500/20 text-slate-400',
 }
 
 function ReportIssueModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -73,33 +72,33 @@ function ReportIssueModal({ open, onClose }: { open: boolean; onClose: () => voi
     <Modal open={open} onOpenChange={onClose} title="Report Machine Issue" size="md">
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="text-sm font-medium text-foreground block mb-1.5">Machine</label>
+          <label className="text-sm font-semibold text-slate-300 block mb-1.5">Machine</label>
           <select
-            className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm"
+            className="w-full rounded-xl border border-white/10 bg-white/10 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none focus:border-blue-500"
             value={form.machineId}
             onChange={e => setForm(f => ({ ...f, machineId: e.target.value }))}
           >
-            <option value="">Select machine…</option>
+            <option value="" className="bg-slate-800">Select machine…</option>
             {machines.map((m: any) => (
-              <option key={m.id} value={m.id}>{m.code} — {m.name}</option>
+              <option key={m.id} value={m.id} className="bg-slate-800">{m.code} — {m.name}</option>
             ))}
           </select>
         </div>
         <div>
-          <label className="text-sm font-medium text-foreground block mb-1.5">Issue Type</label>
+          <label className="text-sm font-semibold text-slate-300 block mb-1.5">Issue Type</label>
           <select
-            className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm"
+            className="w-full rounded-xl border border-white/10 bg-white/10 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none focus:border-blue-500"
             value={form.ticketType}
             onChange={e => setForm(f => ({ ...f, ticketType: e.target.value }))}
           >
-            <option value="BREAKDOWN">Breakdown</option>
-            <option value="PREVENTIVE">Preventive Maintenance</option>
-            <option value="PREDICTIVE">Predictive Maintenance</option>
-            <option value="MODIFICATION">Modification</option>
+            <option value="BREAKDOWN" className="bg-slate-800">Breakdown</option>
+            <option value="PREVENTIVE" className="bg-slate-800">Preventive Maintenance</option>
+            <option value="PREDICTIVE" className="bg-slate-800">Predictive Maintenance</option>
+            <option value="MODIFICATION" className="bg-slate-800">Modification</option>
           </select>
         </div>
         <div>
-          <label className="text-sm font-medium text-foreground block mb-1.5">Priority</label>
+          <label className="text-sm font-semibold text-slate-300 block mb-1.5">Priority</label>
           <div className="grid grid-cols-4 gap-2">
             {(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const).map(p => (
               <button
@@ -107,10 +106,10 @@ function ReportIssueModal({ open, onClose }: { open: boolean; onClose: () => voi
                 type="button"
                 onClick={() => setForm(f => ({ ...f, priority: p }))}
                 className={cn(
-                  'rounded-lg border py-2 text-xs font-semibold transition-colors',
+                  'rounded-xl border py-2 text-xs font-semibold transition-colors',
                   form.priority === p
-                    ? 'border-primary bg-primary text-white'
-                    : 'border-input bg-white text-muted-foreground hover:border-primary hover:text-primary'
+                    ? 'border-blue-500 bg-blue-600 text-white'
+                    : 'border-white/10 bg-white/5 text-slate-300 hover:border-blue-500/50'
                 )}
               >
                 {p}
@@ -119,19 +118,28 @@ function ReportIssueModal({ open, onClose }: { open: boolean; onClose: () => voi
           </div>
         </div>
         <div>
-          <label className="text-sm font-medium text-foreground block mb-1.5">Description</label>
+          <label className="text-sm font-semibold text-slate-300 block mb-1.5">Description</label>
           <textarea
             rows={3}
-            className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm"
+            className="w-full rounded-xl border border-white/10 bg-white/10 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none focus:border-blue-500"
             placeholder="Describe the issue clearly — what happened, what you observed, any error codes…"
             value={form.description}
             onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
           />
         </div>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <Button type="submit" className="w-full" size="lg" disabled={mutation.isPending}>
+        {error && (
+          <div className="flex items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm">
+            <AlertTriangle className="h-4 w-4 text-red-400 shrink-0 mt-0.5" />
+            <p className="text-red-300">{error}</p>
+          </div>
+        )}
+        <button
+          type="submit"
+          disabled={mutation.isPending}
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-red-600 text-base font-bold text-white hover:bg-red-500 transition-colors disabled:opacity-60"
+        >
           {mutation.isPending ? 'Submitting…' : 'Report Issue'}
-        </Button>
+        </button>
       </form>
     </Modal>
   )
@@ -167,45 +175,46 @@ export default function OperatorMaintenance() {
   const resolved: number = ticketsData?.summary?.resolved ?? 0
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 space-y-5">
+    <div className="min-h-screen bg-[#0f172a] p-4 space-y-5 pb-20">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold text-foreground">Issues</h1>
-          <p className="text-sm text-muted-foreground">Machine issues reported by you</p>
+          <p className="text-xs font-bold uppercase tracking-widest text-slate-500">MAINTENANCE</p>
+          <p className="text-2xl font-bold text-white">Issues</p>
+          <p className="text-slate-400 text-sm">Machine issues reported by you</p>
         </div>
-        <Button onClick={() => setReportOpen(true)} className="gap-2 bg-red-600 hover:bg-red-700">
-          <Plus className="h-4 w-4" />
-          Report
-        </Button>
+        <button
+          onClick={() => setReportOpen(true)}
+          className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-red-600 px-5 text-base font-bold text-white hover:bg-red-500 transition-colors"
+        >
+          <AlertTriangle className="h-5 w-5" />
+          Report Issue
+        </button>
       </div>
 
-      {/* Summary cards */}
+      {/* Summary stat boxes */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl bg-white border shadow-sm p-3 text-center">
-          <AlertTriangle className="h-5 w-5 text-amber-500 mx-auto mb-1" />
-          <p className="text-2xl font-bold text-amber-600">{open}</p>
-          <p className="text-xs text-muted-foreground mt-0.5">Open</p>
+        <div className="rounded-2xl bg-white/5 border border-white/10 p-4 text-center">
+          <p className="text-2xl font-bold text-amber-400">{open}</p>
+          <p className="text-xs text-slate-500 mt-0.5">Open</p>
         </div>
-        <div className="rounded-xl bg-white border shadow-sm p-3 text-center">
-          <Clock className="h-5 w-5 text-blue-500 mx-auto mb-1" />
-          <p className="text-2xl font-bold text-blue-600">{inProg}</p>
-          <p className="text-xs text-muted-foreground mt-0.5">In Progress</p>
+        <div className="rounded-2xl bg-white/5 border border-white/10 p-4 text-center">
+          <p className="text-2xl font-bold text-blue-400">{inProg}</p>
+          <p className="text-xs text-slate-500 mt-0.5">In Progress</p>
         </div>
-        <div className="rounded-xl bg-white border shadow-sm p-3 text-center">
-          <CheckCircle2 className="h-5 w-5 text-emerald-500 mx-auto mb-1" />
-          <p className="text-2xl font-bold text-emerald-600">{resolved}</p>
-          <p className="text-xs text-muted-foreground mt-0.5">Resolved</p>
+        <div className="rounded-2xl bg-white/5 border border-white/10 p-4 text-center">
+          <p className="text-2xl font-bold text-emerald-400">{resolved}</p>
+          <p className="text-xs text-slate-500 mt-0.5">Resolved</p>
         </div>
       </div>
 
       {/* Active job machines notice */}
       {jobs.filter(j => j.status === 'IN_PROGRESS').length > 0 && (
-        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 flex items-start gap-3">
-          <Wrench className="h-5 w-5 text-slate-500 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-3 rounded-2xl border border-blue-500/30 bg-blue-500/10 p-4">
+          <Wrench className="h-5 w-5 text-blue-400 shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold text-foreground text-sm">Running jobs</p>
-            <p className="text-muted-foreground text-sm mt-0.5">
+            <p className="font-semibold text-blue-300 text-sm">Running jobs</p>
+            <p className="text-blue-400/80 text-sm mt-0.5">
               {jobs.filter(j => j.status === 'IN_PROGRESS').map(j => j.machineName).filter(Boolean).join(', ') || 'Your active machine'} — report any issues immediately.
             </p>
           </div>
@@ -214,7 +223,10 @@ export default function OperatorMaintenance() {
 
       {/* Tickets list */}
       {isLoading && (
-        <div className="text-center py-10 text-muted-foreground">Loading tickets…</div>
+        <div className="flex flex-col items-center py-10 gap-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-600 border-t-emerald-400" />
+          <p className="text-slate-400 text-sm">Loading tickets…</p>
+        </div>
       )}
 
       {!isLoading && loadFailed && (
@@ -222,15 +234,20 @@ export default function OperatorMaintenance() {
       )}
 
       {!isLoading && !loadFailed && tickets.length === 0 && (
-        <div className="rounded-xl bg-white border shadow-sm p-10 text-center">
-          <CheckCircle2 className="h-14 w-14 text-slate-300 mx-auto mb-4" />
-          <p className="text-lg font-semibold text-foreground">No issues reported</p>
-          <p className="text-muted-foreground mt-1 text-sm">
+        <div className="rounded-2xl border border-white/10 bg-white/5 p-10 text-center">
+          <div className="h-16 w-16 rounded-full bg-white/5 flex items-center justify-center mx-auto mb-4">
+            <Wrench className="h-8 w-8 text-slate-500" />
+          </div>
+          <p className="text-lg font-semibold text-white">No issues reported</p>
+          <p className="text-slate-400 mt-1 text-sm">
             Machine running fine. Report any problems immediately to avoid delays.
           </p>
-          <Button className="mt-4 bg-red-600 hover:bg-red-700" onClick={() => setReportOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" /> Report Issue
-          </Button>
+          <button
+            className="mt-4 flex h-12 items-center justify-center gap-2 rounded-2xl bg-red-600 px-6 text-base font-bold text-white hover:bg-red-500 transition-colors mx-auto"
+            onClick={() => setReportOpen(true)}
+          >
+            <Plus className="h-4 w-4" /> Report Issue
+          </button>
         </div>
       )}
 
@@ -238,41 +255,43 @@ export default function OperatorMaintenance() {
         <div className="space-y-3">
           {tickets.map((ticket: any) => {
             const isExpanded = expandedId === ticket.id
-            const priorityStyle = PRIORITY_STYLES[ticket.priority] ?? 'bg-slate-100 text-slate-600'
-            const statusStyle   = STATUS_STYLES[ticket.status]    ?? 'bg-slate-100 text-slate-600'
+            const priorityStyle = PRIORITY_STYLES[ticket.priority] ?? 'bg-slate-500/20 text-slate-400'
+            const statusStyle   = STATUS_STYLES[ticket.status]    ?? 'bg-slate-500/20 text-slate-400'
             return (
-              <div key={ticket.id} className="rounded-xl bg-white border shadow-sm overflow-hidden">
+              <div key={ticket.id} className="rounded-2xl border border-white/10 bg-white/5 overflow-hidden">
                 <button
                   className="w-full flex items-center justify-between p-4 text-left"
                   onClick={() => setExpandedId(isExpanded ? null : ticket.id)}
                 >
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1 flex-wrap">
-                      <span className="font-mono font-semibold text-foreground">{ticket.ticketNo}</span>
-                      <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium', statusStyle)}>
+                      <span className="font-mono font-semibold text-white">{ticket.ticketNo}</span>
+                      <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-bold', statusStyle)}>
                         {ticket.status?.replace('_', ' ')}
                       </span>
-                      <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium', priorityStyle)}>
+                      <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-bold', priorityStyle)}>
                         {ticket.priority}
                       </span>
                     </div>
-                    <p className="text-sm text-foreground font-medium truncate">{ticket.machineName ?? 'Machine'}</p>
-                    <p className="text-sm text-muted-foreground truncate">{ticket.description}</p>
+                    <p className="text-sm text-white font-medium truncate">{ticket.machineName ?? 'Machine'}</p>
+                    <p className="text-sm text-slate-400 truncate">{ticket.description}</p>
                     {ticket.createdAt && (
-                      <p className="text-xs text-muted-foreground mt-0.5">{format(new Date(ticket.createdAt), 'dd MMM yyyy, HH:mm')}</p>
+                      <p className="text-xs text-slate-500 mt-0.5">{format(new Date(ticket.createdAt), 'dd MMM yyyy, HH:mm')}</p>
                     )}
                   </div>
-                  {isExpanded ? <ChevronUp className="h-4 w-4 text-muted-foreground shrink-0 ml-2" /> : <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0 ml-2" />}
+                  {isExpanded
+                    ? <ChevronUp className="h-4 w-4 text-slate-400 shrink-0 ml-2" />
+                    : <ChevronDown className="h-4 w-4 text-slate-400 shrink-0 ml-2" />}
                 </button>
 
                 {isExpanded && (
-                  <div className="border-t px-4 py-3 bg-slate-50 text-sm space-y-1.5">
-                    <p className="text-muted-foreground">Type: <span className="text-foreground font-medium">{ticket.ticketType}</span></p>
-                    {ticket.assignedToName && <p className="text-muted-foreground">Assigned to: <span className="text-foreground font-medium">{ticket.assignedToName}</span></p>}
-                    {ticket.resolvedAt && <p className="text-muted-foreground">Resolved: <span className="text-foreground font-medium">{format(new Date(ticket.resolvedAt), 'dd MMM, HH:mm')}</span></p>}
-                    {ticket.resolution && <p className="text-muted-foreground">Resolution: <span className="text-foreground">{ticket.resolution}</span></p>}
+                  <div className="border-t border-white/10 bg-white/5 px-4 py-3 text-sm space-y-1.5">
+                    <p className="text-slate-400">Type: <span className="text-white font-medium">{ticket.ticketType}</span></p>
+                    {ticket.assignedToName && <p className="text-slate-400">Assigned to: <span className="text-white font-medium">{ticket.assignedToName}</span></p>}
+                    {ticket.resolvedAt && <p className="text-slate-400">Resolved: <span className="text-white font-medium">{format(new Date(ticket.resolvedAt), 'dd MMM, HH:mm')}</span></p>}
+                    {ticket.resolution && <p className="text-slate-400">Resolution: <span className="text-white">{ticket.resolution}</span></p>}
                     {(ticket.status === 'OPEN' || ticket.status === 'IN_PROGRESS') && (
-                      <p className="text-amber-700 font-medium">Maintenance team has been notified.</p>
+                      <p className="text-amber-300 font-medium">Maintenance team has been notified.</p>
                     )}
                   </div>
                 )}
@@ -283,11 +302,11 @@ export default function OperatorMaintenance() {
       )}
 
       {/* Safety notice */}
-      <div className="rounded-xl bg-red-50 border border-red-200 p-4 flex items-start gap-3">
-        <AlertTriangle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
+      <div className="flex items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm">
+        <AlertTriangle className="h-5 w-5 text-red-400 shrink-0 mt-0.5" />
         <div>
-          <p className="font-semibold text-red-900 text-sm">Safety First</p>
-          <p className="text-red-700 text-sm mt-0.5">
+          <p className="font-semibold text-red-300 text-sm">Safety First</p>
+          <p className="text-red-400/80 text-sm mt-0.5">
             If the machine makes an unusual sound, stops unexpectedly, or shows an error code — stop immediately, press E-Stop if needed, and report here.
           </p>
         </div>

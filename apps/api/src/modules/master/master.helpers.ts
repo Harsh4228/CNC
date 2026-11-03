@@ -1,9 +1,10 @@
 // Shared helpers for the master controllers: request accessors, paging, search, number formatting.
-import { Request, Response } from 'express'
-import { and, or, count, ilike, type SQL } from 'drizzle-orm'
-import type { PgTable } from 'drizzle-orm/pg-core'
+import { Request, Response, NextFunction } from 'express'
+import { and, or, count, ilike, eq, asc, type SQL } from 'drizzle-orm'
+import type { PgTable, PgColumn, PgTableWithColumns } from 'drizzle-orm/pg-core'
 import { db } from '@/config/database'
-import { paginated } from '@/utils/response'
+import { paginated, success } from '@/utils/response'
+import { AppError } from '@/middleware/errorHandler'
 import type { ListParams, Page, RoutingStatus, AgingBucket } from './master.types'
 
 // Validated by listQuery / listQueryWith in master.routes.ts: already typed & coerced
@@ -56,3 +57,72 @@ export const routingStatus = (r: { isActive: boolean; approvedAt: Date | null })
 /** Overdue buckets by days past the due date. */
 export const agingBucket = (daysPastDue: number): AgingBucket =>
   daysPastDue <= 30 ? '0-30' : daysPastDue <= 60 ? '31-60' : daysPastDue <= 90 ? '61-90' : '90+'
+
+/**
+ * Generates standard list/get/create/update/remove handlers for a simple master table.
+ * Controllers that need extra methods (custom list, related data, etc.) should spread these
+ * and override as needed:  export const myController = { ...makeCrudController(...), list: ... }
+ */
+export function makeCrudController<TInsert extends Record<string, unknown>>(options: {
+  table: PgTableWithColumns<any> & { id: PgColumn; isActive?: PgColumn }
+  cols: Record<string, PgColumn>
+  singularName: string
+  /** Columns to search on (default: name and code if they exist on the table) */
+  searchCols?: PgColumn[]
+  /** Column to order results by (default: code, then name, then id) */
+  orderCol?: PgColumn
+}) {
+  const { table, cols, singularName } = options
+  const searchCols = options.searchCols ?? [
+    (table as any).name,
+    (table as any).code,
+  ].filter(Boolean) as PgColumn[]
+  const orderCol: PgColumn = options.orderCol ?? (table as any).code ?? (table as any).name ?? (table as any).id
+
+  return {
+    list: async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const params = listParams(req)
+        const where = whereAll([
+          searchCols.length ? searchOn(params.search, ...searchCols) : undefined,
+          params.isActive !== undefined && (table as any).isActive
+            ? eq((table as any).isActive, params.isActive)
+            : undefined,
+        ])
+        const result = await paginate(params, table, where, (limit, offset) =>
+          db.select(cols).from(table).where(where).orderBy(asc(orderCol)).limit(limit).offset(offset))
+        sendPage(res, result)
+      } catch (err) { next(err) }
+    },
+
+    get: async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const [row] = await db.select(cols).from(table).where(eq((table as any).id, req.params.id)).limit(1)
+        if (!row) throw new AppError(`${singularName} not found`, 404)
+        success(res, row)
+      } catch (err) { next(err) }
+    },
+
+    create: async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const [row] = await db.insert(table).values(req.body as TInsert).returning(cols)
+        success(res, row, `${singularName} created`, 201)
+      } catch (err) { next(err) }
+    },
+
+    update: async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const [row] = await db.update(table).set(req.body as Partial<TInsert>).where(eq((table as any).id, req.params.id)).returning(cols)
+        if (!row) throw new AppError(`${singularName} not found`, 404)
+        success(res, row, `${singularName} updated`)
+      } catch (err) { next(err) }
+    },
+
+    remove: async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        await db.update(table).set({ isActive: false } as any).where(eq((table as any).id, req.params.id))
+        success(res, null, `${singularName} deactivated`)
+      } catch (err) { next(err) }
+    },
+  }
+}

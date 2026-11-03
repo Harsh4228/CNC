@@ -29,7 +29,7 @@ export default function TrainingRecordForm() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
-  const { data: employees } = useQuery({
+  const { data: employees, isLoading: employeesLoading } = useQuery({
     queryKey: ['employees-list'],
     queryFn: () => masterApi.getEmployees({ pageSize: 200 }),
   })
@@ -59,8 +59,8 @@ export default function TrainingRecordForm() {
       <div className="space-y-4">
         <FormField label="Employee" required error={form.formState.errors.employeeId?.message}>
           <WithAdd entity="employee">
-          <Select onValueChange={(v) => form.setValue('employeeId', v)}>
-            <SelectTrigger><SelectValue placeholder="Select employee" /></SelectTrigger>
+          <Select onValueChange={(v) => form.setValue('employeeId', v)} disabled={employeesLoading}>
+            <SelectTrigger><SelectValue placeholder={employeesLoading ? 'Loading employees…' : 'Select employee'} /></SelectTrigger>
             <SelectContent>
               {(employees?.items || []).map((e: any) => (
                 <SelectItem key={e.id} value={e.id}>{e.name} ({e.code})</SelectItem>

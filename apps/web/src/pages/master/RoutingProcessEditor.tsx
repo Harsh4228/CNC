@@ -62,23 +62,24 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const { scoped } = useEditMode()
   const routingId: string = routing.id
 
-  const { data: allOperations = [] } = useQuery({
+  const { data: allOperations = [], isLoading: opsLoading } = useQuery({
     queryKey: ['operations-all'],
     queryFn: () => masterApi.getOperations({ limit: 200 }),
     select: (d: any) => d?.items ?? d ?? [],
   })
   // Tool prices come with the tool list only for roles that see costs
   const showToolCost = usePermissions().can('costing.view')
-  const { data: allTools = [] } = useQuery({
+  const { data: allTools = [], isLoading: toolsLoading } = useQuery({
     queryKey: ['tools-all'],
     queryFn: () => masterApi.getTools({ limit: 500 }),
     select: (d: any) => d?.items ?? d ?? [],
   })
-  const { data: allGauges = [] } = useQuery({
+  const { data: allGauges = [], isLoading: gaugesLoading } = useQuery({
     queryKey: ['gauges-all'],
     queryFn: () => masterApi.getGauges({ limit: 500 }),
     select: (d: any) => d?.items ?? d ?? [],
   })
+  const optionsLoading = opsLoading || toolsLoading || gaugesLoading
 
   const [ops, setOps] = useState<EditableOp[]>(() => fromRouting(routing))
   const [dirty, setDirty] = useState(false)
@@ -249,8 +250,8 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                       // inspection, deburring, assembly… have no machine setup to approve
                       const type = (allOperations as { id: string; operationType?: string }[]).find(o => o.id === v)?.operationType
                       if (type && NO_SETUP_TYPES.includes(type)) updateOp(opIndex, 'settingApprovalRequired', false)
-                    }}>
-                      <SelectTrigger className={`h-8 w-56 text-xs ${ed}`}><SelectValue placeholder="Select operation..." /></SelectTrigger>
+                    }} disabled={optionsLoading}>
+                      <SelectTrigger className={`h-8 w-56 text-xs ${ed}`}><SelectValue placeholder={optionsLoading ? 'Loading…' : 'Select operation...'} /></SelectTrigger>
                       <SelectContent>
                         {(allOperations as any[]).map((o: any) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}
                       </SelectContent>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, BookOpen, BarChart2, Edit, KeyRound, UserX, UserPlus } from 'lucide-react'
+import { BookOpen, BarChart2, Edit, KeyRound, UserX, UserPlus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -10,6 +10,7 @@ import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -33,7 +34,7 @@ export default function EmployeeDetail() {
   // Admin, and roles that can manage users / employees / roles: only an Admin gives them or edits their accounts
   const isPrivilegedRole = (role?: string | null) => role === 'ADMIN' || !!roles.find((r) => r.role === role)?.privileged
 
-  const { data: employee } = useQuery<Employee>({
+  const { data: employee, isLoading } = useQuery<Employee>({
     queryKey: ['hr-employee', id],
     queryFn: () => hrApi.getEmployee(id!),
     enabled: !!id,
@@ -114,6 +115,21 @@ export default function EmployeeDetail() {
   const qualityRate = productivitySummary?.qualityRate ?? null
   const rejectionRate = productivitySummary?.rejectionRate ?? null
 
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="space-y-3">
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-4 w-40" />
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Skeleton className="h-48 w-full" />
+          <Skeleton className="h-48 w-full" />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -124,12 +140,9 @@ export default function EmployeeDetail() {
           { label: 'Employees', href: '/hr/employees' },
           { label: employee?.name || '' },
         ]}
+        backHref="/hr/employees"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => navigate('/hr/employees')}>
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Back
-            </Button>
             {canEdit('hr/employees') && (
               <Button variant="outline" onClick={() => navigate(`/hr/employees/${id}/edit`)}>
                 <Edit className="mr-2 h-4 w-4" />Edit

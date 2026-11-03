@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Wrench, Calendar, BarChart2, Layers, IndianRupee } from 'lucide-react'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { masterApi, maintenanceApi, productionApi } from '@/lib/api'
@@ -41,7 +42,7 @@ function MachineDetailPage() {
   // Cost data reaches only roles with costing.view (the API strips it for everyone else)
   const { canEdit, can } = usePermissions()
 
-  const { data: machine } = useQuery<Machine>({
+  const { data: machine, isLoading } = useQuery<Machine>({
     queryKey: ['machine', id],
     queryFn: () => masterApi.getMachine(id!),
     enabled: !!id,
@@ -127,6 +128,21 @@ function MachineDetailPage() {
   const editHint = <p className="text-xs text-indigo-700">Edit the fields below · saved with <b>Save</b> at the top</p>
 
   // ─────────────────────────────────────────────────────────────────────────
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <div className="space-y-3">
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-4 w-48" />
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Skeleton className="h-64 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-4">

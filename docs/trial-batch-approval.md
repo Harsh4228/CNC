@@ -1,7 +1,7 @@
 # Trial batch: the first N pieces need setting approval
 
-Built on branch `feat/trial-batch-approval` for review. Migration `0033` is generated but **not applied** to the shared
-database.
+The trial-approval migration is now `0034_spotty_mac_gargan`, following `0033_material_requests`.
+It has **not been applied** to the shared database as part of the merge.
 
 ## The rule
 
@@ -35,7 +35,7 @@ approved first (blank = 5). Off means every piece on that step can be made strai
 `trial_qty = 0` means the task behaves exactly as before (the one-piece first-off, nothing locked). Every task created
 before this change has `trial_qty = 0`, so running work is unaffected.
 
-## Migration `0033_trial_batch_approval`
+## Migration `0034_spotty_mac_gargan`
 
 Schema: `routing_operations.setting_approval_required` (default true), `routing_operations.first_off_qty`,
 `lot_tasks.trial_qty` (default 0), `lot_tasks.setting_approval_id`, `setting_approvals.task_id`,
@@ -44,6 +44,11 @@ Schema: `routing_operations.setting_approval_required` (default true), `routing_
 Data: steps that are outsourced, or whose operation is inspection / quality check / deburring / assembly / external, are set
 to `setting_approval_required = false` (the rule the first-off gate always used). Every other existing step keeps the
 default (on). Existing tasks are not touched.
+
+The subsequent `0035_tablet_login_and_cutting_inserts` migration registers the tablet PIN columns and cutting-insert
+catalog from the UI updates. Both migrations have generated snapshots and journal entries. Run `bun run db:check`
+before applying pending migrations with `bun run db:migrate`; do not run the superseded, unregistered tablet/insert
+SQL files separately.
 
 ## Decisions taken (change any of them)
 

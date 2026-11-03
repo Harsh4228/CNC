@@ -20,6 +20,7 @@ import { gaugeController as gauge } from './controllers/gauge.controller'
 import { shiftController as shift } from './controllers/shift.controller'
 import { rejectReasonController as rejectReason } from './controllers/rejectReason.controller'
 import { itemDocumentController as itemDocument } from './controllers/itemDocument.controller'
+import { cuttingInsertsController as cuttingInsert } from './controllers/cuttingInserts.controller'
 import { upload } from '@/middleware/upload'
 import type { RequestHandler } from 'express'
 
@@ -146,5 +147,12 @@ router.put('/shifts/:id', requirePermission('shifts.edit'), validate({ params: v
 // REJECT REASONS
 router.get('/reject-reasons', validate({ query: v.emptyObject }), rejectReason.list)
 router.post('/reject-reasons', requirePermission('reject_reasons.edit'), validate({ body: v.createRejectReasonSchema }), rejectReason.create)
+
+// CUTTING INSERTS
+router.get('/cutting-inserts', list, cuttingInsert.list)
+router.get('/cutting-inserts/:id', byId, cuttingInsert.get)
+router.post('/cutting-inserts', requirePermission('master.edit'), cuttingInsert.create)
+router.put('/cutting-inserts/:id', requirePermission('master.edit'), validate({ params: v.idParams }), cuttingInsert.update)
+router.post('/cutting-inserts/:id/stock', requirePermission('stores.edit'), validate({ params: v.idParams }), cuttingInsert.adjustStock)
 
 export default router

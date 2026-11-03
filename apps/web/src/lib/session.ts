@@ -265,6 +265,7 @@ export const signOut = (reason: SignOutReason, { notifyTabs = true }: { notifyTa
   clearTimeout(renewTimer)
   stopIdleGuard()
   const kind = store().kind
+  const isOperator = store().user?.role === 'OPERATOR'
   reauthWaiters.forEach((w) => w.reject(new SessionEndedError()))
   reauthWaiters = []
   store().clear()
@@ -272,9 +273,14 @@ export const signOut = (reason: SignOutReason, { notifyTabs = true }: { notifyTa
   try {
     sessionStorage.removeItem(PORTAL_TOKEN_KEY)
     sessionStorage.removeItem(PORTAL_CUSTOMER_KEY)
+    sessionStorage.removeItem('tablet-machine-id')
+    sessionStorage.removeItem('tablet-machine-code')
+    sessionStorage.removeItem('tablet-machine-name')
   } catch { /* ignore */ }
   if (notifyTabs) channel?.postMessage({ type: 'signed-out', reason } satisfies TabMessage)
-  const target = kind === 'portal' ? '/portal/login' : reason === 'logout' ? '/login' : `/login?reason=${reason}`
+  // Operators use the tablet PIN login — send them there instead of the password form
+  const loginBase = isOperator ? '/t/login' : '/login'
+  const target = kind === 'portal' ? '/portal/login' : reason === 'logout' ? loginBase : `${loginBase}${isOperator ? '' : `?reason=${reason}`}`
   window.location.replace(target)
 }
 

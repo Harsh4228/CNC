@@ -1,20 +1,29 @@
 import { useEffect, useState } from 'react'
 import { Outlet, Navigate, useLocation } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useAuth } from '@/hooks/useAuth'
 import { useSocket } from '@/hooks/useSocket'
 import { Sidebar } from '@/components/shared/Sidebar'
 import { Topbar } from '@/components/shared/Topbar'
 import { cn } from '@/lib/utils'
 
+const SIDEBAR_KEY = 'cnc-sidebar-open'
+const readOpen = () => { try { return localStorage.getItem(SIDEBAR_KEY) !== '0' } catch { return true } }
+
 export function AppLayout() {
   const { isAuthenticated, user } = useAuth()
-  // Phones / small tablets only: the sidebar is a drawer, closed until the menu button opens it.
-  // From md up the sidebar is always shown (the menu button is hidden there), exactly as before.
+  const [sidebarOpen, setSidebarOpen] = useState(readOpen)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const { pathname } = useLocation()
 
-  // Picking a screen in the drawer closes it
   useEffect(() => { setMobileNavOpen(false) }, [pathname])
+
+  const toggleSidebar = () => {
+    setSidebarOpen((o) => {
+      try { localStorage.setItem(SIDEBAR_KEY, o ? '0' : '1') } catch { /* */ }
+      return !o
+    })
+  }
 
   useSocket()
 
@@ -25,7 +34,12 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen bg-background">
-      <Sidebar mobileOpen={mobileNavOpen} />
+      <Sidebar
+        collapsed={!sidebarOpen}
+        onToggle={toggleSidebar}
+        mobileOpen={mobileNavOpen}
+      />
+
       {mobileNavOpen && (
         <div
           className="fixed inset-0 z-20 bg-black/40 md:hidden"
@@ -33,10 +47,30 @@ export function AppLayout() {
           onClick={() => setMobileNavOpen(false)}
         />
       )}
-      <Topbar onMenuToggle={() => setMobileNavOpen((o) => !o)} />
-      <main className={cn('pt-16 transition-all duration-300', 'ml-0 md:ml-64')}>
+
+      <Topbar
+        onMenuToggle={() => setMobileNavOpen((o) => !o)}
+        sidebarOpen={sidebarOpen}
+      />
+
+      <main
+        className={cn(
+          'pt-16 transition-all duration-300',
+          sidebarOpen ? 'md:ml-64' : 'md:ml-16',
+        )}
+      >
         <div className="p-4 md:p-6">
-          <Outlet />
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={pathname}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+            >
+              <Outlet />
+            </motion.div>
+          </AnimatePresence>
         </div>
       </main>
     </div>

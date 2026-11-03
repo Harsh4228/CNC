@@ -1,11 +1,11 @@
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FormField } from '@/components/shared/FormField'
 import { toast } from '@/components/ui/use-toast'
@@ -14,11 +14,10 @@ import { formatDate } from '@/lib/utils'
 
 export default function NCRDetail() {
   const { id } = useParams<{ id: string }>()
-  const navigate = useNavigate()
   const qc = useQueryClient()
   const [disposition, setDisposition] = useState('')
 
-  const { data: ncr } = useQuery({ queryKey: ['ncr', id], queryFn: () => qualityApi.getNCR(id!) })
+  const { data: ncr, isLoading } = useQuery({ queryKey: ['ncr', id], queryFn: () => qualityApi.getNCR(id!) })
 
   const dispositionMutation = useMutation({
     mutationFn: () => qualityApi.updateNCRDisposition(id!, { disposition }),
@@ -27,12 +26,24 @@ export default function NCRDetail() {
 
   const isOpen = (ncr as any)?.status === 'OPEN'
 
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-8 w-48" />
+        <div className="grid gap-6 md:grid-cols-2">
+          <Skeleton className="h-40 w-full" />
+          <Skeleton className="h-40 w-full" />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
         title={`NCR: ${(ncr as any)?.ncrNo || ''}`}
         breadcrumbs={[{ label: 'Quality' }, { label: 'NCR', href: '/quality/ncr' }, { label: (ncr as any)?.ncrNo || '' }]}
-        actions={<Button variant="outline" onClick={() => navigate('/quality/ncr')}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>}
+        backHref="/quality/ncr"
       />
 
       <div className="grid gap-6 md:grid-cols-2">

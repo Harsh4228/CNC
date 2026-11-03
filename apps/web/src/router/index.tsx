@@ -5,19 +5,20 @@ import { AuthLayout } from '@/layouts/AuthLayout'
 import { AppLayout } from '@/layouts/AppLayout'
 import { OperatorLayout } from '@/layouts/OperatorLayout'
 import { PortalLayout } from '@/layouts/PortalLayout'
-import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { ProtectedRoute } from '@/components/shared/ProtectedRoute'
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary'
-import { HomeRedirect } from '@/components/shared/HomeRedirect'
 import RouteError from '@/pages/errors/RouteError'
 
 // ─── Suspense wrapper ─────────────────────────────────────────────────────────
 
-const PageLoader = () => (
-  <div className="flex h-[60vh] items-center justify-center">
-    <LoadingSpinner size="lg" />
-  </div>
-)
+function PageLoader() {
+  return (
+    <div className="flex h-[60vh] items-center justify-center">
+      <MachineLoader label="Loading…" />
+    </div>
+  )
+}
 
 /**
  * The page's error boundary, cleared when the path changes: React keeps the same boundary instance when one
@@ -59,6 +60,12 @@ export const router = createBrowserRouter([
     element: <RootLayout />,
     errorElement: routeError,
     children: [
+      // ── Public marketing homepage ───────────────────────────────────────
+      {
+        path: '/',
+        element: lp(() => import('@/pages/Home')),
+      },
+
       // ── Public auth routes ──────────────────────────────────────────────
       {
         path: '/login',
@@ -70,6 +77,20 @@ export const router = createBrowserRouter([
         path: '/change-password',
         element: <AuthLayout />,
         children: [{ index: true, element: lp(() => import('@/pages/auth/ChangePassword')) }],
+      },
+
+      // ── Tablet / shop-floor PIN login ────────────────────────────────────
+      {
+        path: '/t',
+        children: [
+          { path: 'login', element: lp(() => import('@/pages/auth/TabletLogin')) },
+        ],
+      },
+
+      // ── Live TV floor display (no sidebar, no auth gate — accessible from TV/kiosk) ──
+      {
+        path: '/live',
+        element: lp(() => import('@/pages/production/TvDisplay')),
       },
 
       // ── Customer copy of a quotation: full page without the app frame, for printing / PDF ──
@@ -168,12 +189,9 @@ export const router = createBrowserRouter([
 
       // ── Main application ─────────────────────────────────────────────────
       {
-        path: '/',
         element: <AppLayout />,
         errorElement: routeError,
         children: [
-          { index: true, element: <HomeRedirect /> },
-
           // Profile (any authenticated user)
           { path: 'profile', element: lp(() => import('@/pages/auth/Profile')) },
 
@@ -338,6 +356,10 @@ export const router = createBrowserRouter([
             path: 'master/gauges',
             element: <ProtectedRoute module="master/gauges">{lp(() => import('@/pages/master/Gauges'))}</ProtectedRoute>,
           },
+          {
+            path: 'master/cutting-inserts',
+            element: <ProtectedRoute module="master">{lp(() => import('@/pages/master/CuttingInserts'))}</ProtectedRoute>,
+          },
 
           // ── Sales ──────────────────────────────────────────────────────
           { path: 'sales/rfq',              element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/RFQList'))}</ProtectedRoute> },
@@ -404,6 +426,7 @@ export const router = createBrowserRouter([
           { path: 'production/job-cards/:id',   element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/JobCardDetail'))}</ProtectedRoute> },
           { path: 'production/machine-queues', element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/MachineQueues'))}</ProtectedRoute> },
           { path: 'production/scheduling',      element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/Scheduling'))}</ProtectedRoute> },
+          { path: 'production/live',            element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/LiveBoard'))}</ProtectedRoute> },
 
           // ── Quality ────────────────────────────────────────────────────
           { path: 'quality/inspections/new', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/InspectionForm'))}</ProtectedRoute> },

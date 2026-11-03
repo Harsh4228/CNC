@@ -59,8 +59,8 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
     return m
   }, [pieces])
   const count = (states: TaskPieceState[]) => states.reduce((n, s) => n + (counts.get(s) ?? 0), 0)
-  const ready = useMemo(() => sorted.filter((p) => p.state === 'READY'), [sorted])
-  const selectable = sorted.filter((p) => SELECTABLE.includes(p.state))
+  const ready = useMemo(() => sorted.filter((p) => p.state === 'READY' && !p.lockedReason), [sorted])
+  const selectable = sorted.filter((p) => SELECTABLE.includes(p.state) && !p.lockedReason)
 
   const [showAll, setShowAll] = useState(false)
   // "Select many": tap several pieces and record them together (big lots)

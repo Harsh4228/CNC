@@ -6,6 +6,7 @@ import { Package, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { LoadError } from '@/components/shopfloor/LoadError'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { storesApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
@@ -97,7 +98,7 @@ export default function OperatorMaterial() {
           </div>
 
           <div className="flex flex-1 flex-col bg-slate-50/50 p-3 sm:p-4">
-            {isLoading ? <p className="m-auto text-muted-foreground">Loading your requests…</p>
+            {isLoading ? <div className="m-auto py-8"><MachineLoader label="Loading your requests..." /></div>
               : isError && !data ? <LoadError what="material requests" onRetry={() => void refetch()} retrying={isFetching} />
               : rows.length === 0 ? (
                 <div className="m-auto max-w-sm py-12 text-center">

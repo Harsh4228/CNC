@@ -78,8 +78,8 @@ function JcTile({ jc, onClick }: { jc: JobCardRow; onClick: () => void }) {
       onClick={onClick}
       onKeyDown={(e) => e.key === 'Enter' && onClick()}
       className={cn(
-        'group relative cursor-pointer rounded-xl border-2 bg-white p-4 shadow-sm transition-all hover:shadow-md active:scale-[0.99]',
-        running ? 'border-emerald-400' : paused ? 'border-amber-400' : done ? 'border-slate-200' : 'border-slate-200 hover:border-primary/40',
+        'group relative cursor-pointer rounded-xl border-2 bg-card p-4 shadow-sm transition-all hover:shadow-md active:scale-[0.99]',
+        running ? 'border-emerald-400' : paused ? 'border-amber-400' : done ? 'border-border' : 'border-border hover:border-primary/40',
       )}
     >
       {/* Status dot */}
@@ -170,7 +170,7 @@ function BoardSection({
   const toneClass = {
     green: 'border-emerald-200 bg-emerald-50/50 text-emerald-800',
     amber: 'border-amber-200 bg-amber-50/50 text-amber-800',
-    slate: 'border-slate-200 bg-slate-50/30 text-slate-700',
+    slate: 'border-border bg-muted/30 text-muted-foreground',
   }[tone]
 
   return (
@@ -178,7 +178,7 @@ function BoardSection({
       <div className={cn('flex items-center gap-2 rounded-xl border px-4 py-2.5', toneClass)}>
         <Icon className="h-4 w-4 shrink-0" />
         <h2 className="flex-1 font-semibold">{title}</h2>
-        <span className="rounded-full bg-white/70 px-2.5 py-0.5 text-sm font-bold tabular-nums">{count}</span>
+        <span className="rounded-full bg-background/70 px-2.5 py-0.5 text-sm font-bold tabular-nums">{count}</span>
       </div>
       {count === 0 ? (
         <p className="rounded-xl border border-dashed py-8 text-center text-sm text-muted-foreground">{emptyText}</p>
@@ -323,7 +323,7 @@ export default function JobCards() {
                 type="button"
                 onClick={() => setView('board')}
                 className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
-                  view === 'board' ? 'bg-white shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground')}
+                  view === 'board' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground')}
               >
                 <Activity className="h-3.5 w-3.5" />Board
               </button>
@@ -331,7 +331,7 @@ export default function JobCards() {
                 type="button"
                 onClick={() => setView('table')}
                 className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
-                  view === 'table' ? 'bg-white shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground')}
+                  view === 'table' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground')}
               >
                 <LayoutList className="h-3.5 w-3.5" />Table
               </button>

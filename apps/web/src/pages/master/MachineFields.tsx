@@ -275,7 +275,7 @@ function RunningCostsCard({ form, cls, numInput }: {
   const [headToAdd, setHeadToAdd] = useState('')
   const { fields, append, remove } = useFieldArray({ control, name: 'costs', keyName: 'key' })
 
-  const { data: costHeadData } = useQuery({
+  const { data: costHeadData, isLoading: costHeadsLoading } = useQuery({
     queryKey: ['cost-heads', 'active'],
     queryFn: () => masterApi.getCostHeads({ pageSize: 500, isActive: true }),
   })
@@ -289,7 +289,7 @@ function RunningCostsCard({ form, cls, numInput }: {
     ...Object.fromEntries(RATE_FIELDS.map((k) => [k, values[k] ?? ''])),
     costs: (values.costs ?? []).map((c) => ({ costHeadId: c?.costHeadId ?? '', amount: c?.amount ?? '' })),
   }), 300)
-  const { data: preview } = useQuery<MachineRatePreview>({
+  const { data: preview, isLoading: previewLoading } = useQuery<MachineRatePreview>({
     queryKey: ['machine-rate-preview', rateInput],
     queryFn: () => masterApi.calculateMachineRate(JSON.parse(rateInput)),
     placeholderData: (prev) => prev,
@@ -317,8 +317,8 @@ function RunningCostsCard({ form, cls, numInput }: {
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <div className="w-72">
-            <Select value={headToAdd} onValueChange={setHeadToAdd}>
-              <SelectTrigger className={cls}><SelectValue placeholder={availableHeads.length ? 'Select cost head...' : 'All cost heads added'} /></SelectTrigger>
+            <Select value={headToAdd} onValueChange={setHeadToAdd} disabled={costHeadsLoading}>
+              <SelectTrigger className={cls}><SelectValue placeholder={costHeadsLoading ? 'Loading…' : availableHeads.length ? 'Select cost head...' : 'All cost heads added'} /></SelectTrigger>
               <SelectContent>
                 {availableHeads.map((h) => (
                   <SelectItem key={h.id} value={h.id}>{h.name} <span className="text-muted-foreground">({COST_BASIS_LABEL[h.basis]})</span></SelectItem>

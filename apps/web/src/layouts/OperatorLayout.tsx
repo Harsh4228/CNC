@@ -6,7 +6,6 @@ import { ChevronDown, FileText, LogOut, LayoutDashboard, Package, ShieldCheck, W
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { OperatorHeaderSlot } from './operatorHeader'
 import { BrandLogo } from '@/components/shared/BrandLogo'
@@ -43,28 +42,29 @@ function WhoAndShift({ name }: { name: string }) {
 
 export function OperatorLayout() {
   const { isAuthenticated, user, logout } = useAuth()
-  const navigate = useNavigate()
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null)
 
-  if (!isAuthenticated) return <Navigate to="/login" replace />
+  if (!isAuthenticated) return <Navigate to="/t/login" replace />
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />
 
   const displayName = user?.name ?? user?.username ?? user?.email?.split('@')[0] ?? 'Operator'
-  const handleLogout = () => {
-    logout()
-    navigate('/login')
-  }
+  const machineCode = sessionStorage.getItem('tablet-machine-code')
+  const machineName = sessionStorage.getItem('tablet-machine-name')
+  const handleLogout = () => { void logout() }
 
   return (
-    <div className="operator-layout flex min-h-screen flex-col bg-slate-50">
+    <div className="operator-layout flex min-h-screen flex-col bg-muted/50">
       {/* Narrow phones (below sm): tighter padding, long texts truncate and Logout shows as an icon — it always stays
           on screen. From sm up it looks as before. */}
       {/* A page can put its own title in the slot (the task screen: back, job, ⓘ) — then "Shop Floor" steps aside */}
-      <header className="group/hdr flex items-center justify-between gap-3 bg-white border-b px-3 py-2 sm:px-6 sm:py-3 shadow-sm">
+      <header className="group/hdr flex items-center justify-between gap-3 bg-card border-b px-3 py-2 sm:px-6 sm:py-3 shadow-sm">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <BrandLogo className="h-9 sm:h-11 group-has-[#operator-header-slot:not(:empty)]/hdr:max-sm:hidden" />
           <span className="hidden h-8 w-px shrink-0 bg-slate-200 sm:block group-has-[#operator-header-slot:not(:empty)]/hdr:hidden" />
-          <p className="truncate text-lg font-semibold text-foreground group-has-[#operator-header-slot:not(:empty)]/hdr:hidden">Shop Floor</p>
+          <div className="min-w-0 group-has-[#operator-header-slot:not(:empty)]/hdr:hidden">
+            <p className="truncate text-lg font-semibold text-foreground">{machineCode ?? 'Shop Floor'}</p>
+            {machineName && <p className="truncate text-xs text-muted-foreground">{machineName}</p>}
+          </div>
           <div id="operator-header-slot" ref={setHeaderSlot} className="min-w-0 flex-1 empty:hidden" />
         </div>
         <div className="flex shrink-0 items-center gap-2 sm:gap-4">
@@ -104,7 +104,7 @@ export function OperatorLayout() {
       </main>
 
       {/* Bottom navigation bar */}
-      <nav className="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-5 bg-white border-t shadow-[0_-1px_4px_rgba(0,0,0,0.06)]">
+      <nav className="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-5 bg-card border-t shadow-[0_-1px_4px_rgba(0,0,0,0.06)]">
         {navItems.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}

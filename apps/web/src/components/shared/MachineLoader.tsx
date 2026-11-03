@@ -1,0 +1,97 @@
+import { motion } from 'framer-motion'
+import { cn } from '@/lib/utils'
+
+interface Props {
+  fullScreen?: boolean
+  label?: string
+}
+
+export function MachineLoader({ fullScreen, label }: Props) {
+  return (
+    <div
+      role="status"
+      aria-label={label || 'Loading'}
+      className={cn(
+        'flex flex-col items-center justify-center gap-6',
+        fullScreen && 'fixed inset-0 z-50 bg-background',
+      )}
+    >
+      {/* CNC Spindle SVG */}
+      <div className="relative w-28 h-28">
+        {/* Outer static gear ring */}
+        <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full" fill="none">
+          {/* Gear teeth */}
+          {Array.from({ length: 12 }).map((_, i) => {
+            const angle = (i * 30 * Math.PI) / 180
+            const x1 = 50 + 44 * Math.cos(angle)
+            const y1 = 50 + 44 * Math.sin(angle)
+            const x2 = 50 + 38 * Math.cos(angle)
+            const y2 = 50 + 38 * Math.sin(angle)
+            return (
+              <line key={i} x1={x1} y1={y1} x2={x2} y2={y2}
+                stroke="hsl(216 75% 29%)" strokeWidth="5" strokeLinecap="round" />
+            )
+          })}
+          {/* Ring */}
+          <circle cx="50" cy="50" r="36" stroke="hsl(216 75% 29%)" strokeWidth="2" opacity="0.3" />
+          {/* Inner circle */}
+          <circle cx="50" cy="50" r="20" fill="hsl(215 25% 95%)" stroke="hsl(216 75% 29%)" strokeWidth="1.5" />
+        </svg>
+
+        {/* Spinning drill bit */}
+        <motion.svg
+          viewBox="0 0 100 100"
+          className="absolute inset-0 w-full h-full"
+          fill="none"
+          animate={{ rotate: 360 }}
+          transition={{ duration: 1.4, ease: 'linear', repeat: Infinity }}
+        >
+          {/* Cross arms */}
+          <line x1="50" y1="30" x2="50" y2="70" stroke="hsl(216 75% 29%)" strokeWidth="3" strokeLinecap="round" />
+          <line x1="30" y1="50" x2="70" y2="50" stroke="hsl(216 75% 29%)" strokeWidth="3" strokeLinecap="round" />
+          <line x1="36" y1="36" x2="64" y2="64" stroke="hsl(216 75% 29%)" strokeWidth="1.5" strokeLinecap="round" opacity="0.5" />
+          <line x1="64" y1="36" x2="36" y2="64" stroke="hsl(216 75% 29%)" strokeWidth="1.5" strokeLinecap="round" opacity="0.5" />
+          {/* Center dot */}
+          <circle cx="50" cy="50" r="4" fill="hsl(216 75% 29%)" />
+        </motion.svg>
+
+        {/* Orbiting sparks */}
+        {[0, 120, 240].map((deg, i) => (
+          <motion.div
+            key={i}
+            className="absolute inset-0"
+            animate={{ rotate: [deg, deg + 360] }}
+            transition={{ duration: 1.8, ease: 'linear', repeat: Infinity, delay: i * 0.2 }}
+          >
+            <motion.div
+              className="absolute"
+              style={{ top: '4px', left: '50%', transform: 'translateX(-50%)' }}
+              animate={{ scale: [0.5, 1.2, 0.5], opacity: [0.4, 1, 0.4] }}
+              transition={{ duration: 1.8, repeat: Infinity, delay: i * 0.2 }}
+            >
+              <div className="h-2 w-2 rounded-full bg-amber-400" />
+            </motion.div>
+          </motion.div>
+        ))}
+      </div>
+
+      {/* Toolpath scanlines */}
+      <div className="flex flex-col gap-1.5 w-32">
+        {[0, 0.25].map((delay, i) => (
+          <div key={i} className="h-0.5 w-full rounded-full bg-muted overflow-hidden">
+            <motion.div
+              className="h-full rounded-full bg-primary/60"
+              initial={{ x: '-100%' }}
+              animate={{ x: '100%' }}
+              transition={{ duration: 1.2, ease: 'easeInOut', repeat: Infinity, repeatDelay: 0.3, delay }}
+            />
+          </div>
+        ))}
+      </div>
+
+      {label && (
+        <p className="text-xs text-muted-foreground tracking-widest uppercase">{label}</p>
+      )}
+    </div>
+  )
+}

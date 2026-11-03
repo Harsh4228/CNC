@@ -34,8 +34,8 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
   const { drawing, revId } = usePrimaryRevision(itemId)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [elapsed, setElapsed] = useState(0)
-  const { data: aiStatus } = useQuery({ queryKey: ['ai-status'], queryFn: engineeringApi.getAiStatus, staleTime: 60_000 })
-  const { data: ext } = useQuery({
+  const { data: aiStatus, isLoading: aiStatusLoading } = useQuery({ queryKey: ['ai-status'], queryFn: engineeringApi.getAiStatus, staleTime: 60_000 })
+  const { data: ext, isLoading: extLoading } = useQuery({
     queryKey: ['item-dimensions', revId],
     queryFn: () => engineeringApi.getDrawingExtraction(revId!),
     enabled: !!revId,
@@ -100,7 +100,7 @@ export function DimensionLinksCard({ itemId, ops }: { itemId: string; ops: any[]
   const qc = useQueryClient()
   const { editing } = useEditMode()
   const { revId } = usePrimaryRevision(itemId)
-  const { data: ext } = useQuery({
+  const { data: ext, isLoading: dimsLoading } = useQuery({
     queryKey: ['item-dimensions', revId],
     queryFn: () => engineeringApi.getDrawingExtraction(revId!),
     enabled: !!revId,

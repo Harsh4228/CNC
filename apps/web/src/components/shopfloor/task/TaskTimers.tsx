@@ -125,7 +125,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
   const booked = Object.entries(timeline.minutesByActivity).filter(([, m]) => (m ?? 0) > 0) as [ActivityType, number][]
 
   return (
-    <div className={cn('space-y-3 rounded-xl border bg-white p-4 shadow-sm', className)}>
+    <div className={cn('space-y-2.5 rounded-xl border bg-card p-3 shadow-sm sm:p-4', className)}>
       <div className="space-y-0.5">
         <p className="flex items-center gap-2 text-lg font-bold"><Timer className="h-5 w-5" />Work timer</p>
         <p className="text-sm text-muted-foreground">
@@ -153,8 +153,8 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
                 title={block ?? undefined}
                 onClick={() => tap(a.key, a.perPiece ? piece : null)}
                 className={cn(
-                  'flex h-[4.5rem] min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 text-center text-sm font-semibold leading-tight transition-colors disabled:cursor-not-allowed',
-                  running ? `${TONE[a.key]} border-transparent text-white` : 'border-slate-200 bg-white text-slate-800 hover:border-slate-400',
+                  'flex min-h-[3.5rem] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-1 py-1.5 text-center text-xs font-semibold leading-tight sm:min-h-[4.5rem] sm:gap-1 sm:text-sm transition-colors disabled:cursor-not-allowed',
+                  running ? `${TONE[a.key]} border-transparent text-white` : 'border-border bg-card text-foreground hover:border-border/80',
                   (!canAct || block) && 'opacity-40',
                 )}
               >
@@ -166,7 +166,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
             type="button"
             disabled={!canStop || !current}
             onClick={() => tap(null, null)}
-            className="flex h-[4.5rem] min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-slate-400 bg-slate-100 px-1 text-sm font-semibold text-slate-800 disabled:opacity-40"
+            className="flex min-h-[3.5rem] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-border bg-muted px-1 py-1.5 text-xs font-semibold sm:min-h-[4.5rem] sm:text-sm text-foreground disabled:opacity-40"
           >
             <Square className="h-6 w-6" />Stop
           </button>
@@ -178,7 +178,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-semibold">Total {minutes(timeline.totalMin)}</span>
             {booked.map(([a, m]) => (
-              <span key={a} className="rounded-full bg-slate-100 px-2.5 py-0.5">{ACTIVITY_LABEL[a]} {minutes(m)}</span>
+              <span key={a} className="rounded-full bg-muted px-2.5 py-0.5">{ACTIVITY_LABEL[a]} {minutes(m)}</span>
             ))}
             {timeline.recent.length > 0 && (
               <Button variant="ghost" size="sm" className="ml-auto h-10 min-w-[2.5rem]" onClick={() => setShowLog((v) => !v)}>

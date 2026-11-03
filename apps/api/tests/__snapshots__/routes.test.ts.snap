@@ -41,6 +41,9 @@ exports[`routes of every module stay the same 1`] = `
     "POST /users  handlers=4",
     "GET /users  handlers=4",
     "PUT /users/:id  handlers=4",
+    "GET /tablet/machines  handlers=2",
+    "GET /tablet/operators  handlers=2",
+    "POST /tablet/login  handlers=1",
   ],
   "dashboard/dashboard.routes.ts": [
     "GET /management  handlers=3",
@@ -288,6 +291,11 @@ exports[`routes of every module stay the same 1`] = `
     "PUT /shifts/:id  handlers=3",
     "GET /reject-reasons  handlers=2",
     "POST /reject-reasons  handlers=3",
+    "GET /cutting-inserts  handlers=2",
+    "GET /cutting-inserts/:id  handlers=2",
+    "POST /cutting-inserts  handlers=2",
+    "PUT /cutting-inserts/:id  handlers=3",
+    "POST /cutting-inserts/:id/stock  handlers=3",
   ],
   "notifications/notifications.routes.ts": [
     "GET /  handlers=2",
@@ -324,6 +332,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /vendors/:id/performance  handlers=3",
   ],
   "production/production.routes.ts": [
+    "GET /live  handlers=2",
     "GET /work-orders/:id/board  handlers=3",
     "GET /work-orders/:id/pieces  handlers=3",
     "POST /work-orders/:id/resume  handlers=3",
@@ -341,6 +350,7 @@ exports[`routes of every module stay the same 1`] = `
     "POST /tasks/:id/receive  handlers=3",
     "GET /work-orders  handlers=3",
     "POST /work-orders  handlers=3",
+    "GET /work-orders/stock-to-plan  handlers=3",
     "GET /work-orders/:id  handlers=3",
     "PUT /work-orders/:id  handlers=3",
     "POST /work-orders/:id/release  handlers=3",
