@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 // Work orders: list (with KPI summary), detail, create (optionally from a Sales Order line), update, release
 // (operations + 1 lot + 1 task per operation, one transaction), hold, cancel, job cards and time analysis.
 // Resume and finished goods are task actions (task.controller.ts).
@@ -31,6 +32,10 @@ const CLOSED_WO: WoStatus[] = ['COMPLETED', 'CLOSED', 'CANCELLED']
 export const workOrderController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        ...tableColumns(workOrders, ['id', 'woNo', 'soId', 'soItemId', 'qty', 'qtyCompleted', 'qtyRejected', 'startDate', 'dueDate', 'priority', 'status']),
+        itemName: items.name, itemCode: items.code, 'item.name': items.name, 'item.code': items.code,
+      }, workOrders.id)
       const params = req.query as unknown as ListWorkOrdersQuery
       const page = params.page ?? 1
       const pageSize = params.pageSize ?? 20
@@ -68,10 +73,10 @@ export const workOrderController = {
         .leftJoin(items, eq(workOrders.itemId, items.id))
         .leftJoin(salesOrders, eq(workOrders.soId, salesOrders.id))
         .leftJoin(customers, eq(salesOrders.customerId, customers.id))
-        .where(where(conditions))
+        .where(tq.whereWith(where(conditions)))
         .limit(pageSize)
         .offset(offset)
-        .orderBy(desc(workOrders.createdAt))
+        .orderBy(...tq.orderBy(desc(workOrders.createdAt)))
 
       const enriched = woList.map(wo => ({
         ...wo,
@@ -95,7 +100,7 @@ export const workOrderController = {
         })
         .from(workOrders)
         .leftJoin(items, eq(workOrders.itemId, items.id))
-        .where(where(conditions))
+        .where(tq.whereWith(where(conditions)))
 
       const r = {
         items: enriched,

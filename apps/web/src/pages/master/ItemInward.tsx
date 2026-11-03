@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -17,13 +18,15 @@ type Row = {
 }
 
 export default function ItemInward() {
+  const tableQuery = useTableQuery('pages-master-item-inward')
+
+
   const navigate = useNavigate()
-  const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<string | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['item-receipts', page],
-    queryFn: () => storesApi.getItemReceipts({ page, pageSize: 20 }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['item-receipts', ...tableQuery.queryKey],
+    queryFn: () => storesApi.getItemReceipts({ ...tableQuery.params }),
   })
   const { data: detail } = useQuery({
     queryKey: ['item-receipt', selected],
@@ -44,10 +47,9 @@ export default function ItemInward() {
       id: 'challan', header: 'Challan',
       cell: ({ row: { original: r } }) => (
         <div className="text-xs"><p className="font-mono">{r.challanNo}</p><p className="text-muted-foreground">{formatDate(r.challanDate)}</p></div>
-      ),
-    },
-    { accessorKey: 'lineCount', header: 'Lines' },
-    { accessorKey: 'totalQty', header: 'Accepted qty', cell: ({ getValue }) => Number(getValue()).toLocaleString('en-IN') },
+      ), accessorFn: (record) => [record?.challanNo, record?.challanDate].filter(value => value !== null && value !== undefined).join(' ')},
+    { accessorKey: 'lineCount', header: 'Lines' , meta: { filterType: 'number' }},
+    { accessorKey: 'totalQty', header: 'Accepted qty', cell: ({ getValue }) => Number(getValue()).toLocaleString('en-IN') , meta: { filterType: 'number' }},
     {
       id: 'actions', header: '',
       cell: ({ row }) => <Button variant="outline" size="sm" onClick={() => setSelected(row.original.id)}><Eye className="mr-1 h-3 w-3" />View</Button>,
@@ -62,12 +64,12 @@ export default function ItemInward() {
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Item Inward' }]}
         actions={<Button onClick={() => navigate('/master/item-inward/new')}><Plus className="mr-2 h-4 w-4" />Receive Items</Button>}
       />
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Row>(params => storesApi.getItemReceipts({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
       />
       <Modal open={!!selected} onOpenChange={(o) => { if (!o) setSelected(null) }}
         title={detail ? `Receipt ${detail.receiptNo}` : 'Receipt'} description={detail ? `${detail.party ?? ''} · Challan ${detail.challanNo}` : ''}>

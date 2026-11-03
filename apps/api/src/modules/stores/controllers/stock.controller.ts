@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, or, ilike, count, asc, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -13,13 +14,14 @@ export const stockController = {
   // Stock overview (paginated, with material join)
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(materials, ['code', 'name', 'materialType', 'unit', 'weightPerPieceKg']), materials.id)
       const params: Partial<StockQuery> = req.query as unknown as StockQuery
       const { page, pageSize, offset } = pageOf(params)
       const s = params.search ? `%${params.search}%` : undefined
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         eq(materials.isActive, true),
         s ? or(ilike(materials.name, s), ilike(materials.code, s)) : undefined,
-      ])
+      ]))
 
       const rows = await db
         .select({
@@ -36,7 +38,7 @@ export const stockController = {
         .leftJoin(materialLots, eq(materialLots.materialId, materials.id))
         .where(where)
         .groupBy(materials.id)
-        .orderBy(materials.name)
+        .orderBy(...tq.orderBy(materials.name))
         .limit(pageSize)
         .offset(offset)
 

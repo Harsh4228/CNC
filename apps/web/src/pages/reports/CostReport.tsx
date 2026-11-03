@@ -42,7 +42,7 @@ export default function CostReport() {
     queryFn: () => masterApi.getCustomers({ pageSize: 100 }),
   })
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['cost-report', dateFrom, dateTo, customerFilter],
     queryFn: () => financeApi.getCostReport({ dateFrom, dateTo, customerId: customerFilter !== 'ALL' ? customerFilter : undefined }),
   })
@@ -57,9 +57,9 @@ export default function CostReport() {
     { accessorKey: 'customerName', header: 'Customer' },
     { accessorKey: 'itemName', header: 'Item' },
     { accessorKey: 'revenue', header: 'Revenue', cell: ({ row }) => <span className="font-medium">{formatCurrency(row.original.revenue)}</span> },
-    { accessorKey: 'materialCost', header: 'Material', cell: ({ row }) => formatCurrency(row.original.materialCost) },
-    { accessorKey: 'laborCost', header: 'Labor', cell: ({ row }) => formatCurrency(row.original.laborCost) },
-    { accessorKey: 'machineCost', header: 'Machine', cell: ({ row }) => formatCurrency(row.original.machineCost) },
+    { accessorKey: 'materialCost', header: 'Material', cell: ({ row }) => formatCurrency(row.original.materialCost) , meta: { filterType: 'number' }},
+    { accessorKey: 'laborCost', header: 'Labor', cell: ({ row }) => formatCurrency(row.original.laborCost) , meta: { filterType: 'number' }},
+    { accessorKey: 'machineCost', header: 'Machine', cell: ({ row }) => formatCurrency(row.original.machineCost) , meta: { filterType: 'number' }},
     {
       accessorKey: 'profit',
       header: 'Profit',
@@ -90,8 +90,7 @@ export default function CostReport() {
             </div>
           </div>
         )
-      },
-    },
+      }, meta: { filterType: 'number' }},
   ]
 
   return (
@@ -138,7 +137,7 @@ export default function CostReport() {
           <Card>
             <CardHeader><CardTitle>Cost Breakdown per Sales Order</CardTitle></CardHeader>
             <CardContent>
-              <DataTable columns={columns} data={byOrder} isLoading={isLoading} />
+              <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-reports-cost-report" columns={columns} data={byOrder} isLoading={isLoading} />
             </CardContent>
           </Card>
         </TabsContent>

@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
+import { useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -20,11 +21,12 @@ import type { Machine } from '@/types'
 type Tab = 'machines' | 'cost-heads'
 
 export default function Machines() {
+  const tableQuery = useTableQuery('pages-master-machines')
+
+
   const navigate = useNavigate()
   const { canAccess } = usePermissions()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const costHeadsRef = useRef<CostHeadsPanelHandle>(null)
 
   // Cost heads are cost data: the tab is only offered to cost roles (backend enforces the same)
@@ -32,9 +34,9 @@ export default function Machines() {
   const tab: Tab = showCostHeads && searchParams.get('tab') === 'cost-heads' ? 'cost-heads' : 'machines'
   const setTab = (next: string) => setSearchParams(next === 'cost-heads' ? { tab: next } : {}, { replace: true })
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['machines', page, search],
-    queryFn: () => masterApi.getMachines({ page, limit: 20, search }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['machines', ...tableQuery.queryKey],
+    queryFn: () => masterApi.getMachines({ ...tableQuery.params }),
   })
 
   // hourlyRate is only sent to roles with cost access
@@ -43,15 +45,14 @@ export default function Machines() {
   const columns: ColumnDef<Machine>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'controlType', header: 'Control', cell: ({ getValue }) => enumLabel(getValue() as string) },
-    { accessorKey: 'machineType', header: 'Type', cell: ({ getValue }) => enumLabel(getValue() as string) },
+    { accessorKey: 'controlType', header: 'Control', cell: ({ getValue }) => enumLabel(getValue() as string) , meta: { filterType: 'select' }},
+    { accessorKey: 'machineType', header: 'Type', cell: ({ getValue }) => enumLabel(getValue() as string) , meta: { filterType: 'select' }},
     { accessorKey: 'manufacturer', header: 'Manufacturer', cell: ({ getValue }) => (getValue() as string) || '-' },
     { accessorKey: 'location', header: 'Location', cell: ({ getValue }) => (getValue() as string) || '-' },
     {
       accessorKey: 'hourlyRate', header: 'Hourly Rate',
-      cell: ({ getValue }) => getValue() != null ? formatCurrency(Number(getValue())) : <span className="text-muted-foreground">-</span>,
-    },
-    { accessorKey: 'currentStatus', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+      cell: ({ getValue }) => getValue() != null ? formatCurrency(Number(getValue())) : <span className="text-muted-foreground">-</span>, meta: { filterType: 'number' }},
+    { accessorKey: 'currentStatus', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
@@ -68,14 +69,14 @@ export default function Machines() {
   ]
 
   const machinesTable = (
-    <DataTable
+    <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Machine>(params => masterApi.getMachines({ ...params }))}
       columns={showRate ? columns : columns.filter((c) => (c as { accessorKey?: string }).accessorKey !== 'hourlyRate')}
       data={data?.items || []}
       isLoading={isLoading}
       pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-      onPageChange={setPage}
+      {...tableQuery.tableProps}
       searchable
-      onSearch={setSearch}
+
       searchPlaceholder="Search machines..."
       onRowClick={(row) => navigate(`/master/machines/${row.id}`)}
     />

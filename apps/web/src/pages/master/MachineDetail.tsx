@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -42,27 +43,27 @@ function MachineDetailPage() {
   // Cost data reaches only roles with costing.view (the API strips it for everyone else)
   const { canEdit, can } = usePermissions()
 
-  const { data: machine, isLoading } = useQuery<Machine>({
+  const { data: machine, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery<Machine>({
     queryKey: ['machine', id],
     queryFn: () => masterApi.getMachine(id!),
     enabled: !!id,
   })
 
-  const { data: pmSchedules = [] } = useQuery({
+  const { data: pmSchedules = [] , error: tableReadError1, refetch: retryReadTable1 } = useQuery({
     queryKey: ['machine-pm-schedules', id],
     queryFn: () => maintenanceApi.getPMSchedules({ machineId: id }),
     enabled: !!id,
     select: (d: any) => Array.isArray(d) ? d : d?.items ?? [],
   })
 
-  const { data: maintenanceTickets = [] } = useQuery({
+  const { data: maintenanceTickets = [] , error: tableReadError2, refetch: retryReadTable2 } = useQuery({
     queryKey: ['machine-maintenance-history', id],
     queryFn: () => maintenanceApi.getTickets({ machineId: id }),
     enabled: !!id,
     select: (d: any) => Array.isArray(d) ? d : d?.items ?? [],
   })
 
-  const { data: activeJobCards = [] } = useQuery({
+  const { data: activeJobCards = [] , error: tableReadError4, refetch: retryReadTable4 } = useQuery({
     queryKey: ['machine-active-jobs', id],
     queryFn: () => productionApi.getJobCards({ machineId: id, status: 'IN_PROGRESS' }),
     enabled: !!id,
@@ -75,7 +76,7 @@ function MachineDetailPage() {
     enabled: !!id,
   })
 
-  const { data: machineHistory = [] } = useQuery({
+  const { data: machineHistory = [] , error: tableReadError3, refetch: retryReadTable3 } = useQuery({
     queryKey: ['machine-history', id],
     queryFn: () => masterApi.getMachineHistory(id!),
     enabled: !!id,
@@ -358,32 +359,32 @@ function MachineDetailPage() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b">
-                          <th className="pb-2 text-left font-medium text-muted-foreground">Cost Head</th>
-                          <th className="pb-2 text-left font-medium text-muted-foreground">Category</th>
-                          <th className="pb-2 text-right font-medium text-muted-foreground">Amount</th>
-                          <th className="pb-2 text-right font-medium text-muted-foreground">₹ / hour</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {costs.map((c) => (
-                          <tr key={c.id}>
-                            <td className="py-2 font-medium">
-                              {c.costHeadName}
-                              {c.notes && <p className="text-xs font-normal text-muted-foreground">{c.notes}</p>}
-                            </td>
-                            <td className="py-2 text-muted-foreground">{enumLabel(c.category)}</td>
-                            <td className="py-2 text-right">
-                              {formatCurrency(Number(c.amount))}{' '}
-                              <span className="text-xs text-muted-foreground">{COST_BASIS_LABEL[c.basis].replace('₹ ', '')}</span>
-                            </td>
-                            <td className="py-2 text-right font-mono">{formatCurrency(c.perHour)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <DataTable<NonNullable<typeof costs>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-master-machine-detail-detail-1" data={costs ?? []} columns={[
+                        {
+                            id: 'costHeadName', header: "Cost Head", accessorFn: (c, index) => c?.costHeadName, meta: { filterType: 'number' }, cell: ({ row }) => {
+                                const c = row.original;
+                                return <div className="py-2 font-medium">{c.costHeadName}{c.notes && <p className="text-xs font-normal text-muted-foreground">{c.notes}</p>}</div>;
+                            }
+                        },
+                        {
+                            id: 'category', header: "Category", accessorFn: (c, index) => c?.category, cell: ({ row }) => {
+                                const c = row.original;
+                                return <div className="py-2 text-muted-foreground">{enumLabel(c.category)}</div>;
+                            }
+                        },
+                        {
+                            id: 'amount', header: "Amount", accessorFn: (c, index) => Number(c?.amount), meta: { filterType: 'number' }, cell: ({ row }) => {
+                                const c = row.original;
+                                return <div className="py-2 text-right">{formatCurrency(Number(c.amount))}{' '}<span className="text-xs text-muted-foreground">{COST_BASIS_LABEL[c.basis].replace('₹ ', '')}</span></div>;
+                            }
+                        },
+                        {
+                            id: 'perHour', header: "₹ / hour", accessorFn: (c, index) => c?.perHour, cell: ({ row }) => {
+                                const c = row.original;
+                                return <div className="py-2 text-right font-mono">{formatCurrency(c.perHour)}</div>;
+                            }
+                        }
+                    ]} />
                   </div>
                 )}
               </CardContent>
@@ -409,35 +410,41 @@ function MachineDetailPage() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="pb-2 text-left font-medium text-muted-foreground">PM Type</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Frequency</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Last Done</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Next Due</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {(pmSchedules as any[]).map((pm: any) => {
-                        const isOverdue = pm.nextDueAt && new Date(pm.nextDueAt) < new Date()
-                        return (
-                          <tr key={pm.id} className="py-2">
-                            <td className="py-2 font-medium">{pm.pmType}</td>
-                            <td className="py-2 text-muted-foreground">Every {pm.frequencyDays} days</td>
-                            <td className="py-2">{formatDate(pm.lastDoneAt) || '—'}</td>
-                            <td className="py-2">{formatDate(pm.nextDueAt) || '—'}</td>
-                            <td className="py-2">
-                              <Badge variant={isOverdue ? 'destructive' : 'outline'}>
-                                {isOverdue ? 'Overdue' : 'Scheduled'}
-                              </Badge>
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
+                  <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError1 ? String(tableReadError1) : undefined} onRetry={() => { void retryReadTable1() }} tableId="pages-master-machine-detail-detail-2" data={(pmSchedules as any[]) ?? []} columns={[
+                      {
+                          id: 'pmType', header: "PM Type", accessorFn: (pm, index) => pm?.pmType, cell: ({ row }) => {
+                              const pm = row.original;
+                              return <div className="py-2 font-medium">{pm.pmType}</div>;
+                          }
+                      },
+                      {
+                          id: 'frequencyDays', header: "Frequency", accessorFn: (pm, index) => pm?.frequencyDays, cell: ({ row }) => {
+                              const pm = row.original;
+                              return <div className="py-2 text-muted-foreground">Every {pm.frequencyDays}days</div>;
+                          }
+                      },
+                      {
+                          id: 'lastDoneAt', header: "Last Done", accessorFn: (pm, index) => pm?.lastDoneAt, cell: ({ row }) => {
+                              const pm = row.original;
+                              return <div className="py-2">{formatDate(pm.lastDoneAt) || '—'}</div>;
+                          }
+                      },
+                      {
+                          id: 'nextDueAt', header: "Next Due", accessorFn: (pm, index) => pm?.nextDueAt, meta: { filterType: 'date' }, cell: ({ row }) => {
+                              const pm = row.original;
+                              return <div className="py-2">{formatDate(pm.nextDueAt) || '—'}</div>;
+                          }
+                      },
+                      {
+                          id: 'column4', header: "Status", accessorFn: (pm, index) => { const isOverdue = pm?.nextDueAt && new Date(pm?.nextDueAt) < new Date(); return isOverdue ? 'Overdue' : 'Scheduled'; }, cell: ({ row }) => {
+                              const pm = row.original;
+                              const isOverdue = pm.nextDueAt && new Date(pm.nextDueAt) < new Date();
+                              return <div className="py-2"><Badge variant={isOverdue ? 'destructive' : 'outline'}>
+                                                  {isOverdue ? 'Overdue' : 'Scheduled'}
+                                                </Badge></div>;
+                          }
+                      }
+                  ]} />
                 </div>
               )}
             </CardContent>
@@ -461,34 +468,44 @@ function MachineDetailPage() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Ticket No.</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Type</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Priority</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Reported</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Status</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Description</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {(maintenanceTickets as any[]).map((ticket: any) => (
-                        <tr key={ticket.id}>
-                          <td className="py-2 font-mono text-xs">{ticket.ticketNo}</td>
-                          <td className="py-2">{ticket.ticketType}</td>
-                          <td className="py-2">
-                            <StatusBadge status={ticket.priority} />
-                          </td>
-                          <td className="py-2 text-muted-foreground">{formatDate(ticket.reportedAt)}</td>
-                          <td className="py-2">
-                            <StatusBadge status={ticket.status} />
-                          </td>
-                          <td className="py-2 max-w-xs truncate text-muted-foreground">{ticket.description}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError2 ? String(tableReadError2) : undefined} onRetry={() => { void retryReadTable2() }} tableId="pages-master-machine-detail-detail-3" data={(maintenanceTickets as any[]) ?? []} columns={[
+                      {
+                          id: 'ticketNo', header: "Ticket No.", accessorFn: (ticket, index) => ticket?.ticketNo, cell: ({ row }) => {
+                              const ticket = row.original;
+                              return <div className="py-2 font-mono text-xs">{ticket.ticketNo}</div>;
+                          }
+                      },
+                      {
+                          id: 'ticketType', header: "Type", accessorFn: (ticket, index) => ticket?.ticketType, cell: ({ row }) => {
+                              const ticket = row.original;
+                              return <div className="py-2">{ticket.ticketType}</div>;
+                          }
+                      },
+                      {
+                          id: 'priority', header: "Priority", accessorFn: (ticket, index) => ticket?.priority, cell: ({ row }) => {
+                              const ticket = row.original;
+                              return <div className="py-2"><StatusBadge status={ticket.priority}/></div>;
+                          }
+                      },
+                      {
+                          id: 'reportedAt', header: "Reported", accessorFn: (ticket, index) => ticket?.reportedAt, cell: ({ row }) => {
+                              const ticket = row.original;
+                              return <div className="py-2 text-muted-foreground">{formatDate(ticket.reportedAt)}</div>;
+                          }
+                      },
+                      {
+                          id: 'status', header: "Status", accessorFn: (ticket, index) => ticket?.status, cell: ({ row }) => {
+                              const ticket = row.original;
+                              return <div className="py-2"><StatusBadge status={ticket.status}/></div>;
+                          }
+                      },
+                      {
+                          id: 'description', header: "Description", accessorFn: (ticket, index) => ticket?.description, cell: ({ row }) => {
+                              const ticket = row.original;
+                              return <div className="py-2 max-w-xs truncate text-muted-foreground">{ticket.description}</div>;
+                          }
+                      }
+                  ]} />
                 </div>
               )}
             </CardContent>
@@ -540,32 +557,50 @@ function MachineDetailPage() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b">
-                          <th className="pb-2 text-left font-medium text-muted-foreground">Job Card</th>
-                          <th className="pb-2 text-left font-medium text-muted-foreground">Operation</th>
-                          <th className="pb-2 text-left font-medium text-muted-foreground">Operator</th>
-                          <th className="pb-2 text-right font-medium text-muted-foreground">Good</th>
-                          <th className="pb-2 text-right font-medium text-muted-foreground">Reject</th>
-                          <th className="pb-2 text-left font-medium text-muted-foreground">Completed</th>
-                          <th className="pb-2 text-left font-medium text-muted-foreground">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {(machineHistory as any[]).map((jc: any) => (
-                          <tr key={jc.id}>
-                            <td className="py-2 font-mono text-xs">{jc.jcNo}</td>
-                            <td className="py-2">{jc.operation?.name ?? '-'}</td>
-                            <td className="py-2">{jc.operator?.name ?? '-'}</td>
-                            <td className="py-2 text-right">{jc.goodQty ?? '-'}</td>
-                            <td className="py-2 text-right text-destructive">{Number(jc.rejectQty) > 0 ? jc.rejectQty : '-'}</td>
-                            <td className="py-2 text-muted-foreground">{formatDate(jc.completedAt)}</td>
-                            <td className="py-2"><StatusBadge status={jc.status} /></td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError3 ? String(tableReadError3) : undefined} onRetry={() => { void retryReadTable3() }} tableId="pages-master-machine-detail-detail-4" data={(machineHistory as any[]) ?? []} columns={[
+                        {
+                            id: 'jcNo', header: "Job Card", accessorFn: (jc, index) => jc?.jcNo, cell: ({ row }) => {
+                                const jc = row.original;
+                                return <div className="py-2 font-mono text-xs">{jc.jcNo}</div>;
+                            }
+                        },
+                        {
+                            id: 'operation', header: "Operation", accessorFn: (jc, index) => jc?.operation?.name, cell: ({ row }) => {
+                                const jc = row.original;
+                                return <div className="py-2">{jc.operation?.name ?? '-'}</div>;
+                            }
+                        },
+                        {
+                            id: 'operator', header: "Operator", accessorFn: (jc, index) => jc?.operator?.name, cell: ({ row }) => {
+                                const jc = row.original;
+                                return <div className="py-2">{jc.operator?.name ?? '-'}</div>;
+                            }
+                        },
+                        {
+                            id: 'goodQty', header: "Good", accessorFn: (jc, index) => jc?.goodQty, cell: ({ row }) => {
+                                const jc = row.original;
+                                return <div className="py-2 text-right">{jc.goodQty ?? '-'}</div>;
+                            }, meta: { filterType: 'number' }
+                        },
+                        {
+                            id: 'rejectQty', header: "Reject", accessorFn: (jc, index) => jc?.rejectQty, cell: ({ row }) => {
+                                const jc = row.original;
+                                return <div className="py-2 text-right text-destructive">{Number(jc.rejectQty) > 0 ? jc.rejectQty : '-'}</div>;
+                            }, meta: { filterType: 'number' }
+                        },
+                        {
+                            id: 'completedAt', header: "Completed", accessorFn: (jc, index) => jc?.completedAt, cell: ({ row }) => {
+                                const jc = row.original;
+                                return <div className="py-2 text-muted-foreground">{formatDate(jc.completedAt)}</div>;
+                            }
+                        },
+                        {
+                            id: 'status', header: "Status", accessorFn: (jc, index) => jc?.status, cell: ({ row }) => {
+                                const jc = row.original;
+                                return <div className="py-2"><StatusBadge status={jc.status}/></div>;
+                            }
+                        }
+                    ]} />
                   </div>
                 )}
               </CardContent>
@@ -587,36 +622,56 @@ function MachineDetailPage() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Job Card No.</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Work Order</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Operation</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Operator</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Planned Qty</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Good Qty</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Started At</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {(activeJobCards as any[]).map((jc: any) => (
-                        <tr key={jc.id}>
-                          <td className="py-2 font-mono text-xs">{jc.jcNo}</td>
-                          <td className="py-2 font-mono text-xs">{jc.workOrder?.woNo ?? jc.woId}</td>
-                          <td className="py-2">{jc.operation?.name ?? '-'}</td>
-                          <td className="py-2">{jc.operator?.name ?? '-'}</td>
-                          <td className="py-2 text-right">{jc.plannedQty}</td>
-                          <td className="py-2 text-right">{jc.goodQty}</td>
-                          <td className="py-2 text-muted-foreground">{formatDate(jc.startedAt)}</td>
-                          <td className="py-2">
-                            <StatusBadge status={jc.status} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError4 ? String(tableReadError4) : undefined} onRetry={() => { void retryReadTable4() }} tableId="pages-master-machine-detail-detail-5" data={(activeJobCards as any[]) ?? []} columns={[
+                      {
+                          id: 'jcNo', header: "Job Card No.", accessorFn: (jc, index) => jc?.jcNo, cell: ({ row }) => {
+                              const jc = row.original;
+                              return <div className="py-2 font-mono text-xs">{jc.jcNo}</div>;
+                          }
+                      },
+                      {
+                          id: 'workOrder', header: "Work Order", accessorFn: (jc, index) => jc?.workOrder?.woNo ?? jc?.woId, cell: ({ row }) => {
+                              const jc = row.original;
+                              return <div className="py-2 font-mono text-xs">{jc.workOrder?.woNo ?? jc.woId}</div>;
+                          }
+                      },
+                      {
+                          id: 'operation', header: "Operation", accessorFn: (jc, index) => jc?.operation?.name, cell: ({ row }) => {
+                              const jc = row.original;
+                              return <div className="py-2">{jc.operation?.name ?? '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'operator', header: "Operator", accessorFn: (jc, index) => jc?.operator?.name, cell: ({ row }) => {
+                              const jc = row.original;
+                              return <div className="py-2">{jc.operator?.name ?? '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'plannedQty', header: "Planned Qty", accessorFn: (jc, index) => jc?.plannedQty, meta: { filterType: 'number' }, cell: ({ row }) => {
+                              const jc = row.original;
+                              return <div className="py-2 text-right">{jc.plannedQty}</div>;
+                          }
+                      },
+                      {
+                          id: 'goodQty', header: "Good Qty", accessorFn: (jc, index) => jc?.goodQty, meta: { filterType: 'number' }, cell: ({ row }) => {
+                              const jc = row.original;
+                              return <div className="py-2 text-right">{jc.goodQty}</div>;
+                          }
+                      },
+                      {
+                          id: 'startedAt', header: "Started At", accessorFn: (jc, index) => jc?.startedAt, cell: ({ row }) => {
+                              const jc = row.original;
+                              return <div className="py-2 text-muted-foreground">{formatDate(jc.startedAt)}</div>;
+                          }, meta: { filterType: 'date' }
+                      },
+                      {
+                          id: 'status', header: "Status", accessorFn: (jc, index) => jc?.status, cell: ({ row }) => {
+                              const jc = row.original;
+                              return <div className="py-2"><StatusBadge status={jc.status}/></div>;
+                          }
+                      }
+                  ]} />
                 </div>
               )}
             </CardContent>

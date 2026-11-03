@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 /**
  * ItemRoutingPanel — full manufacturing routing view for the Item Detail page.
  *
@@ -223,52 +224,76 @@ function OperationCard({
                 <Ruler className="h-3 w-3" /> Drawing Dimensions ({dimensions.length})
               </p>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b">
-                      <th className="pb-1 text-left font-medium text-muted-foreground w-8">#</th>
-                      <th className="pb-1 text-left font-medium text-muted-foreground">Feature</th>
-                      <th className="pb-1 text-right font-medium text-muted-foreground">Qty</th>
-                      <th className="pb-1 text-left font-medium text-muted-foreground">Type</th>
-                      <th className="pb-1 text-right font-medium text-muted-foreground">Nominal</th>
-                      <th className="pb-1 text-right font-medium text-muted-foreground">+Tol</th>
-                      <th className="pb-1 text-right font-medium text-muted-foreground">−Tol</th>
-                      <th className="pb-1 text-right font-medium text-muted-foreground text-green-700">UL</th>
-                      <th className="pb-1 text-right font-medium text-muted-foreground text-red-700">LL</th>
-                      <th className="pb-1 text-left font-medium text-muted-foreground">Unit</th>
-                      <th className="pb-1 text-left font-medium text-muted-foreground">Instrument</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {dimensions.map((dim: any) => {
-                      const ul = dim.limitType === 'REF' ? 'REF' : dim.limitType === 'MIN' ? null : dim.upperLimit ?? computeLimits(dim.nominalValue, dim.tolerancePlus, dim.toleranceMinus).ul
-                      const ll = dim.limitType === 'REF' ? 'REF' : dim.limitType === 'MAX' ? null : dim.lowerLimit ?? computeLimits(dim.nominalValue, dim.tolerancePlus, dim.toleranceMinus).ll
-                      return (
-                        <tr
-                          key={dim.id}
-                          className={dim.isCritical ? 'bg-amber-50/60' : 'hover:bg-muted/20'}
-                        >
-                          <td className="py-1 font-mono">
-                            {dim.isCritical && <Star className="inline h-3 w-3 fill-amber-400 text-amber-400 mr-0.5" />}
-                            {dim.balloonNo ?? '—'}
-                          </td>
-                          <td className="py-1 font-medium">{dim.dimensionName}</td>
-                          <td className="py-1 text-right font-mono">{dim.quantity > 1 ? `${dim.quantity}X` : '1'}</td>
-                          <td className="py-1">
-                            <Badge variant="outline" className="text-[10px] px-1 py-0">{dim.dimensionType}</Badge>
-                          </td>
-                          <td className="py-1 text-right font-mono">{dim.nominalValue ?? '—'}</td>
-                          <td className="py-1 text-right font-mono text-muted-foreground">{dim.toleranceText ?? dim.tolerancePlus ?? '—'}</td>
-                          <td className="py-1 text-right font-mono text-muted-foreground">{dim.limitType && dim.limitType !== 'BILATERAL' && dim.limitType !== 'NONE' ? dim.limitType : dim.toleranceMinus ?? '—'}</td>
-                          <td className="py-1 text-right font-mono text-green-700">{ul ?? '—'}</td>
-                          <td className="py-1 text-right font-mono text-red-700">{ll ?? '—'}</td>
-                          <td className="py-1 text-muted-foreground">{dim.unit ?? '—'}</td>
-                          <td className="py-1 text-muted-foreground">{dim.measuringInstrument ?? '—'}</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+                <DataTable<NonNullable<typeof dimensions>[number], unknown> tableId="pages-master-item-routing-panel-detail-1" data={dimensions ?? []} columns={[
+                    {
+                        id: 'isCritical', header: "#", accessorFn: (dim, index) => [dim?.isCritical && <Star className="inline h-3 w-3 fill-amber-400 text-amber-400 mr-0.5"/>, dim?.balloonNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                            const dim = row.original;
+                            return <div className="py-1 font-mono">{dim.isCritical && <Star className="inline h-3 w-3 fill-amber-400 text-amber-400 mr-0.5"/>}{dim.balloonNo ?? '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'dimensionName', header: "Feature", accessorFn: (dim, index) => dim?.dimensionName, cell: ({ row }) => {
+                            const dim = row.original;
+                            return <div className="py-1 font-medium">{dim.dimensionName}</div>;
+                        }
+                    },
+                    {
+                        id: 'quantity', header: "Qty", accessorFn: (dim, index) => `${dim?.quantity}X`, meta: { filterType: 'number' }, cell: ({ row }) => {
+                            const dim = row.original;
+                            return <div className="py-1 text-right font-mono">{dim.quantity > 1 ? `${dim.quantity}X` : '1'}</div>;
+                        }
+                    },
+                    {
+                        id: 'dimensionType', header: "Type", accessorFn: (dim, index) => dim?.dimensionType, cell: ({ row }) => {
+                            const dim = row.original;
+                            return <div className="py-1"><Badge variant="outline" className="text-[10px] px-1 py-0">{dim.dimensionType}</Badge></div>;
+                        }
+                    },
+                    {
+                        id: 'nominalValue', header: "Nominal", accessorFn: (dim, index) => dim?.nominalValue, cell: ({ row }) => {
+                            const dim = row.original;
+                            return <div className="py-1 text-right font-mono">{dim.nominalValue ?? '—'}</div>;
+                        }, meta: { filterType: 'number' }
+                    },
+                    {
+                        id: 'toleranceText', header: "+Tol", accessorFn: (dim, index) => dim?.toleranceText ?? dim?.tolerancePlus, cell: ({ row }) => {
+                            const dim = row.original;
+                            return <div className="py-1 text-right font-mono text-muted-foreground">{dim.toleranceText ?? dim.tolerancePlus ?? '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'limitType', header: "−Tol", accessorFn: (dim, index) => dim?.limitType, cell: ({ row }) => {
+                            const dim = row.original;
+                            return <div className="py-1 text-right font-mono text-muted-foreground">{dim.limitType && dim.limitType !== 'BILATERAL' && dim.limitType !== 'NONE' ? dim.limitType : dim.toleranceMinus ?? '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'column7', header: "UL", accessorFn: (dim, index) => { const ul = dim?.limitType === 'REF' ? 'REF' : dim?.limitType === 'MIN' ? null : dim?.upperLimit ?? computeLimits(dim?.nominalValue, dim?.tolerancePlus, dim?.toleranceMinus)?.ul; return ul; }, cell: ({ row }) => {
+                            const dim = row.original;
+                            const ul = dim.limitType === 'REF' ? 'REF' : dim.limitType === 'MIN' ? null : dim.upperLimit ?? computeLimits(dim.nominalValue, dim.tolerancePlus, dim.toleranceMinus).ul;
+                            return <div className="py-1 text-right font-mono text-green-700">{ul ?? '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'column8', header: "LL", accessorFn: (dim, index) => { const ll = dim?.limitType === 'REF' ? 'REF' : dim?.limitType === 'MAX' ? null : dim?.lowerLimit ?? computeLimits(dim?.nominalValue, dim?.tolerancePlus, dim?.toleranceMinus)?.ll; return ll; }, cell: ({ row }) => {
+                            const dim = row.original;
+                            const ll = dim.limitType === 'REF' ? 'REF' : dim.limitType === 'MAX' ? null : dim.lowerLimit ?? computeLimits(dim.nominalValue, dim.tolerancePlus, dim.toleranceMinus).ll;
+                            return <div className="py-1 text-right font-mono text-red-700">{ll ?? '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'unit', header: "Unit", accessorFn: (dim, index) => dim?.unit, cell: ({ row }) => {
+                            const dim = row.original;
+                            return <div className="py-1 text-muted-foreground">{dim.unit ?? '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'measuringInstrument', header: "Instrument", accessorFn: (dim, index) => dim?.measuringInstrument, cell: ({ row }) => {
+                            const dim = row.original;
+                            return <div className="py-1 text-muted-foreground">{dim.measuringInstrument ?? '—'}</div>;
+                        }
+                    }
+                ]} />
               </div>
             </div>
           )}
@@ -280,34 +305,56 @@ function OperationCard({
                 <Wrench className="h-3 w-3" /> Cutting Tools ({op.tools.length})
               </p>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b">
-                      <th className="pb-1 text-left font-medium text-muted-foreground">Pos.</th>
-                      <th className="pb-1 text-left font-medium text-muted-foreground">Tool</th>
-                      <th className="pb-1 text-left font-medium text-muted-foreground">Type</th>
-                      <th className="pb-1 text-left font-medium text-muted-foreground">Insert Grade</th>
-                      <th className="pb-1 text-right font-medium text-muted-foreground">Qty</th>
-                      <th className="pb-1 text-right font-medium text-muted-foreground">Life (pcs)</th>
-                      <th className="pb-1 text-right font-medium text-muted-foreground">Speed (m/min)</th>
-                      <th className="pb-1 text-right font-medium text-muted-foreground">Feed (mm/rev)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {op.tools.map((t: any) => (
-                      <tr key={t.id} className="hover:bg-muted/20">
-                        <td className="py-1 font-mono">{t.toolPosition ?? '—'}</td>
-                        <td className="py-1 font-medium">{t.tool?.name ?? '—'}</td>
-                        <td className="py-1 text-muted-foreground">{t.tool?.type ?? '—'}</td>
-                        <td className="py-1">{t.insertGrade ?? '—'}</td>
-                        <td className="py-1 text-right">{t.quantity}</td>
-                        <td className="py-1 text-right">{t.expectedLifePieces ?? '—'}</td>
-                        <td className="py-1 text-right">{t.cuttingSpeedMmin ?? '—'}</td>
-                        <td className="py-1 text-right">{t.feedMmRev ?? '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <DataTable<NonNullable<NonNullable<typeof op>['tools']>[number], unknown> tableId="pages-master-item-routing-panel-detail-2" data={op.tools ?? []} columns={[
+                    {
+                        id: 'toolPosition', header: "Pos.", accessorFn: (t, index) => t?.toolPosition, cell: ({ row }) => {
+                            const t = row.original;
+                            return <div className="py-1 font-mono">{t.toolPosition ?? '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'tool', header: "Tool", accessorFn: (t, index) => t?.tool?.name, cell: ({ row }) => {
+                            const t = row.original;
+                            return <div className="py-1 font-medium">{t.tool?.name ?? '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'tool2', header: "Type", accessorFn: (t, index) => t?.tool?.type, cell: ({ row }) => {
+                            const t = row.original;
+                            return <div className="py-1 text-muted-foreground">{t.tool?.type ?? '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'insertGrade', header: "Insert Grade", accessorFn: (t, index) => t?.insertGrade, cell: ({ row }) => {
+                            const t = row.original;
+                            return <div className="py-1">{t.insertGrade ?? '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'quantity', header: "Qty", accessorFn: (t, index) => t?.quantity, meta: { filterType: 'number' }, cell: ({ row }) => {
+                            const t = row.original;
+                            return <div className="py-1 text-right">{t.quantity}</div>;
+                        }
+                    },
+                    {
+                        id: 'expectedLifePieces', header: "Life (pcs)", accessorFn: (t, index) => t?.expectedLifePieces, cell: ({ row }) => {
+                            const t = row.original;
+                            return <div className="py-1 text-right">{t.expectedLifePieces ?? '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'cuttingSpeedMmin', header: "Speed (m/min)", accessorFn: (t, index) => t?.cuttingSpeedMmin, cell: ({ row }) => {
+                            const t = row.original;
+                            return <div className="py-1 text-right">{t.cuttingSpeedMmin ?? '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'feedMmRev', header: "Feed (mm/rev)", accessorFn: (t, index) => t?.feedMmRev, cell: ({ row }) => {
+                            const t = row.original;
+                            return <div className="py-1 text-right">{t.feedMmRev ?? '—'}</div>;
+                        }
+                    }
+                ]} />
               </div>
             </div>
           )}
@@ -319,30 +366,44 @@ function OperationCard({
                 <Gauge className="h-3 w-3" /> Inspection Gauges ({op.gauges.length})
               </p>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b">
-                      <th className="pb-1 text-left font-medium text-muted-foreground">Gauge</th>
-                      <th className="pb-1 text-left font-medium text-muted-foreground">Parameter</th>
-                      <th className="pb-1 text-right font-medium text-muted-foreground">Nominal (mm)</th>
-                      <th className="pb-1 text-right font-medium text-muted-foreground">+Tol</th>
-                      <th className="pb-1 text-right font-medium text-muted-foreground">−Tol</th>
-                      <th className="pb-1 text-left font-medium text-muted-foreground">Check Freq.</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {op.gauges.map((g: any) => (
-                      <tr key={g.id} className="hover:bg-muted/20">
-                        <td className="py-1 font-medium">{g.gauge?.name ?? '—'}</td>
-                        <td className="py-1">{g.parameter ?? '—'}</td>
-                        <td className="py-1 text-right font-mono">{g.nominalMm ?? '—'}</td>
-                        <td className="py-1 text-right font-mono text-green-700">{g.tolerancePlusMm != null ? `+${g.tolerancePlusMm}` : '—'}</td>
-                        <td className="py-1 text-right font-mono text-red-700">{g.toleranceMinusMm != null ? `-${g.toleranceMinusMm}` : '—'}</td>
-                        <td className="py-1">{g.checkFrequency ? `Every ${g.checkFrequency} pcs` : '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <DataTable<NonNullable<NonNullable<typeof op>['gauges']>[number], unknown> tableId="pages-master-item-routing-panel-detail-3" data={op.gauges ?? []} columns={[
+                    {
+                        id: 'gauge', header: "Gauge", accessorFn: (g, index) => g?.gauge?.name, cell: ({ row }) => {
+                            const g = row.original;
+                            return <div className="py-1 font-medium">{g.gauge?.name ?? '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'parameter', header: "Parameter", accessorFn: (g, index) => g?.parameter, cell: ({ row }) => {
+                            const g = row.original;
+                            return <div className="py-1">{g.parameter ?? '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'nominalMm', header: "Nominal (mm)", accessorFn: (g, index) => g?.nominalMm, cell: ({ row }) => {
+                            const g = row.original;
+                            return <div className="py-1 text-right font-mono">{g.nominalMm ?? '—'}</div>;
+                        }, meta: { filterType: 'number' }
+                    },
+                    {
+                        id: 'tolerancePlusMm', header: "+Tol", accessorFn: (g, index) => `+${g?.tolerancePlusMm}`, cell: ({ row }) => {
+                            const g = row.original;
+                            return <div className="py-1 text-right font-mono text-green-700">{g.tolerancePlusMm != null ? `+${g.tolerancePlusMm}` : '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'toleranceMinusMm', header: "−Tol", accessorFn: (g, index) => `-${g?.toleranceMinusMm}`, cell: ({ row }) => {
+                            const g = row.original;
+                            return <div className="py-1 text-right font-mono text-red-700">{g.toleranceMinusMm != null ? `-${g.toleranceMinusMm}` : '—'}</div>;
+                        }
+                    },
+                    {
+                        id: 'checkFrequency', header: "Check Freq.", accessorFn: (g, index) => `Every ${g?.checkFrequency} pcs`, cell: ({ row }) => {
+                            const g = row.original;
+                            return <div className="py-1">{g.checkFrequency ? `Every ${g.checkFrequency} pcs` : '—'}</div>;
+                        }
+                    }
+                ]} />
               </div>
             </div>
           )}

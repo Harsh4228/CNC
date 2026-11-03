@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -24,7 +25,7 @@ export default function ScrapStock() {
   const navigate = useNavigate()
   const { can } = usePermissions()
   const [adjusting, setAdjusting] = useState<TypeRow | null>(null)
-  const { data, isLoading } = useQuery<Stock>({ queryKey: ['scrap-stock'], queryFn: scrapApi.getStock })
+  const { data, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery<Stock>({ queryKey: ['scrap-stock'], queryFn: scrapApi.getStock })
   const t = data?.totals
 
   return (
@@ -57,39 +58,56 @@ export default function ScrapStock() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-muted-foreground">
-                  <th className="px-4 py-2 font-medium">Scrap type</th>
-                  <th className="px-4 py-2 text-right font-medium">Type price</th>
-                  <th className="px-4 py-2 text-right font-medium">In store</th>
-                  <th className="px-4 py-2 text-right font-medium">Produced</th>
-                  <th className="px-4 py-2 text-right font-medium">Sold</th>
-                  <th className="px-4 py-2 text-right font-medium">Sold for</th>
-                  <th className="px-4 py-2 text-right font-medium">Avg sold ₹/kg</th>
-                  <th className="px-4 py-2" />
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {data.types.map((r) => (
-                  <tr key={r.id} className={r.isActive ? '' : 'opacity-60'}>
-                    <td className="px-4 py-3">
-                      <p className="font-medium">{r.name}{!r.isActive && <Badge variant="outline" className="ml-2 text-xs">Inactive</Badge>}</p>
-                      <p className="font-mono text-xs text-muted-foreground">{r.code}</p>
-                    </td>
-                    <td className="px-4 py-3 text-right">{r.ratePerKg === null ? '-' : `${formatCurrency(r.ratePerKg)}/kg`}</td>
-                    <td className="px-4 py-3 text-right text-base font-semibold">{kg(r.onHandKg)}</td>
-                    <td className="px-4 py-3 text-right">{kg(r.producedKg)}</td>
-                    <td className="px-4 py-3 text-right">{kg(r.soldKg)}</td>
-                    <td className="px-4 py-3 text-right">{formatCurrency(r.soldAmount)}</td>
-                    <td className="px-4 py-3 text-right">{r.avgSoldRate === null ? '-' : formatCurrency(r.avgSoldRate)}</td>
-                    <td className="px-4 py-3 text-right">
-                      {can('scrap.manage') && <Button variant="ghost" size="sm" onClick={() => setAdjusting(r)}>Adjust</Button>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DataTable<NonNullable<NonNullable<typeof data>['types']>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-scrap-scrap-stock-detail-1" data={data.types ?? []} columns={[
+                {
+                    id: 'name', header: "Scrap type", accessorFn: (r, index) => [r?.name, r?.code]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                        const r = row.original;
+                        return <div className="px-4 py-3"><p className="font-medium">{r.name}{!r.isActive && <Badge variant="outline" className="ml-2 text-xs">Inactive</Badge>}</p><p className="font-mono text-xs text-muted-foreground">{r.code}</p></div>;
+                    }
+                },
+                {
+                    id: 'ratePerKg', header: "Type price", accessorFn: (r, index) => r?.ratePerKg === null ? '-' : `${formatCurrency(r?.ratePerKg)}/kg`, meta: { filterType: 'number' }, cell: ({ row }) => {
+                        const r = row.original;
+                        return <div className="px-4 py-3 text-right">{r.ratePerKg === null ? '-' : `${formatCurrency(r.ratePerKg)}/kg`}</div>;
+                    }
+                },
+                {
+                    id: 'onHandKg', header: "In store", accessorFn: (r, index) => r?.onHandKg, cell: ({ row }) => {
+                        const r = row.original;
+                        return <div className="px-4 py-3 text-right text-base font-semibold">{kg(r.onHandKg)}</div>;
+                    }
+                },
+                {
+                    id: 'producedKg', header: "Produced", accessorFn: (r, index) => r?.producedKg, meta: { filterType: 'number' }, cell: ({ row }) => {
+                        const r = row.original;
+                        return <div className="px-4 py-3 text-right">{kg(r.producedKg)}</div>;
+                    }
+                },
+                {
+                    id: 'soldKg', header: "Sold", accessorFn: (r, index) => r?.soldKg, meta: { filterType: 'number' }, cell: ({ row }) => {
+                        const r = row.original;
+                        return <div className="px-4 py-3 text-right">{kg(r.soldKg)}</div>;
+                    }
+                },
+                {
+                    id: 'soldAmount', header: "Sold for", accessorFn: (r, index) => r?.soldAmount, meta: { filterType: 'number' }, cell: ({ row }) => {
+                        const r = row.original;
+                        return <div className="px-4 py-3 text-right">{formatCurrency(r.soldAmount)}</div>;
+                    }
+                },
+                {
+                    id: 'avgSoldRate', header: "Avg sold ₹/kg", accessorFn: (r, index) => r?.avgSoldRate === null ? '-' : formatCurrency(r?.avgSoldRate), meta: { filterType: 'number' }, cell: ({ row }) => {
+                        const r = row.original;
+                        return <div className="px-4 py-3 text-right">{r.avgSoldRate === null ? '-' : formatCurrency(r.avgSoldRate)}</div>;
+                    }
+                },
+                {
+                    id: 'actions7', header: "", enableSorting: false, enableColumnFilter: false, cell: ({ row }) => {
+                        const r = row.original;
+                        return <div className="px-4 py-3 text-right">{can('scrap.manage') && <Button variant="ghost" size="sm" onClick={() => setAdjusting(r)}>Adjust</Button>}</div>;
+                    }
+                }
+            ]} />
           </div>
         )}
       </div>

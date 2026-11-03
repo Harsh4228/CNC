@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, gte, lte, inArray, ne, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -104,25 +105,26 @@ const calculateIncentives = async (from: Date, to: Date) => {
 export const incentiveController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(incentiveRecords, ['id', 'employeeId', 'periodFrom', 'periodTo', 'status', 'approvedBy', 'createdAt']), incentiveRecords.id)
       const role = req.user?.role
       const params = req.query as unknown as IncentiveListQuery
       const { page, pageSize, offset } = pageOf(params)
       const period = params.month !== undefined
         ? monthRange(params.month, params.year ?? new Date().getFullYear())
         : undefined
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         period ? gte(incentiveRecords.periodFrom, period.from) : undefined,
         period ? lte(incentiveRecords.periodFrom, period.to) : undefined,
         params.status ? eq(incentiveRecords.status, params.status) : undefined,
         params.employeeId ? eq(incentiveRecords.employeeId, params.employeeId) : undefined,
-      ])
+      ]))
 
       const items = await db
         .select(incentiveColumns)
         .from(incentiveRecords)
         .leftJoin(employees, eq(incentiveRecords.employeeId, employees.id))
         .where(where)
-        .orderBy(desc(incentiveRecords.createdAt))
+        .orderBy(...tq.orderBy(desc(incentiveRecords.createdAt)))
         .limit(pageSize)
         .offset(offset)
 

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
@@ -30,15 +31,16 @@ const adjustSchema = z.object({
 type AdjustData = z.infer<typeof adjustSchema>
 
 export default function SpareParts() {
+  const tableQuery = useTableQuery('pages-maintenance-spare-parts')
+
+
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [adjustPart, setAdjustPart] = useState<SparePart | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['spare-parts', page, search],
-    queryFn: () => maintenanceApi.getSpareParts({ page, limit: 20, search }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['spare-parts', ...tableQuery.queryKey],
+    queryFn: () => maintenanceApi.getSpareParts({ ...tableQuery.params }),
   })
 
   const adjustForm = useForm<AdjustData>({ resolver: zodResolver(adjustSchema) })
@@ -71,11 +73,10 @@ export default function SpareParts() {
             {low && <AlertTriangle className="h-3 w-3" />}{qty}
           </span>
         )
-      },
-    },
-    { accessorKey: 'minQuantity', header: 'Min Stock' },
+      }, meta: { filterType: 'number' }},
+    { accessorKey: 'minQuantity', header: 'Min Stock' , meta: { filterType: 'number' }},
     ...(canSeeCost
-      ? [{ accessorKey: 'unitCost', header: 'Unit Cost', cell: ({ getValue }) => `₹${Number(getValue() || 0).toLocaleString('en-IN')}` } as ColumnDef<SparePartRow>]
+      ? [{ accessorKey: 'unitCost', header: 'Unit Cost', cell: ({ getValue }) => `₹${Number(getValue() || 0).toLocaleString('en-IN')}` , meta: { filterType: 'number' }} as ColumnDef<SparePartRow>]
       : []),
     {
       id: 'actions', header: 'Actions',
@@ -102,14 +103,14 @@ export default function SpareParts() {
         {canSeeCost && <KPICard title="Total Value" value={`₹${(totalValue ?? 0).toLocaleString('en-IN')}`} icon={Wrench} color="green" />}
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SparePartRow>(params => maintenanceApi.getSpareParts({ ...params }))}
         columns={columns}
         data={allParts}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search spare parts..."
       />
 

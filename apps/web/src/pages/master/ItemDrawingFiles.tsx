@@ -1,3 +1,5 @@
+import { ColumnDef } from '@tanstack/react-table'
+import { DataTable } from '@/components/shared/DataTable'
 /**
  * Drawings tab: the item's drawing PACKAGE — one row per finish-drawing revision with its 3D model and the casting /
  * forging drawing revision it is made from; approval (Admin can revert it); other documents. Dimensions: Dimensions tab.
@@ -35,7 +37,7 @@ function DrawingCard({ drawing, itemId, kind, unused }: {
   const { editing } = useEditMode()
   const [open, setOpen] = useState(kind !== 'SPEC' && !unused)
 
-  const { data: detail } = useQuery({
+  const { data: detail , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['drawing-detail', drawing.id],
     queryFn: () => engineeringApi.getDrawing(drawing.id),
     enabled: open,
@@ -129,77 +131,62 @@ function DrawingCard({ drawing, itemId, kind, unused }: {
 
         {open && (
           <div className="overflow-x-auto rounded-md border">
-            <table className="w-full text-sm">
-              <thead><tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-                <th className="px-3 py-1.5 font-medium">Revision</th>
-                <th className="px-3 py-1.5 font-medium">Uploaded</th>
-                <th className="px-3 py-1.5 font-medium">Change notes</th>
-                <th className="px-3 py-1.5 font-medium">Approval</th>
-                <th className="px-3 py-1.5 font-medium text-right">File / actions</th>
-              </tr></thead>
-              <tbody className="divide-y">
-                {revisions.length === 0 && (
-                  <tr><td colSpan={5}><MachineLoader label="Loading revisions..." size="sm" /></td></tr>
-                )}
-                {revisions.map(r => {
-                  const url = getFileUrl(r.filePath)
-                  return (
-                    <tr key={r.id} className={r.isCurrent ? 'bg-primary/5' : ''}>
-                      <td className="px-3 py-2">
-                        <span className="font-mono font-semibold">Rev {r.revision}</span>
-                        {r.isCurrent && <Badge variant="outline" className="ml-2 text-[10px]">current</Badge>}
-                      </td>
-                      <td className="px-3 py-2 text-muted-foreground">{formatDate(r.createdAt)}</td>
-                      <td className="px-3 py-2 text-muted-foreground">{r.changeNotes || '—'}</td>
-                      <td className="px-3 py-2">
-                        {r.approvedAt
-                          ? <span className="inline-flex items-center gap-1 text-green-700"><CheckCircle className="h-3.5 w-3.5" />{formatDate(r.approvedAt)}</span>
-                          : <span className="text-amber-700">Pending</span>}
-                      </td>
-                      <td className="px-3 py-2">
-                        <div className="flex flex-wrap justify-end gap-1.5">
-                          {url && (
-                            <a href={url} target="_blank" rel="noreferrer">
-                              <Button size="sm" variant="ghost" className="h-7"><Download className="mr-1 h-3.5 w-3.5" />File</Button>
-                            </a>
-                          )}
-                          {r.modelFilePath && (
-                            <a href={getFileUrl(r.modelFilePath) ?? undefined} target="_blank" rel="noreferrer">
-                              <Button size="sm" variant="ghost" className="h-7"><Box className="mr-1 h-3.5 w-3.5" />3D model</Button>
-                            </a>
-                          )}
-                          {editing && (
-                            <label className="inline-flex h-7 cursor-pointer items-center rounded-md border px-2 text-xs hover:bg-muted">
-                              <Box className="mr-1 h-3.5 w-3.5" />{r.modelFilePath ? 'Replace 3D' : 'Attach 3D'}
-                              <input type="file" className="hidden" accept={MODEL_3D_ACCEPT}
-                                onChange={e => { const f = e.target.files?.[0]; if (f) attachModel.mutate({ revId: r.id, file: f }); e.target.value = '' }} />
-                            </label>
-                          )}
-                          {editing && !r.isCurrent && (
-                            <Button size="sm" variant="outline" className="h-7" disabled={setCurrent.isPending}
-                              onClick={() => window.confirm(`Make Rev ${r.revision} the current revision?`) && setCurrent.mutate(r.id)}>
-                              Make current
-                            </Button>
-                          )}
-                          {editing && !r.approvedAt && (
-                            <Button size="sm" variant="outline" className="h-7" disabled={approve.isPending}
-                              title="Needs every dimension verified (Dimensions tab)"
-                              onClick={() => approve.mutate(r.id)}>
-                              <CheckCircle className="mr-1 h-3.5 w-3.5 text-green-600" />Approve
-                            </Button>
-                          )}
-                          {r.approvedAt && (
-                            <RevertButton what="drawing approval" permission="engineering.revert" isPending={revert.isPending}
-                              consequence={`Rev ${r.revision} goes back to "Pending approval". The item release and routing approval may need redoing.`}
-                              onRevert={(reason) => revert.mutate({ revId: r.id, reason })} />
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+            <DataTable<NonNullable<typeof revisions>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId={`item-drawing-revisions-${kind}`} data={revisions ?? []} columns={[
+                {
+                    id: 'revision', header: "Revision", accessorFn: (r, index) => [r?.revision, r?.isCurrent && <Badge variant="outline" className="ml-2 text-[10px]">current</Badge>]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                        const r = tableRow.original;
+                        return <div className="px-3 py-2"><span className="font-mono font-semibold">Rev {r.revision}</span>{r.isCurrent && <Badge variant="outline" className="ml-2 text-[10px]">current</Badge>}</div>;
+                    }
+                },
+                {
+                    id: 'createdAt', header: "Uploaded", accessorFn: (r, index) => r?.createdAt, cell: ({ row: tableRow }) => {
+                        const r = tableRow.original;
+                        return <div className="px-3 py-2 text-muted-foreground">{formatDate(r.createdAt)}</div>;
+                    }, meta: { filterType: 'number' }
+                },
+                {
+                    id: 'changeNotes', header: "Change notes", accessorFn: (r, index) => r?.changeNotes, cell: ({ row: tableRow }) => {
+                        const r = tableRow.original;
+                        return <div className="px-3 py-2 text-muted-foreground">{r.changeNotes || '—'}</div>;
+                    }
+                },
+                {
+                    id: 'approvedAt', header: "Approval", accessorFn: (r, index) => r?.approvedAt, cell: ({ row: tableRow }) => {
+                        const r = tableRow.original;
+                        return <div className="px-3 py-2">{r.approvedAt
+                                ? <span className="inline-flex items-center gap-1 text-green-700"><CheckCircle className="h-3.5 w-3.5"/>{formatDate(r.approvedAt)}</span>
+                                : <span className="text-amber-700">Pending</span>}</div>;
+                    }
+                },
+                {
+                    id: 'modelFilePath', header: "File / actions", accessorFn: (r, index) => [r?.modelFilePath && (<a href={getFileUrl(r?.modelFilePath) ?? undefined} target="_blank" rel="noreferrer">
+                                          <Button size="sm" variant="ghost" className="h-7"><Box className="mr-1 h-3.5 w-3.5"/>3D model</Button>
+                                        </a>), r?.modelFilePath ? 'Replace 3D' : 'Attach 3D', r?.approvedAt && (<RevertButton what="drawing approval" permission="engineering?.revert" isPending={revert?.isPending} consequence={`Rev ${r?.revision} goes back to "Pending approval". The item release and routing approval may need redoing.`} onRevert={(reason) => revert?.mutate({ revId: r?.id, reason })}/>)]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                        const r = tableRow.original;
+                        const url = getFileUrl(r.filePath);
+                        return <div className="px-3 py-2"><div className="flex flex-wrap justify-end gap-1.5">
+                                      {url && (<a href={url} target="_blank" rel="noreferrer">
+                                          <Button size="sm" variant="ghost" className="h-7"><Download className="mr-1 h-3.5 w-3.5"/>File</Button>
+                                        </a>)}
+                                      {r.modelFilePath && (<a href={getFileUrl(r.modelFilePath) ?? undefined} target="_blank" rel="noreferrer">
+                                          <Button size="sm" variant="ghost" className="h-7"><Box className="mr-1 h-3.5 w-3.5"/>3D model</Button>
+                                        </a>)}
+                                      {editing && (<label className="inline-flex h-7 cursor-pointer items-center rounded-md border px-2 text-xs hover:bg-muted">
+                                          <Box className="mr-1 h-3.5 w-3.5"/>{r.modelFilePath ? 'Replace 3D' : 'Attach 3D'}
+                                          <input type="file" className="hidden" accept={MODEL_3D_ACCEPT} onChange={e => { const f = e.target.files?.[0]; if (f)
+                                attachModel.mutate({ revId: r.id, file: f }); e.target.value = ''; }}/>
+                                        </label>)}
+                                      {editing && !r.isCurrent && (<Button size="sm" variant="outline" className="h-7" disabled={setCurrent.isPending} onClick={() => window.confirm(`Make Rev ${r.revision} the current revision?`) && setCurrent.mutate(r.id)}>
+                                          Make current
+                                        </Button>)}
+                                      {editing && !r.approvedAt && (<Button size="sm" variant="outline" className="h-7" disabled={approve.isPending} title="Needs every dimension verified (Dimensions tab)" onClick={() => approve.mutate(r.id)}>
+                                          <CheckCircle className="mr-1 h-3.5 w-3.5 text-green-600"/>Approve
+                                        </Button>)}
+                                      {r.approvedAt && (<RevertButton what="drawing approval" permission="engineering.revert" isPending={revert.isPending} consequence={`Rev ${r.revision} goes back to "Pending approval". The item release and routing approval may need redoing.`} onRevert={(reason) => revert.mutate({ revId: r.id, reason })}/>)}
+                                    </div></div>;
+                    }
+                }
+            ]} />
           </div>
         )}
       </CardContent>
@@ -250,7 +237,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
   const extraCastings = castingAll.slice(1)
   const legacyDocs = drawings.filter(d => LEGACY_DOC_TYPES.includes(d.drawingType ?? ''))
 
-  const { data: finishDetail } = useQuery({
+  const { data: finishDetail , error: tableReadError1, refetch: retryReadTable1 } = useQuery({
     queryKey: ['drawing-detail', finish?.id],
     queryFn: () => engineeringApi.getDrawing(finish!.id),
     enabled: !!finish,
@@ -260,7 +247,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
     queryFn: () => engineeringApi.getDrawing(castingDrawing!.id),
     enabled: !!castingDrawing,
   })
-  const { data: documents = [] } = useQuery<ItemDocument[]>({
+  const { data: documents = [] , error: tableReadError2, refetch: retryReadTable2 } = useQuery<ItemDocument[]>({
     queryKey: ['item-documents', itemId],
     queryFn: () => masterApi.getItemDocuments(itemId),
   })
@@ -357,101 +344,75 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
 
       {finish && (
         <div className="overflow-x-auto rounded-md border">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Revision</th>
-                <th className="px-3 py-2 font-medium">Finish drawing</th>
-                <th className="px-3 py-2 font-medium">3D model</th>
-                <th className="px-3 py-2 font-medium">Casting / forging drawing</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                {editing && <th className="px-3 py-2 text-right font-medium">Actions</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {revisions.length === 0 && (
-                <tr><td colSpan={editing ? 6 : 5}><MachineLoader label="Loading revisions..." size="sm" /></td></tr>
-              )}
-              {revisions.map(r => {
-                const cast = r.castingRevisionId ? castingRevById.get(r.castingRevisionId) : undefined
-                return (
-                  <tr key={r.id} className={r.isCurrent ? 'bg-primary/5 align-top' : 'align-top'}>
-                    <td className="px-3 py-2.5">
-                      <span className="font-mono font-semibold">Rev {r.revision}</span>
-                      {r.isCurrent && <Badge variant="outline" className="ml-2 text-[10px]">current</Badge>}
-                      <p className="text-xs text-muted-foreground">{formatDate(r.createdAt)}</p>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      {link(r.filePath, 'View', <Eye className="h-3.5 w-3.5" />) ?? dash}
-                      {r.changeNotes && <p className="mt-0.5 max-w-xs text-xs text-muted-foreground">{r.changeNotes}</p>}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex flex-col items-start gap-1">
-                        {link(r.modelFilePath, 'Download', <Box className="h-3.5 w-3.5" />) ?? dash}
-                        {editing && (
-                          <label className="cursor-pointer text-xs text-primary hover:underline">
-                            {r.modelFilePath ? 'Replace' : 'Attach'}
-                            <input type="file" className="hidden" accept={MODEL_3D_ACCEPT}
-                              onChange={e => { const f = e.target.files?.[0]; if (f) attachModel.mutate({ revId: r.id, file: f }); e.target.value = '' }} />
-                          </label>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex flex-col items-start gap-1">
-                        {cast && castingDrawing
-                          ? link(cast.filePath, <><span className="font-mono">{castingDrawing.drawingNo}</span> Rev {cast.revision}</>, <FileText className="h-3.5 w-3.5" />)
-                            ?? <span><span className="font-mono">{castingDrawing.drawingNo}</span> Rev {cast.revision}</span>
-                          : dash}
-                        {editing && (
-                          <span className="flex gap-2 text-xs">
-                            <button type="button" className="text-primary hover:underline" onClick={() => setDialog({ type: 'casting', finishRev: r })}>
-                              {cast ? 'Change' : 'Add'}
-                            </button>
-                            {cast && (
-                              <button type="button" className="text-muted-foreground hover:underline" disabled={unlinkCasting.isPending}
-                                onClick={() => window.confirm(`Rev ${r.revision} has no casting (bar stock)?`) && unlinkCasting.mutate(r.id)}>
-                                None
-                              </button>
-                            )}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      {r.approvedAt
-                        ? <span className="inline-flex items-center gap-1 text-green-700"><CheckCircle className="h-3.5 w-3.5" />Approved {formatDate(r.approvedAt)}</span>
-                        : r.isCurrent ? <span className="text-amber-700">Pending approval</span> : <span className="text-muted-foreground">Not approved</span>}
-                      {!r.isCurrent && <p className="text-xs text-muted-foreground">Superseded</p>}
-                    </td>
-                    {editing && (
-                      <td className="px-3 py-2.5">
-                        <div className="flex flex-wrap justify-end gap-1.5">
-                          {!r.isCurrent && (
-                            <Button size="sm" variant="outline" className="h-7" disabled={setCurrent.isPending}
-                              onClick={() => window.confirm(`Make Rev ${r.revision} the current revision?`) && setCurrent.mutate(r.id)}>
-                              Make current
-                            </Button>
-                          )}
-                          {!r.approvedAt && (
-                            <Button size="sm" variant="outline" className="h-7" disabled={approve.isPending}
-                              title="Needs every dimension verified (Dimensions tab)" onClick={() => approve.mutate(r.id)}>
-                              <CheckCircle className="mr-1 h-3.5 w-3.5 text-green-600" />Approve
-                            </Button>
-                          )}
-                          {r.approvedAt && (
-                            <RevertButton what="drawing approval" permission="engineering.revert" isPending={revert.isPending}
-                              consequence={`Rev ${r.revision} goes back to "Pending approval". The item release and routing approval may need redoing.`}
-                              onRevert={(reason) => revert.mutate({ revId: r.id, reason })} />
-                          )}
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          <DataTable<NonNullable<typeof revisions>[number], unknown> error={tableReadError1 ? String(tableReadError1) : undefined} onRetry={() => { void retryReadTable1() }} tableId="pages-master-item-drawing-files-detail-revisions" data={revisions ?? []} columns={[
+              {
+                  id: 'revision', header: "Revision", accessorFn: (r, index) => [r?.revision, r?.createdAt]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                      const r = tableRow.original;
+                      return <div className="px-3 py-2.5"><span className="font-mono font-semibold">Rev {r.revision}</span>{r.isCurrent && <Badge variant="outline" className="ml-2 text-[10px]">current</Badge>}<p className="text-xs text-muted-foreground">{formatDate(r.createdAt)}</p></div>;
+                  }
+              },
+              {
+                  id: 'filePath', header: "Finish drawing", accessorFn: (r, index) => r?.changeNotes, cell: ({ row: tableRow }) => {
+                      const r = tableRow.original;
+                      return <div className="px-3 py-2.5">{link(r.filePath, 'View', <Eye className="h-3.5 w-3.5"/>) ?? dash}{r.changeNotes && <p className="mt-0.5 max-w-xs text-xs text-muted-foreground">{r.changeNotes}</p>}</div>;
+                  }
+              },
+              {
+                  id: 'modelFilePath', header: "3D model", accessorFn: (r, index) => r?.modelFilePath ? 'Replace' : 'Attach', cell: ({ row: tableRow }) => {
+                      const r = tableRow.original;
+                      return <div className="px-3 py-2.5"><div className="flex flex-col items-start gap-1">
+                                  {link(r.modelFilePath, 'Download', <Box className="h-3.5 w-3.5"/>) ?? dash}
+                                  {editing && (<label className="cursor-pointer text-xs text-primary hover:underline">
+                                      {r.modelFilePath ? 'Replace' : 'Attach'}
+                                      <input type="file" className="hidden" accept={MODEL_3D_ACCEPT} onChange={e => { const f = e.target.files?.[0]; if (f)
+                              attachModel.mutate({ revId: r.id, file: f }); e.target.value = ''; }}/>
+                                    </label>)}
+                                </div></div>;
+                  }
+              },
+              {
+                  id: 'revision3', header: "Casting / forging drawing", accessorFn: (r, index) => { const cast = r?.castingRevisionId ? castingRevById?.get(r?.castingRevisionId) : undefined; return [cast?.revision, cast ? 'Change' : 'Add']?.filter(value => value !== null && value !== undefined)?.join(' '); }, cell: ({ row: tableRow }) => {
+                      const r = tableRow.original;
+                      const cast = r.castingRevisionId ? castingRevById.get(r.castingRevisionId) : undefined;
+                      return <div className="px-3 py-2.5"><div className="flex flex-col items-start gap-1">
+                                  {cast && castingDrawing
+                              ? link(cast.filePath, <><span className="font-mono">{castingDrawing.drawingNo}</span> Rev {cast.revision}</>, <FileText className="h-3.5 w-3.5"/>)
+                                  ?? <span><span className="font-mono">{castingDrawing.drawingNo}</span> Rev {cast.revision}</span>
+                              : dash}
+                                  {editing && (<span className="flex gap-2 text-xs">
+                                      <button type="button" className="text-primary hover:underline" onClick={() => setDialog({ type: 'casting', finishRev: r })}>
+                                        {cast ? 'Change' : 'Add'}
+                                      </button>
+                                      {cast && (<button type="button" className="text-muted-foreground hover:underline" disabled={unlinkCasting.isPending} onClick={() => window.confirm(`Rev ${r.revision} has no casting (bar stock)?`) && unlinkCasting.mutate(r.id)}>
+                                          None
+                                        </button>)}
+                                    </span>)}
+                                </div></div>;
+                  }
+              },
+              {
+                  id: 'approvedAt', header: "Status", accessorFn: (r, index) => r?.approvedAt, cell: ({ row: tableRow }) => {
+                      const r = tableRow.original;
+                      return <div className="px-3 py-2.5">{r.approvedAt
+                              ? <span className="inline-flex items-center gap-1 text-green-700"><CheckCircle className="h-3.5 w-3.5"/>Approved {formatDate(r.approvedAt)}</span>
+                              : r.isCurrent ? <span className="text-amber-700">Pending approval</span> : <span className="text-muted-foreground">Not approved</span>}{!r.isCurrent && <p className="text-xs text-muted-foreground">Superseded</p>}</div>;
+                  }
+              },
+              ...(editing ? [{
+                      id: 'actions55', header: "Actions", enableSorting: false, enableColumnFilter: false, cell: ({ row: tableRow }) => {
+                          const r = tableRow.original;
+                          return <div className="px-3 py-2.5"><div className="flex flex-wrap justify-end gap-1.5">
+                                    {!r.isCurrent && (<Button size="sm" variant="outline" className="h-7" disabled={setCurrent.isPending} onClick={() => window.confirm(`Make Rev ${r.revision} the current revision?`) && setCurrent.mutate(r.id)}>
+                                        Make current
+                                      </Button>)}
+                                    {!r.approvedAt && (<Button size="sm" variant="outline" className="h-7" disabled={approve.isPending} title="Needs every dimension verified (Dimensions tab)" onClick={() => approve.mutate(r.id)}>
+                                        <CheckCircle className="mr-1 h-3.5 w-3.5 text-green-600"/>Approve
+                                      </Button>)}
+                                    {r.approvedAt && (<RevertButton what="drawing approval" permission="engineering.revert" isPending={revert.isPending} consequence={`Rev ${r.revision} goes back to "Pending approval". The item release and routing approval may need redoing.`} onRevert={(reason) => revert.mutate({ revId: r.id, reason })}/>)}
+                                  </div></div>;
+                      }
+                  } satisfies ColumnDef<NonNullable<typeof revisions>[number], unknown>] : [])
+          ]} />
         </div>
       )}
 
@@ -479,34 +440,41 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
         {documents.length === 0 && legacyDocs.length === 0 && <p className="text-sm text-muted-foreground">No documents.</p>}
         {documents.length > 0 && (
           <div className="overflow-x-auto rounded-md border">
-            <table className="w-full text-sm">
-              <thead><tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Document</th>
-                <th className="px-3 py-2 font-medium">Reference</th>
-                <th className="px-3 py-2 font-medium">Added</th>
-                <th className="px-3 py-2 font-medium">Notes</th>
-                <th className="px-3 py-2 text-right font-medium">File</th>
-              </tr></thead>
-              <tbody className="divide-y">
-                {documents.map(doc => (
-                  <tr key={doc.id}>
-                    <td className="px-3 py-2 font-medium">{doc.name}</td>
-                    <td className="px-3 py-2 font-mono text-xs">{doc.refNo || '—'}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{formatDate(doc.createdAt)}</td>
-                    <td className="px-3 py-2 text-xs text-muted-foreground">{doc.notes || '—'}</td>
-                    <td className="px-3 py-2">
-                      <div className="flex justify-end gap-3 text-sm">
-                        {link(doc.filePath, 'Open', <Download className="h-3.5 w-3.5" />)}
-                        {editing && (
-                          <button type="button" className="text-destructive hover:underline" disabled={removeDoc.isPending}
-                            onClick={() => window.confirm(`Remove "${doc.name}"?`) && removeDoc.mutate(doc.id)}>Remove</button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DataTable<NonNullable<typeof documents>[number], unknown> error={tableReadError2 ? String(tableReadError2) : undefined} onRetry={() => { void retryReadTable2() }} tableId="pages-master-item-drawing-files-detail-3" data={documents ?? []} columns={[
+                {
+                    id: 'name', header: "Document", accessorFn: (doc, index) => doc?.name, cell: ({ row }) => {
+                        const doc = row.original;
+                        return <div className="px-3 py-2 font-medium">{doc.name}</div>;
+                    }
+                },
+                {
+                    id: 'refNo', header: "Reference", accessorFn: (doc, index) => doc?.refNo, cell: ({ row }) => {
+                        const doc = row.original;
+                        return <div className="px-3 py-2 font-mono text-xs">{doc.refNo || '—'}</div>;
+                    }
+                },
+                {
+                    id: 'createdAt', header: "Added", accessorFn: (doc, index) => doc?.createdAt, cell: ({ row }) => {
+                        const doc = row.original;
+                        return <div className="px-3 py-2 text-muted-foreground">{formatDate(doc.createdAt)}</div>;
+                    }
+                },
+                {
+                    id: 'notes', header: "Notes", accessorFn: (doc, index) => doc?.notes, cell: ({ row }) => {
+                        const doc = row.original;
+                        return <div className="px-3 py-2 text-xs text-muted-foreground">{doc.notes || '—'}</div>;
+                    }
+                },
+                {
+                    id: 'filePath', header: "File", accessorFn: (doc) => doc?.filePath, cell: ({ row }) => {
+                        const doc = row.original;
+                        return <div className="px-3 py-2"><div className="flex justify-end gap-3 text-sm">
+                                    {link(doc.filePath, 'Open', <Download className="h-3.5 w-3.5"/>)}
+                                    {editing && (<button type="button" className="text-destructive hover:underline" disabled={removeDoc.isPending} onClick={() => window.confirm(`Remove "${doc.name}"?`) && removeDoc.mutate(doc.id)}>Remove</button>)}
+                                  </div></div>;
+                    }
+                }
+            ]} />
           </div>
         )}
         {legacyDocs.map(d => <DrawingCard key={d.id} drawing={d} itemId={itemId} kind="SPEC" />)}

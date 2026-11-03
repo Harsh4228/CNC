@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -18,14 +19,15 @@ export const pieceController = {
 
   listByLot: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(lotPieces, ['id', 'pieceNo', 'sequence', 'status', 'jobCardId', 'processedAt', 'rejectReason']), lotPieces.id)
       const lotId = req.params.id
       const params: Partial<LotPiecesQuery> = req.query as unknown as LotPiecesQuery
       const { page, pageSize, offset } = pageOf(params, 100)
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         eq(lotPieces.lotId, lotId),
         params.status ? eq(lotPieces.status, params.status) : undefined,
         params.jobCardId ? eq(lotPieces.jobCardId, params.jobCardId) : undefined,
-      ])
+      ]))
 
       const pieces = await db
         .select({
@@ -39,7 +41,7 @@ export const pieceController = {
         })
         .from(lotPieces)
         .where(where)
-        .orderBy(lotPieces.sequence)
+        .orderBy(...tq.orderBy(lotPieces.sequence))
         .limit(pageSize)
         .offset(offset)
 

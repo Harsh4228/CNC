@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, or, inArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -36,9 +37,13 @@ const soQtyTotals = async (soIds: string[]) => {
 export const salesOrderController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        ...tableColumns(salesOrders, ['id', 'soNo', 'customerId', 'quotationId', 'customerPoNo', 'soDate', 'deliveryDate', 'status', 'createdAt']),
+        'customer.name': customers.name, 'customer.code': customers.code,
+      }, salesOrders.id)
       const params = req.query as unknown as ListParams
       const { page, pageSize, offset } = pageOf(params)
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         params.customerId ? eq(salesOrders.customerId, params.customerId) : undefined,
         params.status ? eq(salesOrders.status, params.status as SoStatus) : undefined,
         params.search
@@ -48,7 +53,7 @@ export const salesOrderController = {
             ilike(customers.name, `%${params.search}%`),
           )
           : undefined,
-      ])
+      ]))
 
       const rows = await db
         .select({
@@ -69,7 +74,7 @@ export const salesOrderController = {
         .where(where)
         .limit(pageSize)
         .offset(offset)
-        .orderBy(desc(salesOrders.createdAt))
+        .orderBy(...tq.orderBy(desc(salesOrders.createdAt)))
 
       const totals = await soQtyTotals(rows.map(r => r.id))
       const [{ total }] = await db

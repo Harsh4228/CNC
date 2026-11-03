@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -13,13 +13,13 @@ import { masterApi } from '@/lib/api'
 import type { Item } from '@/types'
 
 export default function Items() {
-  const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
+  const tableQuery = useTableQuery('pages-master-items')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['items', page, search],
-    queryFn: () => masterApi.getItems({ page, limit: 20, search }),
+
+  const navigate = useNavigate()
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['items', ...tableQuery.queryKey],
+    queryFn: () => masterApi.getItems({ ...tableQuery.params }),
   })
 
   const columns: ColumnDef<Item>[] = [
@@ -27,20 +27,18 @@ export default function Items() {
     {
       accessorKey: 'itemType', header: 'Type',
       cell: ({ getValue }) => (getValue() as string) === 'JOB_WORK'
-        ? <Badge variant="info" className="whitespace-nowrap text-xs">Job work</Badge> : <Badge variant="outline" className="whitespace-nowrap text-xs">In-house</Badge>,
-    },
+        ? <Badge variant="info" className="whitespace-nowrap text-xs">Job work</Badge> : <Badge variant="outline" className="whitespace-nowrap text-xs">In-house</Badge>, meta: { filterType: 'select' }},
     { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'category', header: 'Category', cell: ({ getValue }) => (getValue() as string) || '-' },
+    { accessorKey: 'category', header: 'Category', cell: ({ getValue }) => (getValue() as string) || '-' , meta: { filterType: 'select' }},
     { accessorKey: 'drawingNo', header: 'Drawing No', cell: ({ getValue }) => (getValue() as string) || '-' },
     { accessorKey: 'materialSpec', header: 'Material Spec', cell: ({ getValue }) => (getValue() as string) || '-' },
     { accessorKey: 'customerPartNo', header: 'Customer Part No', cell: ({ getValue }) => (getValue() as string) || '-' },
     {
       accessorKey: 'status', header: 'Status',
       // Only RELEASED items can be quoted / produced
-      cell: ({ getValue }) => <StatusBadge status={(getValue() as string) === 'RELEASED' ? 'RELEASED' : 'DRAFT'} />,
-    },
-    { id: 'customer', header: 'Customer', cell: ({ row }) => row.original.customer?.name || '-' },
-    { accessorKey: 'isActive', header: 'Active', cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> },
+      cell: ({ getValue }) => <StatusBadge status={(getValue() as string) === 'RELEASED' ? 'RELEASED' : 'DRAFT'} />, meta: { filterType: 'select' }},
+    { id: 'customer', header: 'Customer', cell: ({ row }) => row.original.customer?.name || '-' , accessorFn: (record) => record?.customer?.name},
+    { accessorKey: 'isActive', header: 'Active', cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> , meta: { filterType: 'select' }},
     {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
@@ -63,14 +61,14 @@ export default function Items() {
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Items' }]}
         actions={<Button onClick={() => navigate('/master/items/new')}><Plus className="mr-2 h-4 w-4" />New Item</Button>}
       />
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Item>(params => masterApi.getItems({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search items..."
         onRowClick={(row) => navigate(`/master/items/${row.id}`)}
       />

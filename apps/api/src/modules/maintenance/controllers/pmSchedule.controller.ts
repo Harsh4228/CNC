@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, lt, lte, gte, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -12,6 +13,7 @@ import { DAY_MS, pmDue, sendPage } from '../maintenance.helpers'
 export const pmScheduleController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(machinePmSchedules, ['id', 'machineId', 'pmType', 'frequencyDays', 'lastDoneAt', 'nextDueAt', 'isActive']), machinePmSchedules.id)
       const params = req.query as unknown as ListPmQuery
       const page = params.page ?? 1
       const pageSize = params.pageSize ?? 50
@@ -28,10 +30,10 @@ export const pmScheduleController = {
           .select({ ...pmColumns, machineName: machines.name, machineCode: machines.code })
           .from(machinePmSchedules)
           .leftJoin(machines, eq(machinePmSchedules.machineId, machines.id))
-          .where(and(...conditions))
+          .where(tq.whereWith(and(...conditions)))
           .limit(pageSize)
           .offset(offset)
-          .orderBy(machinePmSchedules.nextDueAt),
+          .orderBy(...tq.orderBy(machinePmSchedules.nextDueAt)),
         db
           .select({
             total: count(),
@@ -39,7 +41,7 @@ export const pmScheduleController = {
             dueThisWeek: sql<number>`COUNT(*) FILTER (WHERE ${gte(machinePmSchedules.nextDueAt, now)} AND ${lte(machinePmSchedules.nextDueAt, weekAhead)})::int`,
           })
           .from(machinePmSchedules)
-          .where(and(...conditions)),
+          .where(tq.whereWith(and(...conditions))),
       ])
 
       sendPage(res, {

@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 // Read-only employee lookup (pickers on production / quality / safety screens). Adding and editing employees,
 // their logins and passwords happens in HR → Employees (modules/hr/employee.controller.ts).
 import { Request, Response, NextFunction } from 'express'
@@ -16,17 +17,18 @@ const employeeRules: RedactRules = { pii: ['aadharNo', 'bankAccount', 'ifsc'] }
 export const employeeController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(employees, ['id', 'code', 'name', 'department', 'designation', 'shiftId', 'phone', 'email', 'dateOfJoining', 'isActive']), employees.id)
       const params = listParams(req)
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         searchOn(params.search, employees.name, employees.code),
         params.isActive !== undefined ? eq(employees.isActive, params.isActive) : undefined,
-      ])
+      ]))
       const result = await paginate(params, employees, where, (limit, offset) =>
         db.select({ ...employeeCols, shiftName: shifts.name })
           .from(employees)
           .leftJoin(shifts, eq(employees.shiftId, shifts.id))
           .where(where)
-          .orderBy(asc(employees.name))
+          .orderBy(...tq.orderBy(asc(employees.name)))
           .limit(limit)
           .offset(offset))
       const rows = result.items.map(({ shiftName, ...r }) => ({ ...r, shift: shiftName ? { name: shiftName } : null }))

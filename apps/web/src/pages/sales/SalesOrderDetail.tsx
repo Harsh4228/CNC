@@ -1,3 +1,5 @@
+import { ColumnDef } from '@tanstack/react-table'
+import { DataTable } from '@/components/shared/DataTable'
 import { Fragment, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -35,7 +37,7 @@ export default function SalesOrderDetail() {
   const [addItemModal, setAddItemModal] = useState(false)
   const [removeItemId, setRemoveItemId] = useState<string | null>(null)
 
-  const { data: so, isLoading } = useQuery({
+  const { data: so, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['sales-order', id],
     queryFn: () => salesApi.getOrder(id!),
     enabled: !!id,
@@ -200,106 +202,109 @@ export default function SalesOrderDetail() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Item</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Ordered</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Dispatched</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Remaining</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Unit Price</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Line Total</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Delivery</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Progress</th>
-                        {isOpen && <th className="pb-2 w-10" />}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {items.map((item: any) => {
-                        const qty = Number(item.qty ?? 0)
-                        const dispatched = Number(item.qtyDispatched ?? 0)
-                        const remaining = Number(item.remainingQty ?? 0)
-                        const pct = Number(item.dispatchPct ?? 0)
-                        const lineStatus = dispatched >= qty && qty > 0 ? 'COMPLETED' : dispatched > 0 ? 'IN_PROGRESS' : 'PENDING'
-                        const lineWos = soWos.filter((w) => w.soItemId === item.id)
-                        const onWos = qtyOnWorkOrders(soWos, item.id)
-                        return (
-                          <Fragment key={item.id}>
-                          <tr>
-                            <td className="py-2">
-                              <div className="font-medium">{item.item?.name || item.itemId}</div>
-                              <div className="text-xs text-muted-foreground">{item.item?.code}</div>
-                              {item.drawingRev && <div className="text-xs text-muted-foreground">Rev: {item.drawingRev}</div>}
-                            </td>
-                            <td className="py-2 text-right font-medium">{qty.toLocaleString()}</td>
-                            <td className="py-2 text-right text-green-600 font-medium">{dispatched.toLocaleString()}</td>
-                            <td className="py-2 text-right text-muted-foreground">{remaining.toLocaleString()}</td>
-                            <td className="py-2 text-right">{item.unitPrice != null ? formatCurrency(Number(item.unitPrice)) : '-'}</td>
-                            <td className="py-2 text-right font-medium">{item.lineTotal != null ? formatCurrency(item.lineTotal) : '-'}</td>
-                            <td className="py-2 text-muted-foreground">{item.deliveryDate ? formatDate(item.deliveryDate) : '—'}</td>
-                            <td className="py-2">
-                              <div className="flex items-center gap-2">
-                                <Progress value={pct} className="h-2 w-20" />
-                                <Badge variant={lineStatus === 'COMPLETED' ? 'default' : lineStatus === 'IN_PROGRESS' ? 'outline' : 'secondary'} className="text-xs">
-                                  {pct}%
-                                </Badge>
-                              </div>
-                            </td>
-                            {isOpen && (
-                              <td className="py-2">
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-7 w-7 text-destructive hover:text-destructive"
-                                  onClick={() => setRemoveItemId(item.id)}
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
-                              </td>
-                            )}
-                          </tr>
-                          {(lineWos.length > 0 || mayRaiseWo) && (
-                            <tr className="border-t-0 bg-muted/20">
-                              <td colSpan={isOpen ? 9 : 8} className="px-2 py-2">
-                                <div className="flex flex-wrap items-center gap-2 text-xs">
-                                  <span className="flex items-center gap-1 font-medium text-muted-foreground">
-                                    <Factory className="h-3.5 w-3.5" />Work orders · {onWos.toLocaleString()} of {qty.toLocaleString()} pcs planned
-                                  </span>
-                                  {lineWos.map((w) => (
-                                    <Link key={w.id} to={`/production/work-orders/${w.id}`}
-                                      className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 hover:border-primary">
-                                      <span className="font-mono font-semibold text-primary">{w.woNo}</span>
-                                      <span className="text-muted-foreground">{Number(w.qtyCompleted ?? 0)}/{Number(w.qty ?? 0)} pcs</span>
-                                      <WoStatusBadge status={w.status} />
-                                    </Link>
-                                  ))}
-                                  {lineWos.length === 0 && <span className="text-muted-foreground">none yet</span>}
-                                  {mayRaiseWo && (
-                                    <Button size="sm" variant="outline" className="ml-auto h-7"
-                                      onClick={() => navigate(`/production/work-orders/new?soId=${id}&soItemId=${item.id}`)}>
-                                      <Plus className="mr-1 h-3.5 w-3.5" />Create work order
-                                    </Button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          )}
-                          </Fragment>
-                        )
-                      })}
-                    </tbody>
-                    <tfoot>
-                      <tr className="border-t font-semibold">
-                        <td className="pt-3">Total</td>
-                        <td className="pt-3 text-right">{totalOrdered.toLocaleString()}</td>
-                        <td className="pt-3 text-right text-green-600">{totalDispatched.toLocaleString()}</td>
-                        <td className="pt-3 text-right text-muted-foreground">{totalRemaining.toLocaleString()}</td>
-                        <td />
-                        <td className="pt-3 text-right text-base">{formatCurrency(totalAmount)}</td>
-                        <td colSpan={isOpen ? 3 : 2} />
-                      </tr>
-                    </tfoot>
-                  </table>
+                  <><DataTable<NonNullable<typeof items>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-sales-sales-order-detail-detail-items" data={items ?? []} columns={[
+                      {
+                          id: 'item', header: "Item", accessorFn: (item, index) => [item?.item?.name || item?.itemId, item?.item?.code, item?.drawingRev && <div className="text-xs text-muted-foreground">Rev: {item?.drawingRev}</div>, item?.drawingRev]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                              const item = tableRow.original;
+                              return <div className="py-2"><div className="font-medium">{item.item?.name || item.itemId}</div><div className="text-xs text-muted-foreground">{item.item?.code}</div>{item.drawingRev && <div className="text-xs text-muted-foreground">Rev: {item.drawingRev}</div>}</div>;
+                          }
+                      },
+                      {
+                          id: 'column1', header: "Ordered", accessorFn: (item, index) => { const qty = Number(item?.qty ?? 0); return qty; }, cell: ({ row: tableRow }) => {
+                              const item = tableRow.original;
+                              const qty = Number(item.qty ?? 0);
+                              return <div className="py-2 text-right font-medium">{qty.toLocaleString()}</div>;
+                          }, meta: { filterType: 'number' }
+                      },
+                      {
+                          id: 'column2', header: "Dispatched", accessorFn: (item, index) => { const dispatched = Number(item?.qtyDispatched ?? 0); return dispatched; }, cell: ({ row: tableRow }) => {
+                              const item = tableRow.original;
+                              const dispatched = Number(item.qtyDispatched ?? 0);
+                              return <div className="py-2 text-right text-green-600 font-medium">{dispatched.toLocaleString()}</div>;
+                          }, meta: { filterType: 'number' }
+                      },
+                      {
+                          id: 'column3', header: "Remaining", accessorFn: (item, index) => { const remaining = Number(item?.remainingQty ?? 0); return remaining; }, cell: ({ row: tableRow }) => {
+                              const item = tableRow.original;
+                              const remaining = Number(item.remainingQty ?? 0);
+                              return <div className="py-2 text-right text-muted-foreground">{remaining.toLocaleString()}</div>;
+                          }, meta: { filterType: 'number' }
+                      },
+                      {
+                          id: 'unitPrice', header: "Unit Price", accessorFn: (item, index) => Number(item?.unitPrice), meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                              const item = tableRow.original;
+                              return <div className="py-2 text-right">{item.unitPrice != null ? formatCurrency(Number(item.unitPrice)) : '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'lineTotal', header: "Line Total", accessorFn: (item, index) => item?.lineTotal, cell: ({ row: tableRow }) => {
+                              const item = tableRow.original;
+                              return <div className="py-2 text-right font-medium">{item.lineTotal != null ? formatCurrency(item.lineTotal) : '-'}</div>;
+                          }, meta: { filterType: 'number' }
+                      },
+                      {
+                          id: 'deliveryDate', header: "Delivery", accessorFn: (item, index) => item?.deliveryDate, cell: ({ row: tableRow }) => {
+                              const item = tableRow.original;
+                              return <div className="py-2 text-muted-foreground">{item.deliveryDate ? formatDate(item.deliveryDate) : '—'}</div>;
+                          }
+                      },
+                      {
+                          id: 'column7', header: "Progress", accessorFn: (item, index) => { const pct = Number(item?.dispatchPct ?? 0); return pct; }, cell: ({ row: tableRow }) => {
+                              const item = tableRow.original;
+                              const qty = Number(item.qty ?? 0);
+                              const dispatched = Number(item.qtyDispatched ?? 0);
+                              const pct = Number(item.dispatchPct ?? 0);
+                              const lineStatus = dispatched >= qty && qty > 0 ? 'COMPLETED' : dispatched > 0 ? 'IN_PROGRESS' : 'PENDING';
+                              return <div className="py-2"><div className="flex items-center gap-2">
+                                                  <Progress value={pct} className="h-2 w-20"/>
+                                                  <Badge variant={lineStatus === 'COMPLETED' ? 'default' : lineStatus === 'IN_PROGRESS' ? 'outline' : 'secondary'} className="text-xs">
+                                                    {pct}%
+                                                  </Badge>
+                                                </div></div>;
+                          }, meta: { filterType: 'number' }
+                      },
+                      ...(isOpen ? [{
+                              id: 'actions8', header: "", enableSorting: false, enableColumnFilter: false, cell: ({ row: tableRow }) => {
+                                  const item = tableRow.original;
+                                  return <div className="py-2"><Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => setRemoveItemId(item.id)}>
+                                                    <Trash2 className="h-3.5 w-3.5"/>
+                                                  </Button></div>;
+                              }
+                          } satisfies ColumnDef<NonNullable<typeof items>[number], unknown>] : []),
+                      {
+                          id: 'details', header: 'Details', enableSorting: false, cell: ({ row: tableRow }) => {
+                              const item = tableRow.original;
+                              const qty = Number(item.qty ?? 0);
+                              const lineWos = soWos.filter((w) => w.soItemId === item.id);
+                              const onWos = qtyOnWorkOrders(soWos, item.id);
+                              return <>{(lineWos.length > 0 || mayRaiseWo) && (<div className="border-t-0 bg-muted/20">
+                                                <div className="px-2 py-2">
+                                                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                                                    <span className="flex items-center gap-1 font-medium text-muted-foreground">
+                                                      <Factory className="h-3.5 w-3.5"/>Work orders · {onWos.toLocaleString()} of {qty.toLocaleString()} pcs planned
+                                                    </span>
+                                                    {lineWos.map((w) => (<Link key={w.id} to={`/production/work-orders/${w.id}`} className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 hover:border-primary">
+                                                        <span className="font-mono font-semibold text-primary">{w.woNo}</span>
+                                                        <span className="text-muted-foreground">{Number(w.qtyCompleted ?? 0)}/{Number(w.qty ?? 0)} pcs</span>
+                                                        <WoStatusBadge status={w.status}/>
+                                                      </Link>))}
+                                                    {lineWos.length === 0 && <span className="text-muted-foreground">none yet</span>}
+                                                    {mayRaiseWo && (<Button size="sm" variant="outline" className="ml-auto h-7" onClick={() => navigate(`/production/work-orders/new?soId=${id}&soItemId=${item.id}`)}>
+                                                        <Plus className="mr-1 h-3.5 w-3.5"/>Create work order
+                                                      </Button>)}
+                                                  </div>
+                                                </div>
+                                              </div>)}</>;
+                          }
+                      }
+                  ]} /><div>
+                      <div className="flex flex-wrap justify-end gap-4 border-t pt-3 font-semibold">
+                        <div>Ordered: {totalOrdered.toLocaleString()}</div>
+                        <div className="text-green-600">Dispatched: {totalDispatched.toLocaleString()}</div>
+                        <div className="text-muted-foreground">Remaining: {totalRemaining.toLocaleString()}</div>
+                        <div className="text-base">Total: {formatCurrency(totalAmount)}</div>
+                      </div>
+                    </div></>
                 </div>
               )}
             </CardContent>

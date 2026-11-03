@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, ilike, or } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -59,16 +60,20 @@ const findInspection = async (id: string) => {
 export const inspectionController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        ...tableColumns(inspections, ['id', 'inspectionNo', 'jobCardId', 'inspectionType', 'inspectorId', 'status', 'inspectedAt', 'notes']),
+        jcNo: jobCards.jcNo,
+      }, inspections.id)
       const params = q<InspectionListParams>(req)
       const { page, pageSize, offset } = paging(params)
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         params.type ? eq(inspections.inspectionType, params.type) : undefined,
         params.status ? eq(inspections.status, params.status) : undefined,
         params.jobCardId ? eq(inspections.jobCardId, params.jobCardId) : undefined,
         params.search
           ? or(ilike(inspections.inspectionNo, `%${params.search}%`), ilike(jobCards.jcNo, `%${params.search}%`))
           : undefined,
-      ])
+      ]))
 
       const list = await db
         .select({ ...inspectionColumns, itemName: items.name, itemCode: items.code })
@@ -80,7 +85,7 @@ export const inspectionController = {
         .where(where)
         .limit(pageSize)
         .offset(offset)
-        .orderBy(desc(inspections.inspectedAt))
+        .orderBy(...tq.orderBy(desc(inspections.inspectedAt)))
 
       const [{ total }] = await db
         .select({ total: count() })

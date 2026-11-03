@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 ﻿import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation } from '@tanstack/react-query'
@@ -44,18 +45,19 @@ const CHIPS: { value: Chip; label: string }[] = [
 ]
 
 export default function WorkOrders() {
+  const tableQuery = useTableQuery('pages-production-work-orders')
+
+
   const navigate = useNavigate()
   const refresh = useRefreshProduction()
   const { can } = usePermissions()
   const canEdit = can('production.edit')
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [status, setStatus] = useState<Chip>('ALL')
   const [releasing, setReleasing] = useState<WORow | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['work-orders', page, search, status],
-    queryFn: () => productionApi.getWorkOrders({ page, limit: 20, search: search || undefined, status: status === 'ALL' ? undefined : status }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['work-orders', status, ...tableQuery.queryKey],
+    queryFn: () => productionApi.getWorkOrders({ status: status === 'ALL' ? undefined : status, ...tableQuery.params }),
     refetchInterval: 30_000,
   })
 
@@ -88,14 +90,14 @@ export default function WorkOrders() {
         <div className="truncate text-sm font-medium">{row.original.item?.name || '—'}</div>
         <div className="text-xs text-muted-foreground">{row.original.item?.code}</div>
       </div>
-    ) },
-    { id: 'customer', header: 'Customer', cell: ({ row }) => row.original.customer?.name || <span className="text-muted-foreground">Stock</span> },
-    { id: 'qty', header: () => <div className="text-right">Qty</div>, cell: ({ row }) => <div className="text-right font-semibold tabular-nums">{toNum(row.original.qty)}</div> },
-    { id: 'ok', header: () => <div className="text-right">OK</div>, cell: ({ row }) => <div className="text-right tabular-nums text-green-700">{toNum(row.original.qtyCompleted)}</div> },
+    ) , accessorFn: (record) => [record?.item?.name, record?.item?.code].filter(value => value !== null && value !== undefined).join(' ')},
+    { id: 'customer', header: 'Customer', cell: ({ row }) => row.original.customer?.name || <span className="text-muted-foreground">Stock</span> , accessorFn: (record) => record?.customer?.name},
+    { id: 'qty', header: () => <div className="text-right">Qty</div>, cell: ({ row }) => <div className="text-right font-semibold tabular-nums">{toNum(row.original.qty)}</div> , accessorFn: (record) => record?.qty},
+    { id: 'ok', header: () => <div className="text-right">OK</div>, cell: ({ row }) => <div className="text-right tabular-nums text-green-700">{toNum(row.original.qtyCompleted)}</div> , accessorFn: (record) => record?.qtyCompleted},
     { id: 'rej', header: () => <div className="text-right">Rejected</div>, cell: ({ row }) => {
       const n = toNum(row.original.qtyRejected)
       return <div className={cn('text-right tabular-nums', n ? 'font-semibold text-red-600' : 'text-muted-foreground')}>{n}</div>
-    } },
+    } , accessorFn: (record) => record?.qtyRejected},
     {
       id: 'progress', header: 'Progress',
       cell: ({ row }) => {
@@ -120,10 +122,9 @@ export default function WorkOrders() {
             {overdue && <AlertTriangle className="ml-1 inline h-3 w-3" />}
           </span>
         )
-      },
-    },
-    { accessorKey: 'priority', header: 'Priority', cell: ({ row }) => <PriorityBadge priority={row.original.priority} /> },
-    { accessorKey: 'status', header: 'Status', cell: ({ row }) => <WoStatusBadge status={row.original.status} /> },
+      }, meta: { filterType: 'date' }},
+    { accessorKey: 'priority', header: 'Priority', cell: ({ row }) => <PriorityBadge priority={row.original.priority} /> , meta: { filterType: 'select' }},
+    { accessorKey: 'status', header: 'Status', cell: ({ row }) => <WoStatusBadge status={row.original.status} /> , meta: { filterType: 'select' }},
     {
       id: 'actions', header: '',
       cell: ({ row }) => (
@@ -160,7 +161,7 @@ export default function WorkOrders() {
 
       <div className="flex flex-wrap gap-2">
         {CHIPS.map((c) => (
-          <button key={c.value} type="button" onClick={() => { setStatus(c.value); setPage(1) }}
+          <button key={c.value} type="button" onClick={() => { setStatus(c.value); tableQuery.resetPage() }}
             className={cn('rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors',
               status === c.value ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted')}>
             {c.label}
@@ -168,16 +169,16 @@ export default function WorkOrders() {
         ))}
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<WORow>(params => productionApi.getWorkOrders({ status: status === 'ALL' ? undefined : status, ...params }))}
         columns={columns}
         data={allWOs}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages ?? Math.ceil((data.total ?? 0) / (data.pageSize || 20)) } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={(v) => { setSearch(v); setPage(1) }}
+
         searchPlaceholder="Search WO no., item code or name…"
-        emptyMessage={status === 'ALL' && !search ? 'No work orders yet — click "New WO" to plan one.' : 'No work order matches.'}
+        emptyMessage={status === 'ALL' && !tableQuery.tableProps.serverQuery.search ? 'No work orders yet — click "New WO" to plan one.' : 'No work order matches.'}
         onRowClick={(row) => navigate(`/production/work-orders/${row.id}`)}
       />
 

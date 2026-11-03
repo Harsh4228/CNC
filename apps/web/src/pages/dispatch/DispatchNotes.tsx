@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 ﻿import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -14,15 +15,16 @@ import { formatDate } from '@/lib/utils'
 import type { DispatchNote } from '@/types'
 
 export default function DispatchNotes() {
+  const tableQuery = useTableQuery('pages-dispatch-dispatch-notes')
+
+
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [dispatchId, setDispatchId] = useState<string | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['dispatch-notes', page, search],
-    queryFn: () => dispatchApi.getDispatchNotes({ page, limit: 20, search }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['dispatch-notes', ...tableQuery.queryKey],
+    queryFn: () => dispatchApi.getDispatchNotes({ ...tableQuery.params }),
   })
 
   const dispatchMutation = useMutation({
@@ -35,11 +37,11 @@ export default function DispatchNotes() {
     { accessorKey: 'dnNo', header: 'DN#', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
     { id: 'so', header: 'SO#', cell: ({ row }) => (row.original as any).salesOrder?.soNo || '-' },
     { id: 'customer', header: 'Customer', cell: ({ row }) => (row.original as any).customer?.name || '-' },
-    { accessorKey: 'dispatchDate', header: 'Dispatch Date', cell: ({ getValue }) => formatDate(getValue() as string) },
+    { accessorKey: 'dispatchDate', header: 'Dispatch Date', cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
     { accessorKey: 'vehicleNo', header: 'Vehicle', cell: ({ getValue }) => (getValue() as string) || '-' },
     { accessorKey: 'transporter', header: 'Transporter', cell: ({ getValue }) => (getValue() as string) || '-' },
     { accessorKey: 'lrNo', header: 'LR#', cell: ({ getValue }) => <span className="font-mono">{(getValue() as string) || '-'}</span> },
-    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
@@ -66,14 +68,14 @@ export default function DispatchNotes() {
         actions={<Button onClick={() => navigate('/dispatch/notes/new')}><Plus className="mr-2 h-4 w-4" />New DN</Button>}
       />
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<DispatchNote>(params => dispatchApi.getDispatchNotes({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search dispatch notes..."
       />
 

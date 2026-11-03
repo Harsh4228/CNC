@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
@@ -72,8 +73,10 @@ const TXN_COLORS: Record<string, string> = {
 }
 
 export default function MaterialIssuance() {
+  const tableQuery = useTableQuery('pages-stores-material-issuance')
+
+
   const qc = useQueryClient()
-  const [page, setPage] = useState(1)
   const [issueOpen, setIssueOpen] = useState(false)
   const [returnOpen, setReturnOpen] = useState(false)
 
@@ -81,9 +84,9 @@ export default function MaterialIssuance() {
   const [returnMaterialId, setReturnMaterialId] = useState('')
   const [selectedIssueJc, setSelectedIssueJc] = useState<SelectedJc | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['material-issues', page],
-    queryFn: () => storesApi.getMaterialIssues({ page, pageSize: 20 }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['material-issues', ...tableQuery.queryKey],
+    queryFn: () => storesApi.getMaterialIssues({ ...tableQuery.params }),
     select: (d: any) => d,
   })
 
@@ -190,8 +193,7 @@ export default function MaterialIssuance() {
       header: 'Job Card',
       cell: ({ row }) => (
         <span className="font-mono text-sm font-medium">{row.original.jcNo ?? '—'}</span>
-      ),
-    },
+      ), accessorFn: (record) => record?.jcNo},
     {
       id: 'material',
       header: 'Material',
@@ -200,15 +202,13 @@ export default function MaterialIssuance() {
           <p className="font-medium text-sm">{r.material?.name ?? '—'}</p>
           <p className="text-xs text-muted-foreground font-mono">{r.material?.code}</p>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.material?.name, record?.material?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'lot',
       header: 'Lot No.',
       cell: ({ row }) => (
         <span className="font-mono text-xs">{row.original.lotNo ?? '—'}</span>
-      ),
-    },
+      ), accessorFn: (record) => record?.lotNo},
     {
       id: 'qty',
       header: 'Qty Issued',
@@ -216,15 +216,13 @@ export default function MaterialIssuance() {
         <span className="font-semibold text-red-600">
           {formatQty(r.qtyIssued, r.material?.unit)}
         </span>
-      ),
-    },
+      ), accessorFn: (record) => record?.qtyIssued},
     {
       accessorKey: 'issuedAt',
       header: 'Issued At',
       cell: ({ getValue }) => (
         <span className="text-xs text-muted-foreground">{formatDateTime(getValue() as string)}</span>
-      ),
-    },
+      ), meta: { filterType: 'date' }},
   ]
 
   const lotSelectPlaceholder = !issueMaterialId
@@ -253,12 +251,12 @@ export default function MaterialIssuance() {
         }
       />
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<IssueRow>(params => storesApi.getMaterialIssues({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
       />
 
       {/* ── Issue Material Modal ─────────────────────────────────────────── */}

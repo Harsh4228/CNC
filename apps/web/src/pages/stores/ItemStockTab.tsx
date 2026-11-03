@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { ColumnDef } from '@tanstack/react-table'
@@ -23,15 +24,15 @@ type IssueForm = { woId: string; qty: string }
 
 /** Items on the shelf with their owner: your own (bought from a vendor) or a customer's (job work). The "Items" tab of Stores → Stock. */
 export function ItemStockTab() {
+  const tableQuery = useTableQuery('pages-stores-item-stock-tab')
+
   const qc = useQueryClient()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [owner, setOwner] = useState<'ALL' | 'OWN' | 'CUSTOMER'>('ALL')
   const [issuing, setIssuing] = useState<Lot | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['item-lots', page, search, owner],
-    queryFn: () => storesApi.getItemLots({ page, pageSize: 20, search: search || undefined, owner: owner === 'ALL' ? undefined : owner }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['item-lots', owner, ...tableQuery.queryKey],
+    queryFn: () => storesApi.getItemLots({ owner: owner === 'ALL' ? undefined : owner, ...tableQuery.params }),
   })
 
   // Open work orders of the lot's item (the incoming item is the item being made)
@@ -64,14 +65,12 @@ export function ItemStockTab() {
       id: 'item', header: 'Item',
       cell: ({ row: { original: r } }) => (
         <div><p className="font-medium">{r.itemName}</p><p className="font-mono text-xs text-muted-foreground">{r.itemCode}</p></div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.itemName, record?.itemCode].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'owner', header: 'Owner',
       cell: ({ row: { original: r } }) => r.ownerType === 'CUSTOMER'
         ? <div><Badge variant="info" className="whitespace-nowrap text-xs">Customer</Badge><p className="mt-0.5 text-xs text-muted-foreground">{r.customerName}</p></div>
-        : <Badge variant="outline" className="whitespace-nowrap text-xs">Own</Badge>,
-    },
+        : <Badge variant="outline" className="whitespace-nowrap text-xs">Own</Badge>, accessorFn: (record) => [record?.ownerType, record?.customerName].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'qty', header: 'Received / Available',
       cell: ({ row: { original: r } }) => (
@@ -79,14 +78,12 @@ export function ItemStockTab() {
           <p className="text-muted-foreground">Rcvd: {formatQty(r.qtyReceived, r.unit)}</p>
           <p className="font-semibold">Avail: {formatQty(r.qtyAvailable, r.unit)}</p>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.qtyReceived, record?.unit, record?.qtyAvailable].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'challan', header: 'Challan',
       cell: ({ row: { original: r } }) => (
         <div className="text-xs"><p className="font-mono">{r.challanNo}</p><p className="text-muted-foreground">{formatDate(r.challanDate)}</p></div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.challanNo, record?.challanDate].filter(value => value !== null && value !== undefined).join(' ')},
     { accessorKey: 'storageLocation', header: 'Location', cell: ({ getValue }) => (getValue() as string) || '-' },
     {
       id: 'actions', header: '',
@@ -101,7 +98,7 @@ export function ItemStockTab() {
   return (
     <div>
       <div className="mb-3 flex justify-end">
-        <Select value={owner} onValueChange={(v) => { setOwner(v as typeof owner); setPage(1) }}>
+        <Select value={owner} onValueChange={(v) => { setOwner(v as typeof owner); tableQuery.resetPage() }}>
           <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">All owners</SelectItem>
@@ -110,14 +107,14 @@ export function ItemStockTab() {
           </SelectContent>
         </Select>
       </div>
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Lot>(params => storesApi.getItemLots({ owner: owner === 'ALL' ? undefined : owner, ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={(v) => { setSearch(v); setPage(1) }}
+
         searchPlaceholder="Search item or lot..."
       />
 

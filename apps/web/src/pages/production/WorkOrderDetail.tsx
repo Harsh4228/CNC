@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useState } from 'react'
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -230,7 +231,7 @@ function LegacyWorkOrder({ id }: { id: string }) {
   const qc = useQueryClient()
   const [confirmCancel, setConfirmCancel] = useState(false)
 
-  const { data: wo } = useQuery({ queryKey: ['work-order', id], queryFn: () => productionApi.getWorkOrder(id) })
+  const { data: wo , error: tableReadError0, refetch: retryReadTable0 } = useQuery({ queryKey: ['work-order', id], queryFn: () => productionApi.getWorkOrder(id) })
 
   const cancelMutation = useMutation({
     mutationFn: () => productionApi.cancelWorkOrder(id),
@@ -300,34 +301,56 @@ function LegacyWorkOrder({ id }: { id: string }) {
       <Card>
         <CardHeader><CardTitle>Job Cards</CardTitle></CardHeader>
         <CardContent>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b">
-                <th className="py-2 text-left">JC#</th>
-                <th className="py-2 text-left">Operation</th>
-                <th className="py-2 text-left">Seq</th>
-                <th className="py-2 text-left">Machine</th>
-                <th className="py-2 text-left">Operator</th>
-                <th className="py-2 text-right">Good</th>
-                <th className="py-2 text-right">Reject</th>
-                <th className="py-2 text-left">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(wo?.jobCards || []).map((jc: any) => (
-                <tr key={jc.id} className="cursor-pointer border-b hover:bg-muted/50" onClick={() => navigate(`/production/job-cards/${jc.id}`)}>
-                  <td className="py-2 font-mono">{jc.jcNo}</td>
-                  <td className="py-2">{jc.operation?.name}</td>
-                  <td className="py-2">{jc.sequence}</td>
-                  <td className="py-2">{jc.machine?.name || '-'}</td>
-                  <td className="py-2">{jc.operator?.name || '-'}</td>
-                  <td className="py-2 text-right text-green-600">{jc.goodQty}</td>
-                  <td className="py-2 text-right text-red-600">{jc.rejectQty}</td>
-                  <td className="py-2"><StatusBadge status={jc.status} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable<NonNullable<NonNullable<typeof wo>['jobCards']>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} onRowClick={(jc) => { ; navigate(`/production/job-cards/${jc.id}`) }} tableId="pages-production-work-order-detail-detail-1" data={(wo?.jobCards || []) ?? []} columns={[
+              {
+                  id: 'jcNo', header: "JC#", accessorFn: (jc, index) => jc?.jcNo, cell: ({ row }) => {
+                      const jc = row.original;
+                      return <div className="py-2 font-mono">{jc.jcNo}</div>;
+                  }
+              },
+              {
+                  id: 'operation', header: "Operation", accessorFn: (jc, index) => jc?.operation?.name, cell: ({ row }) => {
+                      const jc = row.original;
+                      return <div className="py-2">{jc.operation?.name}</div>;
+                  }
+              },
+              {
+                  id: 'sequence', header: "Seq", accessorFn: (jc, index) => jc?.sequence, cell: ({ row }) => {
+                      const jc = row.original;
+                      return <div className="py-2">{jc.sequence}</div>;
+                  }
+              },
+              {
+                  id: 'machine', header: "Machine", accessorFn: (jc, index) => jc?.machine?.name, cell: ({ row }) => {
+                      const jc = row.original;
+                      return <div className="py-2">{jc.machine?.name || '-'}</div>;
+                  }
+              },
+              {
+                  id: 'operator', header: "Operator", accessorFn: (jc, index) => jc?.operator?.name, cell: ({ row }) => {
+                      const jc = row.original;
+                      return <div className="py-2">{jc.operator?.name || '-'}</div>;
+                  }
+              },
+              {
+                  id: 'goodQty', header: "Good", accessorFn: (jc, index) => jc?.goodQty, cell: ({ row }) => {
+                      const jc = row.original;
+                      return <div className="py-2 text-right text-green-600">{jc.goodQty}</div>;
+                  }, meta: { filterType: 'number' }
+              },
+              {
+                  id: 'rejectQty', header: "Reject", accessorFn: (jc, index) => jc?.rejectQty, cell: ({ row }) => {
+                      const jc = row.original;
+                      return <div className="py-2 text-right text-red-600">{jc.rejectQty}</div>;
+                  }, meta: { filterType: 'number' }
+              },
+              {
+                  id: 'status', header: "Status", accessorFn: (jc, index) => jc?.status, cell: ({ row }) => {
+                      const jc = row.original;
+                      return <div className="py-2"><StatusBadge status={jc.status}/></div>;
+                  }
+              }
+          ]} />
         </CardContent>
       </Card>
 

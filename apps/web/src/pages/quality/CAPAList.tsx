@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -11,13 +11,13 @@ import { qualityApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 
 export default function CAPAList() {
-  const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
+  const tableQuery = useTableQuery('pages-quality-capalist')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['capas', page, search],
-    queryFn: () => qualityApi.getCAPAs({ page, pageSize: 20, search: search || undefined }),
+
+  const navigate = useNavigate()
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['capas', ...tableQuery.queryKey],
+    queryFn: () => qualityApi.getCAPAs({ ...tableQuery.params }),
   })
 
   const columns: ColumnDef<any>[] = [
@@ -46,13 +46,11 @@ export default function CAPAList() {
     {
       accessorKey: 'dueDate',
       header: 'Due Date',
-      cell: ({ getValue }) => getValue() ? formatDate(getValue() as string) : <span className="text-muted-foreground">—</span>,
-    },
+      cell: ({ getValue }) => getValue() ? formatDate(getValue() as string) : <span className="text-muted-foreground">—</span>, meta: { filterType: 'date' }},
     {
       accessorKey: 'status',
       header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
     {
       id: 'actions',
       header: 'Actions',
@@ -72,14 +70,14 @@ export default function CAPAList() {
         breadcrumbs={[{ label: 'Quality' }, { label: 'CAPA' }]}
         actions={<Button onClick={() => navigate('/quality/capa/new')}><Plus className="mr-2 h-4 w-4" />New CAPA</Button>}
       />
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => qualityApi.getCAPAs({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: Math.ceil(data.total / data.pageSize) } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search CAPAs..."
       />
     </div>

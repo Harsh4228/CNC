@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
@@ -23,7 +24,7 @@ const Stat = ({ label, value, tone }: { label: string; value: string; tone?: str
 /** One sales order: what each line should produce, what the work orders actually produced, and what is left. */
 export default function ScrapOrderDetail() {
   const { id = '' } = useParams<{ id: string }>()
-  const { data, isLoading, isError } = useQuery<Detail>({ queryKey: ['scrap-order', id], queryFn: () => scrapApi.getOrder(id), enabled: !!id })
+  const { data, isLoading, isError , error: tableReadError0, refetch: retryReadTable0 } = useQuery<Detail>({ queryKey: ['scrap-order', id], queryFn: () => scrapApi.getOrder(id), enabled: !!id })
 
   if (isLoading) return <MachineLoader label="Loading scrap order..." />
   if (isError || !data) return <p className="p-6 text-sm text-muted-foreground">No scrap is expected or booked for this order.</p>
@@ -48,27 +49,40 @@ export default function ScrapOrderDetail() {
 
       <div className="rounded-lg border">
         <p className="border-b px-4 py-2 text-sm font-medium">Expected per order line</p>
-        <table className="w-full text-sm">
-          <thead><tr className="border-b text-left text-xs text-muted-foreground">
-            <th className="px-4 py-2 font-medium">Item</th><th className="px-4 py-2 text-right font-medium">Qty</th>
-            <th className="px-4 py-2 text-right font-medium">Scrap / piece</th><th className="px-4 py-2 text-right font-medium">Expected</th><th className="px-4 py-2 font-medium">Scrap type</th>
-          </tr></thead>
-          <tbody className="divide-y">
-            {data.lines.map((l) => (
-              <tr key={l.itemId}>
-                <td className="px-4 py-2"><p className="font-medium">{l.itemName}</p><p className="font-mono text-xs text-muted-foreground">{l.itemCode}</p></td>
-                <td className="px-4 py-2 text-right">{l.qty.toLocaleString('en-IN')}</td>
-                <td className="px-4 py-2 text-right">{l.scrapKgPerPiece === null ? '-' : `${l.scrapKgPerPiece} kg`}</td>
-                <td className="px-4 py-2 text-right font-semibold">{l.expectedKg === null ? '-' : kg(l.expectedKg)}</td>
-                <td className="px-4 py-2">
-                  {l.gap
-                    ? <span className="flex items-center gap-1 text-xs text-amber-700"><AlertTriangle className="h-3 w-3 shrink-0" />{l.gap}</span>
-                    : l.scrapTypeName}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataTable<NonNullable<NonNullable<typeof data>['lines']>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-scrap-scrap-order-detail-detail-1" data={data.lines ?? []} columns={[
+            {
+                id: 'itemName', header: "Item", accessorFn: (l, index) => [l?.itemName, l?.itemCode]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                    const l = row.original;
+                    return <div className="px-4 py-2"><p className="font-medium">{l.itemName}</p><p className="font-mono text-xs text-muted-foreground">{l.itemCode}</p></div>;
+                }
+            },
+            {
+                id: 'qty', header: "Qty", accessorFn: (l, index) => l?.qty, meta: { filterType: 'number' }, cell: ({ row }) => {
+                    const l = row.original;
+                    return <div className="px-4 py-2 text-right">{l.qty.toLocaleString('en-IN')}</div>;
+                }
+            },
+            {
+                id: 'scrapKgPerPiece', header: "Scrap / piece", accessorFn: (l, index) => l?.scrapKgPerPiece === null ? '-' : `${l?.scrapKgPerPiece} kg`, cell: ({ row }) => {
+                    const l = row.original;
+                    return <div className="px-4 py-2 text-right">{l.scrapKgPerPiece === null ? '-' : `${l.scrapKgPerPiece} kg`}</div>;
+                }
+            },
+            {
+                id: 'expectedKg', header: "Expected", accessorFn: (l, index) => l?.expectedKg === null ? '-' : kg(l?.expectedKg), cell: ({ row }) => {
+                    const l = row.original;
+                    return <div className="px-4 py-2 text-right font-semibold">{l.expectedKg === null ? '-' : kg(l.expectedKg)}</div>;
+                }
+            },
+            {
+                id: 'gap', header: "Scrap type", accessorFn: (l, index) => l?.gap, cell: ({ row }) => {
+                    const l = row.original;
+                    return <div className="px-4 py-2">{l.gap
+                            ? <span className="flex items-center gap-1 text-xs text-amber-700"><AlertTriangle className="h-3 w-3 shrink-0"/>{l.gap}</span>
+                            : l.scrapTypeName}</div>;
+                }
+            }
+        ]} />
       </div>
 
       <div className="rounded-lg border">
@@ -76,23 +90,38 @@ export default function ScrapOrderDetail() {
         {data.produced.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted-foreground">Nothing yet — scrap is booked when a work order of this order completes.</p>
         ) : (
-          <table className="w-full text-sm">
-            <thead><tr className="border-b text-left text-xs text-muted-foreground">
-              <th className="px-4 py-2 font-medium">When</th><th className="px-4 py-2 font-medium">Work order</th><th className="px-4 py-2 font-medium">From</th>
-              <th className="px-4 py-2 font-medium">Scrap type</th><th className="px-4 py-2 text-right font-medium">Qty</th>
-            </tr></thead>
-            <tbody className="divide-y">
-              {data.produced.map((p) => (
-                <tr key={p.id}>
-                  <td className="whitespace-nowrap px-4 py-2 text-xs">{formatDateTime(p.createdAt)}</td>
-                  <td className="px-4 py-2 font-mono text-xs">{p.woNo ?? '-'}<p className="text-muted-foreground">{p.itemCode}</p></td>
-                  <td className="px-4 py-2 text-xs">{p.source ? SOURCE_LABEL[p.source] : '-'}{p.pieces ? <span className="text-muted-foreground"> · {Number(p.pieces)} pcs</span> : null}</td>
-                  <td className="px-4 py-2">{p.scrapTypeName}</td>
-                  <td className="px-4 py-2 text-right font-semibold">{kg(p.qtyKg)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable<NonNullable<NonNullable<typeof data>['produced']>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-scrap-scrap-order-detail-detail-2" data={data.produced ?? []} columns={[
+              {
+                  id: 'createdAt', header: "When", accessorFn: (p, index) => p?.createdAt, meta: { filterType: 'date' }, cell: ({ row }) => {
+                      const p = row.original;
+                      return <div className="whitespace-nowrap px-4 py-2 text-xs">{formatDateTime(p.createdAt)}</div>;
+                  }
+              },
+              {
+                  id: 'woNo', header: "Work order", accessorFn: (p, index) => [p?.woNo, p?.itemCode]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                      const p = row.original;
+                      return <div className="px-4 py-2 font-mono text-xs">{p.woNo ?? '-'}<p className="text-muted-foreground">{p.itemCode}</p></div>;
+                  }
+              },
+              {
+                  id: 'source', header: "From", accessorFn: (p, index) => [p.source ? SOURCE_LABEL[p.source] : '-', Number(p.pieces)].filter(value => value !== null && value !== undefined).join(' '), cell: ({ row }) => {
+                      const p = row.original;
+                      return <div className="px-4 py-2 text-xs">{p.source ? SOURCE_LABEL[p.source] : '-'}{p.pieces ? <span className="text-muted-foreground"> · {Number(p.pieces)} pcs</span> : null}</div>;
+                  }
+              },
+              {
+                  id: 'scrapTypeName', header: "Scrap type", accessorFn: (p, index) => p?.scrapTypeName, cell: ({ row }) => {
+                      const p = row.original;
+                      return <div className="px-4 py-2">{p.scrapTypeName}</div>;
+                  }
+              },
+              {
+                  id: 'qtyKg', header: "Qty", accessorFn: (p, index) => p?.qtyKg, meta: { filterType: 'number' }, cell: ({ row }) => {
+                      const p = row.original;
+                      return <div className="px-4 py-2 text-right font-semibold">{kg(p.qtyKg)}</div>;
+                  }
+              }
+          ]} />
         )}
       </div>
     </div>

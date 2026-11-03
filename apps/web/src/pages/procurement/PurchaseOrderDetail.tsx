@@ -1,3 +1,5 @@
+import { ColumnDef } from '@tanstack/react-table'
+import { DataTable } from '@/components/shared/DataTable'
 import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -55,7 +57,7 @@ export default function PurchaseOrderDetail() {
   const [closeConfirm, setCloseConfirm] = useState(false)
   const [sendConfirm, setSendConfirm] = useState(false)
 
-  const { data: po, isLoading } = useQuery({
+  const { data: po, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['po', id],
     queryFn: () => procurementApi.getPurchaseOrder(id!),
     enabled: !!id,
@@ -290,68 +292,69 @@ export default function PurchaseOrderDetail() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-muted-foreground">
-                    <th className="pb-2 text-left font-medium">Material / Description</th>
-                    <th className="pb-2 text-right font-medium">Qty</th>
-                    <th className="pb-2 text-right font-medium">Received</th>
-                    <th className="pb-2 text-right font-medium">Pending</th>
-                    <th className="pb-2 text-right font-medium">Unit Price</th>
-                    <th className="pb-2 text-right font-medium">Tax %</th>
-                    <th className="pb-2 text-right font-medium">Line Total</th>
-                    {isDraft && <th className="pb-2" />}
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {(po.items as any[]).map((item: any) => {
-                    const pending = Number(item.pendingQty ?? 0)
-                    return (
-                      <tr key={item.id}>
-                        <td className="py-2">
-                          {item.material ? (
-                            <div>
-                              <p className="font-medium">{item.material.name}</p>
-                              <p className="text-xs text-muted-foreground font-mono">{item.material.code} • {item.material.unit}</p>
-                            </div>
-                          ) : (
-                            <p className="text-muted-foreground">{item.description || '—'}</p>
-                          )}
-                        </td>
-                        <td className="py-2 text-right">{formatQty(item.qty, item.material?.unit)}</td>
-                        <td className="py-2 text-right text-green-600">{formatQty(item.qtyReceived, item.material?.unit)}</td>
-                        <td className="py-2 text-right">
-                          <span className={pending > 0 ? 'text-orange-600' : 'text-muted-foreground'}>
-                            {pending > 0 ? formatQty(pending, item.material?.unit) : '—'}
-                          </span>
-                        </td>
-                        <td className="py-2 text-right">{money(item.unitPrice)}</td>
-                        <td className="py-2 text-right">{item.taxPct ?? 18}%</td>
-                        <td className="py-2 text-right font-medium">{money(item.lineTotal)}</td>
-                        {isDraft && (
-                          <td className="py-2">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => removeItemMutation.mutate(item.id)}
-                              disabled={removeItemMutation.isPending}
-                            >
-                              <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                            </Button>
-                          </td>
-                        )}
-                      </tr>
-                    )
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t font-medium">
-                    <td colSpan={6} className="pt-2 text-right text-muted-foreground">Total (incl. tax)</td>
-                    <td className="pt-2 text-right text-lg">{money(po.totalAmount)}</td>
-                    {isDraft && <td />}
-                  </tr>
-                </tfoot>
-              </table>
+              <><DataTable<NonNullable<any[]>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-procurement-purchase-order-detail-detail-po-items-as-any" data={(po.items as any[]) ?? []} columns={[
+                  {
+                      id: 'material', header: "Material / Description", accessorFn: (item, index) => [item?.material?.name, item?.material?.code, item?.material?.unit, item?.description]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          return <div className="py-2">{item.material ? (<div>
+                                            <p className="font-medium">{item.material.name}</p>
+                                            <p className="text-xs text-muted-foreground font-mono">{item.material.code} • {item.material.unit}</p>
+                                          </div>) : (<p className="text-muted-foreground">{item.description || '—'}</p>)}</div>;
+                      }
+                  },
+                  {
+                      id: 'qty', header: "Qty", accessorFn: (item, index) => item?.qty, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          return <div className="py-2 text-right">{formatQty(item.qty, item.material?.unit)}</div>;
+                      }
+                  },
+                  {
+                      id: 'qtyReceived', header: "Received", accessorFn: (item, index) => item?.qtyReceived, cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          return <div className="py-2 text-right text-green-600">{formatQty(item.qtyReceived, item.material?.unit)}</div>;
+                      }
+                  },
+                  {
+                      id: 'material3', header: "Pending", accessorFn: (item, index) => { const pending = Number(item?.pendingQty ?? 0); return pending; }, cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          const pending = Number(item.pendingQty ?? 0);
+                          return <div className="py-2 text-right"><span className={pending > 0 ? 'text-orange-600' : 'text-muted-foreground'}>
+                                          {pending > 0 ? formatQty(pending, item.material?.unit) : '—'}
+                                        </span></div>;
+                      }
+                  },
+                  {
+                      id: 'unitPrice', header: "Unit Price", accessorFn: (item, index) => item?.unitPrice, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          return <div className="py-2 text-right">{money(item.unitPrice)}</div>;
+                      }
+                  },
+                  {
+                      id: 'taxPct', header: "Tax %", accessorFn: (item, index) => item?.taxPct ?? 18, cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          return <div className="py-2 text-right">{item.taxPct ?? 18}%</div>;
+                      }
+                  },
+                  {
+                      id: 'lineTotal', header: "Line Total", accessorFn: (item, index) => item?.lineTotal, cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          return <div className="py-2 text-right font-medium">{money(item.lineTotal)}</div>;
+                      }, meta: { filterType: 'number' }
+                  },
+                  ...(isDraft ? [{
+                          id: 'actions7', header: "", enableSorting: false, enableColumnFilter: false, cell: ({ row: tableRow }) => {
+                              const item = tableRow.original;
+                              return <div className="py-2"><Button variant="ghost" size="sm" onClick={() => removeItemMutation.mutate(item.id)} disabled={removeItemMutation.isPending}>
+                                            <Trash2 className="h-3.5 w-3.5 text-destructive"/>
+                                          </Button></div>;
+                          }
+                      } satisfies ColumnDef<NonNullable<any[]>[number], unknown>] : [])
+              ]} /><div>
+                  <div className="flex items-center justify-end gap-4 border-t font-medium">
+                    <div className="pt-2 text-right text-muted-foreground">Total (incl. tax)</div>
+                    <div className="pt-2 text-right text-lg">{money(po.totalAmount)}</div>
+                  </div>
+                </div></>
             </div>
           )}
         </CardContent>

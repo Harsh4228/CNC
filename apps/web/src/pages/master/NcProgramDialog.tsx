@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 /**
  * NC program for one routing operation — three ways to create a version:
  *   AI       → generate from the drawing / linked dimensions / cutting data → review → save
@@ -270,19 +271,38 @@ export function NcProgramDialog({ op, itemCode, open, onOpenChange }: {
                 {result.toolList.length > 0 && (
                   <div>
                     <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tool List</p>
-                    <table className="w-full text-xs">
-                      <thead><tr className="border-b text-left text-muted-foreground">
-                        <th className="pb-1">Tool</th><th className="pb-1">Description</th><th className="pb-1">Offset</th><th className="pb-1">Speed</th><th className="pb-1">Feed</th>
-                      </tr></thead>
-                      <tbody className="divide-y">
-                        {result.toolList.map((t, i) => (
-                          <tr key={i}>
-                            <td className="py-1 font-mono">{t.toolNo}</td><td className="py-1">{t.description}</td>
-                            <td className="py-1 font-mono">{t.offset ?? '—'}</td><td className="py-1">{t.speed ?? '—'}</td><td className="py-1">{t.feed ?? '—'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <DataTable<NonNullable<NonNullable<typeof result>['toolList']>[number], unknown> tableId="pages-master-nc-program-dialog-detail-1" data={result.toolList ?? []} columns={[
+                        {
+                            id: 'toolNo', header: "Tool", accessorFn: (t, index) => t?.toolNo, cell: ({ row }) => {
+                                const t = row.original;
+                                return <div className="py-1 font-mono">{t.toolNo}</div>;
+                            }
+                        },
+                        {
+                            id: 'description', header: "Description", accessorFn: (t, index) => t?.description, cell: ({ row }) => {
+                                const t = row.original;
+                                return <div className="py-1">{t.description}</div>;
+                            }
+                        },
+                        {
+                            id: 'offset', header: "Offset", accessorFn: (t, index) => t?.offset, cell: ({ row }) => {
+                                const t = row.original;
+                                return <div className="py-1 font-mono">{t.offset ?? '—'}</div>;
+                            }
+                        },
+                        {
+                            id: 'speed', header: "Speed", accessorFn: (t, index) => t?.speed, cell: ({ row }) => {
+                                const t = row.original;
+                                return <div className="py-1">{t.speed ?? '—'}</div>;
+                            }
+                        },
+                        {
+                            id: 'feed', header: "Feed", accessorFn: (t, index) => t?.feed, cell: ({ row }) => {
+                                const t = row.original;
+                                return <div className="py-1">{t.feed ?? '—'}</div>;
+                            }
+                        }
+                    ]} />
                   </div>
                 )}
                 {result.setupNotes.length > 0 && (

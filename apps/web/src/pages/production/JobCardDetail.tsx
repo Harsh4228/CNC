@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ClipboardCheck, ExternalLink, Clock, Wrench, PauseCircle, Cog } from 'lucide-react'
@@ -6,7 +7,6 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { productionApi, shopfloorApi } from '@/lib/api'
@@ -310,39 +310,44 @@ function ActivityTimeline({ logs }: { logs: TimelineLog[] }) {
     <Card>
       <CardContent className="pt-6">
         <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Activity</TableHead>
-                <TableHead>Started</TableHead>
-                <TableHead>Duration</TableHead>
-                <TableHead>Piece</TableHead>
-                <TableHead>Operator</TableHead>
-                <TableHead>Notes</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {logs.map((log) => (
-                <TableRow key={log.id}>
-                  <TableCell>
-                    <ActivityBadge activity={log.activity} />
-                    {log.running && <Badge variant="outline" className="ml-1 border-green-400 text-green-700">live</Badge>}
-                  </TableCell>
-                  <TableCell className="text-sm tabular-nums">{formatDateTime(log.startedAt)}</TableCell>
-                  <TableCell className="tabular-nums">
-                    {log.seconds > 0 ? fmtSec(log.seconds) : '—'}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">
-                    {log.serialNo ?? (log.pieceNo != null ? `#${log.pieceNo}` : '—')}
-                  </TableCell>
-                  <TableCell className="text-sm">{log.operatorName ?? '—'}</TableCell>
-                  <TableCell className="max-w-[200px] truncate text-sm text-muted-foreground">
-                    {log.endReason ? <span className="text-amber-700">{log.endReason}</span> : log.notes ?? '—'}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable<NonNullable<typeof logs>[number], unknown> tableId="pages-production-job-card-detail-detail-1" data={logs ?? []} columns={[
+              {
+                  id: 'activity', header: "Activity", accessorFn: (log) => log?.activity, cell: ({ row }) => {
+                      const log = row.original;
+                      return <div><ActivityBadge activity={log.activity}/>{log.running && <Badge variant="outline" className="ml-1 border-green-400 text-green-700">live</Badge>}</div>;
+                  }
+              },
+              {
+                  id: 'startedAt', header: "Started", accessorFn: (log, index) => log?.startedAt, cell: ({ row }) => {
+                      const log = row.original;
+                      return <div className="text-sm tabular-nums">{formatDateTime(log.startedAt)}</div>;
+                  }, meta: { filterType: 'date' }
+              },
+              {
+                  id: 'seconds', header: "Duration", accessorFn: (log, index) => fmtSec(log?.seconds), cell: ({ row }) => {
+                      const log = row.original;
+                      return <div className="tabular-nums">{log.seconds > 0 ? fmtSec(log.seconds) : '—'}</div>;
+                  }, meta: { filterType: 'number' }
+              },
+              {
+                  id: 'serialNo', header: "Piece", accessorFn: (log, index) => log?.serialNo ?? (log?.pieceNo != null ? `#${log?.pieceNo}` : '—'), cell: ({ row }) => {
+                      const log = row.original;
+                      return <div className="font-mono text-xs">{log.serialNo ?? (log.pieceNo != null ? `#${log.pieceNo}` : '—')}</div>;
+                  }
+              },
+              {
+                  id: 'operatorName', header: "Operator", accessorFn: (log, index) => log?.operatorName, cell: ({ row }) => {
+                      const log = row.original;
+                      return <div className="text-sm">{log.operatorName ?? '—'}</div>;
+                  }
+              },
+              {
+                  id: 'endReason', header: "Notes", accessorFn: (log, index) => log?.endReason, cell: ({ row }) => {
+                      const log = row.original;
+                      return <div className="max-w-[200px] truncate text-sm text-muted-foreground">{log.endReason ? <span className="text-amber-700">{log.endReason}</span> : log.notes ?? '—'}</div>;
+                  }
+              }
+          ]} />
         </div>
       </CardContent>
     </Card>
@@ -361,30 +366,45 @@ function ToolChangesTab({ logs }: { logs: TimelineLog[] }) {
         <CardDescription>{toolLogs.length} change{toolLogs.length !== 1 ? 's' : ''} recorded</CardDescription>
       </CardHeader>
       <CardContent>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>#</TableHead>
-              <TableHead>Time</TableHead>
-              <TableHead>Duration</TableHead>
-              <TableHead>Piece at change</TableHead>
-              <TableHead>Operator</TableHead>
-              <TableHead>Notes</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {toolLogs.map((log, i) => (
-              <TableRow key={log.id}>
-                <TableCell className="tabular-nums text-muted-foreground">{i + 1}</TableCell>
-                <TableCell className="text-sm tabular-nums">{formatDateTime(log.startedAt)}</TableCell>
-                <TableCell className="tabular-nums">{log.seconds > 0 ? fmtSec(log.seconds) : '—'}</TableCell>
-                <TableCell className="font-mono text-xs">{log.serialNo ?? (log.pieceNo != null ? `#${log.pieceNo}` : '—')}</TableCell>
-                <TableCell className="text-sm">{log.operatorName ?? '—'}</TableCell>
-                <TableCell className="text-sm text-muted-foreground">{log.notes ?? '—'}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <DataTable<NonNullable<typeof toolLogs>[number], unknown> tableId="pages-production-job-card-detail-detail-2" data={toolLogs ?? []} columns={[
+            {
+                id: 'column0', header: "#", accessorFn: (log, index) => { const i = index; return i + 1; }, cell: ({ row }) => {
+                    const log = row.original;
+                    const i = row.index;
+                    return <div className="tabular-nums text-muted-foreground">{i + 1}</div>;
+                }
+            },
+            {
+                id: 'startedAt', header: "Time", accessorFn: (log, index) => log?.startedAt, meta: { filterType: 'date' }, cell: ({ row }) => {
+                    const log = row.original;
+                    return <div className="text-sm tabular-nums">{formatDateTime(log.startedAt)}</div>;
+                }
+            },
+            {
+                id: 'seconds', header: "Duration", accessorFn: (log, index) => fmtSec(log?.seconds), cell: ({ row }) => {
+                    const log = row.original;
+                    return <div className="tabular-nums">{log.seconds > 0 ? fmtSec(log.seconds) : '—'}</div>;
+                }, meta: { filterType: 'number' }
+            },
+            {
+                id: 'serialNo', header: "Piece at change", accessorFn: (log, index) => log?.serialNo ?? (log?.pieceNo != null ? `#${log?.pieceNo}` : '—'), cell: ({ row }) => {
+                    const log = row.original;
+                    return <div className="font-mono text-xs">{log.serialNo ?? (log.pieceNo != null ? `#${log.pieceNo}` : '—')}</div>;
+                }
+            },
+            {
+                id: 'operatorName', header: "Operator", accessorFn: (log, index) => log?.operatorName, cell: ({ row }) => {
+                    const log = row.original;
+                    return <div className="text-sm">{log.operatorName ?? '—'}</div>;
+                }
+            },
+            {
+                id: 'notes', header: "Notes", accessorFn: (log, index) => log?.notes, cell: ({ row }) => {
+                    const log = row.original;
+                    return <div className="text-sm text-muted-foreground">{log.notes ?? '—'}</div>;
+                }
+            }
+        ]} />
       </CardContent>
     </Card>
   )
@@ -558,51 +578,55 @@ function OperationTasks({ op, woId, woNo }: { op: BoardOperation; woId: string; 
           <p className="py-6 text-center text-sm text-muted-foreground">No tasks for this operation.</p>
         ) : (
           <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Task</TableHead>
-                  <TableHead>{op.isExternal ? 'Vendor' : 'Machine'}</TableHead>
-                  <TableHead>Operator</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">OK / Rejected / Total</TableHead>
-                  <TableHead className="text-right">Ready · Waiting · In process</TableHead>
-                  <TableHead>First-off</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {tasks.map((t) => {
-                  const done = t.qtyOk + t.qtyRejected
-                  const pct = t.plannedQty > 0 ? Math.min(100, Math.round((done / t.plannedQty) * 100)) : 0
-                  const machine = machineLabel(t)
-                  return (
-                    <TableRow key={t.id}>
-                      <TableCell>
-                        <span className="font-mono text-sm font-medium">{t.taskNo}</span>
-                        {t.lotNo && <span className="block font-mono text-xs text-muted-foreground">{t.lotNo}</span>}
-                      </TableCell>
-                      <TableCell className="text-sm">{machine ?? <span className="text-muted-foreground">Not assigned</span>}</TableCell>
-                      <TableCell className="text-sm">{t.operator?.name ?? <span className="text-muted-foreground">—</span>}</TableCell>
-                      <TableCell><TaskStatusBadge status={t.status} /></TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        <span className="font-semibold text-green-700">{t.qtyOk}</span>
-                        {' / '}<span className="font-semibold text-red-700">{t.qtyRejected}</span>
-                        {' / '}<span>{t.plannedQty}</span>
-                        {t.qtyRework > 0 && <span className="block text-xs text-amber-700">{t.qtyRework} rework</span>}
-                        <div className="ml-auto mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-muted">
-                          <div className="h-full bg-green-500" style={{ width: `${pct}%` }} />
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right text-sm tabular-nums">
-                        {t.readyQty} · {t.waitingQty} · {t.inProcessQty}
-                        {t.atVendorQty > 0 && <span className="block text-xs text-muted-foreground">{t.atVendorQty} at vendor</span>}
-                      </TableCell>
-                      <TableCell><FirstOffBadge status={t.firstOffStatus} /></TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
+            <DataTable<NonNullable<typeof tasks>[number], unknown> tableId="pages-production-job-card-detail-detail-3" data={tasks ?? []} columns={[
+                {
+                    id: 'taskNo', header: "Task", accessorFn: (t, index) => [t?.taskNo, t?.lotNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                        const t = row.original;
+                        return <div><span className="font-mono text-sm font-medium">{t.taskNo}</span>{t.lotNo && <span className="block font-mono text-xs text-muted-foreground">{t.lotNo}</span>}</div>;
+                    }
+                },
+                {
+                    id: 'column1', header: () => <>{op.isExternal ? 'Vendor' : 'Machine'}</>, accessorFn: (_row, index) => index + 1, cell: ({ row }) => {
+                        const t = row.original;
+                        const machine = machineLabel(t);
+                        return <div className="text-sm">{machine ?? <span className="text-muted-foreground">Not assigned</span>}</div>;
+                    }
+                },
+                {
+                    id: 'operator', header: "Operator", accessorFn: (t) => t?.operator, cell: ({ row }) => {
+                        const t = row.original;
+                        return <div className="text-sm">{t.operator?.name ?? <span className="text-muted-foreground">—</span>}</div>;
+                    }
+                },
+                {
+                    id: 'status', header: "Status", accessorFn: (t, index) => t?.status, cell: ({ row }) => {
+                        const t = row.original;
+                        return <div><TaskStatusBadge status={t.status}/></div>;
+                    }
+                },
+                {
+                    id: 'qtyOk', header: "OK / Rejected / Total", accessorFn: (t, index) => t?.qtyOk, cell: ({ row }) => {
+                        const t = row.original;
+                        const done = t.qtyOk + t.qtyRejected;
+                        const pct = t.plannedQty > 0 ? Math.min(100, Math.round((done / t.plannedQty) * 100)) : 0;
+                        return <div className="text-right tabular-nums"><span className="font-semibold text-green-700">{t.qtyOk}</span>{' / '}<span className="font-semibold text-red-700">{t.qtyRejected}</span>{' / '}<span>{t.plannedQty}</span>{t.qtyRework > 0 && <span className="block text-xs text-amber-700">{t.qtyRework} rework</span>}<div className="ml-auto mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-muted">
+                                      <div className="h-full bg-green-500" style={{ width: `${pct}%` }}/>
+                                    </div></div>;
+                    }, meta: { filterType: 'number' }
+                },
+                {
+                    id: 'readyQty', header: "Ready · Waiting · In process", accessorFn: (t, index) => [t?.readyQty, t?.waitingQty, t?.inProcessQty, t?.atVendorQty]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                        const t = row.original;
+                        return <div className="text-right text-sm tabular-nums">{t.readyQty}· {t.waitingQty}· {t.inProcessQty}{t.atVendorQty > 0 && <span className="block text-xs text-muted-foreground">{t.atVendorQty} at vendor</span>}</div>;
+                    }
+                },
+                {
+                    id: 'firstOffStatus', header: "First-off", accessorFn: (t, index) => t?.firstOffStatus, cell: ({ row }) => {
+                        const t = row.original;
+                        return <div><FirstOffBadge status={t.firstOffStatus}/></div>;
+                    }
+                }
+            ]} />
           </div>
         )}
       </CardContent>

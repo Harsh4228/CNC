@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { Fragment, useState, type ReactNode } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -78,7 +79,7 @@ export default function QuotationDetail() {
   const [recost, setRecost] = useState(false)
   const [editingCosted, setEditingCosted] = useState(false)
 
-  const { data: quot, isLoading } = useQuery<Quotation>({
+  const { data: quot, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery<Quotation>({
     queryKey: ['quotation', id],
     queryFn: () => salesApi.getQuotation(id!),
     enabled: !!id,
@@ -470,102 +471,90 @@ export default function QuotationDetail() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b">
-                    <th className="w-8 pb-2">
-                      {showCosts && items.length > 1 && (
-                        <Button variant="ghost" size="icon" className="h-6 w-6" title={openLines.size ? 'Close all' : 'Open all'}
-                          onClick={() => setOpenLines(openLines.size ? new Set() : new Set(items.map(i => i.id)))}>
-                          <ChevronsUpDown className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                    </th>
-                    <th className="pb-2 text-left font-medium text-muted-foreground">Item</th>
-                    <th className="pb-2 text-right font-medium text-muted-foreground">Qty</th>
-                    <th className="pb-2 text-right font-medium text-muted-foreground">Price / pc</th>
-                    <th className="pb-2 text-right font-medium text-muted-foreground">Total</th>
-                    <th className="pb-2 w-24" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((item) => {
-                    const check = item.check
-                    const isLineOpen = showCosts && openLines.has(item.id)
-                    return (
-                      <Fragment key={item.id}>
-                      <tr className={`align-top border-t ${showCosts ? 'cursor-pointer hover:bg-muted/40' : ''} ${isLineOpen ? 'bg-muted/30' : ''}`}
-                        onClick={showCosts ? () => toggleLine(item.id) : undefined}>
-                        <td className="py-2 pl-1">
-                          {showCosts && <ChevronRight className={`mt-0.5 h-4 w-4 text-muted-foreground transition-transform ${isLineOpen ? 'rotate-90' : ''}`} />}
-                        </td>
-                        <td className="py-2">
-                          <p className="font-medium">{item.item?.name || item.itemId}</p>
-                          <p className="text-xs text-muted-foreground">{item.item?.code}</p>
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            {item.drawingNo && <Badge variant="outline" className="text-[10px]">Dwg {item.drawingNo} rev {item.drawingRevision ?? '—'}</Badge>}
-                            {item.routingId
-                              ? <Badge variant="outline" className="text-[10px]">From routing</Badge>
-                              : !item.costedAt && <Badge variant="secondary" className="text-[10px]">Manual price</Badge>}
-                            {check?.isEstimate && <Badge variant="warning" className="text-[10px]">Estimate — routing not approved</Badge>}
-                            {check?.needsReview && <Badge variant="error" className="text-[10px]">Routing needs review</Badge>}
-                            {check?.drawingChanged && <Badge variant="warning" className="text-[10px]">Drawing now rev {check.currentDrawingRevision}</Badge>}
-                            {check?.routingChanged && <Badge variant="warning" className="text-[10px]">Routing changed — recalculate</Badge>}
-                            {(item.costBreakdown?.gaps?.length ?? 0) > 0 && (
-                              <Badge variant="error" className="cursor-help text-[10px]" title={item.costBreakdown!.gaps!.join('\n')}>
-                                {item.costBreakdown!.gaps!.length} missing input{item.costBreakdown!.gaps!.length === 1 ? '' : 's'} — price too low
-                              </Badge>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-2 text-right whitespace-nowrap">
-                          {Number(item.qty).toLocaleString()} pcs
-                          {item.lotSize && Number(item.lotSize) !== Number(item.qty) && (
-                            <p className="text-xs text-muted-foreground">lot {item.lotSize}</p>
-                          )}
-                        </td>
-                        <td className="py-2 text-right font-medium whitespace-nowrap">{formatCurrency(Number(item.unitPrice ?? 0))}</td>
-                        <td className="py-2 text-right font-bold whitespace-nowrap">{formatCurrency(Number(item.totalPrice ?? 0))}</td>
-                        <td className="py-2" onClick={e => e.stopPropagation()}>
-                          <div className="flex gap-1 justify-end">
-                            {showCosts && item.costBreakdown && (
-                              <Button variant="ghost" size="icon" className="h-7 w-7" title="Cost build-up per routing step" onClick={() => setBreakdownLine(item)}>
-                                <ListTree className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                            {isDraft && (
-                              <>
-                                <Button variant="ghost" size="icon" className="h-7 w-7" title="Edit line" onClick={() => openEditItem(item)}>
-                                  <Edit2 className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" title="Remove line" onClick={() => setRemoveItemId(item.id)}>
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
-                              </>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                      {isLineOpen && (
-                        <tr className="bg-muted/30">
-                          <td />
-                          <td colSpan={5} className="pb-4 pr-2">
-                            <LinePriceBreakdown item={item} />
-                          </td>
-                        </tr>
-                      )}
-                      </Fragment>
-                    )
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t font-semibold">
-                    <td colSpan={4} className="pt-3 text-right">Subtotal</td>
-                    <td className="pt-3 text-right">{formatCurrency(summary?.subtotal)}</td>
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
+              <><DataTable<NonNullable<typeof items>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-sales-quotation-detail-detail-items" onRowClick={showCosts ? (item) => toggleLine(item.id) : undefined} data={items ?? []} columns={[
+                  {
+                      id: 'column0', header: () => <>{showCosts && items.length > 1 && (<Button variant="ghost" size="icon" className="h-6 w-6" title={openLines.size ? 'Close all' : 'Open all'} onClick={() => setOpenLines(openLines.size ? new Set() : new Set(items.map(i => i.id)))}>
+                                        <ChevronsUpDown className="h-3.5 w-3.5"/>
+                                      </Button>)}</>, accessorFn: (_row, index) => index + 1, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          const isLineOpen = showCosts && openLines.has(item.id);
+                          return <div className="py-2 pl-1">{showCosts && <ChevronRight className={`mt-0.5 h-4 w-4 text-muted-foreground transition-transform ${isLineOpen ? 'rotate-90' : ''}`}/>}</div>;
+                      }
+                  },
+                  {
+                      id: 'item', header: "Item", accessorFn: (item, index) => { const check = item?.check; return [item?.item?.name || item?.itemId, item?.item?.code, item?.drawingNo, item?.drawingRevision, check?.currentDrawingRevision, item?.costBreakdown!.gaps!.length, item?.costBreakdown!.gaps!.length === 1 ? '' : 's']?.filter(value => value !== null && value !== undefined)?.join(' '); }, cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          const check = item.check;
+                          return <div className="py-2"><p className="font-medium">{item.item?.name || item.itemId}</p><p className="text-xs text-muted-foreground">{item.item?.code}</p><div className="mt-1 flex flex-wrap gap-1">
+                                          {item.drawingNo && <Badge variant="outline" className="text-[10px]">Dwg {item.drawingNo} rev {item.drawingRevision ?? '—'}</Badge>}
+                                          {item.routingId
+                                  ? <Badge variant="outline" className="text-[10px]">From routing</Badge>
+                                  : !item.costedAt && <Badge variant="secondary" className="text-[10px]">Manual price</Badge>}
+                                          {check?.isEstimate && <Badge variant="warning" className="text-[10px]">Estimate — routing not approved</Badge>}
+                                          {check?.needsReview && <Badge variant="error" className="text-[10px]">Routing needs review</Badge>}
+                                          {check?.drawingChanged && <Badge variant="warning" className="text-[10px]">Drawing now rev {check.currentDrawingRevision}</Badge>}
+                                          {check?.routingChanged && <Badge variant="warning" className="text-[10px]">Routing changed — recalculate</Badge>}
+                                          {(item.costBreakdown?.gaps?.length ?? 0) > 0 && (<Badge variant="error" className="cursor-help text-[10px]" title={item.costBreakdown!.gaps!.join('\n')}>
+                                              {item.costBreakdown!.gaps!.length} missing input{item.costBreakdown!.gaps!.length === 1 ? '' : 's'} — price too low
+                                            </Badge>)}
+                                        </div></div>;
+                      }
+                  },
+                  {
+                      id: 'qty', header: "Qty", accessorFn: (item, index) => Number(item?.qty), meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          return <div className="py-2 text-right whitespace-nowrap">{Number(item.qty).toLocaleString()}pcs
+                                        {item.lotSize && Number(item.lotSize) !== Number(item.qty) && (<p className="text-xs text-muted-foreground">lot {item.lotSize}</p>)}</div>;
+                      }
+                  },
+                  {
+                      id: 'unitPrice', header: "Price / pc", accessorFn: (item, index) => Number(item?.unitPrice ?? 0), meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          return <div className="py-2 text-right font-medium whitespace-nowrap">{formatCurrency(Number(item.unitPrice ?? 0))}</div>;
+                      }
+                  },
+                  {
+                      id: 'totalPrice', header: "Total", accessorFn: (item, index) => Number(item?.totalPrice ?? 0), cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          return <div className="py-2 text-right font-bold whitespace-nowrap">{formatCurrency(Number(item.totalPrice ?? 0))}</div>;
+                      }, meta: { filterType: 'number' }
+                  },
+                  {
+                      id: 'actions55', header: "", enableSorting: false, enableColumnFilter: false, cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          return <div className="py-2" onClick={e => e.stopPropagation()}><div className="flex gap-1 justify-end">
+                                          {showCosts && item.costBreakdown && (<Button variant="ghost" size="icon" className="h-7 w-7" title="Cost build-up per routing step" onClick={() => setBreakdownLine(item)}>
+                                              <ListTree className="h-3.5 w-3.5"/>
+                                            </Button>)}
+                                          {isDraft && (<>
+                                              <Button variant="ghost" size="icon" className="h-7 w-7" title="Edit line" onClick={() => openEditItem(item)}>
+                                                <Edit2 className="h-3.5 w-3.5"/>
+                                              </Button>
+                                              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" title="Remove line" onClick={() => setRemoveItemId(item.id)}>
+                                                <Trash2 className="h-3.5 w-3.5"/>
+                                              </Button>
+                                            </>)}
+                                        </div></div>;
+                      }
+                  },
+                  {
+                      id: 'details', header: 'Details', enableSorting: false, cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          const isLineOpen = showCosts && openLines.has(item.id);
+                          return <>{isLineOpen && (<div className="bg-muted/30">
+                                        <div />
+                                        <div className="pb-4 pr-2">
+                                          <LinePriceBreakdown item={item}/>
+                                        </div>
+                                      </div>)}</>;
+                      }
+                  }
+              ]} /><div>
+                  <div className="flex items-center justify-end gap-4 border-t font-semibold">
+                    <div className="pt-3 text-right">Subtotal</div>
+                    <div className="pt-3 text-right">{formatCurrency(summary?.subtotal)}</div>
+                  </div>
+                </div></>
             </div>
           )}
         </CardContent>
@@ -579,29 +568,38 @@ export default function QuotationDetail() {
         <Card>
           <CardHeader><CardTitle>Revisions</CardTitle></CardHeader>
           <CardContent>
-            <table className="w-full text-sm">
-              <thead><tr className="border-b text-muted-foreground">
-                <th className="pb-2 text-left font-medium">Quotation</th>
-                <th className="pb-2 text-left font-medium">Created</th>
-                <th className="pb-2 text-left font-medium">Valid until</th>
-                <th className="pb-2 text-left font-medium">Status</th>
-                <th className="pb-2 text-right font-medium">Amount</th>
-              </tr></thead>
-              <tbody className="divide-y">
-                {revisions.map(r => (
-                  <tr key={r.id} className={r.id === quot?.id ? 'bg-muted/50' : ''}>
-                    <td className="py-2">
-                      <button className="font-mono text-primary hover:underline" onClick={() => navigate(`/sales/quotations/${r.id}`)}>{r.quotNo}</button>
-                      <span className="ml-2 text-xs text-muted-foreground">R{r.revisionNo}</span>
-                    </td>
-                    <td className="py-2">{formatDate(r.createdAt)}</td>
-                    <td className="py-2">{r.validUntil ? formatDate(r.validUntil) : '—'}</td>
-                    <td className="py-2"><StatusBadge status={r.status} /></td>
-                    <td className="py-2 text-right">{formatCurrency(Number(r.totalAmount ?? 0))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DataTable<NonNullable<typeof revisions>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-sales-quotation-detail-detail-2" data={revisions ?? []} columns={[
+                {
+                    id: 'quotNo', header: "Quotation", accessorFn: (r, index) => [r?.quotNo, r?.revisionNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                        const r = row.original;
+                        return <div className="py-2"><button className="font-mono text-primary hover:underline" onClick={() => navigate(`/sales/quotations/${r.id}`)}>{r.quotNo}</button><span className="ml-2 text-xs text-muted-foreground">R{r.revisionNo}</span></div>;
+                    }
+                },
+                {
+                    id: 'createdAt', header: "Created", accessorFn: (r, index) => r?.createdAt, cell: ({ row }) => {
+                        const r = row.original;
+                        return <div className="py-2">{formatDate(r.createdAt)}</div>;
+                    }
+                },
+                {
+                    id: 'validUntil', header: "Valid until", accessorFn: (r, index) => r?.validUntil, cell: ({ row }) => {
+                        const r = row.original;
+                        return <div className="py-2">{r.validUntil ? formatDate(r.validUntil) : '—'}</div>;
+                    }
+                },
+                {
+                    id: 'status', header: "Status", accessorFn: (r, index) => r?.status, cell: ({ row }) => {
+                        const r = row.original;
+                        return <div className="py-2"><StatusBadge status={r.status}/></div>;
+                    }
+                },
+                {
+                    id: 'totalAmount', header: "Amount", accessorFn: (r, index) => Number(r?.totalAmount ?? 0), meta: { filterType: 'number' }, cell: ({ row }) => {
+                        const r = row.original;
+                        return <div className="py-2 text-right">{formatCurrency(Number(r.totalAmount ?? 0))}</div>;
+                    }
+                }
+            ]} />
           </CardContent>
         </Card>
       )}

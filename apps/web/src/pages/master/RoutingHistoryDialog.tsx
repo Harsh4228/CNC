@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight } from 'lucide-react'
@@ -62,26 +63,38 @@ export function RoutingHistoryDialog({ routingId, open, onOpenChange }: {
                   </span>
                 </button>
                 {open_ && (
-                  <table className="w-full border-t text-xs">
-                    <thead><tr className="text-left text-muted-foreground">
-                      <th className="px-3 py-1 font-medium">#</th>
-                      <th className="px-3 py-1 font-medium">Operation</th>
-                      <th className="px-3 py-1 font-medium">Machine type</th>
-                      <th className="px-3 py-1 text-right font-medium">Setup</th>
-                      <th className="px-3 py-1 text-right font-medium">Cycle</th>
-                    </tr></thead>
-                    <tbody className="divide-y">
-                      {h.steps.map(s => (
-                        <tr key={s.id}>
-                          <td className="px-3 py-1 font-mono">{s.sequence}</td>
-                          <td className="px-3 py-1">{s.operation?.name ?? '—'}</td>
-                          <td className="px-3 py-1">{s.isExternal ? 'Outsourced' : s.machineType ?? '—'}</td>
-                          <td className="px-3 py-1 text-right">{s.setupTimeMin ?? '—'} min</td>
-                          <td className="px-3 py-1 text-right">{s.cycleTimeMin ?? '—'} min</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <DataTable<NonNullable<NonNullable<typeof h>['steps']>[number], unknown> tableId="pages-master-routing-history-dialog-detail-1" data={h.steps ?? []} columns={[
+                      {
+                          id: 'sequence', header: "#", accessorFn: (s, index) => s?.sequence, cell: ({ row }) => {
+                              const s = row.original;
+                              return <div className="px-3 py-1 font-mono">{s.sequence}</div>;
+                          }
+                      },
+                      {
+                          id: 'operation', header: "Operation", accessorFn: (s, index) => s?.operation?.name, cell: ({ row }) => {
+                              const s = row.original;
+                              return <div className="px-3 py-1">{s.operation?.name ?? '—'}</div>;
+                          }
+                      },
+                      {
+                          id: 'isExternal', header: "Machine type", accessorFn: (s, index) => s?.isExternal ? 'Outsourced' : s?.machineType ?? '—', cell: ({ row }) => {
+                              const s = row.original;
+                              return <div className="px-3 py-1">{s.isExternal ? 'Outsourced' : s.machineType ?? '—'}</div>;
+                          }
+                      },
+                      {
+                          id: 'setupTimeMin', header: "Setup", accessorFn: (s, index) => s?.setupTimeMin, cell: ({ row }) => {
+                              const s = row.original;
+                              return <div className="px-3 py-1 text-right">{s.setupTimeMin ?? '—'}min</div>;
+                          }, meta: { filterType: 'number' }
+                      },
+                      {
+                          id: 'cycleTimeMin', header: "Cycle", accessorFn: (s, index) => s?.cycleTimeMin, cell: ({ row }) => {
+                              const s = row.original;
+                              return <div className="px-3 py-1 text-right">{s.cycleTimeMin ?? '—'}min</div>;
+                          }, meta: { filterType: 'number' }
+                      }
+                  ]} />
                 )}
               </div>
             )

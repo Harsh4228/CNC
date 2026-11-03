@@ -1,3 +1,4 @@
+import { tableQueryFor } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import path from 'path'
 import { eq, desc, and, count, ilike, or, sql, isNull, inArray } from 'drizzle-orm'
@@ -54,6 +55,11 @@ export const drawingController = {
   /** Drawings with their item (and its customer) and current revision. `unassigned` = not linked to an item yet. */
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        id: drawings.id, itemId: drawings.itemId, drawingNo: drawings.drawingNo, title: drawings.title,
+        drawingType: drawings.drawingType, isPrimary: drawings.isPrimary, currentRevision: drawings.currentRevision, createdAt: drawings.createdAt,
+        'item.name': items.name, 'item.code': items.code,
+      }, drawings.id)
       const params = q<ListDrawingsParams>(req)
       const page = params.page ?? 1
       const pageSize = params.pageSize ?? 20
@@ -67,7 +73,7 @@ export const drawingController = {
         const searchCond = or(ilike(drawings.drawingNo, term), ilike(drawings.title, term), ilike(items.code, term), ilike(items.name, term))
         if (searchCond) conditions.push(searchCond)
       }
-      const where = conditions.length ? and(...conditions) : undefined
+      const where = tq.whereWith(conditions.length ? and(...conditions) : undefined)
 
       const rows = await db
         .select({
@@ -88,7 +94,7 @@ export const drawingController = {
         .leftJoin(customers, eq(items.customerId, customers.id))
         .leftJoin(drawingRevisions, and(eq(drawingRevisions.drawingId, drawings.id), eq(drawingRevisions.isCurrent, true)))
         .where(where)
-        .orderBy(desc(drawings.createdAt))
+        .orderBy(...tq.orderBy(desc(drawings.createdAt)))
         .limit(pageSize)
         .offset(offset)
 

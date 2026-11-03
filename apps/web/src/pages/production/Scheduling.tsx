@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -24,7 +25,7 @@ export default function Scheduling() {
     queryFn: () => productionApi.getSchedule(dateRange),
   })
 
-  const { data: capacityData } = useQuery({
+  const { data: capacityData , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['machine-capacity'],
     queryFn: () => productionApi.getCapacity(),
   })
@@ -133,29 +134,32 @@ export default function Scheduling() {
       <Card>
         <CardHeader><CardTitle>Machine Load</CardTitle></CardHeader>
         <CardContent>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b">
-                <th className="py-2 text-left">Machine</th>
-                <th className="py-2 text-left">Status</th>
-                <th className="py-2 text-right">Assigned Jobs</th>
-                <th className="py-2 text-right">Capacity (hrs/shift)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {capacity.map((c: any) => (
-                <tr key={c.machine?.id} className="border-b">
-                  <td className="py-2 font-medium">{c.machine?.code} — {c.machine?.name}</td>
-                  <td className="py-2"><StatusBadge status={c.machine?.status || ''} /></td>
-                  <td className="py-2 text-right">{c.assignedJobs}</td>
-                  <td className="py-2 text-right">{c.capacityHours ?? '—'}</td>
-                </tr>
-              ))}
-              {capacity.length === 0 && (
-                <tr><td colSpan={4} className="py-8 text-center text-muted-foreground">No capacity data</td></tr>
-              )}
-            </tbody>
-          </table>
+          <DataTable<NonNullable<typeof capacity>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-production-scheduling-detail-1" data={capacity ?? []} columns={[
+              {
+                  id: 'machine', header: "Machine", accessorFn: (c, index) => [c?.machine?.code, c?.machine?.name]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                      const c = row.original;
+                      return <div className="py-2 font-medium">{c.machine?.code}— {c.machine?.name}</div>;
+                  }
+              },
+              {
+                  id: 'machine1', header: "Status", accessorFn: (c, index) => c?.machine?.status, cell: ({ row }) => {
+                      const c = row.original;
+                      return <div className="py-2"><StatusBadge status={c.machine?.status || ''}/></div>;
+                  }
+              },
+              {
+                  id: 'assignedJobs', header: "Assigned Jobs", accessorFn: (c, index) => c?.assignedJobs, cell: ({ row }) => {
+                      const c = row.original;
+                      return <div className="py-2 text-right">{c.assignedJobs}</div>;
+                  }
+              },
+              {
+                  id: 'capacityHours', header: "Capacity (hrs/shift)", accessorFn: (c, index) => c?.capacityHours, cell: ({ row }) => {
+                      const c = row.original;
+                      return <div className="py-2 text-right">{c.capacityHours ?? '—'}</div>;
+                  }, meta: { filterType: 'number' }
+              }
+          ]} />
         </CardContent>
       </Card>
     </div>

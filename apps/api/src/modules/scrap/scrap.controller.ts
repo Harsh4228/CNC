@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, desc, count, sql, asc } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -126,14 +127,15 @@ export const scrapController = {
   // ── Ledger ─────────────────────────────────────────────────
   ledger: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(scrapLedger, ['id', 'createdAt', 'txnType', 'source', 'qtyKg', 'balanceAfter', 'pieces', 'notes']), scrapLedger.id)
       const q = req.query as unknown as ScrapLedgerQuery
       const { page, pageSize, offset } = pageOf(q, 50)
-      const where = and(
+      const where = tq.whereWith(and(
         q.scrapTypeId ? eq(scrapLedger.scrapTypeId, q.scrapTypeId) : undefined,
         q.txnType ? eq(scrapLedger.txnType, q.txnType) : undefined,
         q.woId ? eq(scrapLedger.woId, q.woId) : undefined,
         q.soId ? eq(scrapLedger.soId, q.soId) : undefined,
-      )
+      ))
       const rows = await db.select({
         id: scrapLedger.id, createdAt: scrapLedger.createdAt, txnType: scrapLedger.txnType, source: scrapLedger.source, qtyKg: scrapLedger.qtyKg,
         balanceAfter: scrapLedger.balanceAfter, pieces: scrapLedger.pieces, notes: scrapLedger.notes,
@@ -144,7 +146,7 @@ export const scrapController = {
         .leftJoin(workOrders, eq(scrapLedger.woId, workOrders.id)).leftJoin(salesOrders, eq(scrapLedger.soId, salesOrders.id))
         .leftJoin(scrapSales, eq(scrapLedger.saleId, scrapSales.id)).leftJoin(items, eq(scrapLedger.itemId, items.id))
         .leftJoin(users, eq(scrapLedger.createdBy, users.id)).leftJoin(employees, eq(users.employeeId, employees.id))
-        .where(where).orderBy(desc(scrapLedger.createdAt), desc(scrapLedger.id)).limit(pageSize).offset(offset)
+        .where(where).orderBy(...tq.orderBy(desc(scrapLedger.createdAt), desc(scrapLedger.id))).limit(pageSize).offset(offset)
       const [{ total }] = await db.select({ total: count() }).from(scrapLedger).where(where)
       paginated(res, rows, Number(total), page, pageSize)
     } catch (err) { next(err) }
@@ -153,9 +155,10 @@ export const scrapController = {
   // ── Sales ──────────────────────────────────────────────────
   listSales: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(scrapSales, ['id', 'saleNo', 'saleDate', 'buyerName', 'buyerPhone', 'vehicleNo', 'qtyKg', 'ratePerKg', 'amount', 'notes']), scrapSales.id)
       const q = req.query as unknown as ScrapSalesQuery
       const { page, pageSize, offset } = pageOf(q)
-      const where = and(q.scrapTypeId ? eq(scrapSales.scrapTypeId, q.scrapTypeId) : undefined)
+      const where = tq.whereWith(and(q.scrapTypeId ? eq(scrapSales.scrapTypeId, q.scrapTypeId) : undefined))
       const rows = await db.select({
         id: scrapSales.id, saleNo: scrapSales.saleNo, saleDate: scrapSales.saleDate, buyerName: scrapSales.buyerName, buyerPhone: scrapSales.buyerPhone,
         vehicleNo: scrapSales.vehicleNo, qtyKg: scrapSales.qtyKg, ratePerKg: scrapSales.ratePerKg, amount: scrapSales.amount, notes: scrapSales.notes,
@@ -163,7 +166,7 @@ export const scrapController = {
       }).from(scrapSales)
         .innerJoin(scrapTypes, eq(scrapSales.scrapTypeId, scrapTypes.id)).leftJoin(customers, eq(scrapSales.customerId, customers.id))
         .leftJoin(users, eq(scrapSales.createdBy, users.id)).leftJoin(employees, eq(users.employeeId, employees.id))
-        .where(where).orderBy(desc(scrapSales.saleDate), desc(scrapSales.createdAt)).limit(pageSize).offset(offset)
+        .where(where).orderBy(...tq.orderBy(desc(scrapSales.saleDate), desc(scrapSales.createdAt))).limit(pageSize).offset(offset)
       const [{ total }] = await db.select({ total: count() }).from(scrapSales).where(where)
       paginated(res, rows, Number(total), page, pageSize)
     } catch (err) { next(err) }

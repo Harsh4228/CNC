@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -29,20 +30,18 @@ type InspectionItem = {
 }
 
 export default function PieceWiseInspection() {
+  const tableQuery = useTableQuery('pages-quality-piece-wise-inspection')
+
+
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [page, setPage] = useState(1)
   const [typeFilter, setTypeFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [viewItem, setViewItem] = useState<any>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['inspections', page, typeFilter, statusFilter],
-    queryFn: () => qualityApi.getInspections({
-      page, pageSize: 20,
-      ...(typeFilter !== 'all' && { type: typeFilter }),
-      ...(statusFilter !== 'all' && { status: statusFilter }),
-    }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['inspections', typeFilter, statusFilter, ...tableQuery.queryKey],
+    queryFn: () => qualityApi.getInspections({ ...(typeFilter !== 'all' && { type: typeFilter }), ...(statusFilter !== 'all' && { status: statusFilter }), ...tableQuery.params }),
   })
 
   const openMutation = useMutation({
@@ -70,21 +69,18 @@ export default function PieceWiseInspection() {
     {
       accessorKey: 'inspectionType',
       header: 'Type',
-      cell: ({ getValue }) => <Badge variant="outline" className="text-xs">{getValue() as string}</Badge>,
-    },
+      cell: ({ getValue }) => <Badge variant="outline" className="text-xs">{getValue() as string}</Badge>, meta: { filterType: 'select' }},
     {
       accessorKey: 'status',
       header: 'Status',
       cell: ({ getValue }) => {
         const s = getValue() as string
         return <span className={['text-xs px-2 py-0.5 rounded-full font-medium', STATUS_COLORS[s] ?? ''].join(' ')}>{s}</span>
-      },
-    },
+      }, meta: { filterType: 'select' }},
     {
       accessorKey: 'inspectedAt',
       header: 'Date',
-      cell: ({ getValue }) => <span className="text-xs font-mono">{getValue() ? formatDateTime(getValue() as string) : '-'}</span>,
-    },
+      cell: ({ getValue }) => <span className="text-xs font-mono">{getValue() ? formatDateTime(getValue() as string) : '-'}</span>, meta: { filterType: 'date' }},
     { accessorKey: 'inspectorName', header: 'Inspector' },
     {
       id: 'actions',
@@ -111,7 +107,7 @@ export default function PieceWiseInspection() {
       />
 
       <div className="flex gap-3 flex-wrap">
-        <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v); setPage(1) }}>
+        <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v); tableQuery.resetPage() }}>
           <SelectTrigger className="w-36">
             <SelectValue placeholder="All Types" />
           </SelectTrigger>
@@ -122,7 +118,7 @@ export default function PieceWiseInspection() {
             ))}
           </SelectContent>
         </Select>
-        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1) }}>
+        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); tableQuery.resetPage() }}>
           <SelectTrigger className="w-36">
             <SelectValue placeholder="All Statuses" />
           </SelectTrigger>
@@ -136,12 +132,12 @@ export default function PieceWiseInspection() {
         </Select>
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<InspectionItem>(params => qualityApi.getInspections({ ...(typeFilter !== 'all' && { type: typeFilter }), ...(statusFilter !== 'all' && { status: statusFilter }), ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
       />
 
       {/* View Modal */}
@@ -182,34 +178,50 @@ export default function PieceWiseInspection() {
                   )}
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="text-xs border-collapse min-w-max">
-                    <thead>
-                      <tr className="bg-muted">
-                        <th className="border px-2 py-1">Parameter</th>
-                        <th className="border px-2 py-1">Nominal</th>
-                        <th className="border px-2 py-1">Tol +</th>
-                        <th className="border px-2 py-1">Tol -</th>
-                        <th className="border px-2 py-1">Actual</th>
-                        <th className="border px-2 py-1">Result</th>
-                        <th className="border px-2 py-1">Piece / Notes</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(viewItem.parameters ?? []).map((p: any) => (
-                        <tr key={p.id} className="border-b">
-                          <td className="border px-2 py-1 font-medium">{p.parameterName}</td>
-                          <td className="border px-2 py-1 text-center">{p.nominalValue ?? '-'}</td>
-                          <td className="border px-2 py-1 text-center">{p.tolerancePlus ?? '-'}</td>
-                          <td className="border px-2 py-1 text-center">{p.toleranceMinus ?? '-'}</td>
-                          <td className="border px-2 py-1 text-center">{p.actualValue ?? '-'}</td>
-                          <td className={['border px-2 py-1 text-center font-bold', p.result === 'OK' ? 'text-green-600' : p.result === 'NG' ? 'text-red-600' : ''].join(' ')}>
-                            {p.result ?? '-'}
-                          </td>
-                          <td className="border px-2 py-1">{p.notes || '-'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <DataTable<NonNullable<NonNullable<typeof viewItem>['parameters']>[number], unknown> tableId="pages-quality-piece-wise-inspection-detail-1" data={(viewItem.parameters ?? []) ?? []} columns={[
+                      {
+                          id: 'parameterName', header: "Parameter", accessorFn: (p, index) => p?.parameterName, cell: ({ row }) => {
+                              const p = row.original;
+                              return <div className="border px-2 py-1 font-medium">{p.parameterName}</div>;
+                          }
+                      },
+                      {
+                          id: 'nominalValue', header: "Nominal", accessorFn: (p, index) => p?.nominalValue, cell: ({ row }) => {
+                              const p = row.original;
+                              return <div className="border px-2 py-1 text-center">{p.nominalValue ?? '-'}</div>;
+                          }, meta: { filterType: 'number' }
+                      },
+                      {
+                          id: 'tolerancePlus', header: "Tol +", accessorFn: (p, index) => p?.tolerancePlus, cell: ({ row }) => {
+                              const p = row.original;
+                              return <div className="border px-2 py-1 text-center">{p.tolerancePlus ?? '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'toleranceMinus', header: "Tol -", accessorFn: (p, index) => p?.toleranceMinus, cell: ({ row }) => {
+                              const p = row.original;
+                              return <div className="border px-2 py-1 text-center">{p.toleranceMinus ?? '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'actualValue', header: "Actual", accessorFn: (p, index) => p?.actualValue, cell: ({ row }) => {
+                              const p = row.original;
+                              return <div className="border px-2 py-1 text-center">{p.actualValue ?? '-'}</div>;
+                          }, meta: { filterType: 'number' }
+                      },
+                      {
+                          id: 'result', header: "Result", accessorFn: (p, index) => p?.result, cell: ({ row }) => {
+                              const p = row.original;
+                              return <div className={['border px-2 py-1 text-center font-bold', p.result === 'OK' ? 'text-green-600' : p.result === 'NG' ? 'text-red-600' : ''].join(' ')}>{p.result ?? '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'notes', header: "Piece / Notes", accessorFn: (p, index) => p?.notes, cell: ({ row }) => {
+                              const p = row.original;
+                              return <div className="border px-2 py-1">{p.notes || '-'}</div>;
+                          }
+                      }
+                  ]} />
                 </div>
               </div>
             )}

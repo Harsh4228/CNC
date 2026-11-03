@@ -1,9 +1,9 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useToast } from '@/components/ui/use-toast'
 import { masterApi, reportsApi } from '@/lib/api'
@@ -43,7 +43,6 @@ export default function OperatorShiftReport() {
     refetchInterval: (q) => (q.state.data?.window.inProgress ? 60_000 : false),
   })
   const r = report.data
-
 
   const excel = async () => {
     setExcelBusy(true)
@@ -121,30 +120,51 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
             <Card>
               <CardHeader className="pb-2"><CardTitle className="text-base">Time by activity</CardTitle></CardHeader>
               <CardContent>
-                <Table>
-                  <TableHeader><TableRow><TableHead>Activity</TableHead><TableHead className="text-right">Time</TableHead></TableRow></TableHeader>
-                  <TableBody>
-                    {r.byActivity.length === 0 && <TableRow><TableCell colSpan={2} className="text-muted-foreground">No work was booked.</TableCell></TableRow>}
-                    {r.byActivity.map(a => <TableRow key={a.activity}><TableCell>{words(a.activity)}</TableCell><TableCell className="text-right">{hm(a.minutes)}</TableCell></TableRow>)}
-                  </TableBody>
-                </Table>
+                <DataTable<NonNullable<NonNullable<typeof r>['byActivity']>[number], unknown> tableId="pages-reports-operator-shift-report-detail-1" data={r.byActivity ?? []} columns={[
+                    {
+                        id: 'activity', header: "Activity", accessorFn: (a, index) => a?.activity, cell: ({ row: tableRow }) => {
+                            const a = tableRow.original;
+                            return <div>{words(a.activity)}</div>;
+                        }
+                    },
+                    {
+                        id: 'minutes', header: "Time", accessorFn: (a, index) => a?.minutes, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                            const a = tableRow.original;
+                            return <div className="text-right">{hm(a.minutes)}</div>;
+                        }
+                    }
+                ]} />
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="pb-2"><CardTitle className="text-base">Breaks</CardTitle></CardHeader>
               <CardContent>
-                <Table>
-                  <TableHeader><TableRow><TableHead>Type</TableHead><TableHead>From</TableHead><TableHead>To</TableHead><TableHead>Machine</TableHead></TableRow></TableHeader>
-                  <TableBody>
-                    {r.breaks.length === 0 && <TableRow><TableCell colSpan={4} className="text-muted-foreground">No break recorded{r.window.scheduledBreak ? ' — the scheduled break is shown as "not logged".' : '.'}</TableCell></TableRow>}
-                    {r.breaks.map((b, i) => (
-                      <TableRow key={i}>
-                        <TableCell>{words(b.type)}</TableCell><TableCell>{clock(b.start, tz)}</TableCell><TableCell>{b.end ? clock(b.end, tz) : 'on break'}</TableCell>
-                        <TableCell>{b.machineRunning ? 'Kept running' : `Stopped${b.stopReason ? ` — ${words(b.stopReason)}` : ''}`}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <DataTable<NonNullable<NonNullable<typeof r>['breaks']>[number], unknown> tableId="pages-reports-operator-shift-report-detail-2" data={r.breaks ?? []} columns={[
+                    {
+                        id: 'type', header: "Type", accessorFn: (b, index) => b?.type, cell: ({ row: tableRow }) => {
+                            const b = tableRow.original;
+                            return <div>{words(b.type)}</div>;
+                        }
+                    },
+                    {
+                        id: 'start', header: "From", accessorFn: (b, index) => b?.start, cell: ({ row: tableRow }) => {
+                            const b = tableRow.original;
+                            return <div>{clock(b.start, tz)}</div>;
+                        }
+                    },
+                    {
+                        id: 'end', header: "To", accessorFn: (b, index) => b?.end, cell: ({ row: tableRow }) => {
+                            const b = tableRow.original;
+                            return <div>{b.end ? clock(b.end, tz) : 'on break'}</div>;
+                        }
+                    },
+                    {
+                        id: 'machineRunning', header: "Machine", accessorFn: (b, index) => b?.machineRunning ? 'Kept running' : `Stopped${b?.stopReason ? ` — ${words(b?.stopReason)}` : ''}`, cell: ({ row: tableRow }) => {
+                            const b = tableRow.original;
+                            return <div>{b.machineRunning ? 'Kept running' : `Stopped${b.stopReason ? ` — ${words(b.stopReason)}` : ''}`}</div>;
+                        }
+                    }
+                ]} />
               </CardContent>
             </Card>
           </div>
@@ -152,27 +172,68 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
           <Card>
             <CardHeader className="pb-2"><CardTitle className="text-base">Jobs worked</CardTitle></CardHeader>
             <CardContent className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Work order</TableHead><TableHead>Item</TableHead><TableHead>Operation</TableHead><TableHead>Machine</TableHead>
-                    <TableHead className="text-right">Time</TableHead><TableHead className="text-right">Setup (actual / plan)</TableHead>
-                    <TableHead className="text-right">Cycle plan</TableHead><TableHead className="text-right">OK</TableHead><TableHead className="text-right">Rej</TableHead><TableHead className="text-right">Rework</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {r.jobs.length === 0 && <TableRow><TableCell colSpan={10} className="text-muted-foreground">No job was worked on in this shift.</TableCell></TableRow>}
-                  {r.jobs.map((j, i) => (
-                    <TableRow key={i}>
-                      <TableCell>{j.woNo ?? '—'}</TableCell><TableCell>{j.itemCode ?? '—'}</TableCell><TableCell>{j.operationName ?? '—'}</TableCell><TableCell>{j.machineCode ?? '—'}</TableCell>
-                      <TableCell className="text-right">{hm(j.totalMin)}</TableCell>
-                      <TableCell className="text-right">{hm(j.actualSetupMin)} / {j.plannedSetupMin === null ? '—' : hm(j.plannedSetupMin)}</TableCell>
-                      <TableCell className="text-right">{j.plannedCycleMin === null ? '—' : hm(j.plannedCycleMin)}</TableCell>
-                      <TableCell className="text-right">{j.piecesOk}</TableCell><TableCell className="text-right">{j.piecesRejected}</TableCell><TableCell className="text-right">{j.piecesRework}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable<NonNullable<NonNullable<typeof r>['jobs']>[number], unknown> tableId="pages-reports-operator-shift-report-detail-3" data={r.jobs ?? []} columns={[
+                  {
+                      id: 'woNo', header: "Work order", accessorFn: (j, index) => j?.woNo, cell: ({ row: tableRow }) => {
+                          const j = tableRow.original;
+                          return <div>{j.woNo ?? '—'}</div>;
+                      }
+                  },
+                  {
+                      id: 'itemCode', header: "Item", accessorFn: (j, index) => j?.itemCode, cell: ({ row: tableRow }) => {
+                          const j = tableRow.original;
+                          return <div>{j.itemCode ?? '—'}</div>;
+                      }
+                  },
+                  {
+                      id: 'operationName', header: "Operation", accessorFn: (j, index) => j?.operationName, cell: ({ row: tableRow }) => {
+                          const j = tableRow.original;
+                          return <div>{j.operationName ?? '—'}</div>;
+                      }
+                  },
+                  {
+                      id: 'machineCode', header: "Machine", accessorFn: (j, index) => j?.machineCode, cell: ({ row: tableRow }) => {
+                          const j = tableRow.original;
+                          return <div>{j.machineCode ?? '—'}</div>;
+                      }
+                  },
+                  {
+                      id: 'totalMin', header: "Time", accessorFn: (j, index) => j?.totalMin, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                          const j = tableRow.original;
+                          return <div className="text-right">{hm(j.totalMin)}</div>;
+                      }
+                  },
+                  {
+                      id: 'actualSetupMin', header: "Setup (actual / plan)", accessorFn: (j, index) => j?.actualSetupMin, cell: ({ row: tableRow }) => {
+                          const j = tableRow.original;
+                          return <div className="text-right">{hm(j.actualSetupMin)}/ {j.plannedSetupMin === null ? '—' : hm(j.plannedSetupMin)}</div>;
+                      }, meta: { filterType: 'number' }
+                  },
+                  {
+                      id: 'plannedCycleMin', header: "Cycle plan", accessorFn: (j, index) => j?.plannedCycleMin === null ? '—' : hm(j?.plannedCycleMin), cell: ({ row: tableRow }) => {
+                          const j = tableRow.original;
+                          return <div className="text-right">{j.plannedCycleMin === null ? '—' : hm(j.plannedCycleMin)}</div>;
+                      }, meta: { filterType: 'number' }
+                  },
+                  {
+                      id: 'piecesOk', header: "OK", accessorFn: (j, index) => j?.piecesOk, cell: ({ row: tableRow }) => {
+                          const j = tableRow.original;
+                          return <div className="text-right">{j.piecesOk}</div>;
+                      }
+                  },
+                  {
+                      id: 'piecesRejected', header: "Rej", accessorFn: (j, index) => j?.piecesRejected, cell: ({ row: tableRow }) => {
+                          const j = tableRow.original;
+                          return <div className="text-right">{j.piecesRejected}</div>;
+                      }
+                  },
+                  {
+                      id: 'piecesRework', header: "Rework", accessorFn: (j, index) => j?.piecesRework, cell: ({ row: tableRow }) => {
+                          const j = tableRow.original;
+                          return <div className="text-right">{j.piecesRework}</div>;
+                      }
+                  }
+              ]} />
             </CardContent>
           </Card>
 
@@ -180,33 +241,69 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
             <Card>
               <CardHeader className="pb-2"><CardTitle className="text-base">Handovers</CardTitle></CardHeader>
               <CardContent>
-                <Table>
-                  <TableHeader><TableRow><TableHead /><TableHead>Machine</TableHead><TableHead>Outgoing stopped</TableHead><TableHead>Incoming started</TableHead><TableHead className="text-right">Gap</TableHead></TableRow></TableHeader>
-                  <TableBody>
-                    {r.handovers.length === 0 && <TableRow><TableCell colSpan={5} className="text-muted-foreground">No handover.</TableCell></TableRow>}
-                    {r.handovers.map((h, i) => (
-                      <TableRow key={i}>
-                        <TableCell>{h.kind === 'LATE_START' ? 'Late start' : h.direction === 'IN' ? 'Took over' : 'Handed over'}{h.midCycle ? ' (piece mid-cycle)' : ''}</TableCell>
-                        <TableCell>{h.machineCode}</TableCell><TableCell>{clock(h.endedAt, tz)}</TableCell><TableCell>{clock(h.startedAt, tz)}</TableCell>
-                        <TableCell className={`text-right ${h.gapMin > 0 ? 'text-amber-700' : ''}`}>{h.gapMin ? hm(h.gapMin) : '—'}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <DataTable<NonNullable<NonNullable<typeof r>['handovers']>[number], unknown> tableId="pages-reports-operator-shift-report-detail-4" data={r.handovers ?? []} columns={[
+                    {
+                        id: 'actions0', header: "", enableSorting: false, enableColumnFilter: false, cell: ({ row: tableRow }) => {
+                            const h = tableRow.original;
+                            return <div>{h.kind === 'LATE_START' ? 'Late start' : h.direction === 'IN' ? 'Took over' : 'Handed over'}{h.midCycle ? ' (piece mid-cycle)' : ''}</div>;
+                        }
+                    },
+                    {
+                        id: 'machineCode', header: "Machine", accessorFn: (h, index) => h?.machineCode, cell: ({ row: tableRow }) => {
+                            const h = tableRow.original;
+                            return <div>{h.machineCode}</div>;
+                        }
+                    },
+                    {
+                        id: 'endedAt', header: "Outgoing stopped", accessorFn: (h, index) => h?.endedAt, cell: ({ row: tableRow }) => {
+                            const h = tableRow.original;
+                            return <div>{clock(h.endedAt, tz)}</div>;
+                        }, meta: { filterType: 'date' }
+                    },
+                    {
+                        id: 'startedAt', header: "Incoming started", accessorFn: (h, index) => h?.startedAt, cell: ({ row: tableRow }) => {
+                            const h = tableRow.original;
+                            return <div>{clock(h.startedAt, tz)}</div>;
+                        }, meta: { filterType: 'date' }
+                    },
+                    {
+                        id: 'gapMin', header: "Gap", accessorFn: (h, index) => h?.gapMin, cell: ({ row: tableRow }) => {
+                            const h = tableRow.original;
+                            return <div className={`text-right ${h.gapMin > 0 ? 'text-amber-700' : ''}`}>{h.gapMin ? hm(h.gapMin) : '—'}</div>;
+                        }, meta: { filterType: 'number' }
+                    }
+                ]} />
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="pb-2"><CardTitle className="text-base">Machine stops during the shift</CardTitle></CardHeader>
               <CardContent>
-                <Table>
-                  <TableHeader><TableRow><TableHead>Machine</TableHead><TableHead>Reason</TableHead><TableHead>From</TableHead><TableHead>To</TableHead></TableRow></TableHeader>
-                  <TableBody>
-                    {r.downtimes.length === 0 && <TableRow><TableCell colSpan={4} className="text-muted-foreground">None.</TableCell></TableRow>}
-                    {r.downtimes.map((d, i) => (
-                      <TableRow key={i}><TableCell>{d.machineCode}</TableCell><TableCell>{words(d.reason)}</TableCell><TableCell>{clock(d.start, tz)}</TableCell><TableCell>{d.end ? clock(d.end, tz) : 'ongoing'}</TableCell></TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <DataTable<NonNullable<NonNullable<typeof r>['downtimes']>[number], unknown> tableId="pages-reports-operator-shift-report-detail-5" data={r.downtimes ?? []} columns={[
+                    {
+                        id: 'machineCode', header: "Machine", accessorFn: (d, index) => d?.machineCode, cell: ({ row: tableRow }) => {
+                            const d = tableRow.original;
+                            return <div>{d.machineCode}</div>;
+                        }
+                    },
+                    {
+                        id: 'reason', header: "Reason", accessorFn: (d, index) => d?.reason, cell: ({ row: tableRow }) => {
+                            const d = tableRow.original;
+                            return <div>{words(d.reason)}</div>;
+                        }
+                    },
+                    {
+                        id: 'start', header: "From", accessorFn: (d, index) => d?.start, cell: ({ row: tableRow }) => {
+                            const d = tableRow.original;
+                            return <div>{clock(d.start, tz)}</div>;
+                        }
+                    },
+                    {
+                        id: 'end', header: "To", accessorFn: (d, index) => d?.end, cell: ({ row: tableRow }) => {
+                            const d = tableRow.original;
+                            return <div>{d.end ? clock(d.end, tz) : 'ongoing'}</div>;
+                        }
+                    }
+                ]} />
               </CardContent>
             </Card>
           </div>
@@ -214,39 +311,107 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
           <Card>
             <CardHeader className="pb-2"><CardTitle className="text-base">Pieces finished</CardTitle></CardHeader>
             <CardContent className="overflow-x-auto">
-              <Table>
-                <TableHeader><TableRow><TableHead>Serial</TableHead><TableHead>Result</TableHead><TableHead>Machine</TableHead><TableHead>Work order</TableHead><TableHead>Operation</TableHead><TableHead>Started</TableHead><TableHead>Finished</TableHead><TableHead>Reason</TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {r.pieces.length === 0 && <TableRow><TableCell colSpan={8} className="text-muted-foreground">No piece was finished in this shift.</TableCell></TableRow>}
-                  {r.pieces.map(p => (
-                    <TableRow key={p.serialNo + p.completedAt}>
-                      <TableCell>{p.serialNo}</TableCell>
-                      <TableCell className={p.result === 'OK' ? 'text-emerald-700' : 'text-red-600'}>{p.result}</TableCell>
-                      <TableCell>{p.machineCode}</TableCell><TableCell>{p.woNo}</TableCell><TableCell>{p.operationName}</TableCell>
-                      <TableCell>{clock(p.startedAt, tz)}</TableCell><TableCell>{clock(p.completedAt, tz)}</TableCell><TableCell>{p.rejectReason ?? ''}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable<NonNullable<NonNullable<typeof r>['pieces']>[number], unknown> tableId="pages-reports-operator-shift-report-detail-6" data={r.pieces ?? []} columns={[
+                  {
+                      id: 'serialNo', header: "Serial", accessorFn: (p, index) => p?.serialNo, cell: ({ row: tableRow }) => {
+                          const p = tableRow.original;
+                          return <div>{p.serialNo}</div>;
+                      }
+                  },
+                  {
+                      id: 'result', header: "Result", accessorFn: (p, index) => p?.result, cell: ({ row: tableRow }) => {
+                          const p = tableRow.original;
+                          return <div className={p.result === 'OK' ? 'text-emerald-700' : 'text-red-600'}>{p.result}</div>;
+                      }
+                  },
+                  {
+                      id: 'machineCode', header: "Machine", accessorFn: (p, index) => p?.machineCode, cell: ({ row: tableRow }) => {
+                          const p = tableRow.original;
+                          return <div>{p.machineCode}</div>;
+                      }
+                  },
+                  {
+                      id: 'woNo', header: "Work order", accessorFn: (p, index) => p?.woNo, cell: ({ row: tableRow }) => {
+                          const p = tableRow.original;
+                          return <div>{p.woNo}</div>;
+                      }
+                  },
+                  {
+                      id: 'operationName', header: "Operation", accessorFn: (p, index) => p?.operationName, cell: ({ row: tableRow }) => {
+                          const p = tableRow.original;
+                          return <div>{p.operationName}</div>;
+                      }
+                  },
+                  {
+                      id: 'startedAt', header: "Started", accessorFn: (p, index) => p?.startedAt, cell: ({ row: tableRow }) => {
+                          const p = tableRow.original;
+                          return <div>{clock(p.startedAt, tz)}</div>;
+                      }, meta: { filterType: 'date' }
+                  },
+                  {
+                      id: 'completedAt', header: "Finished", accessorFn: (p, index) => p?.completedAt, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                          const p = tableRow.original;
+                          return <div>{clock(p.completedAt, tz)}</div>;
+                      }
+                  },
+                  {
+                      id: 'rejectReason', header: "Reason", accessorFn: (p, index) => p?.rejectReason, cell: ({ row: tableRow }) => {
+                          const p = tableRow.original;
+                          return <div>{p.rejectReason ?? ''}</div>;
+                      }
+                  }
+              ]} />
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2"><CardTitle className="text-base">Timeline</CardTitle></CardHeader>
             <CardContent className="overflow-x-auto">
-              <Table>
-                <TableHeader><TableRow><TableHead>From</TableHead><TableHead>To</TableHead><TableHead className="text-right">Time</TableHead><TableHead>What</TableHead><TableHead>Machine</TableHead><TableHead>Piece</TableHead><TableHead>Work order</TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {r.timeline.map((t, i) => (
-                    <TableRow key={i}>
-                      <TableCell>{clock(t.start, tz)}</TableCell><TableCell>{clock(t.end, tz)}</TableCell><TableCell className="text-right">{hm(t.minutes)}</TableCell>
-                      <TableCell><i className={`mr-2 inline-block h-2.5 w-2.5 rounded-sm ${CATEGORY_STYLE[t.category] ?? 'bg-slate-300'}`} />
-                        {t.category === 'WORK' || t.category === 'BREAK' ? words(t.label) : CATEGORY_TEXT[t.category] ?? t.category}</TableCell>
-                      <TableCell>{t.machineCode ?? ''}</TableCell><TableCell>{t.piece ?? ''}</TableCell><TableCell>{t.workOrder ?? ''}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable<NonNullable<NonNullable<typeof r>['timeline']>[number], unknown> tableId="pages-reports-operator-shift-report-detail-7" data={r.timeline ?? []} columns={[
+                  {
+                      id: 'start', header: "From", accessorFn: (t, index) => t?.start, cell: ({ row: tableRow }) => {
+                          const t = tableRow.original;
+                          return <div>{clock(t.start, tz)}</div>;
+                      }
+                  },
+                  {
+                      id: 'end', header: "To", accessorFn: (t, index) => t?.end, cell: ({ row: tableRow }) => {
+                          const t = tableRow.original;
+                          return <div>{clock(t.end, tz)}</div>;
+                      }
+                  },
+                  {
+                      id: 'minutes', header: "Time", accessorFn: (t, index) => t?.minutes, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                          const t = tableRow.original;
+                          return <div className="text-right">{hm(t.minutes)}</div>;
+                      }
+                  },
+                  {
+                      id: 'category', header: "What", accessorFn: (t, index) => t?.label, cell: ({ row: tableRow }) => {
+                          const t = tableRow.original;
+                          const i = tableRow.index;
+                          return <div><i className={`mr-2 inline-block h-2.5 w-2.5 rounded-sm ${CATEGORY_STYLE[t.category] ?? 'bg-slate-300'}`}/>{t.category === 'WORK' || t.category === 'BREAK' ? words(t.label) : CATEGORY_TEXT[t.category] ?? t.category}</div>;
+                      }
+                  },
+                  {
+                      id: 'machineCode', header: "Machine", accessorFn: (t, index) => t?.machineCode, cell: ({ row: tableRow }) => {
+                          const t = tableRow.original;
+                          return <div>{t.machineCode ?? ''}</div>;
+                      }
+                  },
+                  {
+                      id: 'piece', header: "Piece", accessorFn: (t, index) => t?.piece, cell: ({ row: tableRow }) => {
+                          const t = tableRow.original;
+                          return <div>{t.piece ?? ''}</div>;
+                      }
+                  },
+                  {
+                      id: 'workOrder', header: "Work order", accessorFn: (t, index) => t?.workOrder, cell: ({ row: tableRow }) => {
+                          const t = tableRow.original;
+                          return <div>{t.workOrder ?? ''}</div>;
+                      }
+                  }
+              ]} />
             </CardContent>
           </Card>
 

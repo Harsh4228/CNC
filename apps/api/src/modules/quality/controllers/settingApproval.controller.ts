@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 // Setting Approval Report (F-QA-11)
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, gte, lte, ilike, or, inArray, asc } from 'drizzle-orm'
@@ -177,9 +178,10 @@ const transitionSettingApproval = async (
 export const settingApprovalController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(settingApprovals, ['id', 'approvalNo', 'itemCode', 'itemName', 'date', 'status', 'createdAt']), settingApprovals.id)
       const params = q<SettingApprovalListParams>(req)
       const { page, pageSize, offset } = paging(params)
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         params.status ? eq(settingApprovals.status, params.status) : undefined,
         params.machineId ? eq(settingApprovals.machineId, params.machineId) : undefined,
         params.dateFrom ? gte(settingApprovals.date, params.dateFrom) : undefined,
@@ -191,7 +193,7 @@ export const settingApprovalController = {
             ilike(settingApprovals.itemName, `%${params.search}%`),
           )
           : undefined,
-      ])
+      ]))
 
       const list = await db
         .select({
@@ -212,7 +214,7 @@ export const settingApprovalController = {
         .where(where)
         .limit(pageSize)
         .offset(offset)
-        .orderBy(desc(settingApprovals.createdAt))
+        .orderBy(...tq.orderBy(desc(settingApprovals.createdAt)))
 
       const [{ total }] = await db.select({ total: count() }).from(settingApprovals).where(where)
 

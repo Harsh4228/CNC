@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -49,14 +50,17 @@ const getDocStatus = (doc: SafetyDoc) => {
 }
 
 export default function SafetyDocuments() {
-  const navigate = useNavigate()
-  const [search, setSearch] = useState('')
-  const [typeFilter, setTypeFilter] = useState('ALL')
-  const [page, setPage] = useState(1)
+  const tableQuery = useTableQuery('pages-safety-safety-documents')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['safety-documents', search, typeFilter, page],
-    queryFn: () => safetyApi.getDocuments({ search, type: typeFilter !== 'ALL' ? typeFilter : undefined, page, pageSize: 20 }),
+
+  const navigate = useNavigate()
+  const search = tableQuery.tableProps.serverQuery.search
+  const setSearch = (search: string) => tableQuery.tableProps.onQueryChange({ ...tableQuery.tableProps.serverQuery, search, page: 1 })
+  const [typeFilter, setTypeFilter] = useState('ALL')
+
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['safety-documents', typeFilter, ...tableQuery.queryKey],
+    queryFn: () => safetyApi.getDocuments({ type: typeFilter !== 'ALL' ? typeFilter : undefined, ...tableQuery.params }),
   })
 
   const { data: expiring } = useQuery({
@@ -68,14 +72,13 @@ export default function SafetyDocuments() {
 
   const columns: ColumnDef<SafetyDoc>[] = [
     { accessorKey: 'docNo', header: 'Doc #', cell: ({ row }) => <span className="font-mono text-sm">{row.original.docNo}</span> },
-    { accessorKey: 'docType', header: 'Type', cell: ({ row }) => <Badge variant="outline">{row.original.docType}</Badge> },
+    { accessorKey: 'docType', header: 'Type', cell: ({ row }) => <Badge variant="outline">{row.original.docType}</Badge> , meta: { filterType: 'select' }},
     { accessorKey: 'title', header: 'Title' },
     { accessorKey: 'issuedBy', header: 'Issued By' },
     {
       accessorKey: 'validFrom',
       header: 'Valid From',
-      cell: ({ row }) => formatDate(row.original.validFrom),
-    },
+      cell: ({ row }) => formatDate(row.original.validFrom), meta: { filterType: 'date' }},
     {
       accessorKey: 'validUntil',
       header: 'Valid Until / Status',
@@ -87,8 +90,7 @@ export default function SafetyDocuments() {
             <span className={`inline-block rounded border px-2 py-0.5 text-xs font-medium ${className}`}>{label}</span>
           </div>
         )
-      },
-    },
+      }, meta: { filterType: 'date' }},
     {
       id: 'actions',
       header: '',
@@ -158,12 +160,12 @@ export default function SafetyDocuments() {
         </Select>
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SafetyDoc>(params => safetyApi.getDocuments({ type: typeFilter !== 'ALL' ? typeFilter : undefined, ...params }))}
         columns={columns}
         data={docs}
         isLoading={isLoading}
-        pagination={{ page, limit: data?.pageSize ?? 20, total: data?.total ?? 0, totalPages: Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 20)) }}
-        onPageChange={setPage}
+        pagination={{ page: data?.page ?? tableQuery.params.page, limit: data?.pageSize ?? 20, total: data?.total ?? 0, totalPages: Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 20)) }}
+        {...tableQuery.tableProps}
       />
     </div>
   )

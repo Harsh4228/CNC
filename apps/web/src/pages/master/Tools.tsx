@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -17,26 +17,26 @@ import { cn } from '@/lib/utils'
 import type { Tool } from '@/types'
 
 export default function Tools() {
+  const tableQuery = useTableQuery('pages-master-tools')
+
+
   const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const showCost = usePermissions().can('costing.view') // cost fields are only sent to roles with costing.view
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['tools', page, search],
-    queryFn: () => masterApi.getTools({ page, limit: 20, search }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['tools', ...tableQuery.queryKey],
+    queryFn: () => masterApi.getTools({ ...tableQuery.params }),
   })
 
   const columns: ColumnDef<Tool>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'toolType', header: 'Type' },
+    { accessorKey: 'toolType', header: 'Type' , meta: { filterType: 'select' }},
     {
       id: 'life', header: 'Edges · pcs / edge',
       cell: ({ row: { original: t } }) => t.isConsumable === false
         ? <span className="text-xs text-muted-foreground">Holder</span>
-        : <span>{t.cuttingEdges ?? 1} · {t.totalLife ? Number(t.totalLife) : '—'}</span>,
-    },
+        : <span>{t.cuttingEdges ?? 1} · {t.totalLife ? Number(t.totalLife) : '—'}</span>, accessorFn: (record) => [record?.isConsumable, record?.cuttingEdges, record?.totalLife].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'currentLifeRemaining', header: 'Remaining Life',
       cell: ({ row }) => {
@@ -52,7 +52,7 @@ export default function Tools() {
           </div>
         )
       }
-    },
+    , accessorFn: (record) => record?.currentLifeRemaining},
     {
       accessorKey: 'costPerUnit', header: 'Price → ₹ / pc',
       cell: ({ row: { original: t } }) => {
@@ -63,8 +63,7 @@ export default function Tools() {
             <p className="text-xs text-muted-foreground">{t.isConsumable === false ? 'not charged' : pc !== null ? `${formatCurrency(pc)} / pc` : 'set price & pcs / edge'}</p>
           </div>
         )
-      },
-    },
+      }, meta: { filterType: 'number' }},
     {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
@@ -86,14 +85,14 @@ export default function Tools() {
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Tools' }]}
         actions={<Button onClick={() => navigate('/master/tools/new')}><Plus className="mr-2 h-4 w-4" />New Tool</Button>}
       />
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Tool>(params => masterApi.getTools({ ...params }))}
         columns={showCost ? columns : columns.filter((c) => (c as { accessorKey?: string }).accessorKey !== 'costPerUnit')}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
       />
     </div>
   )

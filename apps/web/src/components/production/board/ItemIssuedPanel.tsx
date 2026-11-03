@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
@@ -22,7 +23,7 @@ const Stat = ({ label, value, tone }: { label: string; value: string; tone?: str
 
 /** Item stock handed to the work order against what production made: good, rejected, still open — and what is unaccounted for. */
 export function ItemIssuedPanel({ woId }: { woId: string }) {
-  const { data, isLoading, refetch } = useQuery<Recon>({
+  const { data, isLoading, refetch , error: tableReadError0 } = useQuery<Recon>({
     queryKey: ['wo-item-recon', woId],
     queryFn: () => storesApi.getWorkOrderItemReconciliation(woId),
   })
@@ -67,23 +68,38 @@ export function ItemIssuedPanel({ woId }: { woId: string }) {
         {data.issues.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted-foreground">Nothing issued yet.</p>
         ) : (
-          <table className="w-full text-sm">
-            <thead><tr className="border-b text-left text-xs text-muted-foreground">
-              <th className="px-4 py-2 font-medium">When</th><th className="px-4 py-2 font-medium">Lot</th>
-              <th className="px-4 py-2 font-medium">From</th><th className="px-4 py-2 text-right font-medium">Qty</th><th className="px-4 py-2 font-medium">By</th>
-            </tr></thead>
-            <tbody className="divide-y">
-              {data.issues.map((i) => (
-                <tr key={i.id}>
-                  <td className="whitespace-nowrap px-4 py-2 text-xs">{formatDateTime(i.issuedAt)}</td>
-                  <td className="px-4 py-2 font-mono text-xs">{i.lotNo}<p className="text-muted-foreground">Challan {i.challanNo}</p></td>
-                  <td className="px-4 py-2">{i.ownerType === 'CUSTOMER' ? <Badge variant="info" className="whitespace-nowrap text-xs">{i.customerName}</Badge> : <Badge variant="outline" className="text-xs">Own</Badge>}</td>
-                  <td className="px-4 py-2 text-right font-semibold">{formatQty(i.qty, u)}</td>
-                  <td className="px-4 py-2 text-xs">{i.doneBy ?? '-'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable<NonNullable<NonNullable<typeof data>['issues']>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void refetch() }} tableId="components-production-board-item-issued-panel-detail-1" data={data.issues ?? []} columns={[
+              {
+                  id: 'issuedAt', header: "When", accessorFn: (i, index) => i?.issuedAt, meta: { filterType: 'date' }, cell: ({ row }) => {
+                      const i = row.original;
+                      return <div className="whitespace-nowrap px-4 py-2 text-xs">{formatDateTime(i.issuedAt)}</div>;
+                  }
+              },
+              {
+                  id: 'lotNo', header: "Lot", accessorFn: (i, index) => [i?.lotNo, i?.challanNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                      const i = row.original;
+                      return <div className="px-4 py-2 font-mono text-xs">{i.lotNo}<p className="text-muted-foreground">Challan {i.challanNo}</p></div>;
+                  }
+              },
+              {
+                  id: 'ownerType', header: "From", accessorFn: (i, index) => i?.customerName, cell: ({ row }) => {
+                      const i = row.original;
+                      return <div className="px-4 py-2">{i.ownerType === 'CUSTOMER' ? <Badge variant="info" className="whitespace-nowrap text-xs">{i.customerName}</Badge> : <Badge variant="outline" className="text-xs">Own</Badge>}</div>;
+                  }
+              },
+              {
+                  id: 'qty', header: "Qty", accessorFn: (i, index) => i?.qty, meta: { filterType: 'number' }, cell: ({ row }) => {
+                      const i = row.original;
+                      return <div className="px-4 py-2 text-right font-semibold">{formatQty(i.qty, u)}</div>;
+                  }
+              },
+              {
+                  id: 'doneBy', header: "By", accessorFn: (i, index) => i?.doneBy, cell: ({ row }) => {
+                      const i = row.original;
+                      return <div className="px-4 py-2 text-xs">{i.doneBy ?? '-'}</div>;
+                  }
+              }
+          ]} />
         )}
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, sql, sum, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -229,13 +230,14 @@ export const grnController = {
 
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(goodsReceipts, ['id', 'grnNo', 'source', 'poId', 'receivedDate', 'vehicleNo', 'challanNo', 'challanDate', 'notes', 'createdAt']), goodsReceipts.id)
       const params = req.query as unknown as GrnListQuery
       const { page, pageSize, offset } = pageOf(params)
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         params.vendorId ? eq(goodsReceipts.vendorId, params.vendorId) : undefined,
         params.poId ? eq(goodsReceipts.poId, params.poId) : undefined,
         params.source ? eq(goodsReceipts.source, params.source) : undefined,
-      ])
+      ]))
 
       const grnList = await db
         .select({
@@ -258,7 +260,7 @@ export const grnController = {
         .leftJoin(vendors, eq(goodsReceipts.vendorId, vendors.id))
         .leftJoin(purchaseOrders, eq(goodsReceipts.poId, purchaseOrders.id))
         .where(where)
-        .orderBy(desc(goodsReceipts.createdAt))
+        .orderBy(...tq.orderBy(desc(goodsReceipts.createdAt)))
         .limit(pageSize)
         .offset(offset)
 

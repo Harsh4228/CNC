@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, lte, asc, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -10,14 +11,15 @@ import { listParams, sendPage, paginate, whereAll, searchOn } from '../master.he
 export const cuttingInsertsController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(cuttingInserts, ['id', 'code', 'name', 'shape', 'inscribedCircleMm', 'thicknessMm', 'cornerRadiusMm', 'cuttingEdges', 'grade', 'coating', 'material', 'vendorId', 'pricePerInsert', 'piecesPerEdge', 'currentStock', 'minStockQty', 'notes', 'isActive', 'createdAt', 'updatedAt']), cuttingInserts.id)
       const params = listParams(req)
       const lowStock = req.query.lowStock === 'true'
 
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         searchOn(params.search, cuttingInserts.name, cuttingInserts.code),
         params.isActive !== undefined ? eq(cuttingInserts.isActive, params.isActive) : eq(cuttingInserts.isActive, true),
         lowStock ? lte(cuttingInserts.currentStock, cuttingInserts.minStockQty) : undefined,
-      ])
+      ]))
 
       const result = await paginate(params, cuttingInserts, where, (limit, offset) =>
         db
@@ -25,7 +27,7 @@ export const cuttingInsertsController = {
           .from(cuttingInserts)
           .leftJoin(vendors, eq(cuttingInserts.vendorId, vendors.id))
           .where(where)
-          .orderBy(asc(cuttingInserts.code))
+          .orderBy(...tq.orderBy(asc(cuttingInserts.code)))
           .limit(limit)
           .offset(offset),
       )

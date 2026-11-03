@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { AlertTriangle } from 'lucide-react'
 import { Modal } from '@/components/shared/Modal'
 import { Badge } from '@/components/ui/badge'
@@ -88,27 +89,32 @@ export function CostBreakdownView({ breakdown: b }: { breakdown: CostBreakdown }
           <section>
             <h4 className="mb-2 font-semibold">Material</h4>
             {b.material.length === 0 ? <p className="text-muted-foreground">{b.jobWork ? "No material cost — the customer supplies the material" : 'No raw material'}</p> : (
-              <table className="w-full">
-                <thead><tr className="border-b text-xs text-muted-foreground">
-                  <th className="pb-1 text-left font-medium">Material</th>
-                  <th className="pb-1 text-right font-medium">Qty / pc</th>
-                  <th className="pb-1 text-right font-medium">Unit cost</th>
-                  <th className="pb-1 text-right font-medium">Cost / pc</th>
-                </tr></thead>
-                <tbody className="divide-y">
-                  {b.material.map(m => (
-                    <tr key={m.materialId}>
-                      <td className="py-1">
-                        {m.name} <span className="text-xs text-muted-foreground">{m.code}</span>
-                        {m.fromItemWeight && <span className="ml-1 text-xs text-muted-foreground">· input weight</span>}
-                      </td>
-                      <td className="py-1 text-right">{m.qtyPerPiece} {m.unit}</td>
-                      <td className="py-1 text-right">{money(m.unitCost)}</td>
-                      <td className="py-1 text-right font-medium">{money(m.cost)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <DataTable<NonNullable<NonNullable<typeof b>['material']>[number], unknown> tableId="components-sales-cost-breakdown-modal-detail-1" data={b.material ?? []} columns={[
+                  {
+                      id: 'name', header: "Material", accessorFn: (m, index) => [m?.name, m?.code]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                          const m = row.original;
+                          return <div className="py-1">{m.name}<span className="text-xs text-muted-foreground">{m.code}</span>{m.fromItemWeight && <span className="ml-1 text-xs text-muted-foreground">· input weight</span>}</div>;
+                      }
+                  },
+                  {
+                      id: 'qtyPerPiece', header: "Qty / pc", accessorFn: (m, index) => m?.qtyPerPiece, meta: { filterType: 'number' }, cell: ({ row }) => {
+                          const m = row.original;
+                          return <div className="py-1 text-right">{m.qtyPerPiece}{m.unit}</div>;
+                      }
+                  },
+                  {
+                      id: 'unitCost', header: "Unit cost", accessorFn: (m, index) => m?.unitCost, meta: { filterType: 'number' }, cell: ({ row }) => {
+                          const m = row.original;
+                          return <div className="py-1 text-right">{money(m.unitCost)}</div>;
+                      }
+                  },
+                  {
+                      id: 'cost', header: "Cost / pc", accessorFn: (m, index) => m?.cost, meta: { filterType: 'number' }, cell: ({ row }) => {
+                          const m = row.original;
+                          return <div className="py-1 text-right font-medium">{money(m.cost)}</div>;
+                      }
+                  }
+              ]} />
             )}
             {b.metalScrap && (
               <p className="mt-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
@@ -123,72 +129,89 @@ export function CostBreakdownView({ breakdown: b }: { breakdown: CostBreakdown }
             <h4 className="mb-2 font-semibold">Operations</h4>
             {b.operations.length === 0 ? <p className="text-muted-foreground">No routing steps</p> : (
               <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead><tr className="border-b text-xs text-muted-foreground">
-                    <th className="pb-1 text-left font-medium">#</th>
-                    <th className="pb-1 text-left font-medium">Operation</th>
-                    <th className="pb-1 text-left font-medium">Machine type · rate</th>
-                    <th className="pb-1 text-right font-medium">Setup</th>
-                    <th className="pb-1 text-right font-medium">Cycle</th>
-                    <th className="pb-1 text-right font-medium">Setup / pc</th>
-                    <th className="pb-1 text-right font-medium">Cycle / pc</th>
-                    <th className="pb-1 text-right font-medium">Tooling / pc</th>
-                    <th className="pb-1 text-right font-medium">Outsourced / pc</th>
-                    <th className="pb-1 text-right font-medium">Actual (shop floor)</th>
-                  </tr></thead>
-                  <tbody className="divide-y">
-                    {b.operations.map(o => {
-                      const cycleGap = o.actual?.cycleMin != null && o.cycleMin > 0 ? ((o.actual.cycleMin - o.cycleMin) / o.cycleMin) * 100 : null
-                      return (
-                        <tr key={o.routingOperationId} className="align-top">
-                          <td className="py-1.5">{o.sequence}</td>
-                          <td className="py-1.5">
-                            {o.operationName}
-                            {o.tools.length > 0 && (
-                              <div className="mt-0.5 space-y-0.5 text-xs text-muted-foreground">
-                                {o.tools.map(t => (
-                                  <p key={t.toolId}>
-                                    {t.code}{t.quantity > 1 ? ` × ${t.quantity}` : ''}:{' '}
-                                    {t.source === 'DIRECT' ? <>typed {money(t.costPerPiece)}/pc</>
-                                      : t.source === 'HOLDER' ? <>holder — not charged</>
-                                      : t.source === 'MISSING' ? <span className="text-destructive">no {t.costPerUnit === null ? 'price' : 'pcs / edge'} — not costed</span>
-                                      : t.cuttingEdges !== undefined
-                                        ? <>{money(t.costPerUnit)} ÷ {t.cuttingEdges} edge{t.cuttingEdges === 1 ? '' : 's'} = {money(t.costPerEdge)}/edge ÷ {t.lifePieces} pcs = <b>{money(t.costPerPiece)}/pc</b></>
-                                        : <>{money(t.costPerUnit)} / {t.lifePieces ?? '?'} pcs = {money(t.costPerPiece)}/pc</>}
-                                  </p>
-                                ))}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-1.5">
-                            {o.isExternal
-                              ? <span>Outsourced{o.vendorName ? ` · ${o.vendorName}` : ''}{o.externalRate !== null ? ` · ${money(o.externalRate)}/${o.externalRateUnit === 'KG' ? 'kg' : 'pc'}` : ''}</span>
-                              : <span>{enumLabel(o.machineType)}{o.rate !== null ? ` · ${money(o.rate)}/h` : ''}
-                                {o.rateSource && RATE_SOURCE[o.rateSource] && <span className="ml-1 text-xs text-muted-foreground">({RATE_SOURCE[o.rateSource]})</span>}
-                                {!o.isExternal && o.rate === null && (o.setupMin > 0 || o.cycleMin > 0) && <span className="ml-1 text-xs font-medium text-destructive">no rate</span>}
-                              </span>}
-                          </td>
-                          <td className="py-1.5 text-right">{o.isExternal ? '—' : mins(o.setupMin)}</td>
-                          <td className="py-1.5 text-right">{o.isExternal ? '—' : mins(o.cycleMin)}</td>
-                          <td className="py-1.5 text-right">{money(o.setupCost)}</td>
-                          <td className="py-1.5 text-right">{money(o.cycleCost)}</td>
-                          <td className="py-1.5 text-right">{money(o.toolingCost)}</td>
-                          <td className="py-1.5 text-right">{money(o.outsourcingCost)}</td>
-                          <td className="py-1.5 text-right text-xs">
-                            {o.actual ? (
-                              <>
-                                <p className={cycleGap !== null && cycleGap > 10 ? 'font-medium text-destructive' : ''}>
-                                  {mins(o.actual.cycleMin)} / pc{cycleGap !== null ? ` (${cycleGap > 0 ? '+' : ''}${Math.round(cycleGap)}%)` : ''}
-                                </p>
-                                <p className="text-muted-foreground">setup {mins(o.actual.setupMin)} · {o.actual.jobs} jobs</p>
-                              </>
-                            ) : <span className="text-muted-foreground">no history</span>}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+                <DataTable<NonNullable<NonNullable<typeof b>['operations']>[number], unknown> tableId="components-sales-cost-breakdown-modal-detail-b-operations" data={b.operations ?? []} columns={[
+                    {
+                        id: 'sequence', header: "#", accessorFn: (o, index) => o?.sequence, cell: ({ row: tableRow }) => {
+                            const o = tableRow.original;
+                            return <div className="py-1.5">{o.sequence}</div>;
+                        }
+                    },
+                    {
+                        id: 'operationName', header: "Operation", accessorFn: (o, index) => o?.operationName, cell: ({ row: tableRow }) => {
+                            const o = tableRow.original;
+                            return <div className="py-1.5">{o.operationName}{o.tools.length > 0 && (<div className="mt-0.5 space-y-0.5 text-xs text-muted-foreground">
+                                                {o.tools.map(t => (<p key={t.toolId}>
+                                                    {t.code}{t.quantity > 1 ? ` × ${t.quantity}` : ''}:{' '}
+                                                    {t.source === 'DIRECT' ? <>typed {money(t.costPerPiece)}/pc</>
+                                            : t.source === 'HOLDER' ? <>holder — not charged</>
+                                                : t.source === 'MISSING' ? <span className="text-destructive">no {t.costPerUnit === null ? 'price' : 'pcs / edge'} — not costed</span>
+                                                    : t.cuttingEdges !== undefined
+                                                        ? <>{money(t.costPerUnit)} ÷ {t.cuttingEdges} edge{t.cuttingEdges === 1 ? '' : 's'} = {money(t.costPerEdge)}/edge ÷ {t.lifePieces} pcs = <b>{money(t.costPerPiece)}/pc</b></>
+                                                        : <>{money(t.costPerUnit)} / {t.lifePieces ?? '?'} pcs = {money(t.costPerPiece)}/pc</>}
+                                                  </p>))}
+                                              </div>)}</div>;
+                        }
+                    },
+                    {
+                        id: 'isExternal', header: "Machine type · rate", accessorFn: (o, index) => ` · ${o?.vendorName}`, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                            const o = tableRow.original;
+                            return <div className="py-1.5">{o.isExternal
+                                    ? <span>Outsourced{o.vendorName ? ` · ${o.vendorName}` : ''}{o.externalRate !== null ? ` · ${money(o.externalRate)}/${o.externalRateUnit === 'KG' ? 'kg' : 'pc'}` : ''}</span>
+                                    : <span>{enumLabel(o.machineType)}{o.rate !== null ? ` · ${money(o.rate)}/h` : ''}
+                                                {o.rateSource && RATE_SOURCE[o.rateSource] && <span className="ml-1 text-xs text-muted-foreground">({RATE_SOURCE[o.rateSource]})</span>}
+                                                {!o.isExternal && o.rate === null && (o.setupMin > 0 || o.cycleMin > 0) && <span className="ml-1 text-xs font-medium text-destructive">no rate</span>}
+                                              </span>}</div>;
+                        }
+                    },
+                    {
+                        id: 'isExternal3', header: "Setup", accessorFn: (o, index) => o?.isExternal ? '—' : mins(o?.setupMin), cell: ({ row: tableRow }) => {
+                            const o = tableRow.original;
+                            return <div className="py-1.5 text-right">{o.isExternal ? '—' : mins(o.setupMin)}</div>;
+                        }, meta: { filterType: 'number' }
+                    },
+                    {
+                        id: 'isExternal4', header: "Cycle", accessorFn: (o, index) => o?.isExternal ? '—' : mins(o?.cycleMin), cell: ({ row: tableRow }) => {
+                            const o = tableRow.original;
+                            return <div className="py-1.5 text-right">{o.isExternal ? '—' : mins(o.cycleMin)}</div>;
+                        }, meta: { filterType: 'number' }
+                    },
+                    {
+                        id: 'setupCost', header: "Setup / pc", accessorFn: (o, index) => o?.setupCost, cell: ({ row: tableRow }) => {
+                            const o = tableRow.original;
+                            return <div className="py-1.5 text-right">{money(o.setupCost)}</div>;
+                        }, meta: { filterType: 'number' }
+                    },
+                    {
+                        id: 'cycleCost', header: "Cycle / pc", accessorFn: (o, index) => o?.cycleCost, cell: ({ row: tableRow }) => {
+                            const o = tableRow.original;
+                            return <div className="py-1.5 text-right">{money(o.cycleCost)}</div>;
+                        }, meta: { filterType: 'number' }
+                    },
+                    {
+                        id: 'toolingCost', header: "Tooling / pc", accessorFn: (o, index) => o?.toolingCost, cell: ({ row: tableRow }) => {
+                            const o = tableRow.original;
+                            return <div className="py-1.5 text-right">{money(o.toolingCost)}</div>;
+                        }
+                    },
+                    {
+                        id: 'outsourcingCost', header: "Outsourced / pc", accessorFn: (o, index) => o?.outsourcingCost, cell: ({ row: tableRow }) => {
+                            const o = tableRow.original;
+                            return <div className="py-1.5 text-right">{money(o.outsourcingCost)}</div>;
+                        }
+                    },
+                    {
+                        id: 'actual', header: "Actual (shop floor)", accessorFn: (o, index) => o?.actual?.cycleMin, cell: ({ row: tableRow }) => {
+                            const o = tableRow.original;
+                            const cycleGap = o.actual?.cycleMin != null && o.cycleMin > 0 ? ((o.actual.cycleMin - o.cycleMin) / o.cycleMin) * 100 : null;
+                            return <div className="py-1.5 text-right text-xs">{o.actual ? (<>
+                                                <p className={cycleGap !== null && cycleGap > 10 ? 'font-medium text-destructive' : ''}>
+                                                  {mins(o.actual.cycleMin)} / pc{cycleGap !== null ? ` (${cycleGap > 0 ? '+' : ''}${Math.round(cycleGap)}%)` : ''}
+                                                </p>
+                                                <p className="text-muted-foreground">setup {mins(o.actual.setupMin)} · {o.actual.jobs} jobs</p>
+                                              </>) : <span className="text-muted-foreground">no history</span>}</div>;
+                        }, meta: { filterType: 'number' }
+                    }
+                ]} />
               </div>
             )}
             <p className="mt-2 text-xs text-muted-foreground">

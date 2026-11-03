@@ -6,6 +6,7 @@ import { db } from '@/config/database'
 import { paginated, success } from '@/utils/response'
 import { AppError } from '@/middleware/errorHandler'
 import type { ListParams, Page, RoutingStatus, AgingBucket } from './master.types'
+import { tableQueryFor } from '@/utils/tableQuery'
 
 // Validated by listQuery / listQueryWith in master.routes.ts: already typed & coerced
 export const listParams = (req: Request) => req.query as unknown as ListParams
@@ -83,14 +84,15 @@ export function makeCrudController<TInsert extends Record<string, unknown>>(opti
     list: async (req: Request, res: Response, next: NextFunction) => {
       try {
         const params = listParams(req)
-        const where = whereAll([
+        const tq = tableQueryFor(req, res, cols, table.id)
+        const where = tq.whereWith(whereAll([
           searchCols.length ? searchOn(params.search, ...searchCols) : undefined,
           params.isActive !== undefined && (table as any).isActive
             ? eq((table as any).isActive, params.isActive)
             : undefined,
-        ])
+        ]))
         const result = await paginate(params, table, where, (limit, offset) =>
-          db.select(cols).from(table).where(where).orderBy(asc(orderCol)).limit(limit).offset(offset))
+          db.select(cols).from(table).where(where).orderBy(...tq.orderBy(asc(orderCol))).limit(limit).offset(offset))
         sendPage(res, result)
       } catch (err) { next(err) }
     },

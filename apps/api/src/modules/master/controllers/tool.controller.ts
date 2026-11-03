@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, asc } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -15,13 +16,14 @@ export const toolController = {
   /** Tools with remaining life as a percentage of total life. */
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(tools, ['id', 'code', 'name', 'toolType', 'specification', 'lifeUnit', 'totalLife', 'currentLifeRemaining', 'cuttingEdges', 'isConsumable', 'isActive']), tools.id)
       const params = listParams(req)
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         searchOn(params.search, tools.name, tools.code),
         params.isActive !== undefined ? eq(tools.isActive, params.isActive) : undefined,
-      ])
+      ]))
       const result = await paginate(params, tools, where, (limit, offset) =>
-        db.select(toolCols).from(tools).where(where).orderBy(asc(tools.code)).limit(limit).offset(offset))
+        db.select(toolCols).from(tools).where(where).orderBy(...tq.orderBy(asc(tools.code))).limit(limit).offset(offset))
       const rows = result.items.map(t => {
         const total = n(t.totalLife)
         const lifeRemainingPct = total > 0 ? Math.max(0, Math.min(100, Math.round((n(t.currentLifeRemaining) / total) * 100))) : 0

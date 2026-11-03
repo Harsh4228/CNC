@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -31,22 +32,20 @@ interface SafetyIncident {
 const INCIDENT_TYPES = ['INJURY', 'NEAR_MISS', 'PROPERTY_DAMAGE', 'FIRE', 'CHEMICAL']
 
 export default function SafetyIncidents() {
+  const tableQuery = useTableQuery('pages-safety-safety-incidents')
+
+
   const navigate = useNavigate()
-  const [search, setSearch] = useState('')
+  const search = tableQuery.tableProps.serverQuery.search
+  const setSearch = (search: string) => tableQuery.tableProps.onQueryChange({ ...tableQuery.tableProps.serverQuery, search, page: 1 })
   const [typeFilter, setTypeFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
-  const [page, setPage] = useState(1)
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['safety-incidents', search, typeFilter, statusFilter, page],
-    queryFn: () => safetyApi.getIncidents({
-      page, pageSize: 20,
-      ...(search && { search }),
-      ...(typeFilter !== 'ALL' && { type: typeFilter }),
-      ...(statusFilter !== 'ALL' && { status: statusFilter }),
-    }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['safety-incidents', typeFilter, statusFilter, ...tableQuery.queryKey],
+    queryFn: () => safetyApi.getIncidents({ ...(typeFilter !== 'ALL' && { type: typeFilter }), ...(statusFilter !== 'ALL' && { status: statusFilter }), ...tableQuery.params }),
   })
 
   const closeMutation = useMutation({
@@ -82,8 +81,7 @@ export default function SafetyIncidents() {
         <span className={`inline-flex items-center rounded-md border px-2 py-1 text-xs font-medium ${severityColor(row.original.severity)}`}>
           {row.original.incidentType.replace('_', ' ')}
         </span>
-      ),
-    },
+      ), meta: { filterType: 'select' }},
     {
       accessorKey: 'severity',
       header: 'Severity',
@@ -99,9 +97,8 @@ export default function SafetyIncidents() {
     },
     {
       accessorKey: 'occurredAt', header: 'Date',
-      cell: ({ getValue }) => formatDate(getValue() as string),
-    },
-    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+      cell: ({ getValue }) => formatDate(getValue() as string), meta: { filterType: 'date' }},
+    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     {
       id: 'actions',
       header: '',
@@ -161,12 +158,12 @@ export default function SafetyIncidents() {
         </Select>
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SafetyIncident>(params => safetyApi.getIncidents({ ...(typeFilter !== 'ALL' && { type: typeFilter }), ...(statusFilter !== 'ALL' && { status: statusFilter }), ...params }))}
         columns={columns}
         data={incidents}
         isLoading={isLoading}
-        pagination={{ page, limit: data?.pageSize ?? 20, total: data?.total ?? 0, totalPages: Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 20)) }}
-        onPageChange={setPage}
+        pagination={{ page: data?.page ?? tableQuery.params.page, limit: data?.pageSize ?? 20, total: data?.total ?? 0, totalPages: Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 20)) }}
+        {...tableQuery.tableProps}
       />
     </div>
   )

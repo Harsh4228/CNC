@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -23,19 +24,18 @@ const ACTION_COLORS: Record<string, string> = {
 }
 
 export default function AuditLogs() {
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
+  const tableQuery = useTableQuery('pages-admin-audit-logs')
+
+
+  const search = tableQuery.tableProps.serverQuery.search
+  const setSearch = (search: string) => tableQuery.tableProps.onQueryChange({ ...tableQuery.tableProps.serverQuery, search, page: 1 })
   const [entityType, setEntityType] = useState('')
   const [action, setAction] = useState('')
   const [selected, setSelected] = useState<AuditLog | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['audit-logs', page, search, entityType, action],
-    queryFn: () => adminApi.getAuditLogs({
-      page, limit: 30, search,
-      ...(entityType && { entityType }),
-      ...(action && { action }),
-    }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['audit-logs', entityType, action, ...tableQuery.queryKey],
+    queryFn: () => adminApi.getAuditLogs({ ...(entityType && { entityType }), ...(action && { action }), ...tableQuery.params }),
   })
 
   const columns: ColumnDef<AuditLog>[] = [
@@ -44,8 +44,7 @@ export default function AuditLogs() {
       header: 'Timestamp',
       cell: ({ getValue }) => (
         <span className="font-mono text-xs">{formatDateTime(getValue() as string)}</span>
-      ),
-    },
+      ), meta: { filterType: 'date' }},
     {
       id: 'user',
       header: 'User',
@@ -53,8 +52,7 @@ export default function AuditLogs() {
         <span className="font-mono text-xs text-muted-foreground">
           {(row.original as AuditLog & { userEmail?: string | null }).userEmail || (row.original.userId || '').slice(0, 8)}
         </span>
-      ),
-    },
+      ), accessorFn: (record) => record?.userId},
     {
       accessorKey: 'action',
       header: 'Action',
@@ -66,8 +64,7 @@ export default function AuditLogs() {
     },
     {
       accessorKey: 'entityType',
-      header: 'Entity Type',
-    },
+      header: 'Entity Type', meta: { filterType: 'select' }},
     {
       accessorKey: 'entityId',
       header: 'Entity ID',
@@ -133,12 +130,12 @@ export default function AuditLogs() {
         </Select>
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<AuditLog>(params => adminApi.getAuditLogs({ ...(entityType && { entityType }), ...(action && { action }), ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
       />
 
       <Modal open={!!selected} onOpenChange={(o) => !o && setSelected(null)} title="Audit Log Detail" size="lg">

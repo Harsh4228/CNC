@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 ﻿import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -17,17 +18,18 @@ import type { Quotation, QuotationStatus } from '@/types'
 const QUOTATION_STATUSES: QuotationStatus[] = ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'SUPERSEDED']
 
 export default function QuotationList() {
+  const tableQuery = useTableQuery('pages-sales-quotation-list')
+
+
   // Overhead, margin, packing, freight, labour rate and default terms (Sales edit permission)
   const canEditSales = usePermissions().can('sales.edit')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [status, setStatus] = useState<string>('ALL')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['quotations', page, search, status],
-    queryFn: () => salesApi.getQuotations({ page, limit: 20, search, ...(status !== 'ALL' && { status }) }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['quotations', status, ...tableQuery.queryKey],
+    queryFn: () => salesApi.getQuotations({ ...(status !== 'ALL' && { status }), ...tableQuery.params }),
   })
 
   const columns: ColumnDef<Quotation>[] = [
@@ -39,8 +41,7 @@ export default function QuotationList() {
     {
       id: 'customer',
       header: 'Customer',
-      cell: ({ row }) => (row.original as any).customer?.name || row.original.customerId || '-',
-    },
+      cell: ({ row }) => (row.original as any).customer?.name || row.original.customerId || '-', accessorFn: (record) => record?.customerId},
     {
       accessorKey: 'rfqId',
       header: 'RFQ#',
@@ -57,21 +58,18 @@ export default function QuotationList() {
         // The API reports DRAFT / SENT quotes past their validity as EXPIRED
         const expired = row.original.status === 'EXPIRED'
         return <span className={expired ? 'text-red-600 font-medium' : ''}>{formatDate(v)}</span>
-      },
-    },
+      }, meta: { filterType: 'date' }},
     {
       accessorKey: 'totalAmount',
       header: 'Total',
       cell: ({ getValue }) => {
         const v = getValue()
         return v ? formatCurrency(parseFloat(v as string) || 0) : '-'
-      },
-    },
+      }, meta: { filterType: 'number' }},
     {
       accessorKey: 'status',
       header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
     {
       id: 'actions',
       header: '',
@@ -102,17 +100,17 @@ export default function QuotationList() {
           </div>
         }
       />
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Quotation>(params => salesApi.getQuotations({ ...(status !== 'ALL' && { status }), ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search quotations..."
         toolbar={
-          <Select value={status} onValueChange={(v) => { setStatus(v); setPage(1) }}>
+          <Select value={status} onValueChange={(v) => { setStatus(v); tableQuery.resetPage() }}>
             <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="ALL">All statuses</SelectItem>

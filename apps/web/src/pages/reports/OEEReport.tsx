@@ -70,7 +70,7 @@ export default function OEEReport() {
     queryFn: () => masterApi.getMachines({ limit: 100 }),
   })
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['oee-report', machineId, dateFrom, dateTo],
     queryFn: () => dashboardApi.getOEE(machineId !== 'ALL' ? machineId : undefined, { dateFrom, dateTo }),
   })
@@ -83,8 +83,8 @@ export default function OEEReport() {
 
   const columns: ColumnDef<OEERow>[] = [
     { accessorKey: 'date', header: 'Date', cell: ({ row }) => formatDate(row.original.date) },
-    { accessorKey: 'plannedHours', header: 'Planned Hrs', cell: ({ row }) => n(row.original.plannedHours).toFixed(1) },
-    { accessorKey: 'runningHours', header: 'Running Hrs', cell: ({ row }) => n(row.original.runningHours).toFixed(1) },
+    { accessorKey: 'plannedHours', header: 'Planned Hrs', cell: ({ row }) => n(row.original.plannedHours).toFixed(1) , meta: { filterType: 'number' }},
+    { accessorKey: 'runningHours', header: 'Running Hrs', cell: ({ row }) => n(row.original.runningHours).toFixed(1) , meta: { filterType: 'number' }},
     {
       accessorKey: 'availability',
       header: 'Availability',
@@ -133,8 +133,7 @@ export default function OEEReport() {
           {' / '}
           <span className="text-red-600">{row.original.rejectPieces ?? 0}</span>
         </span>
-      ),
-    },
+      ), accessorFn: (record) => [record?.goodPieces, record?.rejectPieces].filter(value => value !== null && value !== undefined).join(' ')},
   ]
 
   return (
@@ -214,7 +213,7 @@ export default function OEEReport() {
           <CardTitle>Daily OEE Breakdown</CardTitle>
         </CardHeader>
         <CardContent>
-          <DataTable columns={columns} data={tableData} isLoading={isLoading} />
+          <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-reports-oeereport" columns={columns} data={tableData} isLoading={isLoading} />
         </CardContent>
       </Card>
     </div>

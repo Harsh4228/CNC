@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus } from 'lucide-react'
@@ -8,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toast } from '@/components/ui/use-toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi } from '@/lib/api'
@@ -43,7 +43,7 @@ export default function Shifts() {
   const mayEdit = canEdit('master/shifts')
   const [editing, setEditing] = useState<ShiftRow | 'new' | null>(null)
 
-  const { data, isLoading } = useQuery({ queryKey: ['shifts'], queryFn: masterApi.getShifts })
+  const { data, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({ queryKey: ['shifts'], queryFn: masterApi.getShifts })
   const shifts: ShiftRow[] = Array.isArray(data) ? data : (data as { items?: ShiftRow[] } | undefined)?.items ?? []
 
   return (
@@ -51,33 +51,45 @@ export default function Shifts() {
       <PageHeader title="Shifts" description="The shifts of the plant and the scheduled break of each. The shift reports use these times."
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Shifts' }]}
         actions={mayEdit ? <Button onClick={() => setEditing('new')}><Plus className="mr-2 h-4 w-4" />Add shift</Button> : undefined} />
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Name</TableHead><TableHead>Starts</TableHead><TableHead>Ends</TableHead><TableHead>Length</TableHead>
-            <TableHead>Break</TableHead><TableHead />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {isLoading && <TableRow><TableCell colSpan={6}><MachineLoader label="Loading shifts..." size="sm" /></TableCell></TableRow>}
-          {!isLoading && shifts.length === 0 && <TableRow><TableCell colSpan={6} className="text-muted-foreground">No shift yet.</TableCell></TableRow>}
-          {shifts.map(s => {
-            const len = shiftLength(hm(s.startTime), hm(s.endTime))
-            return (
-              <TableRow key={s.id}>
-                <TableCell className="font-medium">{s.name}</TableCell>
-                <TableCell>{hm(s.startTime)}</TableCell>
-                <TableCell>{hm(s.endTime)}{minutesOf(hm(s.endTime)) <= minutesOf(hm(s.startTime)) ? ' (next day)' : ''}</TableCell>
-                <TableCell>{Math.floor(len / 60)} h{len % 60 ? ` ${len % 60} m` : ''}</TableCell>
-                <TableCell>{s.breakStart && s.breakEnd ? `${hm(s.breakStart)} – ${hm(s.breakEnd)}` : <span className="text-amber-700">not set</span>}</TableCell>
-                <TableCell className="text-right">
-                  {mayEdit && <Button variant="ghost" size="sm" onClick={() => setEditing(s)}><Pencil className="mr-1 h-4 w-4" />Edit</Button>}
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
+      <DataTable<NonNullable<typeof shifts>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-master-shifts-detail-1" data={shifts ?? []} columns={[
+          {
+              id: 'name', header: "Name", accessorFn: (s, index) => s?.name, cell: ({ row }) => {
+                  const s = row.original;
+                  return <div className="font-medium">{s.name}</div>;
+              }
+          },
+          {
+              id: 'startTime', header: "Starts", accessorFn: (s, index) => s?.startTime, cell: ({ row }) => {
+                  const s = row.original;
+                  return <div>{hm(s.startTime)}</div>;
+              }
+          },
+          {
+              id: 'endTime', header: "Ends", accessorFn: (s, index) => [s?.endTime, minutesOf(hm(s?.endTime)) <= minutesOf(hm(s?.startTime)) ? ' (next day)' : '']?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                  const s = row.original;
+                  return <div>{hm(s.endTime)}{minutesOf(hm(s.endTime)) <= minutesOf(hm(s.startTime)) ? ' (next day)' : ''}</div>;
+              }
+          },
+          {
+              id: 'column3', header: "Length", accessorFn: (s, index) => { const len = shiftLength(hm(s?.startTime), hm(s?.endTime)); return Math?.floor(len / 60); }, cell: ({ row }) => {
+                  const s = row.original;
+                  const len = shiftLength(hm(s.startTime), hm(s.endTime));
+                  return <div>{Math.floor(len / 60)}h{len % 60 ? ` ${len % 60} m` : ''}</div>;
+              }, meta: { filterType: 'number' }
+          },
+          {
+              id: 'breakStart', header: "Break", accessorFn: (s, index) => `${hm(s?.breakStart)} – ${hm(s?.breakEnd)}`, cell: ({ row }) => {
+                  const s = row.original;
+                  return <div>{s.breakStart && s.breakEnd ? `${hm(s.breakStart)} – ${hm(s.breakEnd)}` : <span className="text-amber-700">not set</span>}</div>;
+              }
+          },
+          {
+              id: 'actions5', header: "", enableSorting: false, enableColumnFilter: false, cell: ({ row }) => {
+                  const s = row.original;
+                  return <div className="text-right">{mayEdit && <Button variant="ghost" size="sm" onClick={() => setEditing(s)}><Pencil className="mr-1 h-4 w-4"/>Edit</Button>}</div>;
+              }
+          }
+      ]} />
       <p className="mt-3 text-sm text-muted-foreground">
         A shift that ends at or before its start time ends the next morning (a night shift). Hiding a shift removes it from the pickers; past records keep it.
       </p>

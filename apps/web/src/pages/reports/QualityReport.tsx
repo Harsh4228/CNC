@@ -35,7 +35,7 @@ export default function QualityReport() {
     queryFn: () => masterApi.getMachines({ limit: 100 }),
   })
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['quality-report', dateFrom, dateTo, machineFilter],
     queryFn: () => qualityApi.getQualityReport({ dateFrom, dateTo, machineId: machineFilter !== 'ALL' ? machineFilter : undefined }),
   })
@@ -48,8 +48,8 @@ export default function QualityReport() {
 
   const trendColumns: ColumnDef<QualityTrendRow>[] = [
     { accessorKey: 'date', header: 'Date', cell: ({ row }) => formatDate(row.original.date) },
-    { accessorKey: 'goodQty', header: 'Good Qty', cell: ({ row }) => <span className="text-green-600 font-medium">{row.original.goodQty}</span> },
-    { accessorKey: 'rejectQty', header: 'Reject Qty', cell: ({ row }) => <span className="text-red-600 font-medium">{row.original.rejectQty}</span> },
+    { accessorKey: 'goodQty', header: 'Good Qty', cell: ({ row }) => <span className="text-green-600 font-medium">{row.original.goodQty}</span> , meta: { filterType: 'number' }},
+    { accessorKey: 'rejectQty', header: 'Reject Qty', cell: ({ row }) => <span className="text-red-600 font-medium">{row.original.rejectQty}</span> , meta: { filterType: 'number' }},
     {
       accessorKey: 'rejectionRate',
       header: 'Rejection Rate',
@@ -60,8 +60,7 @@ export default function QualityReport() {
             {r.toFixed(2)}%
           </span>
         )
-      },
-    },
+      }, meta: { filterType: 'number' }},
     { accessorKey: 'topReason', header: 'Top Reject Reason', cell: ({ row }) => <span className="text-sm">{row.original.topReason || '—'}</span> },
   ]
 
@@ -190,7 +189,7 @@ export default function QualityReport() {
                 </BarChart>
               </ResponsiveContainer>
               <div className="mt-4">
-                <DataTable columns={trendColumns} data={trend} isLoading={isLoading} />
+                <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-reports-quality-report" columns={trendColumns} data={trend} isLoading={isLoading} />
               </div>
             </CardContent>
           </Card>

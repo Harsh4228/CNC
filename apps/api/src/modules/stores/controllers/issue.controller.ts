@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -15,9 +16,10 @@ import { assignPiecesToJobCard } from '../stockBooking'
 export const issueController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(materialIssues, ['id', 'issueNo', 'jobCardId', 'materialId', 'qtyIssued', 'issuedAt']), materialIssues.id)
       const params = req.query as unknown as IssueListQuery
       const { page, pageSize, offset } = pageOf(params)
-      const where = whereOf([params.jobCardId ? eq(materialIssues.jobCardId, params.jobCardId) : undefined])
+      const where = tq.whereWith(whereOf([params.jobCardId ? eq(materialIssues.jobCardId, params.jobCardId) : undefined]))
 
       const issues = await db
         .select({
@@ -36,7 +38,7 @@ export const issueController = {
         .leftJoin(materialLots, eq(materialIssues.materialLotId, materialLots.id))
         .leftJoin(jobCards, eq(materialIssues.jobCardId, jobCards.id))
         .where(where)
-        .orderBy(desc(materialIssues.issuedAt))
+        .orderBy(...tq.orderBy(desc(materialIssues.issuedAt)))
         .limit(pageSize)
         .offset(offset)
 

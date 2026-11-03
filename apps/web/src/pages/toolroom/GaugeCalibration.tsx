@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { CheckCircle } from 'lucide-react'
@@ -38,22 +38,24 @@ type CalibrationRow = {
 }
 
 export default function GaugeCalibration() {
-  const qc = useQueryClient()
-  const [logPage, setLogPage] = useState(1)
+  const tableQuery = useTableQuery('pages-toolroom-gauge-calibration-3')
 
-  const { data: gauges, isLoading } = useQuery({
+
+  const qc = useQueryClient()
+
+  const { data: gauges, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['gauges-cal'],
     queryFn: () => toolroomApi.getGauges(),
   })
 
-  const { data: dueGauges } = useQuery({
+  const { data: dueGauges , error: tableReadError1, refetch: retryReadTable1 } = useQuery({
     queryKey: ['gauges-cal', 'due'],
     queryFn: () => toolroomApi.getDueCalibrations(),
   })
 
-  const { data: logs, isLoading: logsLoading } = useQuery({
-    queryKey: ['gauges-cal', 'log', logPage],
-    queryFn: () => toolroomApi.getCalibrationLogs({ page: logPage, limit: 20 }),
+  const { data: logs, isLoading: logsLoading , error: tableError2, refetch: retryTable2 } = useQuery({
+    queryKey: ['gauges-cal', 'log', ...tableQuery.queryKey],
+    queryFn: () => toolroomApi.getCalibrationLogs({ ...tableQuery.params }),
   })
 
   const calibrateMutation = useMutation({
@@ -68,14 +70,13 @@ export default function GaugeCalibration() {
   const columns: ColumnDef<GaugeRow>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'gaugeType', header: 'Type', cell: ({ getValue }) => (getValue() as string) || '—' },
+    { accessorKey: 'gaugeType', header: 'Type', cell: ({ getValue }) => (getValue() as string) || '—' , meta: { filterType: 'select' }},
     {
       id: 'range', header: 'Range',
       cell: ({ row }) => row.original.rangeMin != null || row.original.rangeMax != null
         ? `${row.original.rangeMin ?? '—'} – ${row.original.rangeMax ?? '—'}`
-        : '—',
-    },
-    { accessorKey: 'lastCalibratedAt', header: 'Last Calibrated', cell: ({ getValue }) => getValue() ? formatDate(getValue() as string) : '—' },
+        : '—', accessorFn: (record) => [record?.rangeMin, record?.rangeMax].filter(value => value !== null && value !== undefined).join(' ')},
+    { accessorKey: 'lastCalibratedAt', header: 'Last Calibrated', cell: ({ getValue }) => getValue() ? formatDate(getValue() as string) : '—' , meta: { filterType: 'date' }},
     {
       accessorKey: 'nextCalibrationDue', header: 'Due Date',
       cell: ({ row }) => row.original.nextCalibrationDue
@@ -89,8 +90,7 @@ export default function GaugeCalibration() {
             )}
           </span>
         )
-        : '—',
-    },
+        : '—', meta: { filterType: 'date' }},
     { accessorKey: 'dueState', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
     {
       id: 'actions', header: 'Actions',
@@ -103,13 +103,13 @@ export default function GaugeCalibration() {
   ]
 
   const logColumns: ColumnDef<CalibrationRow>[] = [
-    { id: 'gauge', header: 'Gauge', cell: ({ row }) => <span className="font-mono">{row.original.gaugeCode ?? '—'}</span> },
+    { id: 'gauge', header: 'Gauge', cell: ({ row }) => <span className="font-mono">{row.original.gaugeCode ?? '—'}</span> , accessorFn: (record) => record?.gaugeCode},
     { accessorKey: 'gaugeName', header: 'Name', cell: ({ getValue }) => (getValue() as string) || '—' },
-    { accessorKey: 'calibrationDate', header: 'Calibrated On', cell: ({ getValue }) => formatDate(getValue() as string) },
-    { accessorKey: 'validUntil', header: 'Valid Until', cell: ({ getValue }) => getValue() ? formatDate(getValue() as string) : '—' },
+    { accessorKey: 'calibrationDate', header: 'Calibrated On', cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
+    { accessorKey: 'validUntil', header: 'Valid Until', cell: ({ getValue }) => getValue() ? formatDate(getValue() as string) : '—' , meta: { filterType: 'date' }},
     { accessorKey: 'certificateNo', header: 'Certificate', cell: ({ getValue }) => (getValue() as string) || '—' },
     { accessorKey: 'doneBy', header: 'Done By', cell: ({ getValue }) => (getValue() as string) || '—' },
-    { accessorKey: 'result', header: 'Result', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+    { accessorKey: 'result', header: 'Result', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
   ]
 
   const allGauges: GaugeRow[] = gauges ?? []
@@ -129,18 +129,18 @@ export default function GaugeCalibration() {
           <TabsTrigger value="log">Calibration Log</TabsTrigger>
         </TabsList>
         <TabsContent value="all" className="mt-4">
-          <DataTable columns={columns} data={allGauges} isLoading={isLoading} />
+          <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-toolroom-gauge-calibration-1" columns={columns} data={allGauges} isLoading={isLoading} />
         </TabsContent>
         <TabsContent value="due" className="mt-4">
-          <DataTable columns={columns} data={due} emptyMessage="No gauges due for calibration" />
+          <DataTable error={tableReadError1 ? String(tableReadError1) : undefined} onRetry={() => { void retryReadTable1() }} tableId="pages-toolroom-gauge-calibration-2" columns={columns} data={due} emptyMessage="No gauges due for calibration" />
         </TabsContent>
         <TabsContent value="log" className="mt-4">
-          <DataTable
+          <DataTable error={tableError2 ? String(tableError2) : undefined} onRetry={() => { void retryTable2() }} capabilities={logs?.tableCapabilities} onExport={() => tableQuery.exportAll<CalibrationRow>(params => toolroomApi.getCalibrationLogs({ ...params }))}
             columns={logColumns}
             data={logs?.items ?? []}
             isLoading={logsLoading}
             pagination={logs ? { page: logs.page, limit: logs.pageSize, total: logs.total, totalPages: logs.totalPages } : undefined}
-            onPageChange={setLogPage}
+            {...tableQuery.tableProps}
             emptyMessage="No calibrations recorded yet"
           />
         </TabsContent>

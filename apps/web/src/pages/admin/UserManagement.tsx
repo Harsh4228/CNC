@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -15,16 +16,17 @@ import { formatDate } from '@/lib/utils'
 import type { User } from '@/types'
 
 export default function UserManagement() {
+  const tableQuery = useTableQuery('pages-admin-user-management')
+
+
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [deactivateId, setDeactivateId] = useState<string | null>(null)
   const [resetPwId, setResetPwId] = useState<string | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['admin-users', page, search],
-    queryFn: () => adminApi.getUsers({ page, limit: 20, search }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['admin-users', ...tableQuery.queryKey],
+    queryFn: () => adminApi.getUsers({ ...tableQuery.params }),
   })
 
   const deactivateMutation = useMutation({
@@ -54,8 +56,7 @@ export default function UserManagement() {
     {
       id: 'login', header: 'Login',
       // Staff log in with their username (employee ID); email-only accounts show the email
-      cell: ({ row }) => <span className="font-medium font-mono">{row.original.username ?? row.original.email ?? '-'}</span>,
-    },
+      cell: ({ row }) => <span className="font-medium font-mono">{row.original.username ?? row.original.email ?? '-'}</span>, accessorFn: (record) => [record?.username, record?.email].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'role', header: 'Role',
       cell: ({ getValue }) => {
@@ -75,8 +76,8 @@ export default function UserManagement() {
         return v ? <span className="font-mono text-xs text-muted-foreground">{v.slice(0, 8)}…</span> : <span className="text-muted-foreground">—</span>
       },
     },
-    { accessorKey: 'isActive', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> },
-    { accessorKey: 'createdAt', header: 'Created', cell: ({ getValue }) => formatDate(getValue() as string) },
+    { accessorKey: 'isActive', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> , meta: { filterType: 'select' }},
+    { accessorKey: 'createdAt', header: 'Created', cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
     {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
@@ -110,14 +111,14 @@ export default function UserManagement() {
         }
       />
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<User>(params => adminApi.getUsers({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search users..."
       />
 

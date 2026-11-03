@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, desc, asc, isNotNull, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -41,13 +42,14 @@ const findMachine = async (id: string) => {
 export const machineController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(machines, ['id', 'code', 'name', 'machineType', 'controlType', 'manufacturer', 'location', 'currentStatus', 'isActive']), machines.id)
       const params = listParams(req)
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         searchOn(params.search, machines.name, machines.code),
         params.isActive !== undefined ? eq(machines.isActive, params.isActive) : undefined,
-      ])
+      ]))
       const result = await paginate(params, machines, where, (limit, offset) =>
-        db.select(machineListCols).from(machines).where(where).orderBy(asc(machines.name)).limit(limit).offset(offset))
+        db.select(machineListCols).from(machines).where(where).orderBy(...tq.orderBy(asc(machines.name))).limit(limit).offset(offset))
       sendPage(res, redact(role(req), result, machineRules))
     } catch (err) { next(err) }
   },

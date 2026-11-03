@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -91,7 +92,7 @@ export default function EmployeeDetail() {
   })
   const certs: any[] = Array.isArray(certsData) ? certsData : (certsData as any)?.items ?? []
 
-  const { data: productivityData } = useQuery({
+  const { data: productivityData , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['employee-productivity', id],
     queryFn: () => hrApi.getEmployeeProductivity(id!),
     enabled: !!id,
@@ -99,7 +100,7 @@ export default function EmployeeDetail() {
   const productivityRecords = (productivityData as any)?.jobCards ?? []
   const productivitySummary = (productivityData as any)?.summary
 
-  const { data: trainingData } = useQuery({
+  const { data: trainingData , error: tableReadError1, refetch: retryReadTable1 } = useQuery({
     queryKey: ['employee-training', id],
     queryFn: () => hrApi.getTrainingRecords({ employeeId: id }),
     enabled: !!id,
@@ -348,34 +349,50 @@ export default function EmployeeDetail() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b">
-                          <th className="pb-2 text-left font-medium text-muted-foreground">Date</th>
-                          <th className="pb-2 text-left font-medium text-muted-foreground">Job Card</th>
-                          <th className="pb-2 text-right font-medium text-muted-foreground">Std. Time (min)</th>
-                          <th className="pb-2 text-right font-medium text-muted-foreground">Actual Time (min)</th>
-                          <th className="pb-2 text-right font-medium text-muted-foreground">Good Qty</th>
-                          <th className="pb-2 text-right font-medium text-muted-foreground">Reject Qty</th>
-                          <th className="pb-2 text-right font-medium text-muted-foreground">Efficiency</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {prodRows.map((row: any) => (
-                          <tr key={row.id}>
-                            <td className="py-2 text-muted-foreground">{formatDate(row.workDate)}</td>
-                            <td className="py-2 font-mono text-xs">{row.jcNo}</td>
-                            <td className="py-2 text-right">{row.standardTimeMin ?? '—'}</td>
-                            <td className="py-2 text-right">{row.actualTimeMin ?? '—'}</td>
-                            <td className="py-2 text-right">{row.goodQty}</td>
-                            <td className="py-2 text-right text-destructive">{row.rejectQty}</td>
-                            <td className="py-2 text-right font-medium">
-                              {row.efficiencyPct ? `${Number(row.efficiencyPct).toFixed(1)}%` : '—'}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <DataTable<NonNullable<typeof prodRows>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-hr-employee-detail-detail-1" data={prodRows ?? []} columns={[
+                        {
+                            id: 'workDate', header: "Date", accessorFn: (row, index) => row?.workDate, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                                const row = tableRow.original;
+                                return <div className="py-2 text-muted-foreground">{formatDate(row.workDate)}</div>;
+                            }
+                        },
+                        {
+                            id: 'jcNo', header: "Job Card", accessorFn: (row, index) => row?.jcNo, cell: ({ row: tableRow }) => {
+                                const row = tableRow.original;
+                                return <div className="py-2 font-mono text-xs">{row.jcNo}</div>;
+                            }
+                        },
+                        {
+                            id: 'standardTimeMin', header: "Std. Time (min)", accessorFn: (row, index) => row?.standardTimeMin, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                                const row = tableRow.original;
+                                return <div className="py-2 text-right">{row.standardTimeMin ?? '—'}</div>;
+                            }
+                        },
+                        {
+                            id: 'actualTimeMin', header: "Actual Time (min)", accessorFn: (row, index) => row?.actualTimeMin, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                                const row = tableRow.original;
+                                return <div className="py-2 text-right">{row.actualTimeMin ?? '—'}</div>;
+                            }
+                        },
+                        {
+                            id: 'goodQty', header: "Good Qty", accessorFn: (row, index) => row?.goodQty, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                                const row = tableRow.original;
+                                return <div className="py-2 text-right">{row.goodQty}</div>;
+                            }
+                        },
+                        {
+                            id: 'rejectQty', header: "Reject Qty", accessorFn: (row, index) => row?.rejectQty, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                                const row = tableRow.original;
+                                return <div className="py-2 text-right text-destructive">{row.rejectQty}</div>;
+                            }
+                        },
+                        {
+                            id: 'efficiencyPct', header: "Efficiency", accessorFn: (row, index) => `${Number(row?.efficiencyPct)?.toFixed(1)}%`, cell: ({ row: tableRow }) => {
+                                const row = tableRow.original;
+                                return <div className="py-2 text-right font-medium">{row.efficiencyPct ? `${Number(row.efficiencyPct).toFixed(1)}%` : '—'}</div>;
+                            }
+                        }
+                    ]} />
                   </div>
                 )}
               </CardContent>
@@ -400,41 +417,47 @@ export default function EmployeeDetail() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Topic</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Type</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Conducted By</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Conducted On</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Valid Until</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {(trainingRecords as any[]).map((tr: any) => {
-                        const isExpired = tr.validUntil && new Date(tr.validUntil) < new Date()
-                        return (
-                          <tr key={tr.id}>
-                            <td className="py-2 font-medium">{tr.topic}</td>
-                            <td className="py-2 text-muted-foreground">{tr.trainingType || '—'}</td>
-                            <td className="py-2">{tr.conductedBy || '—'}</td>
-                            <td className="py-2 text-muted-foreground">{formatDate(tr.conductedAt)}</td>
-                            <td className="py-2 text-muted-foreground">{formatDate(tr.validUntil) || 'No expiry'}</td>
-                            <td className="py-2">
-                              {tr.validUntil ? (
-                                <Badge variant={isExpired ? 'destructive' : 'outline'}>
-                                  {isExpired ? 'Expired' : 'Valid'}
-                                </Badge>
-                              ) : (
-                                <Badge variant="secondary">Permanent</Badge>
-                              )}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
+                  <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError1 ? String(tableReadError1) : undefined} onRetry={() => { void retryReadTable1() }} tableId="pages-hr-employee-detail-detail-2" data={(trainingRecords as any[]) ?? []} columns={[
+                      {
+                          id: 'topic', header: "Topic", accessorFn: (tr, index) => tr?.topic, cell: ({ row }) => {
+                              const tr = row.original;
+                              return <div className="py-2 font-medium">{tr.topic}</div>;
+                          }
+                      },
+                      {
+                          id: 'trainingType', header: "Type", accessorFn: (tr, index) => tr?.trainingType, cell: ({ row }) => {
+                              const tr = row.original;
+                              return <div className="py-2 text-muted-foreground">{tr.trainingType || '—'}</div>;
+                          }
+                      },
+                      {
+                          id: 'conductedBy', header: "Conducted By", accessorFn: (tr, index) => tr?.conductedBy, cell: ({ row }) => {
+                              const tr = row.original;
+                              return <div className="py-2">{tr.conductedBy || '—'}</div>;
+                          }
+                      },
+                      {
+                          id: 'conductedAt', header: "Conducted On", accessorFn: (tr, index) => tr?.conductedAt, cell: ({ row }) => {
+                              const tr = row.original;
+                              return <div className="py-2 text-muted-foreground">{formatDate(tr.conductedAt)}</div>;
+                          }
+                      },
+                      {
+                          id: 'validUntil', header: "Valid Until", accessorFn: (tr, index) => tr?.validUntil, cell: ({ row }) => {
+                              const tr = row.original;
+                              return <div className="py-2 text-muted-foreground">{formatDate(tr.validUntil) || 'No expiry'}</div>;
+                          }
+                      },
+                      {
+                          id: 'validUntil5', header: "Status", accessorFn: (tr, index) => { const isExpired = tr?.validUntil && new Date(tr?.validUntil) < new Date(); return isExpired ? 'Expired' : 'Valid'; }, cell: ({ row }) => {
+                              const tr = row.original;
+                              const isExpired = tr.validUntil && new Date(tr.validUntil) < new Date();
+                              return <div className="py-2">{tr.validUntil ? (<Badge variant={isExpired ? 'destructive' : 'outline'}>
+                                                    {isExpired ? 'Expired' : 'Valid'}
+                                                  </Badge>) : (<Badge variant="secondary">Permanent</Badge>)}</div>;
+                          }
+                      }
+                  ]} />
                 </div>
               )}
             </CardContent>

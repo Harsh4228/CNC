@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { forwardRef, useImperativeHandle, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -20,16 +21,16 @@ export interface CostHeadsPanelHandle {
 
 /** Cost head list (add/edit open their own pages), shown as the "Cost Heads" tab on the Machines page. */
 export const CostHeadsPanel = forwardRef<CostHeadsPanelHandle>(function CostHeadsPanel(_props, ref) {
+  const tableQuery = useTableQuery('pages-master-cost-heads-panel')
+
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['cost-heads', page, search],
-    queryFn: () => masterApi.getCostHeads({ page, limit: 20, search }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['cost-heads', ...tableQuery.queryKey],
+    queryFn: () => masterApi.getCostHeads({ ...tableQuery.params }),
   })
 
   const deleteMutation = useMutation({
@@ -46,10 +47,10 @@ export const CostHeadsPanel = forwardRef<CostHeadsPanelHandle>(function CostHead
   const columns: ColumnDef<CostHead>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'category', header: 'Category', cell: ({ getValue }) => enumLabel(getValue() as string) },
+    { accessorKey: 'category', header: 'Category', cell: ({ getValue }) => enumLabel(getValue() as string) , meta: { filterType: 'select' }},
     { accessorKey: 'basis', header: 'Basis', cell: ({ getValue }) => COST_BASIS_LABEL[getValue() as CostBasis] },
-    { accessorKey: 'defaultAmount', header: 'Default Amount', cell: ({ getValue }) => formatCurrency(Number(getValue() ?? 0)) },
-    { accessorKey: 'isActive', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> },
+    { accessorKey: 'defaultAmount', header: 'Default Amount', cell: ({ getValue }) => formatCurrency(Number(getValue() ?? 0)) , meta: { filterType: 'number' }},
+    { accessorKey: 'isActive', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> , meta: { filterType: 'select' }},
     {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
@@ -69,14 +70,14 @@ export const CostHeadsPanel = forwardRef<CostHeadsPanelHandle>(function CostHead
       <p className="mb-4 text-sm text-muted-foreground">
         Charges that can be assigned to machines: electricity, maintenance, grease, coolant and more
       </p>
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<CostHead>(params => masterApi.getCostHeads({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search cost heads..."
       />
       <ConfirmDialog

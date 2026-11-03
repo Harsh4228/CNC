@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
@@ -81,13 +82,14 @@ type AdjustStockData = z.infer<typeof adjustStockSchema>
 
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function CuttingInserts() {
+  const tableQuery = useTableQuery('pages-master-cutting-inserts')
+
+
   const qc = useQueryClient()
   const { can } = usePermissions()
   const canEdit = can('master.edit')
   const canAdjustStock = can('stores.edit')
 
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [tab, setTab] = useState<'all' | 'low-stock'>('all')
 
   const [formOpen, setFormOpen] = useState(false)
@@ -95,9 +97,9 @@ export default function CuttingInserts() {
   const [adjustInsert, setAdjustInsert] = useState<CuttingInsert | null>(null)
 
   // ── Queries ────────────────────────────────────────────────────────────────
-  const { data, isLoading } = useQuery({
-    queryKey: ['cutting-inserts', page, search, tab],
-    queryFn: () => masterApi.getCuttingInserts({ page, search, lowStock: tab === 'low-stock' }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['cutting-inserts', tab, ...tableQuery.queryKey],
+    queryFn: () => masterApi.getCuttingInserts({ lowStock: tab === 'low-stock', ...tableQuery.params }),
   })
 
   const { data: vendorData } = useQuery({
@@ -207,16 +209,14 @@ export default function CuttingInserts() {
     {
       accessorKey: 'cuttingEdges',
       header: 'Edges',
-      cell: ({ getValue }) => <span className="text-center">{getValue() as number}</span>,
-    },
+      cell: ({ getValue }) => <span className="text-center">{getValue() as number}</span>, meta: { filterType: 'number' }},
     {
       accessorKey: 'piecesPerEdge',
       header: 'Life / Edge',
       cell: ({ getValue }) => {
         const v = getValue() as number | null
         return v ? <span>{v} pcs</span> : <span className="text-muted-foreground">—</span>
-      },
-    },
+      }, meta: { filterType: 'number' }},
     {
       id: 'stock',
       header: 'Stock',
@@ -249,8 +249,7 @@ export default function CuttingInserts() {
             {ppe && <div className="text-xs text-muted-foreground">{formatCurrency(pricePerEdge / ppe)} / pc</div>}
           </div>
         )
-      },
-    },
+      }, meta: { filterType: 'number' }},
     {
       id: 'actions',
       header: 'Actions',
@@ -295,7 +294,7 @@ export default function CuttingInserts() {
         <KPICard title="Low Stock Alerts" value={lowStockCount} icon={AlertTriangle} color="red" />
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => { setTab(v as 'all' | 'low-stock'); setPage(1) }}>
+      <Tabs value={tab} onValueChange={(v) => { setTab(v as 'all' | 'low-stock'); tableQuery.resetPage() }}>
         <TabsList>
           <TabsTrigger value="all">All Inserts</TabsTrigger>
           <TabsTrigger value="low-stock">
@@ -307,14 +306,14 @@ export default function CuttingInserts() {
         </TabsList>
       </Tabs>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<CuttingInsert>(params => masterApi.getCuttingInserts({ lowStock: tab === 'low-stock', ...params }))}
         columns={columns}
         data={inserts}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={(s) => { setSearch(s); setPage(1) }}
+
         searchPlaceholder="Search by code or name…"
       />
 

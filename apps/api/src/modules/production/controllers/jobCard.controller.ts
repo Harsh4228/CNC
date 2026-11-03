@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 // Job cards (= operations of a work order): list, detail, update, assign machine + operator, QR code.
 // Operations planned in tasks change their machine / operator / pieces on the tasks (work order board).
 import { Request, Response, NextFunction } from 'express'
@@ -14,6 +15,7 @@ import type { UpdateJobCardBody, ListJobCardsQuery } from '../production.validat
 export const jobCardController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(jobCards, ['id', 'jcNo', 'woId', 'status', 'sequence', 'plannedQty', 'goodQty', 'rejectQty', 'startedAt', 'completedAt']), jobCards.id)
       const params = req.query as unknown as ListJobCardsQuery
       const page = params.page ?? 1
       const pageSize = params.pageSize ?? 20
@@ -51,10 +53,10 @@ export const jobCardController = {
         .leftJoin(operations, eq(jobCards.operationId, operations.id))
         .leftJoin(machines, eq(jobCards.machineId, machines.id))
         .leftJoin(employees, eq(jobCards.operatorId, employees.id))
-        .where(where(conditions))
+        .where(tq.whereWith(where(conditions)))
         .limit(pageSize)
         .offset(offset)
-        .orderBy(desc(jobCards.createdAt))
+        .orderBy(...tq.orderBy(desc(jobCards.createdAt)))
 
       const jcList = rows.map(jc => ({
         ...jc,
@@ -68,7 +70,7 @@ export const jobCardController = {
       const [{ total }] = await db
         .select({ total: count() })
         .from(jobCards)
-        .where(where(conditions))
+        .where(tq.whereWith(where(conditions)))
 
       const r = { items: jcList, total: Number(total), page, pageSize }
       paginated(res, r.items, r.total, r.page, r.pageSize)

@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 /**
  * Setting Approval Report (F-QA-11): first-off / setting approval before production.
  * A new report is filled from the item's routing step — tooling, RPM, feed and coolant become the machine
@@ -93,20 +94,22 @@ function printReport(sa: SADetail) {
 }
 
 export default function SettingApprovalReport() {
+  const tableQuery = useTableQuery('pages-quality-setting-approval-report')
+
+
   const qc = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
-  const [page, setPage] = useState(1)
   const [statusFilter, setStatusFilter] = useState('')
   const [viewItem, setViewItem] = useState<SADetail | null>(null)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
   const [rejectTarget, setRejectTarget] = useState<string | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['setting-approvals', page, statusFilter],
-    queryFn: () => qualityApi.getSettingApprovals({ page, pageSize: 20, ...(statusFilter && { status: statusFilter }) }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['setting-approvals', statusFilter, ...tableQuery.queryKey],
+    queryFn: () => qualityApi.getSettingApprovals({ ...(statusFilter && { status: statusFilter }), ...tableQuery.params }),
   })
 
   const openDetailMutation = useMutation({
@@ -153,8 +156,7 @@ export default function SettingApprovalReport() {
     {
       id: 'machine',
       header: 'Machine',
-      cell: ({ row }) => <span>{row.original.machineCode || row.original.machineName || '-'}</span>,
-    },
+      cell: ({ row }) => <span>{row.original.machineCode || row.original.machineName || '-'}</span>, accessorFn: (record) => [record?.machineCode, record?.machineName].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'date',
       header: 'Date',
@@ -170,8 +172,7 @@ export default function SettingApprovalReport() {
             {STATUS_LABELS[s] ?? s}
           </span>
         )
-      },
-    },
+      }, meta: { filterType: 'select' }},
     {
       id: 'actions',
       header: '',
@@ -198,7 +199,7 @@ export default function SettingApprovalReport() {
 
       {/* Filters */}
       <div className="flex gap-3">
-        <Select value={statusFilter || ALL_STATUSES} onValueChange={v => { setStatusFilter(v === ALL_STATUSES ? '' : v); setPage(1) }}>
+        <Select value={statusFilter || ALL_STATUSES} onValueChange={v => { setStatusFilter(v === ALL_STATUSES ? '' : v); tableQuery.resetPage() }}>
           <SelectTrigger className="w-44">
             <SelectValue placeholder="All Statuses" />
           </SelectTrigger>
@@ -212,12 +213,12 @@ export default function SettingApprovalReport() {
         </Select>
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SAListItem>(params => qualityApi.getSettingApprovals({ ...(statusFilter && { status: statusFilter }), ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
       />
 
       {/* View / Approval Modal */}
@@ -290,83 +291,100 @@ export default function SettingApprovalReport() {
 
               <TabsContent value="machine">
                 <div className="overflow-x-auto mt-3">
-                  <table className="w-full text-xs border-collapse">
-                    <thead>
-                      <tr className="bg-muted">
-                        <th className="border px-2 py-1">Seq</th>
-                        <th className="border px-2 py-1">Tooling</th>
-                        <th className="border px-2 py-1">RPM</th>
-                        <th className="border px-2 py-1">Feed</th>
-                        <th className="border px-2 py-1">Coolant</th>
-                        <th className="border px-2 py-1">Check Pressure</th>
-                        <th className="border px-2 py-1">Remarks</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(viewItem.machineParams ?? []).map((p: any) => (
-                        <tr key={p.seqNo} className="border-b">
-                          <td className="border px-2 py-1 text-center">{p.seqNo}</td>
-                          <td className="border px-2 py-1">{p.tooling || '-'}</td>
-                          <td className="border px-2 py-1">{p.rpm || '-'}</td>
-                          <td className="border px-2 py-1">{p.feed || '-'}</td>
-                          <td className="border px-2 py-1">{p.coolantRatio || '-'}</td>
-                          <td className="border px-2 py-1">{p.checkPressure || '-'}</td>
-                          <td className="border px-2 py-1">{p.remarks || '-'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <DataTable<NonNullable<NonNullable<typeof viewItem>['machineParams']>[number], unknown> tableId="pages-quality-setting-approval-report-detail-viewitem-machineparams" data={(viewItem.machineParams ?? []) ?? []} columns={[
+                      {
+                          id: 'seqNo', header: "Seq", accessorFn: (p, index) => p?.seqNo, cell: ({ row: tableRow }) => {
+                              const p = tableRow.original;
+                              return <div className="border px-2 py-1 text-center">{p.seqNo}</div>;
+                          }
+                      },
+                      {
+                          id: 'tooling', header: "Tooling", accessorFn: (p, index) => p?.tooling, cell: ({ row: tableRow }) => {
+                              const p = tableRow.original;
+                              return <div className="border px-2 py-1">{p.tooling || '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'rpm', header: "RPM", accessorFn: (p, index) => p?.rpm, cell: ({ row: tableRow }) => {
+                              const p = tableRow.original;
+                              return <div className="border px-2 py-1">{p.rpm || '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'feed', header: "Feed", accessorFn: (p, index) => p?.feed, cell: ({ row: tableRow }) => {
+                              const p = tableRow.original;
+                              return <div className="border px-2 py-1">{p.feed || '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'coolantRatio', header: "Coolant", accessorFn: (p, index) => p?.coolantRatio, cell: ({ row: tableRow }) => {
+                              const p = tableRow.original;
+                              return <div className="border px-2 py-1">{p.coolantRatio || '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'checkPressure', header: "Check Pressure", accessorFn: (p, index) => p?.checkPressure, cell: ({ row: tableRow }) => {
+                              const p = tableRow.original;
+                              return <div className="border px-2 py-1">{p.checkPressure || '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'remarks', header: "Remarks", accessorFn: (p, index) => p?.remarks, cell: ({ row: tableRow }) => {
+                              const p = tableRow.original;
+                              return <div className="border px-2 py-1">{p.remarks || '-'}</div>;
+                          }
+                      }
+                  ]} />
                 </div>
               </TabsContent>
 
               <TabsContent value="product">
                 <div className="overflow-x-auto mt-3">
-                  <table className="text-xs border-collapse min-w-max">
-                    <thead>
-                      <tr className="bg-muted">
-                        <th className="border px-2 py-1">Seq</th>
-                        <th className="border px-2 py-1">Characteristic</th>
-                        <th className="border px-2 py-1">Specification</th>
-                        <th className="border px-2 py-1">Upper limit</th>
-                        <th className="border px-2 py-1">Lower limit</th>
-                        <th className="border px-2 py-1">Instrument</th>
-                        {Array.from({ length: OBS }, (_, j) => (
-                          <th key={j} className="border px-2 py-1">#{j + 1}</th>
-                        ))}
-                        <th className="border px-2 py-1">Result</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(viewItem.productParams ?? []).map((p: any) => {
-                        // OK / NG verdicts are computed by the API (observationResults, result).
-                        const obs: (number | null)[] = p.observations ?? []
-                        const verdicts: ('OK' | 'NG' | null)[] = p.observationResults ?? []
-                        const result: 'OK' | 'NG' | null = p.result ?? null
-                        return (
-                          <tr key={p.seqNo} className="border-b">
-                            <td className="border px-2 py-1 text-center">{p.seqNo}</td>
-                            <td className="border px-2 py-1">{p.productCharacteristic || '-'}</td>
-                            <td className="border px-2 py-1">{p.productSpecification || '-'}</td>
-                            <td className="border px-2 py-1">{p.toleranceUpperMm ?? '-'}</td>
-                            <td className="border px-2 py-1">{p.toleranceLowerMm ?? '-'}</td>
-                            <td className="border px-2 py-1">{p.instrument || '-'}</td>
-                            {Array.from({ length: OBS }, (_, j) => {
-                              const v = obs[j]
-                              const isNG = verdicts[j] === 'NG'
-                              return (
-                                <td key={j} className={['border px-2 py-1 text-center', isNG ? 'bg-red-100 text-red-700 font-bold' : ''].join(' ')}>
-                                  {v ?? '-'}
-                                </td>
-                              )
-                            })}
-                            <td className={['border px-2 py-1 text-center font-bold', result === 'OK' ? 'text-green-600' : result === 'NG' ? 'text-red-600' : 'text-muted-foreground'].join(' ')}>
-                              {result ?? '-'}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
+                  <DataTable<NonNullable<NonNullable<typeof viewItem>['productParams']>[number], unknown> tableId="pages-quality-setting-approval-report-detail-viewitem-productparams" data={(viewItem.productParams ?? []) ?? []} columns={[
+                      {
+                          id: 'seqNo', header: "Seq", accessorFn: (p, index) => p?.seqNo, cell: ({ row: tableRow }) => {
+                              const p = tableRow.original;
+                              return <div className="border px-2 py-1 text-center">{p.seqNo}</div>;
+                          }
+                      },
+                      {
+                          id: 'productCharacteristic', header: "Characteristic", accessorFn: (p, index) => p?.productCharacteristic, cell: ({ row: tableRow }) => {
+                              const p = tableRow.original;
+                              return <div className="border px-2 py-1">{p.productCharacteristic || '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'productSpecification', header: "Specification", accessorFn: (p, index) => p?.productSpecification, cell: ({ row: tableRow }) => {
+                              const p = tableRow.original;
+                              return <div className="border px-2 py-1">{p.productSpecification || '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'toleranceUpperMm', header: "Upper limit", accessorFn: (p, index) => p?.toleranceUpperMm, cell: ({ row: tableRow }) => {
+                              const p = tableRow.original;
+                              return <div className="border px-2 py-1">{p.toleranceUpperMm ?? '-'}</div>;
+                          }, meta: { filterType: 'number' }
+                      },
+                      {
+                          id: 'toleranceLowerMm', header: "Lower limit", accessorFn: (p, index) => p?.toleranceLowerMm, cell: ({ row: tableRow }) => {
+                              const p = tableRow.original;
+                              return <div className="border px-2 py-1">{p.toleranceLowerMm ?? '-'}</div>;
+                          }, meta: { filterType: 'number' }
+                      },
+                      {
+                          id: 'instrument', header: "Instrument", accessorFn: (p, index) => p?.instrument, cell: ({ row: tableRow }) => {
+                              const p = tableRow.original;
+                              return <div className="border px-2 py-1">{p.instrument || '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'column6', header: "Result", accessorFn: (p, index) => { const result: 'OK' | 'NG' | null = p?.result ?? null; return result; }, cell: ({ row: tableRow }) => {
+                              const p = tableRow.original;
+                              const result: 'OK' | 'NG' | null = p.result ?? null;
+                              return <div className={['border px-2 py-1 text-center font-bold', result === 'OK' ? 'text-green-600' : result === 'NG' ? 'text-red-600' : 'text-muted-foreground'].join(' ')}>{result ?? '-'}</div>;
+                          }
+                      }
+                  ]} />
                 </div>
               </TabsContent>
             </Tabs>

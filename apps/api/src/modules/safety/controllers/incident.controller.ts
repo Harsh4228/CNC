@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, or, sql, SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -12,6 +13,7 @@ import { employeeIdForUser } from '../safety.helpers'
 export const incidentController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(safetyIncidents, ['id', 'incidentNo', 'incidentType', 'severity', 'description', 'occurredAt', 'machineId', 'employeeId', 'reportedBy', 'correctiveAction', 'status', 'closedAt', 'createdAt']), safetyIncidents.id)
       const params = req.query as unknown as ListIncidentsParams
       const page = params.page ?? 1
       const pageSize = params.pageSize ?? 20
@@ -25,7 +27,7 @@ export const incidentController = {
         const cond = or(ilike(safetyIncidents.incidentNo, term), ilike(safetyIncidents.description, term))
         if (cond) conditions.push(cond)
       }
-      const where = conditions.length ? and(...conditions) : undefined
+      const where = tq.whereWith(conditions.length ? and(...conditions) : undefined)
 
       const [items, [{ total }], [summary]] = await Promise.all([
         db
@@ -34,7 +36,7 @@ export const incidentController = {
           .leftJoin(machines, eq(safetyIncidents.machineId, machines.id))
           .leftJoin(employees, eq(safetyIncidents.employeeId, employees.id))
           .where(where)
-          .orderBy(desc(safetyIncidents.createdAt))
+          .orderBy(...tq.orderBy(desc(safetyIncidents.createdAt)))
           .limit(pageSize)
           .offset((page - 1) * pageSize),
         db.select({ total: count() }).from(safetyIncidents).where(where),

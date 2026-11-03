@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, lte, gte, ilike, or, SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -11,6 +12,7 @@ import { DAY_MS, withExpiry } from '../safety.helpers'
 export const documentController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(safetyDocuments, ['id', 'docType', 'docNo', 'title', 'filePath', 'validFrom', 'validUntil', 'issuedBy', 'notes', 'isActive', 'createdAt']), safetyDocuments.id)
       const params = req.query as unknown as ListDocumentsParams
       const page = params.page ?? 1
       const pageSize = params.pageSize ?? 20
@@ -26,14 +28,14 @@ export const documentController = {
         )
         if (cond) conditions.push(cond)
       }
-      const where = and(...conditions)
+      const where = tq.whereWith(and(...conditions))
 
       const [docs, [{ total }]] = await Promise.all([
         db
           .select(documentColumns)
           .from(safetyDocuments)
           .where(where)
-          .orderBy(desc(safetyDocuments.createdAt))
+          .orderBy(...tq.orderBy(desc(safetyDocuments.createdAt)))
           .limit(pageSize)
           .offset((page - 1) * pageSize),
         // Count the same (active + filtered) set the page lists

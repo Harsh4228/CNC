@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -36,7 +37,7 @@ export default function MaintenanceTicketDetail() {
   const [logModalOpen, setLogModalOpen] = useState(false)
   const [resolveModalOpen, setResolveModalOpen] = useState(false)
 
-  const { data: ticket, isLoading } = useQuery({
+  const { data: ticket, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['maintenance-ticket', id],
     queryFn: () => maintenanceApi.getTicket(id!),
   })
@@ -159,26 +160,32 @@ export default function MaintenanceTicketDetail() {
           {workLogs.length === 0 ? (
             <p className="text-muted-foreground text-sm text-center py-4">No work logs yet</p>
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b">
-                  <th className="py-2 text-left">Technician</th>
-                  <th className="py-2 text-left">Work Done</th>
-                  <th className="py-2 text-left">Notes</th>
-                  <th className="py-2 text-left">Time</th>
-                </tr>
-              </thead>
-              <tbody>
-                {workLogs.map((log: any) => (
-                  <tr key={log.id} className="border-b">
-                    <td className="py-2">{log.technicianName ?? <span className="font-mono text-xs">{log.technicianId?.slice(0, 8)}…</span>}</td>
-                    <td className="py-2">{log.workDone || '-'}</td>
-                    <td className="py-2 text-muted-foreground">{log.notes || '-'}</td>
-                    <td className="py-2">{log.startTime ? formatDateTime(log.startTime) : '-'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DataTable<NonNullable<typeof workLogs>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-maintenance-maintenance-ticket-detail-detail-1" data={workLogs ?? []} columns={[
+                {
+                    id: 'technicianName', header: "Technician", accessorFn: (log, index) => [log?.technicianName ?? <span className="font-mono text-xs">{log?.technicianId?.slice(0, 8)}…</span>, log?.technicianId?.slice(0, 8)]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                        const log = row.original;
+                        return <div className="py-2">{log.technicianName ?? <span className="font-mono text-xs">{log.technicianId?.slice(0, 8)}…</span>}</div>;
+                    }
+                },
+                {
+                    id: 'workDone', header: "Work Done", accessorFn: (log, index) => log?.workDone, cell: ({ row }) => {
+                        const log = row.original;
+                        return <div className="py-2">{log.workDone || '-'}</div>;
+                    }
+                },
+                {
+                    id: 'notes', header: "Notes", accessorFn: (log, index) => log?.notes, cell: ({ row }) => {
+                        const log = row.original;
+                        return <div className="py-2 text-muted-foreground">{log.notes || '-'}</div>;
+                    }
+                },
+                {
+                    id: 'startTime', header: "Time", accessorFn: (log, index) => log?.startTime, meta: { filterType: 'date' }, cell: ({ row }) => {
+                        const log = row.original;
+                        return <div className="py-2">{log.startTime ? formatDateTime(log.startTime) : '-'}</div>;
+                    }
+                }
+            ]} />
           )}
         </CardContent>
       </Card>

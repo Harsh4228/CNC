@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -20,18 +21,19 @@ import type { Drawing } from '@/types'
 const typeLabel = (t: string) => DRAWING_TYPES.find(x => x.value === t)?.label.split(' ')[0] ?? t
 
 export default function Drawings() {
+  const tableQuery = useTableQuery('pages-engineering-drawings')
+
+
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [tab, setTab] = useState<'all' | 'unassigned'>('all')
   const [revise, setRevise] = useState<Drawing | null>(null)
   const [historyDrawing, setHistoryDrawing] = useState<Drawing | null>(null)
   const [extracting, setExtracting] = useState<Drawing | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['drawings', page, search, tab],
-    queryFn: () => engineeringApi.getDrawings({ page, pageSize: 20, search: search || undefined, unassigned: tab === 'unassigned' || undefined }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['drawings', tab, ...tableQuery.queryKey],
+    queryFn: () => engineeringApi.getDrawings({ unassigned: tab === 'unassigned' || undefined, ...tableQuery.params }),
   })
 
   const { data: historyData, isLoading: historyLoading } = useQuery({
@@ -62,8 +64,7 @@ export default function Drawings() {
           </p>
           <p className="text-xs text-muted-foreground">{typeLabel(r.drawingType)}{r.title ? ` • ${r.title}` : ''}</p>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.drawingNo, record?.isPrimary, record?.drawingType, record?.title].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'item',
       header: 'Item',
@@ -72,8 +73,7 @@ export default function Drawings() {
           <p className="font-mono text-sm">{r.item.code}</p>
           <p className="text-xs text-muted-foreground">{r.item.name}{r.item.customerName ? ` • ${r.item.customerName}` : ''}</p>
         </button>
-      ) : <Badge variant="outline" className="border-amber-300 text-amber-700">Unassigned</Badge>,
-    },
+      ) : <Badge variant="outline" className="border-amber-300 text-amber-700">Unassigned</Badge>, accessorFn: (record) => [record?.item, record?.item?.code, record?.item?.name, record?.item?.customerName].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'currentRev',
       header: 'Current Rev',
@@ -86,8 +86,7 @@ export default function Drawings() {
             ? <Badge variant="secondary" className="text-xs">Approved</Badge>
             : r.currentRevisionData && <span className="text-xs text-muted-foreground">Pending</span>}
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.currentRevision, record?.currentRevisionData?.approvedAt, record?.currentRevisionData].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'file',
       header: 'File',
@@ -98,15 +97,13 @@ export default function Drawings() {
             <Button variant="ghost" size="sm"><Download className="h-3.5 w-3.5 mr-1" />Download</Button>
           </a>
         ) : <span className="text-xs text-muted-foreground">No file</span>
-      },
-    },
+      }, accessorFn: (record) => record?.currentRevisionData?.filePath},
     {
       id: 'lastUpdated',
       header: 'Last Updated',
       cell: ({ row: { original: r } }) => (
         <span className="text-xs text-muted-foreground">{formatDate(r.currentRevisionData?.createdAt ?? r.createdAt)}</span>
-      ),
-    },
+      ), accessorFn: (record) => [record?.currentRevisionData?.createdAt, record?.createdAt].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'actions',
       header: '',
@@ -137,21 +134,21 @@ export default function Drawings() {
         actions={<Button onClick={() => navigate('/engineering/drawings/new')}><Upload className="mr-2 h-4 w-4" />Upload Drawing</Button>}
       />
 
-      <Tabs value={tab} onValueChange={(v) => { setTab(v as 'all' | 'unassigned'); setPage(1) }} className="mb-4">
+      <Tabs value={tab} onValueChange={(v) => { setTab(v as 'all' | 'unassigned'); tableQuery.resetPage() }} className="mb-4">
         <TabsList>
           <TabsTrigger value="all">All Drawings</TabsTrigger>
           <TabsTrigger value="unassigned">Unassigned</TabsTrigger>
         </TabsList>
       </Tabs>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Drawing>(params => engineeringApi.getDrawings({ unassigned: tab === 'unassigned' || undefined, ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: Math.ceil(data.total / data.pageSize) } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search by drawing no, title or item..."
       />
 

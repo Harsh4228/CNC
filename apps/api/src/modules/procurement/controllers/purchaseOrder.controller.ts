@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -93,13 +94,14 @@ const findPurchaseOrder = async (id: string) => {
 export const purchaseOrderController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(purchaseOrders, ['id', 'poNo', 'vendorId', 'poType', 'status', 'poDate', 'expectedDelivery', 'totalAmount']), purchaseOrders.id)
       const params = req.query as unknown as PoListQuery
       const { page, pageSize, offset } = pageOf(params)
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         params.vendorId ? eq(purchaseOrders.vendorId, params.vendorId) : undefined,
         params.status ? eq(purchaseOrders.status, params.status) : undefined,
         params.poType ? eq(purchaseOrders.poType, params.poType) : undefined,
-      ])
+      ]))
 
       const poList = await db
         .select({
@@ -117,7 +119,7 @@ export const purchaseOrderController = {
         .from(purchaseOrders)
         .leftJoin(vendors, eq(purchaseOrders.vendorId, vendors.id))
         .where(where)
-        .orderBy(desc(purchaseOrders.createdAt))
+        .orderBy(...tq.orderBy(desc(purchaseOrders.createdAt)))
         .limit(pageSize)
         .offset(offset)
 

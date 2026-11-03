@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { and, count, desc, eq, ilike, or, SQL } from 'drizzle-orm'
 import crypto from 'crypto'
@@ -49,6 +50,7 @@ export const userController = {
 
   listUsers: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, { ...tableColumns(users, ['id', 'email', 'username', 'role', 'isActive', 'createdAt', 'employeeId', 'mustChangePassword']), name: employees.name }, users.id)
       const params = req.query as unknown as ListUsersParams
       const page = params.page ?? 1
       const pageSize = params.pageSize ?? 20
@@ -61,7 +63,7 @@ export const userController = {
       }
       if (params.role) conditions.push(eq(users.role, params.role))
       if (params.isActive !== undefined) conditions.push(eq(users.isActive, params.isActive))
-      const where = conditions.length ? and(...conditions) : undefined
+      const where = tq.whereWith(conditions.length ? and(...conditions) : undefined)
 
       const [items, [{ total }]] = await Promise.all([
         db
@@ -69,7 +71,7 @@ export const userController = {
           .from(users)
           .leftJoin(employees, eq(users.employeeId, employees.id))
           .where(where)
-          .orderBy(desc(users.createdAt))
+          .orderBy(...tq.orderBy(desc(users.createdAt)))
           .limit(pageSize)
           .offset((page - 1) * pageSize),
         db

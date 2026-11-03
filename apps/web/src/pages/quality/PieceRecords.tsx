@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -140,34 +141,48 @@ function PieceView({ h }: { h: PieceHistory }) {
       <Card>
         <CardHeader><CardTitle className="text-base">Route through the shop</CardTitle></CardHeader>
         <CardContent className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="border-b text-left text-xs text-muted-foreground">
-              <th className="pb-2 font-medium">Step</th><th className="pb-2 font-medium">Operation</th><th className="pb-2 font-medium">Result</th>
-              <th className="pb-2 font-medium">Operator · machine</th><th className="pb-2 font-medium">Finished</th><th className="pb-2 font-medium">Time on this piece</th>
-            </tr></thead>
-            <tbody className="divide-y">
-              {h.operations.map((o) => (
-                <tr key={o.jobCardId} className="align-top">
-                  <td className="py-2">{o.sequence}</td>
-                  <td className="py-2">
-                    {o.jobCardId
-                      ? <Link to={`/production/job-cards/${o.jobCardId}`} className="text-primary hover:underline">{o.operationName ?? `Op ${o.sequence}`}</Link>
-                      : o.operationName}
-                    <span className="block font-mono text-xs text-muted-foreground">{o.jcNo}{o.isExternal ? ' · outsourced' : ''}</span>
-                  </td>
-                  <td className="py-2">{o.status ? <Badge variant={statusVariant(o.status) as any}>{o.status.replace('_', ' ')}</Badge> : <span className="text-muted-foreground">—</span>}
-                    {o.rejectReason && <span className="block text-xs text-destructive">{o.rejectReason.replace(/_/g, ' ')}</span>}</td>
-                  <td className="py-2">{o.operatorName ?? '—'}<span className="block text-xs text-muted-foreground">{o.machineName ?? ''}</span></td>
-                  <td className="py-2 text-xs">{o.completedAt ? formatDateTime(o.completedAt) : '—'}</td>
-                  <td className="py-2 text-xs">
-                    {Object.keys(o.minutesByActivity).length
-                      ? Object.entries(o.minutesByActivity).map(([a, m]) => <span key={a} className="mr-2 inline-block">{ACTIVITY_LABEL[a] ?? a} {m} min</span>)
-                      : '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable<NonNullable<NonNullable<typeof h>['operations']>[number], unknown> tableId="pages-quality-piece-records-detail-h-operations" data={h.operations ?? []} columns={[
+              {
+                  id: 'sequence', header: "Step", accessorFn: (o, index) => o?.sequence, cell: ({ row: tableRow }) => {
+                      const o = tableRow.original;
+                      return <div className="py-2">{o.sequence}</div>;
+                  }
+              },
+              {
+                  id: 'jobCardId', header: "Operation", accessorFn: (o, index) => [o?.operationName ?? `Op ${o?.sequence}`, o?.jcNo, o?.isExternal ? ' · outsourced' : '']?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                      const o = tableRow.original;
+                      return <div className="py-2">{o.jobCardId
+                              ? <Link to={`/production/job-cards/${o.jobCardId}`} className="text-primary hover:underline">{o.operationName ?? `Op ${o.sequence}`}</Link>
+                              : o.operationName}<span className="block font-mono text-xs text-muted-foreground">{o.jcNo}{o.isExternal ? ' · outsourced' : ''}</span></div>;
+                  }
+              },
+              {
+                  id: 'status', header: "Result", accessorFn: (o, index) => [o?.status, o?.rejectReason]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                      const o = tableRow.original;
+                      return <div className="py-2">{o.status ? <Badge variant={statusVariant(o.status) as any}>{o.status.replace('_', ' ')}</Badge> : <span className="text-muted-foreground">—</span>}{o.rejectReason && <span className="block text-xs text-destructive">{o.rejectReason.replace(/_/g, ' ')}</span>}</div>;
+                  }
+              },
+              {
+                  id: 'operatorName', header: "Operator · machine", accessorFn: (o, index) => [o?.operatorName, o?.machineName]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                      const o = tableRow.original;
+                      return <div className="py-2">{o.operatorName ?? '—'}<span className="block text-xs text-muted-foreground">{o.machineName ?? ''}</span></div>;
+                  }
+              },
+              {
+                  id: 'completedAt', header: "Finished", accessorFn: (o, index) => o?.completedAt, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                      const o = tableRow.original;
+                      return <div className="py-2 text-xs">{o.completedAt ? formatDateTime(o.completedAt) : '—'}</div>;
+                  }
+              },
+              {
+                  id: 'minutesByActivity', header: "Time on this piece", accessorFn: (o) => o?.minutesByActivity, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                      const o = tableRow.original;
+                      return <div className="py-2 text-xs">{Object.keys(o.minutesByActivity).length
+                              ? Object.entries(o.minutesByActivity).map(([a, m]) => <span key={a} className="mr-2 inline-block">{ACTIVITY_LABEL[a] ?? a} {m} min</span>)
+                              : '—'}</div>;
+                  }
+              }
+          ]} />
         </CardContent>
       </Card>
 
@@ -178,24 +193,44 @@ function PieceView({ h }: { h: PieceHistory }) {
         </CardHeader>
         {h.measurements.length > 0 && (
           <CardContent className="overflow-x-auto">
-            <table className="w-full text-sm tabular-nums">
-              <thead><tr className="border-b text-left text-xs text-muted-foreground">
-                <th className="pb-2 font-medium">Balloon</th><th className="pb-2 font-medium">Characteristic</th><th className="pb-2 font-medium">Limits</th>
-                <th className="pb-2 text-right font-medium">Measured</th><th className="pb-2 font-medium">Result</th><th className="pb-2 font-medium">Recorded</th>
-              </tr></thead>
-              <tbody className="divide-y">
-                {h.measurements.map((m) => (
-                  <tr key={m.id} className={m.result === 'NG' ? 'bg-red-50 dark:bg-red-950/30' : ''}>
-                    <td className="py-1.5 font-mono">{m.balloonNo ?? '—'}</td>
-                    <td className="py-1.5">{m.characteristic}</td>
-                    <td className="py-1.5 text-xs">{m.lowerLimit !== null || m.upperLimit !== null ? `${m.lowerLimit ?? '−∞'} – ${m.upperLimit ?? '∞'}` : m.nominal ?? '—'} {m.unit ?? ''}</td>
-                    <td className="py-1.5 text-right font-mono">{m.measured ?? m.measuredText ?? '—'}</td>
-                    <td className="py-1.5">{m.result ? <Badge variant={statusVariant(m.result) as any}>{m.result}</Badge> : '—'}</td>
-                    <td className="py-1.5 text-xs text-muted-foreground">{formatDateTime(m.measuredAt)} · {m.source === 'UPLOAD' ? 'report' : 'typed'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DataTable<NonNullable<NonNullable<typeof h>['measurements']>[number], unknown> tableId="pages-quality-piece-records-detail-2" data={h.measurements ?? []} columns={[
+                {
+                    id: 'balloonNo', header: "Balloon", accessorFn: (m, index) => m?.balloonNo, cell: ({ row }) => {
+                        const m = row.original;
+                        return <div className="py-1.5 font-mono">{m.balloonNo ?? '—'}</div>;
+                    }
+                },
+                {
+                    id: 'characteristic', header: "Characteristic", accessorFn: (m, index) => m?.characteristic, cell: ({ row }) => {
+                        const m = row.original;
+                        return <div className="py-1.5">{m.characteristic}</div>;
+                    }
+                },
+                {
+                    id: 'lowerLimit', header: "Limits", accessorFn: (m, index) => `${m?.lowerLimit ?? '−∞'} – ${m?.upperLimit ?? '∞'}`, cell: ({ row }) => {
+                        const m = row.original;
+                        return <div className="py-1.5 text-xs">{m.lowerLimit !== null || m.upperLimit !== null ? `${m.lowerLimit ?? '−∞'} – ${m.upperLimit ?? '∞'}` : m.nominal ?? '—'}{m.unit ?? ''}</div>;
+                    }, meta: { filterType: 'number' }
+                },
+                {
+                    id: 'measured', header: "Measured", accessorFn: (m, index) => m?.measured ?? m?.measuredText, cell: ({ row }) => {
+                        const m = row.original;
+                        return <div className="py-1.5 text-right font-mono">{m.measured ?? m.measuredText ?? '—'}</div>;
+                    }, meta: { filterType: 'number' }
+                },
+                {
+                    id: 'result', header: "Result", accessorFn: (m, index) => m?.result, cell: ({ row }) => {
+                        const m = row.original;
+                        return <div className="py-1.5">{m.result ? <Badge variant={statusVariant(m.result) as any}>{m.result}</Badge> : '—'}</div>;
+                    }
+                },
+                {
+                    id: 'measuredAt', header: "Recorded", accessorFn: (m, index) => m?.measuredAt, cell: ({ row }) => {
+                        const m = row.original;
+                        return <div className="py-1.5 text-xs text-muted-foreground">{formatDateTime(m.measuredAt)}· {m.source === 'UPLOAD' ? 'report' : 'typed'}</div>;
+                    }, meta: { filterType: 'date' }
+                }
+            ]} />
           </CardContent>
         )}
       </Card>
@@ -204,7 +239,7 @@ function PieceView({ h }: { h: PieceHistory }) {
 }
 
 function Info({ label, value }: { label: string; value: React.ReactNode }) {
-  return <div><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-medium">{value}</dd></div>
+ ; return <div><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-medium">{value}</dd></div>
 }
 
 // ── Upload an inspection report ─────────────────────────────────────────────

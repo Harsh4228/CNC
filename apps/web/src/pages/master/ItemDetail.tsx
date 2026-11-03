@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useEffect } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -85,7 +86,7 @@ function ItemDetailPage() {
     enabled: !!id,
   })
 
-  const { data: ncPrograms = [] } = useQuery({
+  const { data: ncPrograms = [] , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['item-nc-programs', id],
     queryFn: () => engineeringApi.getNCPrograms({ itemId: id }),
     enabled: !!id,
@@ -99,14 +100,14 @@ function ItemDetailPage() {
     select: (d: any) => Array.isArray(d) ? d : d?.items ?? [],
   })
 
-  const { data: ppapDocs = [] } = useQuery({
+  const { data: ppapDocs = [] , error: tableReadError1, refetch: retryReadTable1 } = useQuery({
     queryKey: ['item-ppap', id],
     queryFn: () => engineeringApi.getPPAPDocuments({ itemId: id }),
     enabled: !!id,
     select: (d: any) => Array.isArray(d) ? d : d?.items ?? [],
   })
 
-  const { data: workOrders = [] } = useQuery({
+  const { data: workOrders = [] , error: tableReadError2, refetch: retryReadTable2 } = useQuery({
     queryKey: ['item-work-orders', id],
     queryFn: () => productionApi.getWorkOrders({ itemId: id }),
     enabled: !!id,
@@ -417,45 +418,50 @@ function ItemDetailPage() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Program No.</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Machine</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Description</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Current Version</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Created</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {(ncPrograms as any[]).map((prog: any) => {
-                        const currentVersion = prog.currentVersion
-                        const fileUrl = getFileUrl(currentVersion?.filePath)
-                        return (
-                          <tr key={prog.id}>
-                            <td className="py-2 font-mono text-xs font-medium">{prog.programNo}</td>
-                            <td className="py-2">{prog.machine?.name ?? '-'}</td>
-                            <td className="py-2 max-w-xs truncate text-muted-foreground">{prog.description || '—'}</td>
-                            <td className="py-2 font-mono text-xs">
-                              {currentVersion ? `v${currentVersion.version}` : '—'}
-                              {fileUrl && (
-                                <a href={fileUrl} target="_blank" rel="noreferrer" className="ml-2 inline-flex text-primary hover:underline">
-                                  <Download className="h-3.5 w-3.5" />
-                                </a>
-                              )}
-                            </td>
-                            <td className="py-2 text-muted-foreground">{formatDate(prog.createdAt)}</td>
-                            <td className="py-2">
-                              <Badge variant={prog.isActive ? 'outline' : 'secondary'}>
-                                {prog.isActive ? 'Active' : 'Inactive'}
-                              </Badge>
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
+                  <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-master-item-detail-detail-1" data={(ncPrograms as any[]) ?? []} columns={[
+                      {
+                          id: 'programNo', header: "Program No.", accessorFn: (prog, index) => prog?.programNo, cell: ({ row }) => {
+                              const prog = row.original;
+                              return <div className="py-2 font-mono text-xs font-medium">{prog.programNo}</div>;
+                          }
+                      },
+                      {
+                          id: 'machine', header: "Machine", accessorFn: (prog, index) => prog?.machine?.name, cell: ({ row }) => {
+                              const prog = row.original;
+                              return <div className="py-2">{prog.machine?.name ?? '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'description', header: "Description", accessorFn: (prog, index) => prog?.description, cell: ({ row }) => {
+                              const prog = row.original;
+                              return <div className="py-2 max-w-xs truncate text-muted-foreground">{prog.description || '—'}</div>;
+                          }
+                      },
+                      {
+                          id: 'column3', header: "Current Version", accessorFn: (prog, index) => { const currentVersion = prog?.currentVersion; return `v${currentVersion?.version}`; }, cell: ({ row }) => {
+                              const prog = row.original;
+                              const currentVersion = prog.currentVersion;
+                              const fileUrl = getFileUrl(currentVersion?.filePath);
+                              return <div className="py-2 font-mono text-xs">{currentVersion ? `v${currentVersion.version}` : '—'}{fileUrl && (<a href={fileUrl} target="_blank" rel="noreferrer" className="ml-2 inline-flex text-primary hover:underline">
+                                                    <Download className="h-3.5 w-3.5"/>
+                                                  </a>)}</div>;
+                          }
+                      },
+                      {
+                          id: 'createdAt', header: "Created", accessorFn: (prog, index) => prog?.createdAt, cell: ({ row }) => {
+                              const prog = row.original;
+                              return <div className="py-2 text-muted-foreground">{formatDate(prog.createdAt)}</div>;
+                          }
+                      },
+                      {
+                          id: 'isActive', header: "Status", accessorFn: (prog, index) => prog?.isActive ? 'Active' : 'Inactive', cell: ({ row }) => {
+                              const prog = row.original;
+                              return <div className="py-2"><Badge variant={prog.isActive ? 'outline' : 'secondary'}>
+                                                  {prog.isActive ? 'Active' : 'Inactive'}
+                                                </Badge></div>;
+                          }
+                      }
+                  ]} />
                 </div>
               )}
             </CardContent>
@@ -479,30 +485,44 @@ function ItemDetailPage() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Document Type</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Customer</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Submitted</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Approved</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Status</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Notes</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {(ppapDocs as any[]).map((doc: any) => (
-                        <tr key={doc.id}>
-                          <td className="py-2 font-medium">{doc.docType}</td>
-                          <td className="py-2 text-muted-foreground">{doc.customer?.name ?? '-'}</td>
-                          <td className="py-2 text-muted-foreground">{formatDate(doc.submittedAt) || '—'}</td>
-                          <td className="py-2 text-muted-foreground">{formatDate(doc.approvedAt) || '—'}</td>
-                          <td className="py-2"><StatusBadge status={doc.status} /></td>
-                          <td className="py-2 max-w-xs truncate text-muted-foreground">{doc.notes || '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError1 ? String(tableReadError1) : undefined} onRetry={() => { void retryReadTable1() }} tableId="pages-master-item-detail-detail-2" data={(ppapDocs as any[]) ?? []} columns={[
+                      {
+                          id: 'docType', header: "Document Type", accessorFn: (doc, index) => doc?.docType, cell: ({ row }) => {
+                              const doc = row.original;
+                              return <div className="py-2 font-medium">{doc.docType}</div>;
+                          }
+                      },
+                      {
+                          id: 'customer', header: "Customer", accessorFn: (doc, index) => doc?.customer?.name, cell: ({ row }) => {
+                              const doc = row.original;
+                              return <div className="py-2 text-muted-foreground">{doc.customer?.name ?? '-'}</div>;
+                          }
+                      },
+                      {
+                          id: 'submittedAt', header: "Submitted", accessorFn: (doc, index) => doc?.submittedAt, cell: ({ row }) => {
+                              const doc = row.original;
+                              return <div className="py-2 text-muted-foreground">{formatDate(doc.submittedAt) || '—'}</div>;
+                          }
+                      },
+                      {
+                          id: 'approvedAt', header: "Approved", accessorFn: (doc, index) => doc?.approvedAt, cell: ({ row }) => {
+                              const doc = row.original;
+                              return <div className="py-2 text-muted-foreground">{formatDate(doc.approvedAt) || '—'}</div>;
+                          }
+                      },
+                      {
+                          id: 'status', header: "Status", accessorFn: (doc, index) => doc?.status, cell: ({ row }) => {
+                              const doc = row.original;
+                              return <div className="py-2"><StatusBadge status={doc.status}/></div>;
+                          }
+                      },
+                      {
+                          id: 'notes', header: "Notes", accessorFn: (doc, index) => doc?.notes, cell: ({ row }) => {
+                              const doc = row.original;
+                              return <div className="py-2 max-w-xs truncate text-muted-foreground">{doc.notes || '—'}</div>;
+                          }
+                      }
+                  ]} />
                 </div>
               )}
             </CardContent>
@@ -548,38 +568,56 @@ function ItemDetailPage() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="pb-2 text-left font-medium text-muted-foreground">WO No.</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Sales Order</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Qty Ordered</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Qty Completed</th>
-                        <th className="pb-2 text-right font-medium text-muted-foreground">Qty Rejected</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Priority</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Due Date</th>
-                        <th className="pb-2 text-left font-medium text-muted-foreground">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {(workOrders as any[]).map((wo: any) => (
-                        <tr key={wo.id}>
-                          <td className="py-2 font-mono text-xs font-medium">{wo.woNo}</td>
-                          <td className="py-2 font-mono text-xs text-muted-foreground">
-                            {wo.salesOrder?.soNo ?? (wo.soId ? wo.soId.slice(0, 8) + '…' : '—')}
-                          </td>
-                          <td className="py-2 text-right">{Number(wo.qty).toLocaleString()}</td>
-                          <td className="py-2 text-right">{Number(wo.qtyCompleted).toLocaleString()}</td>
-                          <td className="py-2 text-right text-destructive">
-                            {Number(wo.qtyRejected) > 0 ? Number(wo.qtyRejected).toLocaleString() : '—'}
-                          </td>
-                          <td className="py-2"><StatusBadge status={wo.priority} /></td>
-                          <td className="py-2 text-muted-foreground">{formatDate(wo.dueDate)}</td>
-                          <td className="py-2"><StatusBadge status={wo.status} /></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError2 ? String(tableReadError2) : undefined} onRetry={() => { void retryReadTable2() }} tableId="pages-master-item-detail-detail-3" data={(workOrders as any[]) ?? []} columns={[
+                      {
+                          id: 'woNo', header: "WO No.", accessorFn: (wo, index) => wo?.woNo, cell: ({ row }) => {
+                              const wo = row.original;
+                              return <div className="py-2 font-mono text-xs font-medium">{wo.woNo}</div>;
+                          }
+                      },
+                      {
+                          id: 'salesOrder', header: "Sales Order", accessorFn: (wo, index) => wo?.salesOrder?.soNo ?? (wo?.soId ? wo?.soId?.slice(0, 8) + '…' : '—'), cell: ({ row }) => {
+                              const wo = row.original;
+                              return <div className="py-2 font-mono text-xs text-muted-foreground">{wo.salesOrder?.soNo ?? (wo.soId ? wo.soId.slice(0, 8) + '…' : '—')}</div>;
+                          }
+                      },
+                      {
+                          id: 'qty', header: "Qty Ordered", accessorFn: (wo, index) => Number(wo?.qty), meta: { filterType: 'number' }, cell: ({ row }) => {
+                              const wo = row.original;
+                              return <div className="py-2 text-right">{Number(wo.qty).toLocaleString()}</div>;
+                          }
+                      },
+                      {
+                          id: 'qtyCompleted', header: "Qty Completed", accessorFn: (wo, index) => Number(wo?.qtyCompleted), meta: { filterType: 'number' }, cell: ({ row }) => {
+                              const wo = row.original;
+                              return <div className="py-2 text-right">{Number(wo.qtyCompleted).toLocaleString()}</div>;
+                          }
+                      },
+                      {
+                          id: 'qtyRejected', header: "Qty Rejected", accessorFn: (wo, index) => Number(wo?.qtyRejected), meta: { filterType: 'number' }, cell: ({ row }) => {
+                              const wo = row.original;
+                              return <div className="py-2 text-right text-destructive">{Number(wo.qtyRejected) > 0 ? Number(wo.qtyRejected).toLocaleString() : '—'}</div>;
+                          }
+                      },
+                      {
+                          id: 'priority', header: "Priority", accessorFn: (wo, index) => wo?.priority, cell: ({ row }) => {
+                              const wo = row.original;
+                              return <div className="py-2"><StatusBadge status={wo.priority}/></div>;
+                          }
+                      },
+                      {
+                          id: 'dueDate', header: "Due Date", accessorFn: (wo, index) => wo?.dueDate, meta: { filterType: 'date' }, cell: ({ row }) => {
+                              const wo = row.original;
+                              return <div className="py-2 text-muted-foreground">{formatDate(wo.dueDate)}</div>;
+                          }
+                      },
+                      {
+                          id: 'status', header: "Status", accessorFn: (wo, index) => wo?.status, cell: ({ row }) => {
+                              const wo = row.original;
+                              return <div className="py-2"><StatusBadge status={wo.status}/></div>;
+                          }
+                      }
+                  ]} />
                 </div>
               )}
             </CardContent>

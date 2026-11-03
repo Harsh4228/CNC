@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
@@ -32,12 +33,14 @@ const EMPTY: Form = { scrapTypeId: '', customerId: '', buyerName: '', buyerPhone
 
 /** Sell scrap — to a customer or to anyone who comes for it. The sale lowers the scrap stock; there is no GST on it. */
 export default function ScrapSales() {
+  const tableQuery = useTableQuery('pages-scrap-scrap-sales')
+
+
   const qc = useQueryClient()
   const { can } = usePermissions()
-  const [page, setPage] = useState(1)
   const [open, setOpen] = useState(false)
 
-  const { data, isLoading } = useQuery({ queryKey: ['scrap-sales', page], queryFn: () => scrapApi.getSales({ page, pageSize: 20 }) })
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({ queryKey: ['scrap-sales', ...tableQuery.queryKey], queryFn: () => scrapApi.getSales({ ...tableQuery.params }) })
   const { data: stock } = useQuery<{ types: TypeStock[] }>({ queryKey: ['scrap-stock'], queryFn: scrapApi.getStock })
   const types = (stock?.types ?? []).filter((t) => t.isActive)
 
@@ -68,12 +71,11 @@ export default function ScrapSales() {
       cell: ({ row: { original: r } }) => (
         <div><p className="font-medium">{r.buyerName}</p>
           <p className="text-xs text-muted-foreground">{r.customerName ? 'Customer' : 'Walk-in'}{r.buyerPhone ? ` · ${r.buyerPhone}` : ''}{r.vehicleNo ? ` · ${r.vehicleNo}` : ''}</p></div>
-      ),
-    },
-    { accessorKey: 'scrapTypeName', header: 'Scrap type' },
-    { accessorKey: 'qtyKg', header: 'Weight', cell: ({ getValue }) => <span className="font-semibold">{kg(getValue() as string)}</span> },
-    { accessorKey: 'ratePerKg', header: 'Price / kg', cell: ({ getValue }) => formatCurrency(Number(getValue())) },
-    { accessorKey: 'amount', header: 'Amount', cell: ({ getValue }) => <span className="font-semibold">{formatCurrency(Number(getValue()))}</span> },
+      ), accessorFn: (record) => [record?.buyerName, record?.customerName, record?.buyerPhone, record?.vehicleNo].filter(value => value !== null && value !== undefined).join(' ')},
+    { accessorKey: 'scrapTypeName', header: 'Scrap type' , meta: { filterType: 'select' }},
+    { accessorKey: 'qtyKg', header: 'Weight', cell: ({ getValue }) => <span className="font-semibold">{kg(getValue() as string)}</span> , meta: { filterType: 'number' }},
+    { accessorKey: 'ratePerKg', header: 'Price / kg', cell: ({ getValue }) => formatCurrency(Number(getValue())) , meta: { filterType: 'number' }},
+    { accessorKey: 'amount', header: 'Amount', cell: ({ getValue }) => <span className="font-semibold">{formatCurrency(Number(getValue()))}</span> , meta: { filterType: 'number' }},
     { accessorKey: 'doneBy', header: 'Entered by', cell: ({ getValue }) => <span className="text-xs">{(getValue() as string) || '-'}</span> },
   ]
 
@@ -85,12 +87,12 @@ export default function ScrapSales() {
         breadcrumbs={[{ label: 'Scrap' }, { label: 'Sales' }]}
         actions={can('scrap.sell') && <Button onClick={() => { reset(EMPTY); setOpen(true) }}><Plus className="mr-2 h-4 w-4" />New sale</Button>}
       />
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Row>(params => scrapApi.getSales({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
       />
 
       <Modal

@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, asc, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -34,13 +35,14 @@ const findPurchaseOrders = async (vendorId: string) => {
 export const vendorController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(vendors, ['id', 'code', 'name', 'contactPerson', 'phone', 'email', 'address', 'gstNumber', 'vendorType', 'rating', 'leadTimeDays', 'paymentTerms', 'isActive']), vendors.id)
       const params = listParams(req)
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         searchOn(params.search, vendors.name, vendors.code),
         params.isActive !== undefined ? eq(vendors.isActive, params.isActive) : undefined,
-      ])
+      ]))
       const result = await paginate(params, vendors, where, (limit, offset) =>
-        db.select(vendorCols).from(vendors).where(where).orderBy(asc(vendors.name)).limit(limit).offset(offset))
+        db.select(vendorCols).from(vendors).where(where).orderBy(...tq.orderBy(asc(vendors.name))).limit(limit).offset(offset))
       sendPage(res, result)
     } catch (err) { next(err) }
   },

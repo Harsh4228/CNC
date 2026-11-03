@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, desc, and, count } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -10,6 +11,7 @@ import { q } from '../engineering.helpers'
 export const ppapController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(ppapDocuments, ['id', 'itemId', 'customerId', 'docType', 'filePath', 'status', 'submittedAt', 'approvedAt', 'notes']), ppapDocuments.id)
       const params = q<ListPpapParams>(req)
       const page = params.page ?? 1
       const pageSize = params.pageSize ?? 20
@@ -39,15 +41,15 @@ export const ppapController = {
         .from(ppapDocuments)
         .leftJoin(items, eq(ppapDocuments.itemId, items.id))
         .leftJoin(customers, eq(ppapDocuments.customerId, customers.id))
-        .where(conditions.length ? and(...conditions) : undefined)
-        .orderBy(desc(ppapDocuments.id))
+        .where(tq.whereWith(conditions.length ? and(...conditions) : undefined))
+        .orderBy(...tq.orderBy(desc(ppapDocuments.id)))
         .limit(pageSize)
         .offset(offset)
 
       const [{ total }] = await db
         .select({ total: count() })
         .from(ppapDocuments)
-        .where(conditions.length ? and(...conditions) : undefined)
+        .where(tq.whereWith(conditions.length ? and(...conditions) : undefined))
 
       const result = rows.map(r => ({
         id: r.id,

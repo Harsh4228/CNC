@@ -28,7 +28,7 @@ interface FinishedGoodRow {
 export default function FinishedGoods() {
   const [search, setSearch] = useState('')
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['finished-goods', search],
     queryFn: () => dispatchApi.getFinishedGoods({}),
   })
@@ -62,20 +62,17 @@ export default function FinishedGoods() {
     },
     {
       accessorKey: 'qty', header: 'Quantity',
-      cell: ({ getValue }) => <span className="font-medium">{Number(getValue() || 0).toFixed(0)}</span>,
-    },
+      cell: ({ getValue }) => <span className="font-medium">{Number(getValue() || 0).toFixed(0)}</span>, meta: { filterType: 'number' }},
     {
       accessorKey: 'storageLocation', header: 'Location',
       cell: ({ getValue }) => (getValue() as string) || '—',
     },
     {
       accessorKey: 'status', header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
     {
       accessorKey: 'receivedAt', header: 'Received',
-      cell: ({ getValue }) => formatDate(getValue() as string),
-    },
+      cell: ({ getValue }) => formatDate(getValue() as string), meta: { filterType: 'date' }},
   ]
 
   return (
@@ -93,7 +90,7 @@ export default function FinishedGoods() {
         <KPICard title="Dispatched" value={dispatchedQty} icon={Truck} color="blue" />
       </div>
 
-      <DataTable
+      <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-dispatch-finished-goods"
         columns={columns}
         data={filteredItems}
         isLoading={isLoading}

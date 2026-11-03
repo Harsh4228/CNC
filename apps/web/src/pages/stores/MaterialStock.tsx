@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { Package, XCircle, BookOpen } from 'lucide-react'
@@ -29,12 +29,11 @@ const statusColors: Record<string, string> = {
 
 /** Raw materials, consumables and spares on the shelf (the "Materials" tab of Stores → Stock). */
 export function MaterialStock() {
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
+  const tableQuery = useTableQuery('pages-stores-material-stock')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['stock', page, search],
-    queryFn: () => storesApi.getStock({ page, pageSize: 20, search: search || undefined }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['stock', ...tableQuery.queryKey],
+    queryFn: () => storesApi.getStock({ ...tableQuery.params }),
     select: (d: any) => d,
   })
 
@@ -51,13 +50,11 @@ export function MaterialStock() {
           <p className="font-medium">{r.name}</p>
           <p className="text-xs text-muted-foreground font-mono">{r.code}</p>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.name, record?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'materialType',
       header: 'Type',
-      cell: ({ getValue }) => <Badge variant="outline" className="text-xs">{getValue() as string}</Badge>,
-    },
+      cell: ({ getValue }) => <Badge variant="outline" className="text-xs">{getValue() as string}</Badge>, meta: { filterType: 'select' }},
     {
       accessorKey: 'unit',
       header: 'Unit',
@@ -72,13 +69,11 @@ export function MaterialStock() {
         }>
           {formatQty(r.totalAvailable, r.unit, r.weightPerPieceKg)}
         </span>
-      ),
-    },
+      ), accessorFn: (record) => record?.totalAvailable},
     {
       accessorKey: 'lotCount',
       header: 'Lots',
-      cell: ({ getValue }) => <span className="text-sm">{getValue() as number}</span>,
-    },
+      cell: ({ getValue }) => <span className="text-sm">{getValue() as number}</span>, meta: { filterType: 'number' }},
     {
       id: 'status',
       header: 'Status',
@@ -86,8 +81,7 @@ export function MaterialStock() {
         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusColors[r.stockStatus]}`}>
           {r.stockStatus}
         </span>
-      ),
-    },
+      ), accessorFn: (record) => record?.stockStatus},
     {
       id: 'actions',
       header: '',
@@ -108,14 +102,14 @@ export function MaterialStock() {
         <KPICard title="Out of Stock" value={outCount} icon={XCircle} color="red" />
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<StockRow>(params => storesApi.getStock({ ...params }))}
         columns={columns}
         data={items}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search materials..."
       />
     </div>

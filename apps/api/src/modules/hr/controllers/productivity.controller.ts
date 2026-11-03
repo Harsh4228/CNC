@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, gte, lt, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -12,11 +13,12 @@ export const productivityController = {
       const params = req.query as unknown as ProductivityQuery
       const { page, pageSize, offset } = pageOf(params)
       const ep = employeeProductivity
-      const where = whereOf([
+      const tq = tableQueryFor(req, res, tableColumns(ep, ['id', 'employeeId', 'workDate', 'goodQty', 'rejectQty', 'efficiencyPct', 'actualTimeMin']), ep.id)
+      const where = tq.whereWith(whereOf([
         params.employeeId ? eq(ep.employeeId, params.employeeId) : undefined,
         params.fromDate ? gte(ep.workDate, params.fromDate) : undefined,
         params.toDate ? lt(ep.workDate, nextDay(params.toDate)) : undefined,
-      ])
+      ]))
 
       const items = await db
         .select({
@@ -34,7 +36,7 @@ export const productivityController = {
         .from(ep)
         .leftJoin(employees, eq(ep.employeeId, employees.id))
         .where(where)
-        .orderBy(desc(ep.workDate))
+        .orderBy(...tq.orderBy(desc(ep.workDate)))
         .limit(pageSize)
         .offset(offset)
 

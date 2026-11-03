@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
@@ -31,15 +32,16 @@ const paymentSchema = z.object({
 type PaymentForm = z.infer<typeof paymentSchema>
 
 export default function AccountsReceivable() {
+  const tableQuery = useTableQuery('pages-finance-accounts-receivable')
+
+
   const qc = useQueryClient()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [payModalOpen, setPayModalOpen] = useState(false)
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['ar-invoices', page, search],
-    queryFn: () => financeApi.getReceivables({ page, pageSize: 20, search: search || undefined }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['ar-invoices', ...tableQuery.queryKey],
+    queryFn: () => financeApi.getReceivables({ ...tableQuery.params }),
   })
 
   const { register, handleSubmit, reset, control, setValue, formState: { errors } } = useForm<PaymentForm>({
@@ -79,13 +81,11 @@ export default function AccountsReceivable() {
     {
       id: 'customer',
       header: 'Customer',
-      cell: ({ row }) => row.original.customerName ?? <span className="text-muted-foreground">—</span>,
-    },
+      cell: ({ row }) => row.original.customerName ?? <span className="text-muted-foreground">—</span>, accessorFn: (record) => record?.customerName},
     {
       accessorKey: 'invoiceDate',
       header: 'Invoice Date',
-      cell: ({ getValue }) => formatDate(getValue() as string),
-    },
+      cell: ({ getValue }) => formatDate(getValue() as string), meta: { filterType: 'date' }},
     {
       accessorKey: 'dueDate',
       header: 'Due Date',
@@ -98,18 +98,15 @@ export default function AccountsReceivable() {
             {od && <AlertTriangle className="ml-1 inline h-3 w-3" />}
           </span>
         )
-      },
-    },
+      }, meta: { filterType: 'date' }},
     {
       accessorKey: 'totalAmount',
       header: 'Invoice Amt',
-      cell: ({ getValue }) => formatCurrency(Number(getValue())),
-    },
+      cell: ({ getValue }) => formatCurrency(Number(getValue())), meta: { filterType: 'number' }},
     {
       accessorKey: 'paidAmount',
       header: 'Paid',
-      cell: ({ getValue }) => <span className="text-green-600">{formatCurrency(Number(getValue()))}</span>,
-    },
+      cell: ({ getValue }) => <span className="text-green-600">{formatCurrency(Number(getValue()))}</span>, meta: { filterType: 'number' }},
     {
       id: 'balance',
       header: 'Balance Due',
@@ -117,13 +114,11 @@ export default function AccountsReceivable() {
         <span className={cn('font-bold', Number(row.original.balanceDue) > 0 ? 'text-red-600' : 'text-green-600')}>
           {formatCurrency(Number(row.original.balanceDue))}
         </span>
-      ),
-    },
+      ), accessorFn: (record) => record?.balanceDue},
     {
       accessorKey: 'status',
       header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
     {
       id: 'actions',
       header: 'Actions',
@@ -162,14 +157,14 @@ export default function AccountsReceivable() {
         </div>
       )}
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => financeApi.getReceivables({ ...params }))}
         columns={columns}
         data={allInvoices}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search by invoice number..."
       />
 

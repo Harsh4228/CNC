@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { Plus, Edit2, Layers, BookOpen } from 'lucide-react'
@@ -29,14 +29,15 @@ type MaterialRow = {
 
 
 export default function Materials() {
+  const tableQuery = useTableQuery('pages-master-materials')
+
+
   const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const showCost = usePermissions().can('costing.view') // cost fields are only sent to roles with costing.view
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['materials', page, search],
-    queryFn: () => masterApi.getMaterials({ page, pageSize: 20, search: search || undefined }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['materials', ...tableQuery.queryKey],
+    queryFn: () => masterApi.getMaterials({ ...tableQuery.params }),
     select: (d: any) => d,
   })
 
@@ -49,13 +50,11 @@ export default function Materials() {
           <p className="font-medium">{m.name}</p>
           <p className="text-xs text-muted-foreground font-mono">{m.code}</p>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.name, record?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'materialType',
       header: 'Type',
-      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
     {
       accessorKey: 'unit',
       header: 'Unit',
@@ -76,8 +75,7 @@ export default function Materials() {
             )}
           </div>
         )
-      },
-    },
+      }, accessorFn: (record) => record?.currentStock},
     {
       id: 'cost',
       header: 'Price',
@@ -85,13 +83,11 @@ export default function Materials() {
         <span className="text-sm">
           {row.original.unitCost ? `₹${Number(row.original.unitCost).toFixed(2)} / ${row.original.unit}` : '—'}
         </span>
-      ),
-    },
+      ), accessorFn: (record) => record?.unitCost},
     {
       accessorKey: 'isActive',
       header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} />, meta: { filterType: 'select' }},
     {
       id: 'actions',
       header: '',
@@ -124,14 +120,14 @@ export default function Materials() {
         actions={<Button onClick={() => navigate('/master/materials/new')}><Plus className="mr-2 h-4 w-4" />New Material</Button>}
       />
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<MaterialRow>(params => masterApi.getMaterials({ ...params }))}
         columns={showCost ? columns : columns.filter((c) => c.id !== 'cost')}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search by name or code..."
       />
     </div>

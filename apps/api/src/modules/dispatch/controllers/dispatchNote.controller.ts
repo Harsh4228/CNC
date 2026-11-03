@@ -1,3 +1,4 @@
+import { tableQueryFor } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, or, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -16,9 +17,15 @@ import { num, pageOf, whereOf, nonEmpty } from '../dispatch.helpers'
 export const dispatchNoteController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        id: dispatchNotes.id, dnNo: dispatchNotes.dnNo, soId: dispatchNotes.soId, customerId: dispatchNotes.customerId,
+        dispatchDate: dispatchNotes.dispatchDate, transporter: dispatchNotes.transporter, vehicleNo: dispatchNotes.vehicleNo,
+        lrNo: dispatchNotes.lrNo, status: dispatchNotes.status, totalQty: dispatchNotes.totalQty, createdAt: dispatchNotes.createdAt,
+        'customer.name': customers.name, 'salesOrder.soNo': salesOrders.soNo,
+      }, dispatchNotes.id)
       const params = req.query as unknown as DispatchNoteListQuery
       const { page, pageSize, offset } = pageOf(params)
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         params.status ? eq(dispatchNotes.status, params.status as DnStatus) : undefined,
         params.soId ? eq(dispatchNotes.soId, params.soId) : undefined,
         params.customerId ? eq(dispatchNotes.customerId, params.customerId) : undefined,
@@ -31,7 +38,7 @@ export const dispatchNoteController = {
             ilike(salesOrders.soNo, `%${params.search}%`),
           )
           : undefined,
-      ])
+      ]))
 
       const rows = await db
         .select({
@@ -55,7 +62,7 @@ export const dispatchNoteController = {
         .where(where)
         .limit(pageSize)
         .offset(offset)
-        .orderBy(desc(dispatchNotes.createdAt))
+        .orderBy(...tq.orderBy(desc(dispatchNotes.createdAt)))
 
       const [{ total }] = await db
         .select({ total: count() })

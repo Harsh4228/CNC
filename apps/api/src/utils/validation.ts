@@ -2,6 +2,7 @@
 // z.object() strips unknown keys by default — that is what stops clients from writing
 // columns they were never meant to touch (mass assignment). Don't use .passthrough().
 import { z } from 'zod'
+import { tableQueryParam } from './tableQuery'
 
 const isBlank = (v: unknown) => v === '' || v === undefined || v === null
 
@@ -52,13 +53,14 @@ export const listQuery = z
     limit: z.coerce.number().int().min(1).max(500).optional(),
     search: z.string().trim().max(200).optional(),
     isActive: bool.optional(),
+    tableQuery: tableQueryParam,
   })
-  .transform(({ limit, pageSize, ...rest }) => ({ ...rest, pageSize: pageSize ?? limit }))
+  .transform(({ limit, pageSize, search, tableQuery, ...rest }) => ({ ...rest, tableQuery, search: tableQuery?.search ? undefined : search, pageSize: pageSize ?? limit }))
 
 /** Extend list filters: listQueryWith({ status: z.enum([...]).optional() }) */
 export const listQueryWith = <T extends z.ZodRawShape>(shape: T) =>
   listQuery.innerType().extend(shape)
-    .transform(({ limit, pageSize, ...rest }) => ({ ...rest, pageSize: pageSize ?? limit }))
+    .transform(({ limit, pageSize, search, tableQuery, ...rest }) => ({ ...rest, tableQuery, search: tableQuery?.search ? undefined : search, pageSize: pageSize ?? limit }))
 
 export const dateRangeQuery = z.object({
   from: z.coerce.date().optional(),

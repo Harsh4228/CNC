@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 ﻿import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -15,14 +16,14 @@ import type { Vendor } from '@/types'
 
 
 export default function Vendors() {
+  const tableQuery = useTableQuery('pages-master-vendors')
+
+
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['vendors', page, search],
-    queryFn: () => masterApi.getVendors({ page, limit: 20, search }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['vendors', ...tableQuery.queryKey],
+    queryFn: () => masterApi.getVendors({ ...tableQuery.params }),
   })
 
   const toggleMutation = useMutation({
@@ -41,8 +42,7 @@ export default function Vendors() {
     {
       accessorKey: 'vendorType',
       header: 'Type',
-      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
     {
       accessorKey: 'contactPerson',
       header: 'Contact',
@@ -69,13 +69,11 @@ export default function Vendors() {
       cell: ({ getValue }) => {
         const v = getValue() as number
         return v != null ? `${v}d` : '-'
-      },
-    },
+      }, meta: { filterType: 'number' }},
     {
       accessorKey: 'isActive',
       header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'CLOSED'} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'CLOSED'} />, meta: { filterType: 'select' }},
     {
       id: 'actions',
       header: '',
@@ -115,14 +113,14 @@ export default function Vendors() {
         actions={<Button onClick={() => navigate('/master/vendors/new')}><Plus className="mr-2 h-4 w-4" />New Vendor</Button>}
       />
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Vendor>(params => masterApi.getVendors({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search vendors..."
         onRowClick={(row) => navigate(`/master/vendors/${row.id}`)}
       />

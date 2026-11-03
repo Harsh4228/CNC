@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, ilike, or } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -14,9 +15,13 @@ type ComplaintSeverity = typeof customerComplaints.$inferSelect['severity']
 export const complaintController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        ...tableColumns(customerComplaints, ['id', 'complaintNo', 'customerId', 'soId', 'complaintDate', 'description', 'severity', 'status']),
+        'customer.name': customers.name, 'customer.code': customers.code,
+      }, customerComplaints.id)
       const params = req.query as unknown as ListParams
       const { page, pageSize, offset } = pageOf(params)
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         params.status ? eq(customerComplaints.status, params.status as ComplaintStatus) : undefined,
         params.severity ? eq(customerComplaints.severity, params.severity as ComplaintSeverity) : undefined,
         params.customerId ? eq(customerComplaints.customerId, params.customerId) : undefined,
@@ -27,7 +32,7 @@ export const complaintController = {
             ilike(customers.name, `%${params.search}%`),
           )
           : undefined,
-      ])
+      ]))
 
       const rows = await db
         .select({
@@ -47,7 +52,7 @@ export const complaintController = {
         .where(where)
         .limit(pageSize)
         .offset(offset)
-        .orderBy(desc(customerComplaints.createdAt))
+        .orderBy(...tq.orderBy(desc(customerComplaints.createdAt)))
 
       const [{ total }] = await db
         .select({ total: count() })

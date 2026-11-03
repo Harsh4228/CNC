@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
@@ -30,15 +31,16 @@ type PpapRow = {
 }
 
 export default function PPAP() {
+  const tableQuery = useTableQuery('pages-engineering-ppap')
+
+
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [reuploadDoc, setReuploadDoc] = useState<PpapRow | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['ppap-docs', page, search],
-    queryFn: () => engineeringApi.getPPAPDocuments({ page, pageSize: 20 }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['ppap-docs', ...tableQuery.queryKey],
+    queryFn: () => engineeringApi.getPPAPDocuments({ ...tableQuery.params }),
     select: (d: any) => d,
   })
 
@@ -66,8 +68,7 @@ export default function PPAP() {
           <p className="font-medium text-sm">{r.item?.name || '-'}</p>
           <p className="text-xs text-muted-foreground font-mono">{r.item?.code}</p>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.item?.name, record?.item?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'customer',
       header: 'Customer',
@@ -76,25 +77,21 @@ export default function PPAP() {
           <p className="text-sm">{r.customer?.name || '-'}</p>
           <p className="text-xs text-muted-foreground font-mono">{r.customer?.code}</p>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.customer?.name, record?.customer?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'docType',
       header: 'Document Type',
-      cell: ({ getValue }) => <span className="text-sm">{getValue() as string}</span>,
-    },
+      cell: ({ getValue }) => <span className="text-sm">{getValue() as string}</span>, meta: { filterType: 'select' }},
     {
       accessorKey: 'status',
       header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
     {
       id: 'submitted',
       header: 'Submitted',
       cell: ({ row: { original: r } }) => (
         <span className="text-xs text-muted-foreground">{formatDate(r.submittedAt) || '—'}</span>
-      ),
-    },
+      ), accessorFn: (record) => record?.submittedAt},
     {
       id: 'approved',
       header: 'Approved',
@@ -102,8 +99,7 @@ export default function PPAP() {
         <span className={`text-xs ${r.approvedAt ? 'text-green-600' : 'text-muted-foreground'}`}>
           {formatDate(r.approvedAt) || '—'}
         </span>
-      ),
-    },
+      ), accessorFn: (record) => record?.approvedAt},
     {
       id: 'file',
       header: 'File',
@@ -118,8 +114,7 @@ export default function PPAP() {
             <Upload className="h-3.5 w-3.5 mr-1" />Upload
           </Button>
         )
-      },
-    },
+      }, accessorFn: (record) => record?.filePath},
     {
       id: 'actions',
       header: '',
@@ -163,14 +158,14 @@ export default function PPAP() {
         }
       />
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<PpapRow>(params => engineeringApi.getPPAPDocuments({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: Math.ceil(data.total / data.pageSize) } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search PPAP documents..."
       />
 

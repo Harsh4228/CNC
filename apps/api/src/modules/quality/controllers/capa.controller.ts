@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, ilike, or } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -23,9 +24,13 @@ const findCapa = async (id: string) => {
 export const capaController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        ...tableColumns(capa, ['id', 'capaNo', 'ncrId', 'rootCause', 'correctiveAction', 'preventiveAction', 'responsiblePersonId', 'dueDate', 'status', 'closedAt', 'createdAt']),
+        ncrNo: ncr.ncrNo,
+      }, capa.id)
       const params = q<CapaListParams>(req)
       const { page, pageSize, offset } = paging(params)
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         params.status ? eq(capa.status, params.status) : undefined,
         params.ncrId ? eq(capa.ncrId, params.ncrId) : undefined,
         params.search
@@ -35,7 +40,7 @@ export const capaController = {
             ilike(ncr.ncrNo, `%${params.search}%`),
           )
           : undefined,
-      ])
+      ]))
       const list = await db
         .select({ ...capaColumns, ncrNo: ncr.ncrNo })
         .from(capa)
@@ -43,7 +48,7 @@ export const capaController = {
         .where(where)
         .limit(pageSize)
         .offset(offset)
-        .orderBy(desc(capa.createdAt))
+        .orderBy(...tq.orderBy(desc(capa.createdAt)))
       const [{ total }] = await db
         .select({ total: count() })
         .from(capa)

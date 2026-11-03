@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -23,17 +24,15 @@ type PoRow = {
 }
 
 export default function PurchaseOrders() {
+  const tableQuery = useTableQuery('pages-procurement-purchase-orders')
+
+
   const navigate = useNavigate()
-  const [page, setPage] = useState(1)
   const [statusFilter, setStatusFilter] = useState('')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['purchase-orders', page, statusFilter],
-    queryFn: () => procurementApi.getPurchaseOrders({
-      page,
-      pageSize: 20,
-      ...(statusFilter && { status: statusFilter }),
-    }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['purchase-orders', statusFilter, ...tableQuery.queryKey],
+    queryFn: () => procurementApi.getPurchaseOrders({ ...(statusFilter && { status: statusFilter }), ...tableQuery.params }),
     select: (d: any) => d,
   })
 
@@ -51,18 +50,15 @@ export default function PurchaseOrders() {
           <p className="font-medium text-sm">{row.original.vendor?.name || '-'}</p>
           <p className="text-xs text-muted-foreground font-mono">{row.original.vendor?.code}</p>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.vendor?.name, record?.vendor?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'poType',
       header: 'Type',
-      cell: ({ getValue }) => <Badge variant="outline" className="text-xs">{getValue() as string}</Badge>,
-    },
+      cell: ({ getValue }) => <Badge variant="outline" className="text-xs">{getValue() as string}</Badge>, meta: { filterType: 'select' }},
     {
       accessorKey: 'poDate',
       header: 'PO Date',
-      cell: ({ getValue }) => <span className="text-sm">{formatDate(getValue() as string)}</span>,
-    },
+      cell: ({ getValue }) => <span className="text-sm">{formatDate(getValue() as string)}</span>, meta: { filterType: 'date' }},
     {
       accessorKey: 'expectedDelivery',
       header: 'Expected Delivery',
@@ -71,13 +67,11 @@ export default function PurchaseOrders() {
     {
       accessorKey: 'totalAmount',
       header: 'Amount',
-      cell: ({ getValue }) => <span className="font-medium">{formatCurrency(Number(getValue() ?? 0))}</span>,
-    },
+      cell: ({ getValue }) => <span className="font-medium">{formatCurrency(Number(getValue() ?? 0))}</span>, meta: { filterType: 'number' }},
     {
       accessorKey: 'status',
       header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
     {
       id: 'actions',
       header: '',
@@ -104,19 +98,19 @@ export default function PurchaseOrders() {
             key={s}
             variant={statusFilter === s ? 'default' : 'outline'}
             size="sm"
-            onClick={() => { setStatusFilter(s); setPage(1) }}
+            onClick={() => { setStatusFilter(s); tableQuery.resetPage() }}
           >
             {s || 'All'}
           </Button>
         ))}
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<PoRow>(params => procurementApi.getPurchaseOrders({ ...(statusFilter && { status: statusFilter }), ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
       />
     </div>
   )

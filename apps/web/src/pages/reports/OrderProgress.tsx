@@ -44,7 +44,7 @@ export default function OrderProgress() {
     queryFn: () => masterApi.getCustomers({ limit: 100 }),
   })
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['order-progress', customerFilter, riskFilter],
     queryFn: () => dashboardApi.getOrderPipeline({
       customerId: customerFilter !== 'ALL' ? customerFilter : undefined,
@@ -64,8 +64,7 @@ export default function OrderProgress() {
           <div className="font-mono font-medium text-sm">{row.original.woNo}</div>
           <div className="text-xs text-muted-foreground">{row.original.soNo}</div>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.woNo, record?.soNo].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'item',
       header: 'Item',
@@ -74,8 +73,7 @@ export default function OrderProgress() {
           <div className="font-medium text-sm">{row.original.itemName}</div>
           <div className="text-xs text-muted-foreground">{row.original.itemCode}</div>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.itemName, record?.itemCode].filter(value => value !== null && value !== undefined).join(' ')},
     { accessorKey: 'customerName', header: 'Customer' },
     {
       id: 'qty',
@@ -85,8 +83,7 @@ export default function OrderProgress() {
           <span className="text-green-600 font-medium">{row.original.completedQty}</span>
           <span className="text-muted-foreground">/{row.original.qty}</span>
         </span>
-      ),
-    },
+      ), accessorFn: (record) => record?.completedQty},
     {
       accessorKey: 'completionPct',
       header: 'Progress',
@@ -95,8 +92,7 @@ export default function OrderProgress() {
           <Progress value={row.original.completionPct} className="h-2" />
           <div className="text-xs text-muted-foreground text-center">{(row.original.completionPct ?? 0).toFixed(0)}%</div>
         </div>
-      ),
-    },
+      ), meta: { filterType: 'number' }},
     { accessorKey: 'currentOperation', header: 'Current Operation', cell: ({ row }) => <span className="text-sm">{row.original.currentOperation || '—'}</span> },
     {
       accessorKey: 'dueDate',
@@ -114,8 +110,7 @@ export default function OrderProgress() {
             </div>
           </div>
         )
-      },
-    },
+      }, meta: { filterType: 'date' }},
     {
       accessorKey: 'riskLevel',
       header: 'Risk',
@@ -162,7 +157,7 @@ export default function OrderProgress() {
         </Select>
       </div>
 
-      <DataTable
+      <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-reports-order-progress"
         columns={columns}
         data={orders}
         isLoading={isLoading}

@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 ﻿import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -12,13 +13,13 @@ import { formatDate } from '@/lib/utils'
 import type { RFQ } from '@/types'
 
 export default function RFQList() {
-  const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
+  const tableQuery = useTableQuery('pages-sales-rfqlist')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['rfqs', page, search],
-    queryFn: () => salesApi.getRFQs({ page, limit: 20, search }),
+
+  const navigate = useNavigate()
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['rfqs', ...tableQuery.queryKey],
+    queryFn: () => salesApi.getRFQs({ ...tableQuery.params }),
   })
 
   const columns: ColumnDef<RFQ>[] = [
@@ -30,13 +31,11 @@ export default function RFQList() {
     {
       id: 'customer',
       header: 'Customer',
-      cell: ({ row }) => (row.original as any).customer?.name || row.original.customerId || '-',
-    },
+      cell: ({ row }) => (row.original as any).customer?.name || row.original.customerId || '-', accessorFn: (record) => record?.customerId},
     {
       accessorKey: 'receivedDate',
       header: 'Received',
-      cell: ({ getValue }) => formatDate(getValue() as string),
-    },
+      cell: ({ getValue }) => formatDate(getValue() as string), meta: { filterType: 'date' }},
     {
       accessorKey: 'requiredBy',
       header: 'Required By',
@@ -60,8 +59,7 @@ export default function RFQList() {
     {
       accessorKey: 'status',
       header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
     {
       id: 'actions',
       header: '',
@@ -93,14 +91,14 @@ export default function RFQList() {
         }
       />
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<RFQ>(params => salesApi.getRFQs({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search RFQs..."
         onRowClick={(row) => navigate(`/sales/rfq/${row.id}`)}
       />

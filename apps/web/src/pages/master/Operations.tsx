@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 ﻿import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -13,16 +14,17 @@ import { masterApi } from '@/lib/api'
 import type { Operation } from '@/types'
 
 export default function Operations() {
+  const tableQuery = useTableQuery('pages-master-operations')
+
+
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['operations', page, search],
-    queryFn: () => masterApi.getOperations({ page, limit: 20, search }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['operations', ...tableQuery.queryKey],
+    queryFn: () => masterApi.getOperations({ ...tableQuery.params }),
   })
 
   const deleteMutation = useMutation({
@@ -34,7 +36,7 @@ export default function Operations() {
   const columns: ColumnDef<Operation>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'operationType', header: 'Type' },
+    { accessorKey: 'operationType', header: 'Type' , meta: { filterType: 'select' }},
     { accessorKey: 'description', header: 'Description', cell: ({ getValue }) => <span className="text-muted-foreground text-sm">{(getValue() as string) || '-'}</span> },
     {
       id: 'actions', header: 'Actions',
@@ -58,14 +60,14 @@ export default function Operations() {
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Operations' }]}
         actions={<Button onClick={() => navigate('/master/operations/new')}><Plus className="mr-2 h-4 w-4" />New Operation</Button>}
       />
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Operation>(params => masterApi.getOperations({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
       />
       <ConfirmDialog
         open={deleteOpen}

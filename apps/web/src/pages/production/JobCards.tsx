@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 // Production → Job Cards board: manager / admin view of the shop floor right now.
 // Board view: KPI strip + three live sections (Running, Up Next, Done Today).
 // Table view: searchable / filterable data table for deeper analysis.
@@ -222,10 +223,11 @@ const dash = <span className="text-muted-foreground">—</span>
 // ── Main component ────────────────────────────────────────────────────────────
 
 export default function JobCards() {
+  const tableQuery = useTableQuery('pages-production-job-cards')
+
+
   const navigate = useNavigate()
   const [view, setView]     = useState<'board' | 'table'>('board')
-  const [page, setPage]     = useState(1)
-  const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
 
   // ── Board queries: load all active + recent completed ──
@@ -233,18 +235,17 @@ export default function JobCards() {
     queryKey: ['jc-board-active'],
     // Load a wide page of all non-closed cards so we can group them client-side.
     // "Completed" are recent ones (the 500-row cap is safe for any normal shop floor).
-    queryFn: () => productionApi.getJobCards({ pageSize: 500 }),
+    queryFn: () => productionApi.getJobCards({ page: 1, pageSize: 500 }),
     refetchInterval: 15_000,
     select: (d) => (d?.items ?? []) as JobCardRow[],
   })
 
   // ── Table query (paginated) ──
-  const { data: tableData, isLoading: loadingTable } = useQuery({
-    queryKey: ['job-cards', page, search, statusFilter],
+  const { data: tableData, isLoading: loadingTable , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['job-cards', statusFilter, ...tableQuery.queryKey],
     queryFn: () => productionApi.getJobCards({
-      page, pageSize: 20,
-      search: search || undefined,
       status: statusFilter === 'all' ? undefined : statusFilter,
+      ...tableQuery.params,
     }),
     enabled: view === 'table',
   })
@@ -262,8 +263,7 @@ export default function JobCards() {
       id: 'wo', header: 'WO#',
       cell: ({ row }) => row.original.woNo
         ? <Link to={`/production/work-orders/${row.original.woId}`} onClick={(e) => e.stopPropagation()} className="font-mono font-medium text-primary hover:underline">{row.original.woNo}</Link>
-        : dash,
-    },
+        : dash, accessorFn: (record) => record?.woNo},
     {
       id: 'item', header: 'Item',
       cell: ({ row }) => (
@@ -271,11 +271,10 @@ export default function JobCards() {
           <span className="block truncate font-medium">{row.original.itemName ?? '—'}</span>
           <span className="font-mono text-xs text-muted-foreground">{row.original.itemCode}</span>
         </div>
-      ),
-    },
-    { id: 'op', header: 'Operation', cell: ({ row }) => `Op ${row.original.sequence}${row.original.operationName ? ` · ${row.original.operationName}` : ''}` },
-    { id: 'machine', header: 'Machine', cell: ({ row }) => row.original.machineName || dash },
-    { id: 'operator', header: 'Operator', cell: ({ row }) => row.original.operatorName || dash },
+      ), accessorFn: (record) => [record?.itemName, record?.itemCode].filter(value => value !== null && value !== undefined).join(' ')},
+    { id: 'op', header: 'Operation', cell: ({ row }) => `Op ${row.original.sequence}${row.original.operationName ? ` · ${row.original.operationName}` : ''}` , accessorFn: (record) => [record?.sequence, record?.operationName].filter(value => value !== null && value !== undefined).join(' ')},
+    { id: 'machine', header: 'Machine', cell: ({ row }) => row.original.machineName || dash , accessorFn: (record) => record?.machineName},
+    { id: 'operator', header: 'Operator', cell: ({ row }) => row.original.operatorName || dash , accessorFn: (record) => record?.operatorName},
     {
       id: 'progress', header: 'Progress',
       cell: ({ row }) => {
@@ -292,9 +291,8 @@ export default function JobCards() {
             <Progress value={pct} className="h-1.5" />
           </div>
         )
-      },
-    },
-    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+      }, accessorFn: (record) => [record?.plannedQty, record?.goodQty, record?.rejectQty].filter(value => value !== null && value !== undefined).join(' ')},
+    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     {
       id: 'actions', header: '',
       cell: ({ row }) => (
@@ -421,7 +419,7 @@ export default function JobCards() {
               <button
                 key={f.value}
                 type="button"
-                onClick={() => { setStatusFilter(f.value); setPage(1) }}
+                onClick={() => { setStatusFilter(f.value); tableQuery.resetPage() }}
                 className={cn(
                   'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
                   statusFilter === f.value
@@ -434,16 +432,16 @@ export default function JobCards() {
               </button>
             ))}
           </div>
-          <DataTable
+          <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={tableData?.tableCapabilities} onExport={() => tableQuery.exportAll<JobCardRow>(params => productionApi.getJobCards({ status: statusFilter === 'all' ? undefined : statusFilter, ...params }))}
             columns={columns}
             data={(tableData?.items as JobCardRow[] | undefined) ?? []}
             isLoading={loadingTable}
             pagination={tableData
               ? { page: tableData.page, limit: tableData.pageSize, total: tableData.total, totalPages: tableData.totalPages ?? Math.ceil(tableData.total / tableData.pageSize) }
               : undefined}
-            onPageChange={setPage}
+            {...tableQuery.tableProps}
             searchable
-            onSearch={(v) => { setSearch(v); setPage(1) }}
+
             searchPlaceholder="Search by JC#, item, machine…"
             emptyMessage={statusFilter === 'all' ? 'No job cards yet' : 'No job cards with this status'}
             onRowClick={(row) => navigate(`/production/job-cards/${row.id}`)}

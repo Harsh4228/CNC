@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -40,14 +41,17 @@ function getExpiryStatus(r: TrainingRecord): { label: string; variant: string } 
 }
 
 export default function TrainingRecords() {
-  const navigate = useNavigate()
-  const [search, setSearch] = useState('')
-  const [expiryFilter, setExpiryFilter] = useState('ALL')
-  const [page, setPage] = useState(1)
+  const tableQuery = useTableQuery('pages-hr-training-records')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['training-records', search, expiryFilter, page],
-    queryFn: () => hrApi.getTrainingRecords({ search, expiryFilter, page, pageSize: 20 }),
+
+  const navigate = useNavigate()
+  const search = tableQuery.tableProps.serverQuery.search
+  const setSearch = (search: string) => tableQuery.tableProps.onQueryChange({ ...tableQuery.tableProps.serverQuery, search, page: 1 })
+  const [expiryFilter, setExpiryFilter] = useState('ALL')
+
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['training-records', expiryFilter, ...tableQuery.queryKey],
+    queryFn: () => hrApi.getTrainingRecords({ expiryFilter, ...tableQuery.params }),
   })
 
   const { data: expiring } = useQuery({
@@ -66,16 +70,14 @@ export default function TrainingRecords() {
           <div className="font-medium">{row.original.employee?.name || '-'}</div>
           <div className="text-xs text-muted-foreground">{row.original.employee?.department}</div>
         </div>
-      ),
-    },
-    { accessorKey: 'trainingType', header: 'Type' },
+      ), accessorFn: (record) => [record?.employee?.name, record?.employee?.department].filter(value => value !== null && value !== undefined).join(' ')},
+    { accessorKey: 'trainingType', header: 'Type' , meta: { filterType: 'select' }},
     { accessorKey: 'topic', header: 'Topic' },
     { accessorKey: 'conductedBy', header: 'Conducted By' },
     {
       accessorKey: 'conductedAt',
       header: 'Date',
-      cell: ({ row }) => formatDate(row.original.conductedAt),
-    },
+      cell: ({ row }) => formatDate(row.original.conductedAt), meta: { filterType: 'date' }},
     {
       accessorKey: 'validUntil',
       header: 'Valid Until',
@@ -87,8 +89,7 @@ export default function TrainingRecords() {
             <Badge variant={variant as any} className="text-xs">{label}</Badge>
           </div>
         )
-      },
-    },
+      }, meta: { filterType: 'date' }},
   ]
 
   return (
@@ -142,12 +143,12 @@ export default function TrainingRecords() {
         </Select>
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<TrainingRecord>(params => hrApi.getTrainingRecords({ expiryFilter, ...params }))}
         columns={columns}
         data={records}
         isLoading={isLoading}
-        pagination={{ page, limit: data?.pageSize ?? 20, total: data?.total ?? 0, totalPages: Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 20)) }}
-        onPageChange={setPage}
+        pagination={{ page: data?.page ?? tableQuery.params.page, limit: data?.pageSize ?? 20, total: data?.total ?? 0, totalPages: Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 20)) }}
+        {...tableQuery.tableProps}
       />
 
     </div>

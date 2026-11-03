@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { CheckCircle } from 'lucide-react'
@@ -22,15 +23,16 @@ const MONTHS = [
 const YEARS = [2024, 2025, 2026]
 
 export default function IncentiveCalculation() {
+  const tableQuery = useTableQuery('pages-hr-incentive-calculation')
   const qc = useQueryClient()
   const now = new Date()
   const [month, setMonth] = useState(String(now.getMonth() + 1))
   const [year, setYear] = useState(String(now.getFullYear()))
   const [approveId, setApproveId] = useState<string | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['incentives', month, year],
-    queryFn: () => hrApi.getIncentives({ month: Number(month), year: Number(year) }),
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ['incentives', month, year, ...tableQuery.queryKey],
+    queryFn: () => hrApi.getIncentives({ month: Number(month), year: Number(year), ...tableQuery.params }),
   })
 
   const calculateMutation = useMutation({
@@ -55,24 +57,20 @@ export default function IncentiveCalculation() {
       id: 'employee', header: 'Employee',
       cell: ({ row }) => row.original.employeeName
         ? <div><p className="font-medium text-sm">{row.original.employeeName}</p><p className="text-xs text-muted-foreground font-mono">{row.original.employeeCode}</p></div>
-        : <span className="font-mono text-xs">{row.original.employeeId?.slice(0, 8)}…</span>,
-    },
+        : <span className="font-mono text-xs">{row.original.employeeId?.slice(0, 8)}…</span>, accessorFn: (record) => [record?.employeeName, record?.employeeCode, record?.employeeId].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'periodFrom', header: 'Period From',
-      cell: ({ getValue }) => formatDate(getValue() as string),
-    },
+      cell: ({ getValue }) => formatDate(getValue() as string), meta: { filterType: 'date' }},
     {
       accessorKey: 'periodTo', header: 'Period To',
-      cell: ({ getValue }) => formatDate(getValue() as string),
-    },
-    { accessorKey: 'baseAmount', header: 'Base Amount', cell: ({ getValue }) => money(getValue()) },
-    { accessorKey: 'efficiencyBonus', header: 'Efficiency Bonus', cell: ({ getValue }) => money(getValue()) },
-    { accessorKey: 'qualityBonus', header: 'Quality Bonus', cell: ({ getValue }) => money(getValue()) },
+      cell: ({ getValue }) => formatDate(getValue() as string), meta: { filterType: 'date' }},
+    { accessorKey: 'baseAmount', header: 'Base Amount', cell: ({ getValue }) => money(getValue()) , meta: { filterType: 'number' }},
+    { accessorKey: 'efficiencyBonus', header: 'Efficiency Bonus', cell: ({ getValue }) => money(getValue()) , meta: { filterType: 'number' }},
+    { accessorKey: 'qualityBonus', header: 'Quality Bonus', cell: ({ getValue }) => money(getValue()) , meta: { filterType: 'number' }},
     {
       accessorKey: 'totalAmount', header: 'Total',
-      cell: ({ getValue }) => <span className="font-bold text-green-600">{money(getValue())}</span>,
-    },
-    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+      cell: ({ getValue }) => <span className="font-bold text-green-600">{money(getValue())}</span>, meta: { filterType: 'number' }},
+    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => row.original.status === 'DRAFT' ? (
@@ -91,13 +89,13 @@ export default function IncentiveCalculation() {
         breadcrumbs={[{ label: 'HR' }, { label: 'Incentives' }]}
         actions={
           <div className="flex gap-2">
-            <Select value={month} onValueChange={setMonth}>
+            <Select value={month} onValueChange={(value) => { setMonth(value); tableQuery.resetPage() }}>
               <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {MONTHS.map((m, i) => <SelectItem key={i + 1} value={String(i + 1)}>{m}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Select value={year} onValueChange={setYear}>
+            <Select value={year} onValueChange={(value) => { setYear(value); tableQuery.resetPage() }}>
               <SelectTrigger className="w-24"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {YEARS.map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
@@ -118,7 +116,12 @@ export default function IncentiveCalculation() {
         <KPICard title="Approved" value={summary?.approvedCount ?? 0} icon={CheckCircle} color="green" />
       </div>
 
-      <DataTable
+      <DataTable {...tableQuery.tableProps}
+        capabilities={data?.tableCapabilities}
+        error={error instanceof Error ? error.message : undefined}
+        onRetry={() => { void refetch() }}
+        onExport={() => tableQuery.exportAll<Incentive>(params => hrApi.getIncentives({ month: Number(month), year: Number(year), ...params }))}
+        pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
         columns={columns}
         data={records}
         isLoading={isLoading}

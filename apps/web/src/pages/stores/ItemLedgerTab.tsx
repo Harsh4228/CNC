@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -24,39 +25,36 @@ const TXN_COLORS: Record<string, string> = {
 
 /** Every movement of item stock: what, how much, the balance after it, the paper it came from, and who did it. The "Items" tab of Stores → Ledger. */
 export function ItemLedgerTab() {
-  const [page, setPage] = useState(1)
+  const tableQuery = useTableQuery('pages-stores-item-ledger-tab')
+
   const [itemId, setItemId] = useState('')
   const [owner, setOwner] = useState<'ALL' | 'OWN' | 'CUSTOMER'>('ALL')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['item-stock-ledger', page, itemId, owner],
-    queryFn: () => storesApi.getItemStockLedger({ page, pageSize: 50, itemId: itemId || undefined, owner: owner === 'ALL' ? undefined : owner }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['item-stock-ledger', itemId, owner, ...tableQuery.queryKey],
+    queryFn: () => storesApi.getItemStockLedger({ itemId: itemId || undefined, owner: owner === 'ALL' ? undefined : owner, ...tableQuery.params }),
   })
 
   const columns: ColumnDef<Row>[] = [
-    { accessorKey: 'createdAt', header: 'When', cell: ({ getValue }) => <span className="whitespace-nowrap text-xs">{formatDateTime(getValue() as string)}</span> },
+    { accessorKey: 'createdAt', header: 'When', cell: ({ getValue }) => <span className="whitespace-nowrap text-xs">{formatDateTime(getValue() as string)}</span> , meta: { filterType: 'date' }},
     {
       accessorKey: 'txnType', header: 'Type',
-      cell: ({ getValue }) => <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${TXN_COLORS[getValue() as string] ?? ''}`}>{getValue() as string}</span>,
-    },
+      cell: ({ getValue }) => <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${TXN_COLORS[getValue() as string] ?? ''}`}>{getValue() as string}</span>, meta: { filterType: 'select' }},
     {
       id: 'item', header: 'Item',
-      cell: ({ row: { original: r } }) => <div><p className="font-medium">{r.itemName}</p><p className="font-mono text-xs text-muted-foreground">{r.itemCode}</p></div>,
-    },
+      cell: ({ row: { original: r } }) => <div><p className="font-medium">{r.itemName}</p><p className="font-mono text-xs text-muted-foreground">{r.itemCode}</p></div>, accessorFn: (record) => [record?.itemName, record?.itemCode].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'owner', header: 'Owner',
       cell: ({ row: { original: r } }) => r.ownerType === 'CUSTOMER'
         ? <div><Badge variant="info" className="whitespace-nowrap text-xs">Customer</Badge><p className="mt-0.5 text-xs text-muted-foreground">{r.customerName}</p></div>
-        : <Badge variant="outline" className="whitespace-nowrap text-xs">Own</Badge>,
-    },
+        : <Badge variant="outline" className="whitespace-nowrap text-xs">Own</Badge>, accessorFn: (record) => [record?.ownerType, record?.customerName].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'qty', header: 'Qty',
       cell: ({ row: { original: r } }) => {
         const q = Number(r.qty)
         return <span className={`font-semibold ${q < 0 ? 'text-red-600' : 'text-green-600'}`}>{q < 0 ? '' : '+'}{formatQty(q, r.unit)}</span>
-      },
-    },
-    { id: 'balance', header: 'Balance after', cell: ({ row: { original: r } }) => <span className="font-mono text-sm">{formatQty(r.balanceAfter, r.unit)}</span> },
+      }, accessorFn: (record) => record?.qty},
+    { id: 'balance', header: 'Balance after', cell: ({ row: { original: r } }) => <span className="font-mono text-sm">{formatQty(r.balanceAfter, r.unit)}</span> , accessorFn: (record) => record?.balanceAfter},
     {
       id: 'ref', header: 'Reference',
       cell: ({ row: { original: r } }) => (
@@ -65,21 +63,19 @@ export function ItemLedgerTab() {
           {r.challanNo && <p className="text-muted-foreground">Challan {r.challanNo}</p>}
           {r.lotNo && <p className="text-muted-foreground">{r.lotNo}</p>}
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.referenceNo, record?.challanNo, record?.lotNo].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'by', header: 'Done by',
-      cell: ({ row: { original: r } }) => <div className="text-xs"><p>{r.doneBy ?? '-'}</p>{r.doneByCode && r.doneBy !== r.doneByCode && <p className="font-mono text-muted-foreground">{r.doneByCode}</p>}</div>,
-    },
+      cell: ({ row: { original: r } }) => <div className="text-xs"><p>{r.doneBy ?? '-'}</p>{r.doneByCode && r.doneBy !== r.doneByCode && <p className="font-mono text-muted-foreground">{r.doneByCode}</p>}</div>, accessorFn: (record) => [record?.doneBy, record?.doneByCode].filter(value => value !== null && value !== undefined).join(' ')},
     { accessorKey: 'notes', header: 'Notes', cell: ({ getValue }) => <span className="text-xs text-muted-foreground">{(getValue() as string) || '-'}</span> },
   ]
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <FormField label="Item" className="w-72"><ItemCombobox value={itemId} onChange={(id) => { setItemId(id); setPage(1) }} placeholder="All items" /></FormField>
+        <FormField label="Item" className="w-72"><ItemCombobox value={itemId} onChange={(id) => { setItemId(id); tableQuery.resetPage() }} placeholder="All items" /></FormField>
         <FormField label="Owner" className="w-44">
-          <Select value={owner} onValueChange={(v) => { setOwner(v as typeof owner); setPage(1) }}>
+          <Select value={owner} onValueChange={(v) => { setOwner(v as typeof owner); tableQuery.resetPage() }}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="ALL">All</SelectItem>
@@ -89,12 +85,12 @@ export function ItemLedgerTab() {
           </Select>
         </FormField>
       </div>
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Row>(params => storesApi.getItemStockLedger({ itemId: itemId || undefined, owner: owner === 'ALL' ? undefined : owner, ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
       />
     </div>
   )

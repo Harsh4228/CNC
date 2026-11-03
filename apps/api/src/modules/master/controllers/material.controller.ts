@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, asc, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -23,12 +24,13 @@ export const materialController = {
   /** Materials with available stock, lot count and a stock status (OUT / OK). */
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(materials, ['id', 'code', 'name', 'materialType', 'unit', 'ownerType', 'weightPerPieceKg', 'scrapTypeId', 'isActive']), materials.id)
       const params = listParams(req) as ReturnType<typeof listParams> & { ownerType?: 'OWN' | 'CUSTOMER' }
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         searchOn(params.search, materials.name, materials.code),
         params.isActive !== undefined ? eq(materials.isActive, params.isActive) : undefined,
         params.ownerType ? eq(materials.ownerType, params.ownerType) : undefined,
-      ])
+      ]))
       const result = await paginate(params, materials, where, (limit, offset) =>
         db.select({
           ...materialCols,
@@ -41,7 +43,7 @@ export const materialController = {
           .leftJoin(scrapTypes, eq(materials.scrapTypeId, scrapTypes.id))
           .where(where)
           .groupBy(materials.id, scrapTypes.id)
-          .orderBy(asc(materials.code))
+          .orderBy(...tq.orderBy(asc(materials.code)))
           .limit(limit)
           .offset(offset))
       const rows = result.items.map(m => {

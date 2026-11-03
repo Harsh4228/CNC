@@ -104,13 +104,13 @@ function VendorDetailPage() {
     enabled: !!id,
   })
 
-  const { data: poData } = useQuery({
+  const { data: poData , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['vendor-pos', id],
     queryFn: () => masterApi.getVendorPOs(id!),
     enabled: !!id,
   })
 
-  const { data: grnData } = useQuery({
+  const { data: grnData , error: tableReadError1, refetch: retryReadTable1 } = useQuery({
     queryKey: ['vendor-grns', id],
     queryFn: () => masterApi.getVendorGRNs(id!),
     enabled: !!id,
@@ -177,8 +177,7 @@ function VendorDetailPage() {
     {
       accessorKey: 'poDate',
       header: 'Date',
-      cell: ({ getValue }) => formatDate(getValue() as string),
-    },
+      cell: ({ getValue }) => formatDate(getValue() as string), meta: { filterType: 'date' }},
     {
       accessorKey: 'expectedDelivery',
       header: 'Expected',
@@ -192,18 +191,15 @@ function VendorDetailPage() {
     {
       accessorKey: 'poType',
       header: 'Type',
-      cell: ({ getValue }) => <span className="text-xs">{getValue() as string}</span>,
-    },
+      cell: ({ getValue }) => <span className="text-xs">{getValue() as string}</span>, meta: { filterType: 'select' }},
     {
       accessorKey: 'totalAmount',
       header: 'Amount',
-      cell: ({ getValue }) => money(getValue()),
-    },
+      cell: ({ getValue }) => money(getValue()), meta: { filterType: 'number' }},
     {
       accessorKey: 'status',
       header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
   ]
 
   const grnColumns: ColumnDef<any>[] = [
@@ -215,8 +211,7 @@ function VendorDetailPage() {
     {
       accessorKey: 'receivedDate',
       header: 'Received',
-      cell: ({ getValue }) => formatDate(getValue() as string),
-    },
+      cell: ({ getValue }) => formatDate(getValue() as string), meta: { filterType: 'date' }},
     {
       accessorKey: 'challanNo',
       header: 'Challan No',
@@ -243,8 +238,7 @@ function VendorDetailPage() {
     {
       accessorKey: 'poDate',
       header: 'PO Date',
-      cell: ({ getValue }) => formatDate(getValue() as string),
-    },
+      cell: ({ getValue }) => formatDate(getValue() as string), meta: { filterType: 'date' }},
     {
       accessorKey: 'expectedDelivery',
       header: 'Expected',
@@ -263,13 +257,11 @@ function VendorDetailPage() {
     {
       accessorKey: 'totalAmount',
       header: 'Value',
-      cell: ({ getValue }) => money(getValue()),
-    },
+      cell: ({ getValue }) => money(getValue()), meta: { filterType: 'number' }},
     {
       accessorKey: 'status',
       header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
   ]
 
   const v = vendor as Vendor | undefined
@@ -454,7 +446,7 @@ function VendorDetailPage() {
 
         {/* PENDING DELIVERIES */}
         <TabsContent value="pending" className="mt-4">
-          <DataTable
+          <DataTable<NonNullable<typeof pendingPos>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-master-vendor-detail-1"
             columns={pendingColumns}
             data={pendingPos}
             emptyMessage="No pending purchase orders"
@@ -463,7 +455,7 @@ function VendorDetailPage() {
 
         {/* PO HISTORY */}
         <TabsContent value="po-history" className="mt-4">
-          <DataTable
+          <DataTable<NonNullable<typeof pos>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-master-vendor-detail-2"
             columns={poColumns}
             data={pos}
             emptyMessage="No purchase orders found"
@@ -472,7 +464,7 @@ function VendorDetailPage() {
 
         {/* GRN HISTORY */}
         <TabsContent value="grn-history" className="mt-4">
-          <DataTable
+          <DataTable<NonNullable<typeof grns>[number], unknown> error={tableReadError1 ? String(tableReadError1) : undefined} onRetry={() => { void retryReadTable1() }} tableId="pages-master-vendor-detail-3"
             columns={grnColumns}
             data={grns}
             emptyMessage="No goods receipts found"

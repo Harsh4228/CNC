@@ -190,13 +190,13 @@ function CustomerDetailPage() {
     queryKey: ['customer', id],
     queryFn: () => masterApi.getCustomer(id!),
   })
-  const { data: ordersRaw }     = useQuery({ queryKey: ['customer-orders', id],      queryFn: () => masterApi.getCustomerOrders(id!),           enabled: !!id })
-  const { data: complaintsRaw } = useQuery({ queryKey: ['customer-complaints', id],  queryFn: () => masterApi.getCustomerComplaints(id!),       enabled: !!id })
-  const { data: invoicesRaw }   = useQuery({ queryKey: ['customer-payments', id],    queryFn: () => masterApi.getCustomerPayments(id!),         enabled: !!id })
-  const { data: itemsRaw }      = useQuery({ queryKey: ['customer-items', id],       queryFn: () => masterApi.getCustomerItems(id!),            enabled: !!id })
-  const { data: quotationsRaw } = useQuery({ queryKey: ['customer-quotations', id],  queryFn: () => masterApi.getCustomerQuotations(id!),       enabled: !!id })
-  const { data: dispatchRaw }   = useQuery({ queryKey: ['customer-dispatch', id],    queryFn: () => masterApi.getCustomerDispatchNotes(id!),    enabled: !!id })
-  const { data: productionRaw } = useQuery({ queryKey: ['customer-production', id],  queryFn: () => masterApi.getCustomerActiveProduction(id!), enabled: !!id })
+  const { data: ordersRaw , error: tableReadError2, refetch: retryReadTable2 }     = useQuery({ queryKey: ['customer-orders', id],      queryFn: () => masterApi.getCustomerOrders(id!),           enabled: !!id })
+  const { data: complaintsRaw , error: tableReadError5, refetch: retryReadTable5 } = useQuery({ queryKey: ['customer-complaints', id],  queryFn: () => masterApi.getCustomerComplaints(id!),       enabled: !!id })
+  const { data: invoicesRaw , error: tableReadError6, refetch: retryReadTable6 }   = useQuery({ queryKey: ['customer-payments', id],    queryFn: () => masterApi.getCustomerPayments(id!),         enabled: !!id })
+  const { data: itemsRaw , error: tableReadError0, refetch: retryReadTable0 }      = useQuery({ queryKey: ['customer-items', id],       queryFn: () => masterApi.getCustomerItems(id!),            enabled: !!id })
+  const { data: quotationsRaw , error: tableReadError1, refetch: retryReadTable1 } = useQuery({ queryKey: ['customer-quotations', id],  queryFn: () => masterApi.getCustomerQuotations(id!),       enabled: !!id })
+  const { data: dispatchRaw , error: tableReadError4, refetch: retryReadTable4 }   = useQuery({ queryKey: ['customer-dispatch', id],    queryFn: () => masterApi.getCustomerDispatchNotes(id!),    enabled: !!id })
+  const { data: productionRaw , error: tableReadError3, refetch: retryReadTable3 } = useQuery({ queryKey: ['customer-production', id],  queryFn: () => masterApi.getCustomerActiveProduction(id!), enabled: !!id })
 
   const orders:     any[] = ordersRaw?.items     ?? ordersRaw     ?? []
   const complaints: any[] = complaintsRaw?.items  ?? complaintsRaw  ?? []
@@ -252,9 +252,9 @@ function CustomerDetailPage() {
   const orderColumns: ColumnDef<any>[] = [
     { accessorKey: 'soNo',         header: 'SO #',         cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
     { accessorKey: 'customerPoNo', header: 'Customer PO',  cell: ({ getValue }) => (getValue() as string) || '—' },
-    { accessorKey: 'soDate',       header: 'Order Date',   cell: ({ getValue }) => formatDate(getValue() as string) },
-    { accessorKey: 'deliveryDate', header: 'Delivery',     cell: ({ getValue }) => formatDate(getValue() as string) },
-    { accessorKey: 'status',       header: 'Status',       cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+    { accessorKey: 'soDate',       header: 'Order Date',   cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
+    { accessorKey: 'deliveryDate', header: 'Delivery',     cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
+    { accessorKey: 'status',       header: 'Status',       cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     { id: 'go', header: '', cell: ({ row }) => (
       <Button variant="ghost" size="icon" onClick={() => navigate(`/sales/orders/${row.original.id}`)}>
         <ChevronRight className="h-4 w-4" />
@@ -264,10 +264,10 @@ function CustomerDetailPage() {
 
   const quotationColumns: ColumnDef<any>[] = [
     { accessorKey: 'quotNo',      header: 'Quote #',      cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
-    { accessorKey: 'createdAt',   header: 'Date',         cell: ({ getValue }) => formatDate(getValue() as string) },
-    { accessorKey: 'validUntil',  header: 'Valid Until',  cell: ({ getValue }) => formatDate(getValue() as string) },
-    { accessorKey: 'totalAmount', header: 'Amount',       cell: ({ getValue }) => formatCurrency(parseFloat(getValue() as string) || 0) },
-    { accessorKey: 'status',      header: 'Status',       cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+    { accessorKey: 'createdAt',   header: 'Date',         cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
+    { accessorKey: 'validUntil',  header: 'Valid Until',  cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
+    { accessorKey: 'totalAmount', header: 'Amount',       cell: ({ getValue }) => formatCurrency(parseFloat(getValue() as string) || 0) , meta: { filterType: 'number' }},
+    { accessorKey: 'status',      header: 'Status',       cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     { id: 'go', header: '', cell: ({ row }) => (
       <Button variant="ghost" size="icon" onClick={() => navigate(`/sales/quotations/${row.original.id}`)}>
         <ChevronRight className="h-4 w-4" />
@@ -281,7 +281,7 @@ function CustomerDetailPage() {
     { accessorKey: 'drawingNo',  header: 'Drawing No',   cell: ({ getValue }) => <span className="font-mono text-sm">{(getValue() as string) || '—'}</span> },
     { accessorKey: 'materialSpec', header: 'Material',   cell: ({ getValue }) => (getValue() as string) || '—' },
     { accessorKey: 'unit',       header: 'Unit' },
-    { accessorKey: 'isActive',   header: 'Status',       cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> },
+    { accessorKey: 'isActive',   header: 'Status',       cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> , meta: { filterType: 'select' }},
     { id: 'go', header: '', cell: ({ row }) => (
       <Button variant="ghost" size="icon" onClick={() => navigate(`/master/items/${row.original.id}`)}>
         <ExternalLink className="h-3.5 w-3.5" />
@@ -307,16 +307,15 @@ function CustomerDetailPage() {
             <span className="text-xs text-muted-foreground whitespace-nowrap">{done}/{qty}</span>
           </div>
         )
-      },
-    },
-    { accessorKey: 'status',   header: 'Status',   cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
-    { accessorKey: 'priority', header: 'Priority', cell: ({ getValue }) => <PriorityBadge priority={getValue() as string} /> },
+      }, accessorFn: (record) => [record?.qty, record?.qtyCompleted, record?.progressPct].filter(value => value !== null && value !== undefined).join(' ')},
+    { accessorKey: 'status',   header: 'Status',   cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
+    { accessorKey: 'priority', header: 'Priority', cell: ({ getValue }) => <PriorityBadge priority={getValue() as string} /> , meta: { filterType: 'select' }},
     { accessorKey: 'dueDate',  header: 'Due',      cell: ({ getValue }) => {
       const d = getValue() as string
       if (!d) return '—'
       const overdue = isAfter(new Date(), new Date(d))
       return <span className={overdue ? 'text-red-600 font-medium' : ''}>{formatDate(d)}</span>
-    }},
+    }, meta: { filterType: 'date' }},
     { id: 'go', header: '', cell: ({ row }) => (
       <Button variant="ghost" size="icon" onClick={() => navigate(`/production/work-orders/${row.original.id}`)}>
         <ChevronRight className="h-4 w-4" />
@@ -326,18 +325,18 @@ function CustomerDetailPage() {
 
   const dispatchColumns: ColumnDef<any>[] = [
     { accessorKey: 'dnNo',          header: 'DN #',           cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
-    { accessorKey: 'dispatchDate',  header: 'Dispatch Date',  cell: ({ getValue }) => formatDate(getValue() as string) },
+    { accessorKey: 'dispatchDate',  header: 'Dispatch Date',  cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
     { accessorKey: 'transporter',   header: 'Transporter',    cell: ({ getValue }) => (getValue() as string) || '—' },
     { accessorKey: 'vehicleNo',     header: 'Vehicle',        cell: ({ getValue }) => (getValue() as string) || '—' },
-    { accessorKey: 'totalQty',      header: 'Qty' },
-    { accessorKey: 'status',        header: 'Status',         cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+    { accessorKey: 'totalQty',      header: 'Qty' , meta: { filterType: 'number' }},
+    { accessorKey: 'status',        header: 'Status',         cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
   ]
 
   const complaintColumns: ColumnDef<any>[] = [
     { accessorKey: 'complaintNo',   header: 'Complaint #',  cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
-    { accessorKey: 'complaintDate', header: 'Date',         cell: ({ getValue }) => formatDate(getValue() as string) },
+    { accessorKey: 'complaintDate', header: 'Date',         cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
     { accessorKey: 'severity',      header: 'Severity',     cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
-    { accessorKey: 'status',        header: 'Status',       cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+    { accessorKey: 'status',        header: 'Status',       cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     { accessorKey: 'description',   header: 'Issue',        cell: ({ getValue }) => (
       <span className="text-sm text-muted-foreground line-clamp-1 max-w-[220px]">{getValue() as string}</span>
     )},
@@ -345,24 +344,23 @@ function CustomerDetailPage() {
 
   const invoiceColumns: ColumnDef<any>[] = [
     { accessorKey: 'invNo',       header: 'Invoice #',    cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
-    { accessorKey: 'invoiceDate', header: 'Invoice Date', cell: ({ getValue }) => formatDate(getValue() as string) },
+    { accessorKey: 'invoiceDate', header: 'Invoice Date', cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
     { accessorKey: 'dueDate',     header: 'Due Date',     cell: ({ getValue }) => {
       const d = getValue() as string
       if (!d) return '—'
       const overdue = isAfter(new Date(), new Date(d))
       return <span className={overdue ? 'text-red-600 font-medium' : ''}>{formatDate(d)}</span>
-    }},
-    { accessorKey: 'totalAmount', header: 'Amount',       cell: ({ getValue }) => formatCurrency(parseFloat(getValue() as string) || 0) },
-    { accessorKey: 'paidAmount',  header: 'Paid',         cell: ({ getValue }) => formatCurrency(parseFloat(getValue() as string) || 0) },
+    }, meta: { filterType: 'date' }},
+    { accessorKey: 'totalAmount', header: 'Amount',       cell: ({ getValue }) => formatCurrency(parseFloat(getValue() as string) || 0) , meta: { filterType: 'number' }},
+    { accessorKey: 'paidAmount',  header: 'Paid',         cell: ({ getValue }) => formatCurrency(parseFloat(getValue() as string) || 0) , meta: { filterType: 'number' }},
     {
       id: 'balance',
       header: 'Balance',
       cell: ({ row }) => {
         const bal = Number(row.original.balance ?? 0)
         return <span className={bal > 0 ? 'font-semibold text-red-600' : 'text-emerald-600'}>{formatCurrency(bal)}</span>
-      },
-    },
-    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+      }, accessorFn: (record) => record?.balance},
+    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
   ]
 
   if (isLoading) return <MachineLoader label="Loading customer..." />
@@ -628,7 +626,7 @@ function CustomerDetailPage() {
               <Plus className="mr-1.5 h-4 w-4" /> Add Part
             </Button>
           </div>
-          <DataTable columns={itemColumns} data={custItems} emptyMessage="No parts registered for this customer yet" />
+          <DataTable<NonNullable<typeof custItems>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-master-customer-detail-1" columns={itemColumns} data={custItems} emptyMessage="No parts registered for this customer yet" />
         </TabsContent>
 
         {/* ── QUOTATIONS ── */}
@@ -642,7 +640,7 @@ function CustomerDetailPage() {
               <Plus className="mr-1.5 h-4 w-4" /> New Quotation
             </Button>
           </div>
-          <DataTable columns={quotationColumns} data={quotations} emptyMessage="No quotations sent to this customer" />
+          <DataTable<NonNullable<typeof quotations>[number], unknown> error={tableReadError1 ? String(tableReadError1) : undefined} onRetry={() => { void retryReadTable1() }} tableId="pages-master-customer-detail-2" columns={quotationColumns} data={quotations} emptyMessage="No quotations sent to this customer" />
         </TabsContent>
 
         {/* ── ORDERS ── */}
@@ -653,7 +651,7 @@ function CustomerDetailPage() {
               <Plus className="mr-1.5 h-4 w-4" /> New Order
             </Button>
           </div>
-          <DataTable columns={orderColumns} data={orders} emptyMessage="No orders placed by this customer" />
+          <DataTable<NonNullable<typeof orders>[number], unknown> error={tableReadError2 ? String(tableReadError2) : undefined} onRetry={() => { void retryReadTable2() }} tableId="pages-master-customer-detail-3" columns={orderColumns} data={orders} emptyMessage="No orders placed by this customer" />
         </TabsContent>
 
         {/* ── PRODUCTION ── */}
@@ -670,14 +668,14 @@ function CustomerDetailPage() {
                 <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
                 <p className="text-sm font-medium">{production.length} work order{production.length !== 1 ? 's' : ''} in production</p>
               </div>
-              <DataTable columns={productionColumns} data={production} emptyMessage="No active production" />
+              <DataTable<NonNullable<typeof production>[number], unknown> error={tableReadError3 ? String(tableReadError3) : undefined} onRetry={() => { void retryReadTable3() }} tableId="pages-master-customer-detail-4" columns={productionColumns} data={production} emptyMessage="No active production" />
             </>
           )}
         </TabsContent>
 
         {/* ── DISPATCHES ── */}
         <TabsContent value="dispatch" className="mt-4">
-          <DataTable columns={dispatchColumns} data={dispatches} emptyMessage="No dispatch notes for this customer" />
+          <DataTable<NonNullable<typeof dispatches>[number], unknown> error={tableReadError4 ? String(tableReadError4) : undefined} onRetry={() => { void retryReadTable4() }} tableId="pages-master-customer-detail-5" columns={dispatchColumns} data={dispatches} emptyMessage="No dispatch notes for this customer" />
         </TabsContent>
 
         {/* ── COMPLAINTS ── */}
@@ -688,7 +686,7 @@ function CustomerDetailPage() {
               {complaints.length} total
             </p>
           </div>
-          <DataTable columns={complaintColumns} data={complaints} emptyMessage="No complaints on record — great!" />
+          <DataTable<NonNullable<typeof complaints>[number], unknown> error={tableReadError5 ? String(tableReadError5) : undefined} onRetry={() => { void retryReadTable5() }} tableId="pages-master-customer-detail-6" columns={complaintColumns} data={complaints} emptyMessage="No complaints on record — great!" />
         </TabsContent>
 
         {/* ── INVOICES ── */}
@@ -704,7 +702,7 @@ function CustomerDetailPage() {
               </Button>
             )}
           </div>
-          <DataTable columns={invoiceColumns} data={invoices} emptyMessage="No invoices raised for this customer" />
+          <DataTable<NonNullable<typeof invoices>[number], unknown> error={tableReadError6 ? String(tableReadError6) : undefined} onRetry={() => { void retryReadTable6() }} tableId="pages-master-customer-detail-7" columns={invoiceColumns} data={invoices} emptyMessage="No invoices raised for this customer" />
         </TabsContent>
       </Tabs>
 

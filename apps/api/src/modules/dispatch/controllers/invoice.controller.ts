@@ -1,3 +1,4 @@
+import { tableQueryFor } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, or, ne, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -85,13 +86,19 @@ export const invoiceController = {
 
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        id: invoices.id, invNo: invoices.invNo, soId: invoices.soId, dnId: invoices.dnId, customerId: invoices.customerId,
+        invoiceDate: invoices.invoiceDate, dueDate: invoices.dueDate, subtotal: invoices.subtotal, taxAmount: invoices.taxAmount,
+        discountAmount: invoices.discountAmount, totalAmount: invoices.totalAmount, paidAmount: invoices.paidAmount,
+        status: invoices.status, createdAt: invoices.createdAt, 'customer.name': customers.name,
+      }, invoices.id)
       const params = req.query as unknown as InvoiceListQuery
       const { page, pageSize, offset } = pageOf(params)
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         params.status ? eq(invoices.status, params.status as InvoiceStatus) : undefined,
         params.customerId ? eq(invoices.customerId, params.customerId) : undefined,
         params.search ? or(ilike(invoices.invNo, `%${params.search}%`), ilike(customers.name, `%${params.search}%`)) : undefined,
-      ])
+      ]))
 
       const rows = await db
         .select({
@@ -118,7 +125,7 @@ export const invoiceController = {
         .where(where)
         .limit(pageSize)
         .offset(offset)
-        .orderBy(desc(invoices.createdAt))
+        .orderBy(...tq.orderBy(desc(invoices.createdAt)))
 
       const [{ total: totalRows }] = await db
         .select({ total: count() })

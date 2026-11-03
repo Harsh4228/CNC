@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, or, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -13,13 +14,17 @@ type RfqStatus = typeof rfqs.$inferSelect['status']
 export const rfqController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        ...tableColumns(rfqs, ['id', 'rfqNo', 'customerId', 'receivedDate', 'requiredBy', 'status', 'createdAt']),
+        'customer.name': customers.name, 'customer.code': customers.code,
+      }, rfqs.id)
       const params = req.query as unknown as ListParams
       const { page, pageSize, offset } = pageOf(params)
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         params.status ? eq(rfqs.status, params.status as RfqStatus) : undefined,
         params.customerId ? eq(rfqs.customerId, params.customerId) : undefined,
         params.search ? or(ilike(rfqs.rfqNo, `%${params.search}%`), ilike(customers.name, `%${params.search}%`)) : undefined,
-      ])
+      ]))
 
       const rows = await db
         .select({
@@ -38,7 +43,7 @@ export const rfqController = {
         .where(where)
         .limit(pageSize)
         .offset(offset)
-        .orderBy(desc(rfqs.createdAt))
+        .orderBy(...tq.orderBy(desc(rfqs.createdAt)))
 
       const ids = rows.map(r => r.id)
       const counts = ids.length

@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -140,18 +141,19 @@ const replaceItemLinks = async (
 export const itemController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(items, ['id', 'code', 'name', 'category', 'drawingNo', 'materialSpec', 'unit', 'customerId', 'isActive', 'customerPartNo', 'status', 'itemType', 'handlingCharge']), items.id)
       const params = listParams(req)
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         searchOn(params.search, items.name, items.code, items.drawingNo),
         params.isActive !== undefined ? eq(items.isActive, params.isActive) : undefined,
-      ])
+      ]))
       const result = await paginate(params, items, where, (limit, offset) =>
         db.select({ ...itemCols, customerName: customers.name })
           .from(items)
           .leftJoin(customers, eq(items.customerId, customers.id))
           .where(where)
           // Newest first (code as a tie-breaker so paging stays stable)
-          .orderBy(desc(items.createdAt), asc(items.code))
+          .orderBy(...tq.orderBy(desc(items.createdAt), asc(items.code)))
           .limit(limit)
           .offset(offset))
       const rows = result.items.map(({ customerName, ...r }) => ({ ...r, customer: customerName ? { name: customerName } : null }))

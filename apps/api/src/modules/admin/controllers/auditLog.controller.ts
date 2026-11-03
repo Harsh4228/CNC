@@ -1,3 +1,4 @@
+import { tableQueryFor } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { and, count, desc, eq, gte, ilike, lte, or, SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -8,6 +9,7 @@ import type { AuditLogParams } from '../admin.types'
 export const auditLogController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, { id: auditLogs.id, userId: auditLogs.userId, action: auditLogs.action, entityType: auditLogs.entityType, entityId: auditLogs.entityId, ipAddress: auditLogs.ipAddress, createdAt: auditLogs.createdAt }, auditLogs.id)
       const params = req.query as unknown as AuditLogParams
       const page = params.page ?? 1
       const pageSize = params.pageSize ?? 50
@@ -23,7 +25,7 @@ export const auditLogController = {
         const cond = or(ilike(auditLogs.entityType, term), ilike(auditLogs.action, term), ilike(users.email, term))
         if (cond) conditions.push(cond)
       }
-      const where = conditions.length ? and(...conditions) : undefined
+      const where = tq.whereWith(conditions.length ? and(...conditions) : undefined)
 
       const [items, [{ total }]] = await Promise.all([
         db
@@ -42,7 +44,7 @@ export const auditLogController = {
           .from(auditLogs)
           .leftJoin(users, eq(auditLogs.userId, users.id))
           .where(where)
-          .orderBy(desc(auditLogs.createdAt))
+          .orderBy(...tq.orderBy(desc(auditLogs.createdAt)))
           .limit(pageSize)
           .offset((page - 1) * pageSize),
         db

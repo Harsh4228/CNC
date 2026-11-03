@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -15,15 +16,16 @@ import { formatDate } from '@/lib/utils'
 import { Package, CheckCircle, AlertTriangle } from 'lucide-react'
 
 export default function FixtureAssets() {
+  const tableQuery = useTableQuery('pages-toolroom-fixture-assets')
+
+
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [deleteId, setDeleteId] = useState<string | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['fixtures', page, search],
-    queryFn: () => toolroomApi.getFixtures({ page, limit: 20, search: search || undefined }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['fixtures', ...tableQuery.queryKey],
+    queryFn: () => toolroomApi.getFixtures({ ...tableQuery.params }),
   })
 
   const deleteMutation = useMutation({
@@ -41,11 +43,11 @@ export default function FixtureAssets() {
   const columns: ColumnDef<any>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'assetType', header: 'Type' },
+    { accessorKey: 'assetType', header: 'Type' , meta: { filterType: 'select' }},
     { accessorKey: 'notes', header: 'Notes', cell: ({ getValue }) => <span className="text-muted-foreground">{(getValue() as string) || '—'}</span> },
     { accessorKey: 'currentLocation', header: 'Location', cell: ({ getValue }) => (getValue() as string) || '—' },
-    { accessorKey: 'lastUsedAt', header: 'Last Used', cell: ({ getValue }) => formatDate(getValue() as string) },
-    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+    { accessorKey: 'lastUsedAt', header: 'Last Used', cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
+    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
@@ -76,14 +78,14 @@ export default function FixtureAssets() {
         <KPICard title="In Maintenance" value={maintenance} icon={Wrench} color="yellow" />
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => toolroomApi.getFixtures({ ...params }))}
         columns={columns}
         data={allItems}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search fixtures..."
       />
 

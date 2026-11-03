@@ -1,7 +1,7 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { AlertTriangle, Undo2 } from 'lucide-react'
-import { useState } from 'react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -40,17 +40,19 @@ type ToolIssueRow = {
 }
 
 export default function ToolCrib() {
-  const qc = useQueryClient()
-  const [issuePage, setIssuePage] = useState(1)
+  const tableQuery = useTableQuery('pages-toolroom-tool-crib-3')
 
-  const { data: toolsData, isLoading } = useQuery({
+
+  const qc = useQueryClient()
+
+  const { data: toolsData, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['toolroom-tools'],
     queryFn: () => toolroomApi.getTools(),
   })
 
-  const { data: openIssues, isLoading: issuesLoading } = useQuery({
-    queryKey: ['tool-issues', 'open', issuePage],
-    queryFn: () => toolroomApi.getToolIssues({ status: 'open', page: issuePage, limit: 20 }),
+  const { data: openIssues, isLoading: issuesLoading , error: tableError2, refetch: retryTable2 } = useQuery({
+    queryKey: ['tool-issues', 'open', ...tableQuery.queryKey],
+    queryFn: () => toolroomApi.getToolIssues({ status: 'open', ...tableQuery.params }),
   })
 
   const returnMutation = useMutation({
@@ -74,7 +76,7 @@ export default function ToolCrib() {
   const toolColumns: ColumnDef<ToolRow>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'toolType', header: 'Type', cell: ({ getValue }) => (getValue() as string) || '—' },
+    { accessorKey: 'toolType', header: 'Type', cell: ({ getValue }) => (getValue() as string) || '—' , meta: { filterType: 'select' }},
     { id: 'life', header: 'Life Remaining', cell: ({ row }) => lifeCell(row.original) },
     ...(showCost
       ? [{
@@ -85,25 +87,24 @@ export default function ToolCrib() {
       : []),
     {
       accessorKey: 'isActive', header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} />, meta: { filterType: 'select' }},
   ]
 
   const alertColumns: ColumnDef<ToolRow>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Tool Name' },
-    { accessorKey: 'toolType', header: 'Type', cell: ({ getValue }) => (getValue() as string) || '—' },
+    { accessorKey: 'toolType', header: 'Type', cell: ({ getValue }) => (getValue() as string) || '—' , meta: { filterType: 'select' }},
     { id: 'life', header: 'Life Left', cell: ({ row }) => lifeCell(row.original) },
     { id: 'alert', header: 'Alert', cell: () => <Badge variant="destructive">Low Life</Badge> },
   ]
 
   const issueColumns: ColumnDef<ToolIssueRow>[] = [
-    { id: 'tool', header: 'Tool', cell: ({ row }) => <span className="font-mono">{row.original.toolCode ?? '—'}</span> },
+    { id: 'tool', header: 'Tool', cell: ({ row }) => <span className="font-mono">{row.original.toolCode ?? '—'}</span> , accessorFn: (record) => record?.toolCode},
     { accessorKey: 'toolName', header: 'Name', cell: ({ getValue }) => (getValue() as string) || '—' },
     { accessorKey: 'jcNo', header: 'Job Card', cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || '—'}</span> },
     { accessorKey: 'issuedToName', header: 'Issued To', cell: ({ getValue }) => (getValue() as string) || '—' },
-    { accessorKey: 'outstandingQty', header: 'Qty Out' },
-    { accessorKey: 'issuedAt', header: 'Issued At', cell: ({ getValue }) => <span className="text-xs">{formatDateTime(getValue() as string)}</span> },
+    { accessorKey: 'outstandingQty', header: 'Qty Out' , meta: { filterType: 'number' }},
+    { accessorKey: 'issuedAt', header: 'Issued At', cell: ({ getValue }) => <span className="text-xs">{formatDateTime(getValue() as string)}</span> , meta: { filterType: 'date' }},
     {
       id: 'actions', header: '',
       cell: ({ row }) => (
@@ -135,18 +136,18 @@ export default function ToolCrib() {
           <TabsTrigger value="issued">Issued ({openIssues?.total ?? 0})</TabsTrigger>
         </TabsList>
         <TabsContent value="tools" className="mt-4">
-          <DataTable columns={toolColumns} data={tools} isLoading={isLoading} />
+          <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-toolroom-tool-crib-1" columns={toolColumns} data={tools} isLoading={isLoading} />
         </TabsContent>
         <TabsContent value="alerts" className="mt-4">
-          <DataTable columns={alertColumns} data={lowLifeTools} emptyMessage="No tools with low life remaining" />
+          <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-toolroom-tool-crib-2" columns={alertColumns} data={lowLifeTools} emptyMessage="No tools with low life remaining" />
         </TabsContent>
         <TabsContent value="issued" className="mt-4">
-          <DataTable
+          <DataTable error={tableError2 ? String(tableError2) : undefined} onRetry={() => { void retryTable2() }} capabilities={openIssues?.tableCapabilities} onExport={() => tableQuery.exportAll<ToolIssueRow>(params => toolroomApi.getToolIssues({ status: 'open', ...params }))}
             columns={issueColumns}
             data={openIssues?.items ?? []}
             isLoading={issuesLoading}
             pagination={openIssues ? { page: openIssues.page, limit: openIssues.pageSize, total: openIssues.total, totalPages: openIssues.totalPages } : undefined}
-            onPageChange={setIssuePage}
+            {...tableQuery.tableProps}
             emptyMessage="No tools currently issued"
           />
         </TabsContent>

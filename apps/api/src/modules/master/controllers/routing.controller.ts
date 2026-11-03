@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -113,14 +114,15 @@ export const findRouting = async (id: string) => {
 export const routingController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(itemRoutings, ['id', 'itemId', 'isActive', 'approvedBy', 'approvedAt', 'drawingRevisionId', 'needsReview', 'createdAt', 'updatedAt']), itemRoutings.id)
       const params = listParams(req)
       const { page, pageSize, offset } = getPagination(params)
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         searchOn(params.search, items.name, items.code, items.drawingNo),
         params.itemId ? eq(itemRoutings.itemId, params.itemId) : undefined,
         // One routing per item: older (inactive) rows exist only for job-card history and are never listed
         eq(itemRoutings.isActive, true),
-      ])
+      ]))
       const opCount = db
         .select({ routingId: routingOperations.routingId, n: sql<number>`count(*)::int`.as('n') })
         .from(routingOperations)
@@ -140,7 +142,7 @@ export const routingController = {
           .leftJoin(drawingRevisions, eq(itemRoutings.drawingRevisionId, drawingRevisions.id))
           .leftJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
           .where(where)
-          .orderBy(desc(itemRoutings.createdAt))
+          .orderBy(...tq.orderBy(desc(itemRoutings.createdAt)))
           .limit(pageSize)
           .offset(offset),
         db.select({ total: count() }).from(itemRoutings).leftJoin(items, eq(itemRoutings.itemId, items.id)).where(where),

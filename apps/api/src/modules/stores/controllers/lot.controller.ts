@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, or, ilike, count, desc } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -16,14 +17,15 @@ import { round3, pageOf, whereOf, isExpired, availableBalance, statusAfterQtyCha
 export const lotController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(materialLots, ['id', 'lotNo', 'materialId', 'qtyReceived', 'qtyAvailable', 'unit', 'supplierLotNo', 'expiryDate', 'storageLocation', 'status']), materialLots.id)
       const params = req.query as unknown as LotListQuery
       const { page, pageSize, offset } = pageOf(params)
       const s = params.search ? `%${params.search}%` : undefined
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         params.materialId ? eq(materialLots.materialId, params.materialId) : undefined,
         params.status ? eq(materialLots.status, params.status) : undefined,
         s ? or(ilike(materialLots.lotNo, s), ilike(materials.name, s), ilike(materials.code, s)) : undefined,
-      ])
+      ]))
 
       const lots = await db
         .select({ ...lotColumns, material: { code: materials.code, name: materials.name } })
@@ -31,7 +33,7 @@ export const lotController = {
         .leftJoin(materials, eq(materialLots.materialId, materials.id))
         .leftJoin(goodsReceipts, eq(materialLots.grId, goodsReceipts.id))
         .where(where)
-        .orderBy(desc(materialLots.createdAt))
+        .orderBy(...tq.orderBy(desc(materialLots.createdAt)))
         .limit(pageSize)
         .offset(offset)
 

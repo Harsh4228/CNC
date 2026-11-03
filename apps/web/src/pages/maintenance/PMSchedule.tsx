@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -14,14 +15,16 @@ import { formatDate } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 
 export default function PMSchedule() {
+  const tableQuery = useTableQuery('pages-maintenance-pmschedule')
+
+
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [page, setPage] = useState(1)
   const [completeId, setCompleteId] = useState<string | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['pm-schedules', page],
-    queryFn: () => maintenanceApi.getPMSchedules({ page, pageSize: 20 }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['pm-schedules', ...tableQuery.queryKey],
+    queryFn: () => maintenanceApi.getPMSchedules({ ...tableQuery.params }),
   })
 
   const completeMutation = useMutation({
@@ -48,18 +51,15 @@ export default function PMSchedule() {
     {
       accessorKey: 'pmType',
       header: 'PM Task',
-      cell: ({ getValue }) => <span className="text-sm font-medium">{getValue() as string}</span>,
-    },
+      cell: ({ getValue }) => <span className="text-sm font-medium">{getValue() as string}</span>, meta: { filterType: 'select' }},
     {
       accessorKey: 'frequencyDays',
       header: 'Frequency',
-      cell: ({ getValue }) => `Every ${getValue()} days`,
-    },
+      cell: ({ getValue }) => `Every ${getValue()} days`, meta: { filterType: 'number' }},
     {
       accessorKey: 'lastDoneAt',
       header: 'Last Done',
-      cell: ({ getValue }) => getValue() ? formatDate(getValue() as string) : <span className="text-muted-foreground text-sm">Never</span>,
-    },
+      cell: ({ getValue }) => getValue() ? formatDate(getValue() as string) : <span className="text-muted-foreground text-sm">Never</span>, meta: { filterType: 'date' }},
     {
       accessorKey: 'nextDueAt',
       header: 'Next Due',
@@ -73,8 +73,7 @@ export default function PMSchedule() {
             {od && <AlertTriangle className="ml-1 inline h-3 w-3" />}
           </span>
         )
-      },
-    },
+      }, meta: { filterType: 'date' }},
     {
       id: 'actions',
       header: 'Actions',
@@ -101,12 +100,12 @@ export default function PMSchedule() {
         <KPICard title="Total Schedules" value={totalSchedules} icon={Wrench} color="blue" />
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => maintenanceApi.getPMSchedules({ ...params }))}
         columns={columns}
         data={allPMs}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: Math.ceil(data.total / data.pageSize) } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
       />
 
       <ConfirmDialog

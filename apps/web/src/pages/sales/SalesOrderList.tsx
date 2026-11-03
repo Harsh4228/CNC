@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 ﻿import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -14,13 +15,13 @@ import { cn } from '@/lib/utils'
 import type { SalesOrder } from '@/types'
 
 export default function SalesOrderList() {
-  const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
+  const tableQuery = useTableQuery('pages-sales-sales-order-list')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['sales-orders', page, search],
-    queryFn: () => salesApi.getOrders({ page, limit: 20, search }),
+
+  const navigate = useNavigate()
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['sales-orders', ...tableQuery.queryKey],
+    queryFn: () => salesApi.getOrders({ ...tableQuery.params }),
   })
 
   const columns: ColumnDef<SalesOrder>[] = [
@@ -32,8 +33,7 @@ export default function SalesOrderList() {
     {
       id: 'customer',
       header: 'Customer',
-      cell: ({ row }) => (row.original as any).customer?.name || row.original.customerId || '-',
-    },
+      cell: ({ row }) => (row.original as any).customer?.name || row.original.customerId || '-', accessorFn: (record) => record?.customerId},
     {
       accessorKey: 'customerPoNo',
       header: 'Customer PO#',
@@ -55,13 +55,11 @@ export default function SalesOrderList() {
             {formatDate(d)}
           </span>
         )
-      },
-    },
+      }, meta: { filterType: 'date' }},
     {
       accessorKey: 'status',
       header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
     {
       id: 'dispatch',
       header: 'Dispatch',
@@ -107,14 +105,14 @@ export default function SalesOrderList() {
         }
       />
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SalesOrder>(params => salesApi.getOrders({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search orders..."
         onRowClick={(row) => navigate(`/sales/orders/${row.id}`)}
       />

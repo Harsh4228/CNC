@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -13,12 +14,13 @@ export const ledgerController = {
   // Stock ledger / transaction history
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(stockLedger, ['id', 'txnType', 'qty', 'referenceId', 'referenceType', 'txnDate', 'balanceAfter', 'notes']), stockLedger.id)
       const params = req.query as unknown as LedgerQuery
       const { page, pageSize, offset } = pageOf(params, 30)
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         params.materialId ? eq(stockLedger.materialId, params.materialId) : undefined,
         params.txnType ? eq(stockLedger.txnType, params.txnType) : undefined,
-      ])
+      ]))
 
       const ledger = await db
         .select({
@@ -37,7 +39,7 @@ export const ledgerController = {
         .leftJoin(materials, eq(stockLedger.materialId, materials.id))
         .leftJoin(materialLots, eq(stockLedger.lotId, materialLots.id))
         .where(where)
-        .orderBy(desc(stockLedger.txnDate))
+        .orderBy(...tq.orderBy(desc(stockLedger.txnDate)))
         .limit(pageSize)
         .offset(offset)
 

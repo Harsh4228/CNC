@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { authenticate } from '@/middleware/auth'
 import { requireInternal } from '@/middleware/rbac'
+import { tableQueryRouteGuard } from '@/middleware/tableQueryRoutes'
 
 import authRoutes from './auth/auth.routes'
 import masterRoutes from './master/master.routes'
@@ -37,7 +38,7 @@ router.get('/health', (_req, res) => {
 router.use('/auth', authRoutes)
 
 // Staff-only modules: authenticated AND not a CUSTOMER login. Customers only ever reach /portal.
-const staff = [authenticate, requireInternal]
+const staff = [authenticate, requireInternal, tableQueryRouteGuard]
 
 // Roles & permissions (Admin → Roles & Permissions)
 router.use('/access', ...staff, accessRoutes)

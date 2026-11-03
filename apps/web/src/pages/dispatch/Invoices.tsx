@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -17,15 +18,16 @@ import { Receipt, Clock, IndianRupee } from 'lucide-react'
 import type { Invoice } from '@/types'
 
 export default function Invoices() {
+  const tableQuery = useTableQuery('pages-dispatch-invoices')
+
+
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [sendId, setSendId] = useState<string | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['invoices', page, search],
-    queryFn: () => dispatchApi.getInvoices({ page, limit: 20, search }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['invoices', ...tableQuery.queryKey],
+    queryFn: () => dispatchApi.getInvoices({ ...tableQuery.params }),
   })
 
   const sendMutation = useMutation({
@@ -44,7 +46,7 @@ export default function Invoices() {
     { accessorKey: 'invNo', header: 'Invoice#', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
     { id: 'customer', header: 'Customer', cell: ({ row }) => (row.original as any).customer?.name || '-' },
     { id: 'dn', header: 'DN#', cell: ({ row }) => (row.original as any).dispatchNote?.dnNo || '-' },
-    { accessorKey: 'invoiceDate', header: 'Invoice Date', cell: ({ getValue }) => formatDate(getValue() as string) },
+    { accessorKey: 'invoiceDate', header: 'Invoice Date', cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
     {
       accessorKey: 'dueDate', header: 'Due Date',
       cell: ({ getValue, row }) => {
@@ -55,12 +57,11 @@ export default function Invoices() {
             {formatDate(d)}{od && <AlertTriangle className="ml-1 inline h-3 w-3" />}
           </span>
         )
-      },
-    },
-    { accessorKey: 'totalAmount', header: 'Amount', cell: ({ getValue }) => <span className="font-medium">{formatCurrency(Number(getValue()) || 0)}</span> },
-    { accessorKey: 'taxAmount', header: 'Tax', cell: ({ getValue }) => formatCurrency(Number(getValue()) || 0) },
-    { accessorKey: 'balanceDue', header: 'Balance', cell: ({ getValue }) => formatCurrency(Number(getValue()) || 0) },
-    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+      }, meta: { filterType: 'date' }},
+    { accessorKey: 'totalAmount', header: 'Amount', cell: ({ getValue }) => <span className="font-medium">{formatCurrency(Number(getValue()) || 0)}</span> , meta: { filterType: 'number' }},
+    { accessorKey: 'taxAmount', header: 'Tax', cell: ({ getValue }) => formatCurrency(Number(getValue()) || 0) , meta: { filterType: 'number' }},
+    { accessorKey: 'balanceDue', header: 'Balance', cell: ({ getValue }) => formatCurrency(Number(getValue()) || 0) , meta: { filterType: 'date' }},
+    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
@@ -93,14 +94,14 @@ export default function Invoices() {
         <KPICard title="Outstanding" value={formatCurrency(totalOutstanding)} icon={IndianRupee} color="yellow" />
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Invoice>(params => dispatchApi.getInvoices({ ...params }))}
         columns={columns}
         data={allInvoices}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search invoices..."
       />
 

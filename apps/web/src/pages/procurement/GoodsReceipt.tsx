@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ColumnDef } from '@tanstack/react-table'
@@ -27,13 +28,15 @@ type GrnRow = {
 }
 
 export default function GoodsReceipt() {
+  const tableQuery = useTableQuery('pages-procurement-goods-receipt')
+
+
   const navigate = useNavigate()
-  const [page, setPage] = useState(1)
   const [selectedGrn, setSelectedGrn] = useState<string | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['grns', page],
-    queryFn: () => procurementApi.getGRNs({ page, pageSize: 20 }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['grns', ...tableQuery.queryKey],
+    queryFn: () => procurementApi.getGRNs({ ...tableQuery.params }),
     select: (d: any) => d,
   })
 
@@ -58,8 +61,7 @@ export default function GoodsReceipt() {
           <p className="text-sm font-medium">{row.original.vendor?.name || '-'}</p>
           <p className="text-xs text-muted-foreground font-mono">{row.original.vendor?.code}</p>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.vendor?.name, record?.vendor?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'po',
       header: 'Against PO',
@@ -70,8 +72,7 @@ export default function GoodsReceipt() {
             <p className="text-xs text-muted-foreground">{row.original.po.poType}</p>
           </div>
         ) : <Badge variant="outline" className="text-xs">Without PO</Badge>
-      ),
-    },
+      ), accessorFn: (record) => [record?.po, record?.po?.poNo, record?.po?.poType].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'challan',
       header: 'Challan / Vehicle',
@@ -81,18 +82,15 @@ export default function GoodsReceipt() {
           {row.original.vehicleNo && <p className="text-muted-foreground">Vehicle: {row.original.vehicleNo}</p>}
           {!row.original.challanNo && !row.original.vehicleNo && <span className="text-muted-foreground">—</span>}
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.challanNo, record?.challanDate, record?.vehicleNo].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'receivedDate',
       header: 'Received Date',
-      cell: ({ getValue }) => <span className="text-sm">{formatDate(getValue() as string)}</span>,
-    },
+      cell: ({ getValue }) => <span className="text-sm">{formatDate(getValue() as string)}</span>, meta: { filterType: 'date' }},
     {
       accessorKey: 'createdAt',
       header: 'Entered At',
-      cell: ({ getValue }) => <span className="text-xs text-muted-foreground">{formatDateTime(getValue() as string)}</span>,
-    },
+      cell: ({ getValue }) => <span className="text-xs text-muted-foreground">{formatDateTime(getValue() as string)}</span>, meta: { filterType: 'date' }},
     {
       id: 'actions',
       header: '',
@@ -113,12 +111,12 @@ export default function GoodsReceipt() {
         actions={<Button onClick={() => navigate('/procurement/grn/new')}><Plus className="mr-2 h-4 w-4" />Receive Without PO</Button>}
       />
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<GrnRow>(params => procurementApi.getGRNs({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchPlaceholder="Search GRNs..."
       />
 

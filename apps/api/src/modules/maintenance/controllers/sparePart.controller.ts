@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, ilike, or, sql, SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -58,6 +59,7 @@ const moveStock = async (id: string, delta: number) => {
 export const sparePartController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(spareParts, ['id', 'code', 'partNo', 'name', 'machineId', 'unit', 'quantity', 'minQuantity', 'storageLocation', 'supplier']), spareParts.id)
       const role = req.user?.role
       const params = req.query as unknown as ListSparePartsQuery
       const page = params.page ?? 1
@@ -76,8 +78,8 @@ export const sparePartController = {
         db
           .select(sparePartColumns)
           .from(spareParts)
-          .where(and(...conditions))
-          .orderBy(spareParts.name)
+          .where(tq.whereWith(and(...conditions)))
+          .orderBy(...tq.orderBy(spareParts.name))
           .limit(pageSize)
           .offset(offset),
         db
@@ -87,7 +89,7 @@ export const sparePartController = {
             totalValue: sql<string>`COALESCE(SUM(${spareParts.quantity} * COALESCE(${spareParts.unitCost}, 0)), 0)`,
           })
           .from(spareParts)
-          .where(and(...conditions)),
+          .where(tq.whereWith(and(...conditions))),
       ])
 
       const r = {

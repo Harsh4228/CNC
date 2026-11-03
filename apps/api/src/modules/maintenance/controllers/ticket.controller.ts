@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, or, sql, SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
@@ -43,6 +44,7 @@ const ticketStatusGuard = async (id: string, allowed: TicketStatus[], action: st
 export const ticketController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(maintenanceTickets, ['id', 'ticketNo', 'machineId', 'ticketType', 'reportedAt', 'priority', 'status', 'description', 'resolution', 'createdAt']), maintenanceTickets.id)
       const { mine, reportedBy, ...query } = req.query as unknown as ListTicketsQuery
       // Operators only ever see the tickets they reported
       const onlyMine = mine || req.user?.role === 'OPERATOR'
@@ -89,13 +91,13 @@ export const ticketController = {
         .from(maintenanceTickets)
         .leftJoin(machines, eq(maintenanceTickets.machineId, machines.id))
         .leftJoin(employees, eq(maintenanceTickets.assignedTo, employees.id))
-        .where(where(conditions))
+        .where(tq.whereWith(where(conditions)))
         .limit(pageSize)
         .offset(offset)
-        .orderBy(desc(maintenanceTickets.createdAt))
+        .orderBy(...tq.orderBy(desc(maintenanceTickets.createdAt)))
 
       const [[{ total }], [agg]] = await Promise.all([
-        db.select({ total: count() }).from(maintenanceTickets).where(where(conditions)),
+        db.select({ total: count() }).from(maintenanceTickets).where(tq.whereWith(where(conditions))),
         db
           .select({
             open: sql<number>`COUNT(*) FILTER (WHERE ${maintenanceTickets.status} = 'OPEN')::int`,
@@ -104,7 +106,7 @@ export const ticketController = {
             critical: sql<number>`COUNT(*) FILTER (WHERE ${maintenanceTickets.priority} = 'CRITICAL' AND ${maintenanceTickets.status} NOT IN ('RESOLVED', 'CLOSED'))::int`,
           })
           .from(maintenanceTickets)
-          .where(where(scope)),
+          .where(tq.whereWith(where(scope))),
       ])
 
       sendPage(res, {

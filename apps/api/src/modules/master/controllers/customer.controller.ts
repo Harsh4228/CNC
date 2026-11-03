@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -38,13 +39,14 @@ const findInvoices = async (customerId: string) => {
 export const customerController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(customers, ['id', 'code', 'name', 'contactPerson', 'phone', 'email', 'address', 'city', 'state', 'gstNumber', 'creditTermsDays', 'notes', 'isActive']), customers.id)
       const params = listParams(req)
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         searchOn(params.search, customers.name, customers.code),
         params.isActive !== undefined ? eq(customers.isActive, params.isActive) : undefined,
-      ])
+      ]))
       const result = await paginate(params, customers, where, (limit, offset) =>
-        db.select(customerCols).from(customers).where(where).orderBy(asc(customers.name)).limit(limit).offset(offset))
+        db.select(customerCols).from(customers).where(where).orderBy(...tq.orderBy(asc(customers.name))).limit(limit).offset(offset))
       sendPage(res, result)
     } catch (err) { next(err) }
   },

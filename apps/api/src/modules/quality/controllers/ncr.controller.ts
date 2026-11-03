@@ -1,5 +1,6 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
-import { eq, count, desc, ilike, or } from 'drizzle-orm'
+import { eq, count, desc, ilike, or, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { ncr, jobCards } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
@@ -36,9 +37,13 @@ const disposeNcr = async (id: string, disposition: Disposition, disposedBy: stri
 export const ncrController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        ...tableColumns(ncr, ['id', 'ncrNo', 'jobCardId', 'inspectionId', 'qty', 'description', 'disposition', 'dispositionAt', 'capaId', 'createdAt']),
+        jcNo: jobCards.jcNo, status: { kind: 'text', expression: sql`case when ${ncr.disposition} is not null then 'CLOSED' else 'OPEN' end` },
+      }, ncr.id)
       const params = q<NcrListParams>(req)
       const { page, pageSize, offset } = paging(params)
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         params.jobCardId ? eq(ncr.jobCardId, params.jobCardId) : undefined,
         params.disposition ? eq(ncr.disposition, params.disposition) : undefined,
         params.search
@@ -48,7 +53,7 @@ export const ncrController = {
             ilike(jobCards.jcNo, `%${params.search}%`),
           )
           : undefined,
-      ])
+      ]))
       const list = await db
         .select({ ...ncrColumns, jcNo: jobCards.jcNo })
         .from(ncr)
@@ -56,7 +61,7 @@ export const ncrController = {
         .where(where)
         .limit(pageSize)
         .offset(offset)
-        .orderBy(desc(ncr.createdAt))
+        .orderBy(...tq.orderBy(desc(ncr.createdAt)))
       const [{ total }] = await db
         .select({ total: count() })
         .from(ncr)

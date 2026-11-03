@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ColumnDef } from '@tanstack/react-table'
@@ -34,14 +35,15 @@ type ProgramRow = {
 }
 
 export default function NCPrograms() {
+  const tableQuery = useTableQuery('pages-engineering-ncprograms')
+
+
   const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [historyProgram, setHistoryProgram] = useState<ProgramRow | null>(null)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['nc-programs', page, search],
-    queryFn: () => engineeringApi.getNCPrograms({ page, pageSize: 20, search: search || undefined }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['nc-programs', ...tableQuery.queryKey],
+    queryFn: () => engineeringApi.getNCPrograms({ ...tableQuery.params }),
     select: (d: any) => d,
   })
 
@@ -60,8 +62,7 @@ export default function NCPrograms() {
           <p className="font-mono font-medium text-sm">{r.programNo}</p>
           {r.description && <p className="text-xs text-muted-foreground truncate max-w-48">{r.description}</p>}
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.programNo, record?.description].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'item',
       header: 'Part / Item',
@@ -70,8 +71,7 @@ export default function NCPrograms() {
           <p className="font-medium text-sm">{r.item?.name || '-'}</p>
           <p className="text-xs text-muted-foreground font-mono">{r.item?.code}</p>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.item?.name, record?.item?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'machine',
       header: 'Machine type',
@@ -80,8 +80,7 @@ export default function NCPrograms() {
           <p className="text-sm">{r.machineType || '-'}{r.controller ? <span className="text-xs text-muted-foreground"> · {r.controller}</span> : null}</p>
           {r.machine?.code && <p className="text-xs text-muted-foreground font-mono">proven on {r.machine.code}</p>}
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.machineType, record?.controller, record?.machine?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'version',
       header: 'Released',
@@ -89,8 +88,7 @@ export default function NCPrograms() {
         r.currentVersion
           ? <Badge variant="success" className="font-mono">v{r.currentVersion.version}</Badge>
           : <span className="text-xs text-amber-700">None released</span>
-      ),
-    },
+      ), accessorFn: (record) => [record?.currentVersion, record?.currentVersion?.version].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'file',
       header: 'Download',
@@ -103,15 +101,13 @@ export default function NCPrograms() {
         ) : (
           <span className="text-xs text-muted-foreground">No file</span>
         )
-      },
-    },
+      }, accessorFn: (record) => record?.currentVersion?.filePath},
     {
       id: 'date',
       header: 'Created',
       cell: ({ row: { original: r } }) => (
         <span className="text-xs text-muted-foreground">{formatDate(r.createdAt)}</span>
-      ),
-    },
+      ), accessorFn: (record) => record?.createdAt},
     {
       id: 'actions',
       header: '',
@@ -136,14 +132,14 @@ export default function NCPrograms() {
         }
       />
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<ProgramRow>(params => engineeringApi.getNCPrograms({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: Math.ceil(data.total / data.pageSize) } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search by program no. or part..."
       />
 

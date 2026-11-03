@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line } from 'recharts'
@@ -23,14 +24,16 @@ function getDateRange(period: string): { fromDate: string; toDate: string } {
 }
 
 export default function EmployeeProductivity() {
+  const tableQuery = useTableQuery('pages-hr-employee-productivity')
+
+
   const [period, setPeriod] = useState('THIS_MONTH')
-  const [page, setPage] = useState(1)
 
   const { fromDate, toDate } = getDateRange(period)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['employee-productivity', period, page],
-    queryFn: () => hrApi.getProductivity({ fromDate, toDate, page, pageSize: 50 }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['employee-productivity', period, ...tableQuery.queryKey],
+    queryFn: () => hrApi.getProductivity({ fromDate, toDate, ...tableQuery.params }),
   })
 
   const records: any[] = data?.items ?? []
@@ -44,28 +47,23 @@ export default function EmployeeProductivity() {
     {
       id: 'employee',
       header: 'Employee',
-      cell: ({ row }) => row.original.employeeName ?? <span className="text-muted-foreground font-mono text-xs">{row.original.employeeId?.slice(0, 8)}</span>,
-    },
+      cell: ({ row }) => row.original.employeeName ?? <span className="text-muted-foreground font-mono text-xs">{row.original.employeeId?.slice(0, 8)}</span>, accessorFn: (record) => [record?.employeeName, record?.employeeId].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'department',
       header: 'Dept',
-      cell: ({ row }) => row.original.department ?? <span className="text-muted-foreground">—</span>,
-    },
+      cell: ({ row }) => row.original.department ?? <span className="text-muted-foreground">—</span>, accessorFn: (record) => record?.department},
     {
       accessorKey: 'workDate',
       header: 'Date',
-      cell: ({ getValue }) => formatDate(getValue() as string),
-    },
+      cell: ({ getValue }) => formatDate(getValue() as string), meta: { filterType: 'date' }},
     {
       accessorKey: 'goodQty',
       header: 'Good Qty',
-      cell: ({ getValue }) => <span className="font-medium text-green-600">{Number(getValue() || 0).toFixed(0)}</span>,
-    },
+      cell: ({ getValue }) => <span className="font-medium text-green-600">{Number(getValue() || 0).toFixed(0)}</span>, meta: { filterType: 'number' }},
     {
       accessorKey: 'rejectQty',
       header: 'Reject Qty',
-      cell: ({ getValue }) => <span className="text-red-600">{Number(getValue() || 0).toFixed(0)}</span>,
-    },
+      cell: ({ getValue }) => <span className="text-red-600">{Number(getValue() || 0).toFixed(0)}</span>, meta: { filterType: 'number' }},
     {
       accessorKey: 'efficiencyPct',
       header: 'Efficiency',
@@ -79,8 +77,7 @@ export default function EmployeeProductivity() {
             <span className="text-sm font-medium">{v.toFixed(1)}%</span>
           </div>
         )
-      },
-    },
+      }, meta: { filterType: 'number' }},
     {
       accessorKey: 'actualTimeMin',
       header: 'Actual Time',
@@ -98,7 +95,7 @@ export default function EmployeeProductivity() {
         description="Track operator performance and efficiency"
         breadcrumbs={[{ label: 'HR' }, { label: 'Productivity' }]}
         actions={
-          <Select value={period} onValueChange={(v) => { setPeriod(v); setPage(1) }}>
+          <Select value={period} onValueChange={(v) => { setPeriod(v); tableQuery.resetPage() }}>
             <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="TODAY">Today</SelectItem>
@@ -158,12 +155,12 @@ export default function EmployeeProductivity() {
       <Card>
         <CardHeader><CardTitle>Productivity Records</CardTitle></CardHeader>
         <CardContent>
-          <DataTable
+          <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => hrApi.getProductivity({ fromDate, toDate, ...params }))}
             columns={columns}
             data={records}
             isLoading={isLoading}
             pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-            onPageChange={setPage}
+            {...tableQuery.tableProps}
           />
         </CardContent>
       </Card>

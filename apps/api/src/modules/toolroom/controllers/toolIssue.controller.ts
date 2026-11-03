@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, ilike, or } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -10,15 +11,19 @@ import { issueTool, returnToolIssue } from '../toolIssue'
 export const toolIssueController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        ...tableColumns(toolIssues, ['id', 'toolId', 'jobCardId', 'issuedTo', 'issuedQty', 'returnedQty', 'issuedAt', 'returnedAt', 'conditionOnReturn']),
+        toolCode: tools.code, toolName: tools.name, issuedToName: employees.name,
+      }, toolIssues.id)
       const params = q<Page & { status?: IssueState; toolId?: string; search?: string }>(req)
       const { page, pageSize, offset } = paging(params)
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         issueStateFilter(toolIssues.returnedAt, params.status),
         params.toolId ? eq(toolIssues.toolId, params.toolId) : undefined,
         params.search
           ? or(ilike(tools.code, like(params.search)), ilike(tools.name, like(params.search)), ilike(employees.name, like(params.search)))
           : undefined,
-      ])
+      ]))
       const rows = await db
         .select(toolIssueColumns)
         .from(toolIssues)
@@ -26,7 +31,7 @@ export const toolIssueController = {
         .leftJoin(employees, eq(toolIssues.issuedTo, employees.id))
         .leftJoin(jobCards, eq(toolIssues.jobCardId, jobCards.id))
         .where(where)
-        .orderBy(desc(toolIssues.issuedAt))
+        .orderBy(...tq.orderBy(desc(toolIssues.issuedAt)))
         .limit(pageSize)
         .offset(offset)
       const [{ total }] = await db

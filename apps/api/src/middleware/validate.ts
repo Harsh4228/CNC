@@ -33,6 +33,10 @@ export const validate = (schemas: ZodSchema | Schemas) => {
         error(res, MESSAGES[part], 422, toErrors(result.error))
         return
       }
+      if (part === 'query' && req.query.tableQuery !== undefined && result.data.tableQuery === undefined) {
+        error(res, 'tableQuery is not supported by this endpoint', 422)
+        return
+      }
       req[part] = result.data
     }
     next()

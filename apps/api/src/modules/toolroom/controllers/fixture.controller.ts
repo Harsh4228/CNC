@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, ilike, or } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -24,9 +25,10 @@ export const fixtureController = {
   /** Paginated list plus a status breakdown over all fixtures (for the KPI cards). */
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(fixtureAssets, ['id', 'code', 'name', 'assetType', 'ownership', 'customerId', 'currentLocation', 'status', 'lastUsedAt', 'nextMaintenanceDue', 'notes']), fixtureAssets.id)
       const params = q<Page & { search?: string; status?: FixtureStatus; assetType?: FixtureType }>(req)
       const { page, pageSize, offset } = paging(params)
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         params.status ? eq(fixtureAssets.status, params.status) : undefined,
         params.assetType ? eq(fixtureAssets.assetType, params.assetType) : undefined,
         params.search
@@ -36,12 +38,12 @@ export const fixtureController = {
             ilike(fixtureAssets.currentLocation, like(params.search)),
           )
           : undefined,
-      ])
+      ]))
       const rows = await db
         .select(fixtureColumns)
         .from(fixtureAssets)
         .where(where)
-        .orderBy(fixtureAssets.code)
+        .orderBy(...tq.orderBy(fixtureAssets.code))
         .limit(pageSize)
         .offset(offset)
       const [{ total }] = await db.select({ total: count() }).from(fixtureAssets).where(where)

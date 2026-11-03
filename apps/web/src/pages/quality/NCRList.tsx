@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -18,13 +18,13 @@ const DISPOSITION_LABEL: Record<string, string> = {
 }
 
 export default function NCRList() {
-  const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
+  const tableQuery = useTableQuery('pages-quality-ncrlist')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['ncrs', page, search],
-    queryFn: () => qualityApi.getNCRs({ page, pageSize: 20, search: search || undefined }),
+
+  const navigate = useNavigate()
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['ncrs', ...tableQuery.queryKey],
+    queryFn: () => qualityApi.getNCRs({ ...tableQuery.params }),
   })
 
   const columns: ColumnDef<any>[] = [
@@ -38,13 +38,11 @@ export default function NCRList() {
       header: 'Job Card',
       cell: ({ row }) => row.original.jobCardId
         ? <span className="font-mono text-sm">{row.original.jcNo ?? `${row.original.jobCardId.slice(0, 8)}…`}</span>
-        : <span className="text-muted-foreground">—</span>,
-    },
+        : <span className="text-muted-foreground">—</span>, accessorFn: (record) => [record?.jobCardId, record?.jcNo].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'qty',
       header: 'NC Qty',
-      cell: ({ getValue }) => <span className="font-medium">{Number(getValue()).toFixed(0)}</span>,
-    },
+      cell: ({ getValue }) => <span className="font-medium">{Number(getValue()).toFixed(0)}</span>, meta: { filterType: 'number' }},
     {
       accessorKey: 'description',
       header: 'Description',
@@ -63,13 +61,11 @@ export default function NCRList() {
       header: 'CAPA',
       cell: ({ row }) => row.original.capaId
         ? <span className="text-xs font-medium text-blue-600">Linked</span>
-        : <span className="text-muted-foreground text-xs">—</span>,
-    },
+        : <span className="text-muted-foreground text-xs">—</span>, accessorFn: (record) => record?.capaId},
     {
       accessorKey: 'createdAt',
       header: 'Date',
-      cell: ({ getValue }) => formatDate(getValue() as string),
-    },
+      cell: ({ getValue }) => formatDate(getValue() as string), meta: { filterType: 'date' }},
     {
       id: 'actions',
       header: 'Actions',
@@ -89,14 +85,14 @@ export default function NCRList() {
         breadcrumbs={[{ label: 'Quality' }, { label: 'NCR' }]}
         actions={<Button onClick={() => navigate('/quality/ncr/new')}><Plus className="mr-2 h-4 w-4" />New NCR</Button>}
       />
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => qualityApi.getNCRs({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: Math.ceil(data.total / data.pageSize) } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search NCRs..."
       />
     </div>

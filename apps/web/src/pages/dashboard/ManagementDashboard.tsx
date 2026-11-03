@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
@@ -10,9 +11,6 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Button } from '@/components/ui/button'
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table'
 import { dashboardApi, financeApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import type { ShopOverhead } from '@/types'
@@ -49,7 +47,7 @@ export default function ManagementDashboard() {
     enabled: perms.can('costing.view') || perms.can('finance.view'),
     staleTime: 60_000,
   })
-  const { data: deliveryRisk, isLoading: drLoading, isError: drError, refetch: refetchDeliveryRisk } = useQuery({
+  const { data: deliveryRisk, isLoading: drLoading, isError: drError, refetch: refetchDeliveryRisk , error: tableReadError0 } = useQuery({
     queryKey: ['dashboard', 'delivery-risk'],
     queryFn: dashboardApi.getDeliveryRisk,
     refetchInterval: 60_000,
@@ -226,26 +224,26 @@ export default function ManagementDashboard() {
             ) : !deliveryRisk?.length ? (
               <p className="py-8 text-center text-sm text-muted-foreground">No orders at risk</p>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>WO#</TableHead>
-                    <TableHead>Due</TableHead>
-                    <TableHead className="text-right">Days</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {deliveryRisk.slice(0, 8).map((order: any) => (
-                    <TableRow key={order.id}>
-                      <TableCell className="font-mono text-xs">{order.woNo}</TableCell>
-                      <TableCell className={cn('text-xs', order.isOverdue ? 'text-red-600 font-medium' : 'text-amber-600')}>
-                        {formatDate(order.dueDate)}
-                      </TableCell>
-                      <TableCell className="text-right text-xs font-semibold">{order.daysUntilDue}d</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable<NonNullable<typeof deliveryRisk>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void refetchDeliveryRisk() }} tableId="pages-dashboard-management-dashboard-detail-1" data={deliveryRisk.slice(0, 8) ?? []} columns={[
+                  {
+                      id: 'woNo', header: "WO#", accessorFn: (order, index) => order?.woNo, cell: ({ row }) => {
+                          const order = row.original;
+                          return <div className="font-mono text-xs">{order.woNo}</div>;
+                      }
+                  },
+                  {
+                      id: 'isOverdue', header: "Due", accessorFn: (order, index) => order?.dueDate, meta: { filterType: 'date' }, cell: ({ row }) => {
+                          const order = row.original;
+                          return <div className={cn('text-xs', order.isOverdue ? 'text-red-600 font-medium' : 'text-amber-600')}>{formatDate(order.dueDate)}</div>;
+                      }
+                  },
+                  {
+                      id: 'daysUntilDue', header: "Days", accessorFn: (order, index) => order?.daysUntilDue, cell: ({ row }) => {
+                          const order = row.original;
+                          return <div className="text-right text-xs font-semibold">{order.daysUntilDue}d</div>;
+                      }
+                  }
+              ]} />
             )}
           </CardContent>
         </Card>

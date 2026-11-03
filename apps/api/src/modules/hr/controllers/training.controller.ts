@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, gte, lte, lt, isNotNull, or, ilike } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -38,26 +39,30 @@ const findTraining = async (id: string) => {
 export const trainingController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        ...tableColumns(trainingRecords, ['id', 'employeeId', 'trainingType', 'topic', 'conductedBy', 'conductedAt', 'validUntil', 'certificatePath']),
+        'employee.name': employees.name, 'employee.code': employees.code, 'employee.department': employees.department,
+      }, trainingRecords.id)
       const params = req.query as unknown as TrainingListQuery
       const { page, pageSize, offset } = pageOf(params)
       const now = new Date()
       const soon = new Date(now.getTime() + EXPIRY_WARNING_DAYS * DAY_MS)
       const s = params.search ? `%${params.search}%` : undefined
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         params.employeeId ? eq(trainingRecords.employeeId, params.employeeId) : undefined,
         s ? or(ilike(trainingRecords.topic, s), ilike(employees.name, s), ilike(employees.code, s)) : undefined,
         params.expiryFilter === 'EXPIRED' ? lt(trainingRecords.validUntil, now) : undefined,
         params.expiryFilter === 'EXPIRING'
           ? and(gte(trainingRecords.validUntil, now), lte(trainingRecords.validUntil, soon))
           : undefined,
-      ])
+      ]))
 
       const rows = await db
         .select(trainingColumns)
         .from(trainingRecords)
         .leftJoin(employees, eq(trainingRecords.employeeId, employees.id))
         .where(where)
-        .orderBy(desc(trainingRecords.conductedAt))
+        .orderBy(...tq.orderBy(desc(trainingRecords.conductedAt)))
         .limit(pageSize)
         .offset(offset)
 

@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 ﻿import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -17,14 +18,14 @@ import { masterApi } from '@/lib/api'
 import type { Customer } from '@/types'
 
 export default function Customers() {
+  const tableQuery = useTableQuery('pages-master-customers')
+
+
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['customers', page, search],
-    queryFn: () => masterApi.getCustomers({ page, limit: 20, search }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['customers', ...tableQuery.queryKey],
+    queryFn: () => masterApi.getCustomers({ ...tableQuery.params }),
   })
 
   // New customers are created on /master/customers/new; editing happens in place on the detail page (Edit → ?mode=edit)
@@ -62,13 +63,11 @@ export default function Customers() {
     {
       accessorKey: 'creditTermsDays',
       header: 'Credit Terms',
-      cell: ({ getValue }) => <span>{getValue() as number} days</span>,
-    },
+      cell: ({ getValue }) => <span>{getValue() as number} days</span>, meta: { filterType: 'number' }},
     {
       accessorKey: 'isActive',
       header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} />, meta: { filterType: 'select' }},
     {
       id: 'actions',
       header: '',
@@ -118,14 +117,14 @@ export default function Customers() {
         }
       />
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Customer>(params => masterApi.getCustomers({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={pagination}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search by name, code…"
         onRowClick={(row) => navigate(`/master/customers/${row.id}`)}
       />

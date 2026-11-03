@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -15,7 +16,7 @@ export default function DailyProductionReport() {
   const [date, setDate] = useState(today)
   const [machineId, setMachineId] = useState('')
 
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching , error: tableReadError0 } = useQuery({
     queryKey: ['daily-production-report', date, machineId],
     queryFn: () => shopfloorApi.getDailyProductionReport({ date, ...(machineId && { machineId }) }),
     enabled: !!date,
@@ -89,55 +90,50 @@ export default function DailyProductionReport() {
             <LoadError what="the report" onRetry={() => refetch()} retrying={isFetching} />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm border-collapse">
-                <thead>
-                  <tr className="bg-muted">
-                    <th className="border px-3 py-2 text-left font-semibold">Time Slot</th>
-                    <th className="border px-3 py-2 text-right font-semibold text-green-700">Good Pcs</th>
-                    <th className="border px-3 py-2 text-right font-semibold text-red-700">Reject Pcs</th>
-                    <th className="border px-3 py-2 text-right font-semibold">Total</th>
-                    <th className="border px-3 py-2 text-left font-semibold">Bar</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {hourlySlots.map((row) => {
-                    const total = row.totalQty ?? 0
-                    return (
-                      <tr key={row.slot} className={cn('border-b', total > 0 ? '' : 'text-muted-foreground')}>
-                        <td className="border px-3 py-1.5 font-mono">{row.slot}</td>
-                        <td className="border px-3 py-1.5 text-right font-medium text-green-600">{row.goodQty || '-'}</td>
-                        <td className="border px-3 py-1.5 text-right font-medium text-red-600">{row.rejectQty || '-'}</td>
-                        <td className="border px-3 py-1.5 text-right">{total || '-'}</td>
-                        <td className="border px-3 py-1.5">
-                          <div className="flex gap-0.5 items-center">
-                            {row.goodQty > 0 && (
-                              <div
-                                className="bg-green-400 h-4 rounded-sm"
-                                style={{ width: `${(row.goodQty / maxTotal) * 120}px` }}
-                              />
-                            )}
-                            {row.rejectQty > 0 && (
-                              <div
-                                className="bg-red-400 h-4 rounded-sm"
-                                style={{ width: `${(row.rejectQty / maxTotal) * 120}px` }}
-                              />
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className="bg-muted font-bold">
-                    <td className="border px-3 py-2">TOTAL</td>
-                    <td className="border px-3 py-2 text-right text-green-700">{totals.goodQty}</td>
-                    <td className="border px-3 py-2 text-right text-red-700">{totals.rejectQty}</td>
-                    <td className="border px-3 py-2 text-right">{totalPcs}</td>
-                    <td className="border px-3 py-2">{rejection}% rejection</td>
-                  </tr>
-                </tfoot>
-              </table>
+              <><DataTable<NonNullable<typeof hourlySlots>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void refetch() }} tableId="pages-shopfloor-daily-production-report-detail-hourlyslots" data={hourlySlots ?? []} columns={[
+                  {
+                      id: 'slot', header: "Time Slot", accessorFn: (row, index) => row?.slot, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                          const row = tableRow.original;
+                          return <div className="border px-3 py-1.5 font-mono">{row.slot}</div>;
+                      }
+                  },
+                  {
+                      id: 'goodQty', header: "Good Pcs", accessorFn: (row, index) => row?.goodQty, cell: ({ row: tableRow }) => {
+                          const row = tableRow.original;
+                          return <div className="border px-3 py-1.5 text-right font-medium text-green-600">{row.goodQty || '-'}</div>;
+                      }, meta: { filterType: 'number' }
+                  },
+                  {
+                      id: 'rejectQty', header: "Reject Pcs", accessorFn: (row, index) => row?.rejectQty, cell: ({ row: tableRow }) => {
+                          const row = tableRow.original;
+                          return <div className="border px-3 py-1.5 text-right font-medium text-red-600">{row.rejectQty || '-'}</div>;
+                      }, meta: { filterType: 'number' }
+                  },
+                  {
+                      id: 'column3', header: "Total", accessorFn: (row, index) => { const total = row?.totalQty ?? 0; return total; }, cell: ({ row: tableRow }) => {
+                          const row = tableRow.original;
+                          const total = row.totalQty ?? 0;
+                          return <div className="border px-3 py-1.5 text-right">{total || '-'}</div>;
+                      }, meta: { filterType: 'number' }
+                  },
+                  {
+                      id: 'goodQty4', header: "Bar", accessorFn: (row) => row?.goodQty, cell: ({ row: tableRow }) => {
+                          const row = tableRow.original;
+                          return <div className="border px-3 py-1.5"><div className="flex gap-0.5 items-center">
+                                          {row.goodQty > 0 && (<div className="bg-green-400 h-4 rounded-sm" style={{ width: `${(row.goodQty / maxTotal) * 120}px` }}/>)}
+                                          {row.rejectQty > 0 && (<div className="bg-red-400 h-4 rounded-sm" style={{ width: `${(row.rejectQty / maxTotal) * 120}px` }}/>)}
+                                        </div></div>;
+                      }
+                  }
+              ]} /><div>
+                  <div className="flex flex-wrap bg-muted font-bold">
+                    <div className="border px-3 py-2">TOTAL</div>
+                    <div className="border px-3 py-2 text-right text-green-700">Good: {totals.goodQty}</div>
+                    <div className="border px-3 py-2 text-right text-red-700">Rejected: {totals.rejectQty}</div>
+                    <div className="border px-3 py-2 text-right">Pieces: {totalPcs}</div>
+                    <div className="border px-3 py-2">{rejection}% rejection</div>
+                  </div>
+                </div></>
             </div>
           )}
         </CardContent>

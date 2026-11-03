@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, asc, sql, ilike, or, ne, lte } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
@@ -63,17 +64,21 @@ const withBalance = <T extends { totalAmount: string; paidAmount: string; dueDat
 export const receivableController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        ...tableColumns(invoices, ['id', 'invNo', 'invoiceDate', 'dueDate', 'totalAmount', 'paidAmount', 'status']),
+        customerName: customers.name, balanceDue: { kind: 'number', expression: balanceSql },
+      }, invoices.id)
       const params = req.query as unknown as ArListQuery
       const page = params.page ?? 1
       const pageSize = params.pageSize ?? 20
       const offset = (page - 1) * pageSize
       const s = params.search ? `%${params.search}%` : undefined
 
-      const filters = whereOf([
+      const filters = tq.whereWith(whereOf([
         params.status ? eq(invoices.status, params.status) : undefined,
         params.customerId ? eq(invoices.customerId, params.customerId) : undefined,
         s ? or(ilike(invoices.invNo, s), ilike(customers.name, s)) : undefined,
-      ])
+      ]))
 
       const rows = await db
         .select({
@@ -89,7 +94,7 @@ export const receivableController = {
         .from(invoices)
         .leftJoin(customers, eq(invoices.customerId, customers.id))
         .where(filters)
-        .orderBy(desc(invoices.invoiceDate))
+        .orderBy(...tq.orderBy(desc(invoices.invoiceDate)))
         .limit(pageSize)
         .offset(offset)
 

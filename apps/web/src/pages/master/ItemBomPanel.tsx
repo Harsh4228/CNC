@@ -1,3 +1,4 @@
+import { DataTable } from '@/components/shared/DataTable'
 /**
  * BOM tab: raw material per piece. View mode shows the list; edit mode turns it into an editable list
  * (material, qty / piece, unit, notes) saved together with Save / Discard.
@@ -74,26 +75,38 @@ export function ItemBomPanel({ item }: { item: Item }) {
               <p className="text-xs">Click "Edit" at the top to add the raw material (it prices the quote).</p>
             </div>
           ) : (
-            <table className="w-full text-sm">
-              <thead><tr className="border-b text-left text-muted-foreground">
-                <th className="pb-2 font-medium">Material</th>
-                <th className="pb-2 text-right font-medium">Qty / piece</th>
-                <th className="pb-2 font-medium">Unit</th>
-                <th className="pb-2 text-right font-medium">Cost / piece</th>
-                <th className="pb-2 font-medium">Notes</th>
-              </tr></thead>
-              <tbody className="divide-y">
-                {saved.map((b: any) => (
-                  <tr key={b.id}>
-                    <td className="py-2"><span className="font-medium">{b.material?.name ?? '-'}</span> <span className="font-mono text-xs text-muted-foreground">{b.material?.code}</span></td>
-                    <td className="py-2 text-right">{b.quantityPerPiece}</td>
-                    <td className="py-2 text-muted-foreground">{b.unit}</td>
-                    <td className="py-2 text-right">{b.lineCost !== undefined ? formatCurrency(b.lineCost) : '—'}</td>
-                    <td className="py-2 text-muted-foreground">{b.notes || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DataTable<NonNullable<typeof saved>[number], unknown> tableId="pages-master-item-bom-panel-detail-1" data={saved ?? []} columns={[
+                {
+                    id: 'material', header: "Material", accessorFn: (b, index) => [b?.material?.name, b?.material?.code]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                        const b = row.original;
+                        return <div className="py-2"><span className="font-medium">{b.material?.name ?? '-'}</span><span className="font-mono text-xs text-muted-foreground">{b.material?.code}</span></div>;
+                    }
+                },
+                {
+                    id: 'quantityPerPiece', header: "Qty / piece", accessorFn: (b, index) => b?.quantityPerPiece, meta: { filterType: 'number' }, cell: ({ row }) => {
+                        const b = row.original;
+                        return <div className="py-2 text-right">{b.quantityPerPiece}</div>;
+                    }
+                },
+                {
+                    id: 'unit', header: "Unit", accessorFn: (b, index) => b?.unit, cell: ({ row }) => {
+                        const b = row.original;
+                        return <div className="py-2 text-muted-foreground">{b.unit}</div>;
+                    }
+                },
+                {
+                    id: 'lineCost', header: "Cost / piece", accessorFn: (b, index) => b?.lineCost, meta: { filterType: 'number' }, cell: ({ row }) => {
+                        const b = row.original;
+                        return <div className="py-2 text-right">{b.lineCost !== undefined ? formatCurrency(b.lineCost) : '—'}</div>;
+                    }
+                },
+                {
+                    id: 'notes', header: "Notes", accessorFn: (b, index) => b?.notes, cell: ({ row }) => {
+                        const b = row.original;
+                        return <div className="py-2 text-muted-foreground">{b.notes || '—'}</div>;
+                    }
+                }
+            ]} />
           )
         ) : (
           <>

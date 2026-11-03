@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import * as fs from 'fs'
 import * as path from 'path'
@@ -21,6 +22,10 @@ import { q } from '../engineering.helpers'
 export const ncProgramController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        ...tableColumns(ncPrograms, ['id', 'itemId', 'machineId', 'machineType', 'controller', 'routingOperationId', 'programNo', 'description', 'isActive', 'createdAt']),
+        'item.name': items.name, 'item.code': items.code,
+      }, ncPrograms.id)
       const params = q<ListNcProgramsParams>(req)
       const page = params.page ?? 1
       const pageSize = params.pageSize ?? 20
@@ -67,8 +72,8 @@ export const ncProgramController = {
           eq(ncProgramVersions.ncProgramId, ncPrograms.id),
           eq(ncProgramVersions.isCurrent, true),
         ))
-        .where(and(...conditions))
-        .orderBy(desc(ncPrograms.createdAt))
+        .where(tq.whereWith(and(...conditions)))
+        .orderBy(...tq.orderBy(desc(ncPrograms.createdAt)))
         .limit(pageSize)
         .offset(offset)
 
@@ -76,7 +81,7 @@ export const ncProgramController = {
         .select({ total: count() })
         .from(ncPrograms)
         .leftJoin(items, eq(ncPrograms.itemId, items.id))
-        .where(and(...conditions))
+        .where(tq.whereWith(and(...conditions)))
 
       const result = rows.map(r => ({
         id: r.id,

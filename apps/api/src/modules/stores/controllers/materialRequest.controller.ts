@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 // Material requests: the operator asks for material for one of their tasks → stores / admin sees it, may change
 // the material, quantity or lot, and issues it (stock comes out of the lot, FIFO by default) or rejects it.
 import { Request, Response, NextFunction } from 'express'
@@ -86,22 +87,23 @@ const lockPending = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[
 export const materialRequestController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(materialRequests, ['id', 'requestNo', 'status', 'reason', 'notes', 'qtyRequested', 'qtyIssued', 'requestedAt', 'decidedAt', 'decisionNote', 'taskId', 'jobCardId', 'woId']), materialRequests.id)
       const q = req.query as unknown as MaterialRequestListQuery
       const { page, pageSize, offset } = pageOf(q, 50)
       const mineOnly = q.mine || !isStores(req)
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         q.status ? eq(materialRequests.status, q.status) : undefined,
         mineOnly ? eq(materialRequests.requestedBy, req.user!.userId) : undefined,
         q.search ? or(
           ilike(materialRequests.requestNo, `%${q.search}%`), ilike(materials.name, `%${q.search}%`), ilike(materials.code, `%${q.search}%`),
           ilike(workOrders.woNo, `%${q.search}%`), ilike(employees.name, `%${q.search}%`),
         ) : undefined,
-      ])
+      ]))
       const rows = await baseQuery().where(where)
         // Pending first (oldest first — first come, first served), then the rest newest first
-        .orderBy(sql`case when ${materialRequests.status} = 'PENDING' then 0 else 1 end`,
+        .orderBy(...tq.orderBy(sql`case when ${materialRequests.status} = 'PENDING' then 0 else 1 end`,
           sql`case when ${materialRequests.status} = 'PENDING' then ${materialRequests.requestedAt} end asc`,
-          desc(materialRequests.requestedAt))
+          desc(materialRequests.requestedAt)))
         .limit(pageSize).offset(offset)
       const [{ total }] = await db.select({ total: count() }).from(materialRequests)
         .innerJoin(materials, eq(materialRequests.materialId, materials.id))

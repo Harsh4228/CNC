@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
@@ -46,22 +47,18 @@ type StatusForm = { status: string }
 
 /** Material lots: receipts, status and adjustments. The "Material lots" tab of Stores → Stock. */
 export function MaterialLotsTab() {
+  const tableQuery = useTableQuery('pages-stores-material-lots-tab')
+
   const qc = useQueryClient()
   const [searchParams] = useSearchParams()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
   const [materialId, setMaterialId] = useState(searchParams.get('materialId') ?? '')
   const [selectedLot, setSelectedLot] = useState<LotRow | null>(null)
   const [adjustOpen, setAdjustOpen] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['material-lots', page, search, materialId],
-    queryFn: () => storesApi.getMaterialLots({
-      page, pageSize: 20,
-      search: search || undefined,
-      materialId: materialId || undefined,
-    }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['material-lots', materialId, ...tableQuery.queryKey],
+    queryFn: () => storesApi.getMaterialLots({ materialId: materialId || undefined, ...tableQuery.params }),
     select: (d: any) => d,
   })
 
@@ -116,15 +113,13 @@ export function MaterialLotsTab() {
           <p className="font-medium text-sm">{r.material?.name ?? '—'}</p>
           <p className="text-xs text-muted-foreground font-mono">{r.material?.code}</p>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.material?.name, record?.material?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'grn',
       header: 'GRN',
       cell: ({ row }) => (
         <span className="font-mono text-xs">{row.original.grnNo ?? '—'}</span>
-      ),
-    },
+      ), accessorFn: (record) => record?.grnNo},
     {
       id: 'qty',
       header: 'Received / Available',
@@ -133,8 +128,7 @@ export function MaterialLotsTab() {
           <p className="text-muted-foreground">Rcvd: {formatQty(r.qtyReceived, r.unit)}</p>
           <p className="font-semibold text-foreground">Avail: {formatQty(r.qtyAvailable, r.unit)}</p>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.qtyReceived, record?.unit, record?.qtyAvailable].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'storageLocation',
       header: 'Location',
@@ -143,8 +137,7 @@ export function MaterialLotsTab() {
     {
       id: 'supplier',
       header: 'Supplier Lot',
-      cell: ({ row }) => <span className="font-mono text-xs">{row.original.supplierLotNo || '—'}</span>,
-    },
+      cell: ({ row }) => <span className="font-mono text-xs">{row.original.supplierLotNo || '—'}</span>, accessorFn: (record) => record?.supplierLotNo},
     {
       accessorKey: 'expiryDate',
       header: 'Expiry',
@@ -153,8 +146,7 @@ export function MaterialLotsTab() {
         if (!v) return <span className="text-muted-foreground text-xs">—</span>
         const isExpired = !!row.original.isExpired // computed by the API
         return <span className={`text-xs ${isExpired ? 'text-red-600 font-medium' : ''}`}>{formatDate(v)}</span>
-      },
-    },
+      }, meta: { filterType: 'date' }},
     {
       id: 'status',
       header: 'Status',
@@ -162,8 +154,7 @@ export function MaterialLotsTab() {
         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${LOT_STATUS_COLORS[row.original.status] ?? ''}`}>
           {row.original.status}
         </span>
-      ),
-    },
+      ), accessorFn: (record) => record?.status},
     {
       id: 'actions',
       header: '',
@@ -186,14 +177,14 @@ export function MaterialLotsTab() {
         <FormField label="Filter by Material" className="w-80">
           <MaterialCombobox
             value={materialId}
-            onChange={(id) => { setMaterialId(id); setPage(1) }}
+            onChange={(id) => { setMaterialId(id); tableQuery.resetPage() }}
             placeholder="All materials"
           />
         </FormField>
         {materialId && (
           <button
             type="button"
-            onClick={() => { setMaterialId(''); setPage(1) }}
+            onClick={() => { setMaterialId(''); tableQuery.resetPage() }}
             className="mb-0.5 text-xs text-muted-foreground hover:text-foreground underline"
           >
             Clear filter
@@ -201,14 +192,14 @@ export function MaterialLotsTab() {
         )}
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<LotRow>(params => storesApi.getMaterialLots({ materialId: materialId || undefined, ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search by lot no, material..."
       />
 

@@ -26,7 +26,7 @@ export default function ScrapTypes() {
   const canManage = usePermissions().can('scrap.manage')
   const [editing, setEditing] = useState<Row | 'new' | null>(null)
 
-  const { data, isLoading } = useQuery<Row[]>({ queryKey: ['scrap-types'], queryFn: scrapApi.getTypes })
+  const { data, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery<Row[]>({ queryKey: ['scrap-types'], queryFn: scrapApi.getTypes })
   const { control, register, handleSubmit, reset, formState: { errors } } = useForm<Form>({ defaultValues: { name: '', ratePerKg: '', isActive: true } })
 
   const open = (row: Row | 'new') => {
@@ -49,10 +49,10 @@ export default function ScrapTypes() {
   const columns: ColumnDef<Row>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Scrap type', cell: ({ getValue }) => <span className="font-medium">{getValue() as string}</span> },
-    { accessorKey: 'ratePerKg', header: 'Price / kg', cell: ({ getValue }) => getValue() === null ? <span className="text-muted-foreground">-</span> : formatCurrency(Number(getValue())) },
-    { accessorKey: 'materialCount', header: 'Materials using it' },
-    { accessorKey: 'onHandKg', header: 'In store', cell: ({ getValue }) => kg(getValue() as number) },
-    { accessorKey: 'isActive', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> },
+    { accessorKey: 'ratePerKg', header: 'Price / kg', cell: ({ getValue }) => getValue() === null ? <span className="text-muted-foreground">-</span> : formatCurrency(Number(getValue())) , meta: { filterType: 'number' }},
+    { accessorKey: 'materialCount', header: 'Materials using it' , meta: { filterType: 'number' }},
+    { accessorKey: 'onHandKg', header: 'In store', cell: ({ getValue }) => kg(getValue() as number) , meta: { filterType: 'number' }},
+    { accessorKey: 'isActive', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> , meta: { filterType: 'select' }},
     {
       id: 'actions', header: '',
       cell: ({ row }) => canManage ? <Button variant="ghost" size="sm" onClick={() => open(row.original)} title="Edit"><Edit2 className="h-3.5 w-3.5" /></Button> : null,
@@ -67,7 +67,7 @@ export default function ScrapTypes() {
         breadcrumbs={[{ label: 'Scrap' }, { label: 'Types' }]}
         actions={canManage && <Button onClick={() => open('new')}><Plus className="mr-2 h-4 w-4" />New scrap type</Button>}
       />
-      <DataTable columns={columns} data={data ?? []} isLoading={isLoading} />
+      <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-scrap-scrap-types" columns={columns} data={data ?? []} isLoading={isLoading} />
 
       <Modal
         open={!!editing}

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -13,22 +13,22 @@ import { formatDate } from '@/lib/utils'
 import type { Gauge } from '@/types'
 
 export default function Gauges() {
-  const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
+  const tableQuery = useTableQuery('pages-master-gauges')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['gauges', page, search],
-    queryFn: () => masterApi.getGauges({ page, limit: 20, search }),
+
+  const navigate = useNavigate()
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['gauges', ...tableQuery.queryKey],
+    queryFn: () => masterApi.getGauges({ ...tableQuery.params }),
   })
 
   const columns: ColumnDef<Gauge>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'gaugeType', header: 'Type' },
+    { accessorKey: 'gaugeType', header: 'Type' , meta: { filterType: 'select' }},
     { accessorKey: 'storageLocation', header: 'Location', cell: ({ getValue }) => (getValue() as string) || '—' },
-    { accessorKey: 'nextCalibrationDue', header: 'Calibration Due', cell: ({ getValue }) => formatDate(getValue() as string) },
-    { accessorKey: 'calibrationStatus', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+    { accessorKey: 'nextCalibrationDue', header: 'Calibration Due', cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
+    { accessorKey: 'calibrationStatus', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
@@ -50,14 +50,14 @@ export default function Gauges() {
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Gauges' }]}
         actions={<Button onClick={() => navigate('/master/gauges/new')}><Plus className="mr-2 h-4 w-4" />New Gauge</Button>}
       />
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Gauge>(params => masterApi.getGauges({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
       />
     </div>
   )

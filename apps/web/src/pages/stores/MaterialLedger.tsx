@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
@@ -33,13 +34,14 @@ const TXN_COLORS: Record<string, string> = {
 
 /** Every movement of materials. The "Materials" tab of Stores → Ledger. */
 export function MaterialLedger() {
+  const tableQuery = useTableQuery('pages-stores-material-ledger')
+
   const [searchParams] = useSearchParams()
-  const [page, setPage] = useState(1)
   const [materialId, setMaterialId] = useState(searchParams.get('materialId') ?? '')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['stock-ledger', page, materialId],
-    queryFn: () => storesApi.getStockLedger({ page, pageSize: 30, materialId: materialId || undefined }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['stock-ledger', materialId, ...tableQuery.queryKey],
+    queryFn: () => storesApi.getStockLedger({ materialId: materialId || undefined, ...tableQuery.params }),
     select: (d: any) => d,
   })
 
@@ -49,8 +51,7 @@ export function MaterialLedger() {
       header: 'Date / Time',
       cell: ({ getValue }) => (
         <span className="text-xs text-muted-foreground">{formatDateTime(getValue() as string)}</span>
-      ),
-    },
+      ), meta: { filterType: 'date' }},
     {
       id: 'txnType',
       header: 'Type',
@@ -58,8 +59,7 @@ export function MaterialLedger() {
         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${TXN_COLORS[row.original.txnType] ?? ''}`}>
           {row.original.txnType}
         </span>
-      ),
-    },
+      ), accessorFn: (record) => record?.txnType},
     {
       id: 'material',
       header: 'Material',
@@ -68,13 +68,11 @@ export function MaterialLedger() {
           <p className="font-medium text-sm">{r.material?.name ?? '—'}</p>
           <p className="text-xs text-muted-foreground font-mono">{r.material?.code}</p>
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.material?.name, record?.material?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'lot',
       header: 'Lot',
-      cell: ({ row }) => <span className="font-mono text-xs">{row.original.lotNo ?? '—'}</span>,
-    },
+      cell: ({ row }) => <span className="font-mono text-xs">{row.original.lotNo ?? '—'}</span>, accessorFn: (record) => record?.lotNo},
     {
       id: 'qty',
       header: 'Qty',
@@ -86,8 +84,7 @@ export function MaterialLedger() {
             {isNeg ? '' : '+'}{formatQty(qty, r.material?.unit)}
           </span>
         )
-      },
-    },
+      }, accessorFn: (record) => record?.qty},
     {
       id: 'balance',
       header: 'Balance After',
@@ -95,8 +92,7 @@ export function MaterialLedger() {
         <span className="font-mono text-sm">
           {row.original.balanceAfter ? formatQty(row.original.balanceAfter, row.original.material?.unit) : '—'}
         </span>
-      ),
-    },
+      ), accessorFn: (record) => record?.balanceAfter},
     {
       id: 'reference',
       header: 'Reference',
@@ -106,8 +102,7 @@ export function MaterialLedger() {
           {r.referenceId && <p className="font-mono">{r.referenceId.slice(0, 8)}…</p>}
           {!r.referenceType && !r.referenceId && '—'}
         </div>
-      ),
-    },
+      ), accessorFn: (record) => [record?.referenceType, record?.referenceId].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'notes',
       header: 'Notes',
@@ -121,7 +116,7 @@ export function MaterialLedger() {
         <FormField label="Filter by Material" className="w-80">
           <MaterialCombobox
             value={materialId}
-            onChange={(id) => { setMaterialId(id); setPage(1) }}
+            onChange={(id) => { setMaterialId(id); tableQuery.resetPage() }}
             placeholder="All materials"
           />
         </FormField>
@@ -136,12 +131,12 @@ export function MaterialLedger() {
         )}
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<LedgerRow>(params => storesApi.getStockLedger({ materialId: materialId || undefined, ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
       />
     </div>
   )

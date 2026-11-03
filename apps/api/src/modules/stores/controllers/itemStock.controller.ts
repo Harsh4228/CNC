@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, desc, count, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -22,14 +23,15 @@ export const itemStockController = {
   /** GET /item-stock-ledger — every movement of item stock, newest first, with who did it. */
   ledger: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(itemStockLedger, ['id', 'createdAt', 'txnType', 'qty', 'balanceAfter', 'ownerType', 'referenceType', 'referenceNo', 'challanNo', 'notes', 'itemId']), itemStockLedger.id)
       const q = req.query as unknown as ItemLedgerQuery
       const { page, pageSize, offset } = pageOf(q, 50)
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         q.itemId ? eq(itemStockLedger.itemId, q.itemId) : undefined,
         q.customerId ? eq(itemStockLedger.customerId, q.customerId) : undefined,
         q.owner ? eq(itemStockLedger.ownerType, q.owner) : undefined,
         q.txnType ? eq(itemStockLedger.txnType, q.txnType) : undefined,
-      ])
+      ]))
       const rows = await db
         .select({
           id: itemStockLedger.id, createdAt: itemStockLedger.createdAt, txnType: itemStockLedger.txnType, qty: itemStockLedger.qty,
@@ -45,7 +47,7 @@ export const itemStockController = {
         .leftJoin(itemLots, eq(itemStockLedger.lotId, itemLots.id))
         .leftJoin(users, eq(itemStockLedger.createdBy, users.id))
         .leftJoin(employees, eq(users.employeeId, employees.id))
-        .where(where).orderBy(desc(itemStockLedger.createdAt), desc(itemStockLedger.id)).limit(pageSize).offset(offset)
+        .where(where).orderBy(...tq.orderBy(desc(itemStockLedger.createdAt), desc(itemStockLedger.id))).limit(pageSize).offset(offset)
       const [{ total }] = await db.select({ total: count() }).from(itemStockLedger).where(where)
       paginated(res, rows, Number(total), page, pageSize)
     } catch (err) { next(err) }
@@ -180,13 +182,14 @@ export const itemStockController = {
   /** GET /item-receipts */
   listReceipts: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(itemReceipts, ['id', 'receiptNo', 'source', 'challanNo', 'challanDate', 'vehicleNo', 'createdAt']), itemReceipts.id)
       const q = req.query as unknown as ItemReceiptListQuery
       const { page, pageSize, offset } = pageOf(q)
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         q.source ? eq(itemReceipts.source, q.source) : undefined,
         q.customerId ? eq(itemReceipts.customerId, q.customerId) : undefined,
         q.vendorId ? eq(itemReceipts.vendorId, q.vendorId) : undefined,
-      ])
+      ]))
       const rows = await db
         .select({
           id: itemReceipts.id, receiptNo: itemReceipts.receiptNo, source: itemReceipts.source, challanNo: itemReceipts.challanNo,
@@ -198,7 +201,7 @@ export const itemStockController = {
         .from(itemReceipts)
         .leftJoin(vendors, eq(itemReceipts.vendorId, vendors.id))
         .leftJoin(customers, eq(itemReceipts.customerId, customers.id))
-        .where(where).orderBy(desc(itemReceipts.createdAt)).limit(pageSize).offset(offset)
+        .where(where).orderBy(...tq.orderBy(desc(itemReceipts.createdAt))).limit(pageSize).offset(offset)
       const [{ total }] = await db.select({ total: count() }).from(itemReceipts).where(where)
       paginated(res, rows.map(({ vendorName, customerName, ...r }) => ({ ...r, party: customerName ?? vendorName ?? null })), Number(total), page, pageSize)
     } catch (err) { next(err) }
@@ -234,14 +237,15 @@ export const itemStockController = {
   /** GET /item-lots — item stock with its owner; `owner=CUSTOMER` is the customers' material on hand. */
   listLots: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(itemLots, ['id', 'lotNo', 'itemId', 'ownerType', 'customerId', 'qtyReceived', 'qtyAvailable', 'status', 'storageLocation', 'createdAt']), itemLots.id)
       const q = req.query as unknown as ItemLotListQuery
       const { page, pageSize, offset } = pageOf(q)
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         q.itemId ? eq(itemLots.itemId, q.itemId) : undefined,
         q.customerId ? eq(itemLots.customerId, q.customerId) : undefined,
         q.owner ? eq(itemLots.ownerType, q.owner) : undefined,
         q.search ? sql`(${items.code} ilike ${'%' + q.search + '%'} or ${items.name} ilike ${'%' + q.search + '%'} or ${itemLots.lotNo} ilike ${'%' + q.search + '%'})` : undefined,
-      ])
+      ]))
       const rows = await db
         .select({
           id: itemLots.id, lotNo: itemLots.lotNo, itemId: itemLots.itemId, itemCode: items.code, itemName: items.name, unit: items.unit,
@@ -254,7 +258,7 @@ export const itemStockController = {
         .innerJoin(items, eq(itemLots.itemId, items.id))
         .innerJoin(itemReceipts, eq(itemLots.receiptId, itemReceipts.id))
         .leftJoin(customers, eq(itemLots.customerId, customers.id))
-        .where(where).orderBy(desc(itemLots.createdAt)).limit(pageSize).offset(offset)
+        .where(where).orderBy(...tq.orderBy(desc(itemLots.createdAt))).limit(pageSize).offset(offset)
       const [{ total }] = await db.select({ total: count() }).from(itemLots)
         .innerJoin(items, eq(itemLots.itemId, items.id)).where(where)
       paginated(res, rows, Number(total), page, pageSize)

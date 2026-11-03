@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 // HR → Employees: every employee with their login. Adding an employee generates the employee ID (role prefix +
 // random digits, see roles.ts), which is also the login username, and sets HR's initial password — the employee
 // must change it at first login. "Set new password" (forgot password) works the same way.
@@ -80,18 +81,19 @@ export const employeeController = {
 
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, tableColumns(employees, ['id', 'code', 'name', 'department', 'designation', 'shiftId', 'phone', 'email', 'dateOfJoining', 'isActive']), employees.id)
       const params = listParams(req)
-      const where = whereAll([
+      const where = tq.whereWith(whereAll([
         searchOn(params.search, employees.name, employees.code, employees.phone),
         params.isActive !== undefined ? eq(employees.isActive, params.isActive) : undefined,
-      ])
+      ]))
       const result = await paginate(params, employees, where, (limit, offset) =>
         db.select({ ...employeeCols, shiftName: shifts.name, ...loginCols })
           .from(employees)
           .leftJoin(shifts, eq(employees.shiftId, shifts.id))
           .leftJoin(users, eq(users.employeeId, employees.id))
           .where(where)
-          .orderBy(asc(employees.name))
+          .orderBy(...tq.orderBy(asc(employees.name)))
           .limit(limit)
           .offset(offset))
       const rows = result.items.map(r => {

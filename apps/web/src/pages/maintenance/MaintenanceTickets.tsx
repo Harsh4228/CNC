@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -19,13 +19,13 @@ const TICKET_TYPE_LABELS: Record<string, string> = {
 }
 
 export default function MaintenanceTickets() {
-  const navigate = useNavigate()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
+  const tableQuery = useTableQuery('pages-maintenance-maintenance-tickets')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['maintenance-tickets', page, search],
-    queryFn: () => maintenanceApi.getTickets({ page, pageSize: 20, search: search || undefined }),
+
+  const navigate = useNavigate()
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['maintenance-tickets', ...tableQuery.queryKey],
+    queryFn: () => maintenanceApi.getTickets({ ...tableQuery.params }),
   })
 
   const allTickets: any[] = data?.items ?? []
@@ -45,13 +45,11 @@ export default function MaintenanceTickets() {
       header: 'Machine',
       cell: ({ row }) => row.original.machineName
         ? <span>{row.original.machineCode} — {row.original.machineName}</span>
-        : <span className="text-muted-foreground">—</span>,
-    },
+        : <span className="text-muted-foreground">—</span>, accessorFn: (record) => [record?.machineName, record?.machineCode].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'ticketType',
       header: 'Type',
-      cell: ({ getValue }) => <span className="text-xs font-medium">{TICKET_TYPE_LABELS[getValue() as string] ?? getValue() as string}</span>,
-    },
+      cell: ({ getValue }) => <span className="text-xs font-medium">{TICKET_TYPE_LABELS[getValue() as string] ?? getValue() as string}</span>, meta: { filterType: 'select' }},
     {
       accessorKey: 'description',
       header: 'Description',
@@ -60,25 +58,21 @@ export default function MaintenanceTickets() {
     {
       accessorKey: 'priority',
       header: 'Priority',
-      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
     {
       accessorKey: 'status',
       header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
-    },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
     {
       id: 'assignedTo',
       header: 'Assigned To',
       cell: ({ row }) => row.original.assignedToName
         ? <span>{row.original.assignedToName}</span>
-        : <span className="text-muted-foreground text-sm">Unassigned</span>,
-    },
+        : <span className="text-muted-foreground text-sm">Unassigned</span>, accessorFn: (record) => record?.assignedToName},
     {
       accessorKey: 'createdAt',
       header: 'Reported',
-      cell: ({ getValue }) => formatDateTime(getValue() as string),
-    },
+      cell: ({ getValue }) => formatDateTime(getValue() as string), meta: { filterType: 'date' }},
     {
       id: 'actions',
       header: 'Actions',
@@ -105,14 +99,14 @@ export default function MaintenanceTickets() {
         <KPICard title="Critical Priority" value={critical} icon={AlertTriangle} color="red" />
       </div>
 
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => maintenanceApi.getTickets({ ...params }))}
         columns={columns}
         data={allTickets}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: Math.ceil(data.total / data.pageSize) } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
         searchPlaceholder="Search by ticket number..."
       />
     </div>

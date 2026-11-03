@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { ColumnDef } from '@tanstack/react-table'
+import { DataTable } from '@/components/shared/DataTable'
 import { useQuery } from '@tanstack/react-query'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -47,7 +49,7 @@ export default function MachineDowntimeReport() {
   const [date, setDate] = useState(today)
   const [machineId, setMachineId] = useState('')
 
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching , error: tableReadError0 } = useQuery({
     queryKey: ['downtime-report', date, machineId],
     queryFn: () => shopfloorApi.getDowntimeReport({ date, ...(machineId && { machineId }) }),
     enabled: !!date,
@@ -126,49 +128,31 @@ export default function MachineDowntimeReport() {
             notLoaded
           ) : (
             <div className="overflow-x-auto">
-              <table className="text-xs border-collapse min-w-max">
-                <thead>
-                  <tr className="bg-muted">
-                    <th className="border px-2 py-1.5 text-left font-semibold sticky left-0 bg-muted">Time</th>
-                    {CATEGORIES.map((cat) => (
-                      <th key={cat} className="border px-2 py-1.5 text-center font-semibold whitespace-nowrap">
-                        {CATEGORY_LABELS[cat]}
-                      </th>
-                    ))}
-                    <th className="border px-2 py-1.5 text-center font-semibold">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {hourlyGrid.map((row) => {
-                    const rowTotal = row.total ?? 0
-                    return (
-                      <tr key={row.slot} className="border-b hover:bg-muted/50">
-                        <td className="border px-2 py-1 font-mono sticky left-0 bg-background">{row.slot}</td>
-                        {CATEGORIES.map((cat) => {
-                          const val = row[cat] ?? 0
-                          return (
-                            <td key={cat} className={['border px-2 py-1 text-center', val > 0 ? 'font-medium text-red-700 bg-red-50' : 'text-muted-foreground'].join(' ')}>
-                              {val > 0 ? val : '-'}
-                            </td>
-                          )
-                        })}
-                        <td className={['border px-2 py-1 text-center font-medium', rowTotal > 0 ? '' : 'text-muted-foreground'].join(' ')}>
-                          {rowTotal > 0 ? rowTotal : '-'}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className="bg-muted font-bold">
-                    <td className="border px-2 py-1.5 sticky left-0 bg-muted">TOTAL</td>
-                    {CATEGORIES.map((cat) => (
-                      <td key={cat} className="border px-2 py-1.5 text-center">{byCategory[cat] ?? 0}</td>
-                    ))}
-                    <td className="border px-2 py-1.5 text-center">{totalMin}</td>
-                  </tr>
-                </tfoot>
-              </table>
+              <DataTable<(typeof hourlyGrid)[number]> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void refetch() }} tableId="shopfloor-downtime-hourly"
+                data={hourlyGrid}
+                columns={[
+                  {
+                      accessorKey: 'slot', header: 'Time', cell: ({ row }) => <span className="font-mono">{row.original.slot}</span>
+                  },
+                  ...CATEGORIES.map((category): ColumnDef<(typeof hourlyGrid)[number]> => ({
+                      id: category,
+                      header: CATEGORY_LABELS[category],
+                      accessorFn: (row) => row[category] ?? 0,
+                      meta: { filterType: 'number' },
+                      cell: ({ getValue }) => {
+                          const value = Number(getValue());
+                          return <span className={value > 0 ? 'font-medium text-red-700' : 'text-muted-foreground'}>{value > 0 ? value : '-'}</span>;
+                      },
+                  })),
+                  {
+                      accessorKey: 'total', header: 'Total', meta: { filterType: 'number' }, cell: ({ getValue }) => Number(getValue()) || '-'
+                  },
+              ]}
+              />
+              <div className="mt-3 flex flex-wrap gap-3 border-t pt-3 text-xs font-semibold">
+                <span>TOTAL: {totalMin} min</span>
+                {CATEGORIES.map((category) => <span key={category}>{CATEGORY_LABELS[category]}: {byCategory[category] ?? 0}</span>)}
+              </div>
             </div>
           )}
         </CardContent>
@@ -185,34 +169,46 @@ export default function MachineDowntimeReport() {
           ) : downtimeRows.length === 0 ? (
             <p className="text-muted-foreground text-sm py-8 text-center">No downtime recorded for this date</p>
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-muted-foreground">
-                  <th className="py-2 text-left">Machine</th>
-                  <th className="py-2 text-left">Start</th>
-                  <th className="py-2 text-left">End</th>
-                  <th className="py-2 text-right">Duration (min)</th>
-                  <th className="py-2 text-left">Category</th>
-                  <th className="py-2 text-left">Remarks</th>
-                </tr>
-              </thead>
-              <tbody>
-                {downtimeRows.map((row: any) => (
-                  <tr key={row.id} className="border-b">
-                    <td className="py-1.5 font-medium">{row.machineCode || row.machineName || '-'}</td>
-                    <td className="py-1.5 font-mono text-xs">{row.startTime ? formatDateTime(row.startTime) : '-'}</td>
-                    <td className="py-1.5 font-mono text-xs">{row.endTime ? formatDateTime(row.endTime) : 'Ongoing'}</td>
-                    <td className="py-1.5 text-right">{row.durationMin ?? '-'}</td>
-                    <td className="py-1.5">
-                      <span className={['text-xs px-2 py-0.5 rounded-full font-medium', CATEGORY_COLORS[row.reasonCategory] ?? ''].join(' ')}>
-                        {CATEGORY_LABELS[row.reasonCategory] ?? row.reasonCategory}
-                      </span>
-                    </td>
-                    <td className="py-1.5 text-muted-foreground text-xs">{row.description || '-'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DataTable<NonNullable<typeof downtimeRows>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void refetch() }} tableId="pages-shopfloor-machine-downtime-report-detail-downtimerows" data={downtimeRows ?? []} columns={[
+                {
+                    id: 'machineCode', header: "Machine", accessorFn: (row, index) => row?.machineCode || row?.machineName, cell: ({ row: tableRow }) => {
+                        const row = tableRow.original;
+                        return <div className="py-1.5 font-medium">{row.machineCode || row.machineName || '-'}</div>;
+                    }
+                },
+                {
+                    id: 'startTime', header: "Start", accessorFn: (row, index) => row?.startTime, cell: ({ row: tableRow }) => {
+                        const row = tableRow.original;
+                        return <div className="py-1.5 font-mono text-xs">{row.startTime ? formatDateTime(row.startTime) : '-'}</div>;
+                    }
+                },
+                {
+                    id: 'endTime', header: "End", accessorFn: (row, index) => row?.endTime, cell: ({ row: tableRow }) => {
+                        const row = tableRow.original;
+                        return <div className="py-1.5 font-mono text-xs">{row.endTime ? formatDateTime(row.endTime) : 'Ongoing'}</div>;
+                    }
+                },
+                {
+                    id: 'durationMin', header: "Duration (min)", accessorFn: (row, index) => row?.durationMin, cell: ({ row: tableRow }) => {
+                        const row = tableRow.original;
+                        return <div className="py-1.5 text-right">{row.durationMin ?? '-'}</div>;
+                    }, meta: { filterType: 'number' }
+                },
+                {
+                    id: 'reasonCategory', header: "Category", accessorFn: (row, index) => CATEGORY_LABELS[row?.reasonCategory] ?? row?.reasonCategory, cell: ({ row: tableRow }) => {
+                        const row = tableRow.original;
+                        return <div className="py-1.5"><span className={['text-xs px-2 py-0.5 rounded-full font-medium', CATEGORY_COLORS[row.reasonCategory] ?? ''].join(' ')}>
+                                    {CATEGORY_LABELS[row.reasonCategory] ?? row.reasonCategory}
+                                  </span></div>;
+                    }
+                },
+                {
+                    id: 'description', header: "Remarks", accessorFn: (row, index) => row?.description, cell: ({ row: tableRow }) => {
+                        const row = tableRow.original;
+                        return <div className="py-1.5 text-muted-foreground text-xs">{row.description || '-'}</div>;
+                    }
+                }
+            ]} />
           )}
         </CardContent>
       </Card>

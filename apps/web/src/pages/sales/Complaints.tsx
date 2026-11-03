@@ -1,3 +1,4 @@
+import { useTableQuery } from '@/hooks/useTableQuery'
 ﻿import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -12,22 +13,22 @@ import { salesApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 
 export default function Complaints() {
+  const tableQuery = useTableQuery('pages-sales-complaints')
+
+
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['complaints', page, search],
-    queryFn: () => salesApi.getComplaints({ page, limit: 20, search }),
+  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
+    queryKey: ['complaints', ...tableQuery.queryKey],
+    queryFn: () => salesApi.getComplaints({ ...tableQuery.params }),
   })
 
   const columns: ColumnDef<any>[] = [
     { accessorKey: 'complaintNo', header: 'Complaint#', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
-    { id: 'customer', header: 'Customer', cell: ({ row }) => row.original.customer?.name ? <span>{row.original.customer.name}</span> : row.original.customerId ? <span className="font-mono text-xs text-muted-foreground">{row.original.customerId.slice(0, 8)}…</span> : '-' },
-    { accessorKey: 'complaintDate', header: 'Date', cell: ({ getValue }) => formatDate(getValue() as string) },
+    { id: 'customer', header: 'Customer', cell: ({ row }) => row.original.customer?.name ? <span>{row.original.customer.name}</span> : row.original.customerId ? <span className="font-mono text-xs text-muted-foreground">{row.original.customerId.slice(0, 8)}…</span> : '-' , accessorFn: (record) => [record?.customer?.name, record?.customerId].filter(value => value !== null && value !== undefined).join(' ')},
+    { accessorKey: 'complaintDate', header: 'Date', cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
     { accessorKey: 'severity', header: 'Severity', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
-    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> },
+    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     { accessorKey: 'description', header: 'Description', cell: ({ getValue }) => <span className="truncate max-w-[200px] block text-sm">{getValue() as string}</span> },
     {
       id: 'actions', header: 'Actions',
@@ -51,14 +52,14 @@ export default function Complaints() {
         breadcrumbs={[{ label: 'Sales' }, { label: 'Complaints' }]}
         actions={<Button onClick={() => navigate('/sales/complaints/new')}><Plus className="mr-2 h-4 w-4" />Report Complaint</Button>}
       />
-      <DataTable
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => salesApi.getComplaints({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        onPageChange={setPage}
+        {...tableQuery.tableProps}
         searchable
-        onSearch={setSearch}
+
       />
     </div>
   )

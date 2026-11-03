@@ -1,3 +1,4 @@
+import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, asc, count, desc, ilike, or, inArray, isNull, gte, lt, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -150,13 +151,18 @@ const assertReadyToIssue = async (tx: Db, quot: { id: string; status: QuotationS
 export const quotationController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const tq = tableQueryFor(req, res, {
+        ...tableColumns(quotations, ['id', 'quotNo', 'rfqId', 'customerId', 'validUntil', 'revisionNo', 'totalAmount', 'createdAt']),
+        status: { kind: 'text', expression: sql`case when ${quotations.status} in ('DRAFT', 'SENT') and ${quotations.validUntil} < ${startOfToday()} then 'EXPIRED' else ${quotations.status}::text end` },
+        'customer.name': customers.name, 'customer.code': customers.code,
+      }, quotations.id)
       const params = req.query as unknown as ListParams
       const { page, pageSize, offset } = pageOf(params)
-      const where = whereOf([
+      const where = tq.whereWith(whereOf([
         quotationStatusWhere(params.status),
         params.customerId ? eq(quotations.customerId, params.customerId) : undefined,
         params.search ? or(ilike(quotations.quotNo, `%${params.search}%`), ilike(customers.name, `%${params.search}%`)) : undefined,
-      ])
+      ]))
 
       const rows = await db
         .select({
@@ -177,7 +183,7 @@ export const quotationController = {
         .where(where)
         .limit(pageSize)
         .offset(offset)
-        .orderBy(desc(quotations.createdAt))
+        .orderBy(...tq.orderBy(desc(quotations.createdAt)))
 
       const [{ total }] = await db
         .select({ total: count() })
