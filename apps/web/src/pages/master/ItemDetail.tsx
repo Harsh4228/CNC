@@ -13,6 +13,7 @@ import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -78,7 +79,7 @@ function ItemDetailPage() {
     setSearchParams(next, { replace: true })
   }
 
-  const { data: item } = useQuery({
+  const { data: item, isLoading } = useQuery({
     queryKey: ['item', id],
     queryFn: () => masterApi.getItem(id!),
     enabled: !!id,
@@ -184,6 +185,18 @@ function ItemDetailPage() {
   })
 
   // ─────────────────────────────────────────────────────────────────────────
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <div className="space-y-3">
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-4 w-48" />
+        </div>
+        <Skeleton className="h-56 w-full" />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-4">

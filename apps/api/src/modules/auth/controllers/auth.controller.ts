@@ -82,6 +82,8 @@ export const authController = {
       if (!user) return await failed('UNKNOWN_USER', 'Invalid username or password')
       if (!valid) return await failed('WRONG_PASSWORD', 'Invalid username or password')
       if (!user.isActive) return await failed('DEACTIVATED', 'Account is deactivated')
+      // Operators must use the shop-floor tablet login — block the web form entirely
+      if (user.role === 'OPERATOR') throw new AppError('Operators must sign in using the shop-floor tablet login.', 403)
 
       await revokeByToken(ctx.previousRefreshToken, 'REPLACED')
       const { session, refreshToken } = await createSession(user.id, { ...ctx, sharedDevice: !!input.sharedDevice })

@@ -71,7 +71,7 @@ export default function UploadDrawingPage() {
     setValue('revision', nextRevision(d.currentRevision))
   }
 
-  const { data: itemDrawingData } = useQuery({
+  const { data: itemDrawingData, isLoading: drawingsLoading } = useQuery({
     queryKey: ['drawings', 'of-item', values.itemId],
     queryFn: () => engineeringApi.getDrawings({ itemId: values.itemId, pageSize: 100 }),
     enabled: values.isRevision && !!values.itemId,
@@ -150,8 +150,8 @@ export default function UploadDrawingPage() {
               <ItemCombobox value={values.itemId} onChange={(id) => { setValue('itemId', id); setValue('drawingId', '') }} addNew />
             </FormField>
             <FormField label="Drawing to revise" required>
-              <Select value={values.drawingId || ''} onValueChange={pickDrawingToRevise} disabled={!values.itemId}>
-                <SelectTrigger><SelectValue placeholder={values.itemId ? (itemDrawings.length ? 'Select drawing...' : 'Item has no drawings') : 'Pick the item first'} /></SelectTrigger>
+              <Select value={values.drawingId || ''} onValueChange={pickDrawingToRevise} disabled={!values.itemId || drawingsLoading}>
+                <SelectTrigger><SelectValue placeholder={!values.itemId ? 'Pick the item first' : drawingsLoading ? 'Loading drawings…' : itemDrawings.length ? 'Select drawing...' : 'Item has no drawings'} /></SelectTrigger>
                 <SelectContent>
                   {itemDrawings.map(d => (
                     <SelectItem key={d.id} value={d.id}>

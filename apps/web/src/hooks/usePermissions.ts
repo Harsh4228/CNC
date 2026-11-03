@@ -90,6 +90,8 @@ export function usePermissions() {
 
   const canAccess = (module: string): boolean => {
     if (!user) return false
+    // OPERATOR role always has the shopfloor — even if the DB permission wasn't seeded
+    if (module === 'shopfloor' && user.role === 'OPERATOR') return true
     const needed = VIEW[module]
     if (!needed) return true // screens without a permission: any signed-in staff
     return canAny(...asList(needed))

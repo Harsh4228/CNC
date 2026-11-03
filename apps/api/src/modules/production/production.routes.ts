@@ -15,6 +15,7 @@ import { jobCardController as jobCard } from './controllers/jobCard.controller'
 import { lotController as lot } from './controllers/lot.controller'
 import { schedulingController as scheduling } from './controllers/scheduling.controller'
 import { taskController } from './controllers/task.controller'
+import { liveController } from './controllers/live.controller'
 
 const router = Router()
 
@@ -26,6 +27,9 @@ const viewer = requirePermission('production.view')
 const woId = validate({ params: workOrderParams })
 const jcId = validate({ params: jobCardParams })
 const task = <T extends z.ZodTypeAny>(body: T) => validate({ params: taskParams, body })
+
+// ── Live machine board ───────────────────────────────────────────────────────
+router.get('/live', viewer, liveController.getLiveBoard)
 
 // ── Tasks: work order board, planning, machine queues, first-off, outsourcing (docs/production-tasks.md) ──
 router.get('/work-orders/:id/board', viewer, woId, taskController.board)

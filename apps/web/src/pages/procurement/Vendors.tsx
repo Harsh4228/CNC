@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Edit2, Star, Phone, Mail } from 'lucide-react'
+import { Plus, Edit2, Phone, Mail } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
-import { StatusBadge } from '@/components/shared/StatusBadge'
+import { StatusBadge, StarRating } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { masterApi } from '@/lib/api'
@@ -26,16 +26,6 @@ type VendorRow = {
   createdAt: string
 }
 
-function StarRating({ rating }: { rating: number | null }) {
-  if (!rating) return <span className="text-xs text-muted-foreground">Not rated</span>
-  return (
-    <div className="flex items-center gap-0.5">
-      {[1, 2, 3, 4, 5].map(s => (
-        <Star key={s} className={`h-3 w-3 ${s <= rating ? 'fill-yellow-400 text-yellow-400' : 'text-muted-foreground/30'}`} />
-      ))}
-    </div>
-  )
-}
 
 export default function Vendors() {
   const navigate = useNavigate()
@@ -94,7 +84,7 @@ export default function Vendors() {
     {
       id: 'rating',
       header: 'Rating',
-      cell: ({ row }) => <StarRating rating={row.original.rating} />,
+      cell: ({ row }) => <StarRating value={row.original.rating} />,
     },
     {
       accessorKey: 'isActive',

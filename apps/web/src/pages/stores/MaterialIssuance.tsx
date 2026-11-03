@@ -317,7 +317,7 @@ export default function MaterialIssuance() {
                 <span>{Number(selectedIssueJc.plannedQty).toFixed(0)}</span>
                 <span className={`ml-auto text-xs font-medium px-2 py-0.5 rounded-full ${
                   selectedIssueJc.status === 'IN_PROGRESS' ? 'bg-blue-100 text-blue-800' :
-                  selectedIssueJc.status === 'PENDING' ? 'bg-slate-100 text-slate-700' :
+                  selectedIssueJc.status === 'PENDING' ? 'bg-muted text-foreground' :
                   'bg-orange-100 text-orange-800'
                 }`}>{selectedIssueJc.status}</span>
               </div>

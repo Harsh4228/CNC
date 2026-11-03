@@ -1,10 +1,10 @@
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { ArrowLeft, Play, CheckCircle, Clock } from 'lucide-react'
+import { Play, CheckCircle, Clock } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Modal } from '@/components/shared/Modal'
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/use-toast'
 import { maintenanceApi } from '@/lib/api'
 import { formatDateTime } from '@/lib/utils'
@@ -31,12 +32,11 @@ type ResolveForm = z.infer<typeof resolveSchema>
 
 export default function MaintenanceTicketDetail() {
   const { id } = useParams<{ id: string }>()
-  const navigate = useNavigate()
   const qc = useQueryClient()
   const [logModalOpen, setLogModalOpen] = useState(false)
   const [resolveModalOpen, setResolveModalOpen] = useState(false)
 
-  const { data: ticket } = useQuery({
+  const { data: ticket, isLoading } = useQuery({
     queryKey: ['maintenance-ticket', id],
     queryFn: () => maintenanceApi.getTicket(id!),
   })
@@ -80,17 +80,28 @@ export default function MaintenanceTicketDetail() {
 
   const workLogs: any[] = (ticket as any)?.workLogs || []
 
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-8 w-52" />
+        <div className="grid gap-6 md:grid-cols-2">
+          <Skeleton className="h-40 w-full" />
+          <Skeleton className="h-40 w-full" />
+        </div>
+        <Skeleton className="h-32 w-full" />
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
         title={`Ticket: ${(ticket as any)?.ticketNo || ''}`}
         description={(ticket as any)?.description}
         breadcrumbs={[{ label: 'Maintenance' }, { label: 'Tickets', href: '/maintenance/tickets' }, { label: (ticket as any)?.ticketNo || '' }]}
+        backHref="/maintenance/tickets"
         actions={
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => navigate('/maintenance/tickets')}>
-              <ArrowLeft className="mr-2 h-4 w-4" />Back
-            </Button>
             {(ticket as any)?.status === 'OPEN' && (
               <Button onClick={() => startMutation.mutate()}>
                 <Play className="mr-2 h-4 w-4" />Start Work

@@ -2,10 +2,10 @@
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Eye, Edit, MoreHorizontal, Phone, Mail, Star } from 'lucide-react'
+import { Plus, Eye, Edit, MoreHorizontal } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
-import { StatusBadge } from '@/components/shared/StatusBadge'
+import { StarRating, PhoneLink, EmailLink, StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
@@ -13,25 +13,6 @@ import { masterApi } from '@/lib/api'
 import { editUrl } from '@/components/shared/DetailPage'
 import type { Vendor } from '@/types'
 
-const VENDOR_TYPE_LABELS: Record<string, string> = {
-  MATERIAL: 'Material',
-  SERVICE: 'Service',
-  BOTH: 'Material & Service',
-}
-
-function StarRating({ value }: { value?: number | null }) {
-  if (!value) return <span className="text-muted-foreground">-</span>
-  return (
-    <span className="flex items-center gap-0.5">
-      {Array.from({ length: 5 }).map((_, i) => (
-        <Star
-          key={i}
-          className={`h-3.5 w-3.5 ${i < value ? 'fill-amber-400 text-amber-400' : 'text-slate-200'}`}
-        />
-      ))}
-    </span>
-  )
-}
 
 export default function Vendors() {
   const navigate = useNavigate()
@@ -60,18 +41,7 @@ export default function Vendors() {
     {
       accessorKey: 'vendorType',
       header: 'Type',
-      cell: ({ getValue }) => {
-        const t = getValue() as string
-        return (
-          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-            t === 'MATERIAL' ? 'bg-blue-100 text-blue-700' :
-            t === 'SERVICE' ? 'bg-purple-100 text-purple-700' :
-            'bg-teal-100 text-teal-700'
-          }`}>
-            {VENDOR_TYPE_LABELS[t] ?? t}
-          </span>
-        )
-      },
+      cell: ({ getValue }) => <StatusBadge status={getValue() as string} />,
     },
     {
       accessorKey: 'contactPerson',
@@ -81,36 +51,12 @@ export default function Vendors() {
     {
       accessorKey: 'phone',
       header: 'Phone',
-      cell: ({ getValue }) => {
-        const ph = getValue() as string
-        if (!ph) return <span className="text-muted-foreground">-</span>
-        return (
-          <a
-            href={`tel:${ph}`}
-            onClick={(e) => e.stopPropagation()}
-            className="flex items-center gap-1.5 text-primary hover:underline"
-          >
-            <Phone className="h-3.5 w-3.5" />{ph}
-          </a>
-        )
-      },
+      cell: ({ getValue }) => <PhoneLink phone={getValue() as string} />,
     },
     {
       accessorKey: 'email',
       header: 'Email',
-      cell: ({ getValue }) => {
-        const em = getValue() as string
-        if (!em) return <span className="text-muted-foreground">-</span>
-        return (
-          <a
-            href={`mailto:${em}`}
-            onClick={(e) => e.stopPropagation()}
-            className="flex items-center gap-1.5 text-primary hover:underline"
-          >
-            <Mail className="h-3.5 w-3.5" />{em}
-          </a>
-        )
-      },
+      cell: ({ getValue }) => <EmailLink email={getValue() as string} />,
     },
     {
       accessorKey: 'rating',

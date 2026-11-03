@@ -4,7 +4,7 @@ import type { FirstOffStatus, TaskStatus } from '@/types/production'
 const PILL = 'inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold'
 
 const FIRST_OFF: Record<FirstOffStatus, { label: string; className: string; hint: string }> = {
-  NOT_REQUIRED: { label: 'No first-off', className: 'border-gray-200 bg-gray-50 text-gray-600', hint: 'This step needs no first-off approval' },
+  NOT_REQUIRED: { label: 'No first-off', className: 'border-border bg-muted text-muted-foreground', hint: 'This step needs no first-off approval' },
   PENDING: { label: 'First-off pending', className: 'border-orange-200 bg-orange-50 text-orange-800', hint: 'The operator has not asked for a first-off yet' },
   REQUESTED: { label: 'Waiting for QC', className: 'border-amber-300 bg-amber-100 text-amber-900', hint: 'First piece made; QC has to approve it' },
   APPROVED: { label: 'First-off OK', className: 'border-green-200 bg-green-100 text-green-800', hint: 'First piece approved by QC' },
@@ -16,22 +16,22 @@ const FIRST_OFF: Record<FirstOffStatus, { label: string; className: string; hint
 /** First-off state of a task, in plain words */
 export function FirstOffBadge({ status, className }: { status: FirstOffStatus | null | undefined; className?: string }) {
   if (!status) return null
-  const c = FIRST_OFF[status] ?? { label: status, className: 'border-gray-200 bg-gray-50 text-gray-600', hint: '' }
+  const c = FIRST_OFF[status] ?? { label: status, className: 'border-border bg-muted text-muted-foreground', hint: '' }
   return <span className={cn(PILL, c.className, className)} title={c.hint}>{c.label}</span>
 }
 
 const TASK: Record<TaskStatus, { label: string; className: string }> = {
-  OPEN: { label: 'Open · no machine', className: 'border-slate-200 bg-slate-100 text-slate-700' },
+  OPEN: { label: 'Open · no machine', className: 'border-border bg-muted text-foreground' },
   ASSIGNED: { label: 'Assigned', className: 'border-blue-200 bg-blue-100 text-blue-800' },
   IN_PROGRESS: { label: 'In progress', className: 'border-sky-200 bg-sky-100 text-sky-800' },
   PAUSED: { label: 'Paused', className: 'border-yellow-200 bg-yellow-100 text-yellow-800' },
   DONE: { label: 'Done', className: 'border-green-200 bg-green-100 text-green-800' },
-  CANCELLED: { label: 'Cancelled', className: 'border-gray-200 bg-gray-100 text-gray-500' },
+  CANCELLED: { label: 'Cancelled', className: 'border-border bg-muted text-muted-foreground' },
 }
 
 /** Status of a task (lot_tasks) */
 export function TaskStatusBadge({ status, className }: { status: TaskStatus; className?: string }) {
-  const c = TASK[status] ?? { label: status, className: 'border-gray-200 bg-gray-100 text-gray-700' }
+  const c = TASK[status] ?? { label: status, className: 'border-border bg-muted text-muted-foreground' }
   return <span className={cn(PILL, c.className, className)}>{c.label}</span>
 }
 

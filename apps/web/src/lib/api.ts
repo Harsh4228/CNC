@@ -228,6 +228,12 @@ export const authApi = {
     api.post('/auth/forgot-password', { email }).then((r) => r.data),
   resetPassword: (token: string, password: string) =>
     api.post('/auth/reset-password', { token, password }).then((r) => r.data),
+  tabletMachines: (): Promise<{ id: string; code: string; name: string; machineType: string; currentStatus: string }[]> =>
+    api.get('/auth/tablet/machines').then((r) => r.data),
+  tabletOperators: (): Promise<{ id: string; code: string; name: string; designation?: string }[]> =>
+    api.get('/auth/tablet/operators').then((r) => r.data),
+  tabletLogin: (machineId: string, machinePin: string, employeeId: string, operatorPin: string): Promise<any> =>
+    api.post('/auth/tablet/login', { machineId, machinePin, employeeId, operatorPin }).then((r) => r.data),
 }
 
 // ─── Roles & Permissions (Admin → Roles & Permissions) ──────────────────────
@@ -428,6 +434,18 @@ export const masterApi = {
   createShift: (data: unknown) => api.post('/master/shifts', data).then((r) => r.data),
   updateShift: (id: string, data: unknown) =>
     api.put(`/master/shifts/${id}`, data).then((r) => r.data),
+
+  // Cutting Inserts
+  getCuttingInserts: (params?: { lowStock?: boolean; page?: number; search?: string }) =>
+    api.get('/master/cutting-inserts', { params }).then((r) => r.data),
+  getCuttingInsert: (id: string) =>
+    api.get(`/master/cutting-inserts/${id}`).then((r) => r.data),
+  createCuttingInsert: (data: unknown) =>
+    api.post('/master/cutting-inserts', data).then((r) => r.data),
+  updateCuttingInsert: (id: string, data: unknown) =>
+    api.put(`/master/cutting-inserts/${id}`, data).then((r) => r.data),
+  adjustInsertStock: (id: string, delta: number, reason: string) =>
+    api.post(`/master/cutting-inserts/${id}/stock`, { delta, reason }).then((r) => r.data),
 }
 
 // ─── Sales ────────────────────────────────────────────────────────────────────
@@ -857,6 +875,9 @@ export const productionApi = {
     api.get('/production/scheduling', { params }).then((r) => r.data),
   getCapacity: (params?: Record<string, unknown>) =>
     api.get('/production/capacity', { params }).then((r) => r.data),
+
+  getLiveBoard: (): Promise<import('@/types/production').MachineLiveSnapshot[]> =>
+    api.get('/production/live').then((r) => r.data),
 }
 
 // ─── Shopfloor ────────────────────────────────────────────────────────────────

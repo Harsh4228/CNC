@@ -66,7 +66,7 @@ export function NcProgramDialog({ op, itemCode, open, onOpenChange }: {
   const [elapsed, setElapsed] = useState(0)
   const [copied, setCopied] = useState(false)
 
-  const { data: machines = [] } = useQuery({
+  const { data: machines = [], isLoading: machinesLoading } = useQuery({
     queryKey: ['machines-all'],
     queryFn: () => masterApi.getMachines({ page: 1, limit: 500 }),
     select: (d: any) => (Array.isArray(d) ? d : d?.items ?? []) as any[],
@@ -198,6 +198,7 @@ export function NcProgramDialog({ op, itemCode, open, onOpenChange }: {
           <FormField label="Machine (optional)" hint={op.machineType ? `For any ${op.machineType}; pick one only if proven on it` : undefined}>
             <select
               value={machineId}
+              disabled={machinesLoading}
               onChange={e => {
                 setMachineId(e.target.value)
                 const m = machines.find(x => x.id === e.target.value)
@@ -205,7 +206,7 @@ export function NcProgramDialog({ op, itemCode, open, onOpenChange }: {
               }}
               className="h-9 w-full rounded-md border bg-background px-2 text-sm"
             >
-              <option value="">Any {op.machineType ?? 'machine'}</option>
+              <option value="">{machinesLoading ? 'Loading machines…' : `Any ${op.machineType ?? 'machine'}`}</option>
               {sorted.map(m => (
                 <option key={m.id} value={m.id}>{m.code} — {m.name} ({m.machineType}{m.controllerMake ? `, ${m.controllerMake}` : ''})</option>
               ))}

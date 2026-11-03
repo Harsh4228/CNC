@@ -274,7 +274,10 @@ export const signOut = (reason: SignOutReason, { notifyTabs = true }: { notifyTa
     sessionStorage.removeItem(PORTAL_CUSTOMER_KEY)
   } catch { /* ignore */ }
   if (notifyTabs) channel?.postMessage({ type: 'signed-out', reason } satisfies TabMessage)
-  const target = kind === 'portal' ? '/portal/login' : reason === 'logout' ? '/login' : `/login?reason=${reason}`
+  // Operators use the tablet PIN login — send them there instead of the password form
+  const isOperator = store().user?.role === 'OPERATOR'
+  const loginBase = isOperator ? '/t/login' : '/login'
+  const target = kind === 'portal' ? '/portal/login' : reason === 'logout' ? loginBase : `${loginBase}${isOperator ? '' : `?reason=${reason}`}`
   window.location.replace(target)
 }
 

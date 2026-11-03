@@ -360,3 +360,31 @@ export interface FinishedGoodsResult {
   moved: number
   available: number
 }
+
+// ── Live Machine Board ────────────────────────────────────────────────────────
+
+export interface MachineLiveSnapshot {
+  machineId: string
+  code: string
+  name: string
+  machineType: string
+  currentStatus: MachineStatus
+  currentTask: {
+    taskId: string
+    woNo: string
+    itemName: string
+    operationName: string
+    operatorName: string | null
+    qtyOk: number
+    qtyRejected: number
+    plannedQty: number
+    startedAt: string | null
+  } | null
+  downtime: {
+    reasonCategory: string
+    startTime: string
+    durationMin: number
+  } | null
+  todayGoodQty: number
+  todayRejectQty: number
+}

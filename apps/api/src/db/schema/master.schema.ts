@@ -118,6 +118,7 @@ export const machines = pgTable('machines', {
 
   notes: text('notes'),
   isActive: boolean('is_active').notNull().default(true),
+  tabletPin: varchar('tablet_pin', { length: 60 }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
@@ -136,6 +137,7 @@ export const employees = pgTable('employees', {
   bankAccount: varchar('bank_account', { length: 50 }),
   ifsc: varchar('ifsc', { length: 20 }),
   isActive: boolean('is_active').notNull().default(true),
+  tabletPin: varchar('tablet_pin', { length: 60 }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
@@ -410,6 +412,32 @@ export const rejectReasons = pgTable('reject_reasons', {
   isActive: boolean('is_active').notNull().default(true),
 })
 
+// C=rhombic 80°, D=rhombic 55°, R=round, S=square, T=triangle, V=rhombic 35°, W=trigon, K=55° parallelogram
+export const insertShapeEnum = pgEnum('insert_shape', ['C', 'D', 'R', 'S', 'T', 'V', 'W', 'K', 'B'])
+
+export const cuttingInserts = pgTable('cutting_inserts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: varchar('code', { length: 100 }).notNull().unique(),   // ISO code e.g. CNMG120408-MF
+  name: varchar('name', { length: 255 }).notNull(),             // friendly name
+  shape: insertShapeEnum('shape'),
+  inscribedCircleMm: numeric('inscribed_circle_mm', { precision: 6, scale: 2 }),
+  thicknessMm: numeric('thickness_mm', { precision: 6, scale: 2 }),
+  cornerRadiusMm: numeric('corner_radius_mm', { precision: 6, scale: 2 }),
+  cuttingEdges: integer('cutting_edges').notNull().default(4),
+  grade: varchar('grade', { length: 100 }),          // e.g. P25, K20, M10
+  coating: varchar('coating', { length: 100 }),       // e.g. TiAlN, CVD
+  material: varchar('material', { length: 100 }),     // compatible work material
+  vendorId: uuid('vendor_id').references(() => vendors.id),
+  pricePerInsert: numeric('price_per_insert', { precision: 10, scale: 2 }).notNull().default('0'),
+  piecesPerEdge: integer('pieces_per_edge'),          // expected life per cutting edge
+  currentStock: integer('current_stock').notNull().default(0),
+  minStockQty: integer('min_stock_qty').notNull().default(5),
+  notes: text('notes'),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+})
+
 // Relations
 export const customersRelations = relations(customers, ({ many }) => ({
   items: many(items),
@@ -469,3 +497,5 @@ export type Tool = typeof tools.$inferSelect
 export type Gauge = typeof gauges.$inferSelect
 export type Shift = typeof shifts.$inferSelect
 export type OperationGauge = typeof operationGauges.$inferSelect
+export type CuttingInsert = typeof cuttingInserts.$inferSelect
+export type NewCuttingInsert = typeof cuttingInserts.$inferInsert

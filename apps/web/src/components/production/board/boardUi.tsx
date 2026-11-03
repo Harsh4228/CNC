@@ -33,7 +33,7 @@ const pill = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full bord
 // ── First-off ────────────────────────────────────────────────────────────────
 
 const FIRST_OFF: Record<FirstOffStatus, { label: string; cls: string }> = {
-  NOT_REQUIRED: { label: 'First-off not required', cls: 'border-slate-200 bg-slate-50 text-slate-600' },
+  NOT_REQUIRED: { label: 'First-off not required', cls: 'border-border bg-muted text-muted-foreground' },
   PENDING: { label: 'First-off pending', cls: 'border-amber-200 bg-amber-50 text-amber-800' },
   REQUESTED: { label: 'First-off requested', cls: 'border-blue-200 bg-blue-50 text-blue-800' },
   APPROVED: { label: 'First-off approved', cls: 'border-green-200 bg-green-50 text-green-800' },
@@ -50,12 +50,12 @@ export function FirstOffBadge({ status, className }: { status: FirstOffStatus; c
 // ── Task / WO status, priority ───────────────────────────────────────────────
 
 const TASK_STATUS: Record<TaskStatus, { label: string; cls: string }> = {
-  OPEN: { label: 'Not assigned', cls: 'border-slate-300 bg-white text-slate-700' },
+  OPEN: { label: 'Not assigned', cls: 'border-border bg-card text-foreground' },
   ASSIGNED: { label: 'Assigned', cls: 'border-sky-200 bg-sky-50 text-sky-800' },
   IN_PROGRESS: { label: 'Running', cls: 'border-blue-300 bg-blue-100 text-blue-800' },
   PAUSED: { label: 'Paused', cls: 'border-yellow-200 bg-yellow-50 text-yellow-800' },
   DONE: { label: 'Done', cls: 'border-green-200 bg-green-50 text-green-800' },
-  CANCELLED: { label: 'Cancelled', cls: 'border-gray-200 bg-gray-50 text-gray-500 line-through' },
+  CANCELLED: { label: 'Cancelled', cls: 'border-border bg-muted text-muted-foreground line-through' },
 }
 
 export function TaskStatusBadge({ status, className }: { status: TaskStatus; className?: string }) {
@@ -69,20 +69,20 @@ const WO_STATUS: Record<WoStatus, { label: string; cls: string }> = {
   IN_PROGRESS: { label: 'In progress', cls: 'border-blue-300 bg-blue-100 text-blue-800' },
   ON_HOLD: { label: 'On hold', cls: 'border-yellow-300 bg-yellow-50 text-yellow-800' },
   COMPLETED: { label: 'Completed', cls: 'border-green-200 bg-green-50 text-green-800' },
-  CLOSED: { label: 'Closed', cls: 'border-gray-200 bg-gray-100 text-gray-700' },
+  CLOSED: { label: 'Closed', cls: 'border-border bg-muted text-muted-foreground' },
   CANCELLED: { label: 'Cancelled', cls: 'border-red-200 bg-red-50 text-red-700' },
 }
 
 export function WoStatusBadge({ status, className }: { status: string; className?: string }) {
-  const s = WO_STATUS[status as WoStatus] ?? { label: humanize(status), cls: 'border-gray-200 bg-gray-50 text-gray-700' }
+  const s = WO_STATUS[status as WoStatus] ?? { label: humanize(status), cls: 'border-border bg-muted text-muted-foreground' }
   return <span className={cn(pill, s.cls, className)}>{s.label}</span>
 }
 
 const PRIORITY: Record<WoPriority, { label: string; cls: string }> = {
   URGENT: { label: 'Urgent', cls: 'border-red-300 bg-red-100 text-red-800' },
   HIGH: { label: 'High', cls: 'border-orange-200 bg-orange-50 text-orange-800' },
-  NORMAL: { label: 'Normal', cls: 'border-slate-200 bg-slate-50 text-slate-600' },
-  LOW: { label: 'Low', cls: 'border-slate-200 bg-white text-slate-500' },
+  NORMAL: { label: 'Normal', cls: 'border-border bg-muted text-muted-foreground' },
+  LOW: { label: 'Low', cls: 'border-border bg-card text-muted-foreground' },
 }
 
 export function PriorityBadge({ priority, className }: { priority: string; className?: string }) {
@@ -114,10 +114,10 @@ export const PIECE_STATE: Record<TaskPieceState, { label: string; icon: LucideIc
   REJECTED: { label: 'Rejected', icon: X, cls: 'bg-red-100 text-red-700 border-red-200' },
   REWORK: { label: 'Rework', icon: RotateCcw, cls: 'bg-amber-100 text-amber-700 border-amber-200' },
   IN_PROCESS: { label: 'In process', icon: Circle, cls: 'bg-blue-100 text-blue-700 border-blue-200' },
-  WAITING: { label: 'Waiting', icon: Hourglass, cls: 'bg-gray-100 text-gray-500 border-gray-200' },
+  WAITING: { label: 'Waiting', icon: Hourglass, cls: 'bg-muted text-muted-foreground border-border' },
   READY: { label: 'Ready', icon: Play, cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   AT_VENDOR: { label: 'At vendor', icon: Truck, cls: 'bg-purple-100 text-purple-700 border-purple-200' },
-  REJECTED_EARLIER: { label: 'Rejected earlier', icon: Minus, cls: 'bg-white text-gray-300 border-gray-100' },
+  REJECTED_EARLIER: { label: 'Rejected earlier', icon: Minus, cls: 'bg-card text-muted-foreground border-border' },
 }
 
 export function PieceStateIcon({ state, className }: { state: TaskPieceState; className?: string }) {

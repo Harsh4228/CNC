@@ -34,7 +34,7 @@ export default function NCProgramForm() {
   const itemId = watch('itemId')
 
   // Machining steps of the chosen item's routing (outsourced steps have no NC program)
-  const { data: steps = [] } = useQuery({
+  const { data: steps = [], isLoading: stepsLoading } = useQuery({
     queryKey: ['item-routing-ops', itemId],
     queryFn: () => masterApi.getItemRouting(itemId),
     enabled: !!itemId,
@@ -81,9 +81,9 @@ export default function NCProgramForm() {
         </FormField>
         <FormField label="Routing step" required error={errors.routingOperationId?.message}
           hint={itemId && !steps.length ? 'This item has no machining steps in its routing yet' : undefined}>
-          <select {...register('routingOperationId', { required: 'Select the step' })} disabled={!itemId}
+          <select {...register('routingOperationId', { required: 'Select the step' })} disabled={!itemId || stepsLoading}
             className="h-9 w-full rounded-md border bg-background px-2 text-sm">
-            <option value="">— choose step —</option>
+            <option value="">{stepsLoading ? 'Loading steps…' : '— choose step —'}</option>
             {steps.map((s: any) => (
               <option key={s.id} value={s.id}>Op {s.sequence} — {s.operation?.name ?? '?'}{s.machineType ? ` (${s.machineType})` : ''}</option>
             ))}

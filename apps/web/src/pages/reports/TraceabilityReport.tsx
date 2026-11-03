@@ -40,8 +40,8 @@ function TraceNodeCard({ node, depth = 0 }: { node: TraceNode; depth?: number })
     <div className={`ml-${depth * 6}`}>
       <div className={`rounded-lg border p-4 ${colors[node.type] || 'border-gray-200'}`}>
         <div className="flex items-start gap-3">
-          <div className="rounded-full bg-white p-2 shadow-sm">
-            <Icon className="h-5 w-5 text-gray-600" />
+          <div className="rounded-full bg-card p-2 shadow-sm">
+            <Icon className="h-5 w-5 text-muted-foreground" />
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">

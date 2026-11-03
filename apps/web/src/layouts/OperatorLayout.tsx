@@ -1,54 +1,72 @@
 import { Outlet, Navigate, NavLink } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
-import { Button } from '@/components/ui/button'
-import { LogOut, LayoutDashboard, Package, ShieldCheck, Wrench } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { LogOut, LayoutDashboard, Package, ShieldCheck, Wrench, Cpu } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const navItems = [
-  { to: '/shopfloor',   label: 'Jobs',     icon: LayoutDashboard, end: true },
-  { to: '/shopfloor/material', label: 'Material', icon: Package,        end: false },
-  { to: '/shopfloor/quality',  label: 'Quality',  icon: ShieldCheck,    end: false },
-  { to: '/shopfloor/issues',   label: 'Issues',   icon: Wrench,         end: false },
+  { to: '/shopfloor',          label: 'Jobs',     icon: LayoutDashboard, end: true },
+  { to: '/shopfloor/material', label: 'Material', icon: Package,         end: false },
+  { to: '/shopfloor/quality',  label: 'Quality',  icon: ShieldCheck,     end: false },
+  { to: '/shopfloor/issues',   label: 'Issues',   icon: Wrench,          end: false },
 ]
 
 export function OperatorLayout() {
   const { isAuthenticated, user, logout } = useAuth()
-  const navigate = useNavigate()
 
-  if (!isAuthenticated) return <Navigate to="/login" replace />
+  if (!isAuthenticated) return <Navigate to="/t/login" replace />
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />
 
+  const machineCode = (() => { try { return sessionStorage.getItem('tablet-machine-code') } catch { return null } })()
+  const machineName = (() => { try { return sessionStorage.getItem('tablet-machine-name') } catch { return null } })()
+
   const handleLogout = () => {
-    logout()
-    navigate('/login')
+    try { sessionStorage.removeItem('tablet-machine-id'); sessionStorage.removeItem('tablet-machine-code'); sessionStorage.removeItem('tablet-machine-name') } catch {}
+    void logout()  // session.ts → signOut('logout') → window.location.replace('/t/login') for OPERATOR
   }
 
   return (
-    <div className="operator-layout flex min-h-screen flex-col bg-slate-50">
-      {/* Narrow phones (below sm): tighter padding, long texts truncate and Logout shows as an icon — it always stays
-          on screen. From sm up it looks as before. */}
-      <header className="flex items-center justify-between gap-3 bg-white border-b px-3 py-2 sm:px-6 sm:py-4 shadow-sm">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-blue-600 text-sm font-bold text-white sm:h-10 sm:w-10 sm:text-lg">
-            CNC
+    <div className="operator-layout flex min-h-screen flex-col bg-[#f1f5f9]">
+      {/* Dark header — machine code + operator name prominent */}
+      <header className="flex items-center justify-between gap-2 bg-[#0f172a] px-3 py-2.5 sm:px-5 sm:py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-500 sm:h-9 sm:w-9">
+            <Cpu className="h-4 w-4 text-white sm:h-5 sm:w-5" />
           </div>
-          <p className="truncate text-base font-semibold text-foreground">Shop Floor</p>
+          <div className="min-w-0">
+            {machineCode ? (
+              <>
+                <p className="font-mono text-base font-bold leading-tight text-white sm:text-lg">{machineCode}</p>
+                {machineName && <p className="truncate text-[11px] text-slate-400 sm:text-xs">{machineName}</p>}
+              </>
+            ) : (
+              <p className="text-base font-bold text-white sm:text-lg">Shop Floor</p>
+            )}
+          </div>
         </div>
-        <div className="flex min-w-0 items-center gap-2 sm:gap-4">
-          <Button variant="outline" onClick={handleLogout} className="h-9 shrink-0 px-3 sm:h-12 sm:px-8" aria-label="Logout">
-            <LogOut className="h-4 w-4 sm:mr-2 sm:h-5 sm:w-5" />
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          {user?.name && (
+            <div className="hidden min-w-0 text-right sm:block">
+              <p className="truncate text-sm font-semibold text-white">{user.name}</p>
+              <p className="text-[11px] text-slate-400">{user.role}</p>
+            </div>
+          )}
+          <button
+            onClick={handleLogout}
+            className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-700 active:scale-95 sm:h-10 sm:px-4"
+            aria-label="Logout"
+          >
+            <LogOut className="h-4 w-4" />
             <span className="hidden sm:inline">Logout</span>
-          </Button>
+          </button>
         </div>
       </header>
 
-      <main className="flex-1 pb-14">
+      <main className="flex-1 pb-16">
         <Outlet />
       </main>
 
       {/* Bottom navigation bar */}
-      <nav className="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-4 bg-white border-t shadow-[0_-1px_4px_rgba(0,0,0,0.06)]">
+      <nav className="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-4 border-t bg-card shadow-[0_-2px_8px_rgba(0,0,0,0.08)]">
         {navItems.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
@@ -56,16 +74,16 @@ export function OperatorLayout() {
             end={end}
             className={({ isActive }) =>
               cn(
-                'flex min-h-[3.25rem] flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1 sm:py-3 sm:text-sm',
+                'flex min-h-[3.5rem] flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1 sm:py-3 sm:text-xs',
                 isActive
-                  ? 'text-primary border-t-2 border-primary -mt-px'
+                  ? 'text-blue-600 border-t-2 border-blue-600 -mt-px bg-blue-50/60'
                   : 'text-muted-foreground hover:text-foreground'
               )
             }
           >
             {({ isActive }) => (
               <>
-                <Icon className={cn('h-5 w-5', isActive ? 'text-primary' : 'text-muted-foreground')} />
+                <Icon className={cn('h-5 w-5', isActive ? 'text-blue-600' : 'text-muted-foreground')} />
                 {label}
               </>
             )}

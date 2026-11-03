@@ -6,15 +6,16 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { ColumnDef } from '@tanstack/react-table'
 import {
-  Phone, Mail, Star, Building2, Package,
+  Building2, Package,
   TrendingUp, Clock, ShoppingCart, Truck, AlertTriangle,
 } from 'lucide-react'
-import { StatusBadge } from '@/components/shared/StatusBadge'
+import { StatusBadge, StarRating, PhoneLink, EmailLink } from '@/components/shared/StatusBadge'
 import { DataTable } from '@/components/shared/DataTable'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { masterApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
@@ -37,20 +38,6 @@ const editSchema = z.object({
 })
 type EditForm = z.infer<typeof editSchema>
 
-function StarRating({ value }: { value?: number | null }) {
-  if (!value) return <span className="text-muted-foreground text-sm">Not rated</span>
-  return (
-    <span className="flex items-center gap-0.5">
-      {Array.from({ length: 5 }).map((_, i) => (
-        <Star
-          key={i}
-          className={`h-4 w-4 ${i < value ? 'fill-amber-400 text-amber-400' : 'text-slate-200'}`}
-        />
-      ))}
-      <span className="ml-1 text-sm text-muted-foreground">{value}/5</span>
-    </span>
-  )
-}
 
 function KpiCard({ label, value, sub, icon: Icon, color }: {
   label: string; value: string | number; sub?: string; icon: React.ElementType; color?: string
@@ -64,8 +51,8 @@ function KpiCard({ label, value, sub, icon: Icon, color }: {
             <p className={`text-2xl font-bold mt-1 ${color ?? ''}`}>{value}</p>
             {sub && <p className="text-xs text-muted-foreground mt-0.5">{sub}</p>}
           </div>
-          <div className="rounded-lg bg-slate-100 p-2">
-            <Icon className="h-5 w-5 text-slate-600" />
+          <div className="rounded-lg bg-muted p-2">
+            <Icon className="h-5 w-5 text-muted-foreground" />
           </div>
         </div>
       </CardContent>
@@ -111,7 +98,7 @@ function VendorDetailPage() {
   const { editing } = useEditMode()
   const [tab, setTab] = useState('overview')
 
-  const { data: vendor } = useQuery({
+  const { data: vendor, isLoading } = useQuery({
     queryKey: ['vendor', id],
     queryFn: () => masterApi.getVendor(id!),
     enabled: !!id,
@@ -287,6 +274,24 @@ function VendorDetailPage() {
 
   const v = vendor as Vendor | undefined
 
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="space-y-3">
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-4 w-48" />
+        </div>
+        <div className="grid gap-4 md:grid-cols-4">
+          {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-24 w-full" />)}
+        </div>
+        <div className="grid gap-6 md:grid-cols-2">
+          <Skeleton className="h-48 w-full" />
+          <Skeleton className="h-48 w-full" />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <Tabs value={tab} onValueChange={setTab}>
@@ -409,19 +414,11 @@ function VendorDetailPage() {
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-muted-foreground">Phone</span>
-                  {v?.phone ? (
-                    <a href={`tel:${v.phone}`} className="flex items-center gap-1.5 text-sm text-primary hover:underline">
-                      <Phone className="h-3.5 w-3.5" />{v.phone}
-                    </a>
-                  ) : <span className="text-sm">-</span>}
+                  <PhoneLink phone={v?.phone} />
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-muted-foreground">Email</span>
-                  {v?.email ? (
-                    <a href={`mailto:${v.email}`} className="flex items-center gap-1.5 text-sm text-primary hover:underline">
-                      <Mail className="h-3.5 w-3.5" />{v.email}
-                    </a>
-                  ) : <span className="text-sm">-</span>}
+                  <EmailLink email={v?.email} />
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-sm text-muted-foreground">Address</span>

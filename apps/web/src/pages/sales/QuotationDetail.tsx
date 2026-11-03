@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import {
-  ArrowLeft, Send, Check, X, Plus, Edit2, Trash2, Calculator, RefreshCw, GitBranch, CalendarClock,
+  Send, Check, X, Plus, Edit2, Trash2, Calculator, RefreshCw, GitBranch, CalendarClock,
   AlertTriangle, ListTree, Printer, ChevronRight, ChevronsUpDown,
 } from 'lucide-react'
 import { QuotationTermsCard } from '@/components/sales/QuotationTermsCard'
@@ -321,11 +321,9 @@ export default function QuotationDetail() {
           { label: 'Quotations', href: '/sales/quotations' },
           { label: quot?.quotNo || '' },
         ]}
+        backHref="/sales/quotations"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => navigate('/sales/quotations')}>
-              <ArrowLeft className="mr-2 h-4 w-4" />Back
-            </Button>
             {items.length > 0 && (
               <Button variant="outline" onClick={() => window.open(`/sales/quotations/${id}/print`, '_blank')}
                 title="The customer's copy: prices and terms, no internal costs">

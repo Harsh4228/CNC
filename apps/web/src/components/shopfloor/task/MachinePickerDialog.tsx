@@ -28,8 +28,10 @@ const STATUS_TONE: Record<string, string> = {
 
 /** Which machine will you run it on? Big buttons, machines of the step's type only. */
 export function MachinePickerDialog({ open, onOpenChange, machineType, preferredIds = [], title, description, confirmLabel, pending, onPick }: Props) {
+  // Pre-select the machine that was chosen during tablet login
+  const tabletMachineId = (() => { try { return sessionStorage.getItem('tablet-machine-id') ?? '' } catch { return '' } })()
   const [machineId, setMachineId] = useState('')
-  useEffect(() => { if (open) setMachineId('') }, [open])
+  useEffect(() => { if (open) setMachineId(tabletMachineId) }, [open])
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['machines-active'],

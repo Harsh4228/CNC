@@ -1,16 +1,20 @@
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ClipboardCheck, ExternalLink } from 'lucide-react'
+import { ArrowLeft, ClipboardCheck, ExternalLink, Clock, Wrench, PauseCircle, Cog } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { productionApi } from '@/lib/api'
-import { formatDate, formatDateTime } from '@/lib/utils'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Badge } from '@/components/ui/badge'
+import { productionApi, shopfloorApi } from '@/lib/api'
+import { formatDate, formatDateTime, formatDuration } from '@/lib/utils'
 import { JobLiveStatus } from '@/components/production/JobLiveStatus'
 import { FirstOffBadge, TaskStatusBadge } from '@/components/quality/first-off/badges'
 import type { BoardOperation, TaskSummary, WorkOrderBoard } from '@/types/production'
+import type { JobTimeline, JobTimeSummary as JobTimeSummaryType, ActivityType } from '@/types/index'
+import { PiecesMatrix } from '@/components/production/board/PiecesMatrix'
 
 const errMsg = (e: unknown) =>
   (e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Could not load this job card'
@@ -22,6 +26,45 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
       <span className="text-right">{children}</span>
     </div>
   )
+}
+
+const ACTIVITY_LABELS: Record<ActivityType, string> = {
+  SETUP: 'Setup',
+  FIRST_PIECE: 'First piece',
+  LOADING: 'Loading',
+  CYCLE: 'Cycle',
+  UNLOADING: 'Unloading',
+  INSPECTION: 'Inspection',
+  DEBURRING: 'Deburring',
+  TOOL_CHANGE: 'Tool change',
+  WAITING: 'Waiting',
+  OTHER: 'Other',
+}
+
+const ACTIVITY_COLORS: Record<ActivityType, string> = {
+  SETUP: 'bg-blue-100 text-blue-800',
+  FIRST_PIECE: 'bg-purple-100 text-purple-800',
+  LOADING: 'bg-cyan-100 text-cyan-800',
+  CYCLE: 'bg-green-100 text-green-800',
+  UNLOADING: 'bg-teal-100 text-teal-800',
+  INSPECTION: 'bg-indigo-100 text-indigo-800',
+  DEBURRING: 'bg-yellow-100 text-yellow-800',
+  TOOL_CHANGE: 'bg-orange-100 text-orange-800',
+  WAITING: 'bg-red-100 text-red-800',
+  OTHER: 'bg-muted text-muted-foreground',
+}
+
+function ActivityBadge({ activity }: { activity: ActivityType }) {
+  return (
+    <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium ${ACTIVITY_COLORS[activity] ?? 'bg-muted text-muted-foreground'}`}>
+      {ACTIVITY_LABELS[activity] ?? activity}
+    </span>
+  )
+}
+
+function fmtSec(seconds: number): string {
+  if (seconds < 60) return `${seconds}s`
+  return formatDuration(seconds / 60)
 }
 
 /**
@@ -42,9 +85,17 @@ export default function JobCardDetail() {
     enabled: !!woId,
     refetchInterval: 20_000,
   })
+  const { data: timeline } = useQuery<JobTimeline>({
+    queryKey: ['job-timeline', id],
+    queryFn: () => shopfloorApi.getJobTimeline(id!),
+    enabled: !!id && !!jc,
+    refetchInterval: 30_000,
+  })
+
   const refreshCard = () => {
     void qc.invalidateQueries({ queryKey: ['job-card', id] })
     void qc.invalidateQueries({ queryKey: ['wo-board', woId] })
+    void qc.invalidateQueries({ queryKey: ['job-timeline', id] })
   }
 
   const op: BoardOperation | undefined = board?.operations.find((o) => o.id === id)
@@ -55,6 +106,14 @@ export default function JobCardDetail() {
   const item = jc?.workOrder?.item ?? board?.wo.item
   const opName: string | null = jc?.operation?.name ?? op?.name ?? null
   const opLabel = `Op ${jc?.sequence ?? op?.sequence ?? ''}${opName ? ` ${opName}` : ''}`
+
+  // Derived stats from timeline summary
+  const byActivity = timeline?.summary.byActivity ?? {}
+  const setupMin = byActivity['SETUP']?.minutes ?? 0
+  const cycleMin = byActivity['CYCLE']?.minutes ?? 0
+  const toolChangeCount = byActivity['TOOL_CHANGE']?.count ?? 0
+  const waitingMin = byActivity['WAITING']?.minutes ?? 0
+  const hasTimeline = (timeline?.logs.length ?? 0) > 0
 
   if (error) {
     return (
@@ -72,15 +131,14 @@ export default function JobCardDetail() {
         title={jc ? `${jc.jcNo} · ${opLabel}` : isLoading ? 'Loading…' : 'Job card'}
         description={[woNo, item?.code, item?.name].filter(Boolean).join(' · ') || undefined}
         breadcrumbs={[{ label: 'Production' }, { label: 'Job Cards', href: '/production/job-cards' }, { label: jc?.jcNo || '' }]}
+        backHref="/production/job-cards"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => navigate('/production/job-cards')}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
             {woId && (
               <Button variant="outline" onClick={() => navigate(`/production/work-orders/${woId}`)}>
                 <ExternalLink className="mr-2 h-4 w-4" />Work order
               </Button>
             )}
-            {/* Setting approval before production: filled from this job card's routing step, machine and operator */}
             {jc?.id && !jc?.isExternal && (
               <Button variant="outline" onClick={() => navigate(`/quality/setting-approval?jobCardId=${jc.id}`)}>
                 <ClipboardCheck className="mr-2 h-4 w-4" />Setting approval
@@ -90,6 +148,7 @@ export default function JobCardDetail() {
         }
       />
 
+      {/* Info cards row */}
       <div className="grid gap-6 md:grid-cols-3">
         <Card>
           <CardHeader><CardTitle>Operation</CardTitle></CardHeader>
@@ -147,18 +206,323 @@ export default function JobCardDetail() {
             <Row label="Created">{formatDate(jc?.createdAt)}</Row>
             <Row label="Started">{jc?.startedAt ? formatDateTime(jc.startedAt) : '—'}</Row>
             <Row label="Completed">{jc?.completedAt ? formatDateTime(jc.completedAt) : '—'}</Row>
+            {timeline?.summary && (
+              <>
+                {setupMin > 0 && <Row label="Setup time"><span className="font-medium">{formatDuration(setupMin)}</span></Row>}
+                {cycleMin > 0 && <Row label="Run time"><span className="font-medium text-green-700">{formatDuration(cycleMin)}</span></Row>}
+                {timeline.summary.actual.runMinPerPiece != null && (
+                  <Row label="Cycle / piece"><span className="font-medium">{formatDuration(timeline.summary.actual.runMinPerPiece)}</span></Row>
+                )}
+              </>
+            )}
           </CardContent>
         </Card>
       </div>
 
-      {taskMode && op && woId && <OperationTasks op={op} woId={woId} woNo={woNo} />}
-
-      {/* Legacy job cards: piece and activity on the machine, piece states at this operation */}
-      {legacy && id && jc && !jc.isExternal && (
-        <JobLiveStatus jobCardId={id} woId={jc.woId} machineName={jc.machine ? `${jc.machine.code ?? ''} ${jc.machine.name ?? ''}`.trim() : null} onChanged={refreshCard} />
+      {/* Activity totals strip — only visible when there is timeline data */}
+      {hasTimeline && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatTile icon={<Cog className="h-4 w-4 text-blue-600" />} label="Setup" value={setupMin > 0 ? formatDuration(setupMin) : '—'} />
+          <StatTile icon={<Clock className="h-4 w-4 text-green-600" />} label="Run time" value={cycleMin > 0 ? formatDuration(cycleMin) : '—'} />
+          <StatTile icon={<Wrench className="h-4 w-4 text-orange-600" />} label="Tool changes" value={toolChangeCount > 0 ? String(toolChangeCount) : '—'} />
+          <StatTile icon={<PauseCircle className="h-4 w-4 text-red-500" />} label="Waiting" value={waitingMin > 0 ? formatDuration(waitingMin) : '—'} />
+        </div>
       )}
 
-      {jc && !board && !boardFailed && <p className="text-sm text-muted-foreground">Loading tasks…</p>}
+      {/* Tabs: tasks/legacy + activity timeline */}
+      <Tabs defaultValue="overview">
+        <TabsList>
+          <TabsTrigger value="overview">
+            {taskMode ? 'Tasks' : 'Live status'}
+          </TabsTrigger>
+          <TabsTrigger value="activity" disabled={!hasTimeline}>
+            Activity {hasTimeline && <Badge variant="secondary" className="ml-1.5">{timeline!.logs.length}</Badge>}
+          </TabsTrigger>
+          {toolChangeCount > 0 && (
+            <TabsTrigger value="tools">
+              Tools <Badge variant="secondary" className="ml-1.5">{toolChangeCount}</Badge>
+            </TabsTrigger>
+          )}
+          {timeline?.summary && (
+            <TabsTrigger value="time">Time analysis</TabsTrigger>
+          )}
+          {woId && board && (
+            <TabsTrigger value="flow">Piece flow</TabsTrigger>
+          )}
+        </TabsList>
+
+        <TabsContent value="overview" className="mt-4">
+          {taskMode && op && woId && <OperationTasks op={op} woId={woId} woNo={woNo} />}
+          {legacy && id && jc && !jc.isExternal && (
+            <JobLiveStatus jobCardId={id} woId={jc.woId} machineName={jc.machine ? `${jc.machine.code ?? ''} ${jc.machine.name ?? ''}`.trim() : null} onChanged={refreshCard} />
+          )}
+          {jc && !board && !boardFailed && <p className="text-sm text-muted-foreground">Loading tasks…</p>}
+        </TabsContent>
+
+        <TabsContent value="activity" className="mt-4">
+          {timeline && <ActivityTimeline logs={timeline.logs} />}
+        </TabsContent>
+
+        {toolChangeCount > 0 && (
+          <TabsContent value="tools" className="mt-4">
+            <ToolChangesTab logs={timeline?.logs ?? []} />
+          </TabsContent>
+        )}
+
+        {timeline?.summary && (
+          <TabsContent value="time" className="mt-4">
+            <TimeAnalysisCard summary={timeline.summary} />
+          </TabsContent>
+        )}
+
+        {woId && board && (
+          <TabsContent value="flow" className="mt-4 space-y-6">
+            <OperationFlowBanner operations={board.operations} currentId={id} />
+            <PiecesMatrix woId={woId} />
+          </TabsContent>
+        )}
+      </Tabs>
+    </div>
+  )
+}
+
+function StatTile({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg border p-4">
+      {icon}
+      <div>
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="text-lg font-semibold tabular-nums">{value}</p>
+      </div>
+    </div>
+  )
+}
+
+type TimelineLog = JobTimeline['logs'][number]
+
+function ActivityTimeline({ logs }: { logs: TimelineLog[] }) {
+  if (logs.length === 0) {
+    return <p className="py-8 text-center text-sm text-muted-foreground">No activity recorded yet.</p>
+  }
+  return (
+    <Card>
+      <CardContent className="pt-6">
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Activity</TableHead>
+                <TableHead>Started</TableHead>
+                <TableHead>Duration</TableHead>
+                <TableHead>Piece</TableHead>
+                <TableHead>Operator</TableHead>
+                <TableHead>Notes</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {logs.map((log) => (
+                <TableRow key={log.id}>
+                  <TableCell>
+                    <ActivityBadge activity={log.activity} />
+                    {log.running && <Badge variant="outline" className="ml-1 border-green-400 text-green-700">live</Badge>}
+                  </TableCell>
+                  <TableCell className="text-sm tabular-nums">{formatDateTime(log.startedAt)}</TableCell>
+                  <TableCell className="tabular-nums">
+                    {log.seconds > 0 ? fmtSec(log.seconds) : '—'}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs">
+                    {log.serialNo ?? (log.pieceNo != null ? `#${log.pieceNo}` : '—')}
+                  </TableCell>
+                  <TableCell className="text-sm">{log.operatorName ?? '—'}</TableCell>
+                  <TableCell className="max-w-[200px] truncate text-sm text-muted-foreground">
+                    {log.endReason ? <span className="text-amber-700">{log.endReason}</span> : log.notes ?? '—'}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function ToolChangesTab({ logs }: { logs: TimelineLog[] }) {
+  const toolLogs = logs.filter((l) => l.activity === 'TOOL_CHANGE')
+  if (toolLogs.length === 0) {
+    return <p className="py-8 text-center text-sm text-muted-foreground">No tool changes recorded.</p>
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Tool Changes</CardTitle>
+        <CardDescription>{toolLogs.length} change{toolLogs.length !== 1 ? 's' : ''} recorded</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>#</TableHead>
+              <TableHead>Time</TableHead>
+              <TableHead>Duration</TableHead>
+              <TableHead>Piece at change</TableHead>
+              <TableHead>Operator</TableHead>
+              <TableHead>Notes</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {toolLogs.map((log, i) => (
+              <TableRow key={log.id}>
+                <TableCell className="tabular-nums text-muted-foreground">{i + 1}</TableCell>
+                <TableCell className="text-sm tabular-nums">{formatDateTime(log.startedAt)}</TableCell>
+                <TableCell className="tabular-nums">{log.seconds > 0 ? fmtSec(log.seconds) : '—'}</TableCell>
+                <TableCell className="font-mono text-xs">{log.serialNo ?? (log.pieceNo != null ? `#${log.pieceNo}` : '—')}</TableCell>
+                <TableCell className="text-sm">{log.operatorName ?? '—'}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">{log.notes ?? '—'}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  )
+}
+
+function TimeAnalysisCard({ summary }: { summary: JobTimeSummaryType }) {
+  const { byActivity, actual, planned, piecesDone, ok, rejected } = summary
+  const activities = Object.entries(byActivity).sort((a, b) => b[1].minutes - a[1].minutes)
+  const totalMin = actual.totalMin
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Card>
+          <CardHeader><CardTitle className="text-base">Actual times</CardTitle></CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            {actual.setupMin > 0 && <Row label="Setup">{formatDuration(actual.setupMin)}</Row>}
+            {actual.runMinPerPiece != null && <Row label="Run / piece">{formatDuration(actual.runMinPerPiece)}</Row>}
+            {actual.cycleMinPerPiece != null && <Row label="Cycle / piece">{formatDuration(actual.cycleMinPerPiece)}</Row>}
+            {actual.handlingMinPerPiece != null && <Row label="Handling / piece">{formatDuration(actual.handlingMinPerPiece)}</Row>}
+            {actual.lossMin > 0 && <Row label="Loss"><span className="text-amber-700">{formatDuration(actual.lossMin)}</span></Row>}
+            <Row label="Total">{formatDuration(totalMin)}</Row>
+          </CardContent>
+        </Card>
+
+        {planned && (
+          <Card>
+            <CardHeader><CardTitle className="text-base">Planned times</CardTitle></CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {planned.setupMin > 0 && <Row label="Setup">{formatDuration(planned.setupMin)}</Row>}
+              <Row label="Cycle / piece">{formatDuration(planned.cycleMin)}</Row>
+              {planned.machineType && <Row label="Machine type">{planned.machineType.replace(/_/g, ' ')}</Row>}
+              {piecesDone > 0 && <Row label="Pcs done">{piecesDone} ({ok} OK · {rejected} rejected)</Row>}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      {activities.length > 0 && (
+        <Card>
+          <CardHeader><CardTitle className="text-base">Time by activity</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            {activities.map(([activity, { minutes, count }]) => {
+              const pct = totalMin > 0 ? Math.min(100, Math.round((minutes / totalMin) * 100)) : 0
+              return (
+                <div key={activity} className="space-y-1">
+                  <div className="flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-2">
+                      <ActivityBadge activity={activity as ActivityType} />
+                      <span className="text-muted-foreground text-xs">×{count}</span>
+                    </div>
+                    <span className="tabular-nums font-medium">{formatDuration(minutes)} <span className="text-muted-foreground text-xs">({pct}%)</span></span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                    <div
+                      className={`h-full rounded-full ${activity === 'CYCLE' ? 'bg-green-500' : activity === 'SETUP' ? 'bg-blue-500' : activity === 'WAITING' ? 'bg-red-400' : activity === 'TOOL_CHANGE' ? 'bg-orange-400' : 'bg-muted-foreground'}`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              )
+            })}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  )
+}
+
+/** Horizontal operation chain — arrows between ops, current op highlighted, OK/rejected counts per step */
+function OperationFlowBanner({ operations, currentId }: { operations: BoardOperation[]; currentId: string | undefined }) {
+  const ops = [...operations].sort((a, b) => a.sequence - b.sequence)
+  if (ops.length === 0) return null
+
+  return (
+    <div>
+      <p className="mb-3 text-sm font-medium text-muted-foreground">Operation chain — how pieces flow through each step</p>
+      <div className="flex flex-wrap items-stretch gap-0">
+        {ops.map((op, i) => {
+          const isCurrent = op.id === currentId
+          const done = op.totals.ok + op.totals.rejected
+          const pct = op.totals.planned > 0 ? Math.min(100, Math.round((op.totals.ok / op.totals.planned) * 100)) : 0
+          return (
+            <div key={op.id} className="flex items-stretch">
+              {/* Arrow between ops */}
+              {i > 0 && (
+                <div className="flex items-center px-1 text-muted-foreground">
+                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none" className="shrink-0">
+                    <path d="M4 10h12M12 5l5 5-5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </div>
+              )}
+              {/* Op node */}
+              <div className={`min-w-[130px] rounded-lg border p-3 text-sm ${isCurrent ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'border-border bg-card'}`}>
+                <div className="flex items-center justify-between gap-1">
+                  <span className={`font-semibold ${isCurrent ? 'text-primary' : ''}`}>Op {op.sequence}</span>
+                  <StatusBadge status={op.status} />
+                </div>
+                {op.name && <p className="mt-0.5 truncate text-xs text-muted-foreground" title={op.name}>{op.name}</p>}
+                {op.isExternal && <p className="mt-0.5 text-xs text-purple-700">Outsourced</p>}
+                {op.machineType && !op.isExternal && <p className="mt-0.5 text-xs text-muted-foreground">{op.machineType.replace(/_/g, ' ')}</p>}
+                <div className="mt-2 space-y-0.5 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Planned</span>
+                    <span className="font-medium tabular-nums">{op.totals.planned}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-green-700">OK</span>
+                    <span className="font-semibold tabular-nums text-green-700">{op.totals.ok}</span>
+                  </div>
+                  {op.totals.rejected > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-red-600">Rejected</span>
+                      <span className="font-semibold tabular-nums text-red-600">{op.totals.rejected}</span>
+                    </div>
+                  )}
+                  {op.totals.inProcess > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-blue-600">In process</span>
+                      <span className="tabular-nums text-blue-600">{op.totals.inProcess}</span>
+                    </div>
+                  )}
+                  {op.totals.ready > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Ready</span>
+                      <span className="tabular-nums">{op.totals.ready}</span>
+                    </div>
+                  )}
+                </div>
+                {/* Progress bar: OK / planned */}
+                {done > 0 && (
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full bg-green-500 transition-all" style={{ width: `${pct}%` }} />
+                  </div>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }

@@ -60,7 +60,7 @@ export function FinishTaskDialog({ open, onOpenChange, taskId, taskNo, counts, o
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="rounded-lg bg-emerald-50 p-3"><p className="text-3xl font-bold text-emerald-700">{counts.ok}</p><p className="text-xs text-emerald-700">OK</p></div>
           <div className="rounded-lg bg-red-50 p-3"><p className="text-3xl font-bold text-red-700">{counts.rejected}</p><p className="text-xs text-red-700">Rejected</p></div>
-          <div className="rounded-lg bg-slate-100 p-3"><p className="text-3xl font-bold text-slate-700">{remaining}</p><p className="text-xs text-slate-600">Still to do</p></div>
+          <div className="rounded-lg bg-muted p-3"><p className="text-3xl font-bold text-foreground">{remaining}</p><p className="text-xs text-muted-foreground">Still to do</p></div>
         </div>
 
         {busyHere > 0 && (

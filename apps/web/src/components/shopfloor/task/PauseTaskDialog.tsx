@@ -5,7 +5,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { Modal } from '@/components/shared/Modal'
 import { cn } from '@/lib/utils'
 import type { DowntimeReason } from '@/types/production'
-import { PAUSE_REASONS } from './taskUi'
 
 interface Props {
   open: boolean
@@ -15,6 +14,21 @@ interface Props {
   pending?: boolean
   onConfirm: (reason: DowntimeReason, notes: string) => void
 }
+
+const PAUSE_REASON_OPTIONS: { value: DowntimeReason; label: string }[] = [
+  { value: 'NO_MATERIAL',        label: 'Material waiting' },
+  { value: 'NO_OPERATOR',        label: 'Operator away' },
+  { value: 'LUNCH_BREAK',        label: 'Tea break' },
+  { value: 'OTHER',              label: 'Brief hold' },
+  { value: 'BREAKDOWN',          label: 'Breakdown' },
+  { value: 'POWER_CUT',          label: 'Power cut' },
+  { value: 'CHANGEOVER',         label: 'Machine alarm' },
+  { value: 'PLANNED_MAINTENANCE',label: 'Maintenance' },
+  { value: 'WAITING_INSPECTION', label: 'Quality check' },
+  { value: 'NO_LOAD',            label: 'No load' },
+  { value: 'AIR_FAULT',          label: 'Air pressure' },
+  { value: 'SCRAP_REMOVE',       label: 'Temporary stop' },
+]
 
 /** Pause with a downtime reason, as on the job-card screen; BREAKDOWN raises a maintenance ticket. */
 export function PauseTaskDialog({ open, onOpenChange, initialReason = '', pending, onConfirm }: Props) {
@@ -38,13 +52,13 @@ export function PauseTaskDialog({ open, onOpenChange, initialReason = '', pendin
     >
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-2">
-          {PAUSE_REASONS.map((r) => (
-            <button key={r} type="button" onClick={() => setReason(r)}
-              className={cn('h-14 rounded-lg border-2 text-sm font-semibold',
-                reason === r
-                  ? r === 'BREAKDOWN' ? 'border-red-500 bg-red-50 text-red-800' : 'border-amber-500 bg-amber-50 text-amber-900'
-                  : 'border-slate-200 hover:border-slate-400')}>
-              {r.replace(/_/g, ' ')}
+          {PAUSE_REASON_OPTIONS.map(({ value, label }) => (
+            <button key={value} type="button" onClick={() => setReason(value)}
+              className={cn('h-14 rounded-xl border-2 text-sm font-semibold transition-colors',
+                reason === value
+                  ? value === 'BREAKDOWN' ? 'border-red-500 bg-red-600 text-white' : 'border-amber-500 bg-amber-50 text-amber-900'
+                  : value === 'BREAKDOWN' ? 'border-red-200 text-red-700 hover:border-red-400 hover:bg-red-50' : 'border-slate-200 text-slate-700 hover:border-slate-400')}>
+              {label}
             </button>
           ))}
         </div>

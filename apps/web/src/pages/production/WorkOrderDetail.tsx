@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CalendarClock, PackageCheck, Pause, Play, X, AlertTriangle, Layers, Grid3x3, Timer } from 'lucide-react'
+import { CalendarClock, PackageCheck, Pause, Play, X, AlertTriangle, Layers, Grid3x3, Timer } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -112,9 +112,9 @@ function Board({ board }: { board: WorkOrderBoard }) {
         title={wo.woNo}
         description={[wo.item.code, wo.item.name].filter(Boolean).join(' — ')}
         breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' }, { label: wo.woNo }]}
+        backHref="/production/work-orders"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => navigate('/production/work-orders')}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
             {canEdit && wo.status === 'PLANNED' && <Button onClick={() => setConfirm('release')}><Play className="mr-2 h-4 w-4" />Release</Button>}
             {canEdit && canFg && <Button variant="outline" onClick={() => setFgOpen(true)}><PackageCheck className="mr-2 h-4 w-4" />Move to finished goods ({fg?.available})</Button>}
             {canEdit && canHold && <Button variant="outline" onClick={() => setConfirm('hold')}><Pause className="mr-2 h-4 w-4" />Hold</Button>}
@@ -263,13 +263,11 @@ function LegacyWorkOrder({ id }: { id: string }) {
         title={`WO: ${wo?.woNo || ''}`}
         description={wo?.item?.name}
         breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' }, { label: wo?.woNo || '' }]}
+        backHref="/production/work-orders"
         actions={
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => navigate('/production/work-orders')}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
-            {['PLANNED', 'RELEASED'].includes(wo?.status || '') && (
-              <Button variant="destructive" onClick={() => setConfirmCancel(true)}><X className="mr-2 h-4 w-4" />Cancel</Button>
-            )}
-          </div>
+          ['PLANNED', 'RELEASED'].includes(wo?.status || '') ? (
+            <Button variant="destructive" onClick={() => setConfirmCancel(true)}><X className="mr-2 h-4 w-4" />Cancel</Button>
+          ) : undefined
         }
       />
 

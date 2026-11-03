@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, FileText, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, FileText, Plus, Trash2 } from 'lucide-react'
 import { useForm, Controller } from 'react-hook-form'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -103,11 +103,9 @@ export default function RFQDetail() {
           { label: 'RFQ', href: '/sales/rfq' },
           { label: rfq?.rfqNo || '' },
         ]}
+        backHref="/sales/rfq"
         actions={
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => navigate('/sales/rfq')}>
-              <ArrowLeft className="mr-2 h-4 w-4" />Back
-            </Button>
             {canCreateQuot && (
               <Button onClick={() => setCreatingQuot(true)} disabled={createQuotMutation.isPending}>
                 <FileText className="mr-2 h-4 w-4" />

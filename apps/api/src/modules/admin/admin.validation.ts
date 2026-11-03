@@ -47,7 +47,7 @@ export const updateTenantSettingsSchema = z.object({
   address: setting(1000),
   phone: setting(30),
   email: z.union([z.literal(''), z.string().trim().email('Invalid email').max(255)]).optional(),
-  logo_url: z.union([z.literal(''), z.string().trim().url('Invalid URL').max(500)]).optional(),
+  logo_url: z.union([z.literal(''), z.string().trim().max(2_000_000)]).optional(),
   currency: z.enum(['INR', 'USD', 'EUR', 'GBP']).optional(),
   date_format: z.enum(['DD MMM YYYY', 'DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD']).optional(),
   timezone: setting(64),

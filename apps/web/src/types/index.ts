@@ -1622,3 +1622,31 @@ export interface CastingReading {
   tests: { test: string; detail: string }[]
   notes: string[]
 }
+
+// ─── Cutting Inserts ─────────────────────────────────────────────────────────
+
+export type InsertShape = 'C' | 'D' | 'R' | 'S' | 'T' | 'V' | 'W' | 'K' | 'B'
+
+export interface CuttingInsert {
+  id: string
+  code: string
+  name: string
+  shape?: InsertShape | null
+  inscribedCircleMm?: string | null
+  thicknessMm?: string | null
+  cornerRadiusMm?: string | null
+  cuttingEdges: number
+  grade?: string | null
+  coating?: string | null
+  material?: string | null
+  vendorId?: string | null
+  vendorName?: string | null
+  pricePerInsert: string
+  piecesPerEdge?: number | null
+  currentStock: number
+  minStockQty: number
+  notes?: string | null
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}

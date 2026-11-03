@@ -25,7 +25,7 @@ export default function MaintenanceTicketForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
 
-  const { data: machinesData } = useQuery({
+  const { data: machinesData, isLoading: machinesLoading } = useQuery({
     queryKey: ['machines-list'],
     queryFn: () => masterApi.getMachines({ page: 1, limit: 100 }),
   })
@@ -62,8 +62,8 @@ export default function MaintenanceTicketForm() {
             name="machineId"
             render={({ field }) => (
               <WithAdd entity="machine">
-              <Select value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger><SelectValue placeholder="Select machine" /></SelectTrigger>
+              <Select value={field.value} onValueChange={field.onChange} disabled={machinesLoading}>
+                <SelectTrigger><SelectValue placeholder={machinesLoading ? 'Loading machines…' : 'Select machine'} /></SelectTrigger>
                 <SelectContent>
                   {(machinesData?.items ?? []).map((m: any) => (
                     <SelectItem key={m.id} value={m.id}>{m.code} — {m.name}</SelectItem>

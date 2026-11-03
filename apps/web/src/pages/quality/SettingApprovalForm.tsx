@@ -65,7 +65,7 @@ export default function SettingApprovalForm() {
   const [pickItemId, setPickItemId] = useState('')
   const [pickStepId, setPickStepId] = useState('')
 
-  const { data: steps = [] } = useQuery({
+  const { data: steps = [], isLoading: stepsLoading } = useQuery({
     queryKey: ['setting-approval-steps', pickItemId],
     queryFn: () => masterApi.getItemRouting(pickItemId),
     enabled: !!pickItemId,
@@ -170,9 +170,9 @@ export default function SettingApprovalForm() {
           <div className="min-w-[220px] flex-1">
             <ItemCombobox addNew value={pickItemId} onChange={(v: string) => { setPickItemId(v); setPickStepId('') }} placeholder="Item…" />
           </div>
-          <select value={pickStepId} onChange={e => setPickStepId(e.target.value)} disabled={!pickItemId}
+          <select value={pickStepId} onChange={e => setPickStepId(e.target.value)} disabled={!pickItemId || stepsLoading}
             className="h-9 min-w-[200px] rounded-md border bg-background px-2 text-sm">
-            <option value="">{pickItemId ? (steps.length ? '— operation —' : 'No routing steps') : 'Choose the item first'}</option>
+            <option value="">{!pickItemId ? 'Choose the item first' : stepsLoading ? 'Loading steps…' : steps.length ? '— operation —' : 'No routing steps'}</option>
             {steps.map((s: any) => <option key={s.id} value={s.id}>Op {s.sequence} — {s.operation?.name ?? 'Operation'}{s.machineType ? ` (${s.machineType})` : ''}</option>)}
           </select>
           <Button type="button" size="sm" onClick={fillFromStep} disabled={!pickStepId || prefillMutation.isPending}>

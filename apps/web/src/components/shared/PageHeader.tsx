@@ -1,5 +1,5 @@
-import { Link } from 'react-router-dom'
-import { ChevronRight, Home } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ChevronRight, Home, ArrowLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface Breadcrumb {
@@ -13,38 +13,58 @@ interface PageHeaderProps {
   actions?: React.ReactNode
   breadcrumbs?: Breadcrumb[]
   className?: string
+  /** Renders a ← back button to the left of the title. Pass a href or use `onBack` for custom logic. */
+  backHref?: string
+  onBack?: () => void
 }
 
-export function PageHeader({ title, description, actions, breadcrumbs, className }: PageHeaderProps) {
+export function PageHeader({ title, description, actions, breadcrumbs, className, backHref, onBack }: PageHeaderProps) {
+  const navigate = useNavigate()
+
+  const handleBack = () => {
+    if (onBack) { onBack(); return }
+    if (backHref) navigate(backHref)
+  }
+
+  const hasBack = !!(backHref || onBack)
+
   return (
-    <div className={cn('mb-6', className)}>
+    <div className={cn('border-b border-border pb-5 mb-6', className)}>
       {breadcrumbs && breadcrumbs.length > 0 && (
-        <nav className="mb-2 flex items-center gap-1 text-sm text-muted-foreground">
+        <nav className="mb-2 flex items-center gap-1 text-xs text-muted-foreground">
           <Link to="/dashboard" className="hover:text-foreground">
-            <Home className="h-3.5 w-3.5" />
+            <Home className="h-3 w-3" />
           </Link>
           {breadcrumbs.map((bc, i) => (
             <span key={i} className="flex items-center gap-1">
-              <ChevronRight className="h-3.5 w-3.5" />
+              <ChevronRight className="h-3 w-3 opacity-40" />
               {bc.href ? (
-                <Link to={bc.href} className="hover:text-foreground">
-                  {bc.label}
-                </Link>
+                <Link to={bc.href} className="hover:text-foreground">{bc.label}</Link>
               ) : (
-                <span className={i === breadcrumbs.length - 1 ? 'text-foreground' : ''}>
-                  {bc.label}
-                </span>
+                <span className={i === breadcrumbs.length - 1 ? 'text-foreground' : ''}>{bc.label}</span>
               )}
             </span>
           ))}
         </nav>
       )}
+
       <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-          {description && (
-            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+        <div className="flex items-start gap-3 min-w-0">
+          {hasBack && (
+            <button
+              onClick={handleBack}
+              className="mt-0.5 shrink-0 flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-primary hover:bg-primary/5 transition-colors"
+              aria-label="Go back"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
           )}
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+            {description && (
+              <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
+            )}
+          </div>
         </div>
         {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
       </div>

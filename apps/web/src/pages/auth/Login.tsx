@@ -2,11 +2,10 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Cpu, Eye, EyeOff, Info } from 'lucide-react'
+import { useNavigate, useSearchParams, Link } from 'react-router-dom'
+import { Eye, EyeOff, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FormField } from '@/components/shared/FormField'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -15,6 +14,7 @@ import { authApi } from '@/lib/api'
 import { startSession } from '@/lib/session'
 import { homePathFor } from '@/hooks/usePermissions'
 import { toast } from '@/components/ui/use-toast'
+import { useTenantSettings } from '@/hooks/useTenantSettings'
 
 const schema = z.object({
   // Employee ID (e.g. OPI323232) — an email also works for older / office accounts
@@ -36,6 +36,8 @@ const REASONS: Record<string, string> = {
 }
 
 export default function Login() {
+  const { company_name, logo_url } = useTenantSettings()
+  const displayName = company_name || 'CNC MES'
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const reason = REASONS[params.get('reason') ?? '']
@@ -62,12 +64,18 @@ export default function Login() {
         return
       }
 
-      // The first screen this role may open (operators → shop floor, customers → portal)
+      // The first screen this role may open (customers → portal, else first allowed screen)
       navigate(homePathFor(response.user))
     } catch (error: any) {
+      const msg: string = error?.response?.data?.message || 'Invalid username or password.'
+      // Operator blocked — send them to the tablet login instead of showing an error
+      if (error?.response?.status === 403 && msg.includes('tablet')) {
+        navigate('/t/login')
+        return
+      }
       toast({
         title: 'Login failed',
-        description: error?.response?.data?.message || 'Invalid username or password.',
+        description: msg,
         variant: 'destructive',
       })
     } finally {
@@ -76,68 +84,118 @@ export default function Login() {
   }
 
   return (
-    <Card className="w-full max-w-md shadow-xl">
-      <CardHeader className="text-center">
-        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-          <Cpu className="h-8 w-8" />
-        </div>
-        <CardTitle className="text-2xl">CNC MES</CardTitle>
-        <CardDescription>Manufacturing Execution System</CardDescription>
-        <CardDescription className="mt-1">Sign in to your account</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {reason && (
-          <Alert className="mb-4">
-            <Info className="h-4 w-4" />
-            <AlertDescription>{reason}</AlertDescription>
-          </Alert>
-        )}
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <FormField label="Username" required error={errors.username?.message}>
-            <Input
-              placeholder="e.g. OPI323232"
-              autoComplete="username"
-              autoCapitalize="characters"
-              {...register('username')}
-            />
-          </FormField>
+    <div className="flex min-h-screen w-full items-center justify-center p-4">
+      <div className="w-full max-w-3xl mx-auto my-auto shadow-2xl rounded-xl flex min-h-[520px]">
 
-          <FormField label="Password" required error={errors.password?.message}>
-            <div className="relative">
-              <Input
-                type={showPassword ? 'text' : 'password'}
-                placeholder="Enter password"
-                autoComplete="current-password"
-                className="pr-10"
-                {...register('password')}
-              />
-              <button
-                type="button"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                onClick={() => setShowPassword(!showPassword)}
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
+        {/* Left brand panel — hidden on mobile */}
+        <div className="hidden md:flex bg-sidebar rounded-l-xl flex-col justify-between p-8 w-[42%] shrink-0">
+          {/* Top: logo + name */}
+          <div>
+            <div className="flex items-center gap-3 mb-8">
+              {logo_url ? (
+                <img src={logo_url} alt="logo" className="h-10 w-10 rounded-lg object-contain bg-white/10 p-1 shrink-0" />
+              ) : (
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/15 text-white font-bold text-sm shrink-0">
+                  {displayName.slice(0, 3).toUpperCase()}
+                </div>
+              )}
+              <div>
+                <p className="font-bold text-white leading-tight">{displayName}</p>
+                <p className="text-xs text-white/60">Manufacturing Execution System</p>
+              </div>
             </div>
-          </FormField>
 
-          <div className="flex items-start gap-2">
-            <Checkbox id="shared-device" checked={sharedDevice} onCheckedChange={(v) => setSharedDevice(v === true)} className="mt-0.5" />
-            <Label htmlFor="shared-device" className="cursor-pointer font-normal leading-snug">
-              Shared device (shop-floor PC / tablet)
-              <span className="block text-xs text-muted-foreground">Signs out by itself when nobody has used it for a while</span>
-            </Label>
+            {/* Tagline */}
+            <h2 className="text-white font-semibold text-lg leading-snug mb-6">
+              Shop floor intelligence, built for precision manufacturing.
+            </h2>
+
+            {/* Feature bullets */}
+            <ul className="space-y-3">
+              {[
+                'Real-time work order tracking',
+                'Live machine status & OEE',
+                'Quality & first-off management',
+                'Integrated stores & dispatch',
+              ].map((item) => (
+                <li key={item} className="flex items-center gap-2.5 text-sm text-white/70">
+                  <span className="h-1.5 w-1.5 rounded-full bg-white/60 shrink-0" />
+                  {item}
+                </li>
+              ))}
+            </ul>
           </div>
 
-          <Button type="submit" className="w-full" disabled={isLoading} size="lg">
-            {isLoading ? 'Signing in...' : 'Sign In'}
-          </Button>
-        </form>
+          {/* Bottom: copyright */}
+          <p className="text-xs text-white/40">© 2026 CNC MES</p>
+        </div>
 
-        <p className="mt-4 text-center text-xs text-muted-foreground">
-          Your username and first password come from HR. Forgot your password? Ask HR to set a new one.
-        </p>
-      </CardContent>
-    </Card>
+        {/* Right form panel */}
+        <div className="flex-1 bg-card rounded-r-xl rounded-l-xl md:rounded-l-none p-8 md:p-10 flex flex-col justify-center">
+          <h1 className="text-xl font-semibold text-foreground">Welcome back</h1>
+          <p className="text-sm text-muted-foreground mt-1 mb-6">Sign in to continue</p>
+
+          {reason && (
+            <Alert className="mb-4">
+              <Info className="h-4 w-4" />
+              <AlertDescription>{reason}</AlertDescription>
+            </Alert>
+          )}
+
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <FormField label="Username" required error={errors.username?.message}>
+              <Input
+                placeholder="e.g. OPI323232"
+                autoComplete="username"
+                autoCapitalize="characters"
+                {...register('username')}
+              />
+            </FormField>
+
+            <FormField label="Password" required error={errors.password?.message}>
+              <div className="relative">
+                <Input
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Enter password"
+                  autoComplete="current-password"
+                  className="pr-10"
+                  {...register('password')}
+                />
+                <button
+                  type="button"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </FormField>
+
+            <div className="flex items-start gap-2">
+              <Checkbox id="shared-device" checked={sharedDevice} onCheckedChange={(v) => setSharedDevice(v === true)} className="mt-0.5" />
+              <Label htmlFor="shared-device" className="cursor-pointer font-normal leading-snug">
+                Shared device (shop-floor PC / tablet)
+                <span className="block text-xs text-muted-foreground">Signs out by itself when nobody has used it for a while</span>
+              </Label>
+            </div>
+
+            <Button type="submit" className="w-full" disabled={isLoading} size="lg">
+              {isLoading ? 'Signing in...' : 'Sign In'}
+            </Button>
+          </form>
+
+          <p className="mt-4 text-center text-xs text-muted-foreground">
+            Your username and first password come from HR. Forgot your password? Ask HR to set a new one.
+          </p>
+          <div className="mt-4 border-t pt-4 text-center">
+            <p className="text-xs text-muted-foreground mb-2">On a shop-floor tablet?</p>
+            <Link to="/t/login" className="text-sm font-medium text-primary hover:underline">
+              Open tablet sign-in →
+            </Link>
+          </div>
+        </div>
+
+      </div>
+    </div>
   )
 }

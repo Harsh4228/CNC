@@ -17,7 +17,7 @@ interface Group {
 }
 
 const GROUPS: Group[] = [
-  { key: 'ready', label: 'Ready', states: ['READY'], dot: 'bg-white border-2 border-slate-700', selectable: true, open: () => true, hint: 'done at the previous operation — can be worked on' },
+  { key: 'ready', label: 'Ready', states: ['READY'], dot: 'bg-card border-2 border-foreground', selectable: true, open: () => true, hint: 'done at the previous operation — can be worked on' },
   { key: 'inprocess', label: 'In process', states: ['IN_PROCESS'], dot: 'bg-sky-500', selectable: true, open: () => true },
   { key: 'rework', label: 'Rework', states: ['REWORK'], dot: 'bg-amber-500', selectable: true, open: () => true },
   { key: 'waiting', label: 'Waiting', states: ['WAITING'], dot: 'bg-slate-300', selectable: false, open: (n) => n <= 60, hint: 'not done at the previous operation yet' },
@@ -97,12 +97,12 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
         className={cn(
           'relative h-12 min-w-[3rem] select-none rounded-lg border-2 px-2 text-lg font-bold tabular-nums transition-transform active:scale-95',
           isSel ? 'border-primary bg-primary text-primary-foreground ring-2 ring-primary ring-offset-2' : PIECE_CHIP[p.state],
-          locked && 'border-dashed border-slate-300 bg-slate-100 text-slate-400',
+          locked && 'border-dashed border-border bg-muted text-muted-foreground',
           !can && 'cursor-default',
         )}
       >
         {p.pieceNo}
-        {locked && <Lock className="absolute -right-1.5 -top-1.5 h-4 w-4 rounded-full bg-white p-0.5 text-slate-500 ring-1 ring-slate-300" />}
+        {locked && <Lock className="absolute -right-1.5 -top-1.5 h-4 w-4 rounded-full bg-card p-0.5 text-muted-foreground ring-1 ring-border" />}
         {p.inTrial && !locked && p.id !== firstOffPieceId && (
           <span className="absolute -right-1.5 -top-1.5 rounded-full bg-blue-600 px-1 text-[9px] font-bold leading-4 text-white">1st</span>
         )}
@@ -152,7 +152,7 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
             <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => setOpenGroups((s) => ({ ...s, [g.key]: !open }))}>
               <span className={cn('h-3.5 w-3.5 rounded-full', g.dot)} />
               <span className="text-sm font-bold uppercase tracking-wider">{g.label}</span>
-              <span className="rounded-full bg-slate-200 px-2 text-sm font-semibold tabular-nums">{list.length}</span>
+              <span className="rounded-full bg-muted px-2 text-sm font-semibold tabular-nums">{list.length}</span>
               {selInGroup > 0 && <span className="text-sm font-semibold text-primary">{selInGroup} selected</span>}
               {g.hint && <span className="hidden text-xs text-muted-foreground sm:inline">— {g.hint}</span>}
               <span className="ml-auto text-muted-foreground">{open ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}</span>

@@ -5,7 +5,7 @@ import {
   customers, vendors, employees, machines, items, operations,
   itemRoutings, materials, itemBom, tools, gauges,
   shifts, rejectReasons, employeeCertifications, machinePmSchedules,
-  costHeads, costBasisEnum,
+  costHeads, costBasisEnum, cuttingInserts,
 } from '@/db/schema'
 import type { routingOperationLine } from './master.validation'
 
@@ -35,6 +35,7 @@ export type ToolInsert = typeof tools.$inferInsert
 export type GaugeInsert = typeof gauges.$inferInsert
 export type ShiftInsert = typeof shifts.$inferInsert
 export type RejectReasonInsert = typeof rejectReasons.$inferInsert
+export type CuttingInsertInsert = typeof cuttingInserts.$inferInsert
 
 export type MachineCostInput = { costHeadId: string; amount: string; notes?: string | null }
 export type MachineWithCosts = MachineInsert & { costs?: MachineCostInput[] }
@@ -176,6 +177,18 @@ export const shiftCols = {
 export const rejectReasonCols = {
   id: rejectReasons.id, code: rejectReasons.code, description: rejectReasons.description,
   category: rejectReasons.category, isActive: rejectReasons.isActive,
+}
+
+export const cuttingInsertCols = {
+  id: cuttingInserts.id, code: cuttingInserts.code, name: cuttingInserts.name,
+  shape: cuttingInserts.shape, inscribedCircleMm: cuttingInserts.inscribedCircleMm,
+  thicknessMm: cuttingInserts.thicknessMm, cornerRadiusMm: cuttingInserts.cornerRadiusMm,
+  cuttingEdges: cuttingInserts.cuttingEdges, grade: cuttingInserts.grade,
+  coating: cuttingInserts.coating, material: cuttingInserts.material,
+  vendorId: cuttingInserts.vendorId, pricePerInsert: cuttingInserts.pricePerInsert,
+  piecesPerEdge: cuttingInserts.piecesPerEdge, currentStock: cuttingInserts.currentStock,
+  minStockQty: cuttingInserts.minStockQty, notes: cuttingInserts.notes, isActive: cuttingInserts.isActive,
+  createdAt: cuttingInserts.createdAt, updatedAt: cuttingInserts.updatedAt,
 }
 
 export const pmScheduleCols = {

@@ -13,8 +13,8 @@ const LABEL: Record<string, string> = {
   INSPECTION: 'Inspection', DEBURRING: 'Deburring', TOOL_CHANGE: 'Tool change', WAITING: 'Waiting', OTHER: 'Other',
 }
 const DOT: Record<PieceState, string> = {
-  AVAILABLE: 'bg-slate-200 text-slate-600', IN_PROCESS: 'bg-sky-500 text-white', REWORK: 'bg-amber-500 text-white',
-  OK: 'bg-emerald-500 text-white', REJECTED: 'bg-red-500 text-white', WAITING_PREVIOUS: 'bg-slate-100 text-slate-400',
+  AVAILABLE: 'bg-muted text-muted-foreground', IN_PROCESS: 'bg-sky-500 text-white', REWORK: 'bg-amber-500 text-white',
+  OK: 'bg-emerald-500 text-white', REJECTED: 'bg-red-500 text-white', WAITING_PREVIOUS: 'bg-muted/50 text-muted-foreground/50',
   REJECTED_EARLIER: 'bg-red-100 text-red-400',
 }
 const clock = (sec: number) => {

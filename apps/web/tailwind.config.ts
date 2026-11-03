@@ -47,6 +47,8 @@ const config: Config = {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))',
         },
+        sidebar:    'hsl(var(--sidebar))',
+        'brand-green': 'hsl(var(--brand-green))',
       },
       borderRadius: {
         lg: 'var(--radius)',
@@ -66,6 +68,10 @@ const config: Config = {
       animation: {
         'accordion-down': 'accordion-down 0.2s ease-out',
         'accordion-up': 'accordion-up 0.2s ease-out',
+      },
+      fontFamily: {
+        sans:    ['Inter', 'system-ui', 'sans-serif'],
+        heading: ['Poppins', 'Inter', 'system-ui', 'sans-serif'],
       },
     },
   },

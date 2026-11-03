@@ -2,10 +2,10 @@
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Eye, Edit, MoreHorizontal, Phone, Mail, UserX, UserCheck } from 'lucide-react'
+import { Plus, Eye, Edit, MoreHorizontal, UserX, UserCheck } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
-import { StatusBadge } from '@/components/shared/StatusBadge'
+import { StatusBadge, PhoneLink, EmailLink } from '@/components/shared/StatusBadge'
 import { editUrl } from '@/components/shared/DetailPage'
 import { Button } from '@/components/ui/button'
 import {
@@ -51,28 +51,12 @@ export default function Customers() {
     {
       accessorKey: 'phone',
       header: 'Phone',
-      cell: ({ getValue }) => {
-        const phone = getValue() as string
-        if (!phone) return '-'
-        return (
-          <a href={`tel:${phone}`} className="text-primary hover:underline flex items-center gap-1" onClick={e => e.stopPropagation()}>
-            <Phone className="h-3.5 w-3.5" />{phone}
-          </a>
-        )
-      },
+      cell: ({ getValue }) => <PhoneLink phone={getValue() as string} />,
     },
     {
       accessorKey: 'email',
       header: 'Email',
-      cell: ({ getValue }) => {
-        const email = getValue() as string
-        if (!email) return '-'
-        return (
-          <a href={`mailto:${email}`} className="text-primary hover:underline flex items-center gap-1" onClick={e => e.stopPropagation()}>
-            <Mail className="h-3.5 w-3.5" />{email}
-          </a>
-        )
-      },
+      cell: ({ getValue }) => <EmailLink email={getValue() as string} />,
     },
     { accessorKey: 'city', header: 'City' },
     {

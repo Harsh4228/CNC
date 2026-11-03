@@ -30,7 +30,9 @@ export function ProtectedRoute({
   const location = useLocation()
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location }} replace />
+    // Shopfloor routes belong to the tablet — send expired/unauthenticated sessions to tablet login
+    const toLogin = location.pathname.startsWith('/shopfloor') ? '/t/login' : '/login'
+    return <Navigate to={toLogin} state={{ from: location }} replace />
   }
 
   // Still on an initial password (new account / reset by HR): only the set-password screen is allowed

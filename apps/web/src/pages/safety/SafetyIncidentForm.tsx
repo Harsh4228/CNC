@@ -32,12 +32,12 @@ export default function SafetyIncidentForm() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
-  const { data: machines } = useQuery({
+  const { data: machines, isLoading: machinesLoading } = useQuery({
     queryKey: ['machines-list'],
     queryFn: () => masterApi.getMachines({ pageSize: 100 }),
   })
 
-  const { data: employees } = useQuery({
+  const { data: employees, isLoading: employeesLoading } = useQuery({
     queryKey: ['employees-list'],
     queryFn: () => masterApi.getEmployees({ pageSize: 200 }),
   })
@@ -93,8 +93,8 @@ export default function SafetyIncidentForm() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormField label="Machine Involved">
             <WithAdd entity="machine">
-            <Select onValueChange={(v) => form.setValue('machineId', v)}>
-              <SelectTrigger><SelectValue placeholder="Select machine (optional)" /></SelectTrigger>
+            <Select onValueChange={(v) => form.setValue('machineId', v)} disabled={machinesLoading}>
+              <SelectTrigger><SelectValue placeholder={machinesLoading ? 'Loading machines…' : 'Select machine (optional)'} /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="">None</SelectItem>
                 {(machines?.items || []).map((m: any) => (
@@ -106,8 +106,8 @@ export default function SafetyIncidentForm() {
           </FormField>
           <FormField label="Employee Involved">
             <WithAdd entity="employee">
-            <Select onValueChange={(v) => form.setValue('employeeId', v)}>
-              <SelectTrigger><SelectValue placeholder="Select employee (optional)" /></SelectTrigger>
+            <Select onValueChange={(v) => form.setValue('employeeId', v)} disabled={employeesLoading}>
+              <SelectTrigger><SelectValue placeholder={employeesLoading ? 'Loading employees…' : 'Select employee (optional)'} /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="">None</SelectItem>
                 {(employees?.items || []).map((e: any) => (

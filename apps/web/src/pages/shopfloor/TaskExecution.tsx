@@ -3,8 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { onlineManager, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import {
-  AlertCircle, AlertOctagon, ArrowLeft, ArrowRightLeft, Calendar, Check, CheckCircle2, Coffee, Cpu, Layers, Lock, OctagonX, Pause, Play, RotateCcw,
-  MoreHorizontal, Square, Truck, UserCheck, X, Zap,
+  AlertCircle, AlertOctagon, ArrowLeft, ArrowRightLeft, Calendar, Check, CheckCircle2, Clipboard,
+  Coffee, Cpu, Droplets, Layers, Lock, LogOut, OctagonX, Pause, Play, RotateCcw,
+  MoreHorizontal, Square, Truck, UserCheck, Wrench, X, Zap, Maximize2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/shared/Modal'
@@ -39,31 +40,89 @@ const WO_BLOCKED: Record<string, string> = {
   PLANNED: 'is not released yet', ON_HOLD: 'is on hold', CANCELLED: 'is cancelled', CLOSED: 'is closed', COMPLETED: 'is completed',
 }
 
-/**
- * The operator's task screen (/shopfloor/task/:id): one set of pieces of one lot at one operation on one machine.
- * Start / pause / resume / finish the task, pick the pieces (ready from the previous operation), record them in bulk
- * (start, OK, reject, rework), first-off request, and the activity timers.
- */
 export default function TaskExecution() {
   const { id } = useParams<{ id: string }>()
-  // A fresh screen per task: going from one task to another (only :id changes) must not carry over the selection,
-  // the last result line or an open dialog
   return <TaskScreen key={id} id={id} />
 }
+
+// ── Arc gauge helpers ─────────────────────────────────────────────────────────
+
+function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) }
+}
+
+/** Horseshoe arc: 135° start, 45° end, 270° total sweep (clockwise) */
+function arcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
+  const start = polarToCartesian(cx, cy, r, startDeg)
+  const end = polarToCartesian(cx, cy, r, endDeg)
+  const sweep = ((endDeg - startDeg) + 360) % 360
+  const large = sweep > 180 ? 1 : 0
+  return `M ${start.x} ${start.y} A ${r} ${r} 0 ${large} 1 ${end.x} ${end.y}`
+}
+
+function ArcGauge({ pct, running, paused }: { pct: number; running: boolean; paused: boolean }) {
+  const cx = 150, cy = 150, r = 110
+  const START = 135
+  const TOTAL = 270
+  const endDeg = START + (pct / 100) * TOTAL
+  const bgPath = arcPath(cx, cy, r, START, START + TOTAL)
+  const fgPath = pct > 0 ? arcPath(cx, cy, r, START, endDeg) : null
+  const color = running ? '#10b981' : paused ? '#f59e0b' : '#6366f1'
+
+  return (
+    <svg viewBox="0 0 300 270" className="w-full max-w-[260px]" aria-hidden="true">
+      {/* Background track */}
+      <path d={bgPath} fill="none" stroke="#1e293b" strokeWidth={18} strokeLinecap="round" />
+      {/* Progress arc */}
+      {fgPath && (
+        <path d={fgPath} fill="none" stroke={color} strokeWidth={18} strokeLinecap="round"
+          style={{ filter: running ? `drop-shadow(0 0 6px ${color})` : undefined }} />
+      )}
+      {/* Center text */}
+      <text x={cx} y={cy - 10} textAnchor="middle" fill="#64748b" fontSize={13} fontWeight={600} letterSpacing={2}
+        style={{ fontFamily: 'inherit', textTransform: 'uppercase' }}>
+        {running ? 'RUNNING' : paused ? 'PAUSED' : 'READY'}
+      </text>
+      <text x={cx} y={cy + 18} textAnchor="middle" fill="white" fontSize={36} fontWeight={700}
+        style={{ fontFamily: 'inherit' }}>
+        {pct}%
+      </text>
+    </svg>
+  )
+}
+
+// ── Timer display ─────────────────────────────────────────────────────────────
+
+function useElapsedTimer(startedAt: string | null | undefined, active: boolean): string {
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!active || !startedAt) return
+    const id = setInterval(() => setTick((n) => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [active, startedAt])
+
+  if (!startedAt || !active) return '—'
+  const elapsed = Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000)
+  const h = Math.floor(elapsed / 3600).toString().padStart(2, '0')
+  const m = Math.floor((elapsed % 3600) / 60).toString().padStart(2, '0')
+  const s = (elapsed % 60).toString().padStart(2, '0')
+  return `${h}:${m}:${s}`
+}
+
+// ── Main component ────────────────────────────────────────────────────────────
 
 function TaskScreen({ id }: { id: string | undefined }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
   const { can } = usePermissions()
 
-  // A timer tap on the way: no refetch meanwhile — it could bring back the timer from before the tap
   const timerBusy = useIsMutating({ mutationKey: timerMutationKey(id ?? '') }) > 0
   const { data, isLoading, isError, error } = useQuery<TaskDetail>({
     queryKey: ['task', id],
     queryFn: () => shopfloorApi.getTask(id!),
     enabled: !!id,
-    // Waiting for QC: look often so the operator sees the approval at once
     refetchInterval: (q) => (timerBusy ? false : q.state.data?.firstOff.status === 'REQUESTED' ? 3000 : 8000),
   })
 
@@ -73,16 +132,12 @@ function TaskScreen({ id }: { id: string | undefined }) {
     void qc.invalidateQueries({ queryKey: ['my-summary'] })
   }
 
-  // Live: this task changed (another tablet, the planner, QC) or its work order moved (pieces became ready here).
-  // Not the echo of this tab's own timer tap (the tap's answer already has the timeline), nor while a tap is on the way.
   useLiveEvents(TASK_LIVE_EVENTS, (_e, d) => {
     const p = d as TaskLivePayload
     if (p.clientId === LIVE_CLIENT_ID || timerBusy) return
     if (p.taskId === id || (data && p.woId === data.task.woId)) void qc.invalidateQueries({ queryKey: ['task', id] })
   })
 
-  // Browser offline: a press waits (paused) and is sent when the connection is back — say so instead of a silent
-  // "Saving…". (A mutation queued behind a timer tap is also "paused", hence the online check.)
   const pausedCount = useMutationState({ filters: { predicate: (m) => m.state.isPaused }, select: (m) => m.mutationId }).length
   const waitingForConnection = pausedCount > 0 && !onlineManager.isOnline()
 
@@ -90,7 +145,6 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const [selected, setSelected] = useState<string[]>([])
   const pieces = data?.pieces ?? []
   const pieceById = useMemo(() => new Map(pieces.map((p) => [p.id, p])), [pieces])
-  // Pieces finished / moved elsewhere drop out of the selection
   useEffect(() => {
     setSelected((s) => {
       const keep = s.filter((pid) => { const p = pieceById.get(pid); return !!p && SELECTABLE.includes(p.state) })
@@ -101,6 +155,9 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const singlePiece = selPieces.length === 1 ? selPieces[0] : null
   const [lastResult, setLastResult] = useState<string | null>(null)
   useEffect(() => { if (selected.length) setLastResult(null) }, [selected.length])
+
+  // Count verification state
+  const [countVerified, setCountVerified] = useState(false)
 
   // ── Dialogs ──
   const [machineOpen, setMachineOpen] = useState(false)
@@ -114,8 +171,11 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const [handoverOpen, setHandoverOpen] = useState(false)
   const [urgentOpen, setUrgentOpen] = useState(false)
   const [preemptOpen, setPreemptOpen] = useState(false)
+  const [piecesOpen, setPiecesOpen] = useState(false)
+  const [insertChangeOpen, setInsertChangeOpen] = useState(false)
+  const [fluidOilOpen, setFluidOilOpen] = useState(false)
+  const [countChecked, setCountChecked] = useState(false)
 
-  // The operator's open break (one at a time): shown as a bar, and the task buttons wait until it is ended
   const breakQuery = useQuery({ queryKey: ['my-break'], queryFn: () => shopfloorApi.getCurrentBreak(), refetchInterval: 30_000 })
   const onBreak = breakQuery.data ?? null
   const endBreakMutation = useMutation({
@@ -135,7 +195,6 @@ function TaskScreen({ id }: { id: string | undefined }) {
       toast({ title: 'Task started', description: r?.firstOffStatus === 'REUSED' ? 'Same setup as the last task on this machine — no new first-off needed.' : undefined })
       refresh()
     },
-    // The answer may have been lost after the server applied it — reload so the screen shows the truth at once
     onError: (e) => { toast({ title: 'Cannot start the task', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const takeOverMutation = useMutation({
@@ -144,7 +203,6 @@ function TaskScreen({ id }: { id: string | undefined }) {
     onError: (e) => { toast({ title: 'Cannot take over the task', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const pauseMutation = useMutation({
-    // In the timer taps' queue: a timer tap sent before the pause cannot land after it (and resume the task)
     scope: timerScope(id ?? ''),
     mutationFn: (v: { reason: DowntimeReason; notes: string }) => shopfloorApi.pauseTask(id!, { reason: v.reason, notes: v.notes || undefined }),
     onSuccess: (r: { maintenanceTicketId?: string | null }, v) => {
@@ -206,17 +264,27 @@ function TaskScreen({ id }: { id: string | undefined }) {
     onError: (e) => toast({ title: 'Cannot request the first-off', description: errMsg(e), variant: 'destructive' }),
   })
 
-  if (isLoading) return <div className="flex h-[60vh] items-center justify-center text-xl text-muted-foreground">Loading task…</div>
+  // ── Loading / error ──
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0f172a]">
+        <div className="flex flex-col items-center gap-4">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-700 border-t-emerald-400" />
+          <p className="text-slate-400">Loading task…</p>
+        </div>
+      </div>
+    )
+  }
   const notFound = isError && (error as { response?: { status?: number } })?.response?.status === 404
-  // Full error page only with nothing to show (or the task is gone). A failed background reload keeps the screen
-  // (and any open dialog) and shows the strip below instead.
   if (!data || notFound) {
     return (
-      <div className="space-y-4 p-6 text-center">
-        <AlertCircle className="mx-auto h-10 w-10 text-red-500" />
-        <p className="text-lg font-semibold">{notFound ? 'Task not found' : 'Could not load the task'}</p>
-        <p className="text-sm text-muted-foreground">{errMsg(error)}</p>
-        <Button size="lg" className="h-12" onClick={() => navigate('/shopfloor')}><ArrowLeft className="mr-2 h-5 w-5" />Back to my work</Button>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#0f172a] p-6 text-center">
+        <AlertCircle className="h-10 w-10 text-red-400" />
+        <p className="text-lg font-semibold text-white">{notFound ? 'Task not found' : 'Could not load the task'}</p>
+        <p className="text-sm text-slate-400">{errMsg(error)}</p>
+        <Button size="lg" className="h-12 bg-slate-700 text-white hover:bg-slate-600" onClick={() => navigate('/shopfloor')}>
+          <ArrowLeft className="mr-2 h-5 w-5" />Back to my work
+        </Button>
       </div>
     )
   }
@@ -237,7 +305,6 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const startable = selPieces.filter((p) => STARTABLE.includes(p.state))
   const selNos = selPieces.map((p) => p.pieceNo)
   const anyBusy = startPiecesMutation.isPending || resultMutation.isPending || firstOffMutation.isPending
-  const recordBlock = !canAct ? null : !started ? 'Start the task first' : null
   const okLocked = !firstOff.cleared
 
   const remaining = counts.ready + counts.waiting + counts.inProcess + counts.rework + counts.atVendor
@@ -250,71 +317,56 @@ function TaskScreen({ id }: { id: string | undefined }) {
     else resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'OK' })
   }
 
-  // Last reload failed but the last data is still on screen
+  // +1 quick action
+  const quickPlusOne = () => {
+    const readyPiece = pieces.find((p) => p.state === 'READY')
+    const inProcessPiece = pieces.find((p) => p.state === 'IN_PROCESS')
+    if (readyPiece) {
+      startPiecesMutation.mutate([readyPiece.id])
+      // After starting, mark OK on the same piece once it's in process
+      // We use the result mutation after a short wait
+      setTimeout(() => {
+        resultMutation.mutate({ ids: [readyPiece.id], result: 'OK' })
+      }, 500)
+      return
+    }
+    if (inProcessPiece) {
+      resultMutation.mutate({ ids: [inProcessPiece.id], result: 'OK' })
+      return
+    }
+    toast({ title: 'No pieces to record', description: 'All pieces are already done.' })
+  }
+
   const staleStrip = isError && (
-    <div className="flex items-center gap-2 border-b border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-900 sm:px-4">
+    <div className="flex items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-sm text-amber-300">
       <AlertCircle className="h-4 w-4 shrink-0" />Connection problem — showing the last data, retrying…
     </div>
   )
 
-  // ── Header: which job, in two lines ──
   const machineText = task.machine ? `${task.machine.code ?? ''} ${task.machine.name ?? ''}`.trim() : task.isExternal ? 'Outsourced' : 'No machine yet'
-  const header = (
-    <div className="border-b bg-white px-3 py-2 shadow-sm">
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" className="h-10 w-10 shrink-0 px-0" onClick={() => navigate('/shopfloor')} aria-label="Back to my work">
-          <ArrowLeft className="h-6 w-6" />
-        </Button>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-base font-bold leading-tight">{task.itemName ?? data.item.name}</p>
-          <p className="truncate text-xs text-muted-foreground">Op {task.sequence} {task.operationName ?? ''} · {machineText}</p>
-        </div>
-        <TaskStatusBadge status={task.status} />
-      </div>
-      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-14 text-xs text-muted-foreground">
-        <span className="font-mono font-semibold text-foreground">{task.woNo}</span>
-        <span className="font-mono">{task.itemCode ?? data.item.code}</span>
-        {task.lotNo && <span className="flex items-center gap-1"><Layers className="h-3.5 w-3.5" />Lot <span className="font-mono">{task.lotNo}</span></span>}
-        {task.operator?.name && <span className="flex items-center gap-1"><UserCheck className="h-3.5 w-3.5" />{task.operator.name}</span>}
-        {task.dueDate && <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />Due {format(new Date(task.dueDate), 'dd MMM')}</span>}
-        <FirstOffBadge status={firstOff.status} />
-        <PriorityBadge priority={task.priority} />
-      </div>
-    </div>
-  )
 
-  // ── The one thing to do now (in plain words) and a "More" button for everything else ──
-  const { primary, more } = controls()
-  const hint = closed || task.isExternal ? null
-    : task.status === 'OPEN' || task.status === 'ASSIGNED' ? 'Press START to begin this job.'
-    : task.status === 'PAUSED' ? (onBreak ? 'You are on a break. End the break to carry on.' : 'The job is paused. Press RESUME to carry on.')
-    : 'The job is running. Select a piece below, start its timer, and press OK when the piece is done.'
-  const actionCard = !closed && !task.isExternal && (primary || more.length > 0) && (
-    <div className="rounded-xl border bg-white p-3 shadow-sm">
-      {hint && <p className="mb-2 text-sm text-muted-foreground">{hint}</p>}
-      <div className="flex gap-2">
-        {primary}
-        {more.length > 0 && (
-          <Button variant="outline" className={cn('h-12 border-2 px-4 text-sm font-semibold sm:h-14 sm:text-base', !primary && 'flex-1')} onClick={() => setMoreOpen(true)}>
-            <MoreHorizontal className="mr-2 h-5 w-5" />More
-          </Button>
-        )}
-      </div>
-    </div>
-  )
-
-  // ── Outsourced: not worked on the tablet ──
+  // ── Outsourced ──
   if (task.isExternal) {
     return (
-      <div className="min-h-screen bg-slate-50">
-        {header}
+      <div className="min-h-screen bg-[#0f172a]">
+        {/* Header */}
+        <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
+          <button className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 hover:bg-white/10 hover:text-white" onClick={() => navigate('/shopfloor')}>
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-bold text-white">{task.itemName ?? data.item.name}</p>
+            <p className="truncate text-xs text-slate-400">Op {task.sequence} {task.operationName ?? ''} · {machineText}</p>
+          </div>
+          <TaskStatusBadge status={task.status} />
+        </div>
         {staleStrip}
         <div className="space-y-4 p-4">
-          <div className="flex items-start gap-3 rounded-xl border-2 border-violet-300 bg-violet-50 p-5 text-violet-950">
-            <Truck className="h-8 w-8 shrink-0 text-violet-600" />
+          <div className="flex items-start gap-3 rounded-2xl border border-violet-500/30 bg-violet-500/10 p-5 text-violet-200">
+            <Truck className="h-8 w-8 shrink-0 text-violet-400" />
             <div>
               <p className="text-xl font-bold">Outsourced to {task.vendor?.name ?? 'a vendor'} — handled by the planner</p>
-              <p className="mt-1 text-sm">
+              <p className="mt-1 text-sm text-violet-300">
                 Nothing to do on the machine for this step.
                 {task.challanNo ? ` Challan ${task.challanNo}.` : ''}
                 {task.sentAt ? ` Sent ${format(new Date(task.sentAt), 'dd MMM')}${task.sentQty ? ` (${task.sentQty} pcs)` : ''}.` : ''}
@@ -322,232 +374,12 @@ function TaskScreen({ id }: { id: string | undefined }) {
               </p>
             </div>
           </div>
-          {countsStrip()}
         </div>
       </div>
     )
   }
 
-  // On a break: the whole task screen waits; the operator ends the break to carry on
-  const breakStrip = onBreak && (
-    <div className="space-y-2 border-b border-sky-300 bg-sky-50 px-3 py-3 text-sky-900 sm:flex sm:items-center sm:justify-between sm:space-y-0 sm:px-4">
-      <div>
-        <p className="flex items-center gap-2 text-lg font-bold"><Coffee className="h-6 w-6" />You are on a {onBreak.breakType.toLowerCase()} break</p>
-        <p className="text-sm">Since {format(new Date(onBreak.startedAt), 'HH:mm')} · machine {onBreak.machineRunning ? 'keeps running' : 'is stopped'}</p>
-      </div>
-      <Button className="h-14 w-full bg-sky-600 px-6 text-lg font-bold text-white hover:bg-sky-700 sm:w-auto" disabled={endBreakMutation.isPending} onClick={() => endBreakMutation.mutate()}>
-        {endBreakMutation.isPending ? 'Ending…' : 'End break — I am back'}
-      </Button>
-    </div>
-  )
-
-  return (
-    <div className="min-h-screen bg-slate-50">
-      {header}
-      {staleStrip}
-      {breakStrip}
-
-      <div className="space-y-4 p-3 sm:p-4">
-        {/* Why the operator cannot act */}
-        {!myEmployeeId && (
-          <Notice tone="amber">Your user account is not linked to an employee record — ask the admin to link it before working on tasks.</Notice>
-        )}
-        {woBlock && <Notice tone="red">Work order {task.woNo} {woBlock} — pieces cannot be recorded{task.woStatus === 'ON_HOLD' ? ' until the planner resumes it' : ''}.</Notice>}
-        {closed && <Notice tone="slate">This task is {task.status === 'DONE' ? 'finished' : 'cancelled'}{task.completedAt ? ` (${format(new Date(task.completedAt), 'dd MMM HH:mm')})` : ''}.</Notice>}
-        {assignedToOther && !supervisor && !closed && (
-          <Notice tone="amber">
-            This task is assigned to <b>{task.operator?.name ?? 'another operator'}</b>.
-            {task.status === 'PAUSED' ? ' It is paused — you can take it over (shift handover).' : ' Ask the planner to give it to you.'}
-          </Notice>
-        )}
-
-        {actionCard}
-
-        {/* The step's key facts, always in view */}
-        <JobFacts operation={operation} drawingNo={data.item.drawingNo} />
-
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_440px]">
-          {/* Left: first-off + pieces */}
-          <div className="min-w-0 space-y-4">
-            {data.trial && data.trial.status !== 'NOT_REQUIRED' ? (
-              <TrialBanner trial={data.trial} running={running} canAct={canAct} pending={sendTrialMutation.isPending} onSend={() => sendTrialMutation.mutate()} />
-            ) : (
-              <FirstOffBanner
-                firstOff={firstOff}
-                taskStatus={task.status}
-                selected={selPieces}
-                canAct={canAct}
-                pending={firstOffMutation.isPending}
-                onRequest={(pieceId) => firstOffMutation.mutate(pieceId)}
-              />
-            )}
-
-            <div className="lg:hidden">{countsStrip()}</div>
-
-            <div className="rounded-xl border bg-white p-4 shadow-sm">
-              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-base font-bold">Pieces</p>
-                <p className="text-xs text-muted-foreground">Tap to select</p>
-              </div>
-              {pieces.length ? (
-                <PiecePicker
-                  pieces={pieces}
-                  selected={selected}
-                  onChange={setSelected}
-                  firstOffPieceId={firstOff.piece?.id ?? null}
-                  runningPieceId={data.timeline.current?.pieceId ?? null}
-                />
-              ) : (
-                <p className="py-6 text-center text-muted-foreground">No pieces in this task.</p>
-              )}
-            </div>
-          </div>
-
-          {/* Right: counts, timers, job info */}
-          <div className="min-w-0 space-y-4">
-            <div className="hidden lg:block">{countsStrip()}</div>
-            <TaskTimers
-              taskId={task.id}
-              timeline={data.timeline}
-              started={started}
-              piece={singlePiece}
-              canAct={canAct}
-              canStop={mayAct && !closed && !task.isExternal}
-              hasMachine={!!task.machine}
-              onChanged={refresh}
-            />
-            <JobInfoPanel operation={operation} drawingNo={data.item.drawingNo} />
-          </div>
-        </div>
-      </div>
-
-      {/* Bulk actions on the selection — always in reach */}
-      {!closed && (
-        <div className="sticky bottom-16 z-10 border-t bg-white/95 px-3 py-2 shadow-[0_-2px_8px_rgba(0,0,0,0.08)] backdrop-blur sm:px-4 sm:py-3">
-          {/* One short line: how many pieces are picked, then four big buttons in ONE row (icon above the word on a phone) */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <p className="min-w-0 flex-1 truncate text-sm sm:flex-none sm:text-base">
-              <b className="text-lg tabular-nums">{selPieces.length}</b> piece{selPieces.length === 1 ? '' : 's'} picked
-              <span className="ml-2 text-xs text-muted-foreground">{selPieces.length ? compactNos(selNos, 6) : lastResult ?? 'tap pieces above'}</span>
-            </p>
-            <div className="grid w-full grid-cols-4 gap-2 sm:ml-auto sm:flex sm:w-auto">
-              <Button className="h-14 flex-col gap-0.5 bg-sky-600 px-1 text-xs font-semibold text-white hover:bg-sky-700 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
-                disabled={!canAct || !running || !startable.length || anyBusy}
-                title={!running ? 'Start the task first' : !startable.length ? 'Select ready pieces' : undefined}
-                onClick={() => startPiecesMutation.mutate(startable.map((p) => p.id))}>
-                <Play className="h-5 w-5" />Start{startable.length > 0 && startable.length !== selPieces.length ? ` ${startable.length}` : ''}
-              </Button>
-              <Button className="h-14 flex-col gap-0.5 bg-emerald-600 px-1 text-xs font-semibold text-white hover:bg-emerald-700 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
-                disabled={!canAct || !started || okLocked || !selPieces.length || anyBusy}
-                title={okLocked ? 'Locked until the first-off is approved' : undefined}
-                onClick={recordOk}>
-                {okLocked ? <Lock className="h-5 w-5" /> : <Check className="h-5 w-5" />}OK
-              </Button>
-              <Button variant="destructive" className="h-14 flex-col gap-0.5 px-1 text-xs font-semibold sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
-                disabled={!canAct || !started || !selPieces.length || anyBusy}
-                onClick={() => setRejectOpen(true)}>
-                <X className="h-5 w-5" />Reject
-              </Button>
-              <Button variant="outline" className="h-14 flex-col gap-0.5 border-2 border-amber-500 px-1 text-xs font-semibold text-amber-900 hover:bg-amber-50 sm:h-14 sm:min-w-[7rem] sm:flex-row sm:gap-2 sm:text-lg"
-                disabled={!canAct || !started || !selPieces.length || anyBusy}
-                onClick={() => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REWORK' })}>
-                <RotateCcw className="h-5 w-5" />Rework
-              </Button>
-            </div>
-          </div>
-          {waitingForConnection && (
-            <p className="mt-1 text-sm font-medium text-amber-800">Waiting for connection — will send when back</p>
-          )}
-          {canAct && (recordBlock || (okLocked && selPieces.length > 0)) && (
-            <p className="mt-1 text-sm font-medium text-amber-800">
-              {recordBlock ?? (firstOff.status === 'REQUESTED' ? 'OK is locked — waiting for QC to approve the first-off.' : 'OK is locked — request the first-off first.')}
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* ── Dialogs ── */}
-      <MachinePickerDialog
-        open={machineOpen}
-        onOpenChange={setMachineOpen}
-        machineType={task.machineType}
-        preferredIds={myMachineIds}
-        title={`Start ${task.taskNo} on which machine?`}
-        confirmLabel="Start task"
-        pending={startMutation.isPending}
-        onPick={(machineId) => startMutation.mutate(machineId)}
-      />
-      <PauseTaskDialog
-        open={pauseOpen}
-        onOpenChange={setPauseOpen}
-        initialReason={pauseReason}
-        pending={pauseMutation.isPending}
-        onConfirm={(reason, notes) => pauseMutation.mutate({ reason, notes })}
-      />
-      <Modal open={moreOpen} onOpenChange={setMoreOpen} size="md" title="What do you want to do?">
-        <div className="space-y-2">
-          {more.map((a) => {
-            const Icon = a.icon
-            return (
-              <button key={a.key} type="button" disabled={a.disabled}
-                // let this sheet close before the next dialog opens
-                onClick={() => { setMoreOpen(false); window.setTimeout(a.onClick, 80) }}
-                className={cn('flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left disabled:opacity-40',
-                  a.tone === 'red' ? 'border-red-300 bg-red-50 text-red-900' : a.tone === 'sky' ? 'border-sky-300 bg-sky-50 text-sky-900' : 'border-slate-200 bg-white text-slate-900')}>
-                <Icon className="h-7 w-7 shrink-0" />
-                <span className="min-w-0">
-                  <span className="block text-base font-bold">{a.label}</span>
-                  <span className="block text-sm font-normal opacity-80">{a.hint}</span>
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      </Modal>
-      <BreakDialog open={breakOpen} onOpenChange={setBreakOpen} runningTaskId={running ? task.id : null}
-        onStarted={() => { void breakQuery.refetch(); refresh() }} />
-      {task.machine && (
-        <HandoverDialog open={handoverOpen} onOpenChange={setHandoverOpen} taskId={task.id} machineId={task.machine.id}
-          currentOperator={task.operator} onDone={refresh} />
-      )}
-      <UrgentStopDialog open={urgentOpen} onOpenChange={setUrgentOpen} taskId={task.id} onDone={refresh} />
-      {task.machine && (
-        <PreemptDialog open={preemptOpen} onOpenChange={setPreemptOpen} runningTaskId={task.id} machineId={task.machine.id}
-          machineType={task.machineType} onDone={refresh} />
-      )}
-      <FinishTaskDialog
-        open={finishOpen}
-        onOpenChange={setFinishOpen}
-        taskId={task.id}
-        taskNo={task.taskNo}
-        counts={counts}
-        onFinished={() => { setFinishOpen(false); refresh(); navigate('/shopfloor') }}
-        onChanged={refresh}
-      />
-      <RejectReasonDialog
-        open={rejectOpen}
-        onOpenChange={setRejectOpen}
-        pieceNos={selNos}
-        pending={resultMutation.isPending}
-        onConfirm={(reason) => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REJECTED', reason })}
-      />
-      <Modal open={confirmOk} onOpenChange={setConfirmOk} size="sm" title={`Record ${selPieces.length} pieces OK?`}
-        footer={<>
-          <Button variant="outline" className="h-12 px-6" onClick={() => setConfirmOk(false)} disabled={resultMutation.isPending}>Cancel</Button>
-          <Button className="h-12 bg-emerald-600 px-6 text-base text-white hover:bg-emerald-700" disabled={resultMutation.isPending}
-            onClick={() => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'OK' })}>
-            <Check className="mr-2 h-5 w-5" />{resultMutation.isPending ? 'Saving…' : `${selPieces.length} pieces OK`}
-          </Button>
-        </>}>
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
-          <p className="font-semibold">Pieces {compactNos(selNos, 20)}</p>
-          <p className="mt-1">Recorded OK at Op {task.sequence} — they become ready for the next operation.</p>
-        </div>
-      </Modal>
-    </div>
-  )
-
-  /** The main button (start / pause / resume / take over) and the other actions, listed under "More" */
+  // ── Controls (for more menu) ──
   function controls(): { primary: React.ReactElement | null; more: MoreAction[] } {
     const more: MoreAction[] = []
     if (closed) return { primary: null, more }
@@ -555,7 +387,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
       if (task.status === 'PAUSED' && myEmployeeId && !woBlock) {
         return {
           primary: (
-            <Button key="take" className="h-12 flex-1 px-6 text-base font-bold sm:h-14 sm:text-lg" disabled={takeOverMutation.isPending} onClick={() => takeOverMutation.mutate()}>
+            <Button key="take" className="h-12 flex-1 px-6 text-base font-bold" disabled={takeOverMutation.isPending} onClick={() => takeOverMutation.mutate()}>
               <UserCheck className="mr-2 h-5 w-5" />{takeOverMutation.isPending ? 'Taking over…' : 'Take over'}
             </Button>
           ),
@@ -565,32 +397,6 @@ function TaskScreen({ id }: { id: string | undefined }) {
       return { primary: null, more }
     }
     if (!myEmployeeId) return { primary: null, more }
-
-    let primary: React.ReactElement | null = null
-    if (task.status === 'OPEN' || task.status === 'ASSIGNED') {
-      primary = (
-        <Button key="start" className="h-12 flex-1 bg-emerald-600 px-6 text-base font-bold text-white hover:bg-emerald-700 sm:h-14 sm:text-xl"
-          disabled={!!woBlock || startMutation.isPending}
-          onClick={() => (task.machine ? startMutation.mutate(undefined) : setMachineOpen(true))}>
-          <Play className="mr-2 h-6 w-6" />{startMutation.isPending ? 'Starting…' : 'Start'}
-        </Button>
-      )
-    } else if (task.status === 'IN_PROGRESS') {
-      primary = (
-        <Button key="pause" className="h-12 flex-1 bg-amber-500 px-6 text-base font-bold text-white hover:bg-amber-600 sm:h-14 sm:text-xl" disabled={pauseMutation.isPending}
-          onClick={() => { setPauseReason(''); setPauseOpen(true) }}>
-          <Pause className="mr-2 h-6 w-6" />Pause
-        </Button>
-      )
-    } else if (task.status === 'PAUSED') {
-      primary = (
-        <Button key="resume" className="h-12 flex-1 bg-emerald-600 px-6 text-base font-bold text-white hover:bg-emerald-700 sm:h-14 sm:text-xl"
-          disabled={!!woBlock || resumeMutation.isPending || !!onBreak} onClick={() => resumeMutation.mutate()}>
-          <Play className="mr-2 h-6 w-6" />{resumeMutation.isPending ? 'Resuming…' : 'Resume'}
-        </Button>
-      )
-    }
-
     if (!onBreak) {
       more.push({ key: 'break', label: 'Take a break', hint: 'Lunch, tea or washroom — you choose if the machine keeps running', icon: Coffee, tone: 'sky', onClick: () => setBreakOpen(true) })
     }
@@ -610,60 +416,769 @@ function TaskScreen({ id }: { id: string | undefined }) {
     if (started) {
       more.push({ key: 'finish', label: 'Finish the job', hint: 'All pieces are done', icon: Square, disabled: !!woBlock, onClick: () => setFinishOpen(true) })
     }
-    return { primary, more }
+    return { primary: null, more }
   }
 
-  /** Live counts and progress */
-  function countsStrip() {
-    const tiles: [string, number, string][] = [
-      ['Ready', counts.ready, 'border-slate-300 bg-white text-slate-900'],
-      ['In process', counts.inProcess, 'border-sky-300 bg-sky-50 text-sky-800'],
-      ['OK', counts.ok, 'border-emerald-300 bg-emerald-50 text-emerald-700'],
-      ['Rejected', counts.rejected, 'border-red-300 bg-red-50 text-red-700'],
-      ['Remaining', remaining, 'border-slate-200 bg-slate-100 text-slate-700'],
-    ]
+  const { more } = controls()
+
+  // ── COUNT VERIFICATION SCREEN (Screen 2) ──
+  if (task.status === 'PAUSED' && !countVerified) {
+    const left = counts.planned - counts.ok
     return (
-      <div className="space-y-3 rounded-xl border bg-white p-4 shadow-sm">
-        <div className="grid grid-cols-3 gap-2 text-center min-[480px]:grid-cols-5">
-          {tiles.map(([label, value, tone]) => (
-            <div key={label} className={cn('min-w-0 rounded-lg border px-1 py-2', tone)}>
-              <p className="text-2xl font-bold tabular-nums sm:text-3xl">{value}</p>
-              <p className="break-words text-[11px] font-medium leading-tight">{label}</p>
+      <div className="min-h-screen bg-background">
+        {/* Header */}
+        <div className="border-b border-border px-4 py-4">
+          <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">CONTINUE WORK</p>
+          <h1 className="mt-1 text-2xl font-bold text-foreground">Pick up where you left off</h1>
+        </div>
+
+        <div className="space-y-4 p-4">
+          {/* Job card */}
+          <div className="rounded-2xl border-2 border-border bg-card p-4 shadow-sm">
+            <div className="mb-2 flex items-center gap-2">
+              <span className="font-mono text-xs font-semibold text-muted-foreground">{task.taskNo}</span>
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">RUNNING</span>
             </div>
+            <p className="text-xl font-bold text-foreground">{task.itemName ?? data.item.name}</p>
+            <p className="mt-1 text-sm text-muted-foreground">Op {task.sequence}{task.operationName ? ` · ${task.operationName}` : ''}</p>
+          </div>
+
+          {/* 3 stat boxes */}
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-2xl bg-emerald-50 p-4 text-center">
+              <p className="text-3xl font-bold tabular-nums text-emerald-600">{counts.ok}</p>
+              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-emerald-600">Done</p>
+            </div>
+            <div className="rounded-2xl bg-indigo-50 p-4 text-center">
+              <p className="text-3xl font-bold tabular-nums text-indigo-600">{left}</p>
+              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-indigo-600">Left</p>
+            </div>
+            <div className="rounded-2xl bg-muted p-4 text-center">
+              <p className="text-3xl font-bold tabular-nums text-foreground">{counts.rejected}</p>
+              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Broken</p>
+            </div>
+          </div>
+
+          {/* Progress bar */}
+          <div>
+            <div className="mb-1 flex items-center justify-between text-sm">
+              <div className="h-3 flex-1 overflow-hidden rounded-full bg-muted">
+                <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
+              </div>
+              <span className="ml-3 shrink-0 font-semibold text-muted-foreground">{pct}% of {counts.planned}</span>
+            </div>
+          </div>
+
+          {/* Warning card */}
+          <div className="flex items-start gap-3 rounded-2xl border-2 border-amber-200 bg-amber-50 p-4">
+            <span className="text-xl">⚠️</span>
+            <div>
+              <p className="font-bold text-amber-900">Check the count first</p>
+              <p className="mt-1 text-sm text-amber-700">System shows {counts.ok} pieces. Check your machine — if it doesn't match, tell your supervisor.</p>
+            </div>
+          </div>
+
+          {/* Checkbox */}
+          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border bg-card p-4">
+            <input
+              type="checkbox"
+              checked={countChecked}
+              onChange={(e) => setCountChecked(e.target.checked)}
+              className="h-5 w-5 rounded accent-emerald-600"
+            />
+            <span className="font-medium text-foreground">Count matches the machine</span>
+          </label>
+
+          {/* Continue button */}
+          <button
+            type="button"
+            disabled={!countChecked}
+            onClick={() => setCountVerified(true)}
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-base font-bold text-white transition-all hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground">
+            <Clipboard className="h-5 w-5" />
+            {countChecked ? 'Continue — count is correct' : 'Confirm the count first'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/shopfloor')}
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-medium text-muted-foreground hover:text-foreground">
+            <ArrowLeft className="h-4 w-4" /> Back to my work
+          </button>
+        </div>
+
+        {/* Dialogs */}
+        <AllDialogs />
+      </div>
+    )
+  }
+
+  // ── JOB DONE SCREEN ──
+  if ((task.status as string) === 'DONE' || (task.status as string) === 'COMPLETED') {
+    const firstName = user?.name?.split(' ')[0] ?? 'Operator'
+    const machineInitials = task.machine?.code?.slice(0, 2).toUpperCase() ?? 'M'
+    return (
+      <div className="fixed inset-0 flex flex-col bg-background overflow-hidden">
+        {/* Top bar */}
+        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#0f172a] text-sm font-black text-white">{machineInitials}</div>
+            <div className="leading-tight">
+              <p className="text-sm font-bold text-foreground">{task.machine?.name ?? 'Machine'}</p>
+              {task.machine?.code && <p className="text-xs text-muted-foreground">{task.machine.code}</p>}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5">
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" strokeWidth={2.5} />
+            <span className="text-xs font-semibold text-emerald-700">{task.taskNo} complete</span>
+          </div>
+          <div className="w-20" />
+        </div>
+
+        {/* Body */}
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 py-8">
+          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-50">
+            <CheckCircle2 className="h-10 w-10 text-emerald-500" strokeWidth={1.5} />
+          </div>
+          <div className="text-center">
+            <p className="text-3xl font-bold text-foreground">Job Done</p>
+            <p className="mt-1 text-lg text-muted-foreground">Nice work, {firstName}.</p>
+          </div>
+
+          {/* Stats */}
+          <div className="w-full max-w-sm rounded-2xl border border-border bg-muted/50 p-4">
+            <div className="grid grid-cols-3 gap-4 text-center">
+              <div>
+                <p className="text-2xl font-bold text-foreground">{counts.ok}</p>
+                <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pieces made</p>
+              </div>
+              <div className="border-x border-border">
+                <p className="text-2xl font-bold text-foreground">{(() => {
+                  const cycMin = operation?.cycleTimeMin ? parseFloat(String(operation.cycleTimeMin)) : null
+                  if (!cycMin || !counts.ok) return '—'
+                  const totalSec = Math.round(cycMin * 60 * counts.ok)
+                  const avgSec = Math.round(totalSec / counts.ok)
+                  return `${avgSec}s`
+                })()}</p>
+                <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Avg cycle</p>
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-foreground">{counts.planned}</p>
+                <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Total plan</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="flex w-full max-w-sm flex-col gap-3">
+            <button
+              type="button"
+              onClick={() => navigate('/shopfloor')}
+              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#0f172a] text-base font-bold text-white hover:bg-slate-800 transition-colors">
+              <Play className="h-5 w-5" />
+              Start Next Job
+            </button>
+            <button
+              type="button"
+              onClick={() => void logout?.()}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-border text-sm font-semibold text-muted-foreground hover:bg-accent/50 transition-colors">
+              <LogOut className="h-4 w-4" />
+              Clock Out
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ── PAUSED SCREEN (OpeEye style) ──
+  if (task.status === 'PAUSED' && countVerified) {
+    const stoppedAt = data.timeline.current?.startedAt
+    return (
+      <div className="fixed inset-0 flex flex-col bg-[#0f172a] overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
+          <button className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10"
+            onClick={() => navigate('/shopfloor')}>
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <span className="font-mono text-sm font-semibold text-slate-300">{machineText}</span>
+          <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-xs font-bold text-amber-400">⏸ Paused</span>
+        </div>
+
+        {/* Body */}
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 text-center">
+          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-amber-500/10 border border-amber-500/20">
+            <Pause className="h-10 w-10 text-amber-400" />
+          </div>
+          <div>
+            <p className="text-3xl font-bold text-white">Machine paused</p>
+            <p className="mt-1 text-sm text-slate-500">
+              Stopped {stoppedAt ? `at ${format(new Date(stoppedAt), 'HH:mm')}` : 'a moment ago'}
+            </p>
+          </div>
+
+          {/* Resume button */}
+          <button
+            type="button"
+            disabled={!canAct || resumeMutation.isPending || !!woBlock}
+            onClick={() => resumeMutation.mutate()}
+            className="flex h-16 w-full max-w-sm items-center justify-center gap-3 rounded-2xl bg-emerald-600 text-lg font-bold text-white hover:bg-emerald-500 disabled:opacity-50 transition-colors">
+            <Play className="h-6 w-6" />
+            {resumeMutation.isPending ? 'Resuming…' : 'Resume'}
+          </button>
+
+          {/* Secondary actions */}
+          <div className="flex w-full max-w-sm flex-col gap-2">
+            {canAct && (
+              <button
+                type="button"
+                onClick={() => setFinishOpen(true)}
+                className="flex h-11 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 text-sm font-semibold text-slate-300 hover:bg-white/10 transition-colors">
+                <Square className="h-4 w-4" />
+                Finish the job
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setMoreOpen(true)}
+              className="flex h-11 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 text-sm font-semibold text-slate-400 hover:bg-white/10 transition-colors">
+              <MoreHorizontal className="h-4 w-4" />
+              More options
+            </button>
+          </div>
+        </div>
+
+        <AllDialogs />
+      </div>
+    )
+  }
+
+  // ── MAIN EXECUTION SCREEN (Screen 3) ──
+
+  // Progress dots (5 dots, each = 20%)
+  const filledDots = Math.min(5, Math.floor(pct / 20))
+
+  // Elapsed timer
+  const ElapsedDisplay = () => {
+    const elapsed = useElapsedTimer(data.timeline.current?.startedAt, running)
+    return <span className="font-mono text-lg font-bold text-white tabular-nums">{elapsed}</span>
+  }
+
+  // QC check needed
+  const qcDue = firstOff.status === 'REQUESTED' || firstOff.status === 'PENDING'
+
+  // Break strip
+  const breakStrip = onBreak && (
+    <div className="flex items-center justify-between gap-3 border-b border-sky-300/30 bg-sky-500/10 px-4 py-3">
+      <div>
+        <p className="flex items-center gap-2 font-bold text-sky-300"><Coffee className="h-5 w-5" />On a {onBreak.breakType.toLowerCase()} break</p>
+        <p className="text-xs text-sky-400">Since {format(new Date(onBreak.startedAt), 'HH:mm')} · machine {onBreak.machineRunning ? 'keeps running' : 'is stopped'}</p>
+      </div>
+      <button
+        className="flex h-11 shrink-0 items-center gap-2 rounded-xl bg-sky-600 px-4 text-sm font-bold text-white hover:bg-sky-500 disabled:opacity-50"
+        disabled={endBreakMutation.isPending}
+        onClick={() => endBreakMutation.mutate()}>
+        {endBreakMutation.isPending ? 'Ending…' : 'End break'}
+      </button>
+    </div>
+  )
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-[#0f172a]">
+      {/* ── Thin top header strip ── */}
+      <div className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#0a1020] px-3 py-2">
+        <button className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"
+          onClick={() => navigate('/shopfloor')}>
+          <ArrowLeft className="h-4 w-4" />
+        </button>
+        <span className="font-mono text-sm font-semibold text-slate-300">{machineText}</span>
+        <span className={cn(
+          'rounded-full px-2 py-0.5 text-xs font-bold',
+          running ? 'bg-emerald-500/20 text-emerald-400' : task.status === 'PAUSED' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400',
+        )}>
+          {running ? '● Running' : task.status === 'PAUSED' ? '⏸ Paused' : task.status}
+        </span>
+        {/* Progress dots */}
+        <div className="flex items-center gap-1 ml-1">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <span key={i} className={cn('h-1.5 w-1.5 rounded-full', i < filledDots ? 'bg-emerald-400' : 'bg-white/10')} />
           ))}
         </div>
-        <div>
-          <div className="mb-1 flex justify-between text-sm text-muted-foreground">
-            <span>{counts.ok} OK of {counts.planned}{counts.rework ? ` · ${counts.rework} rework` : ''}{counts.waiting ? ` · ${counts.waiting} waiting` : ''}</span>
-            <span className="font-semibold text-foreground">{pct}%</span>
+        <div className="flex-1" />
+        {/* Right side icons */}
+        <button className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"
+          onClick={() => void qc.invalidateQueries({ queryKey: ['task', id] })}>
+          <RotateCcw className="h-4 w-4" />
+        </button>
+        <button className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"
+          onClick={() => { try { void document.documentElement.requestFullscreen() } catch { /* ignore */ } }}>
+          <Maximize2 className="h-4 w-4" />
+        </button>
+        <span className="font-mono text-xs text-slate-500">{format(new Date(), 'HH:mm')}</span>
+        <div className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-700 text-xs font-bold text-white">
+          {(user?.name ?? user?.email ?? 'U')[0].toUpperCase()}
+        </div>
+      </div>
+
+      {staleStrip}
+      {breakStrip}
+
+      {/* ── Split panel ── */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* ── LEFT PANEL (dark, ~60%) ── */}
+        <div className="flex w-[60%] shrink-0 flex-col overflow-y-auto bg-[#0f172a] px-4 py-4">
+          {/* Job label */}
+          <div className="mb-2">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-slate-500">JOB</p>
+            <p className="mt-0.5 text-sm font-semibold text-slate-300">
+              ● {task.taskNo} · {task.itemName ?? data.item.name}{task.lotNo ? ` · Rev ${task.lotNo}` : ''}
+            </p>
           </div>
-          <div className="flex h-4 overflow-hidden rounded-full bg-slate-100">
-            <div className="bg-emerald-500 transition-all" style={{ width: `${(counts.ok / planned) * 100}%` }} />
-            <div className="bg-red-500 transition-all" style={{ width: `${(counts.rejected / planned) * 100}%` }} />
-            <div className="bg-sky-400 transition-all" style={{ width: `${(counts.inProcess / planned) * 100}%` }} />
-            <div className="bg-amber-400 transition-all" style={{ width: `${(counts.rework / planned) * 100}%` }} />
+
+          {/* Arc gauge */}
+          <div className="flex items-center justify-center py-2">
+            <ArcGauge pct={pct} running={running} paused={task.status === 'PAUSED'} />
+          </div>
+
+          {/* "Log pieces to see efficiency" heading */}
+          {counts.ok === 0 && (
+            <p className="mb-1 text-center text-sm font-semibold text-slate-400">Log pieces to see efficiency</p>
+          )}
+
+          {/* Timer + "My day" pill */}
+          <div className="mb-3 flex flex-col items-center gap-1.5">
+            <div className="flex items-center gap-2">
+              <span className={cn('h-2 w-2 rounded-full', running ? 'animate-pulse bg-emerald-400' : 'bg-slate-500')} />
+              <ElapsedDisplay />
+            </div>
+            <span className="rounded-full bg-white/10 px-3 py-0.5 text-xs font-semibold text-slate-400">My day</span>
+          </div>
+
+          {/* Stats — 2 column (JOB | STANDARD) matching OpeEye */}
+          {(() => {
+            const cycMin = operation?.cycleTimeMin ? parseFloat(String(operation.cycleTimeMin)) : null
+            const pcHr = cycMin && cycMin > 0 ? Math.round(60 / cycMin) : null
+            const cycSec = cycMin ? Math.round(cycMin * 60) : null
+            const fmtSec = (s: number) => s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`
+            return (
+              <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-white/10">
+                {/* LEFT: JOB */}
+                <div className="border-r border-white/10 bg-white/5 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">JOB</p>
+                  <p className="mt-1 text-3xl font-bold tabular-nums leading-none text-white">
+                    {counts.ok}<span className="text-lg font-normal text-slate-400"> / {counts.planned}</span>
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">{remaining} to go</p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
+                      <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="shrink-0 text-[11px] font-semibold tabular-nums text-slate-400">{pct}%</span>
+                  </div>
+                </div>
+                {/* RIGHT: STANDARD */}
+                <div className="bg-white/5 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">STANDARD</p>
+                  {pcHr !== null ? (
+                    <p className="mt-1 text-3xl font-bold tabular-nums leading-none text-white">
+                      {pcHr}<span className="text-sm font-normal text-slate-400"> pc/hr</span>
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-sm text-slate-500">—</p>
+                  )}
+                  <div className="mt-2 grid grid-cols-2 gap-1.5">
+                    <div className="rounded-lg bg-[#0f172a] px-2 py-1.5 text-center">
+                      <p className="text-sm font-bold tabular-nums text-white">{cycSec ? fmtSec(cycSec) : '—'}</p>
+                      <p className="text-[10px] text-slate-500">cyc</p>
+                    </div>
+                    <div className="rounded-lg bg-[#0f172a] px-2 py-1.5 text-center">
+                      <p className="text-sm font-bold tabular-nums text-white">—</p>
+                      <p className="text-[10px] text-slate-500">load</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )
+          })()}
+
+          {/* Notices */}
+          {!myEmployeeId && (
+            <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <p>Account not linked to an employee — ask the admin to link it.</p>
+            </div>
+          )}
+          {woBlock && (
+            <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <p>Work order {task.woNo} {woBlock}.</p>
+            </div>
+          )}
+          {waitingForConnection && (
+            <div className="mt-3 rounded-xl bg-amber-500/10 p-3 text-xs font-medium text-amber-300 border border-amber-500/20">
+              Waiting for connection — will send when back
+            </div>
+          )}
+
+          {/* Pieces section (collapsible/scrollable in left panel) */}
+          <div className="mt-4 flex-1">
+            <button
+              type="button"
+              onClick={() => setPiecesOpen(true)}
+              className="mb-3 flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left hover:bg-white/10">
+              <span className="font-semibold text-white">Pieces</span>
+              <span className="text-xs text-slate-400">{selPieces.length > 0 ? `${selPieces.length} selected` : 'Tap to pick'} →</span>
+            </button>
+            {data.trial && data.trial.status !== 'NOT_REQUIRED' ? (
+              <TrialBanner trial={data.trial} running={running} canAct={canAct} pending={sendTrialMutation.isPending} onSend={() => sendTrialMutation.mutate()} />
+            ) : (
+              <FirstOffBanner
+                firstOff={firstOff}
+                taskStatus={task.status}
+                selected={selPieces}
+                canAct={canAct}
+                pending={firstOffMutation.isPending}
+                onRequest={(pieceId) => firstOffMutation.mutate(pieceId)}
+              />
+            )}
+            <JobFacts operation={operation} drawingNo={data.item.drawingNo} />
           </div>
         </div>
-        {counts.rejectedEarlier > 0 && (
-          <p className="text-xs text-muted-foreground">{counts.rejectedEarlier} piece{counts.rejectedEarlier === 1 ? ' was' : 's were'} rejected at another operation.</p>
-        )}
-        {task.status === 'DONE' && <p className="flex items-center gap-1 text-sm font-medium text-emerald-700"><CheckCircle2 className="h-4 w-4" />Task finished</p>}
+
+        {/* ── RIGHT PANEL (white/light, ~40%) ── */}
+        <div className="flex flex-1 flex-col overflow-y-auto bg-card border-l border-border">
+          {/* +1 Piece Done card */}
+          <button
+            type="button"
+            disabled={!canAct || !started || okLocked || anyBusy}
+            onClick={quickPlusOne}
+            className="flex flex-col items-center justify-center bg-[#0f172a] px-4 py-6 text-center transition-all hover:bg-[#1e293b] disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.99]"
+            style={{ minHeight: '35%' }}>
+            <p className="text-6xl font-black text-white leading-none">+1</p>
+            <p className="mt-2 text-base font-semibold text-slate-300">Piece done</p>
+            {okLocked && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><Lock className="h-3 w-3" />First-off pending</p>}
+          </button>
+
+          {/* Log pieces card */}
+          <button
+            type="button"
+            onClick={() => setPiecesOpen(true)}
+            className="flex items-center gap-3 border-b border-border px-4 py-4 text-left hover:bg-accent/50 transition-colors">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-border text-muted-foreground">
+              <span className="text-xl font-bold">+</span>
+            </div>
+            <div>
+              <p className="font-semibold text-foreground">Log pieces</p>
+              <p className="text-xs text-muted-foreground">many / rejects</p>
+            </div>
+          </button>
+
+          {/* QC check alert */}
+          {qcDue && (
+            <div className="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3">
+              <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
+              <div className="flex-1 min-w-0">
+                <p className="font-semibold text-amber-900">QC check due</p>
+                {firstOff.at && <p className="text-xs text-amber-700">Last: OK at {format(new Date(firstOff.at), 'hh:mm aa')}</p>}
+              </div>
+              <button
+                type="button"
+                className="shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-700"
+                onClick={() => { /* First-off action — handled by FirstOffBanner in left panel */ setPiecesOpen(true) }}>
+                Check &gt;
+              </button>
+            </div>
+          )}
+
+          {/* 2x2 Action grid */}
+          <div className="grid flex-1 grid-cols-2">
+            {/* Pause */}
+            <button
+              type="button"
+              disabled={!canAct || !running}
+              onClick={() => { setPauseReason(''); setPauseOpen(true) }}
+              className="flex flex-col items-center justify-center gap-2 border-b border-r border-border p-4 text-amber-600 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-40 transition-colors">
+              <Pause className="h-7 w-7" />
+              <span className="text-sm font-bold">Pause</span>
+            </button>
+
+            {/* Insert change */}
+            <button
+              type="button"
+              onClick={() => setInsertChangeOpen(true)}
+              className="flex flex-col items-center justify-center gap-2 border-b border-border p-4 text-muted-foreground hover:bg-accent/50 transition-colors">
+              <Wrench className="h-7 w-7" />
+              <span className="text-sm font-bold">Insert change</span>
+            </button>
+
+            {/* Fluid / Oil */}
+            <button
+              type="button"
+              onClick={() => setFluidOilOpen(true)}
+              className="flex flex-col items-center justify-center gap-2 border-r border-border p-4 text-muted-foreground hover:bg-accent/50 transition-colors">
+              <Droplets className="h-7 w-7" />
+              <span className="text-sm font-bold">Fluid / Oil</span>
+            </button>
+
+            {/* Breakdown */}
+            <button
+              type="button"
+              disabled={!canAct}
+              onClick={() => { setPauseReason('BREAKDOWN'); setPauseOpen(true) }}
+              className="flex flex-col items-center justify-center gap-2 p-4 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 transition-colors">
+              <AlertOctagon className="h-7 w-7" />
+              <span className="text-sm font-bold">Breakdown</span>
+            </button>
+          </div>
+
+          {/* More button */}
+          {more.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setMoreOpen(true)}
+              className="flex h-12 items-center justify-center gap-2 border-t border-border text-sm font-semibold text-muted-foreground hover:bg-accent/50 transition-colors">
+              <MoreHorizontal className="h-5 w-5" /> More options
+            </button>
+          )}
+
+          {/* Start task (if not started) */}
+          {(task.status === 'OPEN' || task.status === 'ASSIGNED') && canAct && (
+            <button
+              type="button"
+              disabled={!!woBlock || startMutation.isPending}
+              onClick={() => (task.machine ? startMutation.mutate(undefined) : setMachineOpen(true))}
+              className="flex h-14 items-center justify-center gap-2 bg-emerald-600 text-base font-bold text-white hover:bg-emerald-500 disabled:opacity-50 transition-colors border-t border-emerald-700">
+              <Play className="h-5 w-5" />
+              {startMutation.isPending ? 'Starting…' : 'Start task'}
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* ── Pieces Modal ── */}
+      <Modal open={piecesOpen} onOpenChange={setPiecesOpen} size="lg" title="Pieces">
+        <div className="space-y-4">
+          {pieces.length ? (
+            <PiecePicker
+              pieces={pieces}
+              selected={selected}
+              onChange={setSelected}
+              firstOffPieceId={firstOff.piece?.id ?? null}
+              runningPieceId={data.timeline.current?.pieceId ?? null}
+            />
+          ) : (
+            <p className="py-6 text-center text-slate-500">No pieces in this task.</p>
+          )}
+
+          {/* Bulk action buttons inside the modal */}
+          <div className="grid grid-cols-4 gap-2 pt-2 border-t border-border">
+            <Button className="h-12 flex-col gap-0.5 bg-sky-600 px-1 text-xs font-semibold text-white hover:bg-sky-700"
+              disabled={!canAct || !running || !startable.length || anyBusy}
+              onClick={() => { startPiecesMutation.mutate(startable.map((p) => p.id)); setPiecesOpen(false) }}>
+              <Play className="h-4 w-4" />Start
+            </Button>
+            <Button className="h-12 flex-col gap-0.5 bg-emerald-600 px-1 text-xs font-semibold text-white hover:bg-emerald-700"
+              disabled={!canAct || !started || okLocked || !selPieces.length || anyBusy}
+              onClick={() => { recordOk(); setPiecesOpen(false) }}>
+              {okLocked ? <Lock className="h-4 w-4" /> : <Check className="h-4 w-4" />}OK
+            </Button>
+            <Button variant="destructive" className="h-12 flex-col gap-0.5 px-1 text-xs font-semibold"
+              disabled={!canAct || !started || !selPieces.length || anyBusy}
+              onClick={() => { setRejectOpen(true); setPiecesOpen(false) }}>
+              <X className="h-4 w-4" />Reject
+            </Button>
+            <Button variant="outline" className="h-12 flex-col gap-0.5 border-2 border-amber-500 px-1 text-xs font-semibold text-amber-900 hover:bg-amber-50"
+              disabled={!canAct || !started || !selPieces.length || anyBusy}
+              onClick={() => { resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REWORK' }); setPiecesOpen(false) }}>
+              <RotateCcw className="h-4 w-4" />Rework
+            </Button>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            <b className="text-foreground">{selPieces.length}</b> selected
+            {selPieces.length > 0 && <span className="ml-2 font-mono text-xs">{compactNos(selNos, 8)}</span>}
+            {lastResult && selPieces.length === 0 && <span className="ml-2 text-xs text-emerald-700">{lastResult}</span>}
+          </p>
+        </div>
+      </Modal>
+
+      <AllDialogs />
+    </div>
+  )
+
+  // Inner component for all dialogs (avoids repetition)
+  function AllDialogs() {
+    return (
+      <>
+        <MachinePickerDialog
+          open={machineOpen}
+          onOpenChange={setMachineOpen}
+          machineType={task.machineType}
+          preferredIds={myMachineIds}
+          title={`Start ${task.taskNo} on which machine?`}
+          confirmLabel="Start task"
+          pending={startMutation.isPending}
+          onPick={(machineId) => startMutation.mutate(machineId)}
+        />
+        <PauseTaskDialog
+          open={pauseOpen}
+          onOpenChange={setPauseOpen}
+          initialReason={pauseReason}
+          pending={pauseMutation.isPending}
+          onConfirm={(reason, notes) => pauseMutation.mutate({ reason, notes })}
+        />
+        <Modal open={moreOpen} onOpenChange={setMoreOpen} size="md" title="What do you want to do?">
+          <div className="space-y-2">
+            {more.map((a) => {
+              const Icon = a.icon
+              return (
+                <button key={a.key} type="button" disabled={a.disabled}
+                  onClick={() => { setMoreOpen(false); window.setTimeout(a.onClick, 80) }}
+                  className={cn('flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left disabled:opacity-40',
+                    a.tone === 'red' ? 'border-red-300 bg-red-50 text-red-900' : a.tone === 'sky' ? 'border-sky-300 bg-sky-50 text-sky-900' : 'border-border bg-card text-foreground')}>
+                  <Icon className="h-7 w-7 shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block text-base font-bold">{a.label}</span>
+                    <span className="block text-sm font-normal opacity-80">{a.hint}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </Modal>
+        <BreakDialog open={breakOpen} onOpenChange={setBreakOpen} runningTaskId={running ? task.id : null}
+          onStarted={() => { void breakQuery.refetch(); refresh() }} />
+        {task.machine && (
+          <HandoverDialog open={handoverOpen} onOpenChange={setHandoverOpen} taskId={task.id} machineId={task.machine.id}
+            currentOperator={task.operator} onDone={refresh} />
+        )}
+        <UrgentStopDialog open={urgentOpen} onOpenChange={setUrgentOpen} taskId={task.id} onDone={refresh} />
+        {task.machine && (
+          <PreemptDialog open={preemptOpen} onOpenChange={setPreemptOpen} runningTaskId={task.id} machineId={task.machine.id}
+            machineType={task.machineType} onDone={refresh} />
+        )}
+        <FinishTaskDialog
+          open={finishOpen}
+          onOpenChange={setFinishOpen}
+          taskId={task.id}
+          taskNo={task.taskNo}
+          counts={counts}
+          onFinished={() => { setFinishOpen(false); refresh(); navigate('/shopfloor') }}
+          onChanged={refresh}
+        />
+        <RejectReasonDialog
+          open={rejectOpen}
+          onOpenChange={setRejectOpen}
+          pieceNos={selNos}
+          pending={resultMutation.isPending}
+          onConfirm={(reason) => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REJECTED', reason })}
+        />
+        <InsertChangeDialog open={insertChangeOpen} onClose={() => setInsertChangeOpen(false)} />
+        <FluidOilDialog open={fluidOilOpen} onClose={() => setFluidOilOpen(false)} />
+        <Modal open={confirmOk} onOpenChange={setConfirmOk} size="sm" title={`Record ${selPieces.length} pieces OK?`}
+          footer={<>
+            <Button variant="outline" className="h-12 px-6" onClick={() => setConfirmOk(false)} disabled={resultMutation.isPending}>Cancel</Button>
+            <Button className="h-12 bg-emerald-600 px-6 text-base text-white hover:bg-emerald-700" disabled={resultMutation.isPending}
+              onClick={() => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'OK' })}>
+              <Check className="mr-2 h-5 w-5" />{resultMutation.isPending ? 'Saving…' : `${selPieces.length} pieces OK`}
+            </Button>
+          </>}>
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+            <p className="font-semibold">Pieces {compactNos(selNos, 20)}</p>
+            <p className="mt-1">Recorded OK at Op {task.sequence} — they become ready for the next operation.</p>
+          </div>
+        </Modal>
+      </>
+    )
+  }
+
+  function InsertChangeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+    const [reason, setReason] = useState('')
+    const reasons = ['Tool worn', 'Bad finish', 'Bad pieces', 'Plan reached', 'Other']
+
+    const mutation = useMutation({
+      mutationFn: (r: string) => shopfloorApi.pauseTask(id!, { reason: 'CHANGEOVER' as DowntimeReason, notes: `Insert change: ${r}` }),
+      onSuccess: () => { onClose(); setReason(''); refresh() },
+      onError: (e) => toast({ title: 'Cannot log insert change', description: errMsg(e), variant: 'destructive' }),
+    })
+
+    return (
+      <Modal open={open} onOpenChange={(o) => { if (!o) { onClose(); setReason('') } }} title="Insert Change" size="sm">
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">Why are you changing the insert?</p>
+          <div className="grid grid-cols-2 gap-2">
+            {reasons.map((r) => (
+              <button key={r} type="button"
+                onClick={() => setReason(r)}
+                className={cn('rounded-xl border py-3 text-sm font-semibold transition-colors',
+                  reason === r ? 'border-foreground bg-foreground text-background' : 'border-border text-foreground hover:border-muted-foreground')}>
+                {r}
+              </button>
+            ))}
+          </div>
+          {reason && (
+            <button type="button" disabled={mutation.isPending}
+              onClick={() => mutation.mutate(reason)}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-foreground text-base font-bold text-background hover:bg-foreground/90 disabled:opacity-50 transition-colors">
+              <Wrench className="h-5 w-5" />
+              {mutation.isPending ? 'Logging…' : 'Log Insert Change'}
+            </button>
+          )}
+        </div>
+      </Modal>
+    )
+  }
+
+  function FluidOilDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+    const [bottles, setBottles] = useState(1)
+    const [notes, setNotes] = useState('')
+
+    const mutation = useMutation({
+      mutationFn: async () => {
+        const notesText = `Coolant/oil: ${bottles} bottle${bottles > 1 ? 's' : ''}${notes ? '. ' + notes : ''}`
+        await shopfloorApi.startTaskActivity(id!, { activity: 'OTHER', notes: notesText })
+        await shopfloorApi.stopTaskActivity(id!, {})
+      },
+      onSuccess: () => {
+        toast({ title: 'Fluid / Oil logged', description: `${bottles} bottle${bottles > 1 ? 's' : ''} recorded.` })
+        onClose(); setBottles(1); setNotes('')
+        refresh()
+      },
+      onError: (e) => toast({ title: 'Cannot log fluid/oil', description: errMsg(e), variant: 'destructive' }),
+    })
+
+    return (
+      <Modal open={open} onOpenChange={(o) => { if (!o) { onClose(); setBottles(1); setNotes('') } }} title="Fluid / Oil" size="sm">
+        <div className="space-y-4">
+          <div>
+            <p className="mb-2 text-sm font-semibold text-foreground">How many bottles / refills?</p>
+            <div className="flex items-center gap-4">
+              <button type="button" onClick={() => setBottles(Math.max(1, bottles - 1))}
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-border text-lg font-bold text-foreground hover:bg-accent/50">−</button>
+              <span className="text-2xl font-bold text-foreground tabular-nums w-8 text-center">{bottles}</span>
+              <button type="button" onClick={() => setBottles(bottles + 1)}
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-border text-lg font-bold text-foreground hover:bg-accent/50">+</button>
+            </div>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-foreground">Notes (optional)</label>
+            <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)}
+              placeholder="e.g. Changed coolant type"
+              className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-muted-foreground" />
+          </div>
+          <button type="button" disabled={mutation.isPending}
+            onClick={() => mutation.mutate()}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-foreground text-base font-bold text-background hover:bg-foreground/90 disabled:opacity-50 transition-colors">
+            <Droplets className="h-5 w-5" />
+            {mutation.isPending ? 'Logging…' : 'Log Fluid / Oil'}
+          </button>
+        </div>
+      </Modal>
     )
   }
 }
 
-function Notice({ tone, children }: { tone: 'amber' | 'red' | 'slate'; children: React.ReactNode }) {
-  const cls = tone === 'red' ? 'border-red-300 bg-red-50 text-red-900' : tone === 'amber' ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-slate-300 bg-slate-100 text-slate-800'
-  return (
-    <div className={cn('flex items-start gap-2 rounded-xl border p-3 text-sm', cls)}>
-      <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" /><p>{children}</p>
-    </div>
-  )
-}
-
-
-/** One entry of the "More" list: an action that is not the main button */
+/** One entry of the "More" list */
 interface MoreAction {
   key: string
   label: string

@@ -6,11 +6,14 @@ import {
   Code2, ClipboardCheck, ShoppingBag, ReceiptText, Warehouse, Factory,
   CalendarDays, CheckSquare, AlertTriangle, Hammer, Clipboard, Send,
   Receipt, DollarSign, BarChart3, UserCog, Shield, ChevronDown,
-  ChevronRight, Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu,
-  Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet,
+  Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu,
+  Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet, Monitor,
+  PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react'
+import { motion, AnimatePresence } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useTenantSettings } from '@/hooks/useTenantSettings'
 
 interface NavItem {
   label: string
@@ -20,174 +23,218 @@ interface NavItem {
   module?: string
 }
 
-const navItems: NavItem[] = [
-  { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, module: 'dashboard' },
+interface NavGroup {
+  label: string
+  items: NavItem[]
+}
+
+const navGroups: NavGroup[] = [
   {
-    label: 'Master Data', icon: Settings2, module: 'master',
-    children: [
-      { label: 'Customers', href: '/master/customers', icon: Users, module: 'master/customers' },
-      { label: 'Vendors', href: '/master/vendors', icon: Truck, module: 'master/vendors' },
-      { label: 'Machines', href: '/master/machines', icon: Cpu, module: 'master/machines' },
-      { label: 'Items', href: '/master/items', icon: Package, module: 'master/items' },
-      { label: 'Operations', href: '/master/operations', icon: Cog, module: 'master/operations' },
-      { label: 'Routings', href: '/master/routings', icon: Workflow, module: 'master/routings' },
-      { label: 'Materials', href: '/master/materials', icon: Boxes, module: 'master/materials' },
-      { label: 'Tools', href: '/master/tools', icon: Wrench, module: 'master/tools' },
-      { label: 'Gauges', href: '/master/gauges', icon: Gauge, module: 'master/gauges' },
-      { label: 'Item Inward', href: '/master/item-inward', icon: Truck, module: 'stores' },
-      { label: 'Shifts', href: '/master/shifts', icon: Clock, module: 'master/shifts' },
+    label: '',
+    items: [
+      { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, module: 'dashboard' },
     ],
   },
   {
-    label: 'Sales', icon: ShoppingCart, module: 'sales-group',
-    children: [
-      { label: 'RFQ', href: '/sales/rfq', icon: FileText, module: 'sales' },
-      { label: 'Quotations', href: '/sales/quotations', icon: Receipt, module: 'sales' },
-      { label: 'Sales Orders', href: '/sales/orders', icon: ShoppingCart, module: 'sales' },
-      { label: 'Complaints', href: '/sales/complaints', icon: AlertTriangle, module: 'sales/complaints' },
+    label: 'Master',
+    items: [
+      {
+        label: 'Master Data', icon: Settings2, module: 'master',
+        children: [
+          { label: 'Customers',       href: '/master/customers',      icon: Users,         module: 'master/customers' },
+          { label: 'Vendors',         href: '/master/vendors',        icon: Truck,         module: 'master/vendors' },
+          { label: 'Machines',        href: '/master/machines',       icon: Cpu,           module: 'master/machines' },
+          { label: 'Items',           href: '/master/items',          icon: Package,       module: 'master/items' },
+          { label: 'Operations',      href: '/master/operations',     icon: Cog,           module: 'master/operations' },
+          { label: 'Routings',        href: '/master/routings',       icon: Workflow,      module: 'master/routings' },
+          { label: 'Materials',       href: '/master/materials',      icon: Boxes,         module: 'master/materials' },
+          { label: 'Tools',           href: '/master/tools',          icon: Wrench,        module: 'master/tools' },
+          { label: 'Gauges',          href: '/master/gauges',         icon: Gauge,         module: 'master/gauges' },
+          { label: 'Cutting Inserts', href: '/master/cutting-inserts',icon: Layers,        module: 'master' },
+          { label: 'Item Inward',     href: '/master/item-inward',    icon: Truck,         module: 'stores' },
+          { label: 'Shifts',          href: '/master/shifts',         icon: Clock,         module: 'master/shifts' },
+        ],
+      },
     ],
   },
   {
-    label: 'Engineering', icon: DraftingCompass, module: 'engineering',
-    children: [
-      { label: 'Drawings', href: '/engineering/drawings', icon: DraftingCompass, module: 'engineering' },
-      { label: 'NC Programs', href: '/engineering/nc-programs', icon: Code2, module: 'engineering' },
-      { label: 'PPAP', href: '/engineering/ppap', icon: ClipboardCheck, module: 'engineering' },
+    label: 'Business',
+    items: [
+      {
+        label: 'Sales', icon: ShoppingCart, module: 'sales-group',
+        children: [
+          { label: 'RFQ',          href: '/sales/rfq',         icon: FileText,      module: 'sales' },
+          { label: 'Quotations',   href: '/sales/quotations',  icon: Receipt,       module: 'sales' },
+          { label: 'Sales Orders', href: '/sales/orders',      icon: ShoppingCart,  module: 'sales' },
+          { label: 'Complaints',   href: '/sales/complaints',  icon: AlertTriangle, module: 'sales/complaints' },
+        ],
+      },
+      {
+        label: 'Engineering', icon: DraftingCompass, module: 'engineering',
+        children: [
+          { label: 'Drawings',    href: '/engineering/drawings',    icon: DraftingCompass, module: 'engineering' },
+          { label: 'NC Programs', href: '/engineering/nc-programs', icon: Code2,           module: 'engineering' },
+          { label: 'PPAP',        href: '/engineering/ppap',        icon: ClipboardCheck,  module: 'engineering' },
+        ],
+      },
+      {
+        label: 'Procurement', icon: ShoppingBag, module: 'procurement',
+        children: [
+          { label: 'Purchase Orders', href: '/procurement/purchase-orders', icon: ReceiptText, module: 'procurement' },
+          { label: 'Goods Receipt',   href: '/procurement/grn',             icon: Truck,       module: 'procurement' },
+          { label: 'Vendors',         href: '/procurement/vendors',         icon: Users,       module: 'procurement' },
+        ],
+      },
     ],
   },
   {
-    label: 'Procurement', icon: ShoppingBag, module: 'procurement',
-    children: [
-      { label: 'Purchase Orders', href: '/procurement/purchase-orders', icon: ReceiptText, module: 'procurement' },
-      { label: 'Goods Receipt', href: '/procurement/grn', icon: Truck, module: 'procurement' },
-      { label: 'Vendors', href: '/procurement/vendors', icon: Users, module: 'procurement' },
+    label: 'Operations',
+    items: [
+      {
+        label: 'Production', icon: Factory, module: 'production',
+        children: [
+          { label: 'Live Board',      href: '/production/live',           icon: Monitor,      module: 'production' },
+          { label: 'Work Orders',     href: '/production/work-orders',    icon: Clipboard,    module: 'production' },
+          { label: 'Job Cards',       href: '/production/job-cards',      icon: FileText,     module: 'production' },
+          { label: 'Machine Queues',  href: '/production/machine-queues', icon: ListOrdered,  module: 'production' },
+          { label: 'Scheduling',      href: '/production/scheduling',     icon: CalendarDays, module: 'production' },
+        ],
+      },
+      {
+        label: 'Stores', icon: Warehouse, module: 'stores',
+        children: [
+          { label: 'Stock',    href: '/stores/stock',    icon: Box,     module: 'stores' },
+          { label: 'Issuance', href: '/stores/issuance', icon: Send,    module: 'stores' },
+          { label: 'Ledger',   href: '/stores/ledger',   icon: Receipt, module: 'stores' },
+        ],
+      },
+      {
+        label: 'Scrap', icon: Layers, module: 'scrap',
+        children: [
+          { label: 'Scrap Stock',  href: '/scrap/stock',  icon: Box,          module: 'scrap' },
+          { label: 'By Sales Order',href: '/scrap/orders', icon: ListOrdered,  module: 'scrap' },
+          { label: 'Sell Scrap',   href: '/scrap/sales',  icon: DollarSign,   module: 'scrap' },
+          { label: 'Scrap Ledger', href: '/scrap/ledger', icon: BookOpen,     module: 'scrap' },
+          { label: 'Scrap Types',  href: '/scrap/types',  icon: Settings2,    module: 'scrap' },
+        ],
+      },
     ],
   },
   {
-    label: 'Stores', icon: Warehouse, module: 'stores',
-    children: [
-      { label: 'Stock', href: '/stores/stock', icon: Box, module: 'stores' },
-      { label: 'Issuance', href: '/stores/issuance', icon: Send, module: 'stores' },
-      { label: 'Ledger', href: '/stores/ledger', icon: Receipt, module: 'stores' },
+    label: 'Quality & Tools',
+    items: [
+      {
+        label: 'Quality', icon: CheckSquare, module: 'quality',
+        children: [
+          { label: 'Inspections',      href: '/quality/inspections',       icon: ClipboardCheck, module: 'quality' },
+          { label: 'Piece-Wise Insp.', href: '/quality/piece-inspection',  icon: Layers,         module: 'quality' },
+          { label: 'First-off',        href: '/quality/first-off',         icon: BadgeCheck,     module: 'quality' },
+          { label: 'Piece Records',    href: '/quality/pieces',            icon: Fingerprint,    module: 'quality' },
+          { label: 'Setting Approval', href: '/quality/setting-approval',  icon: CheckSquare,    module: 'quality' },
+          { label: 'NCR',              href: '/quality/ncr',               icon: AlertTriangle,  module: 'quality' },
+          { label: 'CAPA',             href: '/quality/capa',              icon: BookOpen,       module: 'quality' },
+        ],
+      },
+      {
+        label: 'Tool Room', icon: Wrench, module: 'toolroom',
+        children: [
+          { label: 'Tool Crib',       href: '/toolroom/crib',     icon: Wrench,  module: 'toolroom' },
+          { label: 'Gauges',          href: '/toolroom/gauges',   icon: Gauge,   module: 'toolroom' },
+          { label: 'Fixture Assets',  href: '/toolroom/fixtures', icon: Hammer,  module: 'toolroom' },
+        ],
+      },
+      {
+        label: 'Maintenance', icon: Hammer, module: 'maintenance',
+        children: [
+          { label: 'Tickets',     href: '/maintenance/tickets',    icon: AlertCircle,  module: 'maintenance' },
+          { label: 'PM Schedule', href: '/maintenance/pm-schedule',icon: CalendarDays, module: 'maintenance' },
+          { label: 'Spare Parts', href: '/maintenance/spare-parts',icon: Cog,          module: 'maintenance' },
+        ],
+      },
     ],
   },
   {
-    label: 'Scrap', icon: Layers, module: 'scrap',
-    children: [
-      { label: 'Scrap Stock', href: '/scrap/stock', icon: Box, module: 'scrap' },
-      { label: 'By Sales Order', href: '/scrap/orders', icon: ListOrdered, module: 'scrap' },
-      { label: 'Sell Scrap', href: '/scrap/sales', icon: DollarSign, module: 'scrap' },
-      { label: 'Scrap Ledger', href: '/scrap/ledger', icon: BookOpen, module: 'scrap' },
-      { label: 'Scrap Types', href: '/scrap/types', icon: Settings2, module: 'scrap' },
+    label: 'Finance & HR',
+    items: [
+      {
+        label: 'Dispatch', icon: Send, module: 'dispatch',
+        children: [
+          { label: 'Finished Goods', href: '/dispatch/finished-goods', icon: Box,      module: 'dispatch' },
+          { label: 'Dispatch Notes', href: '/dispatch/notes',          icon: FileText, module: 'dispatch' },
+          { label: 'Invoices',       href: '/dispatch/invoices',       icon: Receipt,  module: 'dispatch' },
+        ],
+      },
+      {
+        label: 'Finance', icon: DollarSign, module: 'finance',
+        children: [
+          { label: 'Accounts Receivable', href: '/finance/ar',            icon: DollarSign, module: 'finance' },
+          { label: 'Cost Analysis',       href: '/finance/cost-analysis', icon: BarChart3,  module: 'finance' },
+          { label: 'Shop Costs',          href: '/finance/shop-costs',    icon: Wallet,     module: 'finance' },
+        ],
+      },
+      {
+        label: 'HR', icon: UserCog, module: 'hr/employees',
+        children: [
+          { label: 'Employees',   href: '/hr/employees',   icon: UserCheck,  module: 'hr/employees' },
+          { label: 'Productivity',href: '/hr/productivity', icon: TrendingUp, module: 'hr' },
+          { label: 'Incentives',  href: '/hr/incentives',  icon: DollarSign, module: 'hr' },
+          { label: 'Training',    href: '/hr/training',    icon: BookOpen,   module: 'hr' },
+        ],
+      },
+      {
+        label: 'Safety', icon: Shield, module: 'safety',
+        children: [
+          { label: 'Incidents', href: '/safety/incidents', icon: AlertTriangle, module: 'safety' },
+          { label: 'Documents', href: '/safety/documents', icon: FileText,      module: 'safety' },
+        ],
+      },
     ],
   },
   {
-    label: 'Production', icon: Factory, module: 'production',
-    children: [
-      { label: 'Work Orders', href: '/production/work-orders', icon: Clipboard, module: 'production' },
-      { label: 'Job Cards', href: '/production/job-cards', icon: FileText, module: 'production' },
-      { label: 'Machine Queues', href: '/production/machine-queues', icon: ListOrdered, module: 'production' },
-      { label: 'Scheduling', href: '/production/scheduling', icon: CalendarDays, module: 'production' },
-    ],
-  },
-  {
-    label: 'Quality', icon: CheckSquare, module: 'quality',
-    children: [
-      { label: 'Inspections', href: '/quality/inspections', icon: ClipboardCheck, module: 'quality' },
-      { label: 'Piece-Wise Insp.', href: '/quality/piece-inspection', icon: Layers, module: 'quality' },
-      { label: 'First-off Requests', href: '/quality/first-off', icon: BadgeCheck, module: 'quality' },
-      { label: 'Piece Records', href: '/quality/pieces', icon: Fingerprint, module: 'quality' },
-      { label: 'Setting Approval', href: '/quality/setting-approval', icon: CheckSquare, module: 'quality' },
-      { label: 'NCR', href: '/quality/ncr', icon: AlertTriangle, module: 'quality' },
-      { label: 'CAPA', href: '/quality/capa', icon: BookOpen, module: 'quality' },
-    ],
-  },
-  {
-    label: 'Tool Room', icon: Wrench, module: 'toolroom',
-    children: [
-      { label: 'Tool Crib', href: '/toolroom/crib', icon: Wrench, module: 'toolroom' },
-      { label: 'Gauges', href: '/toolroom/gauges', icon: Gauge, module: 'toolroom' },
-      { label: 'Fixture Assets', href: '/toolroom/fixtures', icon: Hammer, module: 'toolroom' },
-    ],
-  },
-  {
-    label: 'Maintenance', icon: Hammer, module: 'maintenance',
-    children: [
-      { label: 'Tickets', href: '/maintenance/tickets', icon: AlertCircle, module: 'maintenance' },
-      { label: 'PM Schedule', href: '/maintenance/pm-schedule', icon: CalendarDays, module: 'maintenance' },
-      { label: 'Spare Parts', href: '/maintenance/spare-parts', icon: Cog, module: 'maintenance' },
-    ],
-  },
-  {
-    label: 'Dispatch', icon: Send, module: 'dispatch',
-    children: [
-      { label: 'Finished Goods', href: '/dispatch/finished-goods', icon: Box, module: 'dispatch' },
-      { label: 'Dispatch Notes', href: '/dispatch/notes', icon: FileText, module: 'dispatch' },
-      { label: 'Invoices', href: '/dispatch/invoices', icon: Receipt, module: 'dispatch' },
-    ],
-  },
-  {
-    label: 'Finance', icon: DollarSign, module: 'finance',
-    children: [
-      { label: 'Accounts Receivable', href: '/finance/ar', icon: DollarSign, module: 'finance' },
-      { label: 'Cost Analysis', href: '/finance/cost-analysis', icon: BarChart3, module: 'finance' },
-      { label: 'Shop Costs', href: '/finance/shop-costs', icon: Wallet, module: 'finance' },
-    ],
-  },
-  {
-    label: 'HR', icon: UserCog, module: 'hr/employees',
-    children: [
-      { label: 'Employees', href: '/hr/employees', icon: UserCheck, module: 'hr/employees' },
-      { label: 'Productivity', href: '/hr/productivity', icon: TrendingUp, module: 'hr' },
-      { label: 'Incentives', href: '/hr/incentives', icon: DollarSign, module: 'hr' },
-      { label: 'Training', href: '/hr/training', icon: BookOpen, module: 'hr' },
-    ],
-  },
-  {
-    label: 'Safety', icon: Shield, module: 'safety',
-    children: [
-      { label: 'Incidents', href: '/safety/incidents', icon: AlertTriangle, module: 'safety' },
-      { label: 'Documents', href: '/safety/documents', icon: FileText, module: 'safety' },
-    ],
-  },
-  {
-    label: 'Reports', icon: BarChart3, module: 'reports',
-    children: [
-      { label: 'OEE', href: '/reports/oee', icon: Zap, module: 'reports' },
-      { label: 'Order Progress', href: '/reports/order-progress', icon: TrendingUp, module: 'reports' },
-      { label: 'Quality', href: '/reports/quality', icon: CheckSquare, module: 'reports' },
-      { label: 'Traceability', href: '/reports/traceability', icon: Layers, module: 'reports' },
-      { label: 'Cost', href: '/reports/cost', icon: DollarSign, module: 'reports' },
-      { label: 'Daily Production', href: '/reports/daily-production', icon: Factory, module: 'reports' },
-      { label: 'Downtime', href: '/reports/downtime', icon: Clock, module: 'reports' },
-      { label: 'Operator Shift', href: '/reports/operator-shift', icon: UserCheck, module: 'reports' },
-      { label: 'Machine Hourly', href: '/reports/machine-hourly', icon: Gauge, module: 'reports' },
-    ],
-  },
-  {
-    label: 'Admin', icon: UserCog, module: 'admin',
-    children: [
-      { label: 'User Management', href: '/admin/users', icon: Users, module: 'admin/users' },
-      { label: 'Roles & Permissions', href: '/admin/roles', icon: KeyRound, module: 'admin/roles' },
-      { label: 'Audit Logs', href: '/admin/audit-logs', icon: BookOpen, module: 'admin/audit-logs' },
-      { label: 'Settings', href: '/admin/settings', icon: Cog, module: 'admin/settings' },
+    label: 'Reports & Admin',
+    items: [
+      {
+        label: 'Reports', icon: BarChart3, module: 'reports',
+        children: [
+          { label: 'OEE',              href: '/reports/oee',              icon: Zap,        module: 'reports' },
+          { label: 'Order Progress',   href: '/reports/order-progress',   icon: TrendingUp, module: 'reports' },
+          { label: 'Quality',          href: '/reports/quality',          icon: CheckSquare,module: 'reports' },
+          { label: 'Traceability',     href: '/reports/traceability',     icon: Layers,     module: 'reports' },
+          { label: 'Cost',             href: '/reports/cost',             icon: DollarSign, module: 'reports' },
+          { label: 'Daily Production', href: '/reports/daily-production', icon: Factory,    module: 'reports' },
+          { label: 'Downtime',         href: '/reports/downtime',         icon: Clock,      module: 'reports' },
+          { label: 'Operator Shift',   href: '/reports/operator-shift',   icon: UserCheck,  module: 'reports' },
+          { label: 'Machine Hourly',   href: '/reports/machine-hourly',   icon: Gauge,      module: 'reports' },
+        ],
+      },
+      {
+        label: 'Admin', icon: UserCog, module: 'admin',
+        children: [
+          { label: 'User Management',    href: '/admin/users',       icon: Users,    module: 'admin/users' },
+          { label: 'Roles & Permissions',href: '/admin/roles',       icon: KeyRound, module: 'admin/roles' },
+          { label: 'Audit Logs',         href: '/admin/audit-logs',  icon: BookOpen, module: 'admin/audit-logs' },
+          { label: 'Settings',           href: '/admin/settings',    icon: Cog,      module: 'admin/settings' },
+        ],
+      },
     ],
   },
 ]
 
-interface SidebarProps {
-  collapsed?: boolean
-  onToggle?: () => void
-  /** Below md the sidebar is a drawer: shown only while this is true. From md up it is always shown. */
-  mobileOpen?: boolean
-}
-
-function NavItemComponent({ item, depth = 0 }: { item: NavItem; depth?: number }) {
+/* ── NavItem ─────────────────────────────────────────── */
+function NavItemComponent({
+  item,
+  depth = 0,
+  collapsed,
+}: {
+  item: NavItem
+  depth?: number
+  collapsed: boolean
+}) {
   const location = useLocation()
   const { canAccess } = usePermissions()
   const [expanded, setExpanded] = useState(() => {
     if (!item.children) return false
-    return item.children.some((child) => child.href && location.pathname.startsWith(child.href))
+    return item.children.some((c) => c.href && location.pathname.startsWith(c.href))
   })
 
   if (item.module && !canAccess(item.module)) return null
@@ -199,26 +246,44 @@ function NavItemComponent({ item, depth = 0 }: { item: NavItem; depth?: number }
     return (
       <div>
         <button
-          onClick={() => setExpanded(!expanded)}
+          onClick={() => !collapsed && setExpanded(!expanded)}
+          title={collapsed ? item.label : undefined}
           className={cn(
-            'flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-            'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-            isChildActive && 'text-slate-900'
+            'flex w-full items-center gap-2.5 px-2.5 py-2 text-sm rounded-lg transition-all duration-150',
+            isChildActive
+              ? 'text-white bg-white/15'
+              : 'text-white/60 hover:text-white hover:bg-white/10',
+            collapsed && 'justify-center px-0',
           )}
         >
-          <item.icon className="h-4 w-4 shrink-0 text-slate-400" />
-          <span className="flex-1 text-left">{item.label}</span>
-          {expanded
-            ? <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-            : <ChevronRight className="h-3.5 w-3.5 text-slate-400" />}
+          <item.icon className={cn('h-[18px] w-[18px] shrink-0', isChildActive ? 'opacity-100' : 'opacity-60')} />
+          {!collapsed && (
+            <>
+              <span className="flex-1 text-left text-[13px]">{item.label}</span>
+              <ChevronDown className={cn(
+                'h-3.5 w-3.5 text-white/30 transition-transform duration-200',
+                expanded && '-rotate-180',
+              )} />
+            </>
+          )}
         </button>
-        {expanded && (
-          <div className="ml-4 mt-0.5 space-y-0.5 border-l border-slate-200 pl-3">
-            {item.children.map((child) => (
-              <NavItemComponent key={child.href || child.label} item={child} depth={depth + 1} />
-            ))}
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {expanded && !collapsed && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              className="overflow-hidden"
+            >
+              <div className="ml-2.5 mt-0.5 mb-1 border-l border-white/12 pl-3 space-y-0.5">
+                {item.children.map((child) => (
+                  <NavItemComponent key={child.href || child.label} item={child} depth={depth + 1} collapsed={false} />
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     )
   }
@@ -227,14 +292,15 @@ function NavItemComponent({ item, depth = 0 }: { item: NavItem; depth?: number }
     return (
       <Link
         to={item.href!}
+        title={collapsed ? item.label : undefined}
         className={cn(
-          'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-          'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-          isActive && 'bg-slate-100 text-slate-900'
+          'flex items-center gap-2.5 px-2.5 py-2 text-[13px] font-medium rounded-lg transition-all duration-150',
+          isActive ? 'bg-white/20 text-white' : 'text-white/60 hover:text-white hover:bg-white/10',
+          collapsed && 'justify-center px-0',
         )}
       >
-        <item.icon className="h-4 w-4 shrink-0" />
-        <span>{item.label}</span>
+        <item.icon className={cn('h-[18px] w-[18px] shrink-0', isActive ? 'opacity-100' : 'opacity-60')} />
+        {!collapsed && <span>{item.label}</span>}
       </Link>
     )
   }
@@ -243,41 +309,109 @@ function NavItemComponent({ item, depth = 0 }: { item: NavItem; depth?: number }
     <Link
       to={item.href!}
       className={cn(
-        'flex items-center gap-2 rounded px-2 py-1.5 text-sm transition-colors',
-        'text-slate-500 hover:bg-slate-100 hover:text-slate-900',
-        isActive && 'bg-slate-100 text-slate-900 font-medium'
+        'flex items-center gap-2 py-1.5 pl-1.5 pr-2 text-[12.5px] rounded-md transition-all duration-150',
+        isActive
+          ? 'bg-white/15 text-white font-medium border-l-2 border-white/80'
+          : 'text-white/55 hover:text-white hover:bg-white/8',
       )}
     >
-      <item.icon className="h-3.5 w-3.5 shrink-0" />
+      <item.icon className={cn('h-3.5 w-3.5 shrink-0', isActive ? 'opacity-90' : 'opacity-40')} />
       {item.label}
     </Link>
   )
 }
 
-export function Sidebar({ collapsed, mobileOpen = false }: SidebarProps) {
+/* ── Sidebar ─────────────────────────────────────────── */
+interface SidebarProps {
+  collapsed: boolean
+  onToggle: () => void
+  mobileOpen?: boolean
+}
+
+export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProps) {
+  const { company_name, logo_url } = useTenantSettings()
+  const displayName = company_name || 'CNC MES'
+
   return (
     <aside
       className={cn(
-        'fixed left-0 top-0 z-30 flex h-screen flex-col bg-white border-r border-slate-200 transition-all duration-300 md:z-20 md:translate-x-0',
-        // Phone drawer: slides in over the page (above its dim overlay)
+        'fixed left-0 top-0 z-30 flex h-screen flex-col bg-sidebar border-r border-white/10 transition-all duration-300 md:z-20 md:translate-x-0',
         mobileOpen ? 'translate-x-0' : '-translate-x-full',
-        collapsed ? 'w-0 overflow-hidden' : 'w-64'
+        collapsed ? 'w-16' : 'w-64',
       )}
     >
-      <div className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4">
-        <div className="flex h-8 w-8 items-center justify-center rounded bg-primary text-xs font-bold tracking-wider text-primary-foreground">
-          CNC
-        </div>
-        <div>
-          <p className="text-sm font-semibold text-slate-900">CNC MES</p>
-          <p className="text-xs text-slate-400">Manufacturing ERP</p>
-        </div>
+      {/* Brand + hamburger */}
+      <div className={cn(
+        'flex h-16 shrink-0 items-center border-b border-white/10 transition-all',
+        collapsed ? 'justify-center px-0' : 'gap-2 px-3',
+      )}>
+        {/* Logo → home */}
+        <Link to="/" className={cn('flex items-center gap-2.5 flex-1 min-w-0', collapsed && 'flex-none')}>
+          {logo_url ? (
+            <img src={logo_url} alt="logo" className="h-8 w-8 rounded-md object-contain bg-white/10 p-0.5 shrink-0" />
+          ) : (
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white/15 text-[10px] font-bold tracking-wider text-white">
+              {displayName.slice(0, 3).toUpperCase()}
+            </div>
+          )}
+          {!collapsed && (
+            <div className="leading-tight min-w-0">
+              <p className="text-[13px] font-semibold text-white truncate">{displayName}</p>
+              <p className="text-[10px] text-white/45 tracking-wider uppercase">Manufacturing ERP</p>
+            </div>
+          )}
+        </Link>
+
+        {/* Hamburger toggle */}
+        {!collapsed && (
+          <button
+            onClick={onToggle}
+            className="shrink-0 p-1.5 rounded-md text-white/40 hover:text-white hover:bg-white/10 transition-colors"
+            title="Collapse sidebar"
+          >
+            <PanelLeftClose className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-2 py-3 space-y-0.5">
-        {navItems.map((item) => (
-          <NavItemComponent key={item.href || item.label} item={item} />
-        ))}
+      {/* Expand button when collapsed */}
+      {collapsed && (
+        <button
+          onClick={onToggle}
+          className="mx-auto mt-2 p-2 rounded-md text-white/40 hover:text-white hover:bg-white/10 transition-colors"
+          title="Expand sidebar"
+        >
+          <PanelLeftOpen className="h-4 w-4" />
+        </button>
+      )}
+
+      {/* Nav scroll area — no scrollbar */}
+      <div
+        className="flex-1 overflow-y-auto py-3 space-y-4"
+        style={{ scrollbarWidth: 'none' }}
+      >
+        <style>{`.sidebar-nav::-webkit-scrollbar { display: none; }`}</style>
+        {navGroups.map((group) => {
+          // Check if any item in this group is accessible
+          return (
+            <div key={group.label}>
+              {group.label && !collapsed && (
+                <p className="px-3 mb-1.5 text-[10px] font-semibold text-white/25 uppercase tracking-widest">
+                  {group.label}
+                </p>
+              )}
+              <div className={cn('space-y-0.5', collapsed ? 'px-2' : 'px-2')}>
+                {group.items.map((item) => (
+                  <NavItemComponent
+                    key={item.href || item.label}
+                    item={item}
+                    collapsed={collapsed}
+                  />
+                ))}
+              </div>
+            </div>
+          )
+        })}
       </div>
     </aside>
   )

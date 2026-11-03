@@ -40,12 +40,12 @@ export function JobFacts({ operation, drawingNo }: { operation: Operation | null
   const shown = factsOf(o, drawingNo)
   if (!shown.length) return null
   return (
-    <div className="space-y-3 rounded-xl border bg-white p-3 shadow-sm sm:p-4">
+    <div className="space-y-3 rounded-xl border bg-card p-3 shadow-sm sm:p-4">
       {shown.length > 0 && (
         <>
           <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
             {shown.map(([label, value], i) => (
-              <div key={label} className={cn('rounded-lg border p-2.5', label === 'Drawing no.' || label === 'NC program' ? 'border-blue-200 bg-blue-50' : 'bg-slate-50',
+              <div key={label} className={cn('rounded-lg border p-2.5', label === 'Drawing no.' || label === 'NC program' ? 'border-blue-200 bg-blue-50' : 'bg-muted/50',
                 i >= PHONE_FACTS && !all && 'hidden sm:block')}>
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
                 <p className="mt-0.5 break-words font-mono font-semibold">{value}</p>
@@ -72,8 +72,8 @@ export function JobInfoPanel({ operation, drawingNo }: { operation: Operation | 
     o.tools.length ? `${o.tools.length} tool${o.tools.length === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ')
 
   return (
-    <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
-      <button type="button" className="flex min-h-[3.5rem] w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50" onClick={() => setOpen((v) => !v)}>
+    <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      <button type="button" className="flex min-h-[3.5rem] w-full items-center gap-3 px-4 py-3 text-left hover:bg-accent/50" onClick={() => setOpen((v) => !v)}>
         <FileText className="h-5 w-5 text-primary" />
         <span className="font-semibold">Tools &amp; checks</span>
         <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{summary || 'tools, gauges'}</span>

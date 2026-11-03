@@ -277,7 +277,7 @@ export default function JobExecution() {
     <div className={cn('min-h-screen', statusBg[jc?.status || 'PENDING'] ?? 'bg-slate-50')}>
 
       {/* Top bar */}
-      <div className="flex items-center justify-between bg-white px-4 py-3 border-b shadow-sm">
+      <div className="flex items-center justify-between bg-card px-4 py-3 border-b shadow-sm">
         <Button variant="ghost" onClick={() => navigate('/shopfloor')}>
           <ArrowLeft className="mr-2 h-5 w-5" /> Back
         </Button>
@@ -299,7 +299,7 @@ export default function JobExecution() {
       <div className="p-4 space-y-4">
 
         {/* === Item & Job Reference === */}
-        <div className="rounded-xl bg-white border shadow-sm p-4 space-y-3">
+        <div className="rounded-xl bg-card border shadow-sm p-4 space-y-3">
           <div>
             <p className="text-xl font-bold text-foreground">{jc?.workOrder?.item?.name}</p>
             <p className="text-sm text-muted-foreground font-mono">{jc?.workOrder?.item?.code}</p>
@@ -381,7 +381,7 @@ export default function JobExecution() {
               </div>
             </div>
             {(taskOperation?.tasks ?? []).filter((t) => t.status !== 'CANCELLED').map((t) => (
-              <Button key={t.id} variant="outline" className="w-full justify-between bg-white text-base" style={{ minHeight: '56px' }}
+              <Button key={t.id} variant="outline" className="w-full justify-between bg-card text-base" style={{ minHeight: '56px' }}
                 onClick={() => navigate(`/shopfloor/task/${t.id}`)}>
                 <span className="font-mono font-semibold">{t.taskNo}</span>
                 <span className="text-sm text-muted-foreground">
@@ -416,7 +416,7 @@ export default function JobExecution() {
 
         {/* Cycle time */}
         {jc?.status === 'IN_PROGRESS' && !pieceMode && (
-          <div className="rounded-xl bg-white border shadow-sm px-4 py-3 flex items-center justify-between">
+          <div className="rounded-xl bg-card border shadow-sm px-4 py-3 flex items-center justify-between">
             <div>
               <p className="text-xs text-muted-foreground uppercase tracking-wider">Actual Cycle Time</p>
               <p className="text-2xl font-bold text-foreground mt-0.5">{actualCycleTime ? `${actualCycleTime} min/pc` : '—'}</p>
@@ -599,7 +599,7 @@ export default function JobExecution() {
 
         {/* Piece Log History */}
         {pieceLogs.length > 0 && (
-          <div className="rounded-xl bg-white border shadow-sm overflow-hidden">
+          <div className="rounded-xl bg-card border shadow-sm overflow-hidden">
             <button
               className="w-full flex items-center justify-between p-4 hover:bg-slate-50 transition-colors"
               onClick={() => setShowPieceLogs((v) => !v)}
@@ -634,7 +634,7 @@ export default function JobExecution() {
 
         {/* Piece-level Traceability */}
         {(jcPieces.length > 0 || Object.keys(pieceSummary).length > 0) && (
-          <div className="rounded-xl bg-white border shadow-sm overflow-hidden">
+          <div className="rounded-xl bg-card border shadow-sm overflow-hidden">
             <button
               className="w-full flex items-center justify-between p-4 hover:bg-slate-50 transition-colors"
               onClick={() => setShowPieceTrack((v) => !v)}
@@ -705,7 +705,7 @@ export default function JobExecution() {
 
         {/* Activity / Event Log */}
         {activityLogs.length > 0 && (
-          <div className="rounded-xl bg-white border shadow-sm overflow-hidden">
+          <div className="rounded-xl bg-card border shadow-sm overflow-hidden">
             <button
               className="w-full flex items-center justify-between p-4 hover:bg-slate-50 transition-colors"
               onClick={() => setShowActivity((v) => !v)}

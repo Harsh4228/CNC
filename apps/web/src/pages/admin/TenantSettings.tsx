@@ -2,8 +2,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { useEffect } from 'react'
-import { Save, Building2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Save, Building2, Upload, X } from 'lucide-react'
+import { LogoCropper } from '@/components/shared/LogoCropper'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Separator } from '@/components/ui/separator'
 import { toast } from '@/components/ui/use-toast'
 import { adminApi } from '@/lib/api'
@@ -38,7 +40,7 @@ const schema = z.object({
   currency: z.string().default('INR'),
   date_format: z.string().default('DD MMM YYYY'),
   timezone: z.string().default('Asia/Kolkata'),
-  logo_url: z.string().url('Invalid URL').optional().or(z.literal('')),
+  logo_url: z.string().optional(),
   gst_number: z.string().optional(),
   address: z.string().optional(),
   phone: z.string().optional(),
@@ -49,16 +51,21 @@ type FormData = z.infer<typeof schema>
 
 export default function TenantSettings() {
   const qc = useQueryClient()
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [logoPreview, setLogoPreview] = useState<string>('')
+  const [cropSrc, setCropSrc] = useState<string | null>(null)
 
-  const { data: settings } = useQuery({
+  const { data: settings, isLoading: settingsLoading } = useQuery({
     queryKey: ['tenant-settings'],
     queryFn: adminApi.getTenantSettings,
   })
 
-  const { data: modules } = useQuery({
+  const { data: modules, isLoading: modulesLoading } = useQuery({
     queryKey: ['module-toggles'],
     queryFn: adminApi.getModuleToggles,
   })
+
+  const isLoading = settingsLoading || modulesLoading
 
   const { register, handleSubmit, setValue, reset, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -77,8 +84,31 @@ export default function TenantSettings() {
         phone: settings.phone || '',
         email: settings.email || '',
       })
+      if (settings.logo_url) setLogoPreview(settings.logo_url)
     }
   }, [settings, reset])
+
+  const handleLogoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = (ev) => setCropSrc(ev.target?.result as string)
+    reader.readAsDataURL(file)
+    // reset so the same file can be re-selected after clearing
+    e.target.value = ''
+  }
+
+  const handleCropConfirm = (dataUrl: string) => {
+    setLogoPreview(dataUrl)
+    setValue('logo_url', dataUrl)
+    setCropSrc(null)
+  }
+
+  const clearLogo = () => {
+    setLogoPreview('')
+    setValue('logo_url', '')
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
 
   const saveMutation = useMutation({
     mutationFn: adminApi.updateTenantSettings,
@@ -106,7 +136,21 @@ export default function TenantSettings() {
     toggleModuleMutation.mutate({ enabled: updated })
   }
 
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-8 w-56" />
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Skeleton className="h-72 w-full" />
+          <Skeleton className="h-72 w-full" />
+        </div>
+        <Skeleton className="h-48 w-full" />
+      </div>
+    )
+  }
+
   return (
+    <>
     <div className="space-y-6">
       <PageHeader
         title="Tenant Settings"
@@ -148,9 +192,30 @@ export default function TenantSettings() {
                   <Input {...register('email')} type="email" />
                 </FormField>
               </div>
-              <FormField label="Logo URL" error={errors.logo_url?.message}>
-                <Input {...register('logo_url')} placeholder="https://..." />
-              </FormField>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Company Logo</label>
+                <input type="hidden" {...register('logo_url')} />
+                <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleLogoFile} />
+                {logoPreview ? (
+                  <div className="flex items-center gap-3 p-3 border rounded-lg bg-muted/40">
+                    <img src={logoPreview} alt="logo" className="h-12 w-12 rounded-md object-contain border bg-white p-1" />
+                    <div className="flex-1 text-sm text-muted-foreground">Logo uploaded</div>
+                    <button type="button" onClick={clearLogo} className="text-muted-foreground hover:text-destructive">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-border py-6 text-sm text-muted-foreground hover:border-primary hover:text-primary transition-colors"
+                  >
+                    <Upload className="h-4 w-4" />
+                    Click to upload logo (PNG, SVG, JPG)
+                  </button>
+                )}
+                {errors.logo_url && <p className="text-xs text-destructive">{errors.logo_url.message}</p>}
+              </div>
             </form>
           </CardContent>
         </Card>
@@ -226,5 +291,14 @@ export default function TenantSettings() {
         </CardContent>
       </Card>
     </div>
+
+    {cropSrc && (
+      <LogoCropper
+        src={cropSrc}
+        onConfirm={handleCropConfirm}
+        onCancel={() => setCropSrc(null)}
+      />
+    )}
+    </>
   )
 }
