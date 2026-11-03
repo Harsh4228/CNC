@@ -260,8 +260,8 @@ export default function OperatorHome() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
-      <div className="space-y-3 p-3 sm:space-y-4 sm:p-4">
+    <div className="operator-page">
+      <div className="space-y-3 sm:space-y-4">
         {noSummary && (
           <div className="flex items-center justify-between gap-2 text-sm text-red-700">
             <span>Could not load today's numbers.</span>
@@ -281,11 +281,11 @@ export default function OperatorHome() {
         {showGuide && <FirstTimeGuide onClose={hideGuide} />}
 
         {/* One control panel: today's numbers + find / scan on top, the three tabs below — the job's operation decides the machine */}
-        <div className="overflow-hidden rounded-2xl border bg-white shadow-sm">
+        <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
           <div className="flex flex-col gap-3 p-3 sm:p-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
             <div className="flex items-center justify-between gap-4 lg:justify-start">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Today</p>
-              <div className="flex divide-x rounded-xl border bg-slate-50">
+              <div className="flex divide-x rounded-xl border bg-muted/50">
                 <TodayStat value={totalGood} label="Good" tone="text-emerald-600" />
                 <TodayStat value={totalReject} label="Rejected" tone="text-red-600" />
                 <TodayStat value={summary?.completedToday ?? history.length} label="Done" tone="text-violet-600" />
@@ -299,7 +299,8 @@ export default function OperatorHome() {
                   onChange={(e) => setSearch(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') openSingleMatch(search) }}
                   placeholder="WO, item or lot no…"
-                  className="h-11 w-full rounded-xl border bg-slate-50 pl-10 pr-10 text-base outline-none transition-colors focus:border-primary focus:bg-white sm:h-12"
+                  aria-label="Find work by work order, item or lot number"
+                  className="operator-field h-11 pl-10 pr-10 sm:h-12"
                 />
                 {search && (
                   <button type="button" aria-label="Clear" onClick={() => setSearch('')}
@@ -496,8 +497,8 @@ function CardGrid({ children }: { children: React.ReactNode }) {
 const ACTION_TONE = {
   running: 'bg-emerald-600 hover:bg-emerald-700',
   resume: 'bg-amber-600 hover:bg-amber-700',
-  start: 'bg-blue-600 hover:bg-blue-700',
-  take: 'bg-slate-800 hover:bg-slate-900',
+  start: 'bg-primary hover:bg-primary/90',
+  take: 'bg-primary hover:bg-primary/90',
 }
 
 function BigAction({ tone, onClick, disabled, children }: { tone: keyof typeof ACTION_TONE; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {

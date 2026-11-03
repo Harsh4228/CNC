@@ -33,7 +33,7 @@ export function NumPad({ onComplete, loading, error }: NumPadProps) {
           <div
             key={i}
             className={cn(
-              'h-4 w-4 rounded-full border-2 transition-all duration-150',
+              'h-4 w-4 rounded-full border-2 transition-all duration-150 motion-reduce:transition-none motion-reduce:transform-none',
               pin.length > i
                 ? 'bg-primary border-primary scale-110'
                 : 'border-muted-foreground/40',
@@ -43,7 +43,7 @@ export function NumPad({ onComplete, loading, error }: NumPadProps) {
       </div>
 
       {error && (
-        <p className="text-sm font-medium text-destructive">{error}</p>
+        <p role="alert" className="text-center text-sm font-medium text-destructive">{error}</p>
       )}
 
       {/* Keypad */}
@@ -51,11 +51,12 @@ export function NumPad({ onComplete, loading, error }: NumPadProps) {
         {['1','2','3','4','5','6','7','8','9'].map(d => (
           <button
             key={d}
+            type="button"
             onClick={() => press(d)}
             disabled={loading}
-            className="h-16 w-16 rounded-2xl bg-secondary text-secondary-foreground text-2xl font-semibold
-                       flex items-center justify-center active:scale-95 transition-transform
-                       disabled:opacity-40 select-none touch-none"
+            className="operator-choice h-16 w-16 rounded-xl border bg-card text-foreground text-2xl font-semibold shadow-sm
+                       flex items-center justify-center hover:border-primary hover:bg-primary/5 active:bg-primary/10
+                       disabled:opacity-40 select-none touch-manipulation"
           >
             {d}
           </button>
@@ -63,20 +64,23 @@ export function NumPad({ onComplete, loading, error }: NumPadProps) {
         {/* Empty, 0, Delete */}
         <div />
         <button
+          type="button"
           onClick={() => press('0')}
           disabled={loading}
-          className="h-16 w-16 rounded-2xl bg-secondary text-secondary-foreground text-2xl font-semibold
-                     flex items-center justify-center active:scale-95 transition-transform
-                     disabled:opacity-40 select-none touch-none"
+          className="operator-choice h-16 w-16 rounded-xl border bg-card text-foreground text-2xl font-semibold shadow-sm
+                     flex items-center justify-center hover:border-primary hover:bg-primary/5 active:bg-primary/10
+                     disabled:opacity-40 select-none touch-manipulation"
         >
           0
         </button>
         <button
+          type="button"
           onClick={del}
+          aria-label="Delete last PIN digit"
           disabled={loading || pin.length === 0}
-          className="h-16 w-16 rounded-2xl bg-secondary text-secondary-foreground
-                     flex items-center justify-center active:scale-95 transition-transform
-                     disabled:opacity-40 select-none touch-none"
+          className="operator-choice h-16 w-16 rounded-xl border bg-card text-foreground shadow-sm
+                     flex items-center justify-center hover:border-primary hover:bg-primary/5 active:bg-primary/10
+                     disabled:opacity-40 select-none touch-manipulation"
         >
           <Delete className="h-5 w-5" />
         </button>

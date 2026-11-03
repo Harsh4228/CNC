@@ -7,15 +7,16 @@ import {
 import { LoadError } from '@/components/shopfloor/LoadError'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Modal } from '@/components/shared/Modal'
+import { Button } from '@/components/ui/button'
 import { qualityApi, shopfloorApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
 
 const STATUS_STYLES: Record<string, string> = {
-  PENDING:  'bg-amber-500/20 text-amber-300',
-  PASS:     'bg-emerald-500/20 text-emerald-300',
-  FAIL:     'bg-red-500/20 text-red-300',
-  APPROVED: 'bg-emerald-500/20 text-emerald-300',
+  PENDING:  'bg-amber-100 text-amber-800',
+  PASS:     'bg-emerald-100 text-emerald-800',
+  FAIL:     'bg-red-100 text-red-800',
+  APPROVED: 'bg-emerald-100 text-emerald-800',
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -62,34 +63,42 @@ function RequestInspectionModal({ open, onClose, jobs }: { open: boolean; onClos
   }
 
   return (
-    <Modal open={open} onOpenChange={onClose} title="Request Quality Inspection" size="md">
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <Modal open={open} onOpenChange={onClose} title="Request Quality Inspection" size="md"
+      footer={<>
+        <Button type="button" variant="outline" className="min-h-12" onClick={onClose}>Cancel</Button>
+        <Button type="submit" form="inspection-request-form" className="min-h-12" disabled={mutation.isPending}>
+          {mutation.isPending ? 'Submitting…' : 'Request Inspection'}
+        </Button>
+      </>}>
+      <form id="inspection-request-form" onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="text-sm font-semibold text-slate-300 block mb-1.5">Job Card</label>
+          <label htmlFor="inspection-job" className="text-sm font-semibold text-foreground block mb-1.5">Job Card</label>
           <select
-            className="w-full rounded-xl border border-white/10 bg-white/10 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none focus:border-blue-500"
+            id="inspection-job"
+            className="operator-field"
             value={form.jobCardId}
             onChange={e => setForm(f => ({ ...f, jobCardId: e.target.value }))}
           >
-            <option value="" className="bg-slate-800">Select job card…</option>
+            <option value="">Select job card…</option>
             {jobs.map(j => (
-              <option key={j.id} value={j.id} className="bg-slate-800">{j.jcNo} — {j.itemName}</option>
+              <option key={j.id} value={j.id}>{j.jcNo} — {j.itemName}</option>
             ))}
           </select>
         </div>
         <div>
-          <label className="text-sm font-semibold text-slate-300 block mb-1.5">Inspection Type</label>
+          <p className="text-sm font-semibold text-foreground block mb-1.5">Inspection Type</p>
           <div className="grid grid-cols-3 gap-2">
             {(['FIRST_PIECE', 'IN_PROCESS', 'FINAL'] as const).map(t => (
               <button
                 key={t}
                 type="button"
+                aria-pressed={form.inspectionType === t}
                 onClick={() => setForm(f => ({ ...f, inspectionType: t }))}
                 className={cn(
-                  'rounded-xl border py-2.5 text-xs font-semibold transition-colors',
+                  'operator-choice rounded-xl border py-2.5 text-xs font-semibold',
                   form.inspectionType === t
-                    ? 'border-blue-500 bg-blue-600 text-white'
-                    : 'border-white/10 bg-white/5 text-slate-300 hover:border-blue-500/50'
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-border bg-card text-foreground hover:border-primary/50'
                 )}
               >
                 {TYPE_LABELS[t]}
@@ -98,28 +107,22 @@ function RequestInspectionModal({ open, onClose, jobs }: { open: boolean; onClos
           </div>
         </div>
         <div>
-          <label className="text-sm font-semibold text-slate-300 block mb-1.5">Notes (optional)</label>
+          <label htmlFor="inspection-notes" className="text-sm font-semibold text-foreground block mb-1.5">Notes (optional)</label>
           <textarea
+            id="inspection-notes"
             rows={2}
-            className="w-full rounded-xl border border-white/10 bg-white/10 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none focus:border-blue-500"
+            className="operator-field"
             placeholder="Describe what needs to be checked…"
             value={form.notes}
             onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
           />
         </div>
         {error && (
-          <div className="flex items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm">
-            <AlertCircle className="h-4 w-4 text-red-400 shrink-0 mt-0.5" />
-            <p className="text-red-300">{error}</p>
+          <div role="alert" className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm">
+            <AlertCircle className="h-4 w-4 text-red-700 shrink-0 mt-0.5" />
+            <p className="text-red-800">{error}</p>
           </div>
         )}
-        <button
-          type="submit"
-          disabled={mutation.isPending}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-base font-bold text-white hover:bg-emerald-500 transition-colors disabled:opacity-60"
-        >
-          {mutation.isPending ? 'Submitting…' : 'Request Inspection'}
-        </button>
       </form>
     </Modal>
   )
@@ -155,17 +158,17 @@ export default function OperatorQuality() {
   const failed  = myInspections.filter((i: any) => i.status === 'FAIL').length
 
   return (
-    <div className="min-h-screen bg-[#0f172a] p-4 space-y-5 pb-20">
+    <div className="operator-page space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-slate-500">QUALITY</p>
-          <p className="text-2xl font-bold text-white">Quality</p>
-          <p className="text-slate-400 text-sm">Inspections for your jobs</p>
+          <p className="text-xs font-bold uppercase tracking-widest text-primary">SHOP FLOOR</p>
+          <h1 className="text-2xl font-bold text-foreground">Quality</h1>
+          <p className="text-muted-foreground text-sm">Inspections for your jobs</p>
         </div>
         <button
           onClick={() => setRequestOpen(true)}
-          className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 text-base font-bold text-white hover:bg-blue-500 transition-colors"
+          className="operator-choice flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-base font-bold text-primary-foreground hover:bg-primary/90"
         >
           <ShieldCheck className="h-5 w-5" />
           Request
@@ -174,31 +177,31 @@ export default function OperatorQuality() {
 
       {/* Summary stat boxes */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-2xl bg-white/5 border border-white/10 p-4 text-center">
-          <p className="text-2xl font-bold text-amber-400">{pending}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Pending</p>
+        <div className="rounded-xl bg-card border p-4 text-center shadow-sm">
+          <p className="text-2xl font-bold text-amber-700">{pending}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Pending</p>
         </div>
-        <div className="rounded-2xl bg-white/5 border border-white/10 p-4 text-center">
-          <p className="text-2xl font-bold text-emerald-400">{passed}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Passed</p>
+        <div className="rounded-xl bg-card border p-4 text-center shadow-sm">
+          <p className="text-2xl font-bold text-emerald-700">{passed}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Passed</p>
         </div>
-        <div className="rounded-2xl bg-white/5 border border-white/10 p-4 text-center">
-          <p className="text-2xl font-bold text-red-400">{failed}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Failed</p>
+        <div className="rounded-xl bg-card border p-4 text-center shadow-sm">
+          <p className="text-2xl font-bold text-red-700">{failed}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Failed</p>
         </div>
       </div>
 
       {/* First-piece reminder */}
       {jobs.some(j => j.status === 'IN_PROGRESS') && myInspections.filter((i: any) => i.inspectionType === 'FIRST_PIECE' && i.status === 'PENDING').length === 0 && (
-        <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
-          <ShieldCheck className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <ShieldCheck className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
           <div className="flex-1">
-            <p className="font-semibold text-amber-300 text-sm">First Piece Inspection</p>
-            <p className="text-amber-400/80 text-sm mt-0.5">
+            <p className="font-semibold text-amber-900 text-sm">First Piece Inspection</p>
+            <p className="text-amber-800 text-sm mt-0.5">
               Before running full production, request a First Piece inspection for your active job.
             </p>
             <button
-              className="mt-2 flex h-8 items-center justify-center gap-1.5 rounded-xl border border-amber-500/50 bg-transparent px-4 text-xs font-semibold text-amber-300 hover:bg-amber-500/10 transition-colors"
+              className="operator-choice mt-2 flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-transparent px-4 text-sm font-semibold text-amber-900 hover:bg-amber-100"
               onClick={() => setRequestOpen(true)}
             >
               Request First Piece
@@ -217,16 +220,16 @@ export default function OperatorQuality() {
       )}
 
       {!isLoading && !loadFailed && myInspections.length === 0 && (
-        <div className="rounded-2xl border border-white/10 bg-white/5 p-10 text-center">
-          <div className="h-16 w-16 rounded-full bg-white/5 flex items-center justify-center mx-auto mb-4">
-            <ShieldCheck className="h-8 w-8 text-slate-500" />
+        <div className="rounded-xl border bg-card p-10 text-center shadow-sm">
+          <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
+            <ShieldCheck className="h-8 w-8 text-primary" />
           </div>
-          <p className="text-lg font-semibold text-white">No inspections yet</p>
-          <p className="text-slate-400 mt-1 text-sm">
+          <p className="text-lg font-semibold text-foreground">No inspections yet</p>
+          <p className="text-muted-foreground mt-1 text-sm">
             Request a first piece or in-process inspection from your Quality team.
           </p>
           <button
-            className="mt-4 flex h-12 items-center justify-center gap-2 rounded-2xl bg-blue-600 px-6 text-base font-bold text-white hover:bg-blue-500 transition-colors mx-auto"
+            className="operator-choice mt-4 flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-base font-bold text-primary-foreground hover:bg-primary/90 mx-auto"
             onClick={() => setRequestOpen(true)}
           >
             <Plus className="h-4 w-4" /> Request Inspection
@@ -238,39 +241,40 @@ export default function OperatorQuality() {
         <div className="space-y-3">
           {myInspections.map((ins: any) => {
             const isExpanded = expandedId === ins.id
-            const statusStyle = STATUS_STYLES[ins.status] ?? 'bg-slate-500/20 text-slate-400'
+            const statusStyle = STATUS_STYLES[ins.status] ?? 'bg-muted text-muted-foreground'
             return (
-              <div key={ins.id} className="rounded-2xl border border-white/10 bg-white/5 overflow-hidden">
+              <div key={ins.id} className="rounded-xl border bg-card overflow-hidden shadow-sm">
                 <button
-                  className="w-full flex items-center justify-between p-4 text-left"
+                  className="operator-choice w-full flex items-center justify-between gap-3 p-4 text-left hover:bg-muted/50"
+                  aria-expanded={isExpanded}
                   onClick={() => setExpandedId(isExpanded ? null : ins.id)}
                 >
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <FileText className="h-4 w-4 text-blue-400 shrink-0" />
-                      <span className="font-mono font-semibold text-white">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <FileText className="h-4 w-4 text-primary shrink-0" />
+                      <span className="font-mono font-semibold text-foreground">
                         {ins.inspectionNo ?? ins.id.slice(0, 8)}
                       </span>
                       <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-bold', statusStyle)}>
                         {ins.status}
                       </span>
                     </div>
-                    <p className="text-sm text-slate-400">
+                    <p className="text-sm text-muted-foreground">
                       {TYPE_LABELS[ins.inspectionType] ?? ins.inspectionType}
                       {ins.inspectedAt && <span className="ml-3">{format(new Date(ins.inspectedAt), 'dd MMM, HH:mm')}</span>}
                     </p>
                   </div>
                   {isExpanded
-                    ? <ChevronUp className="h-4 w-4 text-slate-400 shrink-0" />
-                    : <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />}
+                    ? <ChevronUp className="h-4 w-4 text-muted-foreground shrink-0" />
+                    : <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />}
                 </button>
 
                 {isExpanded && (
-                  <div className="border-t border-white/10 bg-white/5 px-4 py-3 text-sm space-y-1.5">
-                    {ins.result && <p className="text-slate-400">Result: <span className="text-white font-medium">{ins.result}</span></p>}
-                    {ins.remarks && <p className="text-slate-400">Remarks: <span className="text-white">{ins.remarks}</span></p>}
+                  <div className="app-panel-enter border-t bg-muted/30 px-4 py-3 text-sm space-y-1.5 break-words">
+                    {ins.result && <p className="text-muted-foreground">Result: <span className="text-foreground font-medium">{ins.result}</span></p>}
+                    {ins.remarks && <p className="text-muted-foreground">Remarks: <span className="text-foreground">{ins.remarks}</span></p>}
                     {ins.status === 'FAIL' && (
-                      <p className="text-red-400 font-medium">Action required — stop production and notify your supervisor.</p>
+                      <p className="text-red-700 font-medium">Action required — stop production and notify your supervisor.</p>
                     )}
                   </div>
                 )}
@@ -281,11 +285,11 @@ export default function OperatorQuality() {
       )}
 
       {/* Quality info footer */}
-      <div className="flex items-start gap-3 rounded-2xl border border-blue-500/30 bg-blue-500/10 p-4">
-        <ShieldCheck className="h-5 w-5 text-blue-400 shrink-0 mt-0.5" />
+      <div className="flex items-start gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
+        <ShieldCheck className="h-5 w-5 text-primary shrink-0 mt-0.5" />
         <div>
-          <p className="font-semibold text-blue-300 text-sm">Quality is everyone's responsibility</p>
-          <p className="text-blue-400/80 text-sm mt-0.5">
+          <p className="font-semibold text-primary text-sm">Quality is everyone's responsibility</p>
+          <p className="text-foreground text-sm mt-0.5">
             If a first piece fails inspection, stop production immediately and wait for disposition from your Quality Inspector.
           </p>
         </div>

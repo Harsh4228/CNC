@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import { BrandLogo } from './BrandLogo'
 
@@ -11,6 +11,8 @@ interface Props {
 }
 
 export function MachineLoader({ fullScreen, label, className, size = 'md' }: Props) {
+  const reducedMotion = useReducedMotion()
+
   return (
     <div
       role="status"
@@ -49,8 +51,8 @@ export function MachineLoader({ fullScreen, label, className, size = 'md' }: Pro
           viewBox="0 0 100 100"
           className="absolute inset-0 w-full h-full"
           fill="none"
-          animate={{ rotate: 360 }}
-          transition={{ duration: 1.4, ease: 'linear', repeat: Infinity }}
+          animate={{ rotate: reducedMotion ? 0 : 360 }}
+          transition={reducedMotion ? { duration: 0 } : { duration: 1.4, ease: 'linear', repeat: Infinity }}
         >
           {/* Cross arms */}
           <line x1="50" y1="30" x2="50" y2="70" stroke="hsl(216 75% 29%)" strokeWidth="3" strokeLinecap="round" />
@@ -75,14 +77,14 @@ export function MachineLoader({ fullScreen, label, className, size = 'md' }: Pro
           <motion.div
             key={i}
             className="absolute inset-0"
-            animate={{ rotate: [deg, deg + 360] }}
-            transition={{ duration: 1.8, ease: 'linear', repeat: Infinity, delay: i * 0.2 }}
+            animate={{ rotate: reducedMotion ? deg : [deg, deg + 360] }}
+            transition={reducedMotion ? { duration: 0 } : { duration: 1.8, ease: 'linear', repeat: Infinity, delay: i * 0.2 }}
           >
             <motion.div
               className="absolute"
               style={{ top: '4px', left: '50%', transform: 'translateX(-50%)' }}
-              animate={{ scale: [0.5, 1.2, 0.5], opacity: [0.4, 1, 0.4] }}
-              transition={{ duration: 1.8, repeat: Infinity, delay: i * 0.2 }}
+              animate={{ scale: reducedMotion ? 1 : [0.5, 1.2, 0.5], opacity: reducedMotion ? 0.7 : [0.4, 1, 0.4] }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 1.8, repeat: Infinity, delay: i * 0.2 }}
             >
               <div className="h-2 w-2 rounded-full bg-amber-400" />
             </motion.div>
@@ -96,9 +98,9 @@ export function MachineLoader({ fullScreen, label, className, size = 'md' }: Pro
           <div key={i} className="h-0.5 w-full rounded-full bg-muted overflow-hidden">
             <motion.div
               className="h-full rounded-full bg-primary/60"
-              initial={{ x: '-100%' }}
-              animate={{ x: '100%' }}
-              transition={{ duration: 1.2, ease: 'easeInOut', repeat: Infinity, repeatDelay: 0.3, delay }}
+              initial={{ x: reducedMotion ? '0%' : '-100%' }}
+              animate={{ x: reducedMotion ? '0%' : '100%' }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 1.2, ease: 'easeInOut', repeat: Infinity, repeatDelay: 0.3, delay }}
             />
           </div>
         ))}

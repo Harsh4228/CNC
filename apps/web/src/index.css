@@ -158,6 +158,38 @@ button:focus-visible .brand-logo-animated {
 /* ── Operator / shopfloor tablet ──────────────────── */
 .operator-layout { font-size: 15px; }
 
+@layer components {
+  .operator-page {
+    @apply min-w-0 max-w-full space-y-4 p-3 text-foreground sm:p-4 md:p-6;
+  }
+
+  .operator-field {
+    @apply min-h-12 w-full min-w-0 rounded-xl border border-input bg-card px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .operator-choice {
+    @apply min-h-11 transition-colors duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed motion-reduce:transition-none;
+  }
+}
+
+.operator-layout :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .operator-layout *,
+  .tablet-login * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .operator-layout :is(button, [role="button"]):active,
+  .tablet-login button:active {
+    transform: none !important;
+  }
+}
+
 @media (min-width: 640px) {
   .operator-layout { font-size: 18px; }
   .operator-layout button { min-height: 56px; font-size: 1.125rem; }

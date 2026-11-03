@@ -55,14 +55,14 @@ export function OperatorLayout() {
   const handleLogout = () => { void logout() }
 
   return (
-    <div className="operator-layout flex min-h-dvh min-w-0 flex-col bg-muted/50">
+    <div className="operator-layout flex min-h-dvh min-w-0 flex-col bg-background text-foreground">
       {/* Narrow phones (below sm): tighter padding, long texts truncate and Logout shows as an icon — it always stays
           on screen. From sm up it looks as before. */}
       {/* A page can put its own title in the slot (the task screen: back, job, ⓘ) — then "Shop Floor" steps aside */}
-      <header className="group/hdr flex items-center justify-between gap-3 bg-card border-b px-3 py-2 sm:px-6 sm:py-3 shadow-sm">
+      <header className="group/hdr flex items-center justify-between gap-3 bg-card border-b border-t-4 border-t-primary px-3 py-2 sm:px-6 sm:py-3 shadow-sm">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <BrandLogo className="h-9 max-w-[180px] sm:h-11 group-has-[#operator-header-slot:not(:empty)]/hdr:max-sm:hidden" />
-          <span className="hidden h-8 w-px shrink-0 bg-slate-200 sm:block group-has-[#operator-header-slot:not(:empty)]/hdr:hidden" />
+          <span className="hidden h-8 w-px shrink-0 bg-border sm:block group-has-[#operator-header-slot:not(:empty)]/hdr:hidden" />
           <div className="min-w-0 group-has-[#operator-header-slot:not(:empty)]/hdr:hidden">
             <p className="truncate text-lg font-semibold text-foreground">{machineCode ?? 'Shop Floor'}</p>
             {machineName && <p className="truncate text-xs text-muted-foreground">{machineName}</p>}
@@ -77,7 +77,7 @@ export function OperatorLayout() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" aria-label="Account menu"
-                className="!min-h-0 flex shrink-0 items-center gap-1 rounded-full p-0.5 pr-1.5 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                className="!min-h-0 flex shrink-0 items-center gap-1 rounded-full p-0.5 pr-1.5 transition-colors duration-200 ease-out motion-reduce:transition-none hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                 <OperatorAvatar name={displayName} className="h-10 w-10 text-sm ring-2 ring-white shadow sm:h-11 sm:w-11 sm:text-base" />
                 <ChevronDown className="h-4 w-4 text-muted-foreground" />
               </button>
@@ -106,7 +106,7 @@ export function OperatorLayout() {
       </main>
 
       {/* Bottom navigation bar */}
-      <nav className="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-5 bg-card border-t shadow-[0_-1px_4px_rgba(0,0,0,0.06)]">
+      <nav aria-label="Shop floor navigation" className="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-5 bg-card border-t shadow-[0_-1px_4px_rgba(0,0,0,0.06)]">
         {navItems.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
@@ -114,10 +114,10 @@ export function OperatorLayout() {
             end={end}
             className={({ isActive }) =>
               cn(
-                'flex min-h-[3.75rem] flex-col items-center justify-center gap-0.5 py-2 text-xs font-semibold transition-colors sm:gap-1 sm:py-3 sm:text-sm',
+                'flex min-h-[3.75rem] flex-col items-center justify-center gap-0.5 py-2 text-xs font-semibold transition-colors duration-200 ease-out motion-reduce:transition-none sm:gap-1 sm:py-3 sm:text-sm',
                 isActive
-                  ? 'text-primary border-t-2 border-primary -mt-px'
-                  : 'text-muted-foreground hover:text-foreground'
+                  ? 'bg-primary/10 text-primary border-t-2 border-primary -mt-px'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
               )
             }
           >

@@ -66,9 +66,9 @@ export default function OperatorMyReport() {
   const small = '!min-h-0 h-10'
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24">
+    <div className="operator-page">
       <PrintStyles />
-      <div className="mx-auto max-w-6xl space-y-4 p-3 sm:p-4">
+      <div className="mx-auto max-w-full space-y-4">
         {/* Title + which shift */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
@@ -96,7 +96,8 @@ export default function OperatorMyReport() {
           <div className="flex flex-wrap gap-1.5">
             {shifts.map((s) => (
               <button key={s.id} type="button" onClick={() => setShiftId(s.id)}
-                className={cn('!min-h-0 h-10 rounded-lg border-2 px-3 text-sm font-semibold transition-colors',
+                aria-pressed={shiftId === s.id}
+                className={cn('operator-choice !min-h-0 h-10 rounded-lg border-2 px-3 text-sm font-semibold',
                   shiftId === s.id ? 'border-primary bg-primary/10 text-primary' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300')}>
                 {s.name} <span className="font-normal text-muted-foreground">{s.startTime.slice(0, 5)}–{s.endTime.slice(0, 5)}</span>
               </button>

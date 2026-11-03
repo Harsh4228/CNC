@@ -478,7 +478,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
   // ── Outsourced: not worked on the tablet ──
   if (task.isExternal) {
     return (
-      <div className="min-h-screen bg-slate-50">
+      <div className="min-w-0 max-w-full bg-background text-foreground">
         {header}
         {staleStrip}
         <div className="space-y-4 p-4">
@@ -514,12 +514,12 @@ function TaskScreen({ id }: { id: string | undefined }) {
   )
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-w-0 max-w-full bg-background text-foreground">
       {header}
       {staleStrip}
       {breakStrip}
 
-      <div className="space-y-4 p-3 sm:p-4">
+      <div className="operator-page">
         {/* Why the operator cannot act */}
         {!myEmployeeId && (
           <Notice tone="amber">Your user account is not linked to an employee record — ask the admin to link it before working on tasks.</Notice>

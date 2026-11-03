@@ -55,8 +55,8 @@ export default function OperatorMaterial() {
   const emptyTitle = filter === 'PENDING' ? 'Nothing waiting' : filter === 'ISSUED' ? 'Nothing issued yet' : filter === 'REJECTED' ? 'No rejected requests' : 'No requests yet'
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24">
-      <div className="space-y-3 p-3 sm:p-4">
+    <div className="operator-page">
+      <div className="space-y-3">
         {!user?.employeeId && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
             Your login is not linked to an employee — ask the admin to link it before requesting material.
@@ -64,7 +64,7 @@ export default function OperatorMaterial() {
         )}
 
         {/* One full-width panel: title + Request button, status tabs, then the requests */}
-        <section className="flex min-h-[calc(100vh-10rem)] flex-col overflow-hidden rounded-2xl border bg-white shadow-sm">
+        <section className="flex min-h-[calc(100dvh-14rem)] min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-sm">
           <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-5 sm:py-4">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -86,7 +86,8 @@ export default function OperatorMaterial() {
               const on = filter === f.key
               return (
                 <button key={f.key} type="button" onClick={() => setFilter(f.key)}
-                  className={cn('flex h-14 items-center justify-center gap-2 border-b-[3px] text-sm font-semibold transition-colors sm:text-base',
+                  aria-pressed={on}
+                  className={cn('operator-choice flex h-14 items-center justify-center gap-2 border-b-[3px] text-sm font-semibold sm:text-base',
                     on ? 'border-primary bg-primary/5 text-primary' : 'border-transparent text-muted-foreground hover:bg-slate-50 hover:text-foreground')}>
                   <span>{f.label}</span>
                   <span className={cn('min-w-[1.75rem] rounded-full px-2 text-sm font-bold leading-6 tabular-nums', on ? 'bg-primary text-primary-foreground' : cn('bg-slate-100', f.tone))}>
@@ -97,7 +98,7 @@ export default function OperatorMaterial() {
             })}
           </div>
 
-          <div className="flex flex-1 flex-col bg-slate-50/50 p-3 sm:p-4">
+          <div key={filter} className="app-panel-enter flex flex-1 flex-col bg-muted/30 p-3 sm:p-4">
             {isLoading ? <div className="m-auto w-full py-8"><MachineLoader label="Loading your requests..." size="sm" /></div>
               : isError && !data ? <LoadError what="material requests" onRetry={() => void refetch()} retrying={isFetching} />
               : rows.length === 0 ? (

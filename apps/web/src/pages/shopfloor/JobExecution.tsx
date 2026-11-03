@@ -275,10 +275,10 @@ export default function JobExecution() {
   }
 
   return (
-    <div className={cn('min-h-screen', statusBg[jc?.status || 'PENDING'] ?? 'bg-slate-50')}>
+    <div className={cn('min-w-0 max-w-full text-foreground', statusBg[jc?.status || 'PENDING'] ?? 'bg-background')}>
 
       {/* Top bar */}
-      <div className="flex items-center justify-between bg-card px-4 py-3 border-b shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-card px-4 py-3 border-b shadow-sm">
         <Button variant="ghost" onClick={() => navigate('/shopfloor')}>
           <ArrowLeft className="mr-2 h-5 w-5" /> Back
         </Button>
@@ -297,7 +297,7 @@ export default function JobExecution() {
         </div>
       </div>
 
-      <div className="p-4 space-y-4">
+      <div className="operator-page">
 
         {/* === Item & Job Reference === */}
         <div className="rounded-xl bg-card border shadow-sm p-4 space-y-3">

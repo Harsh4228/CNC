@@ -97,9 +97,9 @@ export default function TabletLogin() {
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="tablet-login min-h-dvh min-w-0 bg-background text-foreground flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 pt-6 pb-2">
+      <div className="flex items-center justify-between gap-3 border-b border-t-4 border-t-primary bg-card px-4 py-4 sm:px-6">
         {step > 1 ? (
           <Button variant="ghost" size="sm" onClick={goBack} className="gap-1">
             <ArrowLeft className="h-4 w-4" /> Back
@@ -110,40 +110,43 @@ export default function TabletLogin() {
         <div className="flex items-center gap-2">
           <BrandLogo className="h-10 max-w-[160px]" />
         </div>
-        <div className="text-xs text-muted-foreground">Step {step} / 4</div>
+        <div aria-live="polite" className="shrink-0 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">Step {step} / 4</div>
       </div>
 
       {/* Body */}
-      <div className="flex-1 flex flex-col items-center px-4 py-6 max-w-lg mx-auto w-full">
+      <div key={step} className={cn(
+        'app-panel-enter flex-1 flex min-w-0 flex-col items-center px-4 py-8 mx-auto w-full sm:px-6',
+        step === 1 || step === 3 ? 'max-w-5xl' : 'max-w-lg',
+      )}>
         {/* Step 1: Pick Machine */}
         {step === 1 && (
           <>
-            <h1 className="text-2xl font-bold mb-1">Select Your Machine</h1>
+            <h1 className="text-center text-2xl font-bold mb-1">Select Your Machine</h1>
             <p className="text-muted-foreground text-sm mb-6">Tap the machine you are working on</p>
             {fetchError && <p className="text-destructive text-sm mb-4">{fetchError}</p>}
             {machinesLoading && !fetchError && (
-              <MachineLoader label="Loading machines..." />
+              <MachineLoader label="Loading machines..." size="sm" className="min-h-48" />
             )}
             {!machinesLoading && !fetchError && machines.length === 0 && (
               <p className="py-6 text-sm text-muted-foreground">No machines are available. Contact your administrator.</p>
             )}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 w-full">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 w-full">
               {machines.map(m => (
                 <button
                   key={m.id}
                   onClick={() => pickMachine(m)}
-                  className="h-24 rounded-2xl bg-secondary text-secondary-foreground flex flex-col items-center
-                             justify-center gap-1 active:scale-95 transition-transform text-center p-3 relative"
+                  className="operator-choice min-h-28 min-w-0 rounded-xl border bg-card text-foreground shadow-sm flex flex-col items-center
+                             justify-center gap-1 hover:border-primary hover:bg-primary/5 text-center p-4 relative"
                 >
                   <div className={cn('absolute top-2.5 right-2.5 h-2.5 w-2.5 rounded-full', STATUS_COLOR[m.currentStatus] ?? 'bg-slate-400')} />
                   <span className="font-mono text-xs text-muted-foreground">{m.code}</span>
-                  <span className="font-semibold text-sm leading-tight">{m.name}</span>
+                  <span className="max-w-full break-words font-semibold text-base leading-tight">{m.name}</span>
                 </button>
               ))}
             </div>
             <p className="mt-8 text-xs text-muted-foreground text-center">
               Office staff?{' '}
-              <a href="/login" className="underline">Sign in here</a>
+              <a href="/login" className="rounded-sm font-semibold text-primary underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Sign in here</a>
             </p>
           </>
         )}
@@ -167,20 +170,20 @@ export default function TabletLogin() {
             <p className="text-muted-foreground text-sm mb-6">Select your name from the list</p>
             {fetchError && <p className="text-destructive text-sm mb-4">{fetchError}</p>}
             {operatorsLoading && !fetchError && (
-              <MachineLoader label="Loading operators..." />
+              <MachineLoader label="Loading operators..." size="sm" className="min-h-48" />
             )}
             {!operatorsLoading && !fetchError && operators.length === 0 && (
               <p className="py-6 text-sm text-muted-foreground">No operators are available. Contact your administrator.</p>
             )}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 w-full">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 w-full">
               {operators.map(op => (
                 <button
                   key={op.id}
                   onClick={() => pickOperator(op)}
-                  className="h-20 rounded-2xl bg-secondary text-secondary-foreground flex flex-col items-center
-                             justify-center gap-0.5 active:scale-95 transition-transform text-center p-3"
+                  className="operator-choice min-h-24 min-w-0 rounded-xl border bg-card text-foreground shadow-sm flex flex-col items-center
+                             justify-center gap-1 hover:border-primary hover:bg-primary/5 text-center p-4"
                 >
-                  <span className="font-semibold text-sm leading-tight">{op.name}</span>
+                  <span className="max-w-full break-words font-semibold text-base leading-tight">{op.name}</span>
                   {op.designation && (
                     <span className="text-xs text-muted-foreground">{op.designation}</span>
                   )}
