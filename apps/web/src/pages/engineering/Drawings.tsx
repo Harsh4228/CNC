@@ -165,7 +165,7 @@ export default function Drawings() {
         description={extracting?.item ? `${extracting.item.code} — ${extracting.item.name}` : 'Unassigned drawing: assign it to an item before creating a routing from the plan'}
         size="xl"
       >
-        {extracting && <div className="max-h-[75vh] overflow-y-auto"><DrawingExtractionPanel drawing={extracting} /></div>}
+        {extracting && <div className="max-h-[75vh] overflow-y-auto md:max-h-none md:overflow-visible"><DrawingExtractionPanel drawing={extracting} /></div>}
       </Modal>
 
       {/* Revision History */}

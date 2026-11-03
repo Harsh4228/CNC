@@ -25,7 +25,7 @@ export function CostBreakdownModal({ open, onOpenChange, title, breakdown, coste
       {!breakdown ? (
         <p className="py-6 text-center text-sm text-muted-foreground">This line was priced manually — no routing build-up.</p>
       ) : (
-        <div className="max-h-[70vh] overflow-y-auto pr-1">
+        <div className="max-h-[70vh] overflow-y-auto pr-1 md:max-h-none md:overflow-visible">
           <CostBreakdownView breakdown={breakdown} />
         </div>
       )}

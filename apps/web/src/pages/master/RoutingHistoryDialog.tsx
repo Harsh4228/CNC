@@ -43,7 +43,7 @@ export function RoutingHistoryDialog({ routingId, open, onOpenChange }: {
       ) : history.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">Not approved yet — the first approval is recorded here.</p>
       ) : (
-        <div className="max-h-[65vh] space-y-2 overflow-y-auto">
+        <div className="max-h-[65vh] space-y-2 overflow-y-auto md:max-h-none md:overflow-visible">
           {history.map((h, i) => {
             const open_ = expanded === h.id
             return (

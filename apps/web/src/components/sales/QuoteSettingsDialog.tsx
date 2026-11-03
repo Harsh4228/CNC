@@ -75,7 +75,7 @@ export function QuoteSettingsDialog({ open, onOpenChange }: { open: boolean; onO
         </>
       }
     >
-      <div className="max-h-[65vh] space-y-6 overflow-y-auto pr-1">
+      <div className="max-h-[65vh] space-y-6 overflow-y-auto pr-1 md:max-h-none md:overflow-visible">
         <section>
           <h4 className="mb-3 text-sm font-semibold">Pricing</h4>
           <div className="grid gap-3 sm:grid-cols-2">
