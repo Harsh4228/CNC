@@ -25,34 +25,34 @@ export function OperatorLayout() {
   }
 
   return (
-    <div className="operator-layout flex min-h-screen flex-col bg-[#f1f5f9]">
-      {/* Dark header — machine code + operator name prominent */}
-      <header className="flex items-center justify-between gap-2 bg-[#0f172a] px-3 py-2.5 sm:px-5 sm:py-3">
+    <div className="operator-layout flex min-h-screen flex-col bg-background">
+      {/* Machine code and operator name stay prominent. */}
+      <header className="flex items-center justify-between gap-2 bg-card px-3 py-2.5 sm:px-5 sm:py-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-500 sm:h-9 sm:w-9">
-            <Cpu className="h-4 w-4 text-white sm:h-5 sm:w-5" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary sm:h-9 sm:w-9">
+            <Cpu className="h-4 w-4 text-primary-foreground sm:h-5 sm:w-5" />
           </div>
           <div className="min-w-0">
             {machineCode ? (
               <>
-                <p className="font-mono text-base font-bold leading-tight text-white sm:text-lg">{machineCode}</p>
-                {machineName && <p className="truncate text-[11px] text-slate-400 sm:text-xs">{machineName}</p>}
+                <p className="font-mono text-base font-bold leading-tight text-foreground sm:text-lg">{machineCode}</p>
+                {machineName && <p className="truncate text-[11px] text-muted-foreground sm:text-xs">{machineName}</p>}
               </>
             ) : (
-              <p className="text-base font-bold text-white sm:text-lg">Shop Floor</p>
+              <p className="text-base font-bold text-foreground sm:text-lg">Shop Floor</p>
             )}
           </div>
         </div>
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           {user?.name && (
             <div className="hidden min-w-0 text-right sm:block">
-              <p className="truncate text-sm font-semibold text-white">{user.name}</p>
-              <p className="text-[11px] text-slate-400">{user.role}</p>
+              <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
+              <p className="text-[11px] text-muted-foreground">{user.role}</p>
             </div>
           )}
           <button
             onClick={handleLogout}
-            className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-700 active:scale-95 sm:h-10 sm:px-4"
+            className="flex h-9 items-center gap-1.5 rounded-lg border border-border bg-muted px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent active:scale-95 sm:h-10 sm:px-4"
             aria-label="Logout"
           >
             <LogOut className="h-4 w-4" />
@@ -76,14 +76,14 @@ export function OperatorLayout() {
               cn(
                 'flex min-h-[3.5rem] flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1 sm:py-3 sm:text-xs',
                 isActive
-                  ? 'text-blue-600 border-t-2 border-blue-600 -mt-px bg-blue-50/60'
+                  ? 'text-primary border-t-2 border-primary -mt-px bg-primary/10'
                   : 'text-muted-foreground hover:text-foreground'
               )
             }
           >
             {({ isActive }) => (
               <>
-                <Icon className={cn('h-5 w-5', isActive ? 'text-blue-600' : 'text-muted-foreground')} />
+                <Icon className={cn('h-5 w-5', isActive ? 'text-primary' : 'text-muted-foreground')} />
                 {label}
               </>
             )}

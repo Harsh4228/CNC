@@ -1,8 +1,11 @@
 # Operator panel
 
-The operator panel uses the implementation from `origin/main` at `fd6b55d`.
+The operator panel uses the implementation from `origin/main` at `fd6b55d`,
+with colors adapted to the application's light/navy theme.
 Its Jobs page, task execution, material, quality, issues, layout, and supporting
 shop-floor components are restored together so their controls remain compatible.
+Page surfaces, fields, labels, status colors, navigation, and the task gauge use
+light-theme colors; the main layout, workflows, and button behavior are unchanged.
 
 Entry points:
 

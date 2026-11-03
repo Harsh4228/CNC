@@ -68,23 +68,23 @@ function ArcGauge({ pct, running, paused }: { pct: number; running: boolean; pau
   const endDeg = START + (pct / 100) * TOTAL
   const bgPath = arcPath(cx, cy, r, START, START + TOTAL)
   const fgPath = pct > 0 ? arcPath(cx, cy, r, START, endDeg) : null
-  const color = running ? '#10b981' : paused ? '#f59e0b' : '#6366f1'
+  const color = running ? '#047857' : paused ? '#b45309' : 'hsl(var(--primary))'
 
   return (
     <svg viewBox="0 0 300 270" className="w-full max-w-[260px]" aria-hidden="true">
       {/* Background track */}
-      <path d={bgPath} fill="none" stroke="#1e293b" strokeWidth={18} strokeLinecap="round" />
+      <path d={bgPath} fill="none" stroke="hsl(var(--muted))" strokeWidth={18} strokeLinecap="round" />
       {/* Progress arc */}
       {fgPath && (
         <path d={fgPath} fill="none" stroke={color} strokeWidth={18} strokeLinecap="round"
           style={{ filter: running ? `drop-shadow(0 0 6px ${color})` : undefined }} />
       )}
       {/* Center text */}
-      <text x={cx} y={cy - 10} textAnchor="middle" fill="#64748b" fontSize={13} fontWeight={600} letterSpacing={2}
+      <text x={cx} y={cy - 10} textAnchor="middle" fill="hsl(var(--muted-foreground))" fontSize={13} fontWeight={600} letterSpacing={2}
         style={{ fontFamily: 'inherit', textTransform: 'uppercase' }}>
         {running ? 'RUNNING' : paused ? 'PAUSED' : 'READY'}
       </text>
-      <text x={cx} y={cy + 18} textAnchor="middle" fill="white" fontSize={36} fontWeight={700}
+      <text x={cx} y={cy + 18} textAnchor="middle" fill="hsl(var(--foreground))" fontSize={36} fontWeight={700}
         style={{ fontFamily: 'inherit' }}>
         {pct}%
       </text>
@@ -267,10 +267,10 @@ function TaskScreen({ id }: { id: string | undefined }) {
   // ── Loading / error ──
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0f172a]">
+      <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-700 border-t-emerald-400" />
-          <p className="text-slate-400">Loading task…</p>
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-700 border-t-primary" />
+          <p className="text-muted-foreground">Loading task…</p>
         </div>
       </div>
     )
@@ -278,11 +278,11 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const notFound = isError && (error as { response?: { status?: number } })?.response?.status === 404
   if (!data || notFound) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#0f172a] p-6 text-center">
-        <AlertCircle className="h-10 w-10 text-red-400" />
-        <p className="text-lg font-semibold text-white">{notFound ? 'Task not found' : 'Could not load the task'}</p>
-        <p className="text-sm text-slate-400">{errMsg(error)}</p>
-        <Button size="lg" className="h-12 bg-slate-700 text-white hover:bg-slate-600" onClick={() => navigate('/shopfloor')}>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-6 text-center">
+        <AlertCircle className="h-10 w-10 text-red-700" />
+        <p className="text-lg font-semibold text-foreground">{notFound ? 'Task not found' : 'Could not load the task'}</p>
+        <p className="text-sm text-muted-foreground">{errMsg(error)}</p>
+        <Button size="lg" className="h-12 bg-muted text-foreground hover:bg-slate-600" onClick={() => navigate('/shopfloor')}>
           <ArrowLeft className="mr-2 h-5 w-5" />Back to my work
         </Button>
       </div>
@@ -338,7 +338,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
   }
 
   const staleStrip = isError && (
-    <div className="flex items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-sm text-amber-300">
+    <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-sm text-amber-800">
       <AlertCircle className="h-4 w-4 shrink-0" />Connection problem — showing the last data, retrying…
     </div>
   )
@@ -348,25 +348,25 @@ function TaskScreen({ id }: { id: string | undefined }) {
   // ── Outsourced ──
   if (task.isExternal) {
     return (
-      <div className="min-h-screen bg-[#0f172a]">
+      <div className="min-h-screen bg-background">
         {/* Header */}
-        <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
-          <button className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 hover:bg-white/10 hover:text-white" onClick={() => navigate('/shopfloor')}>
+        <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+          <button className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => navigate('/shopfloor')}>
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1">
-            <p className="truncate font-bold text-white">{task.itemName ?? data.item.name}</p>
-            <p className="truncate text-xs text-slate-400">Op {task.sequence} {task.operationName ?? ''} · {machineText}</p>
+            <p className="truncate font-bold text-foreground">{task.itemName ?? data.item.name}</p>
+            <p className="truncate text-xs text-muted-foreground">Op {task.sequence} {task.operationName ?? ''} · {machineText}</p>
           </div>
           <TaskStatusBadge status={task.status} />
         </div>
         {staleStrip}
         <div className="space-y-4 p-4">
-          <div className="flex items-start gap-3 rounded-2xl border border-violet-500/30 bg-violet-500/10 p-5 text-violet-200">
-            <Truck className="h-8 w-8 shrink-0 text-violet-400" />
+          <div className="flex items-start gap-3 rounded-2xl border border-violet-200 bg-violet-50 p-5 text-violet-200">
+            <Truck className="h-8 w-8 shrink-0 text-violet-700" />
             <div>
               <p className="text-xl font-bold">Outsourced to {task.vendor?.name ?? 'a vendor'} — handled by the planner</p>
-              <p className="mt-1 text-sm text-violet-300">
+              <p className="mt-1 text-sm text-violet-700">
                 Nothing to do on the machine for this step.
                 {task.challanNo ? ` Challan ${task.challanNo}.` : ''}
                 {task.sentAt ? ` Sent ${format(new Date(task.sentAt), 'dd MMM')}${task.sentQty ? ` (${task.sentQty} pcs)` : ''}.` : ''}
@@ -494,7 +494,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
             type="button"
             disabled={!countChecked}
             onClick={() => setCountVerified(true)}
-            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-base font-bold text-white transition-all hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground">
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-base font-bold text-white transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground">
             <Clipboard className="h-5 w-5" />
             {countChecked ? 'Continue — count is correct' : 'Confirm the count first'}
           </button>
@@ -522,7 +522,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
         {/* Top bar */}
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#0f172a] text-sm font-black text-white">{machineInitials}</div>
+            <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-background text-sm font-black text-foreground">{machineInitials}</div>
             <div className="leading-tight">
               <p className="text-sm font-bold text-foreground">{task.machine?.name ?? 'Machine'}</p>
               {task.machine?.code && <p className="text-xs text-muted-foreground">{task.machine.code}</p>}
@@ -574,7 +574,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
             <button
               type="button"
               onClick={() => navigate('/shopfloor')}
-              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#0f172a] text-base font-bold text-white hover:bg-slate-800 transition-colors">
+              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-background text-base font-bold text-foreground hover:bg-card transition-colors">
               <Play className="h-5 w-5" />
               Start Next Job
             </button>
@@ -595,25 +595,25 @@ function TaskScreen({ id }: { id: string | undefined }) {
   if (task.status === 'PAUSED' && countVerified) {
     const stoppedAt = data.timeline.current?.startedAt
     return (
-      <div className="fixed inset-0 flex flex-col bg-[#0f172a] overflow-hidden">
+      <div className="fixed inset-0 flex flex-col bg-background overflow-hidden">
         {/* Header */}
-        <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
-          <button className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10"
+        <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+          <button className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
             onClick={() => navigate('/shopfloor')}>
             <ArrowLeft className="h-4 w-4" />
           </button>
-          <span className="font-mono text-sm font-semibold text-slate-300">{machineText}</span>
-          <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-xs font-bold text-amber-400">⏸ Paused</span>
+          <span className="font-mono text-sm font-semibold text-foreground">{machineText}</span>
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">⏸ Paused</span>
         </div>
 
         {/* Body */}
         <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 text-center">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-amber-500/10 border border-amber-500/20">
-            <Pause className="h-10 w-10 text-amber-400" />
+          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-amber-50 border border-amber-200">
+            <Pause className="h-10 w-10 text-amber-800" />
           </div>
           <div>
-            <p className="text-3xl font-bold text-white">Machine paused</p>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="text-3xl font-bold text-foreground">Machine paused</p>
+            <p className="mt-1 text-sm text-muted-foreground">
               Stopped {stoppedAt ? `at ${format(new Date(stoppedAt), 'HH:mm')}` : 'a moment ago'}
             </p>
           </div>
@@ -623,7 +623,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
             type="button"
             disabled={!canAct || resumeMutation.isPending || !!woBlock}
             onClick={() => resumeMutation.mutate()}
-            className="flex h-16 w-full max-w-sm items-center justify-center gap-3 rounded-2xl bg-emerald-600 text-lg font-bold text-white hover:bg-emerald-500 disabled:opacity-50 transition-colors">
+            className="flex h-16 w-full max-w-sm items-center justify-center gap-3 rounded-2xl bg-emerald-600 text-lg font-bold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors">
             <Play className="h-6 w-6" />
             {resumeMutation.isPending ? 'Resuming…' : 'Resume'}
           </button>
@@ -634,7 +634,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               <button
                 type="button"
                 onClick={() => setFinishOpen(true)}
-                className="flex h-11 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 text-sm font-semibold text-slate-300 hover:bg-white/10 transition-colors">
+                className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold text-foreground hover:bg-muted transition-colors">
                 <Square className="h-4 w-4" />
                 Finish the job
               </button>
@@ -642,7 +642,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
             <button
               type="button"
               onClick={() => setMoreOpen(true)}
-              className="flex h-11 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 text-sm font-semibold text-slate-400 hover:bg-white/10 transition-colors">
+              className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold text-muted-foreground hover:bg-muted transition-colors">
               <MoreHorizontal className="h-4 w-4" />
               More options
             </button>
@@ -662,7 +662,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
   // Elapsed timer
   const ElapsedDisplay = () => {
     const elapsed = useElapsedTimer(data.timeline.current?.startedAt, running)
-    return <span className="font-mono text-lg font-bold text-white tabular-nums">{elapsed}</span>
+    return <span className="font-mono text-lg font-bold text-foreground tabular-nums">{elapsed}</span>
   }
 
   // QC check needed
@@ -670,13 +670,13 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
   // Break strip
   const breakStrip = onBreak && (
-    <div className="flex items-center justify-between gap-3 border-b border-sky-300/30 bg-sky-500/10 px-4 py-3">
+    <div className="flex items-center justify-between gap-3 border-b border-sky-300/30 bg-sky-50 px-4 py-3">
       <div>
-        <p className="flex items-center gap-2 font-bold text-sky-300"><Coffee className="h-5 w-5" />On a {onBreak.breakType.toLowerCase()} break</p>
-        <p className="text-xs text-sky-400">Since {format(new Date(onBreak.startedAt), 'HH:mm')} · machine {onBreak.machineRunning ? 'keeps running' : 'is stopped'}</p>
+        <p className="flex items-center gap-2 font-bold text-sky-700"><Coffee className="h-5 w-5" />On a {onBreak.breakType.toLowerCase()} break</p>
+        <p className="text-xs text-sky-700">Since {format(new Date(onBreak.startedAt), 'HH:mm')} · machine {onBreak.machineRunning ? 'keeps running' : 'is stopped'}</p>
       </div>
       <button
-        className="flex h-11 shrink-0 items-center gap-2 rounded-xl bg-sky-600 px-4 text-sm font-bold text-white hover:bg-sky-500 disabled:opacity-50"
+        className="flex h-11 shrink-0 items-center gap-2 rounded-xl bg-sky-700 px-4 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50"
         disabled={endBreakMutation.isPending}
         onClick={() => endBreakMutation.mutate()}>
         {endBreakMutation.isPending ? 'Ending…' : 'End break'}
@@ -685,38 +685,38 @@ function TaskScreen({ id }: { id: string | undefined }) {
   )
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#0f172a]">
+    <div className="flex h-screen flex-col overflow-hidden bg-background">
       {/* ── Thin top header strip ── */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#0a1020] px-3 py-2">
-        <button className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"
+      <div className="flex shrink-0 items-center gap-2 border-b border-border bg-card px-3 py-2">
+        <button className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
           onClick={() => navigate('/shopfloor')}>
           <ArrowLeft className="h-4 w-4" />
         </button>
-        <span className="font-mono text-sm font-semibold text-slate-300">{machineText}</span>
+        <span className="font-mono text-sm font-semibold text-foreground">{machineText}</span>
         <span className={cn(
           'rounded-full px-2 py-0.5 text-xs font-bold',
-          running ? 'bg-emerald-500/20 text-emerald-400' : task.status === 'PAUSED' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400',
+          running ? 'bg-emerald-100 text-emerald-700' : task.status === 'PAUSED' ? 'bg-amber-100 text-amber-800' : 'bg-muted text-muted-foreground',
         )}>
           {running ? '● Running' : task.status === 'PAUSED' ? '⏸ Paused' : task.status}
         </span>
         {/* Progress dots */}
         <div className="flex items-center gap-1 ml-1">
           {Array.from({ length: 5 }).map((_, i) => (
-            <span key={i} className={cn('h-1.5 w-1.5 rounded-full', i < filledDots ? 'bg-emerald-400' : 'bg-white/10')} />
+            <span key={i} className={cn('h-1.5 w-1.5 rounded-full', i < filledDots ? 'bg-emerald-400' : 'bg-muted')} />
           ))}
         </div>
         <div className="flex-1" />
         {/* Right side icons */}
-        <button className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"
+        <button className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
           onClick={() => void qc.invalidateQueries({ queryKey: ['task', id] })}>
           <RotateCcw className="h-4 w-4" />
         </button>
-        <button className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"
+        <button className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
           onClick={() => { try { void document.documentElement.requestFullscreen() } catch { /* ignore */ } }}>
           <Maximize2 className="h-4 w-4" />
         </button>
-        <span className="font-mono text-xs text-slate-500">{format(new Date(), 'HH:mm')}</span>
-        <div className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-700 text-xs font-bold text-white">
+        <span className="font-mono text-xs text-muted-foreground">{format(new Date(), 'HH:mm')}</span>
+        <div className="flex h-7 w-7 items-center justify-center rounded-full bg-muted text-xs font-bold text-foreground">
           {(user?.name ?? user?.email ?? 'U')[0].toUpperCase()}
         </div>
       </div>
@@ -726,12 +726,12 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
       {/* ── Split panel ── */}
       <div className="flex flex-1 overflow-hidden">
-        {/* ── LEFT PANEL (dark, ~60%) ── */}
-        <div className="flex w-[60%] shrink-0 flex-col overflow-y-auto bg-[#0f172a] px-4 py-4">
+        {/* ── LEFT PANEL (~60%) ── */}
+        <div className="flex w-[60%] shrink-0 flex-col overflow-y-auto bg-background px-4 py-4">
           {/* Job label */}
           <div className="mb-2">
-            <p className="text-[11px] font-bold uppercase tracking-widest text-slate-500">JOB</p>
-            <p className="mt-0.5 text-sm font-semibold text-slate-300">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">JOB</p>
+            <p className="mt-0.5 text-sm font-semibold text-foreground">
               ● {task.taskNo} · {task.itemName ?? data.item.name}{task.lotNo ? ` · Rev ${task.lotNo}` : ''}
             </p>
           </div>
@@ -743,7 +743,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
           {/* "Log pieces to see efficiency" heading */}
           {counts.ok === 0 && (
-            <p className="mb-1 text-center text-sm font-semibold text-slate-400">Log pieces to see efficiency</p>
+            <p className="mb-1 text-center text-sm font-semibold text-muted-foreground">Log pieces to see efficiency</p>
           )}
 
           {/* Timer + "My day" pill */}
@@ -752,7 +752,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               <span className={cn('h-2 w-2 rounded-full', running ? 'animate-pulse bg-emerald-400' : 'bg-slate-500')} />
               <ElapsedDisplay />
             </div>
-            <span className="rounded-full bg-white/10 px-3 py-0.5 text-xs font-semibold text-slate-400">My day</span>
+            <span className="rounded-full bg-muted px-3 py-0.5 text-xs font-semibold text-muted-foreground">My day</span>
           </div>
 
           {/* Stats — 2 column (JOB | STANDARD) matching OpeEye */}
@@ -762,39 +762,39 @@ function TaskScreen({ id }: { id: string | undefined }) {
             const cycSec = cycMin ? Math.round(cycMin * 60) : null
             const fmtSec = (s: number) => s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`
             return (
-              <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-white/10">
+              <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border">
                 {/* LEFT: JOB */}
-                <div className="border-r border-white/10 bg-white/5 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">JOB</p>
-                  <p className="mt-1 text-3xl font-bold tabular-nums leading-none text-white">
-                    {counts.ok}<span className="text-lg font-normal text-slate-400"> / {counts.planned}</span>
+                <div className="border-r border-border bg-card p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">JOB</p>
+                  <p className="mt-1 text-3xl font-bold tabular-nums leading-none text-foreground">
+                    {counts.ok}<span className="text-lg font-normal text-muted-foreground"> / {counts.planned}</span>
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">{remaining} to go</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{remaining} to go</p>
                   <div className="mt-2 flex items-center gap-2">
-                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
+                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
                       <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
                     </div>
-                    <span className="shrink-0 text-[11px] font-semibold tabular-nums text-slate-400">{pct}%</span>
+                    <span className="shrink-0 text-[11px] font-semibold tabular-nums text-muted-foreground">{pct}%</span>
                   </div>
                 </div>
                 {/* RIGHT: STANDARD */}
-                <div className="bg-white/5 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">STANDARD</p>
+                <div className="bg-card p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">STANDARD</p>
                   {pcHr !== null ? (
-                    <p className="mt-1 text-3xl font-bold tabular-nums leading-none text-white">
-                      {pcHr}<span className="text-sm font-normal text-slate-400"> pc/hr</span>
+                    <p className="mt-1 text-3xl font-bold tabular-nums leading-none text-foreground">
+                      {pcHr}<span className="text-sm font-normal text-muted-foreground"> pc/hr</span>
                     </p>
                   ) : (
-                    <p className="mt-1 text-sm text-slate-500">—</p>
+                    <p className="mt-1 text-sm text-muted-foreground">—</p>
                   )}
                   <div className="mt-2 grid grid-cols-2 gap-1.5">
-                    <div className="rounded-lg bg-[#0f172a] px-2 py-1.5 text-center">
-                      <p className="text-sm font-bold tabular-nums text-white">{cycSec ? fmtSec(cycSec) : '—'}</p>
-                      <p className="text-[10px] text-slate-500">cyc</p>
+                    <div className="rounded-lg bg-background px-2 py-1.5 text-center">
+                      <p className="text-sm font-bold tabular-nums text-foreground">{cycSec ? fmtSec(cycSec) : '—'}</p>
+                      <p className="text-[10px] text-muted-foreground">cyc</p>
                     </div>
-                    <div className="rounded-lg bg-[#0f172a] px-2 py-1.5 text-center">
-                      <p className="text-sm font-bold tabular-nums text-white">—</p>
-                      <p className="text-[10px] text-slate-500">load</p>
+                    <div className="rounded-lg bg-background px-2 py-1.5 text-center">
+                      <p className="text-sm font-bold tabular-nums text-foreground">—</p>
+                      <p className="text-[10px] text-muted-foreground">load</p>
                     </div>
                   </div>
                 </div>
@@ -804,19 +804,19 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
           {/* Notices */}
           {!myEmployeeId && (
-            <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">
+            <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <p>Account not linked to an employee — ask the admin to link it.</p>
             </div>
           )}
           {woBlock && (
-            <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+            <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <p>Work order {task.woNo} {woBlock}.</p>
             </div>
           )}
           {waitingForConnection && (
-            <div className="mt-3 rounded-xl bg-amber-500/10 p-3 text-xs font-medium text-amber-300 border border-amber-500/20">
+            <div className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-medium text-amber-800 border border-amber-200">
               Waiting for connection — will send when back
             </div>
           )}
@@ -826,9 +826,9 @@ function TaskScreen({ id }: { id: string | undefined }) {
             <button
               type="button"
               onClick={() => setPiecesOpen(true)}
-              className="mb-3 flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left hover:bg-white/10">
-              <span className="font-semibold text-white">Pieces</span>
-              <span className="text-xs text-slate-400">{selPieces.length > 0 ? `${selPieces.length} selected` : 'Tap to pick'} →</span>
+              className="mb-3 flex w-full items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-left hover:bg-muted">
+              <span className="font-semibold text-foreground">Pieces</span>
+              <span className="text-xs text-muted-foreground">{selPieces.length > 0 ? `${selPieces.length} selected` : 'Tap to pick'} →</span>
             </button>
             {data.trial && data.trial.status !== 'NOT_REQUIRED' ? (
               <TrialBanner trial={data.trial} running={running} canAct={canAct} pending={sendTrialMutation.isPending} onSend={() => sendTrialMutation.mutate()} />
@@ -853,11 +853,11 @@ function TaskScreen({ id }: { id: string | undefined }) {
             type="button"
             disabled={!canAct || !started || okLocked || anyBusy}
             onClick={quickPlusOne}
-            className="flex flex-col items-center justify-center bg-[#0f172a] px-4 py-6 text-center transition-all hover:bg-[#1e293b] disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.99]"
+            className="flex flex-col items-center justify-center bg-primary px-4 py-6 text-center transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.99]"
             style={{ minHeight: '35%' }}>
-            <p className="text-6xl font-black text-white leading-none">+1</p>
-            <p className="mt-2 text-base font-semibold text-slate-300">Piece done</p>
-            {okLocked && <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><Lock className="h-3 w-3" />First-off pending</p>}
+            <p className="text-6xl font-black text-primary-foreground leading-none">+1</p>
+            <p className="mt-2 text-base font-semibold text-primary-foreground">Piece done</p>
+            {okLocked && <p className="mt-1 flex items-center gap-1 text-xs text-primary-foreground"><Lock className="h-3 w-3" />First-off pending</p>}
           </button>
 
           {/* Log pieces card */}
@@ -884,7 +884,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               </div>
               <button
                 type="button"
-                className="shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-700"
+                className="shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted"
                 onClick={() => { /* First-off action — handled by FirstOffBanner in left panel */ setPiecesOpen(true) }}>
                 Check &gt;
               </button>
@@ -948,7 +948,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               type="button"
               disabled={!!woBlock || startMutation.isPending}
               onClick={() => (task.machine ? startMutation.mutate(undefined) : setMachineOpen(true))}
-              className="flex h-14 items-center justify-center gap-2 bg-emerald-600 text-base font-bold text-white hover:bg-emerald-500 disabled:opacity-50 transition-colors border-t border-emerald-700">
+              className="flex h-14 items-center justify-center gap-2 bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors border-t border-emerald-700">
               <Play className="h-5 w-5" />
               {startMutation.isPending ? 'Starting…' : 'Start task'}
             </button>
@@ -968,7 +968,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               runningPieceId={data.timeline.current?.pieceId ?? null}
             />
           ) : (
-            <p className="py-6 text-center text-slate-500">No pieces in this task.</p>
+            <p className="py-6 text-center text-muted-foreground">No pieces in this task.</p>
           )}
 
           {/* Bulk action buttons inside the modal */}

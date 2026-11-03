@@ -8,6 +8,7 @@ import { FirstOffBadge, TaskStatusBadge } from '../src/components/shopfloor/task
 import OperatorQuality from '../src/pages/shopfloor/OperatorQuality'
 import OperatorMaintenance from '../src/pages/shopfloor/OperatorMaintenance'
 import OperatorHome from '../src/pages/shopfloor/OperatorHome'
+import OperatorMaterial from '../src/pages/shopfloor/OperatorMaterial'
 
 describe('main operator panel and controls', () => {
   test('Jobs renders the main panel search, scan and employee-link guard', () => {
@@ -20,7 +21,8 @@ describe('main operator panel and controls', () => {
       const markup = renderToStaticMarkup(
         <QueryClientProvider client={client}><MemoryRouter><OperatorHome /></MemoryRouter></QueryClientProvider>,
       )
-      expect(markup).toContain('bg-[#0f172a]')
+      expect(markup).toContain('bg-background')
+      expect(markup).not.toContain('bg-[#0f172a]')
       expect(markup).toContain('Search WO, item, lot')
       expect(markup).toContain('aria-label="Scan QR"')
       expect(markup).toContain('Account not linked')
@@ -33,15 +35,20 @@ describe('main operator panel and controls', () => {
   test.each([
     ['Quality', OperatorQuality],
     ['Issues', OperatorMaintenance],
-  ] as const)('%s retains the operator panel appearance from main', (title, Page) => {
+    ['Material', OperatorMaterial],
+  ] as const)('%s keeps main controls with readable light-theme colors', (title, Page) => {
     const client = new QueryClient({ defaultOptions: { queries: { enabled: false, gcTime: 0 } } })
     try {
       const markup = renderToStaticMarkup(<QueryClientProvider client={client}><Page /></QueryClientProvider>)
-      expect(markup).toContain('bg-[#0f172a]')
-      expect(markup).toContain(title === 'Quality' ? 'Quality' : 'Machine')
-      expect(markup).toContain(title === 'Quality' ? 'Request Inspection' : 'Report Issue')
+      expect(markup).toContain('bg-background')
+      expect(markup).toContain(title)
+      expect(markup).toContain(title === 'Quality' ? 'Request Inspection' : title === 'Material' ? 'Request' : 'Report Issue')
+      expect(markup).toContain('text-foreground')
+      expect(markup).toContain('bg-card')
       expect(markup).toContain('text-white')
-      expect(markup).not.toContain('operator-page')
+      expect(markup).not.toContain('bg-[#0f172a]')
+      expect(markup).not.toContain('border-white/10')
+      expect(markup).not.toContain('text-slate-300')
     } finally {
       client.clear()
     }
@@ -58,11 +65,11 @@ describe('main operator panel and controls', () => {
     expect(markup).toContain('motion-reduce:transition-none')
   })
 
-  test('errors retain retry and disabled behavior on dark operator pages', () => {
+  test('errors retain retry and disabled behavior with readable light-theme colors', () => {
     const markup = renderToStaticMarkup(<LoadError what="your tickets" onRetry={() => {}} retrying />)
     expect(markup).toContain('Could not load your tickets')
-    expect(markup).toContain('text-red-300')
-    expect(markup).toContain('bg-red-500/10')
+    expect(markup).toContain('text-red-700')
+    expect(markup).toContain('bg-red-50')
     expect(markup).toContain('disabled=""')
     expect(markup).toContain('Try again')
   })

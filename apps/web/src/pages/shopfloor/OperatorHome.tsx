@@ -165,10 +165,10 @@ export default function OperatorHome() {
   // ── Loading state ──
   if (isLoading && !queue) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0f172a]">
+      <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-600 border-t-emerald-400" />
-          <p className="text-slate-400">Loading your work…</p>
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-border border-t-primary" />
+          <p className="text-muted-foreground">Loading your work…</p>
         </div>
       </div>
     )
@@ -206,7 +206,7 @@ export default function OperatorHome() {
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className="text-xl font-bold tabular-nums text-emerald-600">{good}<span className="text-sm font-normal text-slate-400"> / {Number(job.plannedQty || 0)}</span></p>
+                    <p className="text-xl font-bold tabular-nums text-emerald-600">{good}<span className="text-sm font-normal text-muted-foreground"> / {Number(job.plannedQty || 0)}</span></p>
                     {reject > 0 && <p className="text-xs font-semibold text-red-600">{reject} rejected</p>}
                   </div>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/50" />
@@ -222,29 +222,29 @@ export default function OperatorHome() {
   // ── Take a Job overlay ──
   if (showTake) {
     return (
-      <div className="min-h-screen bg-[#0f172a]">
-        <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
-          <button onClick={() => setShowTake(false)} className="flex items-center gap-2 text-sm font-semibold text-slate-300 hover:text-white">
+      <div className="min-h-screen bg-background">
+        <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+          <button onClick={() => setShowTake(false)} className="flex items-center gap-2 text-sm font-semibold text-foreground hover:text-foreground">
             <ChevronRight className="h-4 w-4 rotate-180" /> Back
           </button>
-          <h1 className="text-base font-bold text-white">Take a job</h1>
-          <span className="ml-auto rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-bold text-white">{takeShown.length}</span>
+          <h1 className="text-base font-bold text-foreground">Take a job</h1>
+          <span className="ml-auto rounded-full bg-muted px-2.5 py-0.5 text-xs font-bold text-foreground">{takeShown.length}</span>
         </div>
 
         {/* Search */}
         <div className="px-4 pt-4">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') openSingleMatch(search) }}
               placeholder="WO, item, lot or task no…"
-              className="h-11 w-full rounded-xl border border-white/10 bg-white/5 pl-9 pr-9 text-sm text-white placeholder:text-slate-500 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="h-11 w-full rounded-xl border border-border bg-card pl-9 pr-9 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
             />
             {search && (
               <button type="button" aria-label="Clear" onClick={() => setSearch('')}
-                className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-white/10">
+                className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
                 <X className="h-4 w-4" />
               </button>
             )}
@@ -253,43 +253,43 @@ export default function OperatorHome() {
 
         <div className="space-y-3 p-4">
           {takeWaiting && (
-            <p className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-300 border border-amber-500/20">
+            <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 border border-amber-200">
               Waiting for connection — take will be sent when network is back
             </p>
           )}
           {takeShown.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
-              <div className="h-16 w-16 rounded-2xl bg-white/5 flex items-center justify-center">
-                <Wrench className="h-8 w-8 text-slate-500" />
+              <div className="h-16 w-16 rounded-2xl bg-card flex items-center justify-center">
+                <Wrench className="h-8 w-8 text-muted-foreground" />
               </div>
-              <p className="font-semibold text-white">No open jobs right now</p>
-              <p className="text-sm text-slate-500">New jobs appear here when the planner releases them.</p>
+              <p className="font-semibold text-foreground">No open jobs right now</p>
+              <p className="text-sm text-muted-foreground">New jobs appear here when the planner releases them.</p>
             </div>
           ) : (
             takeShown.map((t) => {
               const pct = t.plannedQty > 0 ? Math.min(100, Math.round((t.qtyOk / t.plannedQty) * 100)) : 0
               return (
                 <div key={t.id}
-                  className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-sm">
+                  className="rounded-2xl border border-border bg-card p-4 backdrop-blur-sm">
                   <div className="mb-3">
-                    <p className="text-xl font-bold text-white">{t.itemName ?? t.itemCode ?? t.woNo}</p>
-                    <p className="mt-1 text-sm text-slate-400">
+                    <p className="text-xl font-bold text-foreground">{t.itemName ?? t.itemCode ?? t.woNo}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
                       Op {t.sequence}{t.operationName ? ` · ${t.operationName}` : ''}
                       {t.machineType && ` · ${t.machineType.replace(/_/g, ' ')}`}
                     </p>
-                    <p className="mt-0.5 font-mono text-xs text-slate-500">{t.woNo}</p>
+                    <p className="mt-0.5 font-mono text-xs text-muted-foreground">{t.woNo}</p>
                   </div>
                   <div className="mb-4 flex items-center gap-3">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                       <div className="h-full bg-blue-500 transition-all" style={{ width: `${pct}%` }} />
                     </div>
-                    <span className="text-xs text-slate-500">{t.qtyOk} / {t.plannedQty} pcs</span>
+                    <span className="text-xs text-muted-foreground">{t.qtyOk} / {t.plannedQty} pcs</span>
                   </div>
                   <button
                     type="button"
                     disabled={takeMutation.isPending}
                     onClick={() => take(t)}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-500 disabled:opacity-50 transition-colors">
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors">
                     Take this job
                   </button>
                 </div>
@@ -301,18 +301,18 @@ export default function OperatorHome() {
     )
   }
 
-  // ── Main dark screen ──
+  // ── Main screen ──
   return (
-    <div className="flex min-h-screen flex-col bg-[#0f172a]">
+    <div className="flex min-h-screen flex-col bg-background">
       {/* Top bar */}
-      <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
-        <p className="flex-1 text-sm text-slate-400">
-          Hi, <span className="font-semibold text-white">{user?.name ?? user?.email ?? 'Operator'}</span>
+      <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+        <p className="flex-1 text-sm text-muted-foreground">
+          Hi, <span className="font-semibold text-foreground">{user?.name ?? user?.email ?? 'Operator'}</span>
           {myRunning.length > 0 ? ' — continue where you left off.' : ' — what are you working on?'}
         </p>
         <button
           onClick={() => { void refetchQueue(); void refetchMy() }}
-          className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white transition-colors"
+          className="flex h-9 w-9 items-center justify-center rounded-xl bg-card text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
           aria-label="Refresh">
           <RefreshCw className="h-4 w-4" />
         </button>
@@ -320,13 +320,13 @@ export default function OperatorHome() {
 
       {/* Error state */}
       {queueFailed && (
-        <div className="mx-4 mt-4 flex items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm">
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+        <div className="mx-4 mt-4 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm">
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-700" />
           <div className="flex-1">
-            <p className="font-semibold text-red-300">Could not load your work</p>
-            <p className="text-red-400">{errMsg(queueError)}</p>
+            <p className="font-semibold text-red-700">Could not load your work</p>
+            <p className="text-red-700">{errMsg(queueError)}</p>
           </div>
-          <Button variant="outline" className="h-9 shrink-0 border-red-500/30 text-xs text-red-300 hover:bg-red-500/10" onClick={() => refetchQueue()}>Retry</Button>
+          <Button variant="outline" className="h-9 shrink-0 border-red-200 text-xs text-red-700 hover:bg-red-50" onClick={() => refetchQueue()}>Retry</Button>
         </div>
       )}
 
@@ -334,23 +334,23 @@ export default function OperatorHome() {
       <div className="px-4 pt-4">
         <div className="flex gap-2">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') openSingleMatch(search) }}
               placeholder="Search WO, item, lot…"
-              className="h-10 w-full rounded-xl border border-white/10 bg-white/5 pl-9 pr-9 text-sm text-white placeholder:text-slate-500 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="h-10 w-full rounded-xl border border-border bg-card pl-9 pr-9 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
             />
             {search && (
               <button type="button" aria-label="Clear" onClick={() => setSearch('')}
-                className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-white/10">
+                className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
           <button
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white transition-colors border border-white/10"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground hover:bg-muted hover:text-foreground transition-colors border border-border"
             onClick={() => setScanOpen(true)}
             aria-label="Scan QR">
             <ScanLine className="h-4 w-4" />
@@ -360,11 +360,11 @@ export default function OperatorHome() {
 
       {/* No employee linked warning */}
       {!user?.employeeId && (
-        <div className="mx-4 mt-4 flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+        <div className="mx-4 mt-4 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-800" />
           <div>
-            <p className="font-semibold text-amber-300">Account not linked</p>
-            <p className="mt-0.5 text-sm text-amber-400">Ask the admin to link your account to an employee — jobs cannot be tracked until then.</p>
+            <p className="font-semibold text-amber-800">Account not linked</p>
+            <p className="mt-0.5 text-sm text-amber-800">Ask the admin to link your account to an employee — jobs cannot be tracked until then.</p>
           </div>
         </div>
       )}
@@ -373,11 +373,11 @@ export default function OperatorHome() {
       {runningShown.length > 0 && (
         <div className="flex flex-1 flex-col px-4 pt-6 pb-4 space-y-4">
           <div className="text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/5">
-              <PlayCircle className="h-9 w-9 text-emerald-400" />
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-card">
+              <PlayCircle className="h-9 w-9 text-emerald-700" />
             </div>
-            <p className="text-3xl font-bold text-white">Continue Job</p>
-            <p className="mt-1 text-slate-400">Resume what's already running on this machine.</p>
+            <p className="text-3xl font-bold text-foreground">Continue Job</p>
+            <p className="mt-1 text-muted-foreground">Resume what's already running on this machine.</p>
           </div>
 
           <div className="space-y-3">
@@ -389,25 +389,25 @@ export default function OperatorHome() {
                   key={t.id}
                   type="button"
                   onClick={() => openTask(t)}
-                  className="w-full rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-left transition-all hover:border-emerald-500/50 hover:bg-emerald-500/15 active:scale-[0.99]">
+                  className="w-full rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-left transition-all hover:border-emerald-300 hover:bg-emerald-500/15 active:scale-[0.99]">
                   <div className="mb-3 flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <p className="text-xl font-bold text-white">{t.itemName ?? t.itemCode ?? t.woNo}</p>
-                      <p className="mt-0.5 text-sm text-slate-400">Op {t.sequence}{t.operationName ? ` · ${t.operationName}` : ''}</p>
-                      <p className="mt-0.5 font-mono text-xs text-slate-500">{t.woNo}{t.machine?.code && ` · ${t.machine.code}`}</p>
+                      <p className="text-xl font-bold text-foreground">{t.itemName ?? t.itemCode ?? t.woNo}</p>
+                      <p className="mt-0.5 text-sm text-muted-foreground">Op {t.sequence}{t.operationName ? ` · ${t.operationName}` : ''}</p>
+                      <p className="mt-0.5 font-mono text-xs text-muted-foreground">{t.woNo}{t.machine?.code && ` · ${t.machine.code}`}</p>
                     </div>
                     <span className={cn(
                       'shrink-0 rounded-full px-2.5 py-1 text-xs font-bold uppercase',
-                      isRunning ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400',
+                      isRunning ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800',
                     )}>
                       {isRunning ? '● Running' : '⏸ Paused'}
                     </span>
                   </div>
                   <div className="flex items-center gap-3">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                       <div className={cn('h-full transition-all', isRunning ? 'bg-emerald-500' : 'bg-amber-500')} style={{ width: `${pct}%` }} />
                     </div>
-                    <span className="text-xs text-slate-500">{t.qtyOk} / {t.plannedQty}</span>
+                    <span className="text-xs text-muted-foreground">{t.qtyOk} / {t.plannedQty}</span>
                   </div>
                 </button>
               )
@@ -420,46 +420,46 @@ export default function OperatorHome() {
       {runningShown.length === 0 && groupsShown.length > 0 && (
         <div className="flex flex-1 flex-col px-4 pt-6 pb-4 space-y-4">
           <div className="text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/5">
-              <Wrench className="h-9 w-9 text-blue-400" />
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-card">
+              <Wrench className="h-9 w-9 text-blue-700" />
             </div>
-            <p className="text-3xl font-bold text-white">Start a Job</p>
-            <p className="mt-1 text-slate-400">Your next job is ready to begin.</p>
+            <p className="text-3xl font-bold text-foreground">Start a Job</p>
+            <p className="mt-1 text-muted-foreground">Your next job is ready to begin.</p>
           </div>
 
           <div className="space-y-3">
             {groupsShown.map((g) => (
               <div key={g.machine?.id ?? 'none'} className="space-y-2">
                 {g.machine && (
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {g.machine.code ?? g.machine.name ?? 'Machine'}
                   </p>
                 )}
                 {g.next && (
-                  <div className="rounded-2xl border border-blue-500/30 bg-blue-500/10 p-4">
+                  <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4">
                     <div className="mb-3">
-                      <p className="text-xl font-bold text-white">{g.next.itemName ?? g.next.itemCode ?? g.next.woNo}</p>
-                      <p className="mt-0.5 text-sm text-slate-400">Op {g.next.sequence}{g.next.operationName ? ` · ${g.next.operationName}` : ''}</p>
-                      <p className="mt-0.5 font-mono text-xs text-slate-500">{g.next.woNo}</p>
+                      <p className="text-xl font-bold text-foreground">{g.next.itemName ?? g.next.itemCode ?? g.next.woNo}</p>
+                      <p className="mt-0.5 text-sm text-muted-foreground">Op {g.next.sequence}{g.next.operationName ? ` · ${g.next.operationName}` : ''}</p>
+                      <p className="mt-0.5 font-mono text-xs text-muted-foreground">{g.next.woNo}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => openTask(g.next!)}
-                      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-500 transition-colors">
+                      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-700 transition-colors">
                       {g.next.status === 'PAUSED' ? 'Resume' : 'Start'} →
                     </button>
                   </div>
                 )}
                 {g.rest.length > 0 && (
-                  <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/5">
+                  <div className="overflow-hidden rounded-2xl border border-border bg-card">
                     {g.rest.map((t, i) => (
                       <button key={t.id} type="button" onClick={() => openTask(t)}
-                        className={cn('flex min-h-[3.5rem] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/5 active:bg-white/10', i > 0 && 'border-t border-white/10')}>
+                        className={cn('flex min-h-[3.5rem] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-card active:bg-muted', i > 0 && 'border-t border-border')}>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-white">{t.itemName ?? t.itemCode ?? t.woNo}</p>
-                          <p className="truncate text-xs text-slate-500">Op {t.sequence}{t.operationName ? ` · ${t.operationName}` : ''}</p>
+                          <p className="truncate text-sm font-semibold text-foreground">{t.itemName ?? t.itemCode ?? t.woNo}</p>
+                          <p className="truncate text-xs text-muted-foreground">Op {t.sequence}{t.operationName ? ` · ${t.operationName}` : ''}</p>
                         </div>
-                        <p className="shrink-0 text-sm font-bold tabular-nums text-slate-400">{t.plannedQty} <span className="text-xs font-normal text-slate-600">pcs</span></p>
+                        <p className="shrink-0 text-sm font-bold tabular-nums text-muted-foreground">{t.plannedQty} <span className="text-xs font-normal text-slate-600">pcs</span></p>
                         <ChevronRight className="h-4 w-4 shrink-0 text-slate-600" />
                       </button>
                     ))}
@@ -474,15 +474,15 @@ export default function OperatorHome() {
       {/* ── EMPTY: only canTake available ── */}
       {runningShown.length === 0 && groupsShown.length === 0 && canTake.length > 0 && (
         <div className="flex flex-1 flex-col items-center justify-center px-4 pb-4 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/5">
-            <Wrench className="h-9 w-9 text-blue-400" />
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-card">
+            <Wrench className="h-9 w-9 text-blue-700" />
           </div>
-          <p className="text-3xl font-bold text-white">Take a Job</p>
-          <p className="mt-2 text-slate-400">You have {canTake.length} job{canTake.length === 1 ? '' : 's'} available to take.</p>
+          <p className="text-3xl font-bold text-foreground">Take a Job</p>
+          <p className="mt-2 text-muted-foreground">You have {canTake.length} job{canTake.length === 1 ? '' : 's'} available to take.</p>
           <button
             type="button"
             onClick={() => setShowTake(true)}
-            className="mt-6 flex h-14 items-center gap-2 rounded-2xl bg-blue-600 px-8 text-base font-bold text-white hover:bg-blue-500 transition-colors">
+            className="mt-6 flex h-14 items-center gap-2 rounded-2xl bg-blue-600 px-8 text-base font-bold text-white hover:bg-blue-700 transition-colors">
             See available jobs →
           </button>
         </div>
@@ -491,11 +491,11 @@ export default function OperatorHome() {
       {/* ── EMPTY: nothing ── */}
       {runningShown.length === 0 && groupsShown.length === 0 && canTake.length === 0 && !queueFailed && (
         <div className="flex flex-1 flex-col items-center justify-center px-4 pb-4 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/5">
-            <CheckCircle2 className="h-9 w-9 text-slate-500" />
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-card">
+            <CheckCircle2 className="h-9 w-9 text-muted-foreground" />
           </div>
-          <p className="text-2xl font-bold text-white">No work assigned</p>
-          <p className="mt-2 text-slate-500">Ask the planner to assign a job, or scan a job card.</p>
+          <p className="text-2xl font-bold text-foreground">No work assigned</p>
+          <p className="mt-2 text-muted-foreground">Ask the planner to assign a job, or scan a job card.</p>
         </div>
       )}
 
@@ -503,13 +503,13 @@ export default function OperatorHome() {
       <div className="flex-1" />
 
       {/* Bottom action buttons */}
-      <div className="border-t border-white/10 px-4 py-3 space-y-2">
+      <div className="border-t border-border px-4 py-3 space-y-2">
         <div className="grid grid-cols-2 gap-2">
           {canTake.length > 0 && runningShown.length === 0 && groupsShown.length === 0 ? null : (
             <button
               type="button"
               onClick={() => setShowTake(true)}
-              className="flex h-11 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 text-sm font-semibold text-slate-300 hover:bg-white/10 transition-colors">
+              className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold text-foreground hover:bg-muted transition-colors">
               Take a job
               {canTake.length > 0 && <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">{canTake.length}</span>}
             </button>
@@ -517,24 +517,24 @@ export default function OperatorHome() {
           <button
             type="button"
             onClick={() => setShowDone(true)}
-            className="flex h-11 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 text-sm font-semibold text-slate-300 hover:bg-white/10 transition-colors col-span-full">
+            className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold text-foreground hover:bg-muted transition-colors col-span-full">
             <Clock className="h-4 w-4" />
             Done today
-            {history.length > 0 && <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs font-bold text-slate-300">{history.length}</span>}
+            {history.length > 0 && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-bold text-foreground">{history.length}</span>}
           </button>
         </div>
       </div>
 
       {/* Bottom status bar */}
       {firstRunning && (
-        <div className="border-t border-white/10 bg-[#0a1020] px-4 py-2.5">
+        <div className="border-t border-border bg-card px-4 py-2.5">
           <div className="flex items-center gap-2 text-sm">
             <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-            <span className="font-medium text-emerald-400">Active</span>
-            <span className="text-slate-500">·</span>
-            <span className="truncate text-slate-300">{firstRunning.itemName ?? firstRunning.itemCode}</span>
-            <span className="text-slate-500">·</span>
-            <span className="font-mono text-xs text-slate-500">{firstRunning.woNo}</span>
+            <span className="font-medium text-emerald-700">Active</span>
+            <span className="text-muted-foreground">·</span>
+            <span className="truncate text-foreground">{firstRunning.itemName ?? firstRunning.itemCode}</span>
+            <span className="text-muted-foreground">·</span>
+            <span className="font-mono text-xs text-muted-foreground">{firstRunning.woNo}</span>
           </div>
         </div>
       )}

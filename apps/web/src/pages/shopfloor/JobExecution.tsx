@@ -442,7 +442,7 @@ export default function JobExecution() {
           </div>
           <div className="rounded-xl bg-slate-100 border border-slate-200 p-4">
             <p className="text-5xl font-bold text-slate-700">{remaining}</p>
-            <p className="text-slate-500 mt-1 text-sm font-medium">Remaining</p>
+            <p className="text-muted-foreground mt-1 text-sm font-medium">Remaining</p>
           </div>
         </div>
 
@@ -509,7 +509,7 @@ export default function JobExecution() {
               <div className="grid grid-cols-2 gap-3">
                 <Button
                   size="lg"
-                  className={cn('text-white font-bold', pieceMode ? 'bg-amber-500 hover:bg-amber-600 text-lg' : 'bg-amber-500 hover:bg-amber-600 text-xl')}
+                  className={cn('text-foreground font-bold', pieceMode ? 'bg-amber-500 hover:bg-amber-600 text-lg' : 'bg-amber-500 hover:bg-amber-600 text-xl')}
                   style={{ height: pieceMode ? '56px' : '64px' }}
                   onClick={() => { setPauseReason(''); setPauseOpen(true) }}
                 >
