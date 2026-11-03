@@ -33,6 +33,7 @@ import { NcProgramDialog } from './NcProgramDialog'
 import { RoutingHistoryDialog } from './RoutingHistoryDialog'
 import { PlanWithAiButton, DimensionLinksCard } from './RoutingPlanAndLinks'
 import { RevertButton, useEditMode } from '@/components/shared/EditMode'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { RoutingProcessEditor } from './RoutingProcessEditor'
 import { formatDate } from '@/lib/utils'
 
@@ -419,12 +420,13 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
 
   // ─────────────────────────────────────────────────────────────────────────
 
-  if (isLoading || !routing) {
+  if (isLoading) return <MachineLoader label="Loading routing..." size="sm" />
+  if (!routing) {
     return (
       <Card>
         <CardContent className="flex flex-col items-center justify-center py-10 text-muted-foreground">
           <GitBranch className="mb-2 h-8 w-8 opacity-40" />
-          <p className="text-sm">Loading routing…</p>
+          <p role="alert" className="text-sm text-destructive">Unable to load routing. Reload the page to try again.</p>
         </CardContent>
       </Card>
     )

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useForm, Controller, useFieldArray } from 'react-hook-form'
 import { Truck, Send, XCircle, CheckCircle, Plus, Trash2, PackageCheck } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
@@ -175,7 +176,7 @@ export default function PurchaseOrderDetail() {
   const totalItems = po?.summary?.itemCount ?? 0
   const receiptPct = po?.summary?.receiptPct ?? 0
 
-  if (isLoading) return <div className="p-8 text-center text-muted-foreground">Loading...</div>
+  if (isLoading) return <MachineLoader label="Loading purchase order..." />
   if (!po) return <div className="p-8 text-center text-muted-foreground">PO not found</div>
 
   return (

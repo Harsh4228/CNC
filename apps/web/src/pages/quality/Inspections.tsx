@@ -4,6 +4,7 @@ import { ColumnDef } from '@tanstack/react-table'
 import { Plus, Eye } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Modal } from '@/components/shared/Modal'
@@ -121,7 +122,7 @@ export default function Inspections() {
         footer={<Button variant="outline" onClick={() => setViewId(null)}>Close</Button>}
       >
         {viewLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <MachineLoader label="Loading inspection..." size="sm" />
         ) : viewError ? (
           <p className="text-sm text-destructive">{(viewError as any)?.response?.data?.message || 'Could not load the inspection'}</p>
         ) : viewItem ? (

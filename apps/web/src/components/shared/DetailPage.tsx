@@ -60,7 +60,7 @@ export function DetailHeader({ breadcrumbs, title, badges, subtitle, backTo, can
   return (
     <>
       {breadcrumbs?.length ? (
-        <nav className="mb-4 flex items-center gap-1 text-sm text-muted-foreground">
+        <nav className="mb-4 flex flex-wrap items-center gap-1 break-words text-sm text-muted-foreground">
           {breadcrumbs.map((c, i) => (
             <span key={i} className="flex items-center gap-1">
               {i > 0 && <ChevronRight className="h-3.5 w-3.5" />}
@@ -73,7 +73,7 @@ export function DetailHeader({ breadcrumbs, title, badges, subtitle, backTo, can
       ) : null}
 
       {/* Sticky under the app's top bar; same white bar in both modes — edit mode = indigo line + "Edit mode" badge */}
-      <div className={`sticky top-16 z-20 -mx-6 bg-background/95 px-6 pb-2 pt-3 backdrop-blur ${editing ? 'border-b-2 border-indigo-500 shadow-sm' : 'border-b'}`}>
+      <div className={`sticky top-16 z-20 -mx-4 bg-background/95 px-4 md:-mx-6 md:px-6 pb-2 pt-3 backdrop-blur ${editing ? 'border-b-2 border-indigo-500 shadow-sm' : 'border-b'}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">

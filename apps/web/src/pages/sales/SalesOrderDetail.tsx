@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { Plus, Trash2, XCircle, CheckCircle2, Package, Factory } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
@@ -106,7 +107,7 @@ export default function SalesOrderDetail() {
     onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
   })
 
-  if (isLoading) return <div className="flex h-48 items-center justify-center text-muted-foreground">Loading…</div>
+  if (isLoading) return <MachineLoader label="Loading sales order..." />
 
   return (
     <div className="space-y-6">

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -65,7 +66,7 @@ export default function OperatorShiftReport() {
       />
 
       {!ready && <p className="text-sm text-muted-foreground">Choose an operator to see the report.</p>}
-      {report.isLoading && ready && <p className="text-sm text-muted-foreground">Loading…</p>}
+      {report.isLoading && ready && <MachineLoader label="Loading report..." />}
       {report.isError && <Alert variant="destructive"><AlertDescription>{errText(report.error)}</AlertDescription></Alert>}
 
       {r && <OperatorShiftReportBody r={r} />}

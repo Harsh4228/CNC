@@ -4,6 +4,7 @@ import { Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Modal } from '@/components/shared/Modal'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { toast } from '@/components/ui/use-toast'
 import { cn } from '@/lib/utils'
 import { productionApi, shopfloorApi } from '@/lib/api'
@@ -52,7 +53,7 @@ export function PreemptDialog({ open, onOpenChange, runningTaskId, machineId, ma
       </>}>
       <div className="space-y-3">
         <p className="text-sm text-muted-foreground">The task running now is paused with its piece left in the machine. It goes back to the queue and the P1 task is next.</p>
-        {queues.isLoading && <p className="text-sm text-muted-foreground">Loading tasks…</p>}
+        {queues.isLoading && <MachineLoader label="Loading tasks..." size="sm" />}
         {!queues.isLoading && candidates.length === 0 && <p className="text-sm text-muted-foreground">No other task is waiting for this machine.</p>}
         <div className="max-h-64 space-y-2 overflow-y-auto">
           {candidates.map(t => (

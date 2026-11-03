@@ -2,6 +2,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { FormPage } from '@/components/shared/FormPage'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -65,7 +66,7 @@ export default function MaterialForm() {
   if (!id) return <MaterialFormBody editing={null} />
   const row: MaterialRow | undefined = stateRow ?? (data?.items as MaterialRow[] | undefined)?.find((m) => m.id === id)
   if (!row) {
-    return <p className="p-6 text-sm text-muted-foreground">{isLoading ? 'Loading…' : 'Material not found.'}</p>
+    return isLoading ? <MachineLoader label="Loading material..." /> : <p className="p-6 text-sm text-muted-foreground">Material not found.</p>
   }
   return <MaterialFormBody editing={row} />
 }

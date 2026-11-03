@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FormField } from '@/components/shared/FormField'
 import { toast } from '@/components/ui/use-toast'
@@ -26,17 +26,7 @@ export default function NCRDetail() {
 
   const isOpen = (ncr as any)?.status === 'OPEN'
 
-  if (isLoading) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-8 w-48" />
-        <div className="grid gap-6 md:grid-cols-2">
-          <Skeleton className="h-40 w-full" />
-          <Skeleton className="h-40 w-full" />
-        </div>
-      </div>
-    )
-  }
+  if (isLoading) return <MachineLoader label="Loading NCR..." />
 
   return (
     <div className="space-y-6">

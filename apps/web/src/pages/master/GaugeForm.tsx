@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
@@ -58,7 +59,7 @@ export default function GaugeForm() {
     onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
   })
 
-  if (id && isLoading) return <div className="p-6 text-sm text-muted-foreground">Loading...</div>
+  if (id && isLoading) return <MachineLoader label="Loading gauge..." />
   if (id && !editing) return <div className="p-6 text-sm text-muted-foreground">Gauge not found.</div>
 
   return (

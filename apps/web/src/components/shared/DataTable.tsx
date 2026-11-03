@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/table'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from './MachineLoader'
 import { ChevronLeft, ChevronRight, Search, Inbox } from 'lucide-react'
 
 interface DataTableProps<TData, TValue> {
@@ -72,11 +72,11 @@ export function DataTable<TData, TValue>({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4" aria-busy={isLoading}>
       {(searchable || toolbar) && (
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           {searchable && (
-            <div className="relative max-w-sm">
+            <div className="relative w-full min-w-0 sm:max-w-sm">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder={searchPlaceholder}
@@ -86,12 +86,16 @@ export function DataTable<TData, TValue>({
               />
             </div>
           )}
-          {toolbar && <div className="flex items-center gap-2">{toolbar}</div>}
+          {toolbar && <div className="flex max-w-full flex-wrap items-center gap-2">{toolbar}</div>}
         </div>
       )}
 
-      <div className="rounded-md border">
-        <Table>
+      <div className="min-w-0 max-w-full">
+        {isLoading ? (
+          <div className="flex min-h-48 items-center rounded-lg border border-border">
+            <MachineLoader label="Loading records..." size="sm" />
+          </div>
+        ) : <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -106,17 +110,7 @@ export function DataTable<TData, TValue>({
             ))}
           </TableHeader>
           <TableBody>
-            {isLoading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <TableRow key={i}>
-                  {columns.map((_, j) => (
-                    <TableCell key={j}>
-                      <Skeleton className="h-5 w-full" />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : table.getRowModel().rows.length > 0 ? (
+            {table.getRowModel().rows.length > 0 ? (
               table.getRowModel().rows.map((row) => (
                 <TableRow
                   key={row.id}
@@ -142,16 +136,16 @@ export function DataTable<TData, TValue>({
               </TableRow>
             )}
           </TableBody>
-        </Table>
+        </Table>}
       </div>
 
       {pagination && pagination.totalPages > 1 && (
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">
             Showing {Math.min((pagination.page - 1) * pagination.limit + 1, pagination.total)}–
             {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} results
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"

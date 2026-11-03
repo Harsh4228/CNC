@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { ColumnDef } from '@tanstack/react-table'
 import { Eye, PackageCheck, CheckCircle, XCircle, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
 import { Button } from '@/components/ui/button'
@@ -129,7 +130,7 @@ export default function GoodsReceipt() {
         description={grnDetail ? `${grnDetail.vendor?.name || ''} • ${formatDate(grnDetail.receivedDate)}` : ''}
       >
         {detailLoading ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Loading...</p>
+          <MachineLoader label="Loading goods receipts..." size="sm" />
         ) : grnDetail ? (
           <div className="space-y-4">
             {/* Header Info */}

@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Wrench, Calendar, BarChart2, Layers, IndianRupee } from 'lucide-react'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { masterApi, maintenanceApi, productionApi } from '@/lib/api'
@@ -129,20 +129,7 @@ function MachineDetailPage() {
 
   // ─────────────────────────────────────────────────────────────────────────
 
-  if (isLoading) {
-    return (
-      <div className="space-y-4">
-        <div className="space-y-3">
-          <Skeleton className="h-8 w-64" />
-          <Skeleton className="h-4 w-48" />
-        </div>
-        <div className="grid gap-4 md:grid-cols-2">
-          <Skeleton className="h-64 w-full" />
-          <Skeleton className="h-64 w-full" />
-        </div>
-      </div>
-    )
-  }
+  if (isLoading) return <MachineLoader label="Loading machine..." />
 
   return (
     <div className="space-y-4">

@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, Download, FileText, Printer } from 'lucide-r
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { LoadError } from '@/components/shopfloor/LoadError'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { masterApi, reportsApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
@@ -107,7 +108,7 @@ export default function OperatorMyReport() {
         {!user?.employeeId ? (
           <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Your login is not linked to an employee — ask the admin to link it to see your report.</p>
         ) : report.isLoading || (!r && shiftsQ.isLoading) ? (
-          <p className="py-10 text-center text-muted-foreground">Loading your report…</p>
+          <MachineLoader label="Loading your report..." />
         ) : report.isError && !r ? (
           <LoadError what="your report" onRetry={() => void report.refetch()} retrying={report.isFetching} />
         ) : r ? (

@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { AiProgress } from '@/components/shared/AiProgress'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { EDITABLE, CHANGED, EDIT_ACTION, useEditMode, useEditSection } from '@/components/shared/EditMode'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, runAiJob } from '@/lib/api'
@@ -340,7 +341,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
     String(a.balloonNo ?? '~').localeCompare(String(b.balloonNo ?? '~'), undefined, { numeric: true })), [dims])
 
   // ── Empty states ──
-  if (drawingsLoading) return <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>
+  if (drawingsLoading) return <MachineLoader label="Loading dimensions..." size="sm" />
   if (!drawing || !revId) {
     return (
       <div className="flex flex-col items-center justify-center rounded-md border border-dashed py-12 text-center text-muted-foreground">
@@ -483,7 +484,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
       <Card>
         <CardContent className="p-0">
           {isLoading ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">Loading dimensions…</p>
+            <MachineLoader label="Loading dimensions..." size="sm" />
           ) : sorted.length === 0 && newRows.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">
               <p>No dimensions yet.</p>
@@ -652,4 +653,3 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
     </div>
   )
 }
-

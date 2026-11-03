@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Cpu, DollarSign, Package, Send, TrendingUp, Activity } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
+import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { KPICard } from '@/components/shared/KPICard'
 import { dashboardApi } from '@/lib/api'
@@ -14,11 +15,25 @@ const stagger = {
 }
 
 export default function OwnerDashboard() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['dashboard', 'owner'],
     queryFn: dashboardApi.getOwner,
     refetchInterval: 60_000,
   })
+
+  if (isLoading || (isError && !data)) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Owner Dashboard" description="Business at a glance" breadcrumbs={[{ label: 'Dashboard' }]} />
+        {isLoading ? <MachineLoader label="Loading dashboard..." className="min-h-[calc(100dvh-16rem)]" /> : (
+          <div role="alert" className="rounded-lg border border-destructive/30 p-4">
+            <p className="mb-3 text-sm text-destructive">Unable to load dashboard metrics.</p>
+            <Button variant="outline" onClick={() => refetch()}>Try again</Button>
+          </div>
+        )}
+      </div>
+    )
+  }
 
   const machineStatuses = [
     { label: 'Running',   count: data?.machines?.running,   dot: 'bg-emerald-500', text: 'text-emerald-600', bg: 'bg-emerald-50 border-emerald-200' },
@@ -36,18 +51,18 @@ export default function OwnerDashboard() {
 
       {/* Machine Status — horizontal pill strip */}
       <motion.div variants={stagger.container} initial="initial" animate="animate"
-        className="grid grid-cols-3 gap-4"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-3"
       >
         {machineStatuses.map((item) => (
-          <motion.div key={item.label} variants={stagger.item}>
-            <div className={cn('rounded-xl border p-5 flex items-center gap-4', item.bg)}>
+          <motion.div key={item.label} variants={stagger.item} className="min-w-0">
+            <div className={cn('h-full min-w-0 rounded-xl border p-5 flex items-center gap-4', item.bg)}>
               <div className={cn('h-10 w-10 rounded-full flex items-center justify-center', item.dot, 'opacity-20')} />
               <div className="relative -ml-12">
                 <div className={cn('h-3 w-3 rounded-full absolute top-1.5 left-1.5', item.dot)} />
               </div>
               <div className="ml-4">
                 {isLoading
-                  ? <Skeleton className="h-9 w-12 mb-1" />
+                  ? <MachineLoader size="sm" />
                   : <p className={cn('text-4xl font-bold', item.text)}>{item.count ?? 0}</p>
                 }
                 <p className="text-sm text-muted-foreground font-medium">{item.label}</p>
@@ -72,7 +87,7 @@ export default function OwnerDashboard() {
             description: data?.overdueInvoicesCount ? `${data.overdueInvoicesCount} invoice(s) past due` : undefined,
           }] : []),
         ].map((kpi, i) => (
-          <motion.div key={kpi.title} variants={stagger.item}>
+          <motion.div key={kpi.title} variants={stagger.item} className="min-w-0">
             <KPICard {...kpi} value={isLoading ? '—' : kpi.value} />
           </motion.div>
         ))}
@@ -91,7 +106,7 @@ export default function OwnerDashboard() {
           <CardContent>
             {isLoading ? (
               <div className="space-y-2">
-                {[1,2,3].map(i => <Skeleton key={i} className="h-10 w-full" />)}
+                <MachineLoader label="Loading fleet..." size="sm" />
               </div>
             ) : (
               <div className="space-y-3">
@@ -128,12 +143,12 @@ export default function OwnerDashboard() {
             </CardHeader>
             <CardContent className="space-y-5">
               {isLoading ? (
-                <Skeleton className="h-24" />
+                <MachineLoader label="Loading revenue..." size="sm" />
               ) : (
                 <>
                   <div>
                     <p className="text-xs text-muted-foreground mb-1">Outstanding Receivables</p>
-                    <p className="text-3xl font-bold text-emerald-600">
+                    <p className="break-words text-2xl sm:text-3xl font-bold text-emerald-600">
                       {formatCurrency(data?.outstandingReceivables ?? 0)}
                     </p>
                   </div>
@@ -142,7 +157,7 @@ export default function OwnerDashboard() {
                       { label: 'Overdue', value: formatCurrency(data?.overdueInvoicesAmount ?? 0), color: 'text-red-600' },
                       { label: 'Pending deliveries', value: `${data?.pendingDeliveries ?? 0} orders`, color: 'text-amber-600' },
                     ].map(row => (
-                      <div key={row.label} className="flex items-center justify-between">
+                      <div key={row.label} className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs text-muted-foreground">{row.label}</span>
                         <span className={cn('text-sm font-semibold', row.color)}>{row.value}</span>
                       </div>

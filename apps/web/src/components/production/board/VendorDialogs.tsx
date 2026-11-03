@@ -6,7 +6,7 @@ import { FormField } from '@/components/shared/FormField'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { toast } from '@/components/ui/use-toast'
 import { productionApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -123,7 +123,7 @@ export function ReceiveFromVendorDialog({ task, onClose }: { task: TaskSummary |
         </Button>
       </>}>
       <div className="space-y-4">
-        {pieces.isLoading ? <Skeleton className="h-32 w-full" /> : atVendor.length === 0 ? (
+        {pieces.isLoading ? <MachineLoader label="Loading vendor pieces..." size="sm" /> : atVendor.length === 0 ? (
           <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">No piece of this task is at the vendor.</p>
         ) : (<>
           <div className="flex flex-wrap items-center gap-2">
@@ -154,4 +154,3 @@ export function ReceiveFromVendorDialog({ task, onClose }: { task: TaskSummary |
     </Modal>
   )
 }
-

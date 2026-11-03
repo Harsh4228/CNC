@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { KPICard } from '@/components/shared/KPICard'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { financeApi } from '@/lib/api'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { TrendingUp, IndianRupee, Clock, Receipt } from 'lucide-react'
@@ -22,9 +22,9 @@ export default function CostAnalysis() {
         breadcrumbs={[{ label: 'Finance' }, { label: 'Revenue Summary' }]}
       />
 
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
         {isLoading ? (
-          Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-32" />)
+          <div className="col-span-full"><MachineLoader label="Loading revenue..." /></div>
         ) : (
           <>
             <KPICard title="Monthly Revenue" value={formatCurrency(data?.monthlyRevenue ?? 0)} icon={IndianRupee} color="green" />
@@ -39,7 +39,7 @@ export default function CostAnalysis() {
       <Card>
         <CardHeader><CardTitle>Current Period</CardTitle></CardHeader>
         <CardContent>
-          {isLoading ? <Skeleton className="h-24" /> : (
+          {isLoading ? <MachineLoader label="Loading period..." size="sm" /> : (
             <div className="grid grid-cols-3 gap-6 text-center">
               <div>
                 <p className="text-sm text-muted-foreground">Period</p>
@@ -67,7 +67,7 @@ export default function CostAnalysis() {
         <Card>
           <CardHeader><CardTitle>Revenue vs Collection</CardTitle></CardHeader>
           <CardContent>
-            {isLoading ? <Skeleton className="h-32" /> : (
+            {isLoading ? <MachineLoader label="Loading collections..." size="sm" /> : (
               <div className="space-y-4">
                 {[
                   { label: 'Total Billed', value: data?.monthlyRevenue ?? 0, color: 'bg-blue-500', pct: 100 },
@@ -105,9 +105,9 @@ export default function CostAnalysis() {
         <Card>
           <CardHeader><CardTitle>Outstanding Summary</CardTitle></CardHeader>
           <CardContent>
-            {isLoading ? <Skeleton className="h-32" /> : (
+            {isLoading ? <MachineLoader label="Loading outstanding balance..." size="sm" /> : (
               <div className="flex flex-col items-center justify-center py-6 space-y-2">
-                <p className="text-5xl font-bold text-red-600">{formatCurrency(data?.totalOutstanding ?? 0)}</p>
+                <p className="max-w-full break-words text-3xl 2xl:text-5xl font-bold text-red-600">{formatCurrency(data?.totalOutstanding ?? 0)}</p>
                 <p className="text-sm text-muted-foreground">total outstanding across all periods</p>
                 <p className="text-xs text-muted-foreground mt-2">
                   Includes SENT, PARTIALLY_PAID, and OVERDUE invoices

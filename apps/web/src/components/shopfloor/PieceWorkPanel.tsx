@@ -7,6 +7,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/shared/Modal'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
@@ -198,7 +199,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
         </Button>
       </div>
     ) : (
-      <div className="rounded-xl border bg-card p-5 text-center text-muted-foreground">Loading lots and pieces…</div>
+      <MachineLoader label="Loading lots and pieces..." size="sm" />
     )
   }
 

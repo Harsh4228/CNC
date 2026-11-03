@@ -327,7 +327,7 @@ export default function OperatorHome() {
             <Button variant="outline" className="h-11" onClick={() => refetchQueue()}>Try again</Button>
           </div>
         )}
-        {(loadingQueue || loadingMy) && <div className="flex justify-center py-8"><MachineLoader label="Loading your work..." /></div>}
+        {(loadingQueue || loadingMy) && <MachineLoader label="Loading your work..." />}
 
         {/* ── MY WORK ── */}
         {tab === 'work' && !loadingQueue && (

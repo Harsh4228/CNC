@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { shopfloorApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import type { StopReason } from '@/types/production'
 
 /** The admin's pause / stop reasons (Admin → Settings → Machine stop reasons) for one kind of popup */
@@ -19,7 +20,7 @@ export const reasonText = (r: StopReason, details: string) => (details ? `${r.la
 export function StopReasonPicker({ reasons, value, onChange, loading, tone }: {
   reasons: StopReason[]; value: StopReason | null; onChange: (r: StopReason) => void; loading?: boolean; tone: 'amber' | 'red'
 }) {
-  if (loading) return <p className="py-6 text-center text-sm text-muted-foreground">Loading reasons…</p>
+  if (loading) return <MachineLoader label="Loading reasons..." size="sm" />
   return (
     <div className="grid grid-cols-2 gap-2">
       {reasons.map((r) => {

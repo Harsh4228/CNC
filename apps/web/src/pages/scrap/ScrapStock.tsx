@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Scale, Factory, HandCoins, Wallet, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { KPICard } from '@/components/shared/KPICard'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -48,7 +49,7 @@ export default function ScrapStock() {
           {t && t.stockValue > 0 && <p className="text-sm text-muted-foreground">Stock worth about <b className="text-foreground">{formatCurrency(t.stockValue)}</b> at the type prices</p>}
         </div>
         {isLoading ? (
-          <p className="p-8 text-center text-sm text-muted-foreground">Loading...</p>
+          <MachineLoader label="Loading scrap stock..." />
         ) : !data?.types.length ? (
           <div className="p-8 text-center text-sm text-muted-foreground">
             <p>No scrap types yet.</p>

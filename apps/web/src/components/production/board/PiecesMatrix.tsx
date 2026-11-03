@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { productionApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -60,7 +60,7 @@ export function PiecesMatrix({ woId }: { woId: string }) {
     vendor: all.filter((p) => Object.values(p.ops).some((c) => c.state === 'AT_VENDOR')).length,
   }), [all])
 
-  if (isLoading) return <div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-8 w-full" />)}</div>
+  if (isLoading) return <MachineLoader label="Loading pieces..." size="sm" />
   if (!all.length) {
     return (
       <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">

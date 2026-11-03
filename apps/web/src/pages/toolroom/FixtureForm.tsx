@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -67,7 +68,7 @@ export default function FixtureForm() {
   })
 
   if (id && !editing) {
-    return <p className="p-6 text-sm text-muted-foreground">{isLoading ? 'Loading…' : 'Fixture not found.'}</p>
+    return isLoading ? <MachineLoader label="Loading fixture..." /> : <p className="p-6 text-sm text-muted-foreground">Fixture not found.</p>
   }
 
   return (

@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -39,7 +40,7 @@ export default function ToolForm() {
   if (!id) return <ToolFormBody editing={null} />
   const row: Tool | undefined = stateRow ?? (data?.items as Tool[] | undefined)?.find((t) => t.id === id)
   if (!row) {
-    return <p className="p-6 text-sm text-muted-foreground">{isLoading ? 'Loading…' : 'Tool not found.'}</p>
+    return isLoading ? <MachineLoader label="Loading tool..." /> : <p className="p-6 text-sm text-muted-foreground">Tool not found.</p>
   }
   return <ToolFormBody editing={row} />
 }

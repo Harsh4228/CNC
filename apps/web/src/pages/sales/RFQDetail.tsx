@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, FileText, Plus, Trash2 } from 'lucide-react'
 import { useForm, Controller } from 'react-hook-form'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
@@ -91,7 +92,7 @@ export default function RFQDetail() {
   const items: any[] = rfq?.items ?? []
   const canCreateQuot = isOpen && items.length > 0
 
-  if (isLoading) return <div className="flex h-48 items-center justify-center text-muted-foreground">Loading…</div>
+  if (isLoading) return <MachineLoader label="Loading RFQ..." />
 
   return (
     <div className="space-y-6">

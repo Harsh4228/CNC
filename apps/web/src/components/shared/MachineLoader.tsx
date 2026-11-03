@@ -4,20 +4,25 @@ import { cn } from '@/lib/utils'
 interface Props {
   fullScreen?: boolean
   label?: string
+  className?: string
+  /** Compact for cards/dialogs; other sizes center in the page content area. */
+  size?: 'sm' | 'md' | 'lg'
 }
 
-export function MachineLoader({ fullScreen, label }: Props) {
+export function MachineLoader({ fullScreen, label, className, size = 'md' }: Props) {
   return (
     <div
       role="status"
       aria-label={label || 'Loading'}
       className={cn(
-        'flex flex-col items-center justify-center gap-6',
+        'flex w-full min-w-0 flex-col items-center justify-center gap-4 px-4 py-6',
+        size === 'sm' ? 'min-h-32' : 'min-h-[calc(100dvh-16rem)]',
         fullScreen && 'fixed inset-0 z-50 bg-background',
+        className,
       )}
     >
       {/* CNC Spindle SVG */}
-      <div className="relative w-28 h-28">
+      <div className={cn('relative shrink-0', { sm: 'h-12 w-12', md: 'h-20 w-20', lg: 'h-28 w-28' }[size])}>
         {/* Outer static gear ring */}
         <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full" fill="none">
           {/* Gear teeth */}
@@ -76,7 +81,7 @@ export function MachineLoader({ fullScreen, label }: Props) {
       </div>
 
       {/* Toolpath scanlines */}
-      <div className="flex flex-col gap-1.5 w-32">
+      <div className={cn('flex max-w-full flex-col gap-1.5', size === 'sm' ? 'w-16' : 'w-32')}>
         {[0, 0.25].map((delay, i) => (
           <div key={i} className="h-0.5 w-full rounded-full bg-muted overflow-hidden">
             <motion.div
@@ -90,7 +95,7 @@ export function MachineLoader({ fullScreen, label }: Props) {
       </div>
 
       {label && (
-        <p className="text-xs text-muted-foreground tracking-widest uppercase">{label}</p>
+        <p className="max-w-full break-words px-2 text-center text-xs text-muted-foreground tracking-widest uppercase">{label}</p>
       )}
     </div>
   )

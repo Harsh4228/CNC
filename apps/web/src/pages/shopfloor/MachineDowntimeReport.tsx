@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { MachineCombobox } from '@/components/shared/MachineCombobox'
 import { shopfloorApi } from '@/lib/api'
 import { formatDateTime } from '@/lib/utils'
@@ -92,7 +92,7 @@ export default function MachineDowntimeReport() {
         <CardHeader><CardTitle>Downtime by Category — {date}</CardTitle></CardHeader>
         <CardContent>
           {isLoading ? (
-            <Skeleton className="h-40" />
+            <MachineLoader label="Loading downtime summary..." size="sm" />
           ) : failed ? (
             <LoadError what="the downtime report" onRetry={() => refetch()} retrying={isFetching} />
           ) : (
@@ -121,7 +121,7 @@ export default function MachineDowntimeReport() {
         <CardHeader><CardTitle>Hourly Breakdown (minutes per slot)</CardTitle></CardHeader>
         <CardContent>
           {isLoading ? (
-            <Skeleton className="h-64" />
+            <MachineLoader label="Loading downtime report..." size="sm" />
           ) : failed ? (
             notLoaded
           ) : (
@@ -179,7 +179,7 @@ export default function MachineDowntimeReport() {
         <CardHeader><CardTitle>Downtime Events Log</CardTitle></CardHeader>
         <CardContent>
           {isLoading ? (
-            <Skeleton className="h-40" />
+            <MachineLoader label="Loading downtime..." size="sm" />
           ) : failed ? (
             notLoaded
           ) : downtimeRows.length === 0 ? (

@@ -98,7 +98,7 @@ export default function OperatorMaterial() {
           </div>
 
           <div className="flex flex-1 flex-col bg-slate-50/50 p-3 sm:p-4">
-            {isLoading ? <div className="m-auto py-8"><MachineLoader label="Loading your requests..." /></div>
+            {isLoading ? <div className="m-auto w-full py-8"><MachineLoader label="Loading your requests..." size="sm" /></div>
               : isError && !data ? <LoadError what="material requests" onRetry={() => void refetch()} retrying={isFetching} />
               : rows.length === 0 ? (
                 <div className="m-auto max-w-sm py-12 text-center">

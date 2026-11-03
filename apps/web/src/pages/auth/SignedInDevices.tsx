@@ -3,6 +3,7 @@ import { formatDistanceToNow } from 'date-fns'
 import { Laptop, Smartphone, MonitorSmartphone, LogOut, ShieldCheck } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
 import { authApi } from '@/lib/api'
@@ -83,7 +84,7 @@ export function SignedInDevices() {
       </CardHeader>
       <CardContent>
         {isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <MachineLoader label="Loading devices..." size="sm" />
         ) : (
           <ul className="divide-y">
             {sessions.map((s) => {

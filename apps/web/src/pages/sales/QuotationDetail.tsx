@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { QuotationTermsCard } from '@/components/sales/QuotationTermsCard'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
@@ -297,7 +298,7 @@ export default function QuotationDetail() {
     onError: (err: any) => toast({ title: 'Error', description: errMsg(err), variant: 'destructive' }),
   })
 
-  if (isLoading) return <div className="flex h-48 items-center justify-center text-muted-foreground">Loading…</div>
+  if (isLoading) return <MachineLoader label="Loading quotation..." />
 
   const costInput = (name: keyof ItemFormData, label: string, fromRouting?: number) => (
     <FormField label={label}>

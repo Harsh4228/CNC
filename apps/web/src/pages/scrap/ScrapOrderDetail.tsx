@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Badge } from '@/components/ui/badge'
 import { scrapApi } from '@/lib/api'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
@@ -24,7 +25,7 @@ export default function ScrapOrderDetail() {
   const { id = '' } = useParams<{ id: string }>()
   const { data, isLoading, isError } = useQuery<Detail>({ queryKey: ['scrap-order', id], queryFn: () => scrapApi.getOrder(id), enabled: !!id })
 
-  if (isLoading) return <p className="p-6 text-sm text-muted-foreground">Loading...</p>
+  if (isLoading) return <MachineLoader label="Loading scrap order..." />
   if (isError || !data) return <p className="p-6 text-sm text-muted-foreground">No scrap is expected or booked for this order.</p>
   const st = SO_STATUS[data.status as SoScrapStatus]
 

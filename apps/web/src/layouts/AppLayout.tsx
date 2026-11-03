@@ -33,7 +33,7 @@ export function AppLayout() {
   if (user?.role === 'CUSTOMER') return <Navigate to="/portal/orders" replace />
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-dvh min-w-0 bg-background">
       <Sidebar
         collapsed={!sidebarOpen && !mobileNavOpen}
         onToggle={mobileNavOpen ? () => setMobileNavOpen(false) : toggleSidebar}
@@ -50,20 +50,20 @@ export function AppLayout() {
 
       <Topbar
         onMenuToggle={() => setMobileNavOpen((o) => !o)}
-        onSidebarToggle={toggleSidebar}
         mobileNavOpen={mobileNavOpen}
         sidebarOpen={sidebarOpen}
       />
 
       <main
         className={cn(
-          'pt-16 transition-all duration-300',
+          'min-w-0 pt-16 transition-all duration-300',
           sidebarOpen ? 'md:ml-64' : 'md:ml-16',
         )}
       >
-        <div className="p-4 md:p-6">
+        <div className="min-w-0 max-w-full p-4 md:p-6">
           <AnimatePresence mode="wait">
             <motion.div
+              className="min-w-0 max-w-full"
               key={pathname}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}

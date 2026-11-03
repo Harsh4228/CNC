@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { storesApi } from '@/lib/api'
 import { formatDateTime, formatQty } from '@/lib/utils'
 
@@ -20,11 +22,17 @@ const Stat = ({ label, value, tone }: { label: string; value: string; tone?: str
 
 /** Item stock handed to the work order against what production made: good, rejected, still open — and what is unaccounted for. */
 export function ItemIssuedPanel({ woId }: { woId: string }) {
-  const { data, isLoading } = useQuery<Recon>({
+  const { data, isLoading, refetch } = useQuery<Recon>({
     queryKey: ['wo-item-recon', woId],
     queryFn: () => storesApi.getWorkOrderItemReconciliation(woId),
   })
-  if (isLoading || !data) return <p className="p-6 text-center text-sm text-muted-foreground">Loading...</p>
+  if (isLoading) return <MachineLoader label="Loading issued items..." size="sm" />
+  if (!data) return (
+    <div role="alert" className="space-y-3 p-4 text-sm">
+      <p className="text-destructive">Unable to load issued items.</p>
+      <Button variant="outline" onClick={() => refetch()}>Try again</Button>
+    </div>
+  )
 
   const u = data.workOrder.unit
   const short = data.issued < data.workOrder.qty
@@ -54,7 +62,7 @@ export function ItemIssuedPanel({ woId }: { woId: string }) {
         </p>
       )}
 
-      <div className="rounded-lg border">
+      <div className="max-w-full overflow-x-auto rounded-lg border">
         <p className="border-b px-4 py-2 text-sm font-medium">Issued to this work order</p>
         {data.issues.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted-foreground">Nothing issued yet.</p>

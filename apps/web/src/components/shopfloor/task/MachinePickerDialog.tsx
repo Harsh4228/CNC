@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Cpu } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/shared/Modal'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { masterApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
@@ -63,7 +64,7 @@ export function MachinePickerDialog({ open, onOpenChange, machineType, preferred
       </>}
     >
       <div className="space-y-2">
-        {isLoading && <p className="py-4 text-center text-sm text-muted-foreground">Loading machines…</p>}
+        {isLoading && <MachineLoader label="Loading machines..." size="sm" />}
         {isError && <p className="py-4 text-center text-sm text-red-700">Could not load the machines — try again.</p>}
         {!isLoading && !isError && machines.length === 0 && (
           <p className="py-4 text-center text-sm text-muted-foreground">No active {machineType ? machineType.replace(/_/g, ' ') + ' ' : ''}machine found. Ask the planner.</p>

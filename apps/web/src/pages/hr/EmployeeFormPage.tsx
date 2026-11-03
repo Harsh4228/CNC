@@ -5,6 +5,7 @@ import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Eye, EyeOff } from 'lucide-react'
 import { FormPage } from '@/components/shared/FormPage'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -87,7 +88,7 @@ export default function EmployeeFormPage() {
   const roleLocked = !!id && !!editing && (!editing.login || (!isAdmin && isPrivilegedRole(editing.login.role)))
   const roleChoices = roles.filter((r) => isAdmin || !r.privileged)
 
-  if (id && isLoading) return <div className="p-6 text-sm text-muted-foreground">Loading...</div>
+  if (id && isLoading) return <MachineLoader label="Loading employee..." />
   if (id && !editing) return <div className="p-6 text-sm text-muted-foreground">Employee not found.</div>
 
   return (

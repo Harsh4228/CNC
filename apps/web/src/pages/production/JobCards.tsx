@@ -17,7 +17,7 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Badge } from '@/components/ui/badge'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { productionApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
@@ -341,15 +341,7 @@ export default function JobCards() {
       />
 
       {loading && view === 'board' ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-xl" />)}
-          </div>
-          <Skeleton className="h-8 rounded-xl" />
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-44 rounded-xl" />)}
-          </div>
-        </div>
+        <MachineLoader label="Loading job cards..." />
       ) : view === 'board' ? (
         <div className="space-y-6">
           {/* ── KPI Strip ── */}

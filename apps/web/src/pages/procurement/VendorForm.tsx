@@ -2,6 +2,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { FormPage } from '@/components/shared/FormPage'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -66,7 +67,7 @@ export default function VendorForm() {
   if (!id) return <VendorFormBody editVendor={null} />
   const row: VendorRow | undefined = stateRow ?? (data as VendorRow | undefined)
   if (!row) {
-    return <p className="p-6 text-sm text-muted-foreground">{isLoading ? 'Loading…' : 'Vendor not found.'}</p>
+    return isLoading ? <MachineLoader label="Loading vendor..." /> : <p className="p-6 text-sm text-muted-foreground">Vendor not found.</p>
   }
   return <VendorFormBody editVendor={row} />
 }

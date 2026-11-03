@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { FormPage } from '@/components/shared/FormPage'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
 import { DRAWING_TYPES } from '@/components/shared/UploadDrawingDialog'
@@ -69,7 +70,7 @@ export default function EditDrawingPage() {
       submitLabel="Save Changes"
     >
       {isLoading || !drawing ? (
-        <p className="py-4 text-center text-sm text-muted-foreground">Loading...</p>
+        <MachineLoader label="Loading drawing..." size="sm" />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormField label="Drawing No" required error={errors.drawingNo?.message}>

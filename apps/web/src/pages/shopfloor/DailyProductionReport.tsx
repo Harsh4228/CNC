@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { MachineCombobox } from '@/components/shared/MachineCombobox'
 import { shopfloorApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -84,7 +84,7 @@ export default function DailyProductionReport() {
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <Skeleton className="h-96" />
+            <MachineLoader label="Loading production report..." size="sm" />
           ) : failed ? (
             <LoadError what="the report" onRetry={() => refetch()} retrying={isFetching} />
           ) : (

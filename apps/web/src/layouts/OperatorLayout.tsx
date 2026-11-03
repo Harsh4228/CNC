@@ -53,7 +53,7 @@ export function OperatorLayout() {
   const handleLogout = () => { void logout() }
 
   return (
-    <div className="operator-layout flex min-h-screen flex-col bg-muted/50">
+    <div className="operator-layout flex min-h-dvh min-w-0 flex-col bg-muted/50">
       {/* Narrow phones (below sm): tighter padding, long texts truncate and Logout shows as an icon — it always stays
           on screen. From sm up it looks as before. */}
       {/* A page can put its own title in the slot (the task screen: back, job, ⓘ) — then "Shop Floor" steps aside */}
@@ -97,7 +97,7 @@ export function OperatorLayout() {
         </div>
       </header>
 
-      <main className="flex-1 pb-16">
+      <main className="min-w-0 max-w-full flex-1 pb-24">
         <OperatorHeaderSlot.Provider value={headerSlot}>
           <Outlet />
         </OperatorHeaderSlot.Provider>

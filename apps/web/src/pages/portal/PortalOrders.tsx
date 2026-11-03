@@ -11,6 +11,7 @@ import api from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { BrandLogo } from '@/components/shared/BrandLogo'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 
 interface PortalOrderItem {
   id: string
@@ -223,8 +224,7 @@ export default function PortalOrders() {
 
         {isLoading && (
           <div className="text-center py-12 text-muted-foreground">
-            <Clock className="h-8 w-8 mx-auto mb-2 animate-spin" />
-            Loading your orders...
+            <MachineLoader label="Loading orders..." />
           </div>
         )}
 

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, ClipboardCheck, Clock, Ruler, RefreshCw, ShieldAlert, XCircle, Inbox } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -83,7 +84,7 @@ export default function FirstOffRequests() {
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
+            <MachineLoader label="Loading first-off requests..." size="sm" />
           ) : error ? (
             <p className="py-10 text-center text-sm text-destructive">{errMsg(error)}</p>
           ) : data.length === 0 ? (

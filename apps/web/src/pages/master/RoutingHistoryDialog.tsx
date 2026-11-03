@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Modal } from '@/components/shared/Modal'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Badge } from '@/components/ui/badge'
 import { masterApi } from '@/lib/api'
 import { formatDateTime } from '@/lib/utils'
@@ -38,7 +39,7 @@ export function RoutingHistoryDialog({ routingId, open, onOpenChange }: {
     <Modal open={open} onOpenChange={onOpenChange} title="Routing history" size="lg"
       description="Every approval is kept with its steps, newest first. Editing the routing never changes these.">
       {isLoading ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p>
+        <MachineLoader label="Loading history..." size="sm" />
       ) : history.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">Not approved yet — the first approval is recorded here.</p>
       ) : (

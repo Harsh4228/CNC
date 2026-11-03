@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { Upload, CheckCircle, Download, History, Pencil, Star, Sparkles } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
 import { UploadDrawingDialog, DRAWING_TYPES } from '@/components/shared/UploadDrawingDialog'
@@ -175,7 +176,7 @@ export default function Drawings() {
         description={historyDrawing?.item ? `${historyDrawing.item.code} — ${historyDrawing.item.name}` : 'Unassigned drawing'}
       >
         {historyLoading ? (
-          <p className="text-sm text-muted-foreground py-4 text-center">Loading...</p>
+          <MachineLoader label="Loading drawings..." />
         ) : (
           <div className="space-y-2 max-h-96 overflow-y-auto">
             {((historyData as any)?.revisions ?? []).length === 0 ? (

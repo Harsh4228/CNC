@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Lock, Pencil, Plus, Search, ShieldAlert, Trash2, Users } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -130,7 +131,7 @@ export default function RolesPermissions() {
           </CardHeader>
           <CardContent className="p-2">
             {isLoading ? (
-              <p className="p-3 text-sm text-muted-foreground">Loading…</p>
+              <MachineLoader label="Loading roles..." size="sm" />
             ) : (
               <ul className="space-y-1">
                 {roles.map((r) => (

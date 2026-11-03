@@ -2,6 +2,7 @@ import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ClipboardCheck, ExternalLink, Clock, Wrench, PauseCircle, Cog } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -115,6 +116,7 @@ export default function JobCardDetail() {
   const waitingMin = byActivity['WAITING']?.minutes ?? 0
   const hasTimeline = (timeline?.logs.length ?? 0) > 0
 
+  if (isLoading) return <MachineLoader label="Loading job card..." />
   if (error) {
     return (
       <div className="space-y-4">
@@ -256,7 +258,7 @@ export default function JobCardDetail() {
           {legacy && id && jc && !jc.isExternal && (
             <JobLiveStatus jobCardId={id} woId={jc.woId} machineName={jc.machine ? `${jc.machine.code ?? ''} ${jc.machine.name ?? ''}`.trim() : null} onChanged={refreshCard} />
           )}
-          {jc && !board && !boardFailed && <p className="text-sm text-muted-foreground">Loading tasks…</p>}
+          {jc && !board && !boardFailed && <MachineLoader label="Loading tasks..." size="sm" />}
         </TabsContent>
 
         <TabsContent value="activity" className="mt-4">

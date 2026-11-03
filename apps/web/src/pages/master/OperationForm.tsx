@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -53,7 +54,7 @@ export default function OperationForm() {
     onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
   })
 
-  if (id && isLoading) return <div className="p-6 text-sm text-muted-foreground">Loading...</div>
+  if (id && isLoading) return <MachineLoader label="Loading operation..." />
   if (id && !editing) return <div className="p-6 text-sm text-muted-foreground">Operation not found.</div>
 
   return (

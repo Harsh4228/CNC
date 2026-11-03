@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Search, Upload, Download, FileSpreadsheet, CheckCircle2, XCircle, AlertTriangle, Fingerprint } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -98,7 +99,7 @@ function FindPiece() {
         </CardContent>
       </Card>
 
-      {serial && isFetching && !history && <p className="text-sm text-muted-foreground">Loading…</p>}
+      {serial && isFetching && !history && <MachineLoader label="Loading piece history..." />}
       {serial && error && <p className="text-sm text-destructive">{errMsg(error)}</p>}
       {history && <PieceView h={history} />}
     </div>

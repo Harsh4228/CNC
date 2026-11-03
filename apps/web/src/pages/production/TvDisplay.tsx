@@ -5,6 +5,7 @@ import { productionApi } from '@/lib/api'
 import type { MachineLiveSnapshot } from '@/types/production'
 import type { MachineStatus } from '@/types'
 import { cn } from '@/lib/utils'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 
 // ── Status helpers ────────────────────────────────────────────────────────────
 
@@ -211,11 +212,7 @@ export default function TvDisplay() {
       {/* Grid */}
       <div className="flex-1 p-4 overflow-auto">
         {loading && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-            {Array.from({ length: 12 }).map((_, i) => (
-              <div key={i} className="h-44 animate-pulse rounded-xl bg-slate-800" />
-            ))}
-          </div>
+          <MachineLoader label="Loading live machines..." className="[&_p]:text-slate-300" />
         )}
 
         {!loading && data.length === 0 && (

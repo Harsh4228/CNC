@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { CheckCircle, AlertTriangle, History } from 'lucide-react'
 import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { RevertButton, useEditMode } from '@/components/shared/EditMode'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
@@ -72,7 +73,7 @@ function RoutingDetailPage() {
   // View mode makes the editor read-only, which drops its unsaved changes
   useEffect(() => { if (!editing) setDirty(false) }, [editing])
 
-  if (isLoading) return <div className="p-8 text-center text-muted-foreground">Loading...</div>
+  if (isLoading) return <MachineLoader label="Loading routing..." />
   if (!routing) return <div className="p-8 text-center text-muted-foreground">Routing not found</div>
 
   // Only an old routing (kept for job-card history) is read-only; an approved one can be edited — saving puts it back to Draft

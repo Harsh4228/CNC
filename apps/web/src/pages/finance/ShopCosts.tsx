@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2, Edit2, Check, X, Info, CalendarDays } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { FormField } from '@/components/shared/FormField'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -135,7 +136,7 @@ export default function ShopCosts() {
             </thead>
             <tbody className="divide-y">
               {adding && draftRow(adding, setAdding, () => create.mutate(adding), () => setAdding(null), create.isPending)}
-              {isLoading && <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">Loading…</td></tr>}
+              {isLoading && <tr><td colSpan={6}><MachineLoader label="Loading shop costs..." size="sm" /></td></tr>}
               {!isLoading && !items.length && !adding && (
                 <tr><td colSpan={6} className="p-8 text-center text-muted-foreground">
                   No costs yet. {canEdit && 'Click "Add cost" — start with staff salaries and rent.'}

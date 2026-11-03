@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { toast } from '@/components/ui/use-toast'
 import { maintenanceApi } from '@/lib/api'
 import { formatDateTime } from '@/lib/utils'
@@ -80,18 +80,7 @@ export default function MaintenanceTicketDetail() {
 
   const workLogs: any[] = (ticket as any)?.workLogs || []
 
-  if (isLoading) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-8 w-52" />
-        <div className="grid gap-6 md:grid-cols-2">
-          <Skeleton className="h-40 w-full" />
-          <Skeleton className="h-40 w-full" />
-        </div>
-        <Skeleton className="h-32 w-full" />
-      </div>
-    )
-  }
+  if (isLoading) return <MachineLoader label="Loading maintenance ticket..." />
 
   return (
     <div className="space-y-6">

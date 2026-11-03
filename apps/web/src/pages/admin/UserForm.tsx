@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -75,7 +76,7 @@ export default function UserForm() {
   const onSubmit = (d: FormData) =>
     editUser ? updateMutation.mutate({ id: editUser.id, data: { role: d.role, employeeId: d.employeeId } }) : createMutation.mutate(d)
 
-  if (id && !fromState && isLoading) return <div className="p-6 text-sm text-muted-foreground">Loading...</div>
+  if (id && !fromState && isLoading) return <MachineLoader label="Loading user..." />
   if (id && !editUser) return <div className="p-6 text-sm text-muted-foreground">User not found.</div>
 
   return (

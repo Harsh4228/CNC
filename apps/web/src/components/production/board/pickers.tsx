@@ -5,7 +5,7 @@ import { Check, ChevronsUpDown, Search, X } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { masterApi, shopfloorApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import type { TaskPiece, TaskPieceState } from '@/types/production'
@@ -66,7 +66,7 @@ export function SearchPicker({
             </button>
           )}
           {loading ? (
-            <div className="space-y-2 p-3"><Skeleton className="h-5 w-full" /><Skeleton className="h-5 w-2/3" /></div>
+            <MachineLoader label="Loading options..." size="sm" />
           ) : shown.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">{emptyText}</p>
           ) : shown.map((o) => (
@@ -190,7 +190,7 @@ export function PiecePicker({ pieces, allowed, selected, onChange, isLoading, em
     onChange(new Set(choosable.filter((p) => nos.has(p.pieceNo)).map((p) => p.id)))
   }
 
-  if (isLoading) return <div className="space-y-2"><Skeleton className="h-8 w-full" /><Skeleton className="h-24 w-full" /></div>
+  if (isLoading) return <MachineLoader label="Loading pieces..." size="sm" />
   if (!choosable.length) return <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">{emptyText ?? 'No piece can be chosen here.'}</p>
 
   return (

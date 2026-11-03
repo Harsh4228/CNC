@@ -8,7 +8,7 @@ import {
   Receipt, DollarSign, BarChart3, UserCog, Shield, ChevronDown,
   Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu,
   Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet, Monitor,
-  PanelLeftClose, PanelLeftOpen, ClipboardList,
+  PanelLeftClose, PanelLeftOpen, ClipboardList, X,
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
@@ -360,7 +360,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
       id="app-sidebar"
       aria-label="Main navigation"
       className={cn(
-        'fixed left-0 top-0 z-30 flex h-screen flex-col bg-sidebar border-r border-white/10 transition-all duration-300 md:z-20 md:translate-x-0',
+        'fixed left-0 top-0 z-30 flex h-dvh flex-col bg-sidebar border-r border-white/10 transition-all duration-300 md:z-20 md:translate-x-0',
         mobileOpen ? 'translate-x-0' : '-translate-x-full',
         collapsed ? 'w-16' : 'w-64',
       )}
@@ -391,8 +391,10 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
             onClick={onToggle}
             className="shrink-0 p-1.5 rounded-md text-white/40 hover:text-white hover:bg-white/10 transition-colors"
             title={mobileOpen ? 'Close navigation' : 'Collapse sidebar'}
+            aria-controls="app-sidebar"
+            aria-expanded={true}
           >
-            <PanelLeftClose className="h-4 w-4" />
+            {mobileOpen ? <X className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
           </button>
         )}
       </div>
@@ -403,6 +405,8 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
           onClick={onToggle}
           className="mx-auto mt-2 p-2 rounded-md text-white/40 hover:text-white hover:bg-white/10 transition-colors"
           title="Expand sidebar"
+          aria-controls="app-sidebar"
+          aria-expanded={false}
         >
           <PanelLeftOpen className="h-4 w-4" />
         </button>

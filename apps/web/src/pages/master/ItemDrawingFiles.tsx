@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Box, CheckCircle, ChevronDown, ChevronRight, Download, Eye, FileText, Plus, Star, Upload } from 'lucide-react'
 import { MODEL_3D_ACCEPT, nextRevision } from '@/components/shared/UploadDrawingDialog'
 import { AiProgress } from '@/components/shared/AiProgress'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { findRawMaterial } from '@/lib/materialMatch'
 import type { CastingReading } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -138,7 +139,7 @@ function DrawingCard({ drawing, itemId, kind, unused }: {
               </tr></thead>
               <tbody className="divide-y">
                 {revisions.length === 0 && (
-                  <tr><td colSpan={5} className="px-3 py-3 text-center text-xs text-muted-foreground">Loading revisions…</td></tr>
+                  <tr><td colSpan={5}><MachineLoader label="Loading revisions..." size="sm" /></td></tr>
                 )}
                 {revisions.map(r => {
                   const url = getFileUrl(r.filePath)
@@ -312,7 +313,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
     : null
   const dash = <span className="text-muted-foreground">—</span>
 
-  if (isLoading) return <p className="py-6 text-center text-sm text-muted-foreground">Loading drawings…</p>
+  if (isLoading) return <MachineLoader label="Loading drawings..." size="sm" />
 
   return (
     <div className="space-y-6">
@@ -369,7 +370,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
             </thead>
             <tbody className="divide-y">
               {revisions.length === 0 && (
-                <tr><td colSpan={editing ? 6 : 5} className="px-3 py-3 text-center text-xs text-muted-foreground">Loading revisions…</td></tr>
+                <tr><td colSpan={editing ? 6 : 5}><MachineLoader label="Loading revisions..." size="sm" /></td></tr>
               )}
               {revisions.map(r => {
                 const cast = r.castingRevisionId ? castingRevById.get(r.castingRevisionId) : undefined

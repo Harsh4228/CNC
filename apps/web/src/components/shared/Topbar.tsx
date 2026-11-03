@@ -20,12 +20,11 @@ import { useQueryClient } from '@tanstack/react-query'
 
 interface TopbarProps {
   onMenuToggle: () => void
-  onSidebarToggle: () => void
   mobileNavOpen: boolean
   sidebarOpen?: boolean
 }
 
-export function Topbar({ onMenuToggle, onSidebarToggle, mobileNavOpen, sidebarOpen }: TopbarProps) {
+export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps) {
   const { user, logout } = useAuth()
   const { unreadCount, notifications, markRead, markAllRead } = useNotificationsStore()
   const [notifOpen, setNotifOpen] = useState(false)
@@ -64,19 +63,6 @@ export function Topbar({ onMenuToggle, onSidebarToggle, mobileNavOpen, sidebarOp
         >
           <Menu className="h-5 w-5" />
         </Button>
-        {!sidebarOpen && (
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onSidebarToggle}
-            className="hidden md:inline-flex"
-            aria-label="Expand sidebar"
-            aria-controls="app-sidebar"
-            aria-expanded={false}
-          >
-            <Menu className="h-5 w-5" />
-          </Button>
-        )}
       </div>
 
       <div className="flex items-center gap-2">

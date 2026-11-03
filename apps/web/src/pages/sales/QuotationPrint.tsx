@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { salesApi } from '@/lib/api'
 import type { QuotationDocument } from '@/types'
 import { BrandLogo } from '@/components/shared/BrandLogo'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 })
 const qtyFmt = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 })
@@ -54,7 +55,7 @@ export default function QuotationPrint() {
     if (doc) document.title = `Quotation ${doc.quotation.quotNo} — ${doc.customer.name}`
   }, [doc])
 
-  if (isLoading) return <div className="p-10 text-center text-muted-foreground">Loading…</div>
+  if (isLoading) return <MachineLoader label="Loading quotation..." />
   if (error || !doc) return <div className="p-10 text-center text-destructive">{(error as any)?.response?.data?.message ?? 'Quotation not found'}</div>
 
   const { quotation: q, company: c, customer: cu, lines, summary: s, terms } = doc

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Cpu, Package, Search, Send } from 'lucide-react'
 import { Modal } from '@/components/shared/Modal'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
@@ -123,7 +124,7 @@ export function RequestMaterialDialog({ open, onOpenChange, taskId: presetTaskId
 
       {/* 1 — Job */}
       {step === 'job' && (
-        loadingJobs ? <p className="py-8 text-center text-muted-foreground">Loading your jobs…</p>
+        loadingJobs ? <MachineLoader label="Loading your jobs..." size="sm" />
         : jobs.length === 0 ? (
           <div className="rounded-xl border border-dashed p-8 text-center">
             <Package className="mx-auto mb-2 h-10 w-10 text-slate-300" />
@@ -171,7 +172,7 @@ export function RequestMaterialDialog({ open, onOpenChange, taskId: presetTaskId
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search material name or code…"
                 className="h-11 w-full rounded-xl border-2 bg-white pl-9 pr-3 text-base outline-none focus:border-primary" />
             </div>
-            {loadingMaterials && !options ? <p className="py-6 text-center text-muted-foreground">Loading materials…</p>
+            {loadingMaterials && !options ? <MachineLoader label="Loading materials..." size="sm" />
               : (options?.others.length ?? 0) === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">No material matches “{search}”.</p>
               : (
                 <div className="grid max-h-[40vh] gap-2 overflow-y-auto sm:grid-cols-2">

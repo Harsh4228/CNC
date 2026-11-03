@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Progress } from '@/components/ui/progress'
 import { Modal } from '@/components/shared/Modal'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
@@ -252,7 +253,7 @@ export default function JobExecution() {
   const activityLogs: any[] = jcStatus?.logs ?? []
 
   if (isLoading) {
-    return <div className="flex h-screen items-center justify-center bg-slate-50 text-muted-foreground text-xl">Loading job...</div>
+    return <MachineLoader label="Loading job..." />
   }
   // Nothing loaded (a failed background reload keeps the last data on screen)
   if (!jc && jcFailed) {
@@ -973,7 +974,7 @@ export default function JobExecution() {
           </p>
           <div className="space-y-2 max-h-72 overflow-y-auto">
             {machinesList.length === 0 && (
-              <p className="text-sm text-center text-muted-foreground py-4">Loading machines...</p>
+              <MachineLoader label="Loading machines..." size="sm" />
             )}
             {machinesList.map((m: any) => (
               <button

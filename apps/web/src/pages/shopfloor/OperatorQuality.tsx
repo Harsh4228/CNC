@@ -5,6 +5,7 @@ import {
   ShieldCheck, AlertCircle, CheckCircle2, Clock, Plus, ChevronDown, ChevronUp, FileText,
 } from 'lucide-react'
 import { LoadError } from '@/components/shopfloor/LoadError'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Modal } from '@/components/shared/Modal'
 import { qualityApi, shopfloorApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
@@ -208,10 +209,7 @@ export default function OperatorQuality() {
 
       {/* Inspections list */}
       {isLoading && (
-        <div className="flex flex-col items-center py-10 gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-600 border-t-emerald-400" />
-          <p className="text-slate-400 text-sm">Loading inspections…</p>
-        </div>
+        <MachineLoader label="Loading inspections..." />
       )}
 
       {!isLoading && loadFailed && (

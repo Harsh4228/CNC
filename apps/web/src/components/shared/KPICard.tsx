@@ -32,16 +32,16 @@ export function KPICard({
   const { border, iconBg, iconColor } = colorMap[color] ?? colorMap.blue
 
   return (
-    <div className={cn('rounded-lg border border-border bg-card p-5 flex flex-col gap-3', border)}>
-      <div className="flex items-start justify-between">
-        <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{title}</p>
-        <div className={cn('flex h-8 w-8 items-center justify-center rounded-md', iconBg)}>
+    <div className={cn('h-full min-w-0 rounded-lg border border-border bg-card p-4 sm:p-5 flex flex-col gap-3', border)}>
+      <div className="flex min-w-0 items-start justify-between gap-2">
+        <p className="min-w-0 break-words text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{title}</p>
+        <div className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-md', iconBg)}>
           <Icon className={cn('h-4 w-4', iconColor)} />
         </div>
       </div>
       <div>
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-3xl font-bold tracking-tight text-foreground">{value}</span>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-1.5">
+          <span className="min-w-0 break-words text-2xl sm:text-3xl font-bold tracking-tight text-foreground">{value}</span>
           {unit && <span className="text-sm text-muted-foreground">{unit}</span>}
         </div>
         {description && (

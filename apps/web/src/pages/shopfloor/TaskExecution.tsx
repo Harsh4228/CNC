@@ -303,7 +303,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
     onError: (e, _v, ctx) => { rollback(ctx); toast({ title: 'Cannot start the piece', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
 
-  if (isLoading) return <div className="flex h-[60vh] items-center justify-center"><MachineLoader label="Loading task..." /></div>
+  if (isLoading) return <MachineLoader label="Loading task..." />
   const notFound = isError && (error as { response?: { status?: number } })?.response?.status === 404
   // Full error page only with nothing to show (or the task is gone). A failed background reload keeps the screen
   // (and any open dialog) and shows the strip below instead.

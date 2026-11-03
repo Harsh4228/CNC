@@ -5,6 +5,7 @@ import { productionApi } from '@/lib/api'
 import type { MachineLiveSnapshot } from '@/types/production'
 import type { MachineStatus } from '@/types'
 import { cn } from '@/lib/utils'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 
 // ── Status helpers ────────────────────────────────────────────────────────────
 
@@ -165,10 +166,10 @@ export default function LiveBoard() {
   const breakdown = data.filter((m) => m.currentStatus === 'BREAKDOWN').length
 
   return (
-    <div className="p-4 sm:p-6 space-y-4">
+    <div className="min-w-0 space-y-4">
       {/* Title bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-bold text-foreground">Live Floor</h1>
           {/* Pulsing green dot */}
           <span className="relative flex h-2.5 w-2.5">
@@ -182,7 +183,7 @@ export default function LiveBoard() {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           {/* Summary pills */}
           {!loading && data.length > 0 && (
             <div className="flex items-center gap-2 text-xs">
@@ -219,11 +220,7 @@ export default function LiveBoard() {
 
       {/* States */}
       {loading && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="h-48 animate-pulse rounded-xl bg-muted" />
-          ))}
-        </div>
+        <MachineLoader label="Loading live floor..." />
       )}
 
       {!loading && error && (

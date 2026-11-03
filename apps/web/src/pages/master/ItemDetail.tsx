@@ -13,7 +13,7 @@ import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -186,17 +186,7 @@ function ItemDetailPage() {
 
   // ─────────────────────────────────────────────────────────────────────────
 
-  if (isLoading) {
-    return (
-      <div className="space-y-4">
-        <div className="space-y-3">
-          <Skeleton className="h-8 w-64" />
-          <Skeleton className="h-4 w-48" />
-        </div>
-        <Skeleton className="h-56 w-full" />
-      </div>
-    )
-  }
+  if (isLoading) return <MachineLoader label="Loading item..." />
 
   return (
     <div className="space-y-4">

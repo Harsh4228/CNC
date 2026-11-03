@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Cpu, ExternalLink, Inbox, RefreshCw, UserCog, ArrowRightLeft } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
 import { productionApi } from '@/lib/api'
@@ -92,7 +92,7 @@ export default function MachineQueues() {
       </div>
 
       {isLoading ? (
-        <div className="flex gap-4 overflow-hidden">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[420px] w-80 shrink-0" />)}</div>
+        <MachineLoader label="Loading machine queues..." className="min-h-[calc(100dvh-18rem)]" />
       ) : (
         <div className="flex gap-4 overflow-x-auto pb-4">
           {/* Unassigned: OPEN tasks without a machine */}

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Cpu, ArrowLeft, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NumPad } from '@/components/auth/NumPad'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { authApi } from '@/lib/api'
 import { startSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -23,6 +24,8 @@ export default function TabletLogin() {
   const [step, setStep] = useState(1)
   const [machines, setMachines] = useState<Machine[]>([])
   const [operators, setOperators] = useState<Operator[]>([])
+  const [machinesLoading, setMachinesLoading] = useState(true)
+  const [operatorsLoading, setOperatorsLoading] = useState(false)
   const [selectedMachine, setSelectedMachine] = useState<Machine | null>(null)
   const [selectedOperator, setSelectedOperator] = useState<Operator | null>(null)
   const [machinePin, setMachinePin] = useState('')
@@ -34,13 +37,17 @@ export default function TabletLogin() {
     authApi.tabletMachines()
       .then(setMachines)
       .catch(() => setFetchError('Could not load machines. Check your connection.'))
+      .finally(() => setMachinesLoading(false))
   }, [])
 
   useEffect(() => {
     if (step === 3) {
+      setOperatorsLoading(true)
+      setFetchError(null)
       authApi.tabletOperators()
         .then(setOperators)
         .catch(() => setFetchError('Could not load operators.'))
+        .finally(() => setOperatorsLoading(false))
     }
   }, [step])
 
@@ -116,8 +123,11 @@ export default function TabletLogin() {
             <h1 className="text-2xl font-bold mb-1">Select Your Machine</h1>
             <p className="text-muted-foreground text-sm mb-6">Tap the machine you are working on</p>
             {fetchError && <p className="text-destructive text-sm mb-4">{fetchError}</p>}
-            {machines.length === 0 && !fetchError && (
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            {machinesLoading && !fetchError && (
+              <MachineLoader label="Loading machines..." />
+            )}
+            {!machinesLoading && !fetchError && machines.length === 0 && (
+              <p className="py-6 text-sm text-muted-foreground">No machines are available. Contact your administrator.</p>
             )}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 w-full">
               {machines.map(m => (
@@ -158,8 +168,11 @@ export default function TabletLogin() {
             <h1 className="text-2xl font-bold mb-1">Who are you?</h1>
             <p className="text-muted-foreground text-sm mb-6">Select your name from the list</p>
             {fetchError && <p className="text-destructive text-sm mb-4">{fetchError}</p>}
-            {operators.length === 0 && !fetchError && (
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            {operatorsLoading && !fetchError && (
+              <MachineLoader label="Loading operators..." />
+            )}
+            {!operatorsLoading && !fetchError && operators.length === 0 && (
+              <p className="py-6 text-sm text-muted-foreground">No operators are available. Contact your administrator.</p>
             )}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 w-full">
               {operators.map(op => (

@@ -31,12 +31,12 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
   return (
     <div className={cn('border-b border-border pb-5 mb-6', className)}>
       {breadcrumbs && breadcrumbs.length > 0 && (
-        <nav className="mb-2 flex items-center gap-1 text-xs text-muted-foreground">
+        <nav className="mb-2 flex flex-wrap items-center gap-1 break-words text-xs text-muted-foreground">
           <Link to="/dashboard" className="hover:text-foreground">
             <Home className="h-3 w-3" />
           </Link>
           {breadcrumbs.map((bc, i) => (
-            <span key={i} className="flex items-center gap-1">
+            <span key={i} className="flex min-w-0 items-center gap-1">
               <ChevronRight className="h-3 w-3 opacity-40" />
               {bc.href ? (
                 <Link to={bc.href} className="hover:text-foreground">{bc.label}</Link>
@@ -48,7 +48,7 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
         </nav>
       )}
 
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:flex-wrap">
         <div className="flex items-start gap-3 min-w-0">
           {hasBack && (
             <button
@@ -60,13 +60,13 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
             </button>
           )}
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+            <h1 className="break-words text-xl font-semibold tracking-tight">{title}</h1>
             {description && (
               <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
             )}
           </div>
         </div>
-        {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+        {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
       </div>
     </div>
   )

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { ColumnDef } from '@tanstack/react-table'
 import { Upload, Download, History } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
 import { NcVersionList } from '@/components/engineering/NcVersionList'
@@ -154,7 +155,7 @@ export default function NCPrograms() {
         description={`${historyProgram?.item?.name ?? ''} · ${historyProgram?.machineType ?? ''} — Draft → Mark Proven (first piece OK) → Release`}
       >
         {historyLoading ? (
-          <p className="text-sm text-muted-foreground py-4 text-center">Loading...</p>
+          <MachineLoader label="Loading programs..." />
         ) : (
           <div className="max-h-96 overflow-y-auto">
             <NcVersionList programId={historyProgram!.id} versions={(historyData as any)?.versions ?? []} />

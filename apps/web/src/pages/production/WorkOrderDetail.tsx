@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { productionApi } from '@/lib/api'
@@ -36,7 +36,7 @@ export default function WorkOrderDetail() {
     refetchInterval: 15_000,
   })
 
-  if (isLoading) return <BoardSkeleton />
+  if (isLoading) return <MachineLoader label="Loading work order..." />
   if (isError || !board) {
     return (
       <div className="space-y-4">
@@ -47,17 +47,6 @@ export default function WorkOrderDetail() {
   }
   if (board.mode === 'legacy') return <LegacyWorkOrder id={id!} />
   return <Board board={board} />
-}
-
-function BoardSkeleton() {
-  return (
-    <div className="space-y-6">
-      <Skeleton className="h-10 w-72" />
-      <Skeleton className="h-36 w-full" />
-      <Skeleton className="h-10 w-96" />
-      <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-40 w-full" />)}</div>
-    </div>
-  )
 }
 
 function Stat({ label, value, cls }: { label: string; value: React.ReactNode; cls?: string }) {

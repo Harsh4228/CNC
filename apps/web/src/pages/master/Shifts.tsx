@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Modal } from '@/components/shared/Modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -58,7 +59,7 @@ export default function Shifts() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {isLoading && <TableRow><TableCell colSpan={6} className="text-muted-foreground">Loading…</TableCell></TableRow>}
+          {isLoading && <TableRow><TableCell colSpan={6}><MachineLoader label="Loading shifts..." size="sm" /></TableCell></TableRow>}
           {!isLoading && shifts.length === 0 && <TableRow><TableCell colSpan={6} className="text-muted-foreground">No shift yet.</TableCell></TableRow>}
           {shifts.map(s => {
             const len = shiftLength(hm(s.startTime), hm(s.endTime))

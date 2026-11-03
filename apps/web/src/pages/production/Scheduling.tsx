@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { productionApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { differenceInMinutes, startOfDay, parseISO } from 'date-fns'
@@ -67,7 +67,7 @@ export default function Scheduling() {
         <CardHeader><CardTitle>Gantt View (7 Days)</CardTitle></CardHeader>
         <CardContent>
           {isLoading ? (
-            <Skeleton className="h-64" />
+            <MachineLoader label="Loading schedule..." size="sm" />
           ) : (
             <div className="overflow-x-auto">
               <div style={{ minWidth: `${totalWidth + 200}px` }}>

@@ -8,7 +8,8 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { KPICard } from '@/components/shared/KPICard'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
+import { MachineLoader } from '@/components/shared/MachineLoader'
+import { Button } from '@/components/ui/button'
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
@@ -31,12 +32,12 @@ const stagger = {
 }
 
 export default function ManagementDashboard() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['dashboard', 'management'],
     queryFn: dashboardApi.getManagement,
     refetchInterval: 30_000,
   })
-  const { data: shopFloor, isLoading: sfLoading } = useQuery({
+  const { data: shopFloor, isLoading: sfLoading, isError: sfError, refetch: refetchShopFloor } = useQuery({
     queryKey: ['dashboard', 'shop-floor'],
     queryFn: dashboardApi.getShopFloor,
     refetchInterval: 30_000,
@@ -48,14 +49,23 @@ export default function ManagementDashboard() {
     enabled: perms.can('costing.view') || perms.can('finance.view'),
     staleTime: 60_000,
   })
-  const { data: deliveryRisk, isLoading: drLoading } = useQuery({
+  const { data: deliveryRisk, isLoading: drLoading, isError: drError, refetch: refetchDeliveryRisk } = useQuery({
     queryKey: ['dashboard', 'delivery-risk'],
     queryFn: dashboardApi.getDeliveryRisk,
     refetchInterval: 60_000,
   })
 
+  if (isLoading) {
+    return (
+      <div className="min-w-0 space-y-6">
+        <PageHeader title="Management Dashboard" description="Real-time overview of manufacturing operations" breadcrumbs={[{ label: 'Dashboard' }]} />
+        <MachineLoader label="Loading dashboard..." className="min-h-[calc(100dvh-16rem)]" />
+      </div>
+    )
+  }
+
   return (
-    <div className="space-y-7">
+    <div className="min-w-0 space-y-6">
       <PageHeader
         title="Management Dashboard"
         description="Real-time overview of manufacturing operations"
@@ -65,11 +75,14 @@ export default function ManagementDashboard() {
       {/* KPI Cards */}
       <motion.div
         variants={stagger.container} initial="initial" animate="animate"
-        className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6"
+        className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6"
       >
-        {isLoading
-          ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-32 rounded-xl" />)
-          : (
+        {isError && !data ? (
+            <div role="alert" className="col-span-full rounded-lg border border-destructive/30 p-4">
+              <p className="mb-3 text-sm text-destructive">Unable to load dashboard metrics.</p>
+              <Button variant="outline" onClick={() => refetch()}>Try again</Button>
+            </div>
+          ) : (
             <>
               {[
                 { title: 'Active Work Orders', value: data?.activeWorkOrders ?? 0, icon: Factory, color: 'blue' as const },
@@ -79,7 +92,7 @@ export default function ManagementDashboard() {
                 ...(data?.pendingInvoicesAmount !== undefined ? [{ title: 'Pending Invoices', value: formatCurrency(data.pendingInvoicesAmount), icon: DollarSign, color: 'yellow' as const }] : []),
                 { title: 'Breakdowns Today', value: data?.breakdownsToday ?? 0, icon: Wrench, color: (data?.breakdownsToday ?? 0) > 0 ? ('red' as const) : ('green' as const) },
               ].map((kpi) => (
-                <motion.div key={kpi.title} variants={stagger.item}>
+                <motion.div key={kpi.title} variants={stagger.item} className="min-w-0">
                   <KPICard {...kpi} />
                 </motion.div>
               ))}
@@ -97,14 +110,14 @@ export default function ManagementDashboard() {
                 <CardTitle className="text-sm font-semibold">OEE Summary</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-3">
                   {[
                     { label: 'Availability', value: data.machineOEE.availability, color: 'text-blue-600', bar: 'bg-blue-500' },
                     { label: 'Quality',      value: data.machineOEE.quality,      color: 'text-emerald-600', bar: 'bg-emerald-500' },
                     { label: 'Performance',  value: data.machineOEE.performance,  color: 'text-amber-600', bar: 'bg-amber-400' },
                   ].map((oee) => (
-                    <div key={oee.label} className="text-center">
-                      <p className={cn('text-3xl font-bold', oee.color)}>{oee.value?.toFixed(1)}%</p>
+                    <div key={oee.label} className="min-w-0 text-center">
+                      <p className={cn('break-words text-2xl sm:text-3xl font-bold', oee.color)}>{oee.value?.toFixed(1)}%</p>
                       <p className="text-xs text-muted-foreground mt-1">{oee.label}</p>
                       <div className="mt-2 h-1.5 rounded-full bg-muted overflow-hidden">
                         <div className={cn('h-full rounded-full', oee.bar)} style={{ width: `${oee.value ?? 0}%` }} />
@@ -135,9 +148,9 @@ export default function ManagementDashboard() {
                       ['Per hour', formatCurrency(overhead.perHour)],
                       ['Per machine hour', overhead.perMachineHour !== null ? formatCurrency(overhead.perMachineHour) : '—'],
                     ].map(([label, value]) => (
-                      <div key={label} className="rounded-lg bg-muted/40 px-3 py-2.5">
+                      <div key={label} className="min-w-0 rounded-lg bg-muted/40 px-3 py-2.5">
                         <p className="text-xs text-muted-foreground">{label}</p>
-                        <p className="text-base font-bold">{value}</p>
+                        <p className="break-words text-base font-bold">{value}</p>
                       </div>
                     ))}
                   </div>
@@ -153,9 +166,9 @@ export default function ManagementDashboard() {
       )}
 
       {/* Live Machine Status + Delivery Risk */}
-      <div className="grid lg:grid-cols-3 gap-5">
+      <div className="grid xl:grid-cols-3 gap-5">
         {/* Machine grid — 2 cols */}
-        <Card className="lg:col-span-2">
+        <Card className="xl:col-span-2">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
               <Cpu className="h-4 w-4 text-primary" /> Live Machine Status
@@ -163,20 +176,23 @@ export default function ManagementDashboard() {
           </CardHeader>
           <CardContent>
             {sfLoading ? (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-lg" />)}
+              <MachineLoader label="Loading machines..." size="sm" />
+            ) : sfError && !shopFloor ? (
+              <div role="alert">
+                <p className="mb-3 text-sm text-destructive">Unable to load machine status.</p>
+                <Button variant="outline" onClick={() => refetchShopFloor()}>Try again</Button>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2.5 min-[400px]:grid-cols-2 sm:grid-cols-3">
                 {(shopFloor ?? []).map((item: any) => {
                   const m = item.machine
                   const status = m?.status || 'IDLE'
                   const colors = MACHINE_STATUS_COLORS[status] ?? { dot: 'bg-muted', card: 'border-border' }
                   return (
-                    <div key={m?.id} className={cn('rounded-lg border p-3', colors.card)}>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="font-semibold text-sm">{m?.code}</span>
-                        <span className={cn('h-2 w-2 rounded-full', colors.dot)} />
+                    <div key={m?.id} className={cn('min-w-0 rounded-lg border p-3', colors.card)}>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="min-w-0 break-words font-semibold text-sm">{m?.code}</span>
+                        <span className={cn('h-2 w-2 shrink-0 rounded-full', colors.dot)} />
                       </div>
                       <p className="text-xs text-muted-foreground truncate">{m?.name}</p>
                       {item.operator && <p className="mt-1 text-xs font-medium truncate">{item.operator.name}</p>}
@@ -185,7 +201,7 @@ export default function ManagementDashboard() {
                   )
                 })}
                 {!sfLoading && (!shopFloor || shopFloor.length === 0) && (
-                  <p className="col-span-3 py-6 text-center text-sm text-muted-foreground">No machines found</p>
+                  <p className="col-span-full py-6 text-center text-sm text-muted-foreground">No machines found</p>
                 )}
               </div>
             )}
@@ -201,7 +217,12 @@ export default function ManagementDashboard() {
           </CardHeader>
           <CardContent className="p-0">
             {drLoading ? (
-              <div className="p-5"><Skeleton className="h-32" /></div>
+              <MachineLoader label="Loading delivery risks..." size="sm" />
+            ) : drError && !deliveryRisk ? (
+              <div role="alert" className="p-5">
+                <p className="mb-3 text-sm text-destructive">Unable to load delivery risks.</p>
+                <Button variant="outline" onClick={() => refetchDeliveryRisk()}>Try again</Button>
+              </div>
             ) : !deliveryRisk?.length ? (
               <p className="py-8 text-center text-sm text-muted-foreground">No orders at risk</p>
             ) : (

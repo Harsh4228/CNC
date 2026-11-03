@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format, formatDistanceToNow } from 'date-fns'
 import { AlertTriangle, CheckCircle2, ClipboardList, Search, XCircle } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Modal } from '@/components/shared/Modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -77,7 +78,7 @@ export default function MaterialRequests() {
         </div>
       </div>
 
-      {isLoading ? <p className="py-12 text-center text-muted-foreground">Loading requests…</p>
+      {isLoading ? <MachineLoader label="Loading requests..." />
         : isError && !data ? (
           <div className="flex items-center justify-between rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             Could not load the requests. <Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button>

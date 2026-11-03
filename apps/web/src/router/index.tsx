@@ -14,9 +14,7 @@ import RouteError from '@/pages/errors/RouteError'
 
 function PageLoader() {
   return (
-    <div className="flex h-[60vh] items-center justify-center">
-      <MachineLoader label="Loading…" />
-    </div>
+    <MachineLoader label="Loading…" className="min-h-[calc(100dvh-10rem)]" />
   )
 }
 
