@@ -35,8 +35,8 @@ export function AppLayout() {
   return (
     <div className="min-h-screen bg-background">
       <Sidebar
-        collapsed={!sidebarOpen}
-        onToggle={toggleSidebar}
+        collapsed={!sidebarOpen && !mobileNavOpen}
+        onToggle={mobileNavOpen ? () => setMobileNavOpen(false) : toggleSidebar}
         mobileOpen={mobileNavOpen}
       />
 
@@ -50,6 +50,8 @@ export function AppLayout() {
 
       <Topbar
         onMenuToggle={() => setMobileNavOpen((o) => !o)}
+        onSidebarToggle={toggleSidebar}
+        mobileNavOpen={mobileNavOpen}
         sidebarOpen={sidebarOpen}
       />
 

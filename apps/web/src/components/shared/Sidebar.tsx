@@ -229,10 +229,12 @@ function NavItemComponent({
   item,
   depth = 0,
   collapsed,
+  onExpand,
 }: {
   item: NavItem
   depth?: number
   collapsed: boolean
+  onExpand?: () => void
 }) {
   const location = useLocation()
   const { canAccess } = usePermissions()
@@ -250,7 +252,12 @@ function NavItemComponent({
     return (
       <div>
         <button
-          onClick={() => !collapsed && setExpanded(!expanded)}
+          onClick={() => {
+            if (collapsed) { onExpand?.(); setExpanded(true) }
+            else setExpanded(!expanded)
+          }}
+          aria-label={item.label}
+          aria-expanded={!collapsed && expanded}
           title={collapsed ? item.label : undefined}
           className={cn(
             'flex w-full items-center gap-2.5 px-2.5 py-2 text-sm rounded-lg transition-all duration-150',
@@ -350,6 +357,8 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
 
   return (
     <aside
+      id="app-sidebar"
+      aria-label="Main navigation"
       className={cn(
         'fixed left-0 top-0 z-30 flex h-screen flex-col bg-sidebar border-r border-white/10 transition-all duration-300 md:z-20 md:translate-x-0',
         mobileOpen ? 'translate-x-0' : '-translate-x-full',
@@ -381,7 +390,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
           <button
             onClick={onToggle}
             className="shrink-0 p-1.5 rounded-md text-white/40 hover:text-white hover:bg-white/10 transition-colors"
-            title="Collapse sidebar"
+            title={mobileOpen ? 'Close navigation' : 'Collapse sidebar'}
           >
             <PanelLeftClose className="h-4 w-4" />
           </button>
@@ -420,6 +429,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
                     key={item.href || item.label}
                     item={item}
                     collapsed={collapsed}
+                    onExpand={onToggle}
                   />
                 ))}
               </div>

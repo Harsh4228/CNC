@@ -14,16 +14,18 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/hooks/useAuth'
 import { useNotificationsStore } from '@/stores/notifications.store'
-import { getInitials, formatDateTime } from '@/lib/utils'
+import { cn, getInitials, formatDateTime } from '@/lib/utils'
 import { notificationsApi } from '@/lib/api'
 import { useQueryClient } from '@tanstack/react-query'
 
 interface TopbarProps {
   onMenuToggle: () => void
+  onSidebarToggle: () => void
+  mobileNavOpen: boolean
   sidebarOpen?: boolean
 }
 
-export function Topbar({ onMenuToggle, sidebarOpen }: TopbarProps) {
+export function Topbar({ onMenuToggle, onSidebarToggle, mobileNavOpen, sidebarOpen }: TopbarProps) {
   const { user, logout } = useAuth()
   const { unreadCount, notifications, markRead, markAllRead } = useNotificationsStore()
   const [notifOpen, setNotifOpen] = useState(false)
@@ -46,17 +48,35 @@ export function Topbar({ onMenuToggle, sidebarOpen }: TopbarProps) {
   }
 
   return (
-    <header className="fixed right-0 top-0 z-10 flex h-16 items-center justify-between border-b border-border bg-background/95 backdrop-blur-md px-4 left-0 md:left-64 transition-all shadow-sm">
+    <header className={cn(
+      'fixed right-0 top-0 z-10 flex h-16 items-center justify-between border-b border-border bg-background/95 backdrop-blur-md px-4 left-0 transition-all shadow-sm',
+      sidebarOpen ? 'md:left-64' : 'md:left-16',
+    )}>
       <div className="flex items-center gap-2">
-        {/* Mobile: always show; Desktop: only show when sidebar is collapsed */}
         <Button
           variant="ghost"
           size="icon"
           onClick={onMenuToggle}
-          className={sidebarOpen ? 'md:hidden' : ''}
+          className="md:hidden"
+          aria-label="Toggle navigation"
+          aria-controls="app-sidebar"
+          aria-expanded={mobileNavOpen}
         >
           <Menu className="h-5 w-5" />
         </Button>
+        {!sidebarOpen && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onSidebarToggle}
+            className="hidden md:inline-flex"
+            aria-label="Expand sidebar"
+            aria-controls="app-sidebar"
+            aria-expanded={false}
+          >
+            <Menu className="h-5 w-5" />
+          </Button>
+        )}
       </div>
 
       <div className="flex items-center gap-2">
