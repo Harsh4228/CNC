@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Users, Truck, UserCheck, Settings2, Package, Workflow,
@@ -226,23 +226,32 @@ const navGroups: NavGroup[] = [
 ]
 
 /* ── NavItem ─────────────────────────────────────────── */
+function activeGroupForPath(pathname: string) {
+  return navGroups.flatMap((group) => group.items).find((item) =>
+    item.children?.some((child) =>
+      child.href && (pathname === child.href || pathname.startsWith(`${child.href}/`)),
+    ),
+  )?.label ?? null
+}
+
 function NavItemComponent({
   item,
   depth = 0,
   collapsed,
   onExpand,
+  expandedGroup,
+  onGroupToggle,
 }: {
   item: NavItem
   depth?: number
   collapsed: boolean
   onExpand?: () => void
+  expandedGroup: string | null
+  onGroupToggle: (label: string, forceOpen?: boolean) => void
 }) {
   const location = useLocation()
   const { canAccess } = usePermissions()
-  const [expanded, setExpanded] = useState(() => {
-    if (!item.children) return false
-    return item.children.some((c) => c.href && location.pathname.startsWith(c.href))
-  })
+  const expanded = expandedGroup === item.label
 
   if (item.module && !canAccess(item.module)) return null
 
@@ -254,8 +263,8 @@ function NavItemComponent({
       <div>
         <button
           onClick={() => {
-            if (collapsed) { onExpand?.(); setExpanded(true) }
-            else setExpanded(!expanded)
+            if (collapsed) onExpand?.()
+            onGroupToggle(item.label, collapsed)
           }}
           aria-label={item.label}
           aria-expanded={!collapsed && expanded}
@@ -290,7 +299,14 @@ function NavItemComponent({
             >
               <div className="ml-2.5 mt-0.5 mb-1 border-l border-white/12 pl-3 space-y-0.5">
                 {item.children.map((child) => (
-                  <NavItemComponent key={child.href || child.label} item={child} depth={depth + 1} collapsed={false} />
+                  <NavItemComponent
+                    key={child.href || child.label}
+                    item={child}
+                    depth={depth + 1}
+                    collapsed={false}
+                    expandedGroup={expandedGroup}
+                    onGroupToggle={onGroupToggle}
+                  />
                 ))}
               </div>
             </motion.div>
@@ -353,8 +369,18 @@ interface SidebarProps {
 }
 
 export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProps) {
+  const { pathname } = useLocation()
+  const [expandedGroup, setExpandedGroup] = useState(() => activeGroupForPath(pathname))
   const { company_name, logo_url } = useTenantSettings()
   const displayName = company_name || 'Globe Overseas'
+
+  useEffect(() => {
+    setExpandedGroup(activeGroupForPath(pathname))
+  }, [pathname])
+
+  const toggleGroup = (label: string, forceOpen = false) => {
+    setExpandedGroup((current) => !forceOpen && current === label ? null : label)
+  }
 
   return (
     <aside
@@ -431,6 +457,8 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
                     item={item}
                     collapsed={collapsed}
                     onExpand={onToggle}
+                    expandedGroup={expandedGroup}
+                    onGroupToggle={toggleGroup}
                   />
                 ))}
               </div>
