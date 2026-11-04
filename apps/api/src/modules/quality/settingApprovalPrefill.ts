@@ -7,7 +7,7 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges,
+  items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges, cuttingInserts,
   drawingDimensions, drawingRevisions, jobCards, workOrders, materialLots, machines, employees,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -68,7 +68,9 @@ export async function settingApprovalPrefill(params: { routingOperationId?: stri
   const stepTools = await db.select({
     toolPosition: operationTools.toolPosition, code: tools.code, name: tools.name, insertGrade: operationTools.insertGrade,
     cuttingSpeedMmin: operationTools.cuttingSpeedMmin, feedMmRev: operationTools.feedMmRev,
+    insertCode: cuttingInserts.code, insertSpec: cuttingInserts.grade,
   }).from(operationTools).innerJoin(tools, eq(operationTools.toolId, tools.id))
+    .leftJoin(cuttingInserts, eq(operationTools.insertId, cuttingInserts.id))
     .where(eq(operationTools.routingOperationId, step.id)).orderBy(asc(operationTools.toolPosition))
   const rpm = step.spindleRpm != null ? String(step.spindleRpm) : ''
   const feed = (v: string | null) => (plain(v) ? `${plain(v)} mm/rev` : '')
@@ -78,7 +80,7 @@ export async function settingApprovalPrefill(params: { routingOperationId?: stri
   const machineParams = stepTools.length
     ? stepTools.map((t, i) => ({
       seqNo: i + 1,
-      tooling: cut([t.toolPosition, `${t.code} — ${t.name}`, t.insertGrade ? `(${t.insertGrade})` : ''].filter(Boolean).join(' '), 255),
+      tooling: cut([t.toolPosition, `${t.code} — ${t.name}`, t.insertCode ? `(${[t.insertCode, t.insertSpec].filter(Boolean).join(' ')})` : t.insertGrade ? `(${t.insertGrade})` : ''].filter(Boolean).join(' '), 255),
       rpm,
       feed: cut(feed(t.feedMmRev ?? step.feedMmRev), 50),
       coolantRatio: cut(coolant, 50),

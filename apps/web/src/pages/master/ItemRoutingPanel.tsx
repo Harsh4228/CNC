@@ -37,6 +37,7 @@ import { RevertButton, useEditMode } from '@/components/shared/EditMode'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { RoutingProcessEditor } from './RoutingProcessEditor'
 import { formatDate } from '@/lib/utils'
+import { formatStepTime } from '@/lib/stepTime'
 
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -112,7 +113,7 @@ function OperationCard({
         </span>
         <span className="flex items-center gap-2 text-xs text-muted-foreground shrink-0">
           {op.setupTimeMin && <span>Setup: {op.setupTimeMin} min</span>}
-          {op.cycleTimeMin && <span>Cycle: {op.cycleTimeMin} min</span>}
+          {op.cycleTimeMin && <span>Cycle: {formatStepTime(op.cycleTimeMin)}</span>}
           {hasDims && (
             <Badge variant="outline" className="text-xs">
               <Ruler className="mr-1 h-3 w-3" />
@@ -165,7 +166,7 @@ function OperationCard({
           {/* Summary bar */}
           <div className="flex flex-wrap gap-2 px-4 py-3 bg-muted/20">
             <InfoPill label="Setup" value={op.setupTimeMin ? `${op.setupTimeMin} min` : null} />
-            <InfoPill label="Cycle" value={op.cycleTimeMin ? `${op.cycleTimeMin} min` : null} />
+            <InfoPill label="Cycle" value={op.cycleTimeMin ? formatStepTime(op.cycleTimeMin) : null} />
             <InfoPill label="Machine" value={op.machineType} />
             <InfoPill label="Fixture" value={op.fixtureCode} />
             <InfoPill label="QC" value={
@@ -325,9 +326,9 @@ function OperationCard({
                         }
                     },
                     {
-                        id: 'insertGrade', header: "Insert Grade", accessorFn: (t, index) => t?.insertGrade, cell: ({ row }) => {
+                        id: 'insertGrade', header: "Insert", accessorFn: (t, index) => t?.insert?.code ?? t?.insertGrade, cell: ({ row }) => {
                             const t = row.original;
-                            return <div className="py-1">{t.insertGrade ?? '—'}</div>;
+                            return <div className="py-1">{t.insert ? [t.insert.code, t.insert.grade].filter(Boolean).join(' · ') : t.insertGrade ?? '—'}</div>;
                         }
                     },
                     {
@@ -337,7 +338,7 @@ function OperationCard({
                         }
                     },
                     {
-                        id: 'expectedLifePieces', header: "Life (pcs)", accessorFn: (t, index) => t?.expectedLifePieces, cell: ({ row }) => {
+                        id: 'expectedLifePieces', header: "Pcs / edge or life", accessorFn: (t, index) => t?.expectedLifePieces, cell: ({ row }) => {
                             const t = row.original;
                             return <div className="py-1 text-right">{t.expectedLifePieces ?? '—'}</div>;
                         }

@@ -91,7 +91,7 @@ export function RoutingHistoryDialog({ routingId, open, onOpenChange }: {
                       {
                           id: 'cycleTimeMin', header: "Cycle", accessorFn: (s, index) => s?.cycleTimeMin, cell: ({ row }) => {
                               const s = row.original;
-                              return <div className="px-3 py-1 text-right">{s.cycleTimeMin ?? '—'}min</div>;
+                              return <div className="px-3 py-1 text-right">{s.cycleTimeMin == null ? '—' : Number(s.cycleTimeMin)}min</div>;
                           }, meta: { filterType: 'number' }
                       }
                   ]} />

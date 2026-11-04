@@ -6,6 +6,7 @@ import { db } from '@/config/database'
 import { items } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import type { ItemType } from './itemCode'
+import { normaliseStartFrom, type ItemStartFrom } from './itemStart'
 
 /** A job-work item is priced on machining + handling only; an in-house item has no handling charge. */
 export const normaliseHandling = (type: ItemType, handlingCharge: string | null | undefined) =>
@@ -13,10 +14,13 @@ export const normaliseHandling = (type: ItemType, handlingCharge: string | null 
 
 /** Checks and derived fields for a NEW item, shared by "create item" and "create item from drawing". */
 export const prepareNewItem = async (
-  fields: { itemType: ItemType; customerId?: string | null; handlingCharge?: string | null },
+  fields: { itemType: ItemType; customerId?: string | null; handlingCharge?: string | null; startFrom?: ItemStartFrom | null; boughtPricePerPiece?: string | null },
 ) => {
   if (fields.itemType === 'JOB_WORK' && !fields.customerId) throw new AppError('A job-work item needs its customer', 422)
-  return { handlingCharge: normaliseHandling(fields.itemType, fields.handlingCharge) }
+  return {
+    handlingCharge: normaliseHandling(fields.itemType, fields.handlingCharge),
+    ...normaliseStartFrom(fields.itemType, fields.startFrom, fields.boughtPricePerPiece),
+  }
 }
 
 /**

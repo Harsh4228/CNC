@@ -10,7 +10,9 @@ import type { Tx } from './stores.types'
 import { round3, availableBalance } from './stores.helpers'
 
 export interface IssueStockInput {
-  jobCardId: string
+  /** One of the two: the job card, or the work order (bar issued before its job cards exist) */
+  jobCardId?: string | null
+  woId?: string | null
   materialId: string
   materialLotId?: string | null
   qty: number
@@ -45,7 +47,8 @@ export async function issueStock(tx: Tx, data: IssueStockInput) {
   const issueNo = await generateNumber('MATERIAL_ISSUE', tx)
   const [created] = await tx.insert(materialIssues).values({
     issueNo,
-    jobCardId: data.jobCardId,
+    jobCardId: data.jobCardId ?? null,
+    woId: data.woId ?? null,
     materialLotId: lot.id,
     materialId: data.materialId,
     qtyIssued: String(data.qty),
@@ -71,8 +74,8 @@ export async function issueStock(tx: Tx, data: IssueStockInput) {
     lotId: lot.id,
     txnType: 'ISSUE',
     qty: String(-data.qty),
-    referenceId: data.jobCardId,
-    referenceType: 'JOB_CARD',
+    referenceId: data.jobCardId ?? data.woId,
+    referenceType: data.jobCardId ? 'JOB_CARD' : 'WORK_ORDER',
     txnDate: new Date(),
     balanceAfter: await availableBalance(tx, data.materialId),
     createdBy: data.issuedBy,

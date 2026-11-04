@@ -133,7 +133,7 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
 
               {gaps.length > 0 && (
                 <div className="flex flex-wrap gap-2">
-                  {gaps.some((g) => g.includes('raw material') || g.includes('input weight')) && <Button size="sm" variant="outline" onClick={() => onGoToTab('details')}>Set material &amp; weights</Button>}
+                  {gaps.some((g) => g.includes('raw material') || g.includes('input weight') || g.includes('purchase price')) && <Button size="sm" variant="outline" onClick={() => onGoToTab('details')}>Set material &amp; weights</Button>}
                   {gaps.some((g) => g.includes('hour rate') || g.includes('machine and no fixed rate')) && (
                     <Button size="sm" variant="outline" asChild><Link to="/master/machines">Enter machine costs</Link></Button>
                   )}

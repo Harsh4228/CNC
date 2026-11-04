@@ -16,7 +16,7 @@ import { toast } from '@/components/ui/use-toast'
 import { storesApi } from '@/lib/api'
 import { formatQty, isPieceUnit } from '@/lib/utils'
 
-type Line = { itemId: string; qtyReceived: string; qtyRejected: string; rejectionReason: string; storageLocation: string }
+type Line = { itemId: string; qtyReceived: string; qtyRejected: string; rejectionReason: string; storageLocation: string; supplierLotNo: string }
 type Form = {
   source: 'VENDOR' | 'CUSTOMER'
   vendorId: string
@@ -28,7 +28,7 @@ type Form = {
   items: Line[]
 }
 
-const EMPTY_LINE: Line = { itemId: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', storageLocation: '' }
+const EMPTY_LINE: Line = { itemId: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', storageLocation: '', supplierLotNo: '' }
 const today = () => new Date().toISOString().slice(0, 10)
 
 /** Items arriving on a challan: from a vendor (your own stock) or from a customer (job work, the customer's stock). */
@@ -62,12 +62,13 @@ export default function ItemInwardForm() {
         qtyRejected: l.qtyRejected || 0,
         rejectionReason: l.rejectionReason || null,
         storageLocation: l.storageLocation || null,
+        supplierLotNo: l.supplierLotNo || null,
       })),
     }),
     onSuccess: (r: any) => {
       for (const k of ['item-receipts', 'item-lots', 'customer-item-ledger']) qc.invalidateQueries({ queryKey: [k] })
       toast({ title: `${r.receiptNo} booked`, description: 'Items are in stock.' })
-      navigate('/master/item-inward')
+      navigate('/stores/item-inward')
     },
     onError: (e: any) => toast({ title: 'Could not book the challan', description: e?.response?.data?.message, variant: 'destructive' }),
   })
@@ -87,8 +88,8 @@ export default function ItemInwardForm() {
     <FormPage
       title="Receive Items"
       description="Book the items that arrived on a challan."
-      breadcrumbs={[{ label: 'Master Data' }, { label: 'Item Inward', href: '/master/item-inward' }, { label: 'New' }]}
-      backTo="/master/item-inward"
+      breadcrumbs={[{ label: 'Stores' }, { label: 'Item Inward', href: '/stores/item-inward' }, { label: 'New' }]}
+      backTo="/stores/item-inward"
       onSubmit={handleSubmit((d) => save.mutate(d))}
       saving={save.isPending}
       submitLabel="Book Receipt"
@@ -196,7 +197,10 @@ export default function ItemInwardForm() {
                         },
                       })} />
                   </FormField>
-                  <FormField label="Storage Location" className="md:col-span-2">
+                  <FormField label="Heat / Supplier Lot No." hint="Optional. Add its certificate later under Stock → Items.">
+                    <Input {...register(`items.${i}.supplierLotNo`)} className="font-mono" />
+                  </FormField>
+                  <FormField label="Storage Location">
                     <Input {...register(`items.${i}.storageLocation`)} />
                   </FormField>
                 </div>

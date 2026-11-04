@@ -253,6 +253,48 @@
       "when": 1793725320578,
       "tag": "0035_tablet_login_and_cutting_inserts",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1793810813487,
+      "tag": "0036_tool_insert_masters",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1793810826654,
+      "tag": "0037_drop_tool_cutting_edges",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1793816222371,
+      "tag": "0038_routing_step_inserts_timing_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1793819534272,
+      "tag": "0039_machine_setup_rate",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1793820785405,
+      "tag": "0040_item_start_from_lot_certificates",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1793822214966,
+      "tag": "0041_tooling_stock",
+      "breakpoints": true
     }
   ]
 }

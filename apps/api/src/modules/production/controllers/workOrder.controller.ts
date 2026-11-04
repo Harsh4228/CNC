@@ -8,6 +8,7 @@ import { db } from '@/config/database'
 import {
   workOrders, jobCards, itemRoutings, routingOperations, machines, employees, items, salesOrders, soItems, operations, customers,
   productionLots, productionPieces, lotTasks, jobTimeLogs,
+  materialIssues,
 } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { generateJobCardQR } from '@/utils/qrcode'
@@ -17,6 +18,7 @@ import { canSeeCosts } from '@/utils/visibility'
 import { emitToRoom } from '@/sockets'
 import { assertItemsReleased } from '@/modules/master/itemRelease'
 import { issuedQtyForWo, stockToPlan } from '@/modules/stores/itemStockLedger'
+import { workOrderMaterial } from '@/modules/stores/workOrderMaterial'
 import { closeOpenDowntime } from '@/modules/shopfloor/shopfloorOps'
 import { workOrderTimeAnalysis } from '@/modules/shopfloor/pieceTracking'
 import { TERMINAL_TASK } from '../taskRules'
@@ -322,6 +324,13 @@ export const workOrderController = {
   },
 
   /** GET /work-orders/stock-to-plan?itemId=&soId= — item stock behind a new work order (shown on the form). */
+  /** The bar of a work order whose item starts from bar: needed and issued so far. */
+  material: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await workOrderMaterial(db, req.params.id))
+    } catch (err) { next(err) }
+  },
+
   stockToPlan: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { itemId, soId } = req.query as { itemId: string; soId?: string }
@@ -366,10 +375,21 @@ export const workOrderController = {
         const wo = await lockWorkOrder(tx, woId)
         if (wo.status !== 'PLANNED') throw new AppError(`Work order ${wo.woNo} is ${wo.status} — only a PLANNED work order can be released`, 400)
         await assertItemsReleased([wo.itemId], 'release the work order')
-        // The incoming item (from the vendor or the customer) must be issued to the work order before it can start
-        const issued = await issuedQtyForWo(tx, wo.id)
-        if (issued + 1e-9 < Number(wo.qty)) {
-          throw new AppError(`Issue the item to ${wo.woNo} before releasing it: ${issued} of ${Number(wo.qty)} issued (Stores → Item Stock → Issue)`, 422)
+        // What it is made from must be issued before it can start: the bar of an item that starts from bar,
+        // otherwise the incoming item (from the vendor or the customer)
+        const bar = await workOrderMaterial(tx, wo.id)
+        if (bar.startFrom === 'BAR') {
+          if (!bar.material || bar.needed === null) {
+            throw new AppError(`${bar.itemCode} starts from bar: set its raw material and input weight first (Item → Details)`, 422)
+          }
+          if (bar.issued + 1e-9 < bar.needed) {
+            throw new AppError(`Issue the bar to ${wo.woNo} before releasing it: ${bar.issued} of ${bar.needed} ${bar.material.unit} of ${bar.material.code} issued (Work order → Issued vs made)`, 422)
+          }
+        } else {
+          const issued = await issuedQtyForWo(tx, wo.id)
+          if (issued + 1e-9 < Number(wo.qty)) {
+            throw new AppError(`Issue the item to ${wo.woNo} before releasing it: ${issued} of ${Number(wo.qty)} issued (Stores → Item Stock → Issue)`, 422)
+          }
         }
 
         const qty = Number(wo.qty)
@@ -444,7 +464,10 @@ export const workOrderController = {
 
         // 1 lot = the whole work order, pieces 1…qty
         const lotNo = await generateNumber('PRODUCTION_LOT', tx)
-        const [lot] = await tx.insert(productionLots).values({ lotNo, woId: wo.id, qty, createdBy: userId })
+        // The bar's lot goes with the pieces: its heat number traces them (several lots: the first one issued)
+        const [barLot] = await tx.select({ id: materialIssues.materialLotId }).from(materialIssues)
+          .where(eq(materialIssues.woId, wo.id)).orderBy(asc(materialIssues.issuedAt)).limit(1)
+        const [lot] = await tx.insert(productionLots).values({ lotNo, woId: wo.id, qty, materialLotId: barLot?.id ?? null, createdBy: userId })
           .returning({ id: productionLots.id, lotNo: productionLots.lotNo, qty: productionLots.qty })
         const pieceRows = Array.from({ length: qty }, (_, i) => ({
           lotId: lot.id, pieceNo: i + 1, serialNo: `${lotNo}-${String(i + 1).padStart(3, '0')}`,

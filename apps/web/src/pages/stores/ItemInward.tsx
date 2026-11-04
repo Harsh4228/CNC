@@ -18,7 +18,7 @@ type Row = {
 }
 
 export default function ItemInward() {
-  const tableQuery = useTableQuery('pages-master-item-inward')
+  const tableQuery = useTableQuery('pages-stores-item-inward')
 
 
   const navigate = useNavigate()
@@ -61,8 +61,8 @@ export default function ItemInward() {
       <PageHeader
         title="Item Inward"
         description="Items received on a challan, from vendors and customers"
-        breadcrumbs={[{ label: 'Master Data' }, { label: 'Item Inward' }]}
-        actions={<Button onClick={() => navigate('/master/item-inward/new')}><Plus className="mr-2 h-4 w-4" />Receive Items</Button>}
+        breadcrumbs={[{ label: 'Stores' }, { label: 'Item Inward' }]}
+        actions={<Button onClick={() => navigate('/stores/item-inward/new')}><Plus className="mr-2 h-4 w-4" />Receive Items</Button>}
       />
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Row>(params => storesApi.getItemReceipts({ ...params }))}
         columns={columns}

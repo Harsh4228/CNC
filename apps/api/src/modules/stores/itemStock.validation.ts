@@ -16,6 +16,7 @@ const receiptLine = z
     qtyRejected: optQtyNum,
     rejectionReason: optText(2000),
     storageLocation: optText(255),
+    supplierLotNo: optText(100),
   })
   // Accepted defaults to received − rejected
   .transform(l => {

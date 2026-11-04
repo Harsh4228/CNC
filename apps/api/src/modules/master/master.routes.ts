@@ -22,6 +22,8 @@ import { rejectReasonController as rejectReason } from './controllers/rejectReas
 import { itemDocumentController as itemDocument } from './controllers/itemDocument.controller'
 import { cuttingInsertsController as cuttingInsert } from './controllers/cuttingInserts.controller'
 import { upload } from '@/middleware/upload'
+import { toolPhoto, insertPhoto } from './masterPhoto'
+import { routingFilesController as routingFiles } from './routingFiles'
 import type { RequestHandler } from 'express'
 
 const router = Router()
@@ -116,6 +118,8 @@ router.get('/routings', validate({ query: v.routingListQuery }), routing.list)
 router.get('/routings/:id', byId, routing.get)
 router.get('/routings/:id/dimensions', byId, routing.getDimensions)
 router.put('/routings/:id/operations', requirePermission('routings.edit'), validate({ params: v.idParams, body: v.updateRoutingOperationsSchema }), routing.updateOperations)
+router.post('/routing-operations/:id/files/:kind', requirePermission('routings.edit'), upload.single('file') as unknown as RequestHandler, validate({ params: v.routingFileParams }), routingFiles.upload)
+router.delete('/routing-operations/:id/files/:kind', requirePermission('routings.edit'), validate({ params: v.routingFileParams }), routingFiles.remove)
 router.post('/routings/:id/approve', requirePermission('routings.edit'), noBody, routing.approve)
 router.post('/routings/:id/mark-reviewed', requirePermission('routings.edit'), noBody, routing.markReviewed)
 router.post('/routings/:id/revert-approval', requirePermission('routings.revert'), validate({ params: v.idParams, body: revertReasonSchema }), routing.revertApproval)
@@ -132,6 +136,8 @@ router.get('/tools', list, tool.list)
 router.post('/tools', requirePermission('tools.edit'), validate({ body: v.createToolSchema }), tool.create)
 router.put('/tools/:id', requirePermission('tools.edit'), validate({ params: v.idParams, body: v.updateToolSchema }), tool.update)
 router.delete('/tools/:id', requirePermission('tools.delete'), byId, tool.remove)
+router.post('/tools/:id/photo', requirePermission('tools.edit'), upload.single('file') as unknown as RequestHandler, validate({ params: v.idParams }), toolPhoto.upload)
+router.delete('/tools/:id/photo', requirePermission('tools.edit'), byId, toolPhoto.remove)
 
 // GAUGES
 router.get('/gauges', list, gauge.list)
@@ -151,8 +157,10 @@ router.post('/reject-reasons', requirePermission('reject_reasons.edit'), validat
 // CUTTING INSERTS
 router.get('/cutting-inserts', list, cuttingInsert.list)
 router.get('/cutting-inserts/:id', byId, cuttingInsert.get)
-router.post('/cutting-inserts', requirePermission('master.edit'), cuttingInsert.create)
-router.put('/cutting-inserts/:id', requirePermission('master.edit'), validate({ params: v.idParams }), cuttingInsert.update)
-router.post('/cutting-inserts/:id/stock', requirePermission('stores.edit'), validate({ params: v.idParams }), cuttingInsert.adjustStock)
+router.post('/cutting-inserts', requirePermission('tools.edit'), validate({ body: v.createInsertSchema }), cuttingInsert.create)
+router.put('/cutting-inserts/:id', requirePermission('tools.edit'), validate({ params: v.idParams, body: v.updateInsertSchema }), cuttingInsert.update)
+router.post('/cutting-inserts/:id/photo', requirePermission('tools.edit'), upload.single('file') as unknown as RequestHandler, validate({ params: v.idParams }), insertPhoto.upload)
+router.delete('/cutting-inserts/:id/photo', requirePermission('tools.edit'), byId, insertPhoto.remove)
+router.post('/cutting-inserts/:id/stock', requirePermission('stores.edit'), validate({ params: v.idParams, body: v.adjustInsertStockSchema }), cuttingInsert.adjustStock)
 
 export default router

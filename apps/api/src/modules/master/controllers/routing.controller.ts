@@ -3,7 +3,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges,
+  items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges, cuttingInserts,
   drawings, drawingRevisions, drawingDimensions, routingSnapshots, users, employees,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -35,6 +35,11 @@ export const findRouting = async (id: string) => {
       id: routingOperations.id, routingId: routingOperations.routingId, sequence: routingOperations.sequence,
       operationId: routingOperations.operationId, machineType: routingOperations.machineType,
       setupTimeMin: routingOperations.setupTimeMin, cycleTimeMin: routingOperations.cycleTimeMin,
+      loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, qtyCheckEvery: routingOperations.qtyCheckEvery,
+      usualBatch: routingOperations.usualBatch, inputWeightKg: routingOperations.inputWeightKg,
+      outputWeightKg: routingOperations.outputWeightKg, pocketCount: routingOperations.pocketCount,
+      drawingFile: routingOperations.drawingFile, setupSheetFile: routingOperations.setupSheetFile,
+      fixturePhotoFile: routingOperations.fixturePhotoFile,
       isExternal: routingOperations.isExternal, vendorId: routingOperations.vendorId, notes: routingOperations.notes,
       cuttingSpeedMmin: routingOperations.cuttingSpeedMmin, feedMmRev: routingOperations.feedMmRev,
       depthOfCutMm: routingOperations.depthOfCutMm, spindleRpm: routingOperations.spindleRpm,
@@ -61,10 +66,13 @@ export const findRouting = async (id: string) => {
         cuttingSpeedMmin: operationTools.cuttingSpeedMmin, feedMmRev: operationTools.feedMmRev,
         costPerPiece: operationTools.costPerPiece,
         toolCode: tools.code, toolName: tools.name, toolType: tools.toolType, toolSpec: tools.specification,
-        toolEdges: tools.cuttingEdges, toolPiecesPerEdge: tools.totalLife, toolIsConsumable: tools.isConsumable,
+        toolLife: tools.totalLife, toolIsConsumable: tools.isConsumable,
+        insertId: operationTools.insertId, insertCode: cuttingInserts.code, insertName: cuttingInserts.name,
+        insertSpec: cuttingInserts.grade, insertMake: cuttingInserts.make, insertEdges: cuttingInserts.cuttingEdges,
       })
         .from(operationTools)
         .leftJoin(tools, eq(operationTools.toolId, tools.id))
+        .leftJoin(cuttingInserts, eq(operationTools.insertId, cuttingInserts.id))
         .where(inArray(operationTools.routingOperationId, opIds)),
       db.select({
         id: operationGauges.id, routingOperationId: operationGauges.routingOperationId, gaugeId: operationGauges.gaugeId,
@@ -82,14 +90,19 @@ export const findRouting = async (id: string) => {
   const operationsWithTooling = ops.map(({ operationName, operationCode, operationType, ...op }) => {
     const opTools = toolRows
       .filter(t => t.routingOperationId === op.id)
-      .map(({ toolCode, toolName, toolType, toolSpec, ...t }) => ({
-        ...t, tool: toolName ? { code: toolCode, name: toolName, type: toolType, spec: toolSpec } : null,
+      .map(({ toolCode, toolName, toolType, toolSpec, insertCode, insertName, insertSpec, insertMake, insertEdges, ...t }) => ({
+        ...t,
+        tool: toolName ? { code: toolCode, name: toolName, type: toolType, spec: toolSpec } : null,
+        insert: insertCode ? { code: insertCode, name: insertName, grade: insertSpec, make: insertMake, edges: insertEdges } : null,
       }))
     const opGauges = gaugeRows
       .filter(g => g.routingOperationId === op.id)
       .map(({ gaugeName, gaugeCode, ...g }) => ({ ...g, gauge: gaugeName ? { code: gaugeCode, name: gaugeName } : null }))
     return {
       ...op,
+      // "5.0000" reads as 5 everywhere it is printed
+      cycleTimeMin: op.cycleTimeMin === null ? null : String(Number(op.cycleTimeMin)),
+      loadUnloadTimeMin: op.loadUnloadTimeMin === null ? null : String(Number(op.loadUnloadTimeMin)),
       operation: operationName ? { name: operationName, code: operationCode, operationType } : null,
       tools: opTools,
       gauges: opGauges,

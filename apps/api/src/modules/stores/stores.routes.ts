@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import { Router, type RequestHandler } from 'express'
 import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
@@ -13,6 +13,8 @@ import { ledgerController as ledger } from './controllers/ledger.controller'
 import { issueController as issue } from './controllers/issue.controller'
 import { materialRequestController as mreq } from './controllers/materialRequest.controller'
 import { itemStockController as itemStock } from './controllers/itemStock.controller'
+import { itemLotCertificate, materialLotCertificate } from './lotCertificates'
+import { upload } from '@/middleware/upload'
 import { receiveItemsSchema, issueItemSchema, itemLotListQuery, itemReceiptListQuery, itemLedgerQuery } from './itemStock.validation'
 
 const router = Router()
@@ -57,6 +59,11 @@ router.post('/material-requests/:id/reject', requestDeciders, validate({ params:
 router.post('/material-requests/:id/cancel', requesters, validate({ params: idParams, body: emptyBody }), mreq.cancel)
 
 // ─── ITEM INWARD (items that arrive to be machined: vendor challan = own stock, customer challan = job work) ───
+const certificateFile = upload.single('file') as unknown as RequestHandler
+router.post('/lots/:id/certificate', storeKeepers, certificateFile, validate({ params: idParams }), materialLotCertificate.upload)
+router.delete('/lots/:id/certificate', storeKeepers, validate({ params: idParams }), materialLotCertificate.remove)
+router.post('/item-lots/:id/certificate', storeKeepers, certificateFile, validate({ params: idParams }), itemLotCertificate.upload)
+router.delete('/item-lots/:id/certificate', storeKeepers, validate({ params: idParams }), itemLotCertificate.remove)
 router.get('/item-receipts', staff, validate({ query: itemReceiptListQuery }), itemStock.listReceipts)
 router.get('/item-receipts/:id', staff, validate({ params: idParams }), itemStock.getReceipt)
 router.post('/item-receipts', storeKeepers, validate({ body: receiveItemsSchema }), itemStock.receive)

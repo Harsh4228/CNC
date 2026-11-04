@@ -32,12 +32,12 @@ export const costAnalysisController = {
           .where(eq(quotationItems.quotationId, so.quotationId))
         : [{ total: '0' }]
 
-      // Material cost = qty issued × material unit cost, for job cards of this order's work orders
+      // Material cost = qty issued × material unit cost, for this order's work orders (issued to them or their job cards)
       const [material] = await db
         .select({ total: sql<string>`coalesce(sum(${materialIssues.qtyIssued} * coalesce(${materials.unitCost}, 0)), 0)` })
         .from(materialIssues)
-        .innerJoin(jobCards, eq(materialIssues.jobCardId, jobCards.id))
-        .innerJoin(workOrders, eq(jobCards.woId, workOrders.id))
+        .leftJoin(jobCards, eq(materialIssues.jobCardId, jobCards.id))
+        .innerJoin(workOrders, sql`${workOrders.id} = coalesce(${materialIssues.woId}, ${jobCards.woId})`)
         .innerJoin(materials, eq(materialIssues.materialId, materials.id))
         .where(eq(workOrders.soId, soId))
 

@@ -1,0 +1,210 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { AlertTriangle, CircleDot, Layers, PackageOpen, Save } from 'lucide-react'
+import { FormSection, PhotoAfterSaving, PhotoSection } from '@/components/master/CatalogForm'
+import { FormField } from '@/components/shared/FormField'
+import { Modal } from '@/components/shared/Modal'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
+import { toast } from '@/components/ui/use-toast'
+import { usePermissions } from '@/hooks/usePermissions'
+import { masterApi } from '@/lib/api'
+import type { CuttingInsert } from '@/types'
+
+const requiredPositive = z.coerce.number({ invalid_type_error: 'Required' }).positive('Required: enter more than 0')
+
+/** A role that cannot see costs does not get the insert's cost, so it cannot be asked to fill it in when editing. */
+const insertSchema = (costVisible: boolean) => z.object({
+  code: z.string().trim().min(1, 'Required').max(100),
+  name: z.string().trim().min(1, 'Required').max(255),
+  make: z.string().trim().min(1, 'Required').max(100),
+  grade: z.string().trim().min(1, 'Required').max(100),
+  notes: z.string().trim().min(1, 'Required').max(5000),
+  cuttingEdges: z.coerce.number({ invalid_type_error: 'Required' }).int('Whole number').min(1, 'Required: at least 1').max(16, '16 at most'),
+  pricePerInsert: requiredPositive.optional(),
+  cornerRadiusMm: requiredPositive,
+  minStockQty: z.coerce.number().int('Whole number').min(0, 'Cannot be negative').optional(),
+  isActive: z.boolean(),
+}).superRefine((d, ctx) => {
+  if (costVisible && d.pricePerInsert === undefined) ctx.addIssue({ code: 'custom', path: ['pricePerInsert'], message: 'Required' })
+})
+type InsertFormData = z.infer<ReturnType<typeof insertSchema>>
+
+const adjustSchema = z.object({
+  delta: z.coerce.number({ invalid_type_error: 'Required' }).int('Whole number').refine((v) => v !== 0, 'Required: must not be zero'),
+  reason: z.string().trim().min(1, 'Required').max(255),
+})
+type AdjustData = z.infer<typeof adjustSchema>
+
+const positiveOrUndefined = (v: unknown) => (Number(v) > 0 ? Number(v) : undefined)
+type ApiError = { response?: { data?: { message?: string } } }
+
+export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const { can } = usePermissions()
+  const editable = can('tools.edit')
+  // Creating always asks for the cost; editing shows it only to roles that are sent it
+  const costVisible = !editing || can('costing.view')
+  const [adjusting, setAdjusting] = useState(false)
+
+  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<InsertFormData>({
+    resolver: zodResolver(insertSchema(costVisible)),
+    defaultValues: editing ? {
+      code: editing.code,
+      name: editing.name,
+      make: editing.make ?? '',
+      grade: editing.grade ?? '',
+      notes: editing.notes ?? '',
+      cuttingEdges: editing.cuttingEdges,
+      pricePerInsert: positiveOrUndefined(editing.pricePerInsert),
+      cornerRadiusMm: positiveOrUndefined(editing.cornerRadiusMm),
+      minStockQty: editing.minStockQty,
+      isActive: editing.isActive,
+    } : { cuttingEdges: 1, isActive: true },
+  })
+  const isActive = watch('isActive')
+
+  const refresh = () => qc.invalidateQueries({ queryKey: ['cutting-inserts'] })
+
+  const save = useMutation({
+    mutationFn: (d: InsertFormData): Promise<CuttingInsert> => (editing ? masterApi.updateCuttingInsert(editing.id, d) : masterApi.createCuttingInsert(d)),
+    onSuccess: (saved) => {
+      refresh()
+      toast({ title: editing ? 'Insert saved' : 'Insert created. You can add its photo now.' })
+      if (!editing) navigate(`/master/cutting-inserts/${saved.id}/edit`)
+    },
+    onError: (error: ApiError) => toast({ title: 'Insert not saved', description: error?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const adjustForm = useForm<AdjustData>({ resolver: zodResolver(adjustSchema) })
+  const adjust = useMutation({
+    mutationFn: (d: AdjustData) => masterApi.adjustInsertStock(editing!.id, d.delta, d.reason),
+    onSuccess: () => {
+      refresh()
+      toast({ title: 'Stock adjusted' })
+      setAdjusting(false)
+      adjustForm.reset()
+    },
+    onError: (error: ApiError) => toast({ title: 'Stock not adjusted', description: error?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  const low = !!editing && editing.currentStock <= editing.minStockQty
+
+  return (
+    <form onSubmit={handleSubmit((d) => save.mutate(d))} className="space-y-4" noValidate>
+      <fieldset disabled={!editable} className="min-w-0 space-y-4">
+        <FormSection icon={Layers} title="Identity" description="Insert code, name, make and grade.">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <FormField label="Insert code" required hint="e.g. Acpl-0022, TNMG-160408" error={errors.code?.message}>
+              <Input {...register('code')} className="font-mono" autoFocus={!editing} />
+            </FormField>
+            <FormField label="Insert name" required hint="e.g. tnmg-16" error={errors.name?.message}>
+              <Input {...register('name')} />
+            </FormField>
+            <FormField label="Make / Brand" required hint="e.g. Iscar, Sandvik, Kennametal" error={errors.make?.message}>
+              <Input {...register('make')} />
+            </FormField>
+            <FormField label="Grade" required hint="e.g. Pa315, GC4325, IC907" error={errors.grade?.message}>
+              <Input {...register('grade')} />
+            </FormField>
+            <FormField label="Description" required hint="e.g. 0.4 nose radius, roughing" error={errors.notes?.message} className="md:col-span-2">
+              <Input {...register('notes')} />
+            </FormField>
+          </div>
+        </FormSection>
+
+        <FormSection icon={CircleDot} title="Edges & Cost" description="Number of cutting edges and insert cost.">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <FormField label="Edges per insert" required hint="Number of usable cutting edges, e.g. 6 for TNMG" error={errors.cuttingEdges?.message}>
+              <Input {...register('cuttingEdges')} type="number" min="1" max="16" step="1" />
+            </FormField>
+            {costVisible && (
+              <FormField label="Insert cost (₹)" required hint="Cost of one physical insert" error={errors.pricePerInsert?.message}>
+                <Input {...register('pricePerInsert')} type="number" min="0" step="0.01" />
+              </FormField>
+            )}
+            <FormField label="Nose radius (mm)" required hint="e.g. 0.4, 0.8" error={errors.cornerRadiusMm?.message}>
+              <Input {...register('cornerRadiusMm')} type="number" min="0" step="0.01" />
+            </FormField>
+          </div>
+        </FormSection>
+
+        {editing && (
+          <FormSection icon={PackageOpen} title="Stock" description="How many are in stock, and when to warn.">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <FormField label="Min stock" hint="Warn at or below this quantity" error={errors.minStockQty?.message}>
+                <Input {...register('minStockQty')} type="number" min="0" step="1" />
+              </FormField>
+              <div className="space-y-1">
+                <p className="text-sm font-medium">In stock</p>
+                <p className="flex items-center gap-2 text-2xl font-semibold">
+                  {editing.currentStock}
+                  {low && <span className="inline-flex items-center gap-1 text-xs font-medium text-destructive"><AlertTriangle className="h-3 w-3" />Low</span>}
+                </p>
+                {can('stores.edit') && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => { adjustForm.reset(); setAdjusting(true) }}>Adjust stock</Button>
+                )}
+              </div>
+            </div>
+          </FormSection>
+        )}
+      </fieldset>
+
+      {editing
+        ? <PhotoSection
+            noun="insert"
+            photo={editing.imageUrl}
+            canEdit={editable}
+            upload={(file) => masterApi.uploadInsertPhoto(editing.id, file)}
+            remove={() => masterApi.removeInsertPhoto(editing.id)}
+            onChanged={refresh}
+          />
+        : <PhotoAfterSaving noun="insert" />}
+
+      {editable && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {editing ? (
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <Switch checked={isActive} onCheckedChange={(c) => setValue('isActive', c, { shouldDirty: true })} />
+              Active
+            </label>
+          ) : <span />}
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={() => navigate('/master/cutting-inserts')}>Cancel</Button>
+            <Button type="submit" disabled={save.isPending}><Save className="mr-2 h-4 w-4" />{save.isPending ? 'Saving…' : 'Save'}</Button>
+          </div>
+        </div>
+      )}
+
+      {editing && (
+        <Modal
+          open={adjusting}
+          onOpenChange={setAdjusting}
+          title={`Adjust stock: ${editing.code}`}
+          size="sm"
+          footer={<>
+            <Button type="button" variant="outline" onClick={() => setAdjusting(false)}>Cancel</Button>
+            <Button type="button" disabled={adjust.isPending} onClick={adjustForm.handleSubmit((d) => adjust.mutate(d))}>
+              {adjust.isPending ? 'Saving…' : 'Adjust'}
+            </Button>
+          </>}
+        >
+          <div className="space-y-4">
+            <FormField label="Change (plus adds, minus issues)" required error={adjustForm.formState.errors.delta?.message}>
+              <Input {...adjustForm.register('delta')} type="number" step="1" placeholder="e.g. 50 or -10" />
+            </FormField>
+            <FormField label="Reason" required error={adjustForm.formState.errors.reason?.message}>
+              <Input {...adjustForm.register('reason')} placeholder="e.g. Purchase receipt, issued to machine" />
+            </FormField>
+          </div>
+        </Modal>
+      )}
+    </form>
+  )
+}

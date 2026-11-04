@@ -1,3 +1,4 @@
+import { MachineRatesPanel } from './MachineRatesPanel'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -18,7 +19,7 @@ import { editUrl } from '@/components/shared/DetailPage'
 import { CostHeadsPanel, type CostHeadsPanelHandle } from './CostHeadsPanel'
 import type { Machine } from '@/types'
 
-type Tab = 'machines' | 'cost-heads'
+type Tab = 'machines' | 'rates' | 'cost-heads'
 
 export default function Machines() {
   const tableQuery = useTableQuery('pages-master-machines')
@@ -31,8 +32,9 @@ export default function Machines() {
 
   // Cost heads are cost data: the tab is only offered to cost roles (backend enforces the same)
   const showCostHeads = canAccess('master/cost-heads')
-  const tab: Tab = showCostHeads && searchParams.get('tab') === 'cost-heads' ? 'cost-heads' : 'machines'
-  const setTab = (next: string) => setSearchParams(next === 'cost-heads' ? { tab: next } : {}, { replace: true })
+  const asked = searchParams.get('tab')
+  const tab: Tab = showCostHeads && (asked === 'cost-heads' || asked === 'rates') ? asked : 'machines'
+  const setTab = (next: string) => setSearchParams(next === 'machines' ? {} : { tab: next }, { replace: true })
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
     queryKey: ['machines', ...tableQuery.queryKey],
@@ -82,7 +84,7 @@ export default function Machines() {
     />
   )
 
-  const headerAction = tab === 'cost-heads'
+  const headerAction = tab === 'rates' ? undefined : tab === 'cost-heads'
     ? <Button onClick={() => costHeadsRef.current?.openCreate()}><Plus className="mr-2 h-4 w-4" />New Cost Head</Button>
     : <Button onClick={() => navigate('/master/machines/new')}><Plus className="mr-2 h-4 w-4" />New Machine</Button>
 
@@ -98,9 +100,11 @@ export default function Machines() {
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
             <TabsTrigger value="machines">Machines</TabsTrigger>
+            <TabsTrigger value="rates">Machine Rates</TabsTrigger>
             <TabsTrigger value="cost-heads">Cost Heads</TabsTrigger>
           </TabsList>
           <TabsContent value="machines">{machinesTable}</TabsContent>
+          <TabsContent value="rates"><MachineRatesPanel /></TabsContent>
           <TabsContent value="cost-heads"><CostHeadsPanel ref={costHeadsRef} /></TabsContent>
         </Tabs>
       ) : machinesTable}

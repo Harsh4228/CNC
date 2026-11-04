@@ -18,6 +18,9 @@ export const materialTypeEnum = pgEnum('material_type', ['RAW_MATERIAL', 'CONSUM
 export const materialOwnerEnum = pgEnum('material_owner', ['OWN', 'CUSTOMER'])
 // IN_HOUSE (GI####): made from the shop's own material. JOB_WORK (GJ####): the customer supplies the material, the shop only machines it.
 export const itemTypeEnum = pgEnum('item_type', ['IN_HOUSE', 'JOB_WORK'])
+// How an item starts: cut from the shop's bar, or a part that arrives ready to machine (a bought casting / blank).
+// A job-work item always starts from the customer's part. Not set = decided per work order, as before this existed.
+export const itemStartFromEnum = pgEnum('item_start_from', ['BAR', 'BOUGHT', 'CUSTOMER'])
 export const toolLifeUnitEnum = pgEnum('tool_life_unit', ['HOURS', 'PIECES'])
 export const calibrationStatusEnum = pgEnum('calibration_status', ['VALID', 'OVERDUE', 'IN_CALIBRATION'])
 
@@ -166,7 +169,10 @@ export const machinePmSchedules = pgTable('machine_pm_schedules', {
 // the average of the active machines of that type; a row fixes it.
 export const machineTypeRates = pgTable('machine_type_rates', {
   machineType: machineTypeEnum('machine_type').primaryKey(),
-  hourlyRate: numeric('hourly_rate', { precision: 10, scale: 2 }).notNull(),
+  // Fixed run rate; null = the average of the type's machines
+  hourlyRate: numeric('hourly_rate', { precision: 10, scale: 2 }),
+  // Rate for setup time; null = the same rate as running
+  setupHourlyRate: numeric('setup_hourly_rate', { precision: 10, scale: 2 }),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 })
 
@@ -197,6 +203,9 @@ export const items = pgTable('items', {
   code: varchar('code', { length: 50 }).notNull().unique(),
   // Fixed when the item is created (the code prefix follows it); items made before it existed are IN_HOUSE
   itemType: itemTypeEnum('item_type').notNull().default('IN_HOUSE'),
+  startFrom: itemStartFromEnum('start_from'),
+  // BOUGHT only: what one casting / blank costs (₹). It replaces the raw material on the quote
+  boughtPricePerPiece: numeric('bought_price_per_piece', { precision: 12, scale: 2 }),
   // JOB_WORK only: ₹ per piece charged instead of any material cost
   handlingCharge: numeric('handling_charge', { precision: 12, scale: 4 }),
   name: varchar('name', { length: 255 }).notNull(),
@@ -286,14 +295,15 @@ export const tools = pgTable('tools', {
   code: varchar('code', { length: 50 }).notNull().unique(),
   name: varchar('name', { length: 255 }).notNull(),
   toolType: varchar('tool_type', { length: 100 }),
+  // Shown as "Description" on the Tools screen
   specification: varchar('specification', { length: 255 }),
+  make: varchar('make', { length: 100 }),
+  imageUrl: varchar('image_url', { length: 500 }),
   lifeUnit: toolLifeUnitEnum('life_unit').notNull(),
-  // Tool cost per piece = costPerUnit ÷ cuttingEdges ÷ totalLife (pieces per edge); holders are never charged
+  // Tool cost per piece = costPerUnit ÷ totalLife (parts one tool makes); holders are never charged
   totalLife: numeric('total_life', { precision: 10, scale: 2 }),
   currentLifeRemaining: numeric('current_life_remaining', { precision: 10, scale: 2 }),
   costPerUnit: numeric('cost_per_unit', { precision: 12, scale: 2 }),
-  // Cutting edges of an insert (CNMG 4, TNMG 6…); 1 for solid tools
-  cuttingEdges: integer('cutting_edges').notNull().default(1),
   // false = holder / boring bar / chuck: lasts for years, not charged per piece
   isConsumable: boolean('is_consumable').notNull().default(true),
   isActive: boolean('is_active').notNull().default(true),
@@ -306,7 +316,22 @@ export const routingOperations = pgTable('routing_operations', {
   operationId: uuid('operation_id').notNull().references(() => operations.id),
   machineType: text('machine_type'),
   setupTimeMin: numeric('setup_time_min', { precision: 8, scale: 2 }),
-  cycleTimeMin: numeric('cycle_time_min', { precision: 8, scale: 2 }),
+  // Four decimals: the screen works in seconds (55 s = 0.9167 min)
+  cycleTimeMin: numeric('cycle_time_min', { precision: 10, scale: 4 }),
+  // Loading + unloading one piece, machine waiting: costed with the cycle
+  loadUnloadTimeMin: numeric('load_unload_time_min', { precision: 10, scale: 4 }),
+  // Pieces between quantity checks on the tablet; shown to the operator
+  qtyCheckEvery: integer('qty_check_every'),
+  usualBatch: integer('usual_batch'),
+  // Weight going in and out of this step: gives the step's material yield (information; quotes use the item's weights)
+  inputWeightKg: numeric('input_weight_kg', { precision: 10, scale: 3 }),
+  outputWeightKg: numeric('output_weight_kg', { precision: 10, scale: 3 }),
+  // Tool pockets on the machine for this step (blank = 4, or more when a higher pocket is used)
+  pocketCount: integer('pocket_count'),
+  // Uploaded files the operator opens on the tablet
+  drawingFile: varchar('drawing_file', { length: 500 }),
+  setupSheetFile: varchar('setup_sheet_file', { length: 500 }),
+  fixturePhotoFile: varchar('fixture_photo_file', { length: 500 }),
   isExternal: boolean('is_external').notNull().default(false),
   vendorId: uuid('vendor_id').references(() => vendors.id),
   // Outsourced step: vendor price per piece or per kg (kg uses the item's weight)
@@ -337,13 +362,17 @@ export const operationTools = pgTable('operation_tools', {
   id: uuid('id').primaryKey().defaultRandom(),
   routingOperationId: uuid('routing_operation_id').notNull().references(() => routingOperations.id, { onDelete: 'cascade' }),
   toolId: uuid('tool_id').notNull().references(() => tools.id),
+  // The insert in this tool, if any. Its cost goes by edges: price ÷ edges ÷ pieces per edge
+  insertId: uuid('insert_id').references(() => cuttingInserts.id),
   quantity: integer('quantity').notNull().default(1),
+  // With an insert: pieces one edge makes on this part. Without: parts one tool makes (blank = tool master)
   expectedLifePieces: integer('expected_life_pieces'),
   toolPosition: varchar('tool_position', { length: 20 }),
+  // Free text from before inserts could be picked (and from AI plans); insertId wins when both are set
   insertGrade: varchar('insert_grade', { length: 100 }),
   cuttingSpeedMmin: numeric('cutting_speed_m_min', { precision: 8, scale: 2 }),
   feedMmRev: numeric('feed_mm_rev', { precision: 8, scale: 4 }),
-  // ₹ per piece typed for this tool on this step; null = price ÷ edges ÷ pieces per edge
+  // ₹ per piece typed for this tool on this step; null = worked out from the tool and insert
   costPerPiece: numeric('cost_per_piece', { precision: 10, scale: 4 }),
 })
 
@@ -422,8 +451,10 @@ export const cuttingInserts = pgTable('cutting_inserts', {
   shape: insertShapeEnum('shape'),
   inscribedCircleMm: numeric('inscribed_circle_mm', { precision: 6, scale: 2 }),
   thicknessMm: numeric('thickness_mm', { precision: 6, scale: 2 }),
-  cornerRadiusMm: numeric('corner_radius_mm', { precision: 6, scale: 2 }),
+  cornerRadiusMm: numeric('corner_radius_mm', { precision: 6, scale: 2 }),   // "Nose radius" on the screen
   cuttingEdges: integer('cutting_edges').notNull().default(4),
+  make: varchar('make', { length: 100 }),            // e.g. Iscar, Sandvik
+  imageUrl: varchar('image_url', { length: 500 }),
   grade: varchar('grade', { length: 100 }),          // e.g. P25, K20, M10
   coating: varchar('coating', { length: 100 }),       // e.g. TiAlN, CVD
   material: varchar('material', { length: 100 }),     // compatible work material
@@ -432,7 +463,7 @@ export const cuttingInserts = pgTable('cutting_inserts', {
   piecesPerEdge: integer('pieces_per_edge'),          // expected life per cutting edge
   currentStock: integer('current_stock').notNull().default(0),
   minStockQty: integer('min_stock_qty').notNull().default(5),
-  notes: text('notes'),
+  notes: text('notes'),                               // "Description" on the screen
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),

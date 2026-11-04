@@ -18,7 +18,10 @@ export const materialLots = pgTable('material_lots', {
   qtyReceived: numeric('qty_received', { precision: 12, scale: 3 }).notNull(),
   qtyAvailable: numeric('qty_available', { precision: 12, scale: 3 }).notNull(),
   unit: varchar('unit', { length: 20 }).notNull(),
+  // Shown as "Heat / supplier lot no."
   supplierLotNo: varchar('supplier_lot_no', { length: 100 }),
+  // The mill's test certificate (upload); optional
+  certificateFile: varchar('certificate_file', { length: 500 }),
   expiryDate: timestamp('expiry_date'),
   storageLocation: varchar('storage_location', { length: 255 }),
   status: lotStatusEnum('status').notNull().default('AVAILABLE'),
@@ -46,7 +49,9 @@ export const stockLedger = pgTable('stock_ledger', {
 export const materialIssues = pgTable('material_issues', {
   id: uuid('id').primaryKey().defaultRandom(),
   issueNo: varchar('issue_no', { length: 50 }).notNull().unique(),
-  jobCardId: uuid('job_card_id').notNull(),
+  // Issued to one job card, or (bar for a work order, before its job cards exist) to the work order
+  jobCardId: uuid('job_card_id'),
+  woId: uuid('wo_id'),
   materialLotId: uuid('material_lot_id').notNull().references(() => materialLots.id),
   materialId: uuid('material_id').notNull().references(() => materials.id),
   qtyIssued: numeric('qty_issued', { precision: 12, scale: 3 }).notNull(),

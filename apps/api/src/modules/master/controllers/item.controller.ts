@@ -15,12 +15,14 @@ import { setItemDrawings, syncItemPrimary, flagRoutingForReview } from '@/module
 import { ensureItemRouting } from '../itemRouting'
 import { nextItemCode } from '../itemCode'
 import { normaliseHandling, prepareNewItem } from '../itemRules'
+import { normaliseStartFrom } from '../itemStart'
 import { releaseItem, unreleaseItem, releaseBlockers, findDuplicateItems } from '../itemRelease'
 import { itemScrap, bomRawMaterial } from '../itemScrap'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
 const bomRules: RedactRules = { cost: ['unitCost', 'lineCost', 'scrapRate'] }
 const itemRules: RedactRules = {
+  cost: ['boughtPricePerPiece'],
   nested: { bom: bomRules, rawMaterial: { cost: ['unitCost', 'scrapRate'] }, scrap: { cost: ['scrapValue'] } },
 }
 
@@ -66,7 +68,7 @@ const findDrawings = async (itemId: string) => {
 const findItem = async (id: string) => {
   const [row] = await db
     .select({
-      ...itemCols, description: items.description, weightKg: items.weightKg, customerName: customers.name,
+      ...itemCols, boughtPricePerPiece: items.boughtPricePerPiece, description: items.description, weightKg: items.weightKg, customerName: customers.name,
       stockShape: items.stockShape, stockSizeMm: items.stockSizeMm, stockWidthMm: items.stockWidthMm,
       stockLengthMm: items.stockLengthMm, stockWeightKg: items.stockWeightKg, releasedAt: items.releasedAt,
       rawMaterialId: items.rawMaterialId, rmCode: materials.code, rmName: materials.name, rmUnit: materials.unit,
@@ -174,11 +176,11 @@ export const itemController = {
       const { bom, drawingIds, primaryDrawingId, ...fields } = req.body as NewItemBody
       const materialIds = [...(bom ?? []).map(b => b.materialId), ...(fields.rawMaterialId ? [fields.rawMaterialId] : [])]
       await assertMaterialsExist(materialIds)
-      const { handlingCharge } = await prepareNewItem(fields)
+      const { handlingCharge, startFrom, boughtPricePerPiece } = await prepareNewItem(fields)
       const itemId = await db.transaction(async (tx) => {
         // The code is generated here, in the insert transaction — the client never sends one
         const code = await nextItemCode(fields.itemType, tx)
-        const [item] = await tx.insert(items).values({ ...fields, code, handlingCharge }).returning({ id: items.id })
+        const [item] = await tx.insert(items).values({ ...fields, code, handlingCharge, startFrom, boughtPricePerPiece }).returning({ id: items.id })
         await replaceItemLinks(tx, item.id, bom, drawingIds, primaryDrawingId)
         return item.id
       })
@@ -193,12 +195,19 @@ export const itemController = {
       const { bom, drawingIds, primaryDrawingId, ...rest } = req.body as Partial<ItemWithLinks>
       // Neither the code nor the type can be changed after creation
       const { code: _code, itemType: _type, ...fields } = rest as typeof rest & { code?: string; itemType?: string }
-      const [current] = await db.select({ itemType: items.itemType, rawMaterialId: items.rawMaterialId }).from(items).where(eq(items.id, id)).limit(1)
+      const [current] = await db.select({ itemType: items.itemType, rawMaterialId: items.rawMaterialId, startFrom: items.startFrom, boughtPricePerPiece: items.boughtPricePerPiece }).from(items).where(eq(items.id, id)).limit(1)
       if (!current) throw new AppError('Item not found', 404)
       const materialIds = [...(bom ?? []).map(b => b.materialId), ...(fields.rawMaterialId ? [fields.rawMaterialId] : [])]
       await assertMaterialsExist(materialIds)
       if (current.itemType === 'JOB_WORK' && fields.customerId === null) throw new AppError('A job-work item needs its customer', 422)
       if (fields.handlingCharge !== undefined) fields.handlingCharge = normaliseHandling(current.itemType, fields.handlingCharge)
+      if (fields.startFrom !== undefined || fields.boughtPricePerPiece !== undefined) {
+        Object.assign(fields, normaliseStartFrom(
+          current.itemType,
+          fields.startFrom !== undefined ? fields.startFrom : current.startFrom,
+          fields.boughtPricePerPiece !== undefined ? fields.boughtPricePerPiece : current.boughtPricePerPiece,
+        ))
+      }
       await db.transaction(async (tx) => {
         const [item] = Object.keys(fields).length
           ? await tx.update(items).set(fields).where(eq(items.id, id)).returning({ id: items.id })

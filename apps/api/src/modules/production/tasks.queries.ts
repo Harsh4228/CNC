@@ -6,7 +6,7 @@ import { db } from '@/config/database'
 import {
   workOrders, jobCards, routingOperations, operations, machines, employees, vendors, users, items, salesOrders, customers,
   productionLots, productionPieces, pieceOperations, lotTasks, jobTimeLogs, jobCardLogs, employeeCertifications,
-  operationTools, operationGauges, tools, gauges, settingApprovals,
+  operationTools, operationGauges, tools, gauges, settingApprovals, cuttingInserts,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { listLots } from '@/modules/shopfloor/pieceTracking'
@@ -354,6 +354,8 @@ export const taskDetail = async (taskId: string) => {
       id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status, routingOperationId: jobCards.routingOperationId,
       name: operations.name, operationType: operations.operationType, machineType: routingOperations.machineType,
       setupTimeMin: routingOperations.setupTimeMin, cycleTimeMin: routingOperations.cycleTimeMin,
+      loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, qtyCheckEvery: routingOperations.qtyCheckEvery, usualBatch: routingOperations.usualBatch,
+      drawingFile: routingOperations.drawingFile, setupSheetFile: routingOperations.setupSheetFile, fixturePhotoFile: routingOperations.fixturePhotoFile,
       workInstructions: routingOperations.workInstructions, ncProgramRef: routingOperations.ncProgramRef,
       fixtureCode: routingOperations.fixtureCode, spindleRpm: routingOperations.spindleRpm,
       cuttingSpeedMmin: routingOperations.cuttingSpeedMmin, feedMmRev: routingOperations.feedMmRev,
@@ -372,7 +374,15 @@ export const taskDetail = async (taskId: string) => {
       ? db.select({
         code: tools.code, name: tools.name, toolType: tools.toolType, specification: tools.specification, quantity: operationTools.quantity,
         toolPosition: operationTools.toolPosition, insertGrade: operationTools.insertGrade, lifeRemaining: tools.currentLifeRemaining,
-      }).from(operationTools).innerJoin(tools, eq(operationTools.toolId, tools.id)).where(eq(operationTools.routingOperationId, op.routingOperationId))
+        insertCode: cuttingInserts.code, insertSpec: cuttingInserts.grade,
+      }).from(operationTools).innerJoin(tools, eq(operationTools.toolId, tools.id))
+        .leftJoin(cuttingInserts, eq(operationTools.insertId, cuttingInserts.id))
+        .where(eq(operationTools.routingOperationId, op.routingOperationId))
+        .then(rows => rows.map(({ insertCode, insertSpec, ...t }) => ({
+          ...t,
+          // The insert picked on the routing; older steps only have free text
+          insertGrade: insertCode ? [insertCode, insertSpec].filter(Boolean).join(' ') : t.insertGrade,
+        })))
       : Promise.resolve([]),
     op?.routingOperationId
       ? db.select({

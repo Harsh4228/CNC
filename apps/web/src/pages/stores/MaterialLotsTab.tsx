@@ -1,3 +1,4 @@
+import { LotCertificate } from '@/components/stores/LotCertificate'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -26,6 +27,7 @@ type LotRow = {
   qtyAvailable: string
   unit: string
   supplierLotNo: string | null
+  certificateFile?: string | null
   expiryDate: string | null
   isExpired?: boolean
   storageLocation: string | null
@@ -135,8 +137,14 @@ export function MaterialLotsTab() {
       cell: ({ getValue }) => <span className="text-sm">{(getValue() as string) || '—'}</span>,
     },
     {
+      id: 'certificate',
+      header: 'Certificate',
+      cell: ({ row }) => <LotCertificate kind="material" lotId={row.original.id} lotNo={row.original.lotNo} path={row.original.certificateFile} invalidate="material-lots" />,
+      accessorFn: (record) => (record?.certificateFile ? 'Yes' : 'No'),
+    },
+    {
       id: 'supplier',
-      header: 'Supplier Lot',
+      header: 'Heat / Supplier Lot',
       cell: ({ row }) => <span className="font-mono text-xs">{row.original.supplierLotNo || '—'}</span>, accessorFn: (record) => record?.supplierLotNo},
     {
       accessorKey: 'expiryDate',

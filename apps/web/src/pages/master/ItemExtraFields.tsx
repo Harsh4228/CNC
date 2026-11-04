@@ -9,12 +9,16 @@ import { masterApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { toast } from '@/components/ui/use-toast'
 import { MaterialCombobox } from '@/components/shared/MaterialCombobox'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { StockShape } from '@/types'
 
 export const STOCK_SHAPE_LABEL: Record<StockShape, string> = {
   ROUND_BAR: 'Round bar', HEX_BAR: 'Hex bar', SQUARE_BAR: 'Square bar', FLAT_BAR: 'Flat bar', PLATE: 'Plate',
   TUBE: 'Tube', CASTING: 'Casting', FORGING: 'Forging', OTHER: 'Other',
 }
+
+/** Radix Select can't use '' as an item value */
+const NOT_SET = '__not_set__'
 
 /** Form values these fields use (strings, as typed). */
 export interface ItemExtraValues {
@@ -30,6 +34,10 @@ export interface ItemExtraValues {
   weightKg?: string
   /** Job-work items: ₹ per piece charged instead of material */
   handlingCharge?: string
+  /** In-house items: how the part starts */
+  startFrom?: string
+  /** A bought part: what one costs */
+  boughtPricePerPiece?: string
 }
 
 /** A weight read from one of the item's drawings, offered with one click. */
@@ -157,6 +165,32 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
         <Input {...reg('customerPartNo')} placeholder="Customer's own number" />
       </FormField>
       <div />
+      {!jobWork && (
+        <div className="col-span-2 grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3 sm:grid-cols-2">
+          <FormField
+            label="Starts from"
+            hint={w('startFrom') === 'BAR'
+              ? 'Cut from your bar: material is issued to the work order, and quotes charge input weight × material price.'
+              : w('startFrom') === 'BOUGHT'
+                ? 'Arrives ready to machine: item stock is issued to the work order, and quotes charge the purchase price.'
+                : 'Not set: item stock is issued to the work order, and quotes charge the raw material.'}
+          >
+            <Select value={w('startFrom') || NOT_SET} onValueChange={(v) => set('startFrom', v === NOT_SET ? '' : v, { shouldDirty: true })}>
+              <SelectTrigger aria-label="Starts from"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NOT_SET}>Not set</SelectItem>
+                <SelectItem value="BAR">Bar (cut in-house)</SelectItem>
+                <SelectItem value="BOUGHT">Casting / bought part</SelectItem>
+              </SelectContent>
+            </Select>
+          </FormField>
+          {w('startFrom') === 'BOUGHT' && showCost && (
+            <FormField label="Purchase price (₹ / pc)" hint="What one casting or blank costs. Without it, quotes warn that material is not costed.">
+              <Input {...reg('boughtPricePerPiece')} type="number" step="0.01" min="0" placeholder="0.00" />
+            </FormField>
+          )}
+        </div>
+      )}
       <div className="col-span-2 space-y-3 rounded-md border bg-muted/20 p-3">
         <p className="text-sm font-medium">{jobWork ? "Customer's material, handling charge & weight per piece" : 'Material & weight per piece'}</p>
         {jobWork && showCost && (
@@ -258,5 +292,9 @@ export const extraPayload = (v: ItemExtraValues) => {
     weightKg: v.weightKg || null,
     // Only a job-work item has one; the server drops it for in-house items
     ...(v.handlingCharge !== undefined ? { handlingCharge: v.handlingCharge || null } : {}),
+    // The server works these out for job-work items
+    ...(v.startFrom !== undefined ? { startFrom: v.startFrom || null } : {}),
+    // A role that cannot see costs is not sent the price, so it leaves it alone
+    ...(v.boughtPricePerPiece !== undefined ? { boughtPricePerPiece: v.boughtPricePerPiece || null } : {}),
   }
 }

@@ -19,13 +19,15 @@ export interface ToolCostLine {
   name: string | null
   quantity: number
   costPerUnit: number | null
-  /** Pieces one cutting edge lasts (from the step, else the tool master) */
+  /** Parts one tool makes (from the step, else the tool master) */
   lifePieces: number | null
-  /** Insert edges (1 = solid tool); absent on lines costed before this existed */
+  /** Only on quotes costed while tools still had cutting edges (kept so old breakdowns read the same) */
   cuttingEdges?: number
   costPerEdge?: number | null
-  /** EDGES = price ÷ edges ÷ pieces per edge · DIRECT = ₹/pc typed on the step · HOLDER = not charged · MISSING = no price / life */
-  source?: 'EDGES' | 'DIRECT' | 'HOLDER' | 'MISSING'
+  /** The insert of this line, when it has one */
+  insert?: { code: string | null; price: number | null; edges: number; piecesPerEdge: number | null; costPerEdge: number | null }
+  /** LIFE = price ÷ tool life · INSERT = + insert price ÷ edges ÷ pieces per edge · EDGES = price ÷ edges ÷ pieces per edge (old quotes) · DIRECT = ₹/pc typed on the step · HOLDER = not charged · MISSING = no price / life */
+  source?: 'LIFE' | 'INSERT' | 'EDGES' | 'DIRECT' | 'HOLDER' | 'MISSING'
   costPerPiece: number
 }
 
@@ -38,8 +40,12 @@ export interface OperationCostLine {
   /** ₹ per productive hour used for this step, and where it came from */
   rate: number | null
   rateSource: 'FIXED' | 'AVERAGE' | 'LABOUR' | 'NONE' | null
+  /** Only when setup has its own rate for this machine type */
+  setupRate?: number | null
   setupMin: number
   cycleMin: number
+  /** Loading + unloading one piece: costed with the cycle */
+  loadUnloadMin?: number
   /** Setup ÷ lot size, per piece */
   setupCost: number
   cycleCost: number

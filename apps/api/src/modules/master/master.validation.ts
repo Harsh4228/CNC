@@ -10,6 +10,8 @@ import {
   idParams, listQuery, listQueryWith, emptyObject,
 } from '@/utils/validation'
 
+import { ROUTING_FILE_KINDS } from './routingFileKinds'
+
 // ── Local primitives ─────────────────────────────────────────────────────────
 const isBlank = (v: unknown) => v === '' || v === undefined || v === null
 /** Signed numeric (tolerances can be negative). */
@@ -175,21 +177,40 @@ const itemFields = {
   rawMaterialId: optUuid,
   // JOB_WORK items: ₹ per piece charged instead of material cost
   handlingCharge: optNum,
+  startFrom: z.preprocess(v => (isBlank(v) ? null : v), z.enum(['BAR', 'BOUGHT', 'CUSTOMER']).nullable()).optional(),
+  boughtPricePerPiece: optNum.optional(),
   isActive: bool.optional(),
 }
 // createItemSchema / updateItemSchema are defined after bomLine (they carry the BOM + drawing links)
 
 const toolLine = z.object({
   toolId: uuid,
+  insertId: optUuid,
   quantity: z.preprocess(v => (isBlank(v) ? 1 : v), z.coerce.number().int().min(1)),
   expectedLifePieces: optPosInt,
   toolPosition: optText(20),
   insertGrade: optText(100),
   cuttingSpeedMmin: optNum,
   feedMmRev: optNum,
-  /** ₹ per piece typed for this tool; blank = from price ÷ edges ÷ pieces per edge */
+  /** ₹ per piece typed for this tool; blank = worked out from the tool and insert */
   costPerPiece: optNum,
+}).superRefine((t, ctx) => {
+  // An insert is costed by the edge, so it cannot be priced without this number
+  if (t.insertId && !t.expectedLifePieces && t.costPerPiece === null) {
+    ctx.addIssue({ code: 'custom', path: ['expectedLifePieces'], message: 'Enter the pieces per edge of the insert' })
+  }
 })
+
+/** One tool in one pocket. */
+const onePerPocket = (lines: { toolPosition: string | null }[], ctx: z.RefinementCtx) => {
+  const seen = new Set<string>()
+  for (const [i, l] of lines.entries()) {
+    const pocket = l.toolPosition?.trim().toUpperCase()
+    if (!pocket) continue
+    if (seen.has(pocket)) ctx.addIssue({ code: 'custom', path: [i, 'toolPosition'], message: `Pocket ${l.toolPosition} is used twice on this step` })
+    seen.add(pocket)
+  }
+}
 
 const gaugeLine = z.object({
   gaugeId: optUuid,
@@ -201,6 +222,8 @@ const gaugeLine = z.object({
   checkFrequency: optText(50),
   notes: optText(1000),
 })
+
+export const routingFileParams = z.object({ id: uuid, kind: z.enum(ROUTING_FILE_KINDS) })
 
 export const routingOperationLine = z.object({
   // Present when editing an existing operation — keeps its id so drawing dimensions, NC programs and job cards stay linked
@@ -214,6 +237,12 @@ export const routingOperationLine = z.object({
   ).optional(),
   setupTimeMin: optNum,
   cycleTimeMin: optNum,
+  loadUnloadTimeMin: optNum,
+  qtyCheckEvery: optPosInt,
+  usualBatch: optPosInt,
+  inputWeightKg: optNum,
+  outputWeightKg: optNum,
+  pocketCount: optPosInt,
   isExternal: bool.optional(),
   vendorId: optUuid,
   // Outsourced step price: per piece, or per kg of the item's weight
@@ -233,7 +262,7 @@ export const routingOperationLine = z.object({
   settingApprovalRequired: bool.optional(),
   firstOffQty: optPosInt,
   ncProgramRef: optText(100),
-  tools: z.array(toolLine).max(50).default([]),
+  tools: z.array(toolLine).max(50).superRefine(onePerPocket).default([]),
   gauges: z.array(gaugeLine).max(50).default([]),
 })
 
@@ -321,22 +350,50 @@ export const createMaterialSchema = z.object(materialFields)
 export const updateMaterialSchema = z.object(materialFields).partial()
 
 // ── TOOLS ────────────────────────────────────────────────────────────────────
+/** A number that must be filled in and more than 0; goes to the DB as a string (Drizzle numeric). */
+const reqPositive = z.preprocess(
+  v => (isBlank(v) ? undefined : Number(v)),
+  z.number({ required_error: 'Required', invalid_type_error: 'Enter a number' }).positive('Must be more than 0').transform(String),
+)
 const toolFields = {
   code: reqText(50),
   name: reqText(255),
-  toolType: optText(100),
-  specification: optText(255),
-  // Life is pieces per cutting edge (the Hours option was dropped)
+  make: reqText(100),
+  specification: reqText(255),
+  toolType: reqText(100),
+  costPerUnit: reqPositive,
+  // Parts one tool makes before it is changed (the Hours option was dropped)
   lifeUnit: z.enum(toolLifeUnitEnum.enumValues).default('PIECES'),
-  totalLife: optNum,
+  totalLife: reqPositive,
   currentLifeRemaining: optNum,
-  costPerUnit: optNum,
-  cuttingEdges: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(1).max(20).optional()),
   isConsumable: bool.optional(),
   isActive: bool.optional(),
 }
 export const createToolSchema = z.object(toolFields)
 export const updateToolSchema = z.object({ ...toolFields, lifeUnit: z.enum(toolLifeUnitEnum.enumValues) }).partial()
+
+// ── CUTTING INSERTS ──────────────────────────────────────────────────────────
+const insertFields = {
+  code: reqText(100),
+  name: reqText(255),
+  make: reqText(100),
+  grade: reqText(100),
+  notes: reqText(5000),
+  cuttingEdges: z.preprocess(
+    v => (isBlank(v) ? undefined : Number(v)),
+    z.number({ required_error: 'Required', invalid_type_error: 'Enter a number' }).int('Whole number').min(1).max(16),
+  ),
+  pricePerInsert: reqPositive,
+  cornerRadiusMm: reqPositive,
+  minStockQty: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(0).optional()),
+  isActive: bool.optional(),
+}
+export const createInsertSchema = z.object(insertFields)
+export const updateInsertSchema = z.object(insertFields).partial()
+export const adjustInsertStockSchema = z.object({
+  delta: z.coerce.number().int().refine(v => v !== 0, 'Must not be zero'),
+  reason: reqText(255),
+})
 
 // ── GAUGES ───────────────────────────────────────────────────────────────────
 const gaugeFields = {
@@ -386,6 +443,8 @@ export const machineTypeParams = z.object({ machineType: z.enum(machineTypeEnum.
 /** null / blank = no fixed rate → the average of the type's machines is used */
 export const setMachineTypeRateSchema = z.object({
   hourlyRate: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().min(0).nullable()),
+  /** blank = setup runs at the run rate */
+  setupHourlyRate: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().positive().nullable()),
 })
 
 // ── Item documents (not drawings) ────────────────────────────────────────────

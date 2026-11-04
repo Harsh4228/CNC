@@ -16,6 +16,7 @@ export const lotColumns = {
   qtyAvailable: materialLots.qtyAvailable,
   unit: materialLots.unit,
   supplierLotNo: materialLots.supplierLotNo,
+  certificateFile: materialLots.certificateFile,
   expiryDate: materialLots.expiryDate,
   storageLocation: materialLots.storageLocation,
   status: materialLots.status,

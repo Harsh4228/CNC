@@ -336,11 +336,11 @@ export const router = createBrowserRouter([
           },
           {
             path: 'master/tools/new',
-            element: <ProtectedRoute module="master/tools">{lp(() => import('@/pages/master/ToolForm'))}</ProtectedRoute>,
+            element: <ProtectedRoute module="master/tools">{lp(() => import('@/pages/master/Tools'))}</ProtectedRoute>,
           },
           {
             path: 'master/tools/:id/edit',
-            element: <ProtectedRoute module="master/tools">{lp(() => import('@/pages/master/ToolForm'))}</ProtectedRoute>,
+            element: <ProtectedRoute module="master/tools">{lp(() => import('@/pages/master/Tools'))}</ProtectedRoute>,
           },
           {
             path: 'master/gauges/new',
@@ -356,6 +356,14 @@ export const router = createBrowserRouter([
           },
           {
             path: 'master/cutting-inserts',
+            element: <ProtectedRoute module="master">{lp(() => import('@/pages/master/CuttingInserts'))}</ProtectedRoute>,
+          },
+          {
+            path: 'master/cutting-inserts/new',
+            element: <ProtectedRoute module="master">{lp(() => import('@/pages/master/CuttingInserts'))}</ProtectedRoute>,
+          },
+          {
+            path: 'master/cutting-inserts/:id/edit',
             element: <ProtectedRoute module="master">{lp(() => import('@/pages/master/CuttingInserts'))}</ProtectedRoute>,
           },
 
@@ -395,11 +403,11 @@ export const router = createBrowserRouter([
           { path: 'stores/stock',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/Stock'))}</ProtectedRoute> },
           // Material Lots is now a tab of Stock; the old address keeps working and keeps the ?materialId= filter
           { path: 'stores/lots',      element: <LotsRedirect /> },
-          // Item Inward lives under Master Data now; the old addresses keep working
-          { path: 'master/item-inward',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/master/ItemInward'))}</ProtectedRoute> },
-          { path: 'master/item-inward/new', element: <ProtectedRoute module="stores">{lp(() => import('@/pages/master/ItemInwardForm'))}</ProtectedRoute> },
-          { path: 'stores/item-inward',     element: <Navigate to="/master/item-inward" replace /> },
-          { path: 'stores/item-inward/new', element: <Navigate to="/master/item-inward/new" replace /> },
+          { path: 'stores/item-inward',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemInward'))}</ProtectedRoute> },
+          { path: 'stores/item-inward/new', element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemInwardForm'))}</ProtectedRoute> },
+          // It was briefly under Master Data; those addresses keep working
+          { path: 'master/item-inward',     element: <Navigate to="/stores/item-inward" replace /> },
+          { path: 'master/item-inward/new', element: <Navigate to="/stores/item-inward/new" replace /> },
           // Item Stock is now the "Items" tab of Stock; keep old bookmarks and links working
           { path: 'stores/item-stock',      element: <Navigate to="/stores/stock?tab=items" replace /> },
           // ── Scrap ──────────────────────────────────────────────────────

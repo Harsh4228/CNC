@@ -128,7 +128,7 @@ export default function WorkOrderNew() {
     queryKey: ['wo-new-stock', itemId, soId],
     enabled: !!itemId,
     queryFn: () => productionApi.getStockToPlan(itemId, soId || undefined) as Promise<{
-      ownerType: 'OWN' | 'CUSTOMER'; onHand: number; unit: string; itemCode: string
+      ownerType: 'OWN' | 'CUSTOMER'; onHand: number; unit: string; itemCode: string; startFrom: 'BAR' | 'BOUGHT' | 'CUSTOMER' | null
     }>,
   })
 
@@ -348,9 +348,15 @@ export default function WorkOrderNew() {
 
           {itemId && stock && (
             <div className="rounded-md border bg-muted/40 p-3 text-sm sm:col-span-2">
-              Available in stock — {stock.itemCode}:{' '}
-              <b className={stock.onHand ? 'text-green-700' : 'text-muted-foreground'}>{stock.onHand} {stock.unit}</b>
-              <span className="text-muted-foreground"> ({stock.ownerType === 'CUSTOMER' ? "customer's stock" : 'own stock'})</span>
+              {stock.startFrom === 'BAR' ? (
+                <>{stock.itemCode} starts from bar: after creating the work order, issue its material under <b>Issued vs made</b>, then release it.</>
+              ) : (
+                <>
+                  Available in stock — {stock.itemCode}:{' '}
+                  <b className={stock.onHand ? 'text-green-700' : 'text-muted-foreground'}>{stock.onHand} {stock.unit}</b>
+                  <span className="text-muted-foreground"> ({stock.ownerType === 'CUSTOMER' ? "customer's stock" : 'own stock'})</span>
+                </>
+              )}
             </div>
           )}
 

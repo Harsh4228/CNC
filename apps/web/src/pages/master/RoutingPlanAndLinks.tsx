@@ -70,6 +70,7 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
 
   return (
     <>
+      {blocked && !aiStatusLoading && !extLoading && <span className="self-center text-xs text-muted-foreground">{blocked}</span>}
       <Button size="sm" variant="outline" className="border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100"
         disabled={!!blocked || planMutation.isPending} title={blocked ?? `Plan from ${drawing?.drawingNo ?? 'the primary drawing'}`}
         onClick={() => (!hasOps || window.confirm('Plan the process again with AI? Confirming the plan replaces the current steps.')) && planMutation.mutate()}>

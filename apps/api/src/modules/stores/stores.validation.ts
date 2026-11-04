@@ -43,7 +43,7 @@ export const ledgerQuery = listQueryWith({
 })
 
 // ── Issuance / returns ───────────────────────────────────────────────────────
-export const issueListQuery = listQueryWith({ jobCardId: uuid.optional() })
+export const issueListQuery = listQueryWith({ jobCardId: uuid.optional(), woId: uuid.optional() })
 
 /**
  * Stores page sends { jobCardId, materialId, materialLotId, qtyIssued }.
@@ -52,13 +52,15 @@ export const issueListQuery = listQueryWith({ jobCardId: uuid.optional() })
  */
 export const issueMaterialSchema = z
   .object({
-    jobCardId: uuid,
+    jobCardId: uuid.optional(),
+    woId: uuid.optional(),
     materialId: uuid,
     materialLotId: optUuid.optional(),
     qtyIssued: optPosQty,
     quantity: optPosQty,
   })
   .refine(v => v.qtyIssued !== undefined || v.quantity !== undefined, { path: ['qtyIssued'], message: 'Quantity is required' })
+  .refine(v => !!v.jobCardId !== !!v.woId, { path: ['jobCardId'], message: 'Choose the job card or the work order' })
   .transform(({ quantity, qtyIssued, materialLotId, ...v }) => ({
     ...v,
     materialLotId: materialLotId ?? null,

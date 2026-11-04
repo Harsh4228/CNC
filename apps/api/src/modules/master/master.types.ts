@@ -142,6 +142,7 @@ export const itemCols = {
   id: items.id, code: items.code, name: items.name, category: items.category, drawingNo: items.drawingNo,
   materialSpec: items.materialSpec, unit: items.unit, customerId: items.customerId, isActive: items.isActive,
   customerPartNo: items.customerPartNo, status: items.status, itemType: items.itemType, handlingCharge: items.handlingCharge,
+  startFrom: items.startFrom,
 }
 
 export const operationCols = {
@@ -158,7 +159,8 @@ export const materialCols = {
 export const toolCols = {
   id: tools.id, code: tools.code, name: tools.name, toolType: tools.toolType, specification: tools.specification,
   lifeUnit: tools.lifeUnit, totalLife: tools.totalLife, currentLifeRemaining: tools.currentLifeRemaining,
-  costPerUnit: tools.costPerUnit, cuttingEdges: tools.cuttingEdges, isConsumable: tools.isConsumable, isActive: tools.isActive,
+  costPerUnit: tools.costPerUnit, isConsumable: tools.isConsumable, isActive: tools.isActive,
+  make: tools.make, imageUrl: tools.imageUrl,
 }
 
 export const gaugeCols = {
@@ -183,7 +185,7 @@ export const cuttingInsertCols = {
   id: cuttingInserts.id, code: cuttingInserts.code, name: cuttingInserts.name,
   shape: cuttingInserts.shape, inscribedCircleMm: cuttingInserts.inscribedCircleMm,
   thicknessMm: cuttingInserts.thicknessMm, cornerRadiusMm: cuttingInserts.cornerRadiusMm,
-  cuttingEdges: cuttingInserts.cuttingEdges, grade: cuttingInserts.grade,
+  cuttingEdges: cuttingInserts.cuttingEdges, grade: cuttingInserts.grade, make: cuttingInserts.make, imageUrl: cuttingInserts.imageUrl,
   coating: cuttingInserts.coating, material: cuttingInserts.material,
   vendorId: cuttingInserts.vendorId, pricePerInsert: cuttingInserts.pricePerInsert,
   piecesPerEdge: cuttingInserts.piecesPerEdge, currentStock: cuttingInserts.currentStock,

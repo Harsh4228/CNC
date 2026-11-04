@@ -18,6 +18,8 @@ export interface MachineTypeRate {
   source: 'FIXED' | 'AVERAGE' | 'NONE'
   averageRate: number | null
   fixedRate: number | null
+  /** Rate for setup time; null = the same as the run rate */
+  setupRate: number | null
   machineCount: number
   /** Active machines of the type with no rate yet (no cost heads, depreciation or own hourly rate) */
   unratedCount: number
@@ -50,9 +52,11 @@ export const activeMachineRates = async () => {
 export const getMachineTypeRates = async (): Promise<MachineTypeRate[]> => {
   const [perMachine, fixed] = await Promise.all([
     activeMachineRates(),
-    db.select({ machineType: machineTypeRates.machineType, hourlyRate: machineTypeRates.hourlyRate }).from(machineTypeRates),
+    db.select({ machineType: machineTypeRates.machineType, hourlyRate: machineTypeRates.hourlyRate, setupHourlyRate: machineTypeRates.setupHourlyRate }).from(machineTypeRates),
   ])
-  const fixedByType = new Map(fixed.map(f => [f.machineType, Number(f.hourlyRate)]))
+  const num = (v: string | null | undefined) => (v === null || v === undefined ? null : Number(v))
+  const fixedByType = new Map(fixed.map(f => [f.machineType, num(f.hourlyRate)]))
+  const setupByType = new Map(fixed.map(f => [f.machineType, num(f.setupHourlyRate)]))
   const typeRates = machineTypeEnum.enumValues.map((machineType): MachineTypeRate => {
     const ofType = perMachine.filter(m => m.machineType === machineType)
     const rated = ofType.filter(m => m.rate > 0)
@@ -65,6 +69,7 @@ export const getMachineTypeRates = async (): Promise<MachineTypeRate[]> => {
       source: fixedRate !== null ? 'FIXED' : averageRate !== null ? 'AVERAGE' : 'NONE',
       averageRate,
       fixedRate,
+      setupRate: setupByType.get(machineType) ?? null,
       machineCount: ofType.length,
       unratedCount: ofType.length - rated.length,
       machines: ofType.map(({ id, code, name, rate: r }) => ({ id, code, name, rate: r })),
@@ -73,14 +78,18 @@ export const getMachineTypeRates = async (): Promise<MachineTypeRate[]> => {
   return typeRates
 }
 
-/** Sets (or with null clears) the fixed quoting rate of a machine type. */
-export const setMachineTypeRate = async (machineType: MachineType, hourlyRate: number | null) => {
-  if (hourlyRate === null) {
+/** Sets the fixed run rate and the setup rate of a machine type; null clears one (both null = no row at all). */
+export const setMachineTypeRate = async (machineType: MachineType, hourlyRate: number | null, setupHourlyRate: number | null = null) => {
+  if (hourlyRate === null && setupHourlyRate === null) {
     await db.delete(machineTypeRates).where(eq(machineTypeRates.machineType, machineType))
   } else {
+    const values = {
+      hourlyRate: hourlyRate === null ? null : String(hourlyRate),
+      setupHourlyRate: setupHourlyRate === null ? null : String(setupHourlyRate),
+    }
     await db.insert(machineTypeRates)
-      .values({ machineType, hourlyRate: String(hourlyRate) })
-      .onConflictDoUpdate({ target: machineTypeRates.machineType, set: { hourlyRate: String(hourlyRate), updatedAt: new Date() } })
+      .values({ machineType, ...values })
+      .onConflictDoUpdate({ target: machineTypeRates.machineType, set: { ...values, updatedAt: new Date() } })
   }
   const all = await getMachineTypeRates()
   return all.find(r => r.machineType === machineType)!

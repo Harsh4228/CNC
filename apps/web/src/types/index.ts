@@ -236,7 +236,10 @@ export interface MachineTypeRate {
   source: 'FIXED' | 'AVERAGE' | 'NONE'
   averageRate: number | null
   fixedRate: number | null
+  /** Rate for setup time; null = the same as the run rate */
+  setupRate: number | null
   machineCount: number
+  unratedCount: number
   machines: { id: string; code: string; name: string; rate: number }[]
 }
 
@@ -329,6 +332,10 @@ export interface Item {
   itemType?: ItemType
   /** JOB_WORK only: ₹ per piece charged instead of material */
   handlingCharge?: string | null
+  /** How the part starts: cut from bar, bought ready to machine, or the customer's */
+  startFrom?: 'BAR' | 'BOUGHT' | 'CUSTOMER' | null
+  /** A bought part: what one costs (only roles with costing.view) */
+  boughtPricePerPiece?: string | null
   name: string
   description?: string
   category?: string
@@ -436,15 +443,21 @@ export interface OperationTool {
   routingOperationId?: string
   toolId?: string
   tool?: { code: string; name: string; type?: string; spec?: string }
+  /** The insert in this tool; its cost goes by edges */
+  insertId?: string | null
+  insert?: { code: string; name: string; grade?: string | null; make?: string | null; edges: number } | null
   quantity?: number
+  /** With an insert: pieces one edge makes on this part. Without: parts one tool makes (blank = tool master) */
   expectedLifePieces?: number
   toolPosition?: string
   insertGrade?: string
   cuttingSpeedMmin?: string | number
   feedMmRev?: string | number
-  /** ₹ per piece typed for this tool; blank = price ÷ edges ÷ pieces per edge */
+  /** ₹ per piece typed for this tool; blank = worked out from the tool and insert */
   costPerPiece?: string | number | null
 }
+
+export type RoutingFileKind = 'drawing' | 'setup-sheet' | 'fixture-photo'
 
 export interface OperationGauge {
   id?: string
@@ -469,6 +482,18 @@ export interface RoutingOperation {
   machineType?: MachineType
   setupTimeMin?: number | string
   cycleTimeMin?: number | string
+  /** Loading + unloading one piece: costed with the cycle */
+  loadUnloadTimeMin?: number | string | null
+  /** Pieces between quantity checks on the tablet */
+  qtyCheckEvery?: number | string | null
+  usualBatch?: number | string | null
+  inputWeightKg?: number | string | null
+  outputWeightKg?: number | string | null
+  /** Tool pockets on the machine for this step */
+  pocketCount?: number | string | null
+  drawingFile?: string | null
+  setupSheetFile?: string | null
+  fixturePhotoFile?: string | null
   isExternal: boolean
   vendorId?: string
   /** Outsourced step: vendor price per piece or per kg of item weight */
@@ -538,8 +563,8 @@ export interface Tool {
   totalLife: number
   currentLifeRemaining: number
   costPerUnit?: number
-  /** Insert edges (1 = solid tool) */
-  cuttingEdges?: number
+  make?: string | null
+  imageUrl?: string | null
   /** false = holder / boring bar: never charged per piece */
   isConsumable?: boolean
   isActive: boolean
@@ -659,12 +684,14 @@ export interface OperationCostLine {
   rate: number | null
   /** LABOUR = hand work at the shop labour rate */
   rateSource: 'FIXED' | 'AVERAGE' | 'LABOUR' | 'NONE' | null
+  setupRate?: number | null
   setupMin: number
   cycleMin: number
+  loadUnloadMin?: number
   setupCost: number
   cycleCost: number
   toolingCost: number
-  tools: { toolId: string; code: string | null; name: string | null; quantity: number; costPerUnit: number | null; lifePieces: number | null; costPerPiece: number; cuttingEdges?: number; costPerEdge?: number | null; source?: 'EDGES' | 'DIRECT' | 'HOLDER' | 'MISSING' }[]
+  tools: { toolId: string; code: string | null; name: string | null; quantity: number; costPerUnit: number | null; lifePieces: number | null; costPerPiece: number; cuttingEdges?: number; costPerEdge?: number | null; insert?: { code: string | null; price: number | null; edges: number; piecesPerEdge: number | null; costPerEdge: number | null }; source?: 'LIFE' | 'INSERT' | 'EDGES' | 'DIRECT' | 'HOLDER' | 'MISSING' }[]
   isExternal: boolean
   vendorName: string | null
   externalRate: number | null
@@ -1637,6 +1664,8 @@ export interface CuttingInsert {
   cornerRadiusMm?: string | null
   cuttingEdges: number
   grade?: string | null
+  make?: string | null
+  imageUrl?: string | null
   coating?: string | null
   material?: string | null
   vendorId?: string | null

@@ -606,7 +606,7 @@ Rules:
   existingToolCode: the code of the TOOL MASTER entry that is the same tool (same type and size / insert), otherwise null (a new master entry is then created from this tool);
   name: short master name, e.g. "CNMG 120408 turning insert", "Twist drill Ø19", "End mill Ø12 4F carbide";
   toolType: from the list; specification: ISO insert code / diameter / holder, e.g. "CNMG 120408 + PCLNR 2525"; insertGrade: e.g. "P25", "K20" (null when not an insert);
-  quantity: tools of this kind used; expectedLifePieces: realistic pieces per edge / tool for this material and cut;
+  quantity: tools of this kind used; expectedLifePieces: realistic parts one tool makes for this material and cut, counting all the edges of an insert;
   cuttingSpeedMmin / feedMmRev: this tool's cutting data (feed per rev; for milling cutters the feed per rev of the cutter).
 - workInstructions: numbered step-by-step instructions an operator can follow at the machine: clamping/datum, sequence of cuts, in-process checks with the gauge to use, deburr and handling notes.
 - reasoning: one or two sentences on why this grouping and machine.

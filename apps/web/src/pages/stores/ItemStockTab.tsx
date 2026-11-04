@@ -12,13 +12,14 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
+import { LotCertificate } from '@/components/stores/LotCertificate'
 import { storesApi, productionApi } from '@/lib/api'
 import { formatDate, formatQty, isPieceUnit } from '@/lib/utils'
 
 type Lot = {
   id: string; lotNo: string; itemId: string; itemCode: string; itemName: string; unit: string
   ownerType: 'OWN' | 'CUSTOMER'; customerName: string | null; qtyReceived: string; qtyAvailable: string
-  status: string; storageLocation: string | null; receiptNo: string; challanNo: string; challanDate: string
+  status: string; storageLocation: string | null; supplierLotNo: string | null; certificateFile: string | null; receiptNo: string; challanNo: string; challanDate: string
 }
 type IssueForm = { woId: string; qty: string }
 
@@ -85,6 +86,12 @@ export function ItemStockTab() {
         <div className="text-xs"><p className="font-mono">{r.challanNo}</p><p className="text-muted-foreground">{formatDate(r.challanDate)}</p></div>
       ), accessorFn: (record) => [record?.challanNo, record?.challanDate].filter(value => value !== null && value !== undefined).join(' ')},
     { accessorKey: 'storageLocation', header: 'Location', cell: ({ getValue }) => (getValue() as string) || '-' },
+    { accessorKey: 'supplierLotNo', header: 'Heat / Supplier Lot', cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || '-'}</span> },
+    {
+      id: 'certificate', header: 'Certificate',
+      cell: ({ row: { original: r } }) => <LotCertificate kind="item" lotId={r.id} lotNo={r.lotNo} path={r.certificateFile} invalidate="item-lots" />,
+      accessorFn: (record) => (record?.certificateFile ? 'Yes' : 'No'),
+    },
     {
       id: 'actions', header: '',
       cell: ({ row: { original: r } }) => (

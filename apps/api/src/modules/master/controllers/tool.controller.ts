@@ -16,7 +16,7 @@ export const toolController = {
   /** Tools with remaining life as a percentage of total life. */
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const tq = tableQueryFor(req, res, tableColumns(tools, ['id', 'code', 'name', 'toolType', 'specification', 'lifeUnit', 'totalLife', 'currentLifeRemaining', 'cuttingEdges', 'isConsumable', 'isActive']), tools.id)
+      const tq = tableQueryFor(req, res, tableColumns(tools, ['id', 'code', 'name', 'toolType', 'specification', 'lifeUnit', 'totalLife', 'currentLifeRemaining', 'make', 'isConsumable', 'isActive']), tools.id)
       const params = listParams(req)
       const where = tq.whereWith(whereAll([
         searchOn(params.search, tools.name, tools.code),

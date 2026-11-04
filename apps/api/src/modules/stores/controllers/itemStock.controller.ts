@@ -159,7 +159,7 @@ export const itemStockController = {
               lotNo: await generateNumber('ITEM_LOT', tx), itemId: l.itemId,
               ownerType: isCustomer ? 'CUSTOMER' : 'OWN', customerId: isCustomer ? data.customerId : null,
               receiptId: receipt.id, qtyReceived: String(l.qtyAccepted), qtyAvailable: String(l.qtyAccepted),
-              storageLocation: l.storageLocation, status: 'AVAILABLE',
+              storageLocation: l.storageLocation, supplierLotNo: l.supplierLotNo, status: 'AVAILABLE',
             }).returning({ id: itemLots.id })
             lotId = lot.id
             await recordItemMovement(tx, {
@@ -251,7 +251,7 @@ export const itemStockController = {
           id: itemLots.id, lotNo: itemLots.lotNo, itemId: itemLots.itemId, itemCode: items.code, itemName: items.name, unit: items.unit,
           ownerType: itemLots.ownerType, customerId: itemLots.customerId, customerName: customers.name,
           qtyReceived: itemLots.qtyReceived, qtyAvailable: itemLots.qtyAvailable, status: itemLots.status,
-          storageLocation: itemLots.storageLocation, receiptNo: itemReceipts.receiptNo, challanNo: itemReceipts.challanNo,
+          storageLocation: itemLots.storageLocation, supplierLotNo: itemLots.supplierLotNo, certificateFile: itemLots.certificateFile, receiptNo: itemReceipts.receiptNo, challanNo: itemReceipts.challanNo,
           challanDate: itemReceipts.challanDate, createdAt: itemLots.createdAt,
         })
         .from(itemLots)

@@ -66,7 +66,7 @@ export const recordItemMovement = async (tx: Tx, e: LedgerEntry) => {
  */
 export const stockToPlan = async (tx: Tx | typeof db, itemId: string, soId: string | null, excludeWoId?: string) => {
   const [item] = await tx
-    .select({ itemType: items.itemType, customerId: items.customerId, unit: items.unit, code: items.code })
+    .select({ itemType: items.itemType, customerId: items.customerId, unit: items.unit, code: items.code, startFrom: items.startFrom })
     .from(items).where(eq(items.id, itemId)).limit(1)
   if (!item) throw new AppError('Item not found', 404)
   const isCustomer = item.itemType === 'JOB_WORK'
@@ -96,7 +96,7 @@ export const stockToPlan = async (tx: Tx | typeof db, itemId: string, soId: stri
     ))
   const committed = Number(c?.needed ?? 0)
   return {
-    ownerType: owner, customerId, unit: item.unit, itemCode: item.code,
+    ownerType: owner, customerId, unit: item.unit, itemCode: item.code, startFrom: item.startFrom,
     onHand: held, committed: round3(committed), free: Math.max(0, round3(held - committed)),
   }
 }

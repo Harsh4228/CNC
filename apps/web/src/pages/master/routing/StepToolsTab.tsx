@@ -1,0 +1,263 @@
+import { Fragment, useState } from 'react'
+import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { pocketNumber, pocketPosition } from '@/lib/stepTime'
+import { insertCostPerPiece, toolCostPerPiece, toolLineCostPerPiece } from '@/lib/toolCost'
+import { cn, formatCurrency } from '@/lib/utils'
+import type { CuttingInsert, OperationTool, RoutingOperation, Tool } from '@/types'
+import { SearchPicker } from './SearchPicker'
+
+const POCKET_CHOICES = [4, 6, 8, 10, 12]
+const NO_POCKET = '__none__'
+const blank = (v: unknown) => v === null || v === undefined || v === ''
+
+/** Pockets offered on this step: what was chosen, but never fewer than the highest pocket in use. */
+export const pocketsOf = (op: Pick<RoutingOperation, 'pocketCount'>, tools: OperationTool[]) =>
+  Math.max(Number(op.pocketCount) || 4, ...tools.map((t) => pocketNumber(t.toolPosition) ?? 0))
+
+/** The sum shown under a line, so nobody has to trust a number they cannot check. */
+const costText = (line: OperationTool, tool?: Tool, insert?: CuttingInsert): string | null => {
+  if (!blank(line.costPerPiece)) return `Typed ${formatCurrency(Number(line.costPerPiece))} / pc`
+  const parts: string[] = []
+  if (tool && tool.isConsumable !== false) {
+    const life = (insert ? null : line.expectedLifePieces) || tool.totalLife
+    const cost = toolCostPerPiece(tool.costPerUnit, life, line.quantity)
+    parts.push(cost === null ? 'Tool: price or life missing' : `Tool ${formatCurrency(Number(tool.costPerUnit))} ÷ ${Number(life)} pcs = ${formatCurrency(cost)}`)
+  }
+  if (tool && tool.isConsumable === false && !insert) parts.push('Holder: not charged per piece')
+  if (insert) {
+    const pcs = line.expectedLifePieces || insert.piecesPerEdge
+    const cost = insertCostPerPiece(insert.pricePerInsert, insert.cuttingEdges, pcs, line.quantity)
+    parts.push(cost === null ? 'Insert: enter the pieces per edge' : `Insert ${formatCurrency(Number(insert.pricePerInsert))} ÷ ${insert.cuttingEdges} edge${insert.cuttingEdges === 1 ? '' : 's'} ÷ ${pcs} pcs = ${formatCurrency(cost)}`)
+  }
+  return parts.join('  +  ') || null
+}
+
+export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOnly, editClass, updateOp, setTools }: {
+  op: RoutingOperation
+  tools: OperationTool[]
+  allTools: Tool[]
+  allInserts: CuttingInsert[]
+  showCost: boolean
+  readOnly: boolean
+  editClass: string
+  updateOp: (field: string, value: unknown) => void
+  setTools: (next: OperationTool[]) => void
+}) {
+  const [openRow, setOpenRow] = useState<number | null>(null)
+  const count = pocketsOf(op, tools)
+  const highestUsed = Math.max(0, ...tools.map((t) => pocketNumber(t.toolPosition) ?? 0))
+  const choices = [...new Set([...POCKET_CHOICES, count])].sort((a, b) => a - b)
+  const used = new Set(tools.map((t) => pocketNumber(t.toolPosition)).filter((n): n is number => n !== null))
+
+  const update = (i: number, change: Partial<OperationTool>) => setTools(tools.map((t, j) => (j === i ? { ...t, ...change } : t)))
+
+  const addPocket = () => {
+    let pocket = 1
+    while (used.has(pocket)) pocket++
+    // Every pocket taken: the machine has one more than was chosen
+    if (pocket > count) updateOp('pocketCount', pocket)
+    setTools([...tools, { toolId: '', quantity: 1, toolPosition: pocketPosition(pocket) }])
+  }
+
+  const toolOptions = allTools
+    .filter((t) => t.isActive !== false || tools.some((l) => l.toolId === t.id))
+    .map((t) => ({ value: t.id, label: `${t.code} · ${t.name}`, sub: [t.toolType, t.make].filter(Boolean).join(' · ') }))
+  const insertOptions = allInserts
+    .filter((i) => i.isActive !== false || tools.some((l) => l.insertId === i.id))
+    .map((i) => ({ value: i.id, label: `${i.code} · ${i.name}`, sub: [i.grade, i.make, `${i.cuttingEdges} edge${i.cuttingEdges === 1 ? '' : 's'}`].filter(Boolean).join(' · ') }))
+
+  const total = tools.reduce((sum, line) => {
+    if (!blank(line.costPerPiece)) return sum + Number(line.costPerPiece)
+    return sum + (toolLineCostPerPiece({
+      quantity: line.quantity,
+      stepLife: line.expectedLifePieces,
+      tool: allTools.find((t) => t.id === line.toolId),
+      insert: line.insertId ? allInserts.find((i) => i.id === line.insertId) : null,
+    }) ?? 0)
+  }, 0)
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pockets on the machine</span>
+          {choices.map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={n === count}
+              disabled={readOnly || n < highestUsed}
+              title={n < highestUsed ? `Pocket ${highestUsed} is in use` : undefined}
+              onClick={() => updateOp('pocketCount', n)}
+              className={cn(
+                'h-8 min-w-10 rounded-md border px-2 text-sm font-medium transition-colors',
+                n === count ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted',
+                !readOnly && n >= highestUsed ? 'cursor-pointer' : 'cursor-default opacity-60',
+                n === count && 'opacity-100',
+              )}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+        {!readOnly && <Button type="button" size="sm" variant="outline" onClick={addPocket}><Plus className="mr-1 h-4 w-4" />Add pocket</Button>}
+      </div>
+
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full min-w-[48rem] text-sm">
+          <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <tr>
+              <th className="w-24 px-2 py-2 font-medium">Pocket</th>
+              <th className="px-2 py-2 font-medium">Tool</th>
+              <th className="px-2 py-2 font-medium">Insert</th>
+              <th className="w-28 px-2 py-2 font-medium" title="With an insert: pieces one edge makes on this part. Without: parts one tool makes (blank = tool master).">Pcs / edge</th>
+              {showCost && <th className="w-28 px-2 py-2 font-medium" title="Blank = worked out from the tool and insert. Type to set it yourself.">₹ / pc</th>}
+              <th className="w-20 px-2 py-2" />
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {tools.map((line, i) => {
+              const tool = allTools.find((t) => t.id === line.toolId)
+              const insert = line.insertId ? allInserts.find((x) => x.id === line.insertId) : undefined
+              const pocket = pocketNumber(line.toolPosition)
+              const oddPosition = !blank(line.toolPosition) && pocket === null
+              const needsEdgeLife = !!line.insertId && !line.expectedLifePieces && !insert?.piecesPerEdge && blank(line.costPerPiece)
+              const auto = toolLineCostPerPiece({ quantity: line.quantity, stepLife: line.expectedLifePieces, tool, insert: line.insertId ? insert : null })
+              const text = showCost ? costText(line, tool, insert) : null
+              const hasOldText = !line.insertId && !blank(line.insertGrade)
+              const open = openRow === i
+              return (
+                <Fragment key={i}>
+                  <tr className="align-top">
+                    <td className="px-2 py-2">
+                      <Select
+                        value={oddPosition ? line.toolPosition! : pocket !== null ? String(pocket) : NO_POCKET}
+                        disabled={readOnly}
+                        onValueChange={(v) => update(i, { toolPosition: v === NO_POCKET ? undefined : pocketPosition(Number(v)) })}
+                      >
+                        <SelectTrigger className={`h-9 text-sm ${editClass}`} aria-label={`Pocket of line ${i + 1}`}><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NO_POCKET}>—</SelectItem>
+                          {oddPosition && <SelectItem value={line.toolPosition!}>{line.toolPosition}</SelectItem>}
+                          {Array.from({ length: count }, (_, n) => n + 1).map((n) => (
+                            <SelectItem key={n} value={String(n)} disabled={used.has(n) && n !== pocket}>{n}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </td>
+                    <td className="px-2 py-2">
+                      <SearchPicker
+                        ariaLabel={`Tool of line ${i + 1}`}
+                        value={line.toolId}
+                        options={toolOptions}
+                        placeholder="Pick a tool"
+                        emptyText="No tool matches"
+                        disabled={readOnly}
+                        invalid={!line.toolId && !!line.insertId}
+                        className={editClass}
+                        onChange={(v) => update(i, { toolId: v })}
+                      />
+                    </td>
+                    <td className="px-2 py-2">
+                      <SearchPicker
+                        ariaLabel={`Insert of line ${i + 1}`}
+                        value={line.insertId}
+                        options={insertOptions}
+                        placeholder="No insert"
+                        clearLabel="No insert"
+                        emptyText="No insert matches"
+                        disabled={readOnly}
+                        className={editClass}
+                        // The picked insert replaces any old free text
+                        onChange={(v) => update(i, v ? { insertId: v, insertGrade: undefined } : { insertId: null })}
+                      />
+                      {hasOldText && <p className="mt-1 text-xs text-muted-foreground">Was typed as: {line.insertGrade}</p>}
+                    </td>
+                    <td className="px-2 py-2">
+                      <Input
+                        type="number"
+                        min="1"
+                        step="1"
+                        aria-label={`Pieces per edge of line ${i + 1}`}
+                        className={cn(`h-9 text-sm min-w-[5.5rem] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${editClass}`, needsEdgeLife && 'border-destructive')}
+                        value={line.expectedLifePieces ?? ''}
+                        disabled={readOnly}
+                        placeholder={line.insertId ? (insert?.piecesPerEdge ? String(insert.piecesPerEdge) : '150') : tool?.totalLife ? String(Number(tool.totalLife)) : '—'}
+                        onChange={(e) => update(i, { expectedLifePieces: e.target.value as unknown as number })}
+                      />
+                    </td>
+                    {showCost && (
+                      <td className="px-2 py-2">
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          aria-label={`Rupees per piece of line ${i + 1}`}
+                          className={`h-9 text-sm min-w-[5.5rem] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${editClass}`}
+                          value={line.costPerPiece ?? ''}
+                          disabled={readOnly}
+                          placeholder={auto !== null ? auto.toFixed(2) : '—'}
+                          onChange={(e) => update(i, { costPerPiece: e.target.value })}
+                        />
+                      </td>
+                    )}
+                    <td className="whitespace-nowrap px-2 py-2 text-right">
+                      <Button type="button" variant="ghost" size="icon" className="h-9 w-8" aria-expanded={open} aria-label={`More details of line ${i + 1}`} onClick={() => setOpenRow(open ? null : i)}>
+                        {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                      </Button>
+                      {!readOnly && (
+                        <Button type="button" variant="ghost" size="icon" className="h-9 w-8 text-destructive" aria-label={`Remove line ${i + 1}`} onClick={() => { setOpenRow(null); setTools(tools.filter((_, j) => j !== i)) }}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                  {(text || needsEdgeLife) && (
+                    <tr>
+                      <td colSpan={showCost ? 6 : 5} className={cn('border-t-0 px-3 pb-2 pt-0 text-xs', needsEdgeLife ? 'text-destructive' : 'text-muted-foreground')}>
+                        {needsEdgeLife ? 'Enter the pieces per edge: the insert cannot be costed without it.' : text}
+                      </td>
+                    </tr>
+                  )}
+                  {open && (
+                    <tr className="bg-muted/20">
+                      <td colSpan={showCost ? 6 : 5} className="px-3 py-3">
+                        <div className="grid max-w-2xl grid-cols-2 gap-3 md:grid-cols-4">
+                          <label className="space-y-1 text-xs text-muted-foreground">Tools used
+                            <Input className={`h-8 text-sm ${editClass}`} type="number" min="1" value={line.quantity ?? 1} disabled={readOnly} onChange={(e) => update(i, { quantity: e.target.value as unknown as number })} />
+                          </label>
+                          <label className="space-y-1 text-xs text-muted-foreground">Speed (m/min)
+                            <Input className={`h-8 text-sm ${editClass}`} type="number" value={line.cuttingSpeedMmin ?? ''} disabled={readOnly} onChange={(e) => update(i, { cuttingSpeedMmin: e.target.value })} />
+                          </label>
+                          <label className="space-y-1 text-xs text-muted-foreground">Feed (mm/rev)
+                            <Input className={`h-8 text-sm ${editClass}`} type="number" step="0.001" value={line.feedMmRev ?? ''} disabled={readOnly} onChange={(e) => update(i, { feedMmRev: e.target.value })} />
+                          </label>
+                          {!line.insertId && (
+                            <label className="space-y-1 text-xs text-muted-foreground">Insert note (not costed)
+                              <Input className={`h-8 text-sm ${editClass}`} value={line.insertGrade ?? ''} disabled={readOnly} onChange={(e) => update(i, { insertGrade: e.target.value })} />
+                            </label>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })}
+          </tbody>
+        </table>
+        {tools.length === 0 && (
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            {readOnly ? 'No tools on this operation.' : <>No tools yet. Press <b>Add pocket</b> to add one.</>}
+          </p>
+        )}
+        {showCost && tools.length > 0 && (
+          <p className="border-t bg-muted/30 px-3 py-2 text-right text-sm">Tooling for this operation: <b>{formatCurrency(total)}</b> / pc</p>
+        )}
+      </div>
+    </div>
+  )
+}

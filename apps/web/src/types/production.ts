@@ -273,6 +273,12 @@ export interface TaskDetail {
     inspectionFrequency: number | null
     notes: string | null
     drawingNo: string | null
+    loadUnloadTimeMin?: string | null
+    qtyCheckEvery?: number | null
+    usualBatch?: number | null
+    drawingFile?: string | null
+    setupSheetFile?: string | null
+    fixturePhotoFile?: string | null
     tools: {
       code: string; name: string; toolType: string | null; specification: string | null; quantity: number
       toolPosition: string | null; insertGrade: string | null; lifeRemaining: string | null

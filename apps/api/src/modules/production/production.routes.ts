@@ -53,6 +53,7 @@ router.post('/work-orders', planner, validate({ body: createWorkOrderBody }), wo
 router.get('/work-orders/stock-to-plan', staff, validate({ query: stockToPlanQuery }), workOrder.stockToPlan)
 router.get('/work-orders/:id', staff, woId, workOrder.get)
 router.put('/work-orders/:id', planner, validate({ params: workOrderParams, body: updateWorkOrderBody }), workOrder.update)
+router.get('/work-orders/:id/material', staff, woId, workOrder.material)
 router.post('/work-orders/:id/release', planner, woId, workOrder.release)
 router.post('/work-orders/:id/cancel', planner, validate({ params: workOrderParams, body: cancelWorkOrderBody }), workOrder.cancel)
 router.post('/work-orders/:id/hold', planner, woId, workOrder.hold)

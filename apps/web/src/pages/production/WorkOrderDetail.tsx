@@ -19,7 +19,7 @@ import type { WorkOrderBoard } from '@/types/production'
 import { WorkOrderLotsAnalysis } from '@/components/production/WorkOrderLotsAnalysis'
 import { OperationsBoard } from '@/components/production/board/OperationsBoard'
 import { PiecesMatrix } from '@/components/production/board/PiecesMatrix'
-import { ItemIssuedPanel } from '@/components/production/board/ItemIssuedPanel'
+import { WorkOrderIssuedPanel } from '@/components/production/board/WorkOrderIssuedPanel'
 import { CancelWorkOrderDialog, FinishedGoodsDialog } from '@/components/production/board/WorkOrderDialogs'
 import { PriorityBadge, QtyBar, WoStatusBadge, errMsg, isWoOverdue, toNum, useRefreshProduction } from '@/components/production/board/boardUi'
 
@@ -167,7 +167,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
       </Card>
 
       <Tabs value={tab} onValueChange={(v) => setParams((p) => { p.set('tab', v); return p }, { replace: true })}>
-        <TabsList className="h-11">
+        <TabsList className="h-auto min-h-11 flex-wrap justify-start">
           <TabsTrigger value="operations" className="gap-1.5 px-4"><Layers className="h-4 w-4" />Operations{taskCount ? ` (${taskCount} tasks)` : ''}</TabsTrigger>
           <TabsTrigger value="pieces" className="gap-1.5 px-4"><Grid3x3 className="h-4 w-4" />Pieces{board.pieces.total ? ` (${board.pieces.total})` : ''}</TabsTrigger>
           <TabsTrigger value="issued" className="gap-1.5 px-4"><Layers className="h-4 w-4" />Issued vs made</TabsTrigger>
@@ -182,7 +182,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
             : <PiecesMatrix woId={wo.id} />}
         </TabsContent>
         <TabsContent value="issued" className="mt-4">
-          <ItemIssuedPanel woId={wo.id} />
+          <WorkOrderIssuedPanel woId={wo.id} woStatus={wo.status} itemId={wo.item?.id} />
         </TabsContent>
         <TabsContent value="time" className="mt-4 space-y-6">
           <WorkOrderLotsAnalysis woId={wo.id} woQty={qty} woStatus={wo.status} />

@@ -51,6 +51,8 @@ const itemSchema = z.object({
   stockWeightKg: z.string().optional(),
   rawMaterialId: z.string().optional(),
   handlingCharge: z.string().optional(),
+  startFrom: z.string().optional(),
+  boughtPricePerPiece: z.string().optional(),
 })
 type ItemFormData = z.infer<typeof itemSchema>
 
@@ -155,6 +157,8 @@ function ItemDetailPage() {
     stockWeightKg: it.stockWeightKg != null ? String(Number(it.stockWeightKg)) : '',
     rawMaterialId: it.rawMaterialId ?? it.rawMaterial?.id ?? '',
     handlingCharge: it.handlingCharge != null ? String(Number(it.handlingCharge)) : '',
+    startFrom: it.startFrom ?? '',
+    boughtPricePerPiece: it.boughtPricePerPiece != null ? String(Number(it.boughtPricePerPiece)) : (it.boughtPricePerPiece === null ? '' : undefined),
   })
   // The form follows the saved item; fields you changed and haven't saved are kept (e.g. after taking a value
   // over from "Drawing vs Item", the other fields update without losing your edits)
@@ -163,9 +167,9 @@ function ItemDetailPage() {
   }, [item, editing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateItemMutation = useMutation({
-    mutationFn: ({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, ...d }: ItemFormData) => masterApi.updateItem(id!, {
+    mutationFn: ({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, startFrom, boughtPricePerPiece, ...d }: ItemFormData) => masterApi.updateItem(id!, {
       ...d,
-      ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge }),
+      ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, startFrom, boughtPricePerPiece }),
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['item', id] })
@@ -322,6 +326,15 @@ function ItemDetailPage() {
               <div>
                 <p className="text-sm text-muted-foreground">Customer</p>
                 <p>{(item as any)?.customer?.name || '-'}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Starts from</p>
+                <p>
+                  {{ BAR: 'Bar (cut in-house)', BOUGHT: 'Casting / bought part', CUSTOMER: "Customer's part" }[(item as any)?.startFrom as 'BAR'] ?? 'Not set'}
+                  {(item as any)?.startFrom === 'BOUGHT' && canSeeCosts && (
+                    <span className="text-muted-foreground"> · {(item as any)?.boughtPricePerPiece != null ? `₹${Number((item as any).boughtPricePerPiece).toFixed(2)} / pc` : 'no purchase price yet'}</span>
+                  )}
+                </p>
               </div>
               {(item as any)?.itemType === 'JOB_WORK' && canSeeCosts && (
                 <div>

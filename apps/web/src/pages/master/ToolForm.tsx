@@ -1,118 +1,267 @@
-import { useParams, useNavigate, useLocation } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { FormPage } from '@/components/shared/FormPage'
-import { MachineLoader } from '@/components/shared/MachineLoader'
+import { Circle, CircleDot, Drill, Hammer, Layers, Plus, Save, Scissors, Tag, Wrench, type LucideIcon } from 'lucide-react'
+import { FormSection, PhotoAfterSaving, PhotoSection } from '@/components/master/CatalogForm'
 import { FormField } from '@/components/shared/FormField'
-import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { formatCurrency } from '@/lib/utils'
-import { costPerEdge, toolCostPerPiece } from '@/lib/toolCost'
+import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { toast } from '@/components/ui/use-toast'
+import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi } from '@/lib/api'
+import { toolCostPerPiece } from '@/lib/toolCost'
+import { cn, formatCurrency } from '@/lib/utils'
 import type { Tool } from '@/types'
 
-const schema = z.object({
-  code: z.string().min(1, 'Required'),
-  name: z.string().min(1, 'Required'),
-  toolType: z.string().min(1, 'Required'),
-  specification: z.string().optional(),
-  totalLife: z.coerce.number().min(0),
-  costPerUnit: z.coerce.number().min(0),
-  cuttingEdges: z.coerce.number().int().min(1, 'At least 1').max(20),
-  isConsumable: z.boolean(),
-})
-
-type FormData = z.infer<typeof schema>
-
-/** New tool (/master/tools/new) or edit (/master/tools/:id/edit). */
-export default function ToolForm() {
-  const { id } = useParams<{ id: string }>()
-  const stateRow = (useLocation().state as { row?: Tool } | null)?.row
-  // No single-get endpoint: use the row handed over by the list, else find it in the list endpoint
-  const { data, isLoading } = useQuery({
-    queryKey: ['tools', 'for-edit'],
-    queryFn: () => masterApi.getTools({ page: 1, limit: 500 }),
-    enabled: !!id && !stateRow,
-  })
-  if (!id) return <ToolFormBody editing={null} />
-  const row: Tool | undefined = stateRow ?? (data?.items as Tool[] | undefined)?.find((t) => t.id === id)
-  if (!row) {
-    return isLoading ? <MachineLoader label="Loading tool..." /> : <p className="p-6 text-sm text-muted-foreground">Tool not found.</p>
-  }
-  return <ToolFormBody editing={row} />
+interface ToolTypeCard {
+  label: string
+  hint: string
+  icon: LucideIcon
+  /** false = lasts for years: never charged per piece on a quote */
+  consumable: boolean
 }
 
-function ToolFormBody({ editing }: { editing: Tool | null }) {
+export const TOOL_TYPES: ToolTypeCard[] = [
+  { label: 'Holder', hint: 'Tool holder for inserts', icon: CircleDot, consumable: false },
+  { label: 'Endmill', hint: 'Side & end cutting', icon: Layers, consumable: true },
+  { label: 'Drill', hint: 'Hole making', icon: Drill, consumable: true },
+  { label: 'Tap', hint: 'Thread cutting', icon: Circle, consumable: true },
+  { label: 'Reamer', hint: 'Finishing holes', icon: Hammer, consumable: true },
+  { label: 'Boring bar', hint: 'Internal turning', icon: Scissors, consumable: false },
+]
+export const CUSTOM_TYPE_ICON = Wrench
+
+/** Older tools were typed by hand ("DRILL"): they belong to the card of the same name. */
+export const findToolType = (type?: string | null) => TOOL_TYPES.find((t) => t.label.toLowerCase() === type?.trim().toLowerCase())
+export const toolTypeLabel = (type?: string | null) => findToolType(type)?.label ?? type?.trim() ?? ''
+
+const requiredPositive = z.coerce.number({ invalid_type_error: 'Required' }).positive('Required: enter more than 0')
+
+/** A role that cannot see costs does not get the tool's cost, so it cannot be asked to fill it in when editing. */
+const toolSchema = (costVisible: boolean) => z.object({
+  code: z.string().trim().min(1, 'Required').max(50),
+  name: z.string().trim().min(1, 'Required').max(255),
+  make: z.string().trim().min(1, 'Required').max(100),
+  specification: z.string().trim().min(1, 'Required').max(255),
+  toolType: z.string({ required_error: 'Pick a type' }).trim().min(1, 'Pick a type').max(100),
+  costPerUnit: requiredPositive.optional(),
+  totalLife: requiredPositive,
+  isConsumable: z.boolean(),
+  isActive: z.boolean(),
+}).superRefine((d, ctx) => {
+  if (costVisible && d.costPerUnit === undefined) ctx.addIssue({ code: 'custom', path: ['costPerUnit'], message: 'Required' })
+})
+type ToolFormData = z.infer<ReturnType<typeof toolSchema>>
+
+const positiveOrUndefined = (v: unknown) => (Number(v) > 0 ? Number(v) : undefined)
+
+export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesInUse: string[] }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const { can, canEdit } = usePermissions()
+  const editable = canEdit('master/tools')
+  // Creating always asks for the cost; editing shows it only to roles that are sent it
+  const costVisible = !editing || can('costing.view')
+  const [adding, setAdding] = useState(false)
+  const [newType, setNewType] = useState('')
+  const [extraType, setExtraType] = useState<string | null>(null)
 
-  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormData>({
-    resolver: zodResolver(schema),
+  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<ToolFormData>({
+    resolver: zodResolver(toolSchema(costVisible)),
     defaultValues: editing ? {
       code: editing.code,
       name: editing.name,
-      toolType: editing.toolType || '',
-      specification: editing.specification || '',
-      totalLife: Number(editing.totalLife ?? 0),
-      costPerUnit: Number(editing.costPerUnit ?? 0),
-      cuttingEdges: Number(editing.cuttingEdges ?? 1),
+      make: editing.make ?? '',
+      specification: editing.specification ?? '',
+      toolType: toolTypeLabel(editing.toolType),
+      costPerUnit: positiveOrUndefined(editing.costPerUnit),
+      totalLife: positiveOrUndefined(editing.totalLife),
       isConsumable: editing.isConsumable ?? true,
-    } : { cuttingEdges: 1, isConsumable: true },
+      isActive: editing.isActive,
+    } : { isConsumable: true, isActive: true },
   })
   const v = watch()
-  const edge = costPerEdge(v.costPerUnit, v.cuttingEdges)
-  const perPiece = toolCostPerPiece(v.costPerUnit, v.cuttingEdges, v.totalLife)
+  const perPiece = v.isConsumable ? toolCostPerPiece(v.costPerUnit, v.totalLife) : null
+
+  const refresh = () => qc.invalidateQueries({ queryKey: ['tools'] })
 
   const mutation = useMutation({
-    // Life is always pieces (per cutting edge)
-    mutationFn: (d: FormData) => editing ? masterApi.updateTool(editing.id, { ...d, lifeUnit: 'PIECES' }) : masterApi.createTool({ ...d, lifeUnit: 'PIECES' }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['tools'] }); toast({ title: 'Tool saved' }); navigate('/master/tools') },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    mutationFn: (d: ToolFormData): Promise<Tool> => {
+      const body = { ...d, lifeUnit: 'PIECES' as const }
+      return editing ? masterApi.updateTool(editing.id, body) : masterApi.createTool(body)
+    },
+    onSuccess: (saved) => {
+      refresh()
+      toast({ title: editing ? 'Tool saved' : 'Tool created. You can add its photo now.' })
+      if (!editing) navigate(`/master/tools/${saved.id}/edit`)
+    },
+    onError: (error: { response?: { data?: { message?: string } } }) =>
+      toast({ title: 'Tool not saved', description: error?.response?.data?.message, variant: 'destructive' }),
   })
 
+  const chooseType = (label: string, consumable: boolean) => {
+    setValue('toolType', label, { shouldDirty: true, shouldValidate: true })
+    setValue('isConsumable', consumable, { shouldDirty: true })
+  }
+
+  const addType = () => {
+    const label = toolTypeLabel(newType)
+    if (!label) return
+    const builtIn = findToolType(label)
+    if (!builtIn) setExtraType(label)
+    chooseType(label, builtIn?.consumable ?? true)
+    setNewType('')
+    setAdding(false)
+  }
+
+  const customTypes = [...new Set([...typesInUse, ...(extraType ? [extraType] : []), ...(v.toolType ? [v.toolType] : [])])]
+    .filter((t) => !findToolType(t))
+    .sort()
+  const isCustom = !!v.toolType && !findToolType(v.toolType)
+
   return (
-    <FormPage
-      title={editing ? 'Edit Tool' : 'New Tool'}
-      description="Cutting tool master data"
-      breadcrumbs={[{ label: 'Master Data' }, { label: 'Tools', href: '/master/tools' }, { label: editing ? 'Edit' : 'New' }]}
-      backTo="/master/tools"
-      onSubmit={handleSubmit((d) => mutation.mutate(d))}
-      saving={mutation.isPending}
-    >
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FormField label="Code" required error={errors.code?.message}><Input {...register('code')} placeholder="TOOL-001" /></FormField>
-        <FormField label="Name" required error={errors.name?.message}><Input {...register('name')} /></FormField>
-        <FormField label="Tool Type" required error={errors.toolType?.message}><Input {...register('toolType')} placeholder="DRILL / ENDMILL / INSERT" /></FormField>
-        <FormField label="Specification" error={errors.specification?.message}><Input {...register('specification')} /></FormField>
-        <label className="flex items-center gap-2 md:col-span-2">
-          <Checkbox checked={v.isConsumable} onCheckedChange={(c) => setValue('isConsumable', !!c, { shouldDirty: true })} />
-          <span className="text-sm">Wears out — charge it per piece</span>
-          <span className="text-xs text-muted-foreground">(untick for holders, boring bars, chucks: they last for years)</span>
-        </label>
-        <FormField label="Price (₹ per insert / tool)" error={errors.costPerUnit?.message}><Input {...register('costPerUnit')} type="number" step="0.01" min="0" /></FormField>
-        <FormField label="Cutting edges" hint="Insert corners you can use (CNMG 4, TNMG 6, WNMG 6…). Solid drill / end mill = 1" error={errors.cuttingEdges?.message}>
-          <Input {...register('cuttingEdges')} type="number" min="1" max="20" step="1" />
-        </FormField>
-        <FormField label="Pieces per edge" hint="Normal pieces one edge makes before it is changed" error={errors.totalLife?.message}>
-          <Input {...register('totalLife')} type="number" min="0" step="1" />
-        </FormField>
-        <div className="flex items-end">
-          <div className="w-full rounded-md border bg-muted/40 px-3 py-2 text-sm">
-            {!v.isConsumable ? (
-              <span className="text-muted-foreground">Holder — not charged per piece</span>
-            ) : (
-              <>
-                <span className="text-muted-foreground">Cost per edge </span><b>{edge !== null ? formatCurrency(edge) : '—'}</b>
-                <span className="mx-2 text-muted-foreground">→</span>
-                <span className="text-muted-foreground">per piece </span><b className="text-primary">{perPiece !== null ? formatCurrency(perPiece) : '—'}</b>
-              </>
+    <form onSubmit={handleSubmit((d) => mutation.mutate(d))} className="space-y-4" noValidate>
+      <fieldset disabled={!editable} className="min-w-0 space-y-4">
+        <FormSection icon={Wrench} title="Identity" description="A short code, plus a name people can read.">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <FormField label="Tool code" required hint="Short ID, e.g. Acpl-0026" error={errors.code?.message}>
+              <Input {...register('code')} className="font-mono" autoFocus={!editing} />
+            </FormField>
+            <FormField label="Tool name" required hint="e.g. Turning Tool" error={errors.name?.message}>
+              <Input {...register('name')} />
+            </FormField>
+            <FormField label="Make / Brand" required hint="e.g. Sandvik, Kennametal" error={errors.make?.message}>
+              <Input {...register('make')} />
+            </FormField>
+            <FormField label="Description" required hint="e.g. TNMG 25×25 shank" error={errors.specification?.message}>
+              <Input {...register('specification')} />
+            </FormField>
+            {costVisible && (
+              <FormField
+                label="Cost (₹ per tool)"
+                required
+                hint={v.isConsumable ? 'What one tool costs.' : 'What one costs. Holders are not charged per piece on quotes.'}
+                error={errors.costPerUnit?.message}
+              >
+                <Input {...register('costPerUnit')} type="number" min="0" step="0.01" />
+              </FormField>
+            )}
+            <FormField
+              label="Life (pieces)"
+              required
+              hint={[
+                'How many parts one tool makes before it is changed.',
+                perPiece !== null && costVisible ? `That is ${formatCurrency(perPiece)} per piece.` : '',
+                editing?.currentLifeRemaining != null ? `${Number(editing.currentLifeRemaining)} left on the current one.` : '',
+              ].filter(Boolean).join(' ')}
+              error={errors.totalLife?.message}
+            >
+              <Input {...register('totalLife')} type="number" min="1" step="1" />
+            </FormField>
+          </div>
+        </FormSection>
+
+        <FormSection icon={Layers} title="Type" description="Pick a type so operators can group their tools.">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {TOOL_TYPES.map((t) => (
+              <TypeCard key={t.label} icon={t.icon} label={t.label} hint={t.hint} selected={v.toolType === t.label} onClick={() => chooseType(t.label, t.consumable)} />
+            ))}
+            {customTypes.map((label) => (
+              <TypeCard
+                key={label}
+                icon={Tag}
+                label={label}
+                hint="Your own type"
+                selected={v.toolType === label}
+                onClick={() => chooseType(label, v.toolType === label ? v.isConsumable : true)}
+              />
+            ))}
+            {editable && !adding && (
+              <button
+                type="button"
+                onClick={() => setAdding(true)}
+                className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed p-3 text-left transition-colors hover:bg-muted/60"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted"><Plus className="h-4 w-4" /></span>
+                <span><span className="block text-sm font-medium">Add type</span><span className="block text-xs text-muted-foreground">Create your own</span></span>
+              </button>
             )}
           </div>
+          {adding && (
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <Input
+                autoFocus
+                value={newType}
+                onChange={(e) => setNewType(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addType() } }}
+                maxLength={100}
+                placeholder="Type name, e.g. Grooving tool"
+                aria-label="New type name"
+              />
+              <Button type="button" onClick={addType}>Add</Button>
+              <Button type="button" variant="outline" onClick={() => { setAdding(false); setNewType('') }}>Cancel</Button>
+            </div>
+          )}
+          {errors.toolType?.message && <p className="mt-2 text-xs text-destructive">{errors.toolType.message}</p>}
+          {isCustom && (
+            <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm">
+              <Checkbox checked={v.isConsumable} onCheckedChange={(c) => setValue('isConsumable', !!c, { shouldDirty: true })} />
+              Wears out: charge it per piece on quotes
+            </label>
+          )}
+        </FormSection>
+      </fieldset>
+
+      {editing
+        ? <PhotoSection
+            noun="tool"
+            photo={editing.imageUrl}
+            canEdit={editable}
+            upload={(file) => masterApi.uploadToolPhoto(editing.id, file)}
+            remove={() => masterApi.removeToolPhoto(editing.id)}
+            onChanged={refresh}
+          />
+        : <PhotoAfterSaving noun="tool" />}
+
+      {editable && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {editing ? (
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <Switch checked={v.isActive} onCheckedChange={(c) => setValue('isActive', c, { shouldDirty: true })} />
+              Active
+            </label>
+          ) : <span />}
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={() => navigate('/master/tools')}>Cancel</Button>
+            <Button type="submit" disabled={mutation.isPending}><Save className="mr-2 h-4 w-4" />{mutation.isPending ? 'Saving…' : 'Save'}</Button>
+          </div>
         </div>
-      </div>
-    </FormPage>
+      )}
+    </form>
+  )
+}
+
+function TypeCard({ icon: Icon, label, hint, selected, onClick }: { icon: LucideIcon; label: string; hint: string; selected: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(
+        'flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 disabled:cursor-default',
+        selected && 'border-primary bg-primary/5 ring-1 ring-primary',
+      )}
+    >
+      <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted', selected && 'bg-primary/10 text-primary')}><Icon className="h-4 w-4" /></span>
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-medium">{label}</span>
+        <span className="block truncate text-xs text-muted-foreground">{hint}</span>
+      </span>
+    </button>
   )
 }

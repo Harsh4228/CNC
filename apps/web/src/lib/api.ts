@@ -204,6 +204,13 @@ export async function runAiJob<T>(
   }
 }
 
+/** A file of a master record (photo, setup sheet…) */
+const uploadPhoto = (url: string, file: File) => {
+  const form = new FormData()
+  form.append('file', file)
+  return api.post(url, form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 60_000 }).then((r) => r.data)
+}
+
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 
 export const authApi = {
@@ -330,8 +337,8 @@ export const masterApi = {
   /** Quoting rate per machine type: fixed, else the average of the type's active machines */
   getMachineTypeRates: () =>
     api.get('/master/machine-type-rates').then((r) => r.data),
-  setMachineTypeRate: (machineType: string, hourlyRate: number | null) =>
-    api.put(`/master/machine-type-rates/${machineType}`, { hourlyRate }).then((r) => r.data),
+  setMachineTypeRate: (machineType: string, hourlyRate: number | null, setupHourlyRate: number | null) =>
+    api.put(`/master/machine-type-rates/${machineType}`, { hourlyRate, setupHourlyRate }).then((r) => r.data),
 
   // Items
   getItems: (params?: Record<string, unknown>) =>
@@ -386,6 +393,10 @@ export const masterApi = {
     api.get(`/master/routings/${id}`).then((r) => r.data),
   updateRoutingOperations: (id: string, data: unknown) =>
     api.put(`/master/routings/${id}/operations`, data).then((r) => r.data),
+  uploadRoutingFile: (stepId: string, kind: string, file: File): Promise<{ path: string }> =>
+    uploadPhoto(`/master/routing-operations/${stepId}/files/${kind}`, file),
+  removeRoutingFile: (stepId: string, kind: string) =>
+    api.delete(`/master/routing-operations/${stepId}/files/${kind}`).then((r) => r.data),
   getRoutingDimensions: (id: string) =>
     api.get(`/master/routings/${id}/dimensions`).then((r) => r.data),
   approveRouting: (id: string) =>
@@ -419,6 +430,8 @@ export const masterApi = {
     api.put(`/master/tools/${id}`, data).then((r) => r.data),
   deleteTool: (id: string) =>
     api.delete(`/master/tools/${id}`).then((r) => r.data),
+  uploadToolPhoto: (id: string, file: File) => uploadPhoto(`/master/tools/${id}/photo`, file),
+  removeToolPhoto: (id: string) => api.delete(`/master/tools/${id}/photo`).then((r) => r.data),
 
   // Gauges
   getGauges: (params?: Record<string, unknown>) =>
@@ -437,7 +450,7 @@ export const masterApi = {
     api.put(`/master/shifts/${id}`, data).then((r) => r.data),
 
   // Cutting Inserts
-  getCuttingInserts: (params?: { lowStock?: boolean; page?: number; search?: string }) =>
+  getCuttingInserts: (params?: { lowStock?: boolean; page?: number; limit?: number; search?: string }) =>
     api.get('/master/cutting-inserts', { params }).then((r) => r.data),
   getCuttingInsert: (id: string) =>
     api.get(`/master/cutting-inserts/${id}`).then((r) => r.data),
@@ -445,6 +458,8 @@ export const masterApi = {
     api.post('/master/cutting-inserts', data).then((r) => r.data),
   updateCuttingInsert: (id: string, data: unknown) =>
     api.put(`/master/cutting-inserts/${id}`, data).then((r) => r.data),
+  uploadInsertPhoto: (id: string, file: File) => uploadPhoto(`/master/cutting-inserts/${id}/photo`, file),
+  removeInsertPhoto: (id: string) => api.delete(`/master/cutting-inserts/${id}/photo`).then((r) => r.data),
   adjustInsertStock: (id: string, delta: number, reason: string) =>
     api.post(`/master/cutting-inserts/${id}/stock`, { delta, reason }).then((r) => r.data),
 }
@@ -771,6 +786,10 @@ export const storesApi = {
     api.get('/stores/lots', { params }).then((r) => r.data),
   getLot: (id: string) =>
     api.get(`/stores/lots/${id}`).then((r) => r.data),
+  uploadLotCertificate: (kind: 'material' | 'item', lotId: string, file: File) =>
+    uploadPhoto(`/stores/${kind === 'item' ? 'item-lots' : 'lots'}/${lotId}/certificate`, file),
+  removeLotCertificate: (kind: 'material' | 'item', lotId: string) =>
+    api.delete(`/stores/${kind === 'item' ? 'item-lots' : 'lots'}/${lotId}/certificate`).then((r) => r.data),
   getLotsForMaterial: (materialId: string) =>
     api.get(`/stores/stock/${materialId}/lots`).then((r) => r.data),
   updateLotStatus: (id: string, status: string) =>
@@ -824,6 +843,8 @@ export const productionApi = {
     api.get('/production/work-orders', { params }).then((r) => r.data),
   getStockToPlan: (itemId: string, soId?: string) =>
     api.get('/production/work-orders/stock-to-plan', { params: { itemId, soId: soId || undefined } }).then((r) => r.data),
+  /** The bar of a work order whose item starts from bar: needed and issued so far */
+  getWorkOrderMaterial: (id: string) => api.get(`/production/work-orders/${id}/material`).then((r) => r.data),
   getWorkOrder: (id: string) =>
     api.get(`/production/work-orders/${id}`).then((r) => r.data),
   createWorkOrder: (data: unknown) =>

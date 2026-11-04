@@ -53,6 +53,9 @@ export const itemLots = pgTable('item_lots', {
   qtyAvailable: numeric('qty_available', { precision: 12, scale: 3 }).notNull(),
   status: lotStatusEnum('status').notNull().default('AVAILABLE'),
   storageLocation: varchar('storage_location', { length: 255 }),
+  // Heat / supplier lot no. of a casting, and its test certificate (upload); both optional
+  supplierLotNo: varchar('supplier_lot_no', { length: 100 }),
+  certificateFile: varchar('certificate_file', { length: 500 }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 }, (t) => ({
   itemIdx: index('item_lots_item_idx').on(t.itemId),

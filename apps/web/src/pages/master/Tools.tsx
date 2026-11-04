@@ -1,99 +1,70 @@
-import { useTableQuery } from '@/hooks/useTableQuery'
-import { useNavigate } from 'react-router-dom'
+import { useMemo } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Edit, MoreHorizontal } from 'lucide-react'
-import { PageHeader } from '@/components/shared/PageHeader'
-import { DataTable } from '@/components/shared/DataTable'
+import { ImageOff, Plus } from 'lucide-react'
+import { CatalogLayout, type CatalogChip, type CatalogEntry } from '@/components/master/CatalogLayout'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Button } from '@/components/ui/button'
-import { Progress } from '@/components/ui/progress'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { masterApi } from '@/lib/api'
-import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
-import { toolCostPerPiece } from '@/lib/toolCost'
-import { formatCurrency } from '@/lib/utils'
-import { cn } from '@/lib/utils'
+import { CUSTOM_TYPE_ICON, findToolType, ToolForm, toolTypeLabel } from './ToolForm'
 import type { Tool } from '@/types'
 
+/** All three tool routes: the list alone (/master/tools), a new tool (/new) or one tool (/:id/edit). */
 export default function Tools() {
-  const tableQuery = useTableQuery('pages-master-tools')
-
-
+  const { id } = useParams<{ id: string }>()
+  const isNew = useLocation().pathname.endsWith('/new')
   const navigate = useNavigate()
-  const showCost = usePermissions().can('costing.view') // cost fields are only sent to roles with costing.view
+  const { canEdit } = usePermissions()
+  const editable = canEdit('master/tools')
 
-  const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
-    queryKey: ['tools', ...tableQuery.queryKey],
-    queryFn: () => masterApi.getTools({ ...tableQuery.params }),
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['tools', 'catalog'],
+    queryFn: () => masterApi.getTools({ page: 1, limit: 500 }),
   })
+  const tools = useMemo<Tool[]>(() => data?.items ?? [], [data])
 
-  const columns: ColumnDef<Tool>[] = [
-    { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
-    { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'toolType', header: 'Type' , meta: { filterType: 'select' }},
-    {
-      id: 'life', header: 'Edges · pcs / edge',
-      cell: ({ row: { original: t } }) => t.isConsumable === false
-        ? <span className="text-xs text-muted-foreground">Holder</span>
-        : <span>{t.cuttingEdges ?? 1} · {t.totalLife ? Number(t.totalLife) : '—'}</span>, accessorFn: (record) => [record?.isConsumable, record?.cuttingEdges, record?.totalLife].filter(value => value !== null && value !== undefined).join(' ')},
-    {
-      id: 'currentLifeRemaining', header: 'Remaining Life',
-      cell: ({ row }) => {
-        const remaining = Number(row.original.currentLifeRemaining ?? 0)
-        const pct = (row.original as Tool & { lifeRemainingPct?: number }).lifeRemainingPct ?? 0 // computed by the API
-        return (
-          <div className="space-y-1 min-w-[120px]">
-            <div className="flex justify-between text-xs">
-              <span>{remaining}</span>
-              <span className={cn(pct < 20 ? 'text-red-600' : '')}>{pct.toFixed(0)}%</span>
-            </div>
-            <Progress value={pct} className={cn('h-2', pct < 20 ? '[&>div]:bg-red-500' : '')} />
-          </div>
-        )
-      }
-    , accessorFn: (record) => record?.currentLifeRemaining},
-    {
-      accessorKey: 'costPerUnit', header: 'Price → ₹ / pc',
-      cell: ({ row: { original: t } }) => {
-        const pc = t.isConsumable === false ? null : toolCostPerPiece(t.costPerUnit, t.cuttingEdges, t.totalLife)
-        return (
-          <div className="text-sm">
-            <p>{t.costPerUnit != null ? formatCurrency(Number(t.costPerUnit)) : '—'}</p>
-            <p className="text-xs text-muted-foreground">{t.isConsumable === false ? 'not charged' : pc !== null ? `${formatCurrency(pc)} / pc` : 'set price & pcs / edge'}</p>
-          </div>
-        )
-      }, meta: { filterType: 'number' }},
-    {
-      id: 'actions', header: 'Actions',
-      cell: ({ row }) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => navigate(`/master/tools/${row.original.id}/edit`, { state: { row: row.original } })}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ),
-    },
+  const entries = useMemo<CatalogEntry[]>(() => tools.map((t) => ({
+    id: t.id,
+    code: t.code,
+    name: t.name,
+    subtitle: toolTypeLabel(t.toolType),
+    badge: t.make,
+    photo: t.imageUrl,
+    icon: findToolType(t.toolType)?.icon ?? CUSTOM_TYPE_ICON,
+    inactive: !t.isActive,
+    tags: [...(t.imageUrl ? [] : ['no-photo']), ...(t.toolType ? [`type:${toolTypeLabel(t.toolType)}`] : [])],
+  })), [tools])
+
+  /** Every type in use: the built-in cards plus what was added, one entry however it was spelled */
+  const typesInUse = useMemo(() => [...new Set(tools.map((t) => toolTypeLabel(t.toolType)).filter(Boolean))].sort(), [tools])
+
+  const chips: CatalogChip[] = [
+    { key: 'no-photo', label: 'No photo', group: 'photo', icon: ImageOff },
+    ...typesInUse.map((label) => ({ key: `type:${label}`, label, group: 'type' })),
   ]
 
-  return (
-    <div>
-      <PageHeader
-        title="Tools"
-        description="Manage cutting tools and tooling inventory"
-        breadcrumbs={[{ label: 'Master Data' }, { label: 'Tools' }]}
-        actions={<Button onClick={() => navigate('/master/tools/new')}><Plus className="mr-2 h-4 w-4" />New Tool</Button>}
-      />
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Tool>(params => masterApi.getTools({ ...params }))}
-        columns={showCost ? columns : columns.filter((c) => (c as { accessorKey?: string }).accessorKey !== 'costPerUnit')}
-        data={data?.items || []}
-        isLoading={isLoading}
-        pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
-        {...tableQuery.tableProps}
-        searchable
+  const editing = id ? tools.find((t) => t.id === id) : undefined
 
-      />
-    </div>
+  return (
+    <CatalogLayout
+      title="Tools"
+      description="Cutting tools, holders and what each one costs"
+      breadcrumbs={[{ label: 'Master Data' }, { label: 'Tools' }]}
+      action={editable ? <Button onClick={() => navigate('/master/tools/new')}><Plus className="mr-2 h-4 w-4" />New Tool</Button> : undefined}
+      noun="tool"
+      basePath="/master/tools"
+      entries={entries}
+      chips={chips}
+      isLoading={isLoading}
+      error={error ? 'Could not load the tools.' : undefined}
+      selectedId={id}
+      detailOpen={isNew || !!id}
+      emptyDetail={editable ? <>Pick a tool from the list, or press <b>New Tool</b> at the top.</> : 'Pick a tool from the list.'}
+    >
+      {isNew && <ToolForm key="new" editing={null} typesInUse={typesInUse} />}
+      {id && editing && <ToolForm key={editing.id} editing={editing} typesInUse={typesInUse} />}
+      {id && !editing && (isLoading ? <MachineLoader label="Loading tool..." /> : <p className="p-6 text-sm text-muted-foreground">Tool not found.</p>)}
+    </CatalogLayout>
   )
 }

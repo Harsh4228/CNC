@@ -24,6 +24,9 @@ import { itemScrap, isKg, bomRawMaterial } from '@/modules/master/itemScrap'
 import { shopOverhead, type ShopOverhead } from '@/services/shopOverhead'
 import type { ItemCostEstimate, MaterialCostLine, OperationCostLine, ToolCostLine } from './sales.types'
 
+import { toolLineCost } from './toolLineCost'
+import { stepMachineCost } from './stepMachineCost'
+import { cuttingInserts } from '@/db/schema'
 const round = (n: number, dp = 4) => Math.round((n + Number.EPSILON) * 10 ** dp) / 10 ** dp
 const numOrNull = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v))
 
@@ -128,7 +131,7 @@ const HAND_WORK = new Set(['INSPECTION', 'OTHER'])
 
 export const costItem = async (itemId: string, opts: CostItemOptions): Promise<ItemCostEstimate> => {
   const [item] = await db.select({
-    id: items.id, code: items.code, itemType: items.itemType, handlingCharge: items.handlingCharge, weightKg: items.weightKg, stockWeightKg: items.stockWeightKg, stockShape: items.stockShape,
+    id: items.id, code: items.code, itemType: items.itemType, startFrom: items.startFrom, boughtPricePerPiece: items.boughtPricePerPiece, handlingCharge: items.handlingCharge, weightKg: items.weightKg, stockWeightKg: items.stockWeightKg, stockShape: items.stockShape,
     rawMaterialId: items.rawMaterialId, rmCode: materials.code, rmName: materials.name, rmUnit: materials.unit,
     rmUnitCost: materials.unitCost, rmScrapRate: scrapTypes.ratePerKg,
   })
@@ -164,8 +167,10 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
   const material: MaterialCostLine[] = []
   const inputKg = numOrNull(item.stockWeightKg)
   // Main raw material: the one picked on the item, else (with an input weight) the BOM's raw material in kg
-  const fromBom = !isJobWork && !item.rawMaterialId && inputKg ? bomRawMaterial(bomRows) : null
-  const raw = isJobWork ? null : item.rawMaterialId
+  // A part bought ready to machine, or the customer's: no bar is cut, so no raw material is charged
+  const noBar = isJobWork || item.startFrom === 'BOUGHT' || item.startFrom === 'CUSTOMER'
+  const fromBom = !noBar && !item.rawMaterialId && inputKg ? bomRawMaterial(bomRows) : null
+  const raw = noBar ? null : item.rawMaterialId
     ? { id: item.rawMaterialId, code: item.rmCode, name: item.rmName, unit: item.rmUnit, unitCost: item.rmUnitCost, scrapRate: item.rmScrapRate }
     : fromBom && { id: fromBom.materialId, code: fromBom.code, name: fromBom.name, unit: fromBom.materialUnit, unitCost: fromBom.unitCost, scrapRate: fromBom.scrapRate }
   // Charged on the full input weight
@@ -181,8 +186,18 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       unitCost, cost: round((inputKg ?? 0) * (unitCost ?? 0)), fromItemWeight: true,
     })
   }
-  // Job work: the customer supplies the material, so no BOM line is charged (consumables the shop adds go in 'other')
-  for (const b of isJobWork ? [] : bomRows) {
+  if (item.startFrom === 'BOUGHT') {
+    const price = numOrNull(item.boughtPricePerPiece)
+    if (price === null) gap(`${item.code} starts from a bought part, but it has no purchase price (Item → Details) — material not costed`)
+    material.push({
+      materialId: item.id, code: item.code, name: 'Bought part (casting / blank)', qtyPerPiece: 1, unit: 'PCS',
+      unitCost: price, cost: round(price ?? 0),
+    })
+  }
+  // Job work: the customer supplies the material, so no BOM line is charged (consumables the shop adds go in 'other').
+  // A bought part keeps its consumables, but its old raw-material lines are not bar anyone cuts any more.
+  const bomToCharge = isJobWork ? [] : item.startFrom === 'BOUGHT' ? bomRows.filter(b => b.materialType !== 'RAW_MATERIAL') : bomRows
+  for (const b of bomToCharge) {
     if (raw && b.materialId === raw.id) {
       if (Number(b.qtyPerPiece) !== inputKg) {
         warnings.push(`BOM qty ${Number(b.qtyPerPiece)} ${b.unit} of ${b.code ?? ''} not used — the raw material is costed on the item's input weight (${inputKg} kg)`)
@@ -225,7 +240,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       .select({
         id: routingOperations.id, sequence: routingOperations.sequence, operationId: routingOperations.operationId,
         machineType: routingOperations.machineType, setupTimeMin: routingOperations.setupTimeMin,
-        cycleTimeMin: routingOperations.cycleTimeMin, isExternal: routingOperations.isExternal,
+        cycleTimeMin: routingOperations.cycleTimeMin, loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, isExternal: routingOperations.isExternal,
         externalRate: routingOperations.externalRate, externalRateUnit: routingOperations.externalRateUnit,
         operationCode: operations.code, operationName: operations.name, vendorName: vendors.name,
       })
@@ -244,10 +259,13 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
         routingOperationId: operationTools.routingOperationId, toolId: operationTools.toolId,
         quantity: operationTools.quantity, expectedLifePieces: operationTools.expectedLifePieces,
         code: tools.code, name: tools.name, costPerUnit: tools.costPerUnit, totalLife: tools.totalLife,
-        cuttingEdges: tools.cuttingEdges, isConsumable: tools.isConsumable, stepCostPerPiece: operationTools.costPerPiece,
+        isConsumable: tools.isConsumable, stepCostPerPiece: operationTools.costPerPiece,
+        insertId: operationTools.insertId, insertCode: cuttingInserts.code, insertPrice: cuttingInserts.pricePerInsert,
+        insertEdges: cuttingInserts.cuttingEdges, insertPiecesPerEdge: cuttingInserts.piecesPerEdge,
       })
       .from(operationTools)
       .leftJoin(tools, eq(operationTools.toolId, tools.id))
+      .leftJoin(cuttingInserts, eq(operationTools.insertId, cuttingInserts.id))
       .where(inArray(operationTools.routingOperationId, opIds))
     : []
 
@@ -258,9 +276,12 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     const label = `Step ${o.sequence} ${o.operationName ?? ''}`.trim()
     const setupMin = Number(o.setupTimeMin ?? 0)
     const cycleMin = Number(o.cycleTimeMin ?? 0)
+    const loadUnloadMin = Number(o.loadUnloadTimeMin ?? 0)
     const unit = o.externalRateUnit === 'KG' || o.externalRateUnit === 'PIECE' ? o.externalRateUnit : null
     const externalRate = numOrNull(o.externalRate)
 
+    const stepTypeRate = o.machineType ? rateByType.get(o.machineType) : undefined
+    const setupRate = o.isExternal ? null : stepTypeRate?.setupRate ?? null
     let rate: number | null = null
     let rateSource: OperationCostLine['rateSource'] = null
     let outsourcingCost = 0
@@ -268,7 +289,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       if (externalRate === null) gap(`${label}: outsourced, but no vendor rate (set it on the routing step)`)
       else if (unit === 'KG' && weightKg === null) gap(`${label}: vendor rate is per kg, but the item has no weight`)
       else outsourcingCost = externalRate * (unit === 'KG' ? (weightKg ?? 0) : 1)
-    } else if (setupMin || cycleMin) {
+    } else if (setupMin || cycleMin || loadUnloadMin) {
       const typeRate = o.machineType ? rateByType.get(o.machineType) : undefined
       if (typeRate?.rate) {
         rate = typeRate.rate
@@ -288,32 +309,36 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
           : `${label}: no ${o.machineType} machine and no fixed rate — time not costed`)
       }
     }
-    const perMin = (rate ?? 0) / 60
 
-    // Tool cost per piece: typed on the step, else price ÷ cutting edges ÷ pieces per edge; holders are free
+    // Tool cost per piece: typed on the step, else the tool by its life and the insert by its edges (toolLineCost.ts)
     const toolLines = toolRows.filter(t => t.routingOperationId === o.id).map((t): ToolCostLine => {
       const costPerUnit = numOrNull(t.costPerUnit)
-      const edges = Math.max(t.cuttingEdges ?? 1, 1)
-      const costPerEdge = costPerUnit === null ? null : costPerUnit / edges
-      const lifePieces = t.expectedLifePieces && t.expectedLifePieces > 0 ? t.expectedLifePieces : numOrNull(t.totalLife)
-      const typed = numOrNull(t.stepCostPerPiece)
-      const base = { toolId: t.toolId, code: t.code, name: t.name, quantity: t.quantity, costPerUnit, cuttingEdges: edges,
-        costPerEdge: costPerEdge === null ? null : round(costPerEdge), lifePieces: lifePieces ? round(lifePieces, 1) : null }
-      if (typed !== null) return { ...base, source: 'DIRECT', costPerPiece: round(typed) }
-      if (t.isConsumable === false) return { ...base, source: 'HOLDER', costPerPiece: 0 }
-      if (costPerEdge === null || !lifePieces) {
-        gap(`${label}: tool ${t.code ?? ''} has no ${costPerEdge === null ? 'price' : 'pieces per edge'} — tooling too low`)
-        return { ...base, source: 'MISSING', costPerPiece: 0 }
+      const insertPrice = numOrNull(t.insertPrice)
+      const insertEdges = t.insertEdges ?? 1
+      const line = toolLineCost({
+        quantity: t.quantity,
+        stepLife: t.expectedLifePieces,
+        typedCostPerPiece: numOrNull(t.stepCostPerPiece),
+        toolPrice: costPerUnit,
+        toolLife: numOrNull(t.totalLife),
+        toolWears: t.isConsumable !== false,
+        insert: t.insertId ? { price: insertPrice, edges: insertEdges, piecesPerEdge: t.insertPiecesPerEdge } : null,
+      })
+      if (line.missing.length) gap(`${label}: tool ${t.code ?? ''}${t.insertCode ? ` / insert ${t.insertCode}` : ''} has ${line.missing.join(', ')} — tooling too low`)
+      return {
+        toolId: t.toolId, code: t.code, name: t.name, quantity: t.quantity, costPerUnit,
+        lifePieces: line.lifePieces ? round(line.lifePieces, 1) : null,
+        source: line.source,
+        costPerPiece: line.costPerPiece,
+        ...(t.insertId ? { insert: { code: t.insertCode, price: insertPrice, edges: insertEdges, piecesPerEdge: line.piecesPerEdge, costPerEdge: line.insertCostPerEdge } } : {}),
       }
-      return { ...base, source: 'EDGES', costPerPiece: round((costPerEdge * t.quantity) / lifePieces) }
     })
 
     const actual = actualByOp.get(o.operationId)
     return {
       routingOperationId: o.id, sequence: o.sequence, operationCode: o.operationCode, operationName: o.operationName,
-      machineType: o.machineType, rate, rateSource, setupMin, cycleMin,
-      setupCost: o.isExternal ? 0 : round((setupMin * perMin) / lotSize),
-      cycleCost: o.isExternal ? 0 : round(cycleMin * perMin),
+      machineType: o.machineType, rate, rateSource, ...(setupRate !== null ? { setupRate } : {}), setupMin, cycleMin, loadUnloadMin,
+      ...(o.isExternal ? { setupCost: 0, cycleCost: 0 } : stepMachineCost({ setupMin, cycleMin, loadUnloadMin, rate, setupRate, lotSize })),
       toolingCost: round(toolLines.reduce((s, t) => s + t.costPerPiece, 0)),
       tools: toolLines,
       isExternal: o.isExternal, vendorName: o.vendorName, externalRate, externalRateUnit: unit,
@@ -335,7 +360,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
   // ── Overhead: Shop costs (salaries, rent…) per productive machine minute × this part's in-house minutes ──
   const shop = opts.overhead ?? await shopOverhead()
   const minutesPerPiece = operationLines.filter(o => !o.isExternal)
-    .reduce((s, o) => s + o.cycleMin + (lotSize > 0 ? o.setupMin / lotSize : 0), 0)
+    .reduce((s, o) => s + o.cycleMin + (o.loadUnloadMin ?? 0) + (lotSize > 0 ? o.setupMin / lotSize : 0), 0)
   const overhead = shop.monthly > 0 && shop.perMachineMinute !== null && minutesPerPiece > 0
     ? { perMachineHour: shop.perMachineHour!, minutesPerPiece: round(minutesPerPiece, 3), cost: round(minutesPerPiece * shop.perMachineMinute, 4) }
     : null

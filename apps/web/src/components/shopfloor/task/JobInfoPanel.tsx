@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronUp, FileText } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn, getFileUrl } from '@/lib/utils'
+import { formatStepTime } from '@/lib/stepTime'
 import type { TaskDetail } from '@/types/production'
 
 type Operation = NonNullable<TaskDetail['operation']>
@@ -14,7 +15,10 @@ const factsOf = (o: Operation, drawingNo: string | null) => {
     ['NC program', o.ncProgramRef],
     ['Fixture', o.fixtureCode],
     ['Setup time', num(o.setupTimeMin) !== null ? `${num(o.setupTimeMin)} min` : null],
-    ['Cycle time', num(o.cycleTimeMin) !== null ? `${num(o.cycleTimeMin)} min / pc` : null],
+    ['Cycle time', num(o.cycleTimeMin) ? `${formatStepTime(o.cycleTimeMin)} / pc` : null],
+    ['Load & unload', num(o.loadUnloadTimeMin) ? `${formatStepTime(o.loadUnloadTimeMin)} / pc` : null],
+    ['Quantity check', o.qtyCheckEvery ? `Every ${o.qtyCheckEvery} pcs` : null],
+    ['Usual batch', o.usualBatch ? `${o.usualBatch} pcs` : null],
     ['Spindle', o.spindleRpm ? `${o.spindleRpm} rpm` : null],
     ['Cutting speed', num(o.cuttingSpeedMmin) !== null ? `${num(o.cuttingSpeedMmin)} m/min` : null],
     ['Feed', num(o.feedMmRev) !== null ? `${num(o.feedMmRev)} mm/rev` : null],
@@ -38,9 +42,21 @@ export function JobFacts({ operation, drawingNo }: { operation: Operation | null
   if (!operation) return null
   const o = operation
   const shown = factsOf(o, drawingNo)
-  if (!shown.length) return null
+  const files = ([['Drawing', o.drawingFile], ['Setup sheet', o.setupSheetFile], ['Fixture photo', o.fixturePhotoFile]] as const)
+    .map(([label, path]) => [label, getFileUrl(path)] as const)
+    .filter((f): f is readonly [typeof f[0], string] => !!f[1])
+  if (!shown.length && !files.length) return null
   return (
     <div className="space-y-3 rounded-xl border bg-card p-3 shadow-sm sm:p-4">
+      {files.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {files.map(([label, url]) => (
+            <a key={label} href={url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 text-sm font-medium text-primary hover:bg-primary/10">
+              <FileText className="h-4 w-4" />{label}
+            </a>
+          ))}
+        </div>
+      )}
       {shown.length > 0 && (
         <>
           <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">

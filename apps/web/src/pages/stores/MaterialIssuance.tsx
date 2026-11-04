@@ -30,6 +30,7 @@ type IssueRow = {
   material: { name: string; code: string; unit: string } | null
   lotNo: string | null
   jcNo: string | null
+  woNo?: string | null
 }
 
 type IssueForm = {
@@ -190,10 +191,10 @@ export default function MaterialIssuance() {
     },
     {
       id: 'jobCard',
-      header: 'Job Card',
+      header: 'Job Card / WO',
       cell: ({ row }) => (
-        <span className="font-mono text-sm font-medium">{row.original.jcNo ?? '—'}</span>
-      ), accessorFn: (record) => record?.jcNo},
+        <span className="font-mono text-sm font-medium">{row.original.jcNo ?? row.original.woNo ?? '—'}</span>
+      ), accessorFn: (record) => record?.jcNo ?? record?.woNo},
     {
       id: 'material',
       header: 'Material',

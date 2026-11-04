@@ -2,7 +2,7 @@ import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { materialLots, stockLedger, materialIssues, materials, jobCards } from '@/db/schema'
+import { materialLots, stockLedger, materialIssues, materials, jobCards, workOrders } from '@/db/schema'
 import { assertWholeQty } from '@/utils/units'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
@@ -19,7 +19,10 @@ export const issueController = {
       const tq = tableQueryFor(req, res, tableColumns(materialIssues, ['id', 'issueNo', 'jobCardId', 'materialId', 'qtyIssued', 'issuedAt']), materialIssues.id)
       const params = req.query as unknown as IssueListQuery
       const { page, pageSize, offset } = pageOf(params)
-      const where = tq.whereWith(whereOf([params.jobCardId ? eq(materialIssues.jobCardId, params.jobCardId) : undefined]))
+      const where = tq.whereWith(whereOf([
+        params.jobCardId ? eq(materialIssues.jobCardId, params.jobCardId) : undefined,
+        params.woId ? eq(materialIssues.woId, params.woId) : undefined,
+      ]))
 
       const issues = await db
         .select({
@@ -32,11 +35,13 @@ export const issueController = {
           material: { name: materials.name, code: materials.code, unit: materials.unit },
           lotNo: materialLots.lotNo,
           jcNo: jobCards.jcNo,
+          woNo: workOrders.woNo,
         })
         .from(materialIssues)
         .leftJoin(materials, eq(materialIssues.materialId, materials.id))
         .leftJoin(materialLots, eq(materialIssues.materialLotId, materialLots.id))
         .leftJoin(jobCards, eq(materialIssues.jobCardId, jobCards.id))
+        .leftJoin(workOrders, eq(materialIssues.woId, workOrders.id))
         .where(where)
         .orderBy(...tq.orderBy(desc(materialIssues.issuedAt)))
         .limit(pageSize)
@@ -50,18 +55,24 @@ export const issueController = {
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data: IssueMaterialInput & { issuedBy: string } = { ...req.body, issuedBy: req.user!.userId }
-      // Verify job card exists and is in an issuable state
-      const [jc] = await db.select({ id: jobCards.id, status: jobCards.status }).from(jobCards).where(eq(jobCards.id, data.jobCardId)).limit(1)
-      if (!jc) throw new AppError('Job card not found', 404)
-      if (jc.status === 'COMPLETED') throw new AppError(`Cannot issue material to a ${jc.status} job card`, 400)
+      if (data.jobCardId) {
+        // Verify job card exists and is in an issuable state
+        const [jc] = await db.select({ id: jobCards.id, status: jobCards.status }).from(jobCards).where(eq(jobCards.id, data.jobCardId)).limit(1)
+        if (!jc) throw new AppError('Job card not found', 404)
+        if (jc.status === 'COMPLETED') throw new AppError(`Cannot issue material to a ${jc.status} job card`, 400)
+      } else {
+        const [wo] = await db.select({ woNo: workOrders.woNo, status: workOrders.status }).from(workOrders).where(eq(workOrders.id, data.woId!)).limit(1)
+        if (!wo) throw new AppError('Work order not found', 404)
+        if (['CLOSED', 'CANCELLED', 'COMPLETED'].includes(wo.status)) throw new AppError(`${wo.woNo} is ${wo.status}: material cannot be issued to it`, 400)
+      }
 
       const issue = await db.transaction((tx) => issueStock(tx, {
-        jobCardId: data.jobCardId, materialId: data.materialId, materialLotId: data.materialLotId, qty: data.qtyIssued, issuedBy: data.issuedBy,
+        jobCardId: data.jobCardId, woId: data.woId, materialId: data.materialId, materialLotId: data.materialLotId, qty: data.qtyIssued, issuedBy: data.issuedBy,
       }))
 
       // Auto-generate pieces for this lot and assign qty to the job card (non-fatal)
       try {
-        await assignPiecesToJobCard(issue.materialLotId, data.jobCardId, Math.floor(data.qtyIssued))
+        if (data.jobCardId) await assignPiecesToJobCard(issue.materialLotId, data.jobCardId, Math.floor(data.qtyIssued))
       } catch {
         // best-effort — pieces will be generated on-demand when operator logs
       }

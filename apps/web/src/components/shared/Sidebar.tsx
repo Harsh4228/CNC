@@ -55,7 +55,6 @@ const navGroups: NavGroup[] = [
           { label: 'Tools',           href: '/master/tools',          icon: Wrench,        module: 'master/tools' },
           { label: 'Gauges',          href: '/master/gauges',         icon: Gauge,         module: 'master/gauges' },
           { label: 'Cutting Inserts', href: '/master/cutting-inserts',icon: Layers,        module: 'master' },
-          { label: 'Item Inward',     href: '/master/item-inward',    icon: Truck,         module: 'stores' },
           { label: 'Shifts',          href: '/master/shifts',         icon: Clock,         module: 'master/shifts' },
         ],
       },
@@ -107,6 +106,7 @@ const navGroups: NavGroup[] = [
       {
         label: 'Stores', icon: Warehouse, module: 'stores-group',
         children: [
+          { label: 'Item Inward', href: '/stores/item-inward', icon: Truck, module: 'stores' },
           { label: 'Stock',    href: '/stores/stock',    icon: Box,     module: 'stores' },
           { label: 'Material Requests', href: '/stores/requests', icon: ClipboardList, module: 'stores/requests', badge: 'material-requests' },
           { label: 'Issuance', href: '/stores/issuance', icon: Send,    module: 'stores' },

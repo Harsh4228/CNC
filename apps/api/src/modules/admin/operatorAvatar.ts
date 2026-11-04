@@ -21,7 +21,7 @@ const current = async () => {
 }
 
 /** Delete a stored picture file (only inside the upload folder; a missing file is fine) */
-const removeFile = async (p: string | null) => {
+export const removeFile = async (p: string | null) => {
   if (!p) return
   const abs = path.resolve(p)
   if (!abs.startsWith(path.resolve(env.UPLOAD_DIR))) return
