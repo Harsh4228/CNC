@@ -71,7 +71,7 @@ export const findPrimaryRevision = async (tx: Db, itemId: string) => {
   const [rev] = await tx
     .select({
       id: drawingRevisions.id, revision: drawingRevisions.revision, approvedAt: drawingRevisions.approvedAt,
-      drawingId: drawings.id, drawingNo: drawings.drawingNo,
+      drawingId: drawings.id, drawingNo: drawings.drawingNo, filePath: drawingRevisions.filePath, modelFilePath: drawingRevisions.modelFilePath,
     })
     .from(drawings)
     .innerJoin(drawingRevisions, and(eq(drawingRevisions.drawingId, drawings.id), eq(drawingRevisions.isCurrent, true)))

@@ -6,7 +6,7 @@ import { authenticate } from '@/middleware/auth'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
-  loginSchema, sessionBodySchema, changePasswordSchema, setInitialPasswordSchema,
+  loginSchema, tabletLoginSchema, sessionBodySchema, changePasswordSchema, setInitialPasswordSchema,
   createUserSchema, updateUserSchema, listUsersQuery, userIdParams, emptyQuery,
 } from './auth.validation'
 
@@ -31,6 +31,6 @@ router.put('/users/:id', authenticate, requirePermission('admin.users'), validat
 
 router.get('/tablet/machines',  validate({ query: emptyQuery }), tabletAuthController.listMachines)
 router.get('/tablet/operators', validate({ query: emptyQuery }), tabletAuthController.listOperators)
-router.post('/tablet/login', tabletAuthController.tabletLogin)
+router.post('/tablet/login', validate({ body: tabletLoginSchema }), tabletAuthController.tabletLogin)
 
 export default router

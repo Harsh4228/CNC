@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import { itemReceiptSourceEnum, itemTxnTypeEnum } from '@/db/schema/itemStock.schema'
 import { uuid, optText, optDate, listQueryWith } from '@/utils/validation'
+import { reqText } from '@/utils/validation'
 
 const isBlank = (v: unknown) => v === '' || v === undefined || v === null
 const qtyNum = z.preprocess(v => (isBlank(v) ? 0 : v), z.coerce.number().min(0))
@@ -59,6 +60,14 @@ export const issueItemSchema = z.object({
   qty: posQty,
 })
 
+/** Back to the shelf: only from a work order that has not started */
+export const returnItemSchema = z.object({ lotId: uuid, woId: uuid, qty: posQty, reason: reqText(500) })
+/** A counted correction of one lot; never without a reason */
+export const adjustItemLotSchema = z.object({
+  delta: z.coerce.number().refine(v => v !== 0, 'Must not be zero'),
+  reason: reqText(500),
+})
+
 export const itemLotListQuery = listQueryWith({
   itemId: uuid.optional(),
   customerId: uuid.optional(),
@@ -81,6 +90,8 @@ export const itemLedgerQuery = listQueryWith({
 
 export type ReceiveItemsInput = z.infer<typeof receiveItemsSchema>
 export type IssueItemInput = z.infer<typeof issueItemSchema>
+export type ReturnItemInput = z.infer<typeof returnItemSchema>
+export type AdjustItemLotInput = z.infer<typeof adjustItemLotSchema>
 export type ItemLotListQuery = z.infer<typeof itemLotListQuery>
 export type ItemLedgerQuery = z.infer<typeof itemLedgerQuery>
 export type ItemReceiptListQuery = z.infer<typeof itemReceiptListQuery>

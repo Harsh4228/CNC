@@ -277,6 +277,8 @@ export interface TaskDetail {
     qtyCheckEvery?: number | null
     usualBatch?: number | null
     drawingFile?: string | null
+    partDrawingFile?: string | null
+    partModelFile?: string | null
     setupSheetFile?: string | null
     fixturePhotoFile?: string | null
     tools: {

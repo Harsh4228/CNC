@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
-import { revertReasonSchema } from '@/utils/validation'
+import { revertReasonSchema, tabletPinSchema } from '@/utils/validation'
 import * as v from './master.validation'
 import { pieceCostController } from '@/modules/sales/controllers/pieceCost.controller'
 import { pieceCostQuery } from '@/modules/sales/sales.validation'
@@ -67,6 +67,7 @@ router.get('/employees/:id', byId, employee.get)
 router.get('/machines', list, machine.list)
 router.post('/machines/calculate-rate', requirePermission('costing.view'), validate({ body: v.calculateMachineRateSchema }), machine.calculateRate)
 router.get('/machines/:id', byId, machine.get)
+router.post('/machines/:id/tablet-pin', requirePermission('machines.edit'), validate({ params: v.idParams, body: tabletPinSchema }), machine.setTabletPin)
 router.post('/machines', requirePermission('machines.edit'), validate({ body: v.createMachineSchema }), machine.create)
 router.put('/machines/:id', requirePermission('machines.edit'), validate({ params: v.idParams, body: v.updateMachineSchema }), machine.update)
 router.delete('/machines/:id', requirePermission('machines.delete'), byId, machine.remove)

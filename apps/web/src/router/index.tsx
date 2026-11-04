@@ -85,10 +85,10 @@ export const router = createBrowserRouter([
         ],
       },
 
-      // ── Live TV floor display (no sidebar, no auth gate — accessible from TV/kiosk) ──
+      // ── Live TV floor display (no sidebar; sign in on the TV once, as "shared device") ──
       {
         path: '/live',
-        element: lp(() => import('@/pages/production/TvDisplay')),
+        element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/TvDisplay'))}</ProtectedRoute>,
       },
 
       // ── Customer copy of a quotation: full page without the app frame, for printing / PDF ──

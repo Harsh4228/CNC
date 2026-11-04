@@ -15,7 +15,7 @@ type SoStatus = typeof salesOrders.$inferSelect['status']
 const assertOpenSalesOrder = async (soId: string, action: string) => {
   const [so] = await db.select({ status: salesOrders.status }).from(salesOrders).where(eq(salesOrders.id, soId)).limit(1)
   if (!so) throw new AppError('Sales order not found', 404)
-  if (so.status !== 'OPEN') throw new AppError(`Can only ${action} an OPEN sales order`, 400)
+  if (so.status !== 'OPEN' && so.status !== 'IN_PROGRESS') throw new AppError(`Can only ${action} a sales order before its goods are dispatched`, 400)
 }
 
 /** Ordered / dispatched totals per sales order (one grouped query for a page of orders). */

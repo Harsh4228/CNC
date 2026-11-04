@@ -42,17 +42,21 @@ export const assignPiecesToJobCard = async (lotId: string, jobCardId: string, qt
   if (qty <= 0) return 0
   await ensureLotPieces(lotId)
 
-  const available = await db
-    .select({ id: lotPieces.id })
-    .from(lotPieces)
-    .where(and(eq(lotPieces.lotId, lotId), eq(lotPieces.status, 'UNPROCESSED')))
-    .orderBy(lotPieces.sequence)
-    .limit(qty)
-  if (available.length === 0) return 0
+  // Locked and skipped: two issues at once can never take the same pieces
+  return db.transaction(async (tx) => {
+    const available = await tx
+      .select({ id: lotPieces.id })
+      .from(lotPieces)
+      .where(and(eq(lotPieces.lotId, lotId), eq(lotPieces.status, 'UNPROCESSED')))
+      .orderBy(lotPieces.sequence)
+      .limit(qty)
+      .for('update', { skipLocked: true })
+    if (available.length === 0) return 0
 
-  const pieceIds = available.map((p) => p.id)
-  await db.update(lotPieces).set({ status: 'IN_PROCESS', jobCardId }).where(inArray(lotPieces.id, pieceIds))
-  return pieceIds.length
+    const pieceIds = available.map((p) => p.id)
+    await tx.update(lotPieces).set({ status: 'IN_PROCESS', jobCardId }).where(inArray(lotPieces.id, pieceIds))
+    return pieceIds.length
+  })
 }
 
 export const updatePiecesFromLog = async (

@@ -10,7 +10,7 @@ import { generateNumber } from '@/utils/numberSequence'
 import { assertWholeQty } from '@/utils/units'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
-import type { ReceiveItemsInput, IssueItemInput, ItemLotListQuery, ItemReceiptListQuery, ItemLedgerQuery } from '../itemStock.validation'
+import type { ReceiveItemsInput, IssueItemInput, ReturnItemInput, AdjustItemLotInput, ItemLotListQuery, ItemReceiptListQuery, ItemLedgerQuery } from '../itemStock.validation'
 import { pageOf, whereOf, round3 } from '../stores.helpers'
 import { recordItemMovement, issuedQtyForWo } from '../itemStockLedger'
 
@@ -65,7 +65,7 @@ export const itemStockController = {
       if (!wo) throw new AppError('Work order not found', 404)
       const issues = await db
         .select({
-          id: itemIssues.id, qty: itemIssues.qty, issuedAt: itemIssues.issuedAt, lotNo: itemLots.lotNo, ownerType: itemLots.ownerType,
+          id: itemIssues.id, lotId: itemIssues.lotId, qty: itemIssues.qty, issuedAt: itemIssues.issuedAt, lotNo: itemLots.lotNo, ownerType: itemLots.ownerType,
           customerName: customers.name, challanNo: itemReceipts.challanNo,
           doneBy: sql<string | null>`coalesce(${employees.name}, ${users.username})`,
         })
@@ -308,6 +308,60 @@ export const itemStockController = {
         return { id: issue.id, lotNo: lot.lotNo, woNo: wo.woNo, qty: data.qty, balance: left }
       })
       success(res, result, 'Issued to work order', 201)
+    } catch (err) { next(err) }
+  },
+
+  /** POST /item-issues/return — pieces go back to their lot; only from a work order that has not started. */
+  returnToStore: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = req.body as ReturnItemInput
+      const userId = req.user!.userId
+      const result = await db.transaction(async (tx) => {
+        const [wo] = await tx.select({ woNo: workOrders.woNo, status: workOrders.status }).from(workOrders).where(eq(workOrders.id, data.woId)).for('update').limit(1)
+        if (!wo) throw new AppError('Work order not found', 404)
+        if (!['PLANNED', 'CANCELLED'].includes(wo.status)) throw new AppError(`${wo.woNo} is ${wo.status}: pieces cannot go back once it has been released`, 409)
+        const [lot] = await tx.select({ id: itemLots.id, lotNo: itemLots.lotNo, itemId: itemLots.itemId, ownerType: itemLots.ownerType, customerId: itemLots.customerId, qtyAvailable: itemLots.qtyAvailable, status: itemLots.status, unit: items.unit })
+          .from(itemLots).innerJoin(items, eq(itemLots.itemId, items.id)).where(eq(itemLots.id, data.lotId)).for('update', { of: itemLots }).limit(1)
+        if (!lot) throw new AppError('Lot not found', 404)
+        assertWholeQty(lot.unit, data.qty, 'Return quantity')
+        const [row] = await tx.select({ net: sql<string>`coalesce(sum(${itemIssues.qty}), 0)` }).from(itemIssues)
+          .where(and(eq(itemIssues.woId, data.woId), eq(itemIssues.lotId, data.lotId)))
+        const net = Number(row?.net ?? 0)
+        if (data.qty > net + 1e-9) throw new AppError(`Only ${net} from ${lot.lotNo} are on ${wo.woNo}`, 422)
+        const left = round3(Number(lot.qtyAvailable) + data.qty)
+        await tx.update(itemLots).set({ qtyAvailable: String(left), status: 'AVAILABLE' }).where(eq(itemLots.id, lot.id))
+        // A minus row: what a work order holds is always the sum of its rows
+        await tx.insert(itemIssues).values({ lotId: lot.id, woId: data.woId, qty: String(-data.qty), issuedBy: userId })
+        await recordItemMovement(tx, {
+          itemId: lot.itemId, lotId: lot.id, ownerType: lot.ownerType, customerId: lot.customerId, txnType: 'ADJUSTMENT', qty: data.qty,
+          referenceType: 'WORK_ORDER', referenceId: data.woId, referenceNo: wo.woNo, notes: `Returned to store: ${data.reason}`, userId,
+        })
+        return { lotNo: lot.lotNo, woNo: wo.woNo, qty: data.qty, balance: left }
+      })
+      success(res, result, 'Returned to store')
+    } catch (err) { next(err) }
+  },
+
+  /** POST /item-lots/:id/adjust — a counted correction; the reason stays in the ledger. */
+  adjustLot: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = req.body as AdjustItemLotInput
+      const userId = req.user!.userId
+      const result = await db.transaction(async (tx) => {
+        const [lot] = await tx.select({ id: itemLots.id, lotNo: itemLots.lotNo, itemId: itemLots.itemId, ownerType: itemLots.ownerType, customerId: itemLots.customerId, qtyAvailable: itemLots.qtyAvailable, unit: items.unit })
+          .from(itemLots).innerJoin(items, eq(itemLots.itemId, items.id)).where(eq(itemLots.id, req.params.id)).for('update', { of: itemLots }).limit(1)
+        if (!lot) throw new AppError('Lot not found', 404)
+        assertWholeQty(lot.unit, Math.abs(data.delta), 'Adjustment')
+        const left = round3(Number(lot.qtyAvailable) + data.delta)
+        if (left < 0) throw new AppError(`Only ${Number(lot.qtyAvailable)} in ${lot.lotNo}: it cannot go below zero`, 422)
+        await tx.update(itemLots).set({ qtyAvailable: String(left), status: left === 0 ? 'DEPLETED' : 'AVAILABLE' }).where(eq(itemLots.id, lot.id))
+        await recordItemMovement(tx, {
+          itemId: lot.itemId, lotId: lot.id, ownerType: lot.ownerType, customerId: lot.customerId, txnType: 'ADJUSTMENT', qty: data.delta,
+          referenceType: 'MANUAL', referenceId: lot.id, referenceNo: lot.lotNo, notes: data.reason, userId,
+        })
+        return { lotNo: lot.lotNo, balance: left }
+      })
+      success(res, result, 'Stock corrected')
     } catch (err) { next(err) }
   },
 

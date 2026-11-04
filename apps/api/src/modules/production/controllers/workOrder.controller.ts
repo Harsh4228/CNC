@@ -19,6 +19,7 @@ import { emitToRoom } from '@/sockets'
 import { assertItemsReleased } from '@/modules/master/itemRelease'
 import { issuedQtyForWo, stockToPlan } from '@/modules/stores/itemStockLedger'
 import { workOrderMaterial } from '@/modules/stores/workOrderMaterial'
+import { syncSalesOrderStatus } from '@/modules/sales/salesOrderStatus'
 import { closeOpenDowntime } from '@/modules/shopfloor/shopfloorOps'
 import { workOrderTimeAnalysis } from '@/modules/shopfloor/pieceTracking'
 import { TERMINAL_TASK } from '../taskRules'
@@ -480,6 +481,8 @@ export const workOrderController = {
 
         const tasks = await createLotTasks(tx, wo.id, lot.id, pieceIds, ops)
         await tx.update(workOrders).set({ status: 'RELEASED' }).where(eq(workOrders.id, wo.id))
+        const [woSo] = await tx.select({ soId: workOrders.soId }).from(workOrders).where(eq(workOrders.id, wo.id)).limit(1)
+        await syncSalesOrderStatus(tx, woSo?.soId)
 
         return {
           workOrder: { id: wo.id, woNo: wo.woNo, status: 'RELEASED' as const },

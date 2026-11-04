@@ -73,8 +73,9 @@ export const issueController = {
       // Auto-generate pieces for this lot and assign qty to the job card (non-fatal)
       try {
         if (data.jobCardId) await assignPiecesToJobCard(issue.materialLotId, data.jobCardId, Math.floor(data.qtyIssued))
-      } catch {
+      } catch (err) {
         // best-effort — pieces will be generated on-demand when operator logs
+        console.error(`[Stores] Could not assign pieces for issue ${issue.issueNo}:`, err)
       }
 
       success(res, issue, 'Material issued', 201)

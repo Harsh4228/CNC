@@ -291,7 +291,7 @@ export default function SettingApprovalReport() {
 
               <TabsContent value="machine">
                 <div className="overflow-x-auto mt-3">
-                  <DataTable<NonNullable<NonNullable<typeof viewItem>['machineParams']>[number], unknown> tableId="pages-quality-setting-approval-report-detail-viewitem-machineparams" data={(viewItem.machineParams ?? []) ?? []} columns={[
+                  <DataTable<NonNullable<NonNullable<typeof viewItem>['machineParams']>[number], unknown> tableId="pages-quality-setting-approval-report-detail-viewitem-machineparams" data={viewItem.machineParams ?? []} columns={[
                       {
                           id: 'seqNo', header: "Seq", accessorFn: (p, index) => p?.seqNo, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
@@ -340,7 +340,7 @@ export default function SettingApprovalReport() {
 
               <TabsContent value="product">
                 <div className="overflow-x-auto mt-3">
-                  <DataTable<NonNullable<NonNullable<typeof viewItem>['productParams']>[number], unknown> tableId="pages-quality-setting-approval-report-detail-viewitem-productparams" data={(viewItem.productParams ?? []) ?? []} columns={[
+                  <DataTable<NonNullable<NonNullable<typeof viewItem>['productParams']>[number], unknown> tableId="pages-quality-setting-approval-report-detail-viewitem-productparams" data={viewItem.productParams ?? []} columns={[
                       {
                           id: 'seqNo', header: "Seq", accessorFn: (p, index) => p?.seqNo, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;

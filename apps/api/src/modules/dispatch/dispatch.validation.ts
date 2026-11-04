@@ -57,7 +57,7 @@ const dispatchNoteFields = {
 export const createDispatchNoteSchema = z.object({
   soId: uuid,
   ...dispatchNoteFields,
-  items: z.array(dispatchItemFields).max(200).optional(),
+  items: z.array(dispatchItemFields).min(1, 'Choose what to dispatch').max(200),
 })
 
 // Status moves only through /dispatch and /deliver.

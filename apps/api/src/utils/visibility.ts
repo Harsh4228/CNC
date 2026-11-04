@@ -6,7 +6,7 @@
 import { hasPermission } from '@/modules/access/rolePermissions'
 
 /** Never sent to any client, by any endpoint. Also stripped globally by the JSON replacer in app.ts. */
-export const SECRET_KEYS = ['passwordHash', 'tokenHash', 'refreshToken', 'refreshTokenHash', 'resetToken'] as const
+export const SECRET_KEYS = ['passwordHash', 'tokenHash', 'refreshToken', 'refreshTokenHash', 'resetToken', 'tabletPin'] as const
 
 export const canSeeCosts = (role?: string) => hasPermission(role, 'costing.view')
 export const canSeePii = (role?: string) => hasPermission(role, 'hr.pii')

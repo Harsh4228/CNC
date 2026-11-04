@@ -82,7 +82,7 @@ export default function TabletLogin() {
           sessionStorage.setItem('tablet-machine-id', selectedMachine.id)
           sessionStorage.setItem('tablet-machine-code', selectedMachine.code)
           sessionStorage.setItem('tablet-machine-name', selectedMachine.name)
-        } catch {}
+        } catch { /* private mode: the machine just isn't shown */ }
       }
       navigate('/shopfloor')
     } catch (err: any) {

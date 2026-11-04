@@ -1,5 +1,10 @@
 import { DataTable } from '@/components/shared/DataTable'
-import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { toast } from '@/components/ui/use-toast'
+import { usePermissions } from '@/hooks/usePermissions'
 import { Link } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -11,7 +16,7 @@ import { formatDateTime, formatQty } from '@/lib/utils'
 type Recon = {
   workOrder: { id: string; woNo: string; qty: number; unit: string; itemCode: string; itemName: string; status: string }
   issued: number; good: number; rejected: number; open: number; unaccounted: number
-  issues: { id: string; qty: string; issuedAt: string; lotNo: string; ownerType: 'OWN' | 'CUSTOMER'; customerName: string | null; challanNo: string; doneBy: string | null }[]
+  issues: { id: string; lotId: string; qty: string; issuedAt: string; lotNo: string; ownerType: 'OWN' | 'CUSTOMER'; customerName: string | null; challanNo: string; doneBy: string | null }[]
 }
 
 const Stat = ({ label, value, tone }: { label: string; value: string; tone?: string }) => (
@@ -23,6 +28,20 @@ const Stat = ({ label, value, tone }: { label: string; value: string; tone?: str
 
 /** Item stock handed to the work order against what production made: good, rejected, still open — and what is unaccounted for. */
 export function ItemIssuedPanel({ woId }: { woId: string }) {
+  const qc = useQueryClient()
+  const { can } = usePermissions()
+  const [returnLot, setReturnLot] = useState('')
+  const [returnQty, setReturnQty] = useState('')
+  const [returnReason, setReturnReason] = useState('')
+  const back = useMutation({
+    mutationFn: () => storesApi.returnItem({ lotId: returnLot, woId, qty: Number(returnQty), reason: returnReason }),
+    onSuccess: () => {
+      for (const k of ['wo-item-recon', 'item-lots', 'item-stock-ledger']) qc.invalidateQueries({ queryKey: [k] })
+      toast({ title: 'Returned to store' })
+      setReturnLot(''); setReturnQty(''); setReturnReason('')
+    },
+    onError: (e: { response?: { data?: { message?: string } } }) => toast({ title: 'Not returned', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
   const { data, isLoading, refetch , error: tableReadError0 } = useQuery<Recon>({
     queryKey: ['wo-item-recon', woId],
     queryFn: () => storesApi.getWorkOrderItemReconciliation(woId),
@@ -36,6 +55,14 @@ export function ItemIssuedPanel({ woId }: { woId: string }) {
   )
 
   const u = data.workOrder.unit
+  const canReturn = can('stores.edit') && ['PLANNED', 'CANCELLED'].includes(data.workOrder.status)
+  const netByLot = new Map<string, { lotId: string; lotNo: string; net: number }>()
+  for (const i of data.issues) {
+    const row = netByLot.get(i.lotId) ?? { lotId: i.lotId, lotNo: i.lotNo, net: 0 }
+    row.net += Number(i.qty)
+    netByLot.set(i.lotId, row)
+  }
+  const onWo = [...netByLot.values()].filter((l) => l.net > 0)
   const short = data.issued < data.workOrder.qty
   return (
     <div className="space-y-4">
@@ -61,6 +88,22 @@ export function ItemIssuedPanel({ woId }: { woId: string }) {
             ? `${formatQty(data.unaccounted, u)} were issued but are not in production as good, rejected or open.`
             : `Production has ${formatQty(-data.unaccounted, u)} more pieces than were issued.`}
         </p>
+      )}
+
+      {canReturn && onWo.length > 0 && (
+        <div className="space-y-2 rounded-lg border p-4">
+          <p className="text-sm font-medium">Return to store</p>
+          <p className="text-xs text-muted-foreground">Allowed until the work order is released, or after it is cancelled.</p>
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)_auto]">
+            <Select value={returnLot || undefined} onValueChange={setReturnLot}>
+              <SelectTrigger aria-label="Lot to return to"><SelectValue placeholder="Pick the lot" /></SelectTrigger>
+              <SelectContent>{onWo.map((l) => <SelectItem key={l.lotId} value={l.lotId}>{l.lotNo} · {formatQty(l.net, u)} here</SelectItem>)}</SelectContent>
+            </Select>
+            <Input type="number" min="0" aria-label="Quantity to return" placeholder="Qty" value={returnQty} onChange={(e) => setReturnQty(e.target.value)} />
+            <Input aria-label="Reason for the return" placeholder="Reason" value={returnReason} onChange={(e) => setReturnReason(e.target.value)} />
+            <Button type="button" variant="outline" disabled={back.isPending || !returnLot || !(Number(returnQty) > 0) || !returnReason.trim()} onClick={() => back.mutate()}>Return</Button>
+          </div>
+        </div>
       )}
 
       <div className="max-w-full overflow-x-auto rounded-lg border">

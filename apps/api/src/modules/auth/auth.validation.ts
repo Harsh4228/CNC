@@ -21,6 +21,13 @@ export const role = z.string().trim().min(1, 'Pick a role').max(30)
 
 // Login keeps a loose password rule so legacy accounts with shorter passwords can still sign in.
 // `username` is the employee ID (OPI323232) or an email (customer portal / older accounts); `email` is still accepted.
+export const tabletLoginSchema = z.object({
+  machineId: z.string().uuid(),
+  machinePin: z.string().regex(/^\d{4,6}$/, 'Invalid PIN'),
+  employeeId: z.string().uuid(),
+  operatorPin: z.string().regex(/^\d{4,6}$/, 'Invalid PIN'),
+})
+
 export const loginSchema = z.object({
   username: z.string().trim().min(1, 'Username is required').max(255).optional(),
   email: z.string().trim().max(255).optional(),

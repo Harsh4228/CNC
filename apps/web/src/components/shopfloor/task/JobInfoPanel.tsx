@@ -42,7 +42,7 @@ export function JobFacts({ operation, drawingNo }: { operation: Operation | null
   if (!operation) return null
   const o = operation
   const shown = factsOf(o, drawingNo)
-  const files = ([['Drawing', o.drawingFile], ['Setup sheet', o.setupSheetFile], ['Fixture photo', o.fixturePhotoFile]] as const)
+  const files = ([['Drawing', o.drawingFile ?? o.partDrawingFile], ['3D model', o.partModelFile], ['Setup sheet', o.setupSheetFile], ['Fixture photo', o.fixturePhotoFile]] as const)
     .map(([label, path]) => [label, getFileUrl(path)] as const)
     .filter((f): f is readonly [typeof f[0], string] => !!f[1])
   if (!shown.length && !files.length) return null

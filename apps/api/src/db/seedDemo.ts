@@ -320,7 +320,7 @@ async function seedDemo() {
     log('')
     log('── 5. Work orders')
 
-    const openWoStatuses = ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD']
+    const openWoStatuses = ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
     const existingOpenWos = await db
       .select({ itemId: schema.workOrders.itemId, status: schema.workOrders.status, woNo: schema.workOrders.woNo })
       .from(schema.workOrders)

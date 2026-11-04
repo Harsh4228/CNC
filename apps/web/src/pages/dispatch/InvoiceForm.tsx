@@ -1,53 +1,93 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { dispatchApi } from '@/lib/api'
+import { formatQty } from '@/lib/utils'
 
-const schema = z.object({
-  dnId: z.string().min(1, 'Required'),
-  invoiceDate: z.string().min(1, 'Required'),
-  dueDate: z.string().min(1, 'Required'),
-  taxPct: z.coerce.number().min(0).max(100).default(18),
-  discountAmount: z.coerce.number().min(0).default(0),
-  notes: z.string().optional(),
-})
+type NoteRow = { id: string; dnNo: string; status: string; customer?: { name?: string } | null; salesOrder?: { soNo?: string } | null }
+type NoteDetail = { items?: { id?: string; qty: string | number; item?: { code?: string; name?: string } | null }[] }
 
-type FormData = z.infer<typeof schema>
+const today = () => new Date().toISOString().slice(0, 10)
 
-/** New invoice (/dispatch/invoices/new). */
+/** New invoice (/dispatch/invoices/new): from a dispatched note that has no invoice yet. Prices come from the sales order. */
 export default function InvoiceForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const { register, handleSubmit, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
+  const [dnId, setDnId] = useState('')
+  const [form, setForm] = useState({ invoiceDate: today(), dueDate: '', taxPct: '18', discountAmount: '', notes: '' })
+  const [error, setError] = useState<string | null>(null)
 
-  const createMutation = useMutation({
-    mutationFn: dispatchApi.createInvoice,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['invoices'] }); toast({ title: 'Invoice created' }); navigate('/dispatch/invoices') },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+  const { data: notes } = useQuery({
+    queryKey: ['invoice-notes'],
+    queryFn: async () => {
+      const [dn, inv] = await Promise.all([dispatchApi.getDispatchNotes({ pageSize: 200 }), dispatchApi.getInvoices({ pageSize: 500 })])
+      const billed = new Set(((inv?.items ?? []) as { dnId?: string; status: string }[]).filter((i) => i.status !== 'CANCELLED').map((i) => i.dnId))
+      return ((dn?.items ?? []) as NoteRow[]).filter((n) => ['DISPATCHED', 'DELIVERED'].includes(n.status) && !billed.has(n.id))
+    },
   })
+  const { data: note } = useQuery<NoteDetail>({
+    queryKey: ['invoice-note', dnId],
+    enabled: !!dnId,
+    queryFn: () => dispatchApi.getDispatchNote(dnId),
+  })
+
+  const create = useMutation({
+    mutationFn: () => {
+      if (!dnId) throw new Error('Pick the dispatch note')
+      return dispatchApi.createInvoice({
+        dnId,
+        invoiceDate: form.invoiceDate,
+        // Blank = the customer's credit terms
+        dueDate: form.dueDate || undefined,
+        taxPct: form.taxPct,
+        discountAmount: form.discountAmount || 0,
+        notes: form.notes || undefined,
+      })
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['invoices'] }); toast({ title: 'Invoice created' }); navigate('/dispatch/invoices') },
+    onError: (e: Error & { response?: { data?: { message?: string } } }) => setError(e?.response?.data?.message ?? e.message),
+  })
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [key]: e.target.value }))
 
   return (
     <FormPage
       title="New Invoice"
       breadcrumbs={[{ label: 'Dispatch' }, { label: 'Invoices', href: '/dispatch/invoices' }, { label: 'New' }]}
       backTo="/dispatch/invoices"
-      onSubmit={handleSubmit((d) => createMutation.mutate(d))}
-      saving={createMutation.isPending}
+      onSubmit={(e) => { e.preventDefault(); setError(null); create.mutate() }}
+      saving={create.isPending}
       submitLabel="Create"
     >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FormField label="Dispatch Note ID" required error={errors.dnId?.message} className="md:col-span-2"><Input {...register('dnId')} /></FormField>
-        <FormField label="Invoice Date" required error={errors.invoiceDate?.message}><Input {...register('invoiceDate')} type="date" /></FormField>
-        <FormField label="Due Date" required error={errors.dueDate?.message}><Input {...register('dueDate')} type="date" /></FormField>
-        <FormField label="Tax Rate (%)" error={errors.taxPct?.message}><Input {...register('taxPct')} type="number" min="0" max="100" step="0.1" defaultValue="18" /></FormField>
-        <FormField label="Discount (₹)" error={errors.discountAmount?.message}><Input {...register('discountAmount')} type="number" min="0" step="0.01" defaultValue="0" /></FormField>
-        <FormField label="Notes" error={errors.notes?.message} className="md:col-span-2"><Input {...register('notes')} /></FormField>
+        <FormField label="Dispatch Note" required className="md:col-span-2" hint={notes && !notes.length ? 'Nothing to invoice: dispatch the goods first.' : 'Dispatched notes with no invoice yet'}>
+          <Select value={dnId || undefined} onValueChange={setDnId}>
+            <SelectTrigger aria-label="Dispatch Note"><SelectValue placeholder="Pick the dispatch note" /></SelectTrigger>
+            <SelectContent>
+              {(notes ?? []).map((n) => <SelectItem key={n.id} value={n.id}>{n.dnNo} · {n.customer?.name ?? ''}{n.salesOrder?.soNo ? ` · ${n.salesOrder.soNo}` : ''}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </FormField>
+        {!!note?.items?.length && (
+          <ul className="divide-y rounded-lg border text-sm md:col-span-2">
+            {note.items.map((l, i) => (
+              <li key={l.id ?? i} className="flex justify-between gap-3 px-3 py-2">
+                <span><span className="font-mono">{l.item?.code}</span> {l.item?.name}</span>
+                <span className="tabular-nums">{formatQty(l.qty, 'pcs')}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <FormField label="Invoice Date" required><Input type="date" value={form.invoiceDate} onChange={set('invoiceDate')} /></FormField>
+        <FormField label="Due Date" hint="Blank = the customer's credit terms"><Input type="date" value={form.dueDate} onChange={set('dueDate')} /></FormField>
+        <FormField label="Tax Rate (%)"><Input type="number" min="0" max="100" step="0.01" value={form.taxPct} onChange={set('taxPct')} /></FormField>
+        <FormField label="Discount (₹)"><Input type="number" min="0" step="0.01" value={form.discountAmount} onChange={set('discountAmount')} placeholder="0" /></FormField>
+        <FormField label="Notes" className="md:col-span-2"><Input value={form.notes} onChange={set('notes')} /></FormField>
+        {error && <p role="alert" className="text-sm text-destructive md:col-span-2">{error}</p>}
       </div>
     </FormPage>
   )

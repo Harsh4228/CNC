@@ -4,6 +4,7 @@ import { eq, and, desc, asc, isNotNull, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { machines, machineCosts, costHeads, machinePmSchedules, jobCards, operations, employees } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
+import { hashPassword } from '@/utils/password'
 import { success } from '@/utils/response'
 import { redact, type RedactRules } from '@/utils/visibility'
 import { withRate } from '../machineCost'
@@ -90,6 +91,17 @@ export const machineController = {
       })
       const machine = await findMachine(machineId)
       success(res, redact(role(req), machine, machineRules), 'Machine created', 201)
+    } catch (err) { next(err) }
+  },
+
+  /** The machine's tablet PIN: stored hashed; null removes it. */
+  setTabletPin: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { pin } = req.body as { pin: string | null }
+      const [row] = await db.update(machines).set({ tabletPin: pin === null ? null : await hashPassword(pin) })
+        .where(eq(machines.id, req.params.id)).returning({ id: machines.id })
+      if (!row) throw new AppError('Machine not found', 404)
+      success(res, null, pin === null ? 'Tablet PIN removed' : 'Tablet PIN set')
     } catch (err) { next(err) }
   },
 

@@ -337,6 +337,8 @@ export const masterApi = {
   /** Quoting rate per machine type: fixed, else the average of the type's active machines */
   getMachineTypeRates: () =>
     api.get('/master/machine-type-rates').then((r) => r.data),
+  setMachineTabletPin: (id: string, pin: string | null) =>
+    api.post(`/master/machines/${id}/tablet-pin`, { pin }).then((r) => r.data),
   setMachineTypeRate: (machineType: string, hourlyRate: number | null, setupHourlyRate: number | null) =>
     api.put(`/master/machine-type-rates/${machineType}`, { hourlyRate, setupHourlyRate }).then((r) => r.data),
 
@@ -777,6 +779,8 @@ export const storesApi = {
   getItemReceipt: (id: string) => api.get(`/stores/item-receipts/${id}`).then((r) => r.data),
   getItemLots: (params?: Record<string, unknown>) => api.get('/stores/item-lots', { params }).then((r) => r.data),
   issueItem: (data: unknown) => api.post('/stores/item-issues', data).then((r) => r.data),
+  returnItem: (data: { lotId: string; woId: string; qty: number; reason: string }) => api.post('/stores/item-issues/return', data).then((r) => r.data),
+  adjustItemLot: (lotId: string, delta: number, reason: string) => api.post(`/stores/item-lots/${lotId}/adjust`, { delta, reason }).then((r) => r.data),
   getItemStockLedger: (params?: Record<string, unknown>) => api.get('/stores/item-stock-ledger', { params }).then((r) => r.data),
   getWorkOrderItemReconciliation: (woId: string) => api.get(`/stores/item-stock/work-orders/${woId}`).then((r) => r.data),
   getCustomerItemLedger: (customerId: string) => api.get(`/stores/item-ledger/customers/${customerId}`).then((r) => r.data),
@@ -1261,6 +1265,8 @@ export const hrApi = {
   createEmployeeLogin: (id: string, data: { role: string; password: string }) =>
     api.post(`/hr/employees/${id}/login`, data).then((r) => r.data),
   /** Forgot password: new initial password, changed at next login */
+  setEmployeeTabletPin: (id: string, pin: string | null) =>
+    api.post(`/hr/employees/${id}/tablet-pin`, { pin }).then((r) => r.data),
   setEmployeePassword: (id: string, password: string) =>
     api.post(`/hr/employees/${id}/set-password`, { password }).then((r) => r.data),
   getEmployeeCertifications: (id: string) =>

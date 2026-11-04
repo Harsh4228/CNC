@@ -1,6 +1,7 @@
 // Read models of task-based production (docs/production-tasks.md §4): work order board, pieces matrix, machine
 // queues, the operator's queue, task detail and the QC first-off list. TaskSummary is the one card shape all of
 // them use. Piece states come from taskRules.classifyPiece (same rule as the actions).
+import { findPrimaryRevision } from '@/modules/engineering/drawingLinks'
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
@@ -411,6 +412,8 @@ export const taskDetail = async (taskId: string) => {
 
   const counts = pieces.reduce((c, p) => addToCounts(c, p.state), emptyCounts())
   const trial = taskTrial(task, pieces)
+  // The part's own drawing and 3D model: the operator opens them unless the step has its own drawing
+  const partDrawing = await findPrimaryRevision(db, wo.item.id)
   const [approval] = task.settingApprovalId
     ? await db.select({ id: settingApprovals.id, approvalNo: settingApprovals.approvalNo, status: settingApprovals.status, rejectionReason: settingApprovals.rejectionReason })
       .from(settingApprovals).where(eq(settingApprovals.id, task.settingApprovalId)).limit(1)
@@ -427,6 +430,7 @@ export const taskDetail = async (taskId: string) => {
     item: wo.item,
     operation: op ? {
       ...op, drawingNo: wo.item.drawingNo, tools: opTools, gauges: opGauges,
+      partDrawingFile: partDrawing?.filePath ?? null, partModelFile: partDrawing?.modelFilePath ?? null,
     } : null,
     firstOff: {
       status: task.firstOffStatus,

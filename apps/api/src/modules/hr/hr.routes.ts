@@ -8,6 +8,7 @@ import {
   createCertificationSchema, certParams,
 } from './hr.validation'
 import { employeeController as employee } from './controllers/employee.controller'
+import { tabletPinSchema } from '@/utils/validation'
 import { productivityController as productivity } from './controllers/productivity.controller'
 import { incentiveController as incentive } from './controllers/incentive.controller'
 import { trainingController as training } from './controllers/training.controller'
@@ -31,6 +32,7 @@ router.put('/employees/:id', hrAdmin, validate({ params: idParams, body: updateE
 router.post('/employees/:id/deactivate', hrAdmin, validate({ params: idParams, body: emptyBody }), employee.deactivate)
 router.post('/employees/:id/login', hrAdmin, validate({ params: idParams, body: createEmployeeLoginSchema }), employee.createLogin)
 router.post('/employees/:id/set-password', hrAdmin, validate({ params: idParams, body: setEmployeePasswordSchema }), employee.setPassword)
+router.post('/employees/:id/tablet-pin', hrAdmin, validate({ params: idParams, body: tabletPinSchema }), employee.setTabletPin)
 router.get('/employees/:id/certifications', hrStaff, validate({ params: idParams }), employee.getCertifications)
 router.post('/employees/:id/certifications', hrWrite, validate({ params: idParams, body: createCertificationSchema }), employee.createCertification)
 router.delete('/employees/:id/certifications/:certId', hrWrite, validate({ params: certParams }), employee.removeCertification)

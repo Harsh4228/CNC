@@ -40,6 +40,8 @@ export const bool = z.preprocess(v => (v === 'true' ? true : v === 'false' ? fal
 
 // ── Params ───────────────────────────────────────────────────────────────────
 export const idParams = z.object({ id: uuid })
+/** A tablet PIN: 4 to 6 digits; null removes it (that machine / operator then cannot sign in by PIN). */
+export const tabletPinSchema = z.object({ pin: z.string().regex(/^\d{4,6}$/, 'Use 4 to 6 digits').nullable() })
 /** For routes like /:id/certifications/:certId → uuidParams('id', 'certId') */
 export const uuidParams = <K extends string>(...keys: K[]) =>
   z.object(Object.fromEntries(keys.map(k => [k, uuid])) as Record<K, typeof uuid>)

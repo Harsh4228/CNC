@@ -20,7 +20,7 @@ export function OperatorLayout() {
   const machineName = (() => { try { return sessionStorage.getItem('tablet-machine-name') } catch { return null } })()
 
   const handleLogout = () => {
-    try { sessionStorage.removeItem('tablet-machine-id'); sessionStorage.removeItem('tablet-machine-code'); sessionStorage.removeItem('tablet-machine-name') } catch {}
+    try { sessionStorage.removeItem('tablet-machine-id'); sessionStorage.removeItem('tablet-machine-code'); sessionStorage.removeItem('tablet-machine-name') } catch { /* private mode */ }
     void logout()  // session.ts → signOut('logout') → window.location.replace('/t/login') for OPERATOR
   }
 

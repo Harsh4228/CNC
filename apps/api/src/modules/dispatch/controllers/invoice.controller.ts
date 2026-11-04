@@ -1,3 +1,4 @@
+import { syncSalesOrderStatus } from '@/modules/sales/salesOrderStatus'
 import { tableQueryFor } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, or, ne, sql } from 'drizzle-orm'
@@ -30,9 +31,10 @@ export const invoiceController = {
     try {
       const data = req.body as CreateInvoice
       const createdBy = req.user!.userId
-      const [dn] = await db.select({ id: dispatchNotes.id, soId: dispatchNotes.soId, customerId: dispatchNotes.customerId })
+      const [dn] = await db.select({ id: dispatchNotes.id, soId: dispatchNotes.soId, customerId: dispatchNotes.customerId, status: dispatchNotes.status })
         .from(dispatchNotes).where(eq(dispatchNotes.id, data.dnId)).limit(1)
       if (!dn) throw new AppError('Dispatch note not found', 404)
+      if (dn.status === 'DRAFT') throw new AppError('Dispatch the goods before invoicing them', 400)
 
       const [existing] = await db.select({ invNo: invoices.invNo }).from(invoices)
         .where(and(eq(invoices.dnId, data.dnId), ne(invoices.status, 'CANCELLED'))).limit(1)
@@ -80,6 +82,7 @@ export const invoiceController = {
         taxPct: String(l.taxPct),
         amount: money(l.amount),
       })))
+      await syncSalesOrderStatus(db, dn.soId)
       success(res, invoice, 'Invoice created', 201)
     } catch (err) { next(err) }
   },
@@ -273,6 +276,8 @@ export const invoiceController = {
       if (num(current.paidAmount) > 0) throw new AppError('Cannot cancel an invoice with recorded payments', 400)
       const notes = reason ? [current.notes, `Cancelled: ${reason}`].filter(Boolean).join('\n') : current.notes
       const [invoice] = await db.update(invoices).set({ status: 'CANCELLED', notes }).where(eq(invoices.id, id)).returning(invoiceRef)
+      const [billed] = await db.select({ soId: invoices.soId }).from(invoices).where(eq(invoices.id, id)).limit(1)
+      await syncSalesOrderStatus(db, billed?.soId)
       success(res, invoice, 'Invoice cancelled')
     } catch (err) { next(err) }
   },

@@ -128,7 +128,7 @@ export default function WorkOrderNew() {
     queryKey: ['wo-new-stock', itemId, soId],
     enabled: !!itemId,
     queryFn: () => productionApi.getStockToPlan(itemId, soId || undefined) as Promise<{
-      ownerType: 'OWN' | 'CUSTOMER'; onHand: number; unit: string; itemCode: string; startFrom: 'BAR' | 'BOUGHT' | 'CUSTOMER' | null
+      ownerType: 'OWN' | 'CUSTOMER'; onHand: number; committed: number; free: number; unit: string; itemCode: string; startFrom: 'BAR' | 'BOUGHT' | 'CUSTOMER' | null
     }>,
   })
 
@@ -355,6 +355,7 @@ export default function WorkOrderNew() {
                   Available in stock — {stock.itemCode}:{' '}
                   <b className={stock.onHand ? 'text-green-700' : 'text-muted-foreground'}>{stock.onHand} {stock.unit}</b>
                   <span className="text-muted-foreground"> ({stock.ownerType === 'CUSTOMER' ? "customer's stock" : 'own stock'})</span>
+                  {stock.committed > 0 && <span className="text-muted-foreground"> · {stock.committed} promised to other work orders, <b className={stock.free ? 'text-green-700' : 'text-destructive'}>{stock.free} free</b></span>}
                 </>
               )}
             </div>

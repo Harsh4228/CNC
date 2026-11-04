@@ -1,3 +1,4 @@
+import { TabletPinButton } from '@/components/shared/TabletPinButton'
 import { DataTable } from '@/components/shared/DataTable'
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
@@ -137,9 +138,12 @@ export default function EmployeeDetail() {
               </Button>
             )}
             {mayManageLogin && employee?.isActive && (
+              <>
+              <TabletPinButton what={(employee as { name?: string })?.name ?? 'operator'} save={(pin) => hrApi.setEmployeeTabletPin(id!, pin)} />
               <Button onClick={openPassword}>
                 {login ? <><KeyRound className="mr-2 h-4 w-4" />Set New Password</> : <><UserPlus className="mr-2 h-4 w-4" />Create Login</>}
               </Button>
+              </>
             )}
             {mayManageLogin && employee?.isActive && !isSelf && (
               <Button variant="destructive" onClick={() => setConfirmDeactivate(true)}>

@@ -199,7 +199,10 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
           </FormField>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <FormField label={jobWork ? "Customer's raw material" : 'Raw material'}>
+          <FormField
+            label={jobWork ? "Customer's raw material" : w('startFrom') === 'BOUGHT' ? 'Casting material (for scrap only)' : 'Raw material'}
+            hint={w('startFrom') === 'BOUGHT' ? "Not charged on quotes. It only decides the scrap type of this part's chips." : undefined}
+          >
             <MaterialCombobox
               addNew
               value={w('rawMaterialId') || ''}

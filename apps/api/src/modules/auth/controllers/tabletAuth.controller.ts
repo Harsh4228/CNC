@@ -1,11 +1,8 @@
 import { Request, Response, NextFunction } from 'express'
-import { eq, asc, and } from 'drizzle-orm'
+import { eq, asc, and, isNotNull } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { machines, employees, users } from '@/db/schema'
-import { comparePassword, hashPassword } from '@/utils/password'
-
-// Default PIN used when no custom PIN has been set yet
-const DEFAULT_PIN = '1234'
+import { comparePassword } from '@/utils/password'
 import { success } from '@/utils/response'
 import { AppError } from '@/middleware/errorHandler'
 import { permissionsOf } from '@/modules/access/rolePermissions'
@@ -13,65 +10,60 @@ import { setSessionCookie, setFilesCookie } from '../sessionCookie'
 import { createSession, sessionInfo } from '../session'
 import { accessFor } from '../accounts'
 
+/** Same answer for every wrong detail: a caller cannot find out which PIN was wrong or which PIN was never set. */
+const refused = () => new AppError('Invalid PIN', 401)
+
 export const tabletAuthController = {
+  /** Machines that can be signed in to: only those with a PIN (Master Data → Machines). */
   listMachines: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const list = await db
         .select({ id: machines.id, code: machines.code, name: machines.name, machineType: machines.machineType, currentStatus: machines.currentStatus })
         .from(machines)
-        .where(eq(machines.isActive, true))
+        .where(and(eq(machines.isActive, true), isNotNull(machines.tabletPin)))
         .orderBy(asc(machines.code))
       return success(res, list)
     } catch (err) { next(err) }
   },
 
+  /** Operators who can sign in: an active operator login and a PIN set by HR. */
   listOperators: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const list = await db
         .select({ id: employees.id, code: employees.code, name: employees.name, designation: employees.designation })
         .from(employees)
         .innerJoin(users, eq(users.id, employees.userId))
-        .where(and(eq(employees.isActive, true), eq(users.role, 'OPERATOR')))
+        .where(and(eq(employees.isActive, true), eq(users.role, 'OPERATOR'), eq(users.isActive, true), isNotNull(employees.tabletPin)))
         .orderBy(asc(employees.name))
       return success(res, list)
     } catch (err) { next(err) }
   },
 
+  /** Both PINs must be set and right, and the login must be an operator's: a PIN never signs in anyone else. */
   tabletLogin: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { machineId, machinePin, employeeId, operatorPin } = req.body
-      if (!machineId || !machinePin || !employeeId || !operatorPin) {
-        throw new AppError('machineId, machinePin, employeeId, operatorPin are required', 400)
+      const { machineId, machinePin, employeeId, operatorPin } = req.body as {
+        machineId: string; machinePin: string; employeeId: string; operatorPin: string
       }
 
-      // Load machine
       const [machine] = await db
-        .select({ id: machines.id, code: machines.code, tabletPin: machines.tabletPin, isActive: machines.isActive })
+        .select({ id: machines.id, tabletPin: machines.tabletPin, isActive: machines.isActive })
         .from(machines).where(eq(machines.id, machineId)).limit(1)
-      if (!machine || !machine.isActive) throw new AppError('Machine not found', 404)
-
-      // Load employee + userId
       const [employee] = await db
-        .select({ id: employees.id, name: employees.name, tabletPin: employees.tabletPin, isActive: employees.isActive, userId: employees.userId })
+        .select({ name: employees.name, tabletPin: employees.tabletPin, isActive: employees.isActive, userId: employees.userId })
         .from(employees).where(eq(employees.id, employeeId)).limit(1)
-      if (!employee || !employee.isActive) throw new AppError('Operator not found', 404)
 
-      // If no custom PIN set, default PIN is 1234. Verify both PINs.
-      const machineOk = machine.tabletPin
-        ? await comparePassword(machinePin, machine.tabletPin)
-        : machinePin === DEFAULT_PIN
-      const operatorOk = employee.tabletPin
-        ? await comparePassword(operatorPin, employee.tabletPin)
-        : operatorPin === DEFAULT_PIN
-      if (!machineOk || !operatorOk) throw new AppError('Invalid PIN', 401)
+      if (!machine?.isActive || !machine.tabletPin || !employee?.isActive || !employee.tabletPin || !employee.userId) throw refused()
+      const [machineOk, operatorOk] = await Promise.all([
+        comparePassword(machinePin, machine.tabletPin),
+        comparePassword(operatorPin, employee.tabletPin),
+      ])
+      if (!machineOk || !operatorOk) throw refused()
 
-      if (!employee.userId) throw new AppError('This operator has no login account', 400)
-
-      // Load user
       const [user] = await db
         .select({ id: users.id, username: users.username, email: users.email, role: users.role, employeeId: users.employeeId, isActive: users.isActive, mustChangePassword: users.mustChangePassword })
         .from(users).where(eq(users.id, employee.userId)).limit(1)
-      if (!user || !user.isActive) throw new AppError('Account is inactive', 403)
+      if (!user?.isActive || user.role !== 'OPERATOR') throw refused()
 
       // Create session (always sharedDevice on a tablet)
       const { session, refreshToken } = await createSession(user.id, {

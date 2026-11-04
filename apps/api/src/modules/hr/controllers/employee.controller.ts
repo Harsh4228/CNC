@@ -245,6 +245,21 @@ export const employeeController = {
     } catch (err) { next(err) }
   },
 
+  /** The operator's tablet PIN: stored hashed; null removes it. */
+  setTabletPin: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { pin } = req.body as { pin: string | null }
+      const [row] = await db.update(employees).set({ tabletPin: pin === null ? null : await hashPassword(pin) })
+        .where(eq(employees.id, req.params.id)).returning({ id: employees.id })
+      if (!row) throw new AppError('Employee not found', 404)
+      await auditSafely({
+        userId: req.user?.userId, action: pin === null ? 'EMPLOYEE_TABLET_PIN_REMOVED' : 'EMPLOYEE_TABLET_PIN_SET',
+        entityType: 'employee', entityId: req.params.id, ipAddress: req.ip,
+      })
+      success(res, null, pin === null ? 'Tablet PIN removed' : 'Tablet PIN set')
+    } catch (err) { next(err) }
+  },
+
   getCertifications: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const rows = await db

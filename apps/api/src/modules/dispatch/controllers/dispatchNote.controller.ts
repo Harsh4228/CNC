@@ -1,3 +1,5 @@
+import { syncSalesOrderStatus } from '@/modules/sales/salesOrderStatus'
+import { dispatchSplit } from '../dispatchSplit'
 import { tableQueryFor } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, or, sql } from 'drizzle-orm'
@@ -90,18 +92,26 @@ export const dispatchNoteController = {
       if (!so) throw new AppError('Sales order not found', 404)
       if (['CANCELLED', 'CLOSED'].includes(so.status)) throw new AppError(`Cannot dispatch against a ${so.status} sales order`, 400)
 
-      const { items: lines = [], ...header } = data
+      const { items: lines, ...header } = data
       const resolved = []
+      // Several lines may draw on one row or one order line: the totals are what must fit
+      const fromRow = new Map<string, number>()
+      const onLine = new Map<string, number>()
       for (const line of lines) {
         const [soItem] = await db.select({ itemId: soItems.itemId, qty: soItems.qty, qtyDispatched: soItems.qtyDispatched })
           .from(soItems).where(and(eq(soItems.id, line.soItemId), eq(soItems.soId, data.soId))).limit(1)
         if (!soItem) throw new AppError('Sales order line not found on this order', 404)
-        const [fg] = await db.select({ itemId: finishedGoods.itemId, status: finishedGoods.status })
+        const [fg] = await db.select({ itemId: finishedGoods.itemId, status: finishedGoods.status, qty: finishedGoods.qty, lotNo: finishedGoods.lotNo })
           .from(finishedGoods).where(eq(finishedGoods.id, line.finishedGoodsId)).limit(1)
         if (!fg) throw new AppError('Finished goods record not found', 404)
         if (fg.status !== 'AVAILABLE') throw new AppError(`Finished goods are ${fg.status}`, 400)
         if (fg.itemId !== soItem.itemId) throw new AppError('Finished goods item does not match the order line', 400)
-        if (num(line.qty) > num(soItem.qty) - num(soItem.qtyDispatched)) throw new AppError('Dispatch qty exceeds the pending order qty', 400)
+        const rowTotal = (fromRow.get(line.finishedGoodsId) ?? 0) + num(line.qty)
+        const lineTotal = (onLine.get(line.soItemId) ?? 0) + num(line.qty)
+        if (rowTotal > num(fg.qty) + 1e-9) throw new AppError(`Only ${num(fg.qty)} available in finished goods lot ${fg.lotNo ?? ''}`.trim(), 400)
+        if (lineTotal > num(soItem.qty) - num(soItem.qtyDispatched) + 1e-9) throw new AppError('Dispatch qty exceeds the pending order qty', 400)
+        fromRow.set(line.finishedGoodsId, rowTotal)
+        onLine.set(line.soItemId, lineTotal)
         resolved.push({ ...line, itemId: soItem.itemId })
       }
 
@@ -187,24 +197,45 @@ export const dispatchNoteController = {
   dispatch: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = req.params.id
-      const [dn] = await db.select({ status: dispatchNotes.status }).from(dispatchNotes).where(eq(dispatchNotes.id, id)).limit(1)
+      const updated = await db.transaction(async (tx) => {
+      const [dn] = await tx.select({ status: dispatchNotes.status, soId: dispatchNotes.soId }).from(dispatchNotes).where(eq(dispatchNotes.id, id)).for('update').limit(1)
       if (!dn) throw new AppError('Dispatch note not found', 404)
       if (dn.status !== 'DRAFT') throw new AppError(`Dispatch note is already ${dn.status}`, 400)
 
-      const dnItems = await db.select({ finishedGoodsId: dispatchItems.finishedGoodsId, soItemId: dispatchItems.soItemId, qty: dispatchItems.qty })
+      const dnItems = await tx.select({ id: dispatchItems.id, finishedGoodsId: dispatchItems.finishedGoodsId, soItemId: dispatchItems.soItemId, qty: dispatchItems.qty })
         .from(dispatchItems).where(eq(dispatchItems.dnId, id))
 
+      if (!dnItems.length) throw new AppError('This dispatch note has no goods on it', 400)
+
       for (const item of dnItems) {
-        await db.update(finishedGoods).set({ status: 'DISPATCHED' }).where(eq(finishedGoods.id, item.finishedGoodsId))
-        await db.update(soItems)
+        const [fg] = await tx.select().from(finishedGoods).where(eq(finishedGoods.id, item.finishedGoodsId)).for('update').limit(1)
+        if (!fg) throw new AppError('Finished goods record not found', 404)
+        if (fg.status !== 'AVAILABLE') throw new AppError(`Finished goods lot ${fg.lotNo ?? ''} is ${fg.status}`.replace('  ', ' '), 409)
+        const qty = num(item.qty)
+        const have = num(fg.qty)
+        if (qty > have + 1e-9) throw new AppError(`Only ${have} left in finished goods lot ${fg.lotNo ?? ''}`.trim(), 409)
+        const left = dispatchSplit(have, qty)
+        if (left === 0) {
+          await tx.update(finishedGoods).set({ status: 'DISPATCHED' }).where(eq(finishedGoods.id, fg.id))
+        } else {
+          // A part of the row goes: the rest stays available as its own row, and the total of the lot stays the same
+          await tx.update(finishedGoods).set({ qty: String(left) }).where(eq(finishedGoods.id, fg.id))
+          const { id: _old, ...rest } = fg
+          const [sent] = await tx.insert(finishedGoods).values({ ...rest, qty: String(qty), status: 'DISPATCHED' }).returning({ id: finishedGoods.id })
+          await tx.update(dispatchItems).set({ finishedGoodsId: sent.id }).where(eq(dispatchItems.id, item.id))
+        }
+        await tx.update(soItems)
           .set({ qtyDispatched: sql`${soItems.qtyDispatched} + ${item.qty}` })
           .where(eq(soItems.id, item.soItemId))
       }
 
-      const [updated] = await db.update(dispatchNotes)
+      const [row] = await tx.update(dispatchNotes)
         .set({ status: 'DISPATCHED', dispatchDate: new Date() })
         .where(eq(dispatchNotes.id, id))
         .returning(dnRef)
+      await syncSalesOrderStatus(tx, dn.soId)
+      return row
+      })
       success(res, updated, 'Goods dispatched')
     } catch (err) { next(err) }
   },

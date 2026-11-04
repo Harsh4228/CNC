@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { LotCertificate } from '@/components/stores/LotCertificate'
+import { usePermissions } from '@/hooks/usePermissions'
 import { storesApi, productionApi } from '@/lib/api'
 import { formatDate, formatQty, isPieceUnit } from '@/lib/utils'
 
@@ -30,6 +31,19 @@ export function ItemStockTab() {
   const qc = useQueryClient()
   const [owner, setOwner] = useState<'ALL' | 'OWN' | 'CUSTOMER'>('ALL')
   const [issuing, setIssuing] = useState<Lot | null>(null)
+  const canCorrect = usePermissions().can('stores.edit')
+  const [correcting, setCorrecting] = useState<Lot | null>(null)
+  const [delta, setDelta] = useState('')
+  const [reason, setReason] = useState('')
+  const correct = useMutation({
+    mutationFn: () => storesApi.adjustItemLot(correcting!.id, Number(delta), reason),
+    onSuccess: () => {
+      for (const k of ['item-lots', 'item-stock-ledger']) qc.invalidateQueries({ queryKey: [k] })
+      toast({ title: 'Stock corrected', description: 'The reason is in the ledger.' })
+      setCorrecting(null)
+    },
+    onError: (e: { response?: { data?: { message?: string } } }) => toast({ title: 'Not corrected', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
     queryKey: ['item-lots', owner, ...tableQuery.queryKey],
@@ -95,9 +109,12 @@ export function ItemStockTab() {
     {
       id: 'actions', header: '',
       cell: ({ row: { original: r } }) => (
-        <Button variant="outline" size="sm" disabled={r.status !== 'AVAILABLE'} onClick={() => { reset({ woId: '', qty: '' }); setIssuing(r) }}>
-          <Send className="mr-1 h-3 w-3" />Issue
-        </Button>
+        <div className="flex gap-1">
+          <Button variant="outline" size="sm" disabled={r.status !== 'AVAILABLE'} onClick={() => { reset({ woId: '', qty: '' }); setIssuing(r) }}>
+            <Send className="mr-1 h-3 w-3" />Issue
+          </Button>
+          {canCorrect && <Button variant="ghost" size="sm" onClick={() => { setDelta(''); setReason(''); setCorrecting(r) }}>Correct</Button>}
+        </div>
       ),
     },
   ]
@@ -160,6 +177,22 @@ export function ItemStockTab() {
                 },
               })} />
           </FormField>
+        </div>
+      </Modal>
+      <Modal
+        open={!!correcting}
+        onOpenChange={(o) => !o && setCorrecting(null)}
+        title={`Correct stock: ${correcting?.lotNo ?? ''}`}
+        description={correcting ? `${correcting.itemCode} · available ${formatQty(correcting.qtyAvailable, correcting.unit)}` : undefined}
+        size="sm"
+        footer={<>
+          <Button type="button" variant="outline" onClick={() => setCorrecting(null)}>Cancel</Button>
+          <Button type="button" disabled={correct.isPending || !Number(delta) || !reason.trim()} onClick={() => correct.mutate()}>Save</Button>
+        </>}
+      >
+        <div className="space-y-3">
+          <FormField label="Change (plus adds, minus removes)" required><Input type="number" value={delta} onChange={(e) => setDelta(e.target.value)} placeholder="e.g. 5 or -2" aria-label="Change in quantity" /></FormField>
+          <FormField label="Reason" required><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Counted 48 on the shelf" aria-label="Reason" /></FormField>
         </div>
       </Modal>
     </div>

@@ -30,10 +30,14 @@ if (env.TRUST_PROXY !== undefined) {
 // Last line of defence: password / token hashes are dropped from every JSON response
 app.set('json replacer', secretReplacer)
 
+// CORS_ORIGIN may list several web addresses, comma separated (the socket check reads it the same way)
+const origins = env.CORS_ORIGIN.split(',').map(o => o.trim()).filter(Boolean)
+const corsOrigin = origins.includes('*') ? '*' : origins.length === 1 ? origins[0] : origins
+
 // Socket.io setup
 const io = new SocketIOServer(httpServer, {
   cors: {
-    origin: env.CORS_ORIGIN,
+    origin: corsOrigin,
     methods: ['GET', 'POST'],
   },
   // CORS does not cover WebSockets: the Origin is checked here (sockets/index.ts)
@@ -48,7 +52,7 @@ app.use(helmet({
 }))
 
 app.use(cors({
-  origin: env.CORS_ORIGIN,
+  origin: corsOrigin,
   credentials: true,
   exposedHeaders: ['X-Server-Time'],
 }))
@@ -105,6 +109,17 @@ const loginIpLimiter = rateLimit({
   message: { success: false, message: 'Too many failed sign-ins from this network — try again in 15 minutes' },
 })
 app.use('/api/v1/auth/login', loginIpLimiter, loginLimiter)
+// A PIN is short: wrong tries are limited per operator + address, and per address whatever the operator
+const tabletLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}|${String(req.body?.employeeId ?? '')}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many wrong PINs — try again in 15 minutes, or ask HR to set a new PIN' },
+})
+app.use('/api/v1/auth/tablet/login', loginIpLimiter, tabletLoginLimiter)
 app.use('/api/v1/auth/refresh', refreshLimiter)
 
 // Static file serving for uploads (multer does not create the folder itself)

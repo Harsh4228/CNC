@@ -1,3 +1,4 @@
+import { TabletPinButton } from '@/components/shared/TabletPinButton'
 import { DataTable } from '@/components/shared/DataTable'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
@@ -169,6 +170,11 @@ function MachineDetailPage() {
               <MachineFields form={form} showCosts={withCosts} part="details" />
             </form>
           ) : <>
+          {canEdit('master/machines') && machine && (
+            <div className="mb-4 flex justify-end">
+              <TabletPinButton what={machine.code} save={(pin) => masterApi.setMachineTabletPin(machine.id, pin)} />
+            </div>
+          )}
           <div className="grid gap-4 md:grid-cols-2">
             <Card>
               <CardHeader>

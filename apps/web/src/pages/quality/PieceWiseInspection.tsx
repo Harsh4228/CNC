@@ -178,7 +178,7 @@ export default function PieceWiseInspection() {
                   )}
                 </div>
                 <div className="overflow-x-auto">
-                  <DataTable<NonNullable<NonNullable<typeof viewItem>['parameters']>[number], unknown> tableId="pages-quality-piece-wise-inspection-detail-1" data={(viewItem.parameters ?? []) ?? []} columns={[
+                  <DataTable<NonNullable<NonNullable<typeof viewItem>['parameters']>[number], unknown> tableId="pages-quality-piece-wise-inspection-detail-1" data={viewItem.parameters ?? []} columns={[
                       {
                           id: 'parameterName', header: "Parameter", accessorFn: (p, index) => p?.parameterName, cell: ({ row }) => {
                               const p = row.original;
