@@ -302,6 +302,55 @@
       "when": 1793824139104,
       "tag": "0042_invoice_gst",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1793860553840,
+      "tag": "0043_user_photo",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1793880058890,
+      "tag": "0044_po_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1793881669839,
+      "tag": "0045_wo_lot_no",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1793956191647,
+      "tag": "0046_step_work_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1793957268631,
+      "tag": "0047_wo_route_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1793966808849,
+      "tag": "0048_time_log_label",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1793970860031,
+      "tag": "0049_open_first_off_gate",
+      "breakpoints": true
     }
   ]
 }

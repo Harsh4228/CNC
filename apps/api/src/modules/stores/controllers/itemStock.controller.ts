@@ -12,12 +12,56 @@ import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
 import type { ReceiveItemsInput, IssueItemInput, ReturnItemInput, AdjustItemLotInput, ItemLotListQuery, ItemReceiptListQuery, ItemLedgerQuery } from '../itemStock.validation'
 import { pageOf, whereOf, round3 } from '../stores.helpers'
+import type { Tx } from '../stores.types'
 import { recordItemMovement, issuedQtyForWo } from '../itemStockLedger'
 
 // Items are counted in the item's own unit (pieces for a casting, kg for a bar-like item).
 // An item is either the shop's own stock (bought from a vendor) or a customer's (job work, sent on their challan).
 
 const OPEN_WO = ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
+
+/**
+ * Hands item stock from one lot to a work order (the lot and the work order are locked): same item, the owner's
+ * stock for a customer's order, never more than the work order still needs or the lot holds. Used by Issue and by
+ * Make work order (Item Stock).
+ */
+export const issueItemToWo = async (tx: Tx, data: { lotId: string; woId: string; qty: number }, issuedBy: string) => {
+    const [lot] = await tx
+      .select({ id: itemLots.id, itemId: itemLots.itemId, ownerType: itemLots.ownerType, customerId: itemLots.customerId, status: itemLots.status, qtyAvailable: itemLots.qtyAvailable, unit: items.unit, lotNo: itemLots.lotNo })
+      .from(itemLots).innerJoin(items, eq(itemLots.itemId, items.id))
+      .where(eq(itemLots.id, data.lotId)).for('update', { of: itemLots }).limit(1)
+    if (!lot) throw new AppError('Lot not found', 404)
+    if (lot.status !== 'AVAILABLE') throw new AppError(`Lot ${lot.lotNo} is not available for issue`, 400)
+
+    const [wo] = await tx
+      .select({ id: workOrders.id, woNo: workOrders.woNo, itemId: workOrders.itemId, status: workOrders.status, qty: workOrders.qty, customerId: sql<string | null>`(select so.customer_id from sales_orders so where so.id = ${workOrders.soId})` })
+      .from(workOrders).where(eq(workOrders.id, data.woId)).for('update', { of: workOrders }).limit(1)
+    if (!wo) throw new AppError('Work order not found', 404)
+    if (!(OPEN_WO as readonly string[]).includes(wo.status)) throw new AppError(`Work order ${wo.woNo} is ${wo.status} — cannot issue to it`, 400)
+    // The incoming item IS the item being made
+    if (wo.itemId !== lot.itemId) throw new AppError(`Lot ${lot.lotNo} is a different item from work order ${wo.woNo}`, 422)
+    // Customer stock is machined only for that customer
+    if (lot.ownerType === 'CUSTOMER' && wo.customerId && wo.customerId !== lot.customerId) {
+      throw new AppError(`Lot ${lot.lotNo} belongs to another customer than work order ${wo.woNo}`, 422)
+    }
+    assertWholeQty(lot.unit, data.qty, 'Issue quantity')
+    // Never more than the work order needs: every piece handed out must be made, rejected or returned (the work order row is locked, so two issues can't both squeeze through)
+    const alreadyIssued = await issuedQtyForWo(tx, wo.id)
+    const stillNeeded = round3(Number(wo.qty) - alreadyIssued)
+    if (data.qty > stillNeeded + 1e-9) {
+      throw new AppError(`${wo.woNo} needs ${Number(wo.qty)} and ${alreadyIssued} are already issued — only ${Math.max(0, stillNeeded)} more can be issued`, 422)
+    }
+    if (data.qty > Number(lot.qtyAvailable) + 1e-9) throw new AppError(`Only ${Number(lot.qtyAvailable)} available in ${lot.lotNo}`, 400)
+
+    const left = round3(Number(lot.qtyAvailable) - data.qty)
+    await tx.update(itemLots).set({ qtyAvailable: String(left), status: left === 0 ? 'DEPLETED' : 'AVAILABLE' }).where(eq(itemLots.id, lot.id))
+    const [issue] = await tx.insert(itemIssues).values({ lotId: lot.id, woId: wo.id, qty: String(data.qty), issuedBy }).returning({ id: itemIssues.id })
+    await recordItemMovement(tx, {
+      itemId: lot.itemId, lotId: lot.id, ownerType: lot.ownerType, customerId: lot.customerId,
+      txnType: 'ISSUE', qty: -data.qty, referenceType: 'WORK_ORDER', referenceId: wo.id, referenceNo: wo.woNo, userId: issuedBy,
+    })
+    return { id: issue.id, lotNo: lot.lotNo, woNo: wo.woNo, qty: data.qty, balance: left }
+}
 
 export const itemStockController = {
   /** GET /item-stock-ledger — every movement of item stock, newest first, with who did it. */
@@ -253,6 +297,15 @@ export const itemStockController = {
           qtyReceived: itemLots.qtyReceived, qtyAvailable: itemLots.qtyAvailable, status: itemLots.status,
           storageLocation: itemLots.storageLocation, supplierLotNo: itemLots.supplierLotNo, certificateFile: itemLots.certificateFile, receiptNo: itemReceipts.receiptNo, challanNo: itemReceipts.challanNo,
           challanDate: itemReceipts.challanDate, createdAt: itemLots.createdAt,
+          // Issued from this lot to work orders still open: which work order, which production lot, how many
+          inProduction: sql<{ woId: string; woNo: string; lotNo: string | null; status: string; qty: number }[]>`coalesce((
+            select json_agg(x order by x."woNo") from (
+              select w.id as "woId", w.wo_no as "woNo", coalesce((select pl.lot_no from production_lots pl where pl.wo_id = w.id order by pl.created_at limit 1), w.lot_no) as "lotNo",
+                     w.status as "status", sum(ii.qty)::float as "qty"
+              from item_issues ii join work_orders w on w.id = ii.wo_id
+              where ii.lot_id = "item_lots"."id" and w.status not in ('COMPLETED', 'CLOSED', 'CANCELLED')
+              group by w.id having sum(ii.qty) > 0
+            ) x), '[]'::json)`,
         })
         .from(itemLots)
         .innerJoin(items, eq(itemLots.itemId, items.id))
@@ -270,43 +323,7 @@ export const itemStockController = {
     try {
       const data = req.body as IssueItemInput
       const issuedBy = req.user!.userId
-      const result = await db.transaction(async (tx) => {
-        const [lot] = await tx
-          .select({ id: itemLots.id, itemId: itemLots.itemId, ownerType: itemLots.ownerType, customerId: itemLots.customerId, status: itemLots.status, qtyAvailable: itemLots.qtyAvailable, unit: items.unit, lotNo: itemLots.lotNo })
-          .from(itemLots).innerJoin(items, eq(itemLots.itemId, items.id))
-          .where(eq(itemLots.id, data.lotId)).for('update', { of: itemLots }).limit(1)
-        if (!lot) throw new AppError('Lot not found', 404)
-        if (lot.status !== 'AVAILABLE') throw new AppError(`Lot ${lot.lotNo} is not available for issue`, 400)
-
-        const [wo] = await tx
-          .select({ id: workOrders.id, woNo: workOrders.woNo, itemId: workOrders.itemId, status: workOrders.status, qty: workOrders.qty, customerId: sql<string | null>`(select so.customer_id from sales_orders so where so.id = ${workOrders.soId})` })
-          .from(workOrders).where(eq(workOrders.id, data.woId)).for('update', { of: workOrders }).limit(1)
-        if (!wo) throw new AppError('Work order not found', 404)
-        if (!(OPEN_WO as readonly string[]).includes(wo.status)) throw new AppError(`Work order ${wo.woNo} is ${wo.status} — cannot issue to it`, 400)
-        // The incoming item IS the item being made
-        if (wo.itemId !== lot.itemId) throw new AppError(`Lot ${lot.lotNo} is a different item from work order ${wo.woNo}`, 422)
-        // Customer stock is machined only for that customer
-        if (lot.ownerType === 'CUSTOMER' && wo.customerId && wo.customerId !== lot.customerId) {
-          throw new AppError(`Lot ${lot.lotNo} belongs to another customer than work order ${wo.woNo}`, 422)
-        }
-        assertWholeQty(lot.unit, data.qty, 'Issue quantity')
-        // Never more than the work order needs: every piece handed out must be made, rejected or returned (the work order row is locked, so two issues can't both squeeze through)
-        const alreadyIssued = await issuedQtyForWo(tx, wo.id)
-        const stillNeeded = round3(Number(wo.qty) - alreadyIssued)
-        if (data.qty > stillNeeded + 1e-9) {
-          throw new AppError(`${wo.woNo} needs ${Number(wo.qty)} and ${alreadyIssued} are already issued — only ${Math.max(0, stillNeeded)} more can be issued`, 422)
-        }
-        if (data.qty > Number(lot.qtyAvailable) + 1e-9) throw new AppError(`Only ${Number(lot.qtyAvailable)} available in ${lot.lotNo}`, 400)
-
-        const left = round3(Number(lot.qtyAvailable) - data.qty)
-        await tx.update(itemLots).set({ qtyAvailable: String(left), status: left === 0 ? 'DEPLETED' : 'AVAILABLE' }).where(eq(itemLots.id, lot.id))
-        const [issue] = await tx.insert(itemIssues).values({ lotId: lot.id, woId: wo.id, qty: String(data.qty), issuedBy }).returning({ id: itemIssues.id })
-        await recordItemMovement(tx, {
-          itemId: lot.itemId, lotId: lot.id, ownerType: lot.ownerType, customerId: lot.customerId,
-          txnType: 'ISSUE', qty: -data.qty, referenceType: 'WORK_ORDER', referenceId: wo.id, referenceNo: wo.woNo, userId: issuedBy,
-        })
-        return { id: issue.id, lotNo: lot.lotNo, woNo: wo.woNo, qty: data.qty, balance: left }
-      })
+      const result = await db.transaction((tx) => issueItemToWo(tx, data, issuedBy))
       success(res, result, 'Issued to work order', 201)
     } catch (err) { next(err) }
   },

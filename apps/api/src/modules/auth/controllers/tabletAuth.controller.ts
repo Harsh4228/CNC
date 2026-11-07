@@ -11,7 +11,8 @@ import { createSession, sessionInfo } from '../session'
 import { accessFor } from '../accounts'
 
 /** Same answer for every wrong detail: a caller cannot find out which PIN was wrong or which PIN was never set. */
-const refused = () => new AppError('Invalid PIN', 401)
+// One answer for any mismatch, so a guess never tells which of the two PINs was right
+const refused = () => new AppError('Machine PIN or your PIN is wrong. Go back and enter both again.', 401)
 
 export const tabletAuthController = {
   /** Machines that can be signed in to: only those with a PIN (Master Data → Machines). */
@@ -30,7 +31,7 @@ export const tabletAuthController = {
   listOperators: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const list = await db
-        .select({ id: employees.id, code: employees.code, name: employees.name, designation: employees.designation })
+        .select({ id: employees.id, code: employees.code, name: employees.name, designation: employees.designation, photoUrl: users.photoUrl })
         .from(employees)
         .innerJoin(users, eq(users.id, employees.userId))
         .where(and(eq(employees.isActive, true), eq(users.role, 'OPERATOR'), eq(users.isActive, true), isNotNull(employees.tabletPin)))
@@ -85,7 +86,8 @@ export const tabletAuthController = {
           email: user.email,
           role: user.role,
           employeeId: user.employeeId,
-          mustChangePassword: user.mustChangePassword,
+          // Operators use a PIN, never a password: nothing to change
+          mustChangePassword: false,
           name: employee.name,
           permissions: permissionsOf(user.role),
         },

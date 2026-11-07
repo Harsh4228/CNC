@@ -112,11 +112,27 @@ const employeeFields = {
 export const employeeListQuery = listQuery
 export const certParams = uuidParams('id', 'certId')
 
-/** The employee ID / username is generated from the role; `password` is the initial password HR hands over. */
-export const createEmployeeSchema = z.object({ ...employeeFields, role: loginRole, password: newPasswordRule })
+/**
+ * How the new login signs in: operators on the tablet with a PIN (they never use a password), everyone else with
+ * an initial password HR hands over.
+ */
+const loginSecret = {
+  password: newPasswordRule.optional(),
+  tabletPin: z.string().regex(/^\d{4,6}$/, 'Use 4 to 6 digits').optional(),
+}
+const secretFitsRole = (v: { role: string; password?: string; tabletPin?: string }, ctx: z.RefinementCtx) => {
+  if (v.role === 'OPERATOR') {
+    if (!v.tabletPin) ctx.addIssue({ code: 'custom', path: ['tabletPin'], message: 'Operators sign in with a tablet PIN: enter 4 to 6 digits' })
+  } else if (!v.password) {
+    ctx.addIssue({ code: 'custom', path: ['password'], message: 'Enter the first password' })
+  }
+}
+
+/** The employee ID / username is generated from the role. */
+export const createEmployeeSchema = z.object({ ...employeeFields, role: loginRole, ...loginSecret }).superRefine(secretFitsRole)
 export const updateEmployeeSchema = z.object(employeeFields).partial()
   .extend({ role: loginRole.optional(), isActive: z.boolean().optional() })
-export const createEmployeeLoginSchema = z.object({ role: loginRole, password: newPasswordRule })
+export const createEmployeeLoginSchema = z.object({ role: loginRole, ...loginSecret }).superRefine(secretFitsRole)
 export const setEmployeePasswordSchema = z.object({ password: newPasswordRule })
 
 export const createCertificationSchema = z.object({

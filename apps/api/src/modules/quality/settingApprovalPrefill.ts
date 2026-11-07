@@ -1,16 +1,18 @@
 // A new Setting Approval Report (F-QA-11) filled from the item's routing step:
 //   - header: item code / name / customer part no / material; from a job card also machine, operator, lot
 //   - machine settings: one row per tool of the step (tool, insert, RPM, feed, coolant, cutting speed, fixture)
-//   - product characteristics: the drawing dimensions linked to the step (current revision) with their computed
-//     limits and instrument; the step's inspection checks when no dimension is linked
+//   - product characteristics: the drawing dimensions linked to the step (as the Routing tab shows them) with their
+//     computed limits and instrument. An inspection step gets every dimension of the drawing. Nothing linked:
+//     the step's inspection checks; else, when no step of the routing has links yet, every dimension of the drawing
 // The setter only records the observations; OK / NG is evaluated against the limits when the report is read.
 import { and, asc, eq } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges, cuttingInserts,
-  drawingDimensions, drawingRevisions, jobCards, workOrders, materialLots, machines, employees,
+  jobCards, workOrders, materialLots, machines, employees,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
+import { itemDrawingDimensions, routingHasLinks, stepDimensions, type DimensionRow } from './itemDimensions'
 
 const OBSERVATIONS = 8
 
@@ -18,9 +20,6 @@ const cut = (v: string | null | undefined, max: number) => (v?.trim() ? v.trim()
 const num = (v: string | null | undefined) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
 /** "30.0000" → "30" */
 const plain = (v: string | null | undefined) => (num(v) == null ? '' : String(Number(v)))
-const balloonOrder = (a: { balloonNo: string | null }, b: { balloonNo: string | null }) =>
-  String(a.balloonNo ?? '~').localeCompare(String(b.balloonNo ?? '~'), undefined, { numeric: true })
-
 export async function settingApprovalPrefill(params: { routingOperationId?: string; jobCardId?: string }) {
   // ── Job card (optional): gives the step, machine, operator and material lot ──
   const [jc] = params.jobCardId
@@ -55,6 +54,7 @@ export async function settingApprovalPrefill(params: { routingOperationId?: stri
     operationName: operations.name, machineType: routingOperations.machineType,
     spindleRpm: routingOperations.spindleRpm, feedMmRev: routingOperations.feedMmRev, cuttingSpeedMmin: routingOperations.cuttingSpeedMmin,
     coolantType: routingOperations.coolantType, fixtureCode: routingOperations.fixtureCode, itemId: itemRoutings.itemId,
+    routingId: routingOperations.routingId,
   })
     .from(routingOperations)
     .innerJoin(itemRoutings, eq(routingOperations.routingId, itemRoutings.id))
@@ -89,20 +89,15 @@ export async function settingApprovalPrefill(params: { routingOperationId?: stri
     }))
     : [{ seqNo: 1, tooling: cut(fixture, 255), rpm, feed: cut(feed(step.feedMmRev), 50), coolantRatio: cut(coolant, 50), checkPressure: '', remarks: cut(vc(step.cuttingSpeedMmin), 1000) }]
 
-  // ── Product characteristics: dimensions made / checked in this step (current drawing revision) ──
-  const dims = (await db.select({
-    balloonNo: drawingDimensions.balloonNo, dimensionName: drawingDimensions.dimensionName, featureDescription: drawingDimensions.featureDescription,
-    nominalValue: drawingDimensions.nominalValue, toleranceText: drawingDimensions.toleranceText, upperLimit: drawingDimensions.upperLimit,
-    lowerLimit: drawingDimensions.lowerLimit, measuringInstrument: drawingDimensions.measuringInstrument, gaugeCode: gauges.code,
-    verifiedAt: drawingDimensions.verifiedAt,
-  }).from(drawingDimensions)
-    .innerJoin(drawingRevisions, eq(drawingDimensions.revisionId, drawingRevisions.id))
-    .leftJoin(gauges, eq(drawingDimensions.gaugeId, gauges.id))
-    .where(and(eq(drawingDimensions.routingOperationId, step.id), eq(drawingRevisions.isCurrent, true)))).sort(balloonOrder)
-
+  // ── Product characteristics: dimensions made / checked in this step ──
+  const isInspectionStep = /inspect|\bqc\b|quality|\bcmm\b/i.test(`${step.operationName ?? ''} ${step.machineType ?? ''}`)
+  // An inspection step checks the whole part: every dimension of the drawing, whatever is linked to it
+  let wholeDrawing: 'inspection' | 'unlinked' | null = isInspectionStep ? 'inspection' : null
+  let dims: DimensionRow[] = isInspectionStep ? (await itemDrawingDimensions(step.itemId)).dims : await stepDimensions(step.id)
+  if (isInspectionStep && !dims.length) { dims = await stepDimensions(step.id); wholeDrawing = null }
   const blankObs = () => Array<number | null>(OBSERVATIONS).fill(null)
   let source: 'dimensions' | 'checks' | 'none' = 'dimensions'
-  let productParams = dims.map((d, i) => ({
+  const toParams = (list: DimensionRow[]) => list.map((d, i) => ({
     seqNo: i + 1,
     productCharacteristic: cut(`${d.balloonNo ? `#${d.balloonNo} ` : ''}${d.dimensionName}${d.featureDescription ? ` — ${d.featureDescription}` : ''}`, 255),
     productSpecification: cut([d.nominalValue, d.toleranceText].filter(Boolean).join(' ') || d.dimensionName, 255),
@@ -111,6 +106,7 @@ export async function settingApprovalPrefill(params: { routingOperationId?: stri
     instrument: cut([d.measuringInstrument, d.gaugeCode ? `[${d.gaugeCode}]` : ''].filter(Boolean).join(' '), 255),
     observations: blankObs(),
   }))
+  let productParams = toParams(dims)
   if (!productParams.length) {
     const checks = await db.select({
       parameter: operationGauges.parameter, nominalMm: operationGauges.nominalMm, plus: operationGauges.tolerancePlusMm,
@@ -132,10 +128,20 @@ export async function settingApprovalPrefill(params: { routingOperationId?: stri
         observations: blankObs(),
       }
     })
+    // No step of the routing has dimensions linked yet: every dimension of the drawing, to be trimmed by hand
+    if (!productParams.length) {
+      const stepIds = (await db.select({ id: routingOperations.id }).from(routingOperations).where(eq(routingOperations.routingId, step.routingId))).map(r => r.id)
+      if (!(await routingHasLinks(stepIds))) {
+        dims = (await itemDrawingDimensions(step.itemId)).dims
+        productParams = toParams(dims)
+        if (productParams.length) { source = 'dimensions'; wholeDrawing = 'unlinked' }
+      }
+    }
   }
 
   const unverified = dims.filter(d => !d.verifiedAt).length
   const warnings = [
+    ...(wholeDrawing === 'unlinked' ? ['No dimension is linked to any routing step yet — every dimension of the drawing is listed. Link each dimension to its step in the item’s Routing tab.'] : []),
     ...(source === 'none' ? ['No dimension is linked to this step and it has no inspection checks — link dimensions in the item\'s Routing tab, or add the characteristics here.'] : []),
     ...(source === 'checks' ? ['No drawing dimension is linked to this step — the step\'s inspection checks are used.'] : []),
     ...(unverified ? [`${unverified} of the step's dimensions are not verified against the drawing yet.`] : []),

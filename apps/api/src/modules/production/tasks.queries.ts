@@ -12,7 +12,7 @@ import {
 import { AppError } from '@/middleware/errorHandler'
 import { listLots } from '@/modules/shopfloor/pieceTracking'
 import { classifyPiece, addToCounts, emptyCounts, type StateCounts, type PieceOpStatus, type PieceTrackStatus, type TaskPieceState } from './taskRules'
-import { taskPieces, workOrderMode, finishedGoodsSummary, taskTrial } from './taskEngine'
+import { taskPieces, workOrderMode, finishedGoodsSummary, taskTrial, highestPocketSql } from './taskEngine'
 import { pieceLockReason, trialMessage } from './trialBatch'
 
 const LIVE_WO = ['RELEASED', 'IN_PROGRESS'] as const
@@ -33,8 +33,9 @@ const summaryColumns = {
   operatorId: lotTasks.operatorId, operatorName: employees.name,
   status: lotTasks.status, queueRank: lotTasks.queueRank, plannedQty: lotTasks.plannedQty, qtyOk: lotTasks.qtyOk,
   qtyRejected: lotTasks.qtyRejected, qtyRework: lotTasks.qtyRework, firstOffStatus: lotTasks.firstOffStatus,
-  isExternal: lotTasks.isExternal, vendorId: lotTasks.vendorId, vendorName: vendors.name,
+  isExternal: lotTasks.isExternal, vendorId: lotTasks.vendorId, vendorName: vendors.name, workType: jobCards.workType, vendorDays: routingOperations.vendorDays, heldAt: jobCards.heldAt, holdReason: jobCards.holdReason,
   dueDate: workOrders.dueDate, priority: workOrders.priority, startedAt: lotTasks.startedAt, completedAt: lotTasks.completedAt,
+  pocketsNeeded: highestPocketSql(sql`"job_cards"."routing_operation_id"`),
 }
 
 /** Pieces per state for each task (one grouped query; classified with the same rule as the actions). */
@@ -53,7 +54,7 @@ const stateCounts = async (taskIds: string[]) => {
       JOIN production_pieces pp ON pp.id = po.piece_id
       JOIN job_cards jc ON jc.id = po.job_card_id
       LEFT JOIN LATERAL (
-        SELECT j2.id FROM job_cards j2 WHERE j2.wo_id = jc.wo_id AND j2.sequence < jc.sequence ORDER BY j2.sequence DESC LIMIT 1
+        SELECT j2.id FROM job_cards j2 WHERE j2.wo_id = jc.wo_id AND j2.sequence < jc.sequence AND j2.skipped_at IS NULL ORDER BY j2.sequence DESC LIMIT 1
       ) pj ON true
       LEFT JOIN piece_operations prev ON prev.piece_id = po.piece_id AND prev.job_card_id = pj.id
       WHERE po.task_id IN (${ids(taskIds)})
@@ -96,8 +97,16 @@ const toSummary = (r: SummaryRow, c: StateCounts = emptyCounts()) => ({
   status: r.status, queueRank: r.queueRank, plannedQty: r.plannedQty, qtyOk: r.qtyOk, qtyRejected: r.qtyRejected,
   qtyRework: r.qtyRework, readyQty: c.ready, waitingQty: c.waiting, inProcessQty: c.inProcess, atVendorQty: c.atVendor,
   firstOffStatus: r.firstOffStatus, isExternal: r.isExternal,
+  /** MACHINE | MANUAL (in-house, no machine) | OUTSIDE (vendor) */
+  workType: r.workType,
+  /** Outside work: days the vendor usually takes */
+  vendorDays: r.vendorDays,
+  /** The operation is held on this work order: nothing new starts (the reason shows on the tablet) */
+  heldAt: r.heldAt, holdReason: r.holdReason,
   vendor: r.vendorId ? { id: r.vendorId, name: r.vendorName } : null,
   dueDate: r.dueDate, priority: r.priority, startedAt: r.startedAt, completedAt: r.completedAt,
+  /** Highest tool pocket the setup uses: a machine needs at least this many pockets */
+  pocketsNeeded: r.pocketsNeeded,
 })
 export type TaskSummary = ReturnType<typeof toSummary>
 
@@ -145,7 +154,8 @@ const loadWorkOrder = async (woId: string) => {
 
 const operationsOf = (woId: string) =>
   db.select({
-    id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status, isExternal: jobCards.isExternal,
+    id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status, isExternal: jobCards.isExternal, workType: jobCards.workType,
+    skippedAt: jobCards.skippedAt, skipReason: jobCards.skipReason, heldAt: jobCards.heldAt, holdReason: jobCards.holdReason,
     plannedQty: jobCards.plannedQty, goodQty: jobCards.goodQty, rejectQty: jobCards.rejectQty,
     name: operations.name, machineType: routingOperations.machineType,
   })
@@ -192,7 +202,10 @@ export const workOrderBoard = async (woId: string) => {
       }), emptyCounts())
       : { ...emptyCounts(), planned: Number(c.plannedQty ?? 0), ok: Number(c.goodQty ?? 0), rejected: Number(c.rejectQty ?? 0) }
     return {
-      id: c.id, jcNo: c.jcNo, sequence: c.sequence, name: c.name, machineType: c.machineType, isExternal: c.isExternal,
+      id: c.id, jcNo: c.jcNo, sequence: c.sequence, name: c.name, machineType: c.workType === 'MACHINE' ? c.machineType : null, isExternal: c.isExternal,
+      workType: c.workType,
+      /** Skipped on this work order (out of the route) / held (nothing new starts there) */
+      skippedAt: c.skippedAt, skipReason: c.skipReason, heldAt: c.heldAt, holdReason: c.holdReason,
       status: c.status, totals, tasks: own,
     }
   })
@@ -206,7 +219,8 @@ export const workOrderBoard = async (woId: string) => {
 export const workOrderPieces = async (woId: string) => {
   await loadWorkOrder(woId)
   const mode = await workOrderMode(woId)
-  const cards = await operationsOf(woId)
+  // Skipped operations are out of the route: the matrix shows the operations the pieces go through
+  const cards = (await operationsOf(woId)).filter(c => !c.skippedAt)
   const pieces = await db
     .select({
       id: productionPieces.id, serialNo: productionPieces.serialNo, pieceNo: productionPieces.pieceNo, status: productionPieces.status,
@@ -245,6 +259,8 @@ export const workOrderPieces = async (woId: string) => {
 
 const machineColumns = {
   id: machines.id, code: machines.code, name: machines.name, machineType: machines.machineType, status: machines.currentStatus,
+  /** Tool pockets (turret / magazine); null = not set */
+  pockets: machines.toolMagazineCapacity,
 }
 
 /** One queue per active machine (ordered tasks) + OPEN tasks without a machine. */
@@ -260,10 +276,11 @@ export const machineQueues = async (machineType?: string | null) => {
         inArray(workOrders.status, [...LIVE_WO, 'ON_HOLD']),
       ), byQueue)
       : Promise.resolve([] as TaskSummary[]),
+    // Only machine work waits for a machine; in-house and outside work never goes in a machine queue
     loadSummaries(and(
       eq(lotTasks.status, 'OPEN'),
       isNull(lotTasks.machineId),
-      eq(lotTasks.isExternal, false),
+      eq(jobCards.workType, 'MACHINE'),
       inArray(workOrders.status, [...LIVE_WO]),
       machineType ? or(eq(routingOperations.machineType, machineType), isNull(routingOperations.machineType)) : undefined,
     ), byUrgency, 500),
@@ -295,7 +312,7 @@ const operatorMachineTypes = async (operatorId: string) => {
  * my tasks or where I booked time in the last 12 h); `canTake` = OPEN tasks of machine types I have run / am
  * certified for (all OPEN tasks when unknown), max 50.
  */
-export const myQueue = async (operatorId: string) => {
+export const myQueue = async (operatorId: string, atMachineId?: string) => {
   // Independent reads together (the tablet polls this): my tasks, machines I booked time on, my machine types
   const [mine, recent, types] = await Promise.all([
     loadSummaries(and(
@@ -307,7 +324,7 @@ export const myQueue = async (operatorId: string) => {
       .where(and(eq(jobTimeLogs.operatorId, operatorId), gte(jobTimeLogs.startedAt, new Date(Date.now() - DAY_MS / 2)), isNotNull(jobTimeLogs.machineId))),
     operatorMachineTypes(operatorId),
   ])
-  const machineIds = [...new Set([...mine.map(t => t.machine?.id), ...recent.map(r => r.machineId)].filter((x): x is string => !!x))]
+  const machineIds = [...new Set([atMachineId, ...mine.map(t => t.machine?.id), ...recent.map(r => r.machineId)].filter((x): x is string => !!x))]
 
   const [ms, others, canTake] = await Promise.all([
     machineIds.length ? db.select(machineColumns).from(machines).where(inArray(machines.id, machineIds)).orderBy(asc(machines.code)) : Promise.resolve([]),
@@ -323,13 +340,18 @@ export const myQueue = async (operatorId: string) => {
       eq(lotTasks.status, 'OPEN'),
       isNull(lotTasks.machineId),
       isNull(lotTasks.operatorId),
-      eq(lotTasks.isExternal, false),
       inArray(workOrders.status, [...LIVE_WO]),
-      types.length ? or(inArray(routingOperations.machineType, types), isNull(routingOperations.machineType)) : undefined,
+      // Machine work of the machine types I run; in-house work (no machine) is open to every operator
+      or(
+        and(eq(jobCards.workType, 'MACHINE'), types.length ? or(inArray(routingOperations.machineType, types), isNull(routingOperations.machineType)) : undefined),
+        eq(jobCards.workType, 'MANUAL'),
+      ),
     ), byUrgency, 50),
   ])
 
-  const groups: { machine: (typeof ms)[number] | null; tasks: TaskSummary[] }[] = ms.map(m => ({
+  // The machine this tablet is signed in at first, then the others
+  const ordered = atMachineId ? [...ms.filter(m => m.id === atMachineId), ...ms.filter(m => m.id !== atMachineId)] : ms
+  const groups: { machine: (typeof ms)[number] | null; tasks: TaskSummary[] }[] = ordered.map(m => ({
     machine: m,
     tasks: [...mine.filter(t => t.machine?.id === m.id), ...others.filter(t => t.machine?.id === m.id)],
   }))
@@ -393,9 +415,10 @@ export const taskDetail = async (taskId: string) => {
       }).from(operationGauges).leftJoin(gauges, eq(operationGauges.gaugeId, gauges.id)).where(eq(operationGauges.routingOperationId, op.routingOperationId))
       : Promise.resolve([]),
   ]))
-  const [[summary], wo, [op], [opTools, opGauges], pieces, timeline, decidedBy, firstOffPiece, reusedFrom] = await Promise.all([
+  const woQuery = loadWorkOrder(task.woId)
+  const [[summary], wo, [op], [opTools, opGauges], pieces, timeline, decidedBy, firstOffPiece, reusedFrom, partDrawing, approvalRows] = await Promise.all([
     loadSummaries(eq(lotTasks.id, taskId), byQueue),
-    loadWorkOrder(task.woId),
+    woQuery,
     opQuery,
     opToolsGauges,
     taskPieces(db, task),
@@ -408,16 +431,17 @@ export const taskDetail = async (taskId: string) => {
     task.firstOffReusedFrom
       ? db.select({ id: lotTasks.id, taskNo: lotTasks.taskNo }).from(lotTasks).where(eq(lotTasks.id, task.firstOffReusedFrom)).limit(1).then(r => r[0] ?? null)
       : Promise.resolve(null),
+    // The part's own drawing and 3D model: the operator opens them unless the step has its own drawing
+    woQuery.then(w => findPrimaryRevision(db, w.item.id)),
+    task.settingApprovalId
+      ? db.select({ id: settingApprovals.id, approvalNo: settingApprovals.approvalNo, status: settingApprovals.status, rejectionReason: settingApprovals.rejectionReason })
+        .from(settingApprovals).where(eq(settingApprovals.id, task.settingApprovalId)).limit(1)
+      : Promise.resolve([]),
   ])
 
   const counts = pieces.reduce((c, p) => addToCounts(c, p.state), emptyCounts())
   const trial = taskTrial(task, pieces)
-  // The part's own drawing and 3D model: the operator opens them unless the step has its own drawing
-  const partDrawing = await findPrimaryRevision(db, wo.item.id)
-  const [approval] = task.settingApprovalId
-    ? await db.select({ id: settingApprovals.id, approvalNo: settingApprovals.approvalNo, status: settingApprovals.status, rejectionReason: settingApprovals.rejectionReason })
-      .from(settingApprovals).where(eq(settingApprovals.id, task.settingApprovalId)).limit(1)
-    : []
+  const [approval] = approvalRows
 
   return {
     mode: 'tasks' as const,
@@ -466,7 +490,7 @@ export const taskDetail = async (taskId: string) => {
 export const taskTimeline = async (taskId: string) => {
   // Called on every timer tap and poll: totals come from SQL sums, only the latest logs (+ the running one) are loaded
   const logColumns = {
-    id: jobTimeLogs.id, activity: jobTimeLogs.activity, startedAt: jobTimeLogs.startedAt, endedAt: jobTimeLogs.endedAt,
+    id: jobTimeLogs.id, activity: jobTimeLogs.activity, label: jobTimeLogs.label, startedAt: jobTimeLogs.startedAt, endedAt: jobTimeLogs.endedAt,
     durationSec: jobTimeLogs.durationSec, pieceId: jobTimeLogs.pieceId, serialNo: productionPieces.serialNo,
     operatorName: employees.name,
   }
@@ -506,11 +530,11 @@ export const taskTimeline = async (taskId: string) => {
   for (const p of parts) byActivity[p.activity] += p.sec
   const current = running[0] ?? null
   return {
-    current: current ? { id: current.id, activity: current.activity, startedAt: current.startedAt, pieceId: current.pieceId, serialNo: current.serialNo } : null,
+    current: current ? { id: current.id, activity: current.activity, label: current.label, startedAt: current.startedAt, pieceId: current.pieceId, serialNo: current.serialNo } : null,
     minutesByActivity: Object.fromEntries(Object.entries(byActivity).map(([a, s]) => [a, +(s / 60).toFixed(2)])),
     totalMin: +(Object.values(byActivity).reduce((s, v) => s + v, 0) / 60).toFixed(2),
     recent: logs.map(l => ({
-      id: l.id, activity: l.activity, startedAt: l.startedAt, endedAt: l.endedAt, seconds: +secOf(l).toFixed(1),
+      id: l.id, activity: l.activity, label: l.label, startedAt: l.startedAt, endedAt: l.endedAt, seconds: +secOf(l).toFixed(1),
       serialNo: l.serialNo, operatorName: l.operatorName, running: !l.endedAt,
     })),
   }

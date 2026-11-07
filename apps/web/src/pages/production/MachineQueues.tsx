@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Cpu, ExternalLink, Inbox, RefreshCw, UserCog, ArrowRightLeft } from 'lucide-react'
+import { ArrowDown, ArrowUp, Cpu, ExternalLink, Inbox, RefreshCw, ArrowRightLeft } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Button } from '@/components/ui/button'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -20,7 +20,8 @@ const ALL = '__all__'
 
 /**
  * Production → Machine queues: one column per machine with its tasks in run order, plus the OPEN tasks nobody
- * has a machine for yet. The planner reorders a queue, moves a task to another machine or names the operator.
+ * has a machine for yet. The planner reorders a queue, or moves a task to another machine;
+ * operators take the next job from their machine's queue on the tablet.
  */
 export default function MachineQueues() {
   const navigate = useNavigate()
@@ -29,7 +30,7 @@ export default function MachineQueues() {
   const canEdit = can('production.edit')
   const [machineType, setMachineType] = useState(ALL)
   const [hideEmpty, setHideEmpty] = useState(false)
-  const [dialog, setDialog] = useState<{ task: TaskSummary; focus: 'all' | 'machine' | 'operator' } | null>(null)
+  const [dialog, setDialog] = useState<{ task: TaskSummary; focus: 'all' | 'machine' } | null>(null)
 
   const { data, isLoading, isFetching, refetch } = useQuery<Queues>({
     queryKey: ['machine-queues', machineType],
@@ -57,9 +58,8 @@ export default function MachineQueues() {
   const unassigned = data?.unassigned ?? []
 
   const menu = (t: TaskSummary, onMachine: boolean) => canEdit ? [
-    !onMachine && <DropdownMenuItem key="a" onClick={() => setDialog({ task: t, focus: 'all' })}><Cpu className="mr-2 h-4 w-4" />Assign machine / operator…</DropdownMenuItem>,
+    !onMachine && <DropdownMenuItem key="a" onClick={() => setDialog({ task: t, focus: 'all' })}><Cpu className="mr-2 h-4 w-4" />Assign machine…</DropdownMenuItem>,
     onMachine && <DropdownMenuItem key="m" disabled={t.status === 'IN_PROGRESS' || t.status === 'PAUSED'} onClick={() => setDialog({ task: t, focus: 'machine' })}><ArrowRightLeft className="mr-2 h-4 w-4" />Move to another machine…</DropdownMenuItem>,
-    onMachine && <DropdownMenuItem key="o" onClick={() => setDialog({ task: t, focus: 'operator' })}><UserCog className="mr-2 h-4 w-4" />Assign operator…</DropdownMenuItem>,
     <DropdownMenuSeparator key="s" />,
     <DropdownMenuItem key="w" onClick={() => navigate(`/production/work-orders/${t.woId}`)}><ExternalLink className="mr-2 h-4 w-4" />Open work order board</DropdownMenuItem>,
   ].filter(Boolean) : [
@@ -77,7 +77,7 @@ export default function MachineQueues() {
     <div className="space-y-4">
       <PageHeader
         title="Machine queues"
-        description="What runs next on every machine. Reorder a queue, move a task to another machine or assign the operator."
+        description="What runs next on every machine. Reorder a queue, or move a task to another machine. Operators pick their next job from the machine's queue."
         breadcrumbs={[{ label: 'Production' }, { label: 'Machine queues' }]}
         actions={<Button variant="outline" onClick={() => refetch()} disabled={isFetching}><RefreshCw className={cn('mr-2 h-4 w-4', isFetching && 'animate-spin')} />Refresh</Button>}
       />

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { Monitor, RefreshCw } from 'lucide-react'
 import { productionApi } from '@/lib/api'
@@ -6,6 +6,29 @@ import type { MachineLiveSnapshot } from '@/types/production'
 import type { MachineStatus } from '@/types'
 import { cn } from '@/lib/utils'
 import { MachineLoader } from '@/components/shared/MachineLoader'
+import { useLiveEvents } from '@/lib/live'
+import { useElapsedSec } from '@/lib/serverClock'
+import { ACTIVITY_LABEL, clock } from '@/components/shopfloor/task/taskUi'
+import type { ActivityType } from '@/types'
+
+/** The running timer: "Cycle · piece 7 · 01:37 · by Rajesh" (the clock ticks) */
+function NowOnMachine({ timer }: { timer: NonNullable<NonNullable<MachineLiveSnapshot['currentTask']>['timer']> }) {
+  const sec = useElapsedSec(timer.startedAt)
+  return (
+    <div className="mt-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-xs text-emerald-900">
+      <div className="flex items-center gap-1.5">
+        <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-emerald-500" />
+        <b>{timer.label ?? ACTIVITY_LABEL[timer.activity as ActivityType] ?? timer.activity}</b>
+        {timer.pieceNo != null && <span>· piece <b>{timer.pieceNo}</b></span>}
+        <span className="ml-auto font-mono font-bold tabular-nums">{clock(sec)}</span>
+      </div>
+      <div className="mt-0.5 flex items-center gap-1 text-[11px] text-emerald-800/80">
+        {timer.serialNo && <span className="truncate font-mono">{timer.serialNo}</span>}
+        {timer.operatorName && <span className="ml-auto shrink-0">by {timer.operatorName}</span>}
+      </div>
+    </div>
+  )
+}
 
 // ── Status helpers ────────────────────────────────────────────────────────────
 
@@ -96,6 +119,16 @@ function MachineCard({ m }: { m: MachineLiveSnapshot }) {
             {m.currentTask.operatorName && (
               <p className="text-xs text-muted-foreground truncate">Operator: {m.currentTask.operatorName}</p>
             )}
+            {/* Piece level: what runs now, pieces in process, pieces open on a tablet */}
+            {m.currentTask.timer && <NowOnMachine timer={m.currentTask.timer} />}
+            {(m.currentTask.piecesInProcess?.length ?? 0) > 0 && (
+              <p className="text-xs text-muted-foreground truncate">
+                In process: <b className="text-foreground">{m.currentTask.piecesInProcess!.slice(0, 12).join(', ')}{m.currentTask.piecesInProcess!.length > 12 ? ' …' : ''}</b>
+              </p>
+            )}
+            {m.currentTask.piecesOpen?.map((o, i) => (
+              <p key={i} className="truncate text-xs text-sky-700">🔒 Piece {o.pieceNo ?? '?'} open on a tablet — {o.name}</p>
+            ))}
 
             {/* Progress bar */}
             {m.currentTask.plannedQty > 0 && (
@@ -161,6 +194,13 @@ export default function LiveBoard() {
     const id = setInterval(fetchData, REFRESH_INTERVAL)
     return () => clearInterval(id)
   }, [fetchData])
+  // Live: any change on the floor reloads the board (bursts of events: at most once a second)
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useLiveEvents(['task-started', 'task-updated', 'task-completed', 'task-pieces', 'task-activity', 'piece-claims', 'machine-status-changed', 'tasks-changed'], () => {
+    if (pending.current) return
+    pending.current = setTimeout(() => { pending.current = null; void fetchData() }, 1000)
+  })
+  useEffect(() => () => { if (pending.current) clearTimeout(pending.current) }, [])
 
   const running = data.filter((m) => m.currentStatus === 'RUNNING').length
   const breakdown = data.filter((m) => m.currentStatus === 'BREAKDOWN').length

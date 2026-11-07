@@ -1,4 +1,5 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
+import { stepFieldsFor, workTypeOf } from '../stepWork'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -40,7 +41,8 @@ export const findRouting = async (id: string) => {
       outputWeightKg: routingOperations.outputWeightKg, pocketCount: routingOperations.pocketCount,
       drawingFile: routingOperations.drawingFile, setupSheetFile: routingOperations.setupSheetFile,
       fixturePhotoFile: routingOperations.fixturePhotoFile,
-      isExternal: routingOperations.isExternal, vendorId: routingOperations.vendorId, notes: routingOperations.notes,
+      isExternal: routingOperations.isExternal, workType: routingOperations.workType, vendorDays: routingOperations.vendorDays,
+      vendorId: routingOperations.vendorId, notes: routingOperations.notes,
       cuttingSpeedMmin: routingOperations.cuttingSpeedMmin, feedMmRev: routingOperations.feedMmRev,
       depthOfCutMm: routingOperations.depthOfCutMm, spindleRpm: routingOperations.spindleRpm,
       coolantType: routingOperations.coolantType, fixtureCode: routingOperations.fixtureCode,
@@ -195,8 +197,10 @@ export const routingController = {
       if (!routing.isActive) throw new AppError('This is an old routing kept for job-card history — edit the item\'s current routing', 409)
 
       const opIds = [...new Set(ops.map(o => o.operationId))]
+      const opTypes = new Map<string, string | null>()
       if (opIds.length) {
-        const found = await db.select({ id: operations.id }).from(operations).where(inArray(operations.id, opIds))
+        const found = await db.select({ id: operations.id, operationType: operations.operationType }).from(operations).where(inArray(operations.id, opIds))
+        found.forEach(f => opTypes.set(f.id, f.operationType))
         const missing = opIds.filter(id => !found.some(f => f.id === id))
         if (missing.length) throw new AppError(`Operation ${missing[0]} not found`, 404)
       }
@@ -217,7 +221,9 @@ export const routingController = {
         if (removed.length) await tx.delete(routingOperations).where(inArray(routingOperations.id, removed.map(r => r.id)))
 
         for (const [i, { id, tools: opTools, gauges: opGauges, ...op }] of ops.entries()) {
-          const values = { ...op, routingId, sequence: op.sequence ?? i + 1, isExternal: op.isExternal ?? false }
+          // Fields made consistent with the step's kind (machine / in-house / outside)
+          const kind = workTypeOf(op, opTypes.get(op.operationId))
+          const values = stepFieldsFor(kind, { ...op, routingId, sequence: op.sequence ?? i + 1 })
           let opId = id
           if (opId) {
             await tx.update(routingOperations).set(values).where(eq(routingOperations.id, opId))
@@ -226,7 +232,7 @@ export const routingController = {
           } else {
             ;[{ id: opId }] = await tx.insert(routingOperations).values(values).returning({ id: routingOperations.id })
           }
-          if (opTools.length) await tx.insert(operationTools).values(opTools.map(t => ({ ...t, routingOperationId: opId! })))
+          if (opTools.length && kind === 'MACHINE') await tx.insert(operationTools).values(opTools.map(t => ({ ...t, routingOperationId: opId! })))
           if (opGauges.length) await tx.insert(operationGauges).values(opGauges.map(g => ({ ...g, routingOperationId: opId! })))
         }
       })

@@ -48,12 +48,13 @@ export const FIRST_OFF_CLEARED: FirstOffStatus[] = ['APPROVED', 'OVERRIDDEN', 'R
 /** First-off states a later task on the same machine and routing step can reuse */
 export const FIRST_OFF_REUSABLE: FirstOffStatus[] = ['APPROVED', 'OVERRIDDEN', 'REUSED']
 
-/** Operation types without a machine setup — no first-off */
-const NO_SETUP_TYPES = ['INSPECTION', 'QUALITY_CHECK', 'DEBURRING', 'ASSEMBLY']
 
-/** Initial first-off status of a new task. */
-export const initialFirstOff = (op: { isExternal: boolean; operationType: string | null }): FirstOffStatus =>
-  op.isExternal || (op.operationType && NO_SETUP_TYPES.includes(op.operationType)) ? 'NOT_REQUIRED' : 'PENDING'
+/** Initial first-off status of a new task: only a machine step has a setup to approve. */
+// The QC gate on the first piece / trial batch is switched off for the shop: pieces are recorded straight away and
+// the setter measures them on the tablet (the readings still fill the setting approval and inspection reports).
+// The flow behind it (request → QC decides) stays for tasks that already carry it.
+export const initialFirstOff = (_op: { isExternal: boolean; operationType: string | null; workType?: string | null }): FirstOffStatus =>
+  'NOT_REQUIRED'
 
 /** Task statuses that are finished — no more actions. */
 export const TERMINAL_TASK: TaskStatus[] = ['DONE', 'CANCELLED']

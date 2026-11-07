@@ -12,6 +12,7 @@ import { findPrimaryRevision } from '../drawingLinks'
 import { planProcessForRevision, loadRevision, assertPlanSource, dimensionColumns, balloonOrder, cut } from '../engineeringFlow'
 import type { ConfirmPlanBody } from '../engineering.types'
 import { resolvePlanTools } from '../planTools'
+import { stepFieldsFor, workTypeOf } from '@/modules/master/stepWork'
 
 export const processPlanController = {
   /** AI step: runs as a background job — the response is { jobId }, poll GET /ai-jobs/:jobId. */
@@ -36,7 +37,7 @@ export const processPlanController = {
 
       const { routingId, createdTools } = await db.transaction(async tx => {
         // Resolve every operation against the master (code → name), creating missing master entries
-        const master = await tx.select({ id: operations.id, code: operations.code, name: operations.name }).from(operations)
+        const master: { id: string; code: string; name: string; operationType?: string | null }[] = await tx.select({ id: operations.id, code: operations.code, name: operations.name, operationType: operations.operationType }).from(operations)
         const codes = new Set(master.map(m => m.code.toUpperCase()))
         const operationIds: string[] = []
         for (const op of body.operations) {
@@ -51,7 +52,7 @@ export const processPlanController = {
           const [created] = await tx.insert(operations).values({
             code, name: op.operationName.trim().slice(0, 255), operationType: op.operationType,
             description: 'Created from AI process plan',
-          }).returning({ id: operations.id, code: operations.code, name: operations.name })
+          }).returning({ id: operations.id, code: operations.code, name: operations.name, operationType: operations.operationType })
           master.push(created)
           operationIds.push(created.id)
         }
@@ -75,7 +76,8 @@ export const processPlanController = {
           .sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([i], rank) => [i, rank + 1]))
         const inserted = await tx.insert(routingOperations).values(body.operations.map((op, i) => {
           const fixtureLong = op.fixtureNote && op.fixtureNote.length > 100
-          return {
+          const kind = workTypeOf({ isExternal: op.isExternal }, master.find(m => m.id === operationIds[i])?.operationType)
+          return stepFieldsFor(kind, {
             routingId: routing.id,
             sequence: stepNo.get(i)!,
             operationId: operationIds[i],
@@ -98,7 +100,7 @@ export const processPlanController = {
               planTools.perOp[i].instruments.length ? `Check with: ${planTools.perOp[i].instruments.join(', ')}` : null,
               op.reasoning ? `Planning note: ${op.reasoning}` : null,
             ].filter(Boolean).join('\n\n') || null,
-          }
+          })
         })).returning({ id: routingOperations.id })
 
         const toolRows = inserted.flatMap((o, i) => planTools.perOp[i].rows.map(r => ({ ...r, routingOperationId: o.id })))

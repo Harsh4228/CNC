@@ -3,7 +3,8 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { ColumnDef } from '@tanstack/react-table'
-import { Send } from 'lucide-react'
+import { Factory, Send } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
@@ -21,6 +22,8 @@ type Lot = {
   id: string; lotNo: string; itemId: string; itemCode: string; itemName: string; unit: string
   ownerType: 'OWN' | 'CUSTOMER'; customerName: string | null; qtyReceived: string; qtyAvailable: string
   status: string; storageLocation: string | null; supplierLotNo: string | null; certificateFile: string | null; receiptNo: string; challanNo: string; challanDate: string
+  /** Issued from this lot to open work orders: which work order, which production lot, how many */
+  inProduction: { woId: string; woNo: string; lotNo: string | null; status: string; qty: number }[]
 }
 type IssueForm = { woId: string; qty: string }
 
@@ -31,6 +34,8 @@ export function ItemStockTab() {
   const qc = useQueryClient()
   const [owner, setOwner] = useState<'ALL' | 'OWN' | 'CUSTOMER'>('ALL')
   const [issuing, setIssuing] = useState<Lot | null>(null)
+  const [making, setMaking] = useState<Lot | null>(null)
+  const canPlan = usePermissions().can('production.edit')
   const canCorrect = usePermissions().can('stores.edit')
   const [correcting, setCorrecting] = useState<Lot | null>(null)
   const [delta, setDelta] = useState('')
@@ -95,6 +100,26 @@ export function ItemStockTab() {
         </div>
       ), accessorFn: (record) => [record?.qtyReceived, record?.unit, record?.qtyAvailable].filter(value => value !== null && value !== undefined).join(' ')},
     {
+      id: 'inProduction', header: 'In production', size: 220,
+      cell: ({ row: { original: r } }) => {
+        const list = r.inProduction ?? []
+        if (!list.length) return <span className="text-xs text-muted-foreground">—</span>
+        const total = list.reduce((s, w) => s + w.qty, 0)
+        return (
+          <div className="space-y-0.5 text-xs">
+            <p className="font-semibold">{formatQty(total, r.unit)}</p>
+            {list.map((w) => (
+              <p key={w.woId} className="text-muted-foreground">
+                <Link to={`/production/work-orders/${w.woId}`} className="font-mono text-primary hover:underline" onClick={(e) => e.stopPropagation()}>{w.woNo}</Link>
+                {w.lotNo && <> · lot <span className="font-mono">{w.lotNo}</span></>}: {formatQty(w.qty, r.unit)}
+              </p>
+            ))}
+          </div>
+        )
+      },
+      accessorFn: (r) => (r.inProduction ?? []).map((w) => `${w.woNo} ${w.lotNo ?? ''}`).join(' '),
+    },
+    {
       id: 'challan', header: 'Challan',
       cell: ({ row: { original: r } }) => (
         <div className="text-xs"><p className="font-mono">{r.challanNo}</p><p className="text-muted-foreground">{formatDate(r.challanDate)}</p></div>
@@ -107,12 +132,17 @@ export function ItemStockTab() {
       accessorFn: (record) => (record?.certificateFile ? 'Yes' : 'No'),
     },
     {
-      id: 'actions', header: '',
+      id: 'actions', header: '', size: 200, enableResizing: false,
       cell: ({ row: { original: r } }) => (
-        <div className="flex gap-1">
+        <div className="flex flex-col items-stretch gap-1">
           <Button variant="outline" size="sm" disabled={r.status !== 'AVAILABLE'} onClick={() => { reset({ woId: '', qty: '' }); setIssuing(r) }}>
             <Send className="mr-1 h-3 w-3" />Issue
           </Button>
+          {canPlan ? (
+            <Button variant="outline" size="sm" disabled={r.status !== 'AVAILABLE' || Number(r.qtyAvailable) <= 0} onClick={() => setMaking(r)}>
+              <Factory className="mr-1 h-3 w-3" />Make work order
+            </Button>
+          ) : null}
           {canCorrect && <Button variant="ghost" size="sm" onClick={() => { setDelta(''); setReason(''); setCorrecting(r) }}>Correct</Button>}
         </div>
       ),
@@ -195,6 +225,81 @@ export function ItemStockTab() {
           <FormField label="Reason" required><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Counted 48 on the shelf" aria-label="Reason" /></FormField>
         </div>
       </Modal>
+      <MakeWorkOrderDialog lot={making} onClose={() => setMaking(null)} />
     </div>
+  )
+}
+
+/**
+ * Item Stock → Make work order: a work order for this item with the quantity and the production lot number the
+ * planner enters; the pieces leave this stock lot at once and show under "In production".
+ */
+function MakeWorkOrderDialog({ lot, onClose }: { lot: Lot | null; onClose: () => void }) {
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const [qty, setQty] = useState('')
+  const [lotNo, setLotNo] = useState('')
+  const [dueDate, setDueDate] = useState('')
+  const [priority, setPriority] = useState('NORMAL')
+  const available = Number(lot?.qtyAvailable ?? 0)
+  const whole = isPieceUnit(lot?.unit)
+  const [shownFor, setShownFor] = useState<string | null>(null)
+  if (lot && shownFor !== lot.id) {
+    setShownFor(lot.id); setQty(String(available)); setLotNo(''); setDueDate(''); setPriority('NORMAL')
+  }
+  const n = Number(qty)
+  const qtyError = !qty ? 'Required' : !(n > 0) ? 'More than 0' : whole && !Number.isInteger(n) ? 'Whole pieces only' : n > available ? `Only ${available} available` : undefined
+  const lotError = !lotNo.trim() ? 'Required' : !/^[A-Za-z0-9][A-Za-z0-9/_.-]*$/.test(lotNo.trim()) ? 'Letters, digits and - / _ . only' : undefined
+
+  const make = useMutation({
+    mutationFn: () => productionApi.createWorkOrder({
+      itemId: lot!.itemId, qty: n, lotNo: lotNo.trim(), fromItemLotId: lot!.id,
+      dueDate: dueDate || undefined, priority,
+    }),
+    onSuccess: (wo: { id: string; woNo: string }) => {
+      for (const k of ['item-lots', 'item-stock-ledger', 'work-orders']) qc.invalidateQueries({ queryKey: [k] })
+      toast({ title: `${wo.woNo} created`, description: `${n} pcs taken from ${lot!.lotNo} into lot ${lotNo.trim()}. Release it to start production.` })
+      onClose()
+      navigate(`/production/work-orders/${wo.id}`)
+    },
+    onError: (e: { response?: { data?: { message?: string } } }) => toast({ title: 'Work order not created', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
+
+  return (
+    <Modal
+      open={!!lot}
+      onOpenChange={(o) => { if (!o) onClose() }}
+      title="Make work order"
+      description={lot ? `${lot.itemCode} · ${lot.itemName} · from stock lot ${lot.lotNo} (${formatQty(lot.qtyAvailable, lot.unit)} available)` : ''}
+      footer={<>
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button onClick={() => make.mutate()} disabled={make.isPending || !!qtyError || !!lotError}>{make.isPending ? 'Creating…' : 'Create work order'}</Button>
+      </>}
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <FormField label={`Quantity (${lot?.unit ?? 'pcs'})`} required error={qty ? qtyError : undefined} hint="Taken out of this stock lot now">
+            <Input aria-label="Work order quantity" type="number" min="1" step={whole ? 1 : 0.001} value={qty} onChange={(e) => setQty(e.target.value)} />
+          </FormField>
+          <FormField label="Production lot no." required error={lotNo ? lotError : undefined} hint="Unique. Pieces, tasks, finished goods and dispatch carry it">
+            <Input aria-label="Production lot number" className="font-mono uppercase" value={lotNo} onChange={(e) => setLotNo(e.target.value.toUpperCase())} placeholder="e.g. PI1729-2611-01" />
+          </FormField>
+          <FormField label="Due date">
+            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          </FormField>
+          <FormField label="Priority">
+            <Select value={priority} onValueChange={setPriority}>
+              <SelectTrigger aria-label="Priority"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((p) => <SelectItem key={p} value={p}>{p.charAt(0) + p.slice(1).toLowerCase()}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </FormField>
+        </div>
+        <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+          The operations come from the item's routing when you release the work order. Stock goes down now and shows here under "In production" until the work order is done.
+        </p>
+      </div>
+    </Modal>
   )
 }

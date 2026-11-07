@@ -41,6 +41,8 @@ export const users = pgTable('users', {
   employeeId: uuid('employee_id').references(() => employees.id),
   // Set for an initial password (new account or HR reset): the user must choose their own before using the app
   mustChangePassword: boolean('must_change_password').notNull().default(false),
+  /** Optional photo (Admin → Users); shown in the user list, the top bar and the tablet login. An upload path. */
+  photoUrl: varchar('photo_url', { length: 500 }),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),

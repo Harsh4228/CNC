@@ -12,6 +12,8 @@ import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { MaterialCombobox } from '@/components/shared/MaterialCombobox'
+import { ItemCombobox } from '@/components/shared/ItemCombobox'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -22,8 +24,11 @@ import { toast } from '@/components/ui/use-toast'
 import { procurementApi } from '@/lib/api'
 import { formatDate, formatCurrency, formatDateTime, formatQty, isPieceUnit } from '@/lib/utils'
 
+/** What a PO line buys: a raw material, a bought item (casting, forging, bought part) or a service */
+type LineKind = 'MATERIAL' | 'ITEM' | 'OTHER'
 type AddItemForm = {
   materialId: string
+  itemId: string
   description: string
   qty: string
   unitPrice: string
@@ -61,14 +66,16 @@ export default function PurchaseOrderDetail() {
     queryKey: ['po', id],
     queryFn: () => procurementApi.getPurchaseOrder(id!),
     enabled: !!id,
-    select: (d: any) => d,
+    // An item line shows like a material line (name, code, unit); isItem tells them apart
+    select: (d: any) => d && { ...d, items: (d.items ?? []).map((i: any) => ({ ...i, material: i.material ?? i.item, isItem: !!i.item })) },
   })
 
   // Add Item form
-  const { register: regItem, handleSubmit: submitItem, control: ctrlItem, reset: resetItem, watch: watchItem, formState: { errors: itemErrors } } = useForm<AddItemForm>({
-    defaultValues: { materialId: '', description: '', qty: '', unitPrice: '', taxPct: '18', notes: '' },
+  const { register: regItem, handleSubmit: submitItem, control: ctrlItem, reset: resetItem, watch: watchItem, setValue: setValueItem, formState: { errors: itemErrors } } = useForm<AddItemForm>({
+    defaultValues: { materialId: '', itemId: '', description: '', qty: '', unitPrice: '', taxPct: '18', notes: '' },
   })
-  const matId = watchItem('materialId')
+  const [kind, setKind] = useState<LineKind>('MATERIAL')
+  const matId = watchItem('materialId') || watchItem('itemId')
   const [pickedMat, setPickedMat] = useState<{ unit: string; weightPerPieceKg?: string | null } | null>(null)
   const qtyUnit = pickedMat?.unit
   const qtyWhole = isPieceUnit(qtyUnit)
@@ -82,7 +89,8 @@ export default function PurchaseOrderDetail() {
 
   const addItemMutation = useMutation({
     mutationFn: (form: AddItemForm) => procurementApi.addPoItem(id!, {
-      materialId: form.materialId || null,
+      materialId: kind === 'MATERIAL' ? form.materialId || null : null,
+      itemId: kind === 'ITEM' ? form.itemId || null : null,
       description: form.description || null,
       qty: form.qty,
       unitPrice: form.unitPrice,
@@ -201,7 +209,7 @@ export default function PurchaseOrderDetail() {
             )}
             {canReceive && (
               <Button onClick={openReceiveModal}>
-                <Truck className="mr-2 h-4 w-4" />Receive Material
+                <Truck className="mr-2 h-4 w-4" />Receive
               </Button>
             )}
             {canClose && (
@@ -363,12 +371,12 @@ export default function PurchaseOrderDetail() {
       {/* Add Line Item Modal */}
       <Modal
         open={addItemOpen}
-        onOpenChange={(o) => { setAddItemOpen(o); if (!o) { resetItem(); setPickedMat(null) } }}
+        onOpenChange={(o) => { setAddItemOpen(o); if (!o) { resetItem(); setPickedMat(null); setKind('MATERIAL') } }}
         title="Add Line Item"
-        description="Add a material or service to this purchase order."
+        description="Add a material, a bought item or a service to this purchase order."
         footer={
           <>
-            <Button variant="outline" onClick={() => { setAddItemOpen(false); resetItem(); setPickedMat(null) }}>Cancel</Button>
+            <Button variant="outline" onClick={() => { setAddItemOpen(false); resetItem(); setPickedMat(null); setKind('MATERIAL') }}>Cancel</Button>
             <Button
               onClick={submitItem((d) => addItemMutation.mutate(d))}
               disabled={addItemMutation.isPending}
@@ -379,7 +387,29 @@ export default function PurchaseOrderDetail() {
         }
       >
         <div className="space-y-4">
-          <FormField label="Material (optional — leave blank for service/labour)">
+          <FormField label="What are you buying?">
+            <div className="grid grid-cols-3 gap-2">
+              {([['MATERIAL', 'Material', 'Bar, plate, consumables'], ['ITEM', 'Bought item', 'Casting, forging, bought part'], ['OTHER', 'Service / other', 'Job work, labour']] as const).map(([k, label, sub]) => (
+                <button key={k} type="button" aria-pressed={kind === k}
+                  onClick={() => { setKind(k); setValueItem('materialId', ''); setValueItem('itemId', ''); setPickedMat(k === 'ITEM' ? { unit: 'pcs' } : null) }}
+                  className={cn('rounded-md border px-3 py-2 text-left text-sm', kind === k ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted')}>
+                  <span className="block font-medium">{label}</span>
+                  <span className="block text-xs text-muted-foreground">{sub}</span>
+                </button>
+              ))}
+            </div>
+          </FormField>
+          {kind === 'ITEM' && (
+            <FormField label="Item" required hint="Received into Item Stock as a lot when you book the GRN">
+              <Controller
+                control={ctrlItem}
+                name="itemId"
+                rules={{ validate: (v) => kind !== 'ITEM' || !!v || 'Select the item' }}
+                render={({ field }) => <ItemCombobox value={field.value} onChange={(id) => field.onChange(id)} />}
+              />
+            </FormField>
+          )}
+          {kind === 'MATERIAL' && <FormField label="Material">
             <Controller
               control={ctrlItem}
               name="materialId"
@@ -391,7 +421,7 @@ export default function PurchaseOrderDetail() {
                 />
               )}
             />
-          </FormField>
+          </FormField>}
           <FormField label="Description">
             <Input {...regItem('description')} placeholder="e.g. MS Round Bar 50mm, Turning job work..." />
           </FormField>
@@ -446,7 +476,7 @@ export default function PurchaseOrderDetail() {
       <Modal
         open={receiveOpen}
         onOpenChange={(o) => { setReceiveOpen(o); if (!o) resetRcv() }}
-        title="Receive Material — Create GRN"
+        title="Receive — Create GRN"
         description={`GRN for PO ${po.poNo}. Enter delivery challan details and inspection quantities.`}
         footer={
           <>
@@ -509,9 +539,9 @@ export default function PurchaseOrderDetail() {
                       <FormField label="Storage Location">
                         <Input {...regRcv(`items.${idx}.storageLocation`)} placeholder="Rack A-3, Bin 12..." />
                       </FormField>
-                      <FormField label="Expiry Date">
+                      {!poItem?.isItem && <FormField label="Expiry Date">
                         <Input {...regRcv(`items.${idx}.expiryDate`)} type="date" />
-                      </FormField>
+                      </FormField>}
                     </div>
                   )}
                 </div>

@@ -1,7 +1,7 @@
 import { DataTable } from '@/components/shared/DataTable'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ClipboardCheck, ExternalLink, Clock, Wrench, PauseCircle, Cog } from 'lucide-react'
+import { ArrowLeft, ClipboardCheck, ExternalLink, Clock, Wrench, PauseCircle, Cog, FileDown } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -16,6 +16,13 @@ import { FirstOffBadge, TaskStatusBadge } from '@/components/quality/first-off/b
 import type { BoardOperation, TaskSummary, WorkOrderBoard } from '@/types/production'
 import type { JobTimeline, JobTimeSummary as JobTimeSummaryType, ActivityType } from '@/types/index'
 import { PiecesMatrix } from '@/components/production/board/PiecesMatrix'
+import { AssignTaskDialog } from '@/components/production/board/AssignTaskDialog'
+import { InspectionSheetDialog } from '@/components/production/board/InspectionSheetDialog'
+import { TASK_CLOSED } from '@/components/production/board/boardUi'
+import { usePermissions } from '@/hooks/usePermissions'
+import { workTypeOf } from '@/lib/workType'
+import { Cpu } from 'lucide-react'
+import { useState } from 'react'
 
 const errMsg = (e: unknown) =>
   (e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Could not load this job card'
@@ -80,6 +87,7 @@ export default function JobCardDetail() {
   const qc = useQueryClient()
   const { data: jc, error, isLoading } = useQuery({ queryKey: ['job-card', id], queryFn: () => productionApi.getJobCard(id!), enabled: !!id })
   const woId: string | undefined = jc?.woId
+  const [docsOpen, setDocsOpen] = useState(false)
   const { data: board, isError: boardFailed } = useQuery<WorkOrderBoard>({
     queryKey: ['wo-board', woId],
     queryFn: () => productionApi.getBoard(woId!),
@@ -141,14 +149,21 @@ export default function JobCardDetail() {
                 <ExternalLink className="mr-2 h-4 w-4" />Work order
               </Button>
             )}
-            {jc?.id && !jc?.isExternal && (
+            {jc?.id && board && workTypeOf(board.operations.find((o) => o.id === jc.id) ?? jc) === 'MACHINE' && (
               <Button variant="outline" onClick={() => navigate(`/quality/setting-approval?jobCardId=${jc.id}`)}>
                 <ClipboardCheck className="mr-2 h-4 w-4" />Setting approval
+              </Button>
+            )}
+            {woId && !jc?.isExternal && (
+              <Button variant="outline" onClick={() => setDocsOpen(true)}>
+                <FileDown className="mr-2 h-4 w-4" />Quality reports
               </Button>
             )}
           </div>
         }
       />
+
+      {woId && <InspectionSheetDialog woId={woId} jobCardId={jc?.id} open={docsOpen} onClose={() => setDocsOpen(false)} />}
 
       {/* Info cards row */}
       <div className="grid gap-6 md:grid-cols-3">
@@ -165,7 +180,8 @@ export default function JobCardDetail() {
             <Row label="Operation">{opLabel.trim() === 'Op' ? '—' : opLabel}</Row>
             {taskMode ? (
               <>
-                <Row label="Machine type">{op?.machineType?.replace(/_/g, ' ') || (op?.isExternal ? 'Outsourced' : '—')}</Row>
+                <Row label="Done by">{op ? (workTypeOf(op) === 'OUTSIDE' ? 'Outside — vendor' : workTypeOf(op) === 'MANUAL' ? 'In-house — no machine' : 'Machine') : '—'}</Row>
+                {op && workTypeOf(op) === 'MACHINE' && <Row label="Machine type">{op.machineType?.replace(/_/g, ' ') || 'Any machine'}</Row>}
                 <Row label="Tasks">{op?.tasks.length ?? 0}</Row>
               </>
             ) : (
@@ -504,8 +520,9 @@ function OperationFlowBanner({ operations, currentId }: { operations: BoardOpera
                   <StatusBadge status={op.status} />
                 </div>
                 {op.name && <p className="mt-0.5 truncate text-xs text-muted-foreground" title={op.name}>{op.name}</p>}
-                {op.isExternal && <p className="mt-0.5 text-xs text-purple-700">Outsourced</p>}
-                {op.machineType && !op.isExternal && <p className="mt-0.5 text-xs text-muted-foreground">{op.machineType.replace(/_/g, ' ')}</p>}
+                {workTypeOf(op) === 'OUTSIDE' && <p className="mt-0.5 text-xs text-purple-700">Outside</p>}
+                {workTypeOf(op) === 'MANUAL' && <p className="mt-0.5 text-xs text-emerald-700">In-house · no machine</p>}
+                {op.machineType && workTypeOf(op) === 'MACHINE' && <p className="mt-0.5 text-xs text-muted-foreground">{op.machineType.replace(/_/g, ' ')}</p>}
                 <div className="mt-2 space-y-0.5 text-xs">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Planned</span>
@@ -551,6 +568,7 @@ function OperationFlowBanner({ operations, currentId }: { operations: BoardOpera
 
 function machineLabel(t: TaskSummary) {
   if (t.isExternal) return t.vendor?.name ? `Vendor · ${t.vendor.name}` : 'Outsourced'
+  if (workTypeOf(t) === 'MANUAL') return 'In-house · no machine'
   if (!t.machine) return null
   return [t.machine.code, t.machine.name].filter(Boolean).join(' · ')
 }
@@ -558,6 +576,10 @@ function machineLabel(t: TaskSummary) {
 /** The tasks of this operation (from the work order board) */
 function OperationTasks({ op, woId, woNo }: { op: BoardOperation; woId: string; woNo?: string }) {
   const tasks = op.tasks
+  const { can } = usePermissions()
+  const [changing, setChanging] = useState<TaskSummary | null>(null)
+  // Only machine work changes machine
+  const mayChange = (t: TaskSummary) => can('production.edit') && workTypeOf(op) === 'MACHINE' && !TASK_CLOSED.includes(t.status)
   const waitingQc = tasks.some((t) => t.firstOffStatus === 'REQUESTED')
   return (
     <Card>
@@ -565,7 +587,7 @@ function OperationTasks({ op, woId, woNo }: { op: BoardOperation; woId: string; 
         <div className="space-y-1.5">
           <CardTitle>Tasks</CardTitle>
           <CardDescription>
-            Each task is a set of pieces on one machine with one operator. Assign, split or move pieces on the{' '}
+            Each task is a set of pieces on one machine. Change its machine or share its pieces across several machines with "Change machine(s)"; split or move pieces on the{' '}
             <Link to={`/production/work-orders/${woId}`} className="font-medium text-primary hover:underline">work order {woNo ?? ''}</Link>.
           </CardDescription>
         </div>
@@ -625,11 +647,20 @@ function OperationTasks({ op, woId, woNo }: { op: BoardOperation; woId: string; 
                         const t = row.original;
                         return <div><FirstOffBadge status={t.firstOffStatus}/></div>;
                     }
+                },
+                {
+                    id: 'change', header: '', enableSorting: false, cell: ({ row }) => {
+                        const t = row.original;
+                        return mayChange(t) && t.readyQty + t.waitingQty > 0
+                          ? <Button variant="outline" size="sm" onClick={() => setChanging(t)}><Cpu className="mr-1.5 h-3.5 w-3.5" />Change machine(s)</Button>
+                          : null;
+                    }
                 }
             ]} />
           </div>
         )}
       </CardContent>
+      <AssignTaskDialog task={changing} focus="machine" onClose={() => setChanging(null)} />
     </Card>
   )
 }

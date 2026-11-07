@@ -5,6 +5,7 @@
 //
 // Called from the production task controller (send) and from the setting approval controller (decide).
 import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { syncSettingObservations } from './taskMeasurements'
 import { db } from '@/config/database'
 import {
   lotTasks, settingApprovals, settingMachineParams, settingProductParams, jobCards, workOrders, items, productionLots,
@@ -79,6 +80,8 @@ export const sendTrialForApproval = async (tx: Db, task: Task, operatorId: strin
     firstOffStatus: 'REQUESTED', firstOffPieceId: trial.pieceIds[0] ?? null, firstOffRequestedAt: now,
     firstOffBy: null, firstOffAt: null, firstOffNote: null, settingApprovalId: sa.id, updatedAt: now,
   }).where(eq(lotTasks.id, task.id))
+  // The readings the operator took on the setting pieces go straight into the report's observations
+  await syncSettingObservations(tx, task.id)
   await recomputeWorkOrder(tx, task.woId)
   return { settingApprovalId: sa.id, approvalNo, trialPieceIds: trial.pieceIds, qty: trial.qty }
 }

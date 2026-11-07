@@ -66,9 +66,9 @@ describe('taskRules — piece state machine', () => {
     expect(TERMINAL_TASK).toEqual(['DONE', 'CANCELLED'])
   })
 
-  test('initialFirstOff: empty operation type behaves like unknown (first-off needed)', () => {
-    expect(initialFirstOff({ isExternal: false, operationType: '' })).toBe('PENDING')
-    expect(initialFirstOff({ isExternal: false, operationType: 'inspection' })).toBe('PENDING') // case-sensitive
+  test('initialFirstOff: the QC gate is off — no operation type starts with a first-off to wait for', () => {
+    expect(initialFirstOff({ isExternal: false, operationType: '' })).toBe('NOT_REQUIRED')
+    expect(initialFirstOff({ isExternal: false, operationType: 'inspection' })).toBe('NOT_REQUIRED')
   })
 })
 

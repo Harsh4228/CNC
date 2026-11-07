@@ -8,6 +8,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { cn, formatDate } from '@/lib/utils'
 import type { TaskSummary } from '@/types/production'
 import { FirstOffBadge, PriorityBadge, QtyBar, TaskStatusBadge, isWoOverdue, humanize } from './boardUi'
+import { Hand } from 'lucide-react'
+import { workTypeOf } from '@/lib/workType'
 
 export function TaskCard({ task, menu, showWo, toolbar, className }: {
   task: TaskSummary
@@ -65,6 +67,10 @@ export function TaskCard({ task, menu, showWo, toolbar, className }: {
           <div className="flex items-center gap-1.5"><Truck className="h-3.5 w-3.5 text-muted-foreground" />
             {task.vendor?.name ? <span className="font-medium">{task.vendor.name}</span> : <span className="text-amber-700">No vendor yet</span>}
           </div>
+        ) : workTypeOf(task) === 'MANUAL' ? (
+          <div className="flex items-center gap-1.5"><Hand className="h-3.5 w-3.5 text-emerald-700" />
+            <span className="font-medium text-emerald-800">In-house</span><span className="text-muted-foreground">· no machine</span>
+          </div>
         ) : (
           <div className="flex items-center gap-1.5"><Cpu className="h-3.5 w-3.5 text-muted-foreground" />
             {task.machine ? <span className="font-medium">{task.machine.code}{task.machine.name ? <span className="font-normal text-muted-foreground"> · {task.machine.name}</span> : null}</span>
@@ -73,7 +79,7 @@ export function TaskCard({ task, menu, showWo, toolbar, className }: {
         )}
         {!task.isExternal && (
           <div className="flex items-center gap-1.5"><User className="h-3.5 w-3.5 text-muted-foreground" />
-            {task.operator?.name ? <span>{task.operator.name}</span> : <span className="text-muted-foreground">No operator</span>}
+            {task.operator?.name ? <span>{task.operator.name}</span> : <span className="text-muted-foreground">{workTypeOf(task) === 'MANUAL' ? 'Any operator takes it' : 'Any operator at the machine'}</span>}
           </div>
         )}
         {showWo && task.dueDate && (

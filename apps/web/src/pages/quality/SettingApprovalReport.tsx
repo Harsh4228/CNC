@@ -22,6 +22,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
 import { formatDateTime } from '@/lib/utils'
+import { printInNewWindow, qualityDocument, settingApprovalPart, type PrintContext } from '@/lib/qualityDocs'
+import { useAuth } from '@/hooks/useAuth'
+import { useTenantSettings } from '@/hooks/useTenantSettings'
 
 const STATUS_COLORS: Record<string, string> = {
   PENDING: 'bg-yellow-100 text-yellow-800',
@@ -36,7 +39,6 @@ const STATUS_LABELS: Record<string, string> = {
   REJECTED: 'Rejected',
 }
 
-const OBS = 8
 const ALL_STATUSES = 'all'
 
 type SAListItem = {
@@ -55,46 +57,19 @@ type SADetail = SAListItem & {
   machineParams: any[]; productParams: any[]
 }
 
-/** Printable F-QA-11 sheet of a saved report. */
-function printReport(sa: SADetail) {
-  const e = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  const head = [
-    ['Approval No', sa.approvalNo], ['Date', sa.date?.split('T')[0]], ['Status', STATUS_LABELS[sa.status] ?? sa.status],
-    ['Item Code', sa.itemCode], ['Item Name', sa.itemName], ['Part No', sa.partNo], ['Material', sa.material],
-    ['Heat No', sa.heatNo], ['Lot No', sa.lotNo], ['Machine', sa.machineCode || sa.machineName], ['Operator', sa.operatorName],
-  ]
-  const machine = (sa.machineParams ?? []).map(p => `<tr><td>${e(p.seqNo)}</td><td>${e(p.tooling)}</td><td>${e(p.rpm)}</td><td>${e(p.feed)}</td><td>${e(p.coolantRatio)}</td><td>${e(p.checkPressure)}</td><td>${e(p.remarks)}</td></tr>`).join('')
-  const product = (sa.productParams ?? []).map(p => {
-    const obs = Array.from({ length: OBS }, (_, j) => {
-      const v = p.observations?.[j]
-      const ng = p.observationResults?.[j] === 'NG'
-      return `<td class="c${ng ? ' ng' : ''}">${e(v ?? '')}</td>`
-    }).join('')
-    return `<tr><td>${e(p.seqNo)}</td><td>${e(p.productCharacteristic)}</td><td>${e(p.productSpecification)}</td><td class="c">${e(p.toleranceUpperMm ?? '')}</td><td class="c">${e(p.toleranceLowerMm ?? '')}</td><td>${e(p.instrument)}</td>${obs}<td class="c"><b>${e(p.result ?? '')}</b></td></tr>`
-  }).join('')
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${e(sa.approvalNo)} — Setting Approval</title><style>
-  body{font-family:Arial,sans-serif;font-size:11px;padding:18px;color:#111}
-  h1{font-size:16px;text-align:center;margin:0}h2{font-size:11px;text-align:center;color:#555;margin:2px 0 12px;font-weight:normal}
-  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 14px;margin-bottom:12px}.lbl{font-size:8.5px;color:#777;text-transform:uppercase}.val{font-weight:bold}
-  table{width:100%;border-collapse:collapse;margin-bottom:12px}th,td{border:1px solid #999;padding:3px 5px;vertical-align:top}th{background:#eee;font-size:10px}
-  .c{text-align:center}.ng{background:#fde2e2;color:#b00;font-weight:bold}h3{font-size:12px;margin:10px 0 4px}
-  .sig{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:26px}.sig div{border-top:1px solid #333;padding-top:4px;text-align:center}
-  @media print{body{padding:0}}</style></head><body>
-  <h1>SETTING APPROVAL REPORT</h1><h2>Form F-QA-11 — first-off / setting approval</h2>
-  <div class="grid">${head.map(([l, v]) => `<div><div class="lbl">${e(l)}</div><div class="val">${e(v || '—')}</div></div>`).join('')}</div>
-  <h3>Machine settings</h3><table><thead><tr><th>Seq</th><th>Tooling</th><th>RPM</th><th>Feed</th><th>Coolant</th><th>Check pressure</th><th>Remarks</th></tr></thead><tbody>${machine || '<tr><td colspan="7" class="c">—</td></tr>'}</tbody></table>
-  <h3>Product characteristics</h3><table><thead><tr><th>Seq</th><th>Characteristic</th><th>Specification</th><th>Upper limit</th><th>Lower limit</th><th>Instrument</th>${Array.from({ length: OBS }, (_, j) => `<th>${j + 1}</th>`).join('')}<th>Result</th></tr></thead><tbody>${product || `<tr><td colspan="${7 + OBS}" class="c">—</td></tr>`}</tbody></table>
-  ${sa.remarks ? `<p><b>Remarks:</b> ${e(sa.remarks)}</p>` : ''}${sa.rejectionReason ? `<p><b>Rejected${sa.rejectedByName ? ` by ${e(sa.rejectedByName)}` : ''}${sa.rejectedAt ? ` on ${e(formatDateTime(sa.rejectedAt))}` : ''}:</b> ${e(sa.rejectionReason)}</p>` : ''}
-  <div class="sig"><div>Setter / Operator</div><div>Inspector${sa.inspectorApprovedAt ? `<br><b>${e(sa.inspectorName ?? '')}</b><br>${e(formatDateTime(sa.inspectorApprovedAt))}` : ''}</div><div>Quality${sa.qualityApprovedAt ? `<br><b>${e(sa.qualityName ?? '')}</b><br>${e(formatDateTime(sa.qualityApprovedAt))}` : ''}</div></div>
-  <script>window.onload=()=>window.print()</script></body></html>`
-  const w = window.open('', '_blank')
-  if (!w) { toast({ title: 'Allow pop-ups to print', variant: 'destructive' }); return }
-  w.document.write(html)
-  w.document.close()
+/** Printable F-QA-11 sheet of a saved report, or (null) the blank form */
+async function printReport(sa: SADetail | null, ctx: PrintContext) {
+  const ok = await printInNewWindow(() => qualityDocument(sa ? `${sa.approvalNo} — Setting Approval` : 'F-QA-11 — blank form', [settingApprovalPart(sa, false, ctx)]))
+  if (!ok) toast({ title: 'Allow pop-ups to print', variant: 'destructive' })
 }
 
 export default function SettingApprovalReport() {
   const tableQuery = useTableQuery('pages-quality-setting-approval-report')
+  const { user } = useAuth()
+  const printCtx: PrintContext = {
+    company: (useTenantSettings() as { company_name?: string }).company_name ?? '',
+    printedBy: user?.employeeCode ?? user?.username ?? user?.name ?? '',
+  }
 
 
   const qc = useQueryClient()
@@ -190,11 +165,14 @@ export default function SettingApprovalReport() {
         title="Setting Approval Report"
         description="First-off and setting approval workflow — Form F-QA-11"
         breadcrumbs={[{ label: 'Quality' }, { label: 'Setting Approval' }]}
-        actions={
+        actions={<>
+          <Button variant="outline" onClick={() => { void printReport(null, printCtx) }} title="The empty F-QA-11 form to fill in by hand">
+            <Printer className="mr-2 h-4 w-4" />Blank form
+          </Button>
           <Button onClick={() => navigate('/quality/setting-approval/new')}>
             <Plus className="mr-2 h-4 w-4" />New Setting Approval
           </Button>
-        }
+        </>}
       />
 
       {/* Filters */}
@@ -231,7 +209,7 @@ export default function SettingApprovalReport() {
                 {STATUS_LABELS[viewItem.status]}
               </span>
               <div className="flex gap-2">
-                <Button size="sm" variant="outline" onClick={() => printReport(viewItem)}>
+                <Button size="sm" variant="outline" onClick={() => { void printReport(viewItem, printCtx) }}>
                   <Printer className="mr-1 h-3 w-3" />Print F-QA-11
                 </Button>
                 {viewItem.status === 'PENDING' && (

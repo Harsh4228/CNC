@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { UserAvatar } from '@/components/shared/UserAvatar'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -10,7 +11,7 @@ import { startSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 type Machine = { id: string; code: string; name: string; machineType: string; currentStatus: string }
-type Operator = { id: string; code: string; name: string; designation?: string }
+type Operator = { id: string; code: string; name: string; designation?: string; photoUrl?: string | null }
 
 const STATUS_COLOR: Record<string, string> = {
   RUNNING: 'bg-emerald-500',
@@ -183,6 +184,7 @@ export default function TabletLogin() {
                   className="operator-choice min-h-24 min-w-0 rounded-xl border bg-card text-foreground shadow-sm flex flex-col items-center
                              justify-center gap-1 hover:border-primary hover:bg-primary/5 text-center p-4"
                 >
+                  <UserAvatar name={op.name} photo={op.photoUrl} className="mb-1 h-12 w-12 text-sm" />
                   <span className="max-w-full break-words font-semibold text-base leading-tight">{op.name}</span>
                   {op.designation && (
                     <span className="text-xs text-muted-foreground">{op.designation}</span>

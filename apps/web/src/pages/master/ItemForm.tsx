@@ -39,6 +39,7 @@ const schema = z.object({
   weightKg: z.string().optional(),
   rawMaterialId: z.string().optional(),
   handlingCharge: z.string().optional(),
+  hsnCode: z.string().optional(),
   startFrom: z.string().optional(),
   boughtPricePerPiece: z.string().optional(),
 }).refine(v => v.itemType !== 'JOB_WORK' || !!v.customerId, { path: ['customerId'], message: 'A job-work item needs its customer' })
@@ -176,8 +177,8 @@ export default function ItemForm() {
     mutationFn: async (d: FormData) => {
       // items.drawing_no mirrors the item's primary drawing, so it is never saved on the item itself:
       // with a drawing upload it becomes that drawing's number; otherwise drawings are added in the Drawings tab
-      const { revision, drawingNo, customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, startFrom, boughtPricePerPiece, ...rest } = d
-      const item = { ...rest, ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, startFrom, boughtPricePerPiece }) }
+      const { revision, drawingNo, customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece, ...rest } = d
+      const item = { ...rest, ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece }) }
       if (analysis) {
         return engineeringApi.createItemFromDrawing({
           item,

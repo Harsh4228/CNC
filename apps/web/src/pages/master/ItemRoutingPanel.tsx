@@ -23,13 +23,17 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ChevronDown, ChevronRight, X, Check,
   GitBranch, Wrench, Gauge, BookOpen, Star, History,
-  Cpu, Ruler, Sparkles, FileCode, ClipboardCheck,
+  Cpu, Ruler, Sparkles, FileCode, ClipboardCheck, Printer,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { toast } from '@/components/ui/use-toast'
-import { masterApi } from '@/lib/api'
+import { WORK_KINDS, workTypeOf } from '@/lib/workType'
+import { masterApi, qualityApi } from '@/lib/api'
+import { printInNewWindow, qualityDocument, settingApprovalPart, type PrintContext, type SettingApprovalDoc } from '@/lib/qualityDocs'
+import { useAuth } from '@/hooks/useAuth'
+import { useTenantSettings } from '@/hooks/useTenantSettings'
 import { NcProgramDialog } from './NcProgramDialog'
 import { RoutingHistoryDialog } from './RoutingHistoryDialog'
 import { PlanWithAiButton, DimensionLinksCard } from './RoutingPlanAndLinks'
@@ -79,7 +83,26 @@ function OperationCard({
   const navigate = useNavigate()
   // New Setting Approval Report (F-QA-11) filled from this step: tooling + linked dimensions
   const settingApproval = () => navigate(`/quality/setting-approval?routingOperationId=${op.id}`)
+  const { user } = useAuth()
+  const printCtx: PrintContext = {
+    company: (useTenantSettings() as { company_name?: string }).company_name ?? '',
+    printedBy: user?.employeeCode ?? user?.username ?? user?.name ?? '',
+  }
+  // Blank F-QA-11 of this step to fill in by hand: item, tooling and the linked dimensions with their limits
+  const printBlank = () => {
+    void printInNewWindow(async () => {
+      const p = await qualityApi.getSettingApprovalPrefill({ routingOperationId: op.id }) as {
+        header: Partial<SettingApprovalDoc>; context: { step: string }; machineParams: any[]; productParams: any[]; warnings: string[]
+      }
+      const doc: SettingApprovalDoc = { ...p.header, approvalNo: '', status: '', machineParams: p.machineParams, productParams: p.productParams }
+      return qualityDocument(`${p.header.itemCode ?? itemCode} ${p.context.step} — setting approval (blank)`, [settingApprovalPart(doc, true, printCtx)])
+    }).then((ok) => { if (!ok) toast({ title: 'Allow pop-ups to print', variant: 'destructive' }) })
+      .catch((e) => toast({ title: 'Sheet not ready', description: e?.response?.data?.message, variant: 'destructive' }))
+  }
 
+  // Machine / In-house / Outside: only machine steps have NC programs and setting approval
+  const kind = workTypeOf(op, op.operation?.operationType)
+  const KindIcon = WORK_KINDS[kind].icon
   const hasMachining = op.cuttingSpeedMmin || op.feedMmRev || op.depthOfCutMm || op.spindleRpm || op.coolantType || op.surfaceFinishRa
   const hasTools = (op.tools ?? []).length > 0
   const hasGauges = (op.gauges ?? []).length > 0
@@ -107,9 +130,9 @@ function OperationCard({
               {op.machineType}
             </Badge>
           )}
-          {op.isExternal && (
-            <Badge variant="secondary" className="text-xs shrink-0">External</Badge>
-          )}
+          <Badge variant="outline" className={`text-xs shrink-0 gap-1 ${WORK_KINDS[kind].tone}`}>
+            <KindIcon className="h-3 w-3" />{WORK_KINDS[kind].label}
+          </Badge>
         </span>
         <span className="flex items-center gap-2 text-xs text-muted-foreground shrink-0">
           {op.setupTimeMin && <span>Setup: {op.setupTimeMin} min</span>}
@@ -131,7 +154,7 @@ function OperationCard({
               <FileCode className="mr-1 h-3 w-3" />{op.ncProgramRef}
             </Badge>
           )}
-          {!op.isExternal && (
+          {kind === 'MACHINE' && (
             <span
               role="button"
               tabIndex={0}
@@ -143,7 +166,7 @@ function OperationCard({
               {op.ncProgramRef ? 'New NC Version' : 'NC Program'}
             </span>
           )}
-          {!op.isExternal && op.settingApprovalRequired !== false && (
+          {kind === 'MACHINE' && op.settingApprovalRequired !== false && (
             <span
               role="button"
               tabIndex={0}
@@ -154,6 +177,19 @@ function OperationCard({
             >
               <ClipboardCheck className="h-3 w-3" />
               Setting approval
+            </span>
+          )}
+          {kind === 'MACHINE' && op.settingApprovalRequired !== false && (
+            <span
+              role="button"
+              tabIndex={0}
+              title="Print the blank setting approval sheet of this step (tooling, characteristics and limits) to fill in by hand"
+              className="inline-flex h-6 items-center gap-1 rounded-md border border-teal-200 bg-white px-2 text-xs text-teal-800 hover:bg-teal-50"
+              onClick={(e) => { e.stopPropagation(); printBlank() }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); printBlank() } }}
+            >
+              <Printer className="h-3 w-3" />
+              Blank sheet
             </span>
           )}
         </span>
@@ -177,10 +213,8 @@ function OperationCard({
                 : null
             } />
             <InfoPill label="NC Prog" value={op.ncProgramRef} />
-            {!op.isExternal && op.settingApprovalRequired !== false && (
-              <InfoPill label="Setting approval" value="first 5 pcs" />
-            )}
-            {op.isExternal && <InfoPill label="Vendor" value={op.vendor?.name} />}
+            {kind === 'OUTSIDE' && <InfoPill label="Vendor" value={op.vendor?.name} />}
+            {kind === 'OUTSIDE' && op.vendorDays && <InfoPill label="Back in" value={`${op.vendorDays} days`} />}
           </div>
 
           {/* Machining parameters */}

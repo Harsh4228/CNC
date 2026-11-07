@@ -11,7 +11,8 @@ import { LIVE_CLIENT_ID } from '@/lib/live'
 import { serverNow, useElapsedSec } from '@/lib/serverClock'
 import { cn } from '@/lib/utils'
 import type { ActivityType } from '@/types'
-import type { TaskDetail, TaskPiece, TimerAnswer } from '@/types/production'
+import type { TaskDetail, TaskPiece, TimerAnswer, WorkTimer } from '@/types/production'
+import { useHotkeys } from '@/hooks/useHotkeys'
 import { ACTIVITY_LABEL, clock, errMsg, minutes, timerMutationKey, timerScope } from './taskUi'
 
 const ACTIVITIES: { key: ActivityType; icon: typeof Wrench; perPiece?: boolean }[] = [
@@ -34,7 +35,7 @@ const TONE: Record<ActivityType, string> = {
 }
 
 /** A timer tap: start an activity, or stop the running one (activity null). clientAt: the tap on the server clock. */
-interface Tap { activity: ActivityType | null; pieceId: string | null; serialNo: string | null; clientAt: string }
+interface Tap { activity: ActivityType | null; label?: string | null; pieceId: string | null; serialNo: string | null; clientAt: string }
 
 interface Props {
   taskId: string
@@ -49,17 +50,54 @@ interface Props {
   /** The task has a machine (setup and first-off are booked on it). Defaults to true. */
   hasMachine?: boolean
   onChanged: () => void
+  /** 'strip': one compact row for the job screen (clock + Setup · Load · Cycle · Unload · QC · Tool · Stop) */
+  variant?: 'card' | 'strip'
+  /** Strip: idle time counts from here when no timer has run yet (the task's start) */
+  idleSince?: string | null
+  /** Strip: the timer buttons as set up in Admin → Work timers (default: Setup, Load, Cycle, Unload, QC, Tool) */
+  timers?: WorkTimer[]
 }
+
+/** Clock for the narrow timer column: m:ss under an hour, "2h 05m" from an hour */
+const short = (sec: number) => {
+  const s = Math.max(0, Math.floor(sec))
+  if (s < 3600) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  const h = Math.floor(s / 3600)
+  return `${h}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`
+}
+
+/** Tailwind classes of the admin's timer colours (lit button / clock) */
+export const TIMER_TONE: Record<WorkTimer['color'], string> = {
+  violet: 'bg-violet-600', sky: 'bg-sky-600', emerald: 'bg-emerald-600', teal: 'bg-teal-600', amber: 'bg-amber-600',
+  orange: 'bg-orange-600', rose: 'bg-rose-600', slate: 'bg-slate-600', indigo: 'bg-indigo-600', lime: 'bg-lime-600',
+}
+const ICON_OF: Partial<Record<ActivityType, typeof Wrench>> = {
+  SETUP: Wrench, FIRST_PIECE: BadgeCheck, LOADING: ArrowDownToLine, CYCLE: Cog, UNLOADING: ArrowUpFromLine, INSPECTION: Ruler,
+  DEBURRING: Scissors, TOOL_CHANGE: RefreshCw, WAITING: Hourglass, OTHER: MoreHorizontal,
+}
+
+/** The strip's buttons, in shop-floor order */
+const STRIP: { key: ActivityType; label: string; icon: typeof Wrench; perPiece?: boolean }[] = [
+  { key: 'SETUP', label: 'Setup', icon: Wrench },
+  { key: 'LOADING', label: 'Load', icon: ArrowDownToLine, perPiece: true },
+  { key: 'CYCLE', label: 'Cycle', icon: Cog, perPiece: true },
+  { key: 'UNLOADING', label: 'Unload', icon: ArrowUpFromLine, perPiece: true },
+  { key: 'INSPECTION', label: 'QC', icon: Ruler, perPiece: true },
+  { key: 'TOOL_CHANGE', label: 'Tool', icon: RefreshCw },
+]
 
 /**
  * One running clock for the task: setup, first-off, loading, cycle … Starting one ends the previous.
  * A tap shows at once (the clock runs from the tap) while the server books it in the background; the server's
  * answer then replaces it. Clocks count on the server's clock (lib/serverClock), like the start times they show.
  */
-export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop = canAct, hasMachine = true, onChanged }: Props) {
+export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop = canAct, hasMachine = true, onChanged, variant = 'card', idleSince, timers }: Props) {
   const qc = useQueryClient()
   const current = timeline.current
   const runningSec = useElapsedSec(current?.startedAt)
+  // Idle: since the last timer ended, else since the task started
+  const lastEnd = timeline.recent.find((r) => !r.running && r.endedAt)?.endedAt ?? null
+  const idleSec = useElapsedSec(current ? null : lastEnd ?? idleSince ?? null)
   const [showLog, setShowLog] = useState(false)
 
   const setTimeline = (fn: (t: TaskDetail['timeline']) => TaskDetail['timeline']) =>
@@ -78,7 +116,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
     mutationFn: (t: Tap): Promise<TimerAnswer> => {
       const tap = { clientAt: t.clientAt, clientId: LIVE_CLIENT_ID }
       return t.activity
-        ? shopfloorApi.startTaskActivity(taskId, { ...tap, activity: t.activity, pieceId: t.pieceId })
+        ? shopfloorApi.startTaskActivity(taskId, { ...tap, activity: t.activity, label: t.label ?? null, pieceId: t.pieceId })
         : shopfloorApi.stopTaskActivity(taskId, tap)
     },
     onMutate: async (t) => {
@@ -88,7 +126,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
       await qc.cancelQueries({ queryKey: ['task', taskId] })   // a refetch already on the way would bring the old timer back
       setTimeline((tl) => ({
         ...tl,
-        current: t.activity ? { id: 'pending', activity: t.activity, startedAt: t.clientAt, pieceId: t.pieceId, serialNo: t.serialNo } : null,
+        current: t.activity ? { id: 'pending', activity: t.activity, label: t.label ?? null, startedAt: t.clientAt, pieceId: t.pieceId, serialNo: t.serialNo } : null,
       }))
     },
     onSuccess: (r) => {
@@ -116,10 +154,63 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
     perPiece && !piece ? `Select a piece first — ${ACTIVITY_LABEL[key].toLowerCase()} is booked on a piece`
       : (key === 'SETUP' || key === 'FIRST_PIECE') && !hasMachine ? `Pick a machine first — ${ACTIVITY_LABEL[key].toLowerCase()} is booked on a machine`
       : null
-  const tap = (activity: ActivityType | null, onPiece: TaskPiece | null) => timerMutation.mutate({
-    activity, pieceId: onPiece?.id ?? null, serialNo: onPiece?.serialNo ?? null, clientAt: new Date(serverNow()).toISOString(),
+  const tap = (activity: ActivityType | null, onPiece: TaskPiece | null, label?: string | null) => timerMutation.mutate({
+    activity, label: label ?? null, pieceId: onPiece?.id ?? null, serialNo: onPiece?.serialNo ?? null, clientAt: new Date(serverNow()).toISOString(),
   })
   const booked = Object.entries(timeline.minutesByActivity).filter(([, m]) => (m ?? 0) > 0) as [ActivityType, number][]
+
+  const stripButtons = (timers ?? STRIP.map((x) => ({ label: x.label, category: x.key, perPiece: !!x.perPiece, color: 'slate' as const, active: true })))
+    .filter((x) => x.active)
+  // Keyboard 1–9: the strip's buttons in order (the lit one again: stop)
+  useHotkeys(Object.fromEntries(stripButtons.slice(0, 9).map((x, i) => [String(i + 1), () => {
+    const runningNow = !!current && (current.label ? current.label === x.label : current.activity === x.category)
+    if (runningNow) { if (canStop) tap(null, null); return }
+    if (!started || !canAct || blockOf(x.category, x.perPiece)) return
+    tap(x.category, x.perPiece ? piece : null, x.label)
+  }])), variant === 'strip', { skipWhenDialog: true })
+
+  if (variant === 'strip') {
+    const buttons = stripButtons
+    // The running button: same name (admin timers), else same activity (a timer started without a name)
+    const isRunning = (x: WorkTimer) => !!current && (current.label ? current.label === x.label : current.activity === x.category)
+    const runningBtn = buttons.find(isRunning)
+    const tone = runningBtn ? TIMER_TONE[runningBtn.color] : current ? TONE[current.activity] : started ? 'bg-slate-500' : 'bg-slate-300'
+    return (
+      <div className="flex min-w-0 gap-1.5 lg:h-full lg:min-h-0 lg:flex-col">
+        {/* What is being timed now (idle when nothing is) */}
+        <div className={cn('flex w-24 shrink-0 flex-col items-center justify-center rounded-lg px-1 py-1.5 text-center text-white lg:w-auto', tone)}>
+          <span className="w-full truncate text-[10px] font-bold uppercase tracking-wider opacity-90">
+            {current ? current.label ?? runningBtn?.label ?? ACTIVITY_LABEL[current.activity] : started ? 'Idle' : 'Not started'}
+          </span>
+          <span className="whitespace-nowrap font-mono text-base font-black leading-tight tabular-nums">
+            {current ? short(runningSec) : started ? short(idleSec) : '--:--'}
+          </span>
+        </div>
+        {/* One tap per timer; tap another to switch, tap the lit one again to stop (idle) */}
+        <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] lg:min-h-0 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto [&::-webkit-scrollbar]:hidden">
+          {buttons.map((x) => {
+            const running = isRunning(x)
+            const block = running ? null : blockOf(x.category, x.perPiece)
+            const Icon = ICON_OF[x.category] ?? Timer
+            const off = running ? !canStop : (!started || !canAct || !!block)
+            return (
+              <button key={x.label} type="button" disabled={off} title={block ?? (running ? `Stop ${x.label}` : x.label)}
+                onClick={() => (running ? tap(null, null) : tap(x.category, x.perPiece ? piece : null, x.label))}
+                className={cn('relative flex h-14 min-w-[4.25rem] shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border px-1 py-1.5 text-xs font-semibold leading-tight transition-colors disabled:cursor-not-allowed lg:h-auto lg:min-h-[3.5rem] lg:min-w-0 lg:flex-1 lg:basis-0',
+                  running ? `${TIMER_TONE[x.color]} border-transparent text-white shadow-md` : 'border-border bg-card text-foreground hover:bg-muted',
+                  off && !running && 'opacity-40')}>
+                <Icon className="h-4 w-4 shrink-0" /><span className="w-full truncate text-center">{x.label}</span>
+                {/* Keyboard key: a small corner badge, never over the name */}
+                {buttons.indexOf(x) < 9 && (
+                  <span className="absolute right-1 top-0.5 hidden font-mono text-[9px] font-semibold leading-none opacity-50 lg:block" aria-hidden>{buttons.indexOf(x) + 1}</span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-2.5 rounded-xl border bg-card p-3 shadow-sm sm:p-4">

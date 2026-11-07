@@ -25,17 +25,17 @@ export function OperatorLayout() {
   }
 
   return (
-    <div className="operator-layout flex min-h-screen flex-col bg-background">
+    <div className="operator-layout flex h-dvh flex-col overflow-hidden bg-background">
       {/* Machine code and operator name stay prominent. */}
-      <header className="flex items-center justify-between gap-2 bg-card px-3 py-2.5 sm:px-5 sm:py-3">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b bg-card px-3 py-1.5 sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary sm:h-9 sm:w-9">
-            <Cpu className="h-4 w-4 text-primary-foreground sm:h-5 sm:w-5" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary">
+            <Cpu className="h-4 w-4 text-primary-foreground" />
           </div>
           <div className="min-w-0">
             {machineCode ? (
               <>
-                <p className="font-mono text-base font-bold leading-tight text-foreground sm:text-lg">{machineCode}</p>
+                <p className="font-mono text-base font-bold leading-tight text-foreground">{machineCode}</p>
                 {machineName && <p className="truncate text-[11px] text-muted-foreground sm:text-xs">{machineName}</p>}
               </>
             ) : (
@@ -52,7 +52,7 @@ export function OperatorLayout() {
           )}
           <button
             onClick={handleLogout}
-            className="flex h-9 items-center gap-1.5 rounded-lg border border-border bg-muted px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent active:scale-95 sm:h-10 sm:px-4"
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-muted px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent active:scale-95"
             aria-label="Logout"
           >
             <LogOut className="h-4 w-4" />
@@ -61,12 +61,12 @@ export function OperatorLayout() {
         </div>
       </header>
 
-      <main className="flex-1 pb-16">
+      <main className="min-h-0 flex-1 overflow-y-auto">
         <Outlet />
       </main>
 
       {/* Bottom navigation bar */}
-      <nav className="fixed bottom-0 left-0 right-0 z-20 grid grid-cols-4 border-t bg-card shadow-[0_-2px_8px_rgba(0,0,0,0.08)]">
+      <nav className="z-20 grid shrink-0 grid-cols-4 border-t bg-card shadow-[0_-2px_8px_rgba(0,0,0,0.08)]">
         {navItems.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
@@ -74,7 +74,7 @@ export function OperatorLayout() {
             end={end}
             className={({ isActive }) =>
               cn(
-                'flex min-h-[3.5rem] flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1 sm:py-3 sm:text-xs',
+                'flex min-h-[3rem] flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-semibold transition-colors sm:text-xs',
                 isActive
                   ? 'text-primary border-t-2 border-primary -mt-px bg-primary/10'
                   : 'text-muted-foreground hover:text-foreground'

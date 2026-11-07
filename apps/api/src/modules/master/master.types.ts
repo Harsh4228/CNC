@@ -113,6 +113,8 @@ export const machineListCols = {
   id: machines.id, code: machines.code, name: machines.name, machineType: machines.machineType,
   controlType: machines.controlType, manufacturer: machines.manufacturer, location: machines.location,
   currentStatus: machines.currentStatus, hourlyRate: machines.hourlyRate, isActive: machines.isActive,
+  // Routing pockets and work order machines follow it
+  toolMagazineCapacity: machines.toolMagazineCapacity,
 }
 
 export const machineDetailCols = {
@@ -124,7 +126,7 @@ export const machineDetailCols = {
   warrantyExpiry: machines.warrantyExpiry, amcExpiry: machines.amcExpiry,
   depreciationRate: machines.depreciationRate, energyRatingKw: machines.energyRatingKw,
   numberOfAxes: machines.numberOfAxes, spindleMaxRpm: machines.spindleMaxRpm,
-  spindlePowerKw: machines.spindlePowerKw, toolMagazineCapacity: machines.toolMagazineCapacity,
+  spindlePowerKw: machines.spindlePowerKw,
   xTravelMm: machines.xTravelMm, yTravelMm: machines.yTravelMm, zTravelMm: machines.zTravelMm,
   tableSize: machines.tableSize, maxJobWeightKg: machines.maxJobWeightKg, maxTurningDiaMm: machines.maxTurningDiaMm,
   purchaseCost: machines.purchaseCost, installationCost: machines.installationCost,
@@ -142,7 +144,7 @@ export const itemCols = {
   id: items.id, code: items.code, name: items.name, category: items.category, drawingNo: items.drawingNo,
   materialSpec: items.materialSpec, unit: items.unit, customerId: items.customerId, isActive: items.isActive,
   customerPartNo: items.customerPartNo, status: items.status, itemType: items.itemType, handlingCharge: items.handlingCharge,
-  startFrom: items.startFrom,
+  startFrom: items.startFrom, hsnCode: items.hsnCode,
 }
 
 export const operationCols = {
@@ -186,6 +188,7 @@ export const cuttingInsertCols = {
   shape: cuttingInserts.shape, inscribedCircleMm: cuttingInserts.inscribedCircleMm,
   thicknessMm: cuttingInserts.thicknessMm, cornerRadiusMm: cuttingInserts.cornerRadiusMm,
   cuttingEdges: cuttingInserts.cuttingEdges, grade: cuttingInserts.grade, make: cuttingInserts.make, imageUrl: cuttingInserts.imageUrl,
+  maxStockQty: cuttingInserts.maxStockQty, storageLocation: cuttingInserts.storageLocation,
   coating: cuttingInserts.coating, material: cuttingInserts.material,
   vendorId: cuttingInserts.vendorId, pricePerInsert: cuttingInserts.pricePerInsert,
   piecesPerEdge: cuttingInserts.piecesPerEdge, currentStock: cuttingInserts.currentStock,

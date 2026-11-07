@@ -63,6 +63,7 @@ export const authController = {
           employeeId: users.employeeId,
           isActive: users.isActive,
           mustChangePassword: users.mustChangePassword,
+          photoUrl: users.photoUrl,
           passwordHash: users.passwordHash,
           name: employees.name,
         })

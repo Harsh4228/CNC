@@ -1,5 +1,10 @@
 import { useTableQuery } from '@/hooks/useTableQuery'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { FormField } from '@/components/shared/FormField'
+import { Modal } from '@/components/shared/Modal'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ColumnDef } from '@tanstack/react-table'
 import { AlertTriangle, Undo2 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -55,9 +60,16 @@ export default function ToolCrib() {
     queryFn: () => toolroomApi.getToolIssues({ status: 'open', ...tableQuery.params }),
   })
 
+  const [returning, setReturning] = useState<ToolIssueRow | null>(null)
+  const [returnQty, setReturnQty] = useState('')
+  const [condition, setCondition] = useState('GOOD')
   const returnMutation = useMutation({
-    mutationFn: (id: string) => toolroomApi.returnTool(id, {}),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['tool-issues'] }); toast({ title: 'Tool returned' }) },
+    mutationFn: () => toolroomApi.returnTool(returning!.id, { returnedQty: Number(returnQty), conditionOnReturn: condition }),
+    onSuccess: () => {
+      for (const k of ['tool-issues', 'tooling-stock', 'toolroom-tools']) qc.invalidateQueries({ queryKey: [k] })
+      toast({ title: 'Tool returned', description: condition === 'GOOD' ? 'Back in stock.' : 'Recorded. It does not go back in stock.' })
+      setReturning(null)
+    },
     onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
@@ -77,6 +89,7 @@ export default function ToolCrib() {
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Name' },
     { accessorKey: 'toolType', header: 'Type', cell: ({ getValue }) => (getValue() as string) || '—' , meta: { filterType: 'select' }},
+    { accessorKey: 'stockQty', header: 'In stock', cell: ({ getValue }) => <span className="font-medium tabular-nums">{Number(getValue()) || 0}</span> , meta: { filterType: 'number' }},
     { id: 'life', header: 'Life Remaining', cell: ({ row }) => lifeCell(row.original) },
     ...(showCost
       ? [{
@@ -108,7 +121,7 @@ export default function ToolCrib() {
     {
       id: 'actions', header: '',
       cell: ({ row }) => (
-        <Button variant="outline" size="sm" onClick={() => returnMutation.mutate(row.original.id)} disabled={returnMutation.isPending}>
+        <Button variant="outline" size="sm" onClick={() => { setReturnQty(String(row.original.outstandingQty)); setCondition('GOOD'); setReturning(row.original) }}>
           <Undo2 className="mr-1 h-3 w-3" />Return
         </Button>
       ),
@@ -152,6 +165,31 @@ export default function ToolCrib() {
           />
         </TabsContent>
       </Tabs>
+      <Modal
+        open={!!returning}
+        onOpenChange={(o) => { if (!o) setReturning(null) }}
+        title={`Return: ${returning?.toolCode ?? ''}`}
+        description={returning ? `${returning.outstandingQty} out with ${returning.issuedToName ?? 'the operator'}` : undefined}
+        size="sm"
+        footer={<>
+          <Button type="button" variant="outline" onClick={() => setReturning(null)}>Cancel</Button>
+          <Button type="button" disabled={returnMutation.isPending || !(Number(returnQty) >= 0) || returnQty === ''} onClick={() => returnMutation.mutate()}>Return</Button>
+        </>}
+      >
+        <div className="space-y-3">
+          <FormField label="Quantity" required><Input aria-label="Quantity returned" type="number" min="0" step="1" value={returnQty} onChange={(e) => setReturnQty(e.target.value)} /></FormField>
+          <FormField label="Condition" required hint="Only a good tool goes back in stock.">
+            <Select value={condition} onValueChange={setCondition}>
+              <SelectTrigger aria-label="Condition"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="GOOD">Good</SelectItem>
+                <SelectItem value="WORN">Worn</SelectItem>
+                <SelectItem value="BROKEN">Broken</SelectItem>
+              </SelectContent>
+            </Select>
+          </FormField>
+        </div>
+      </Modal>
     </div>
   )
 }

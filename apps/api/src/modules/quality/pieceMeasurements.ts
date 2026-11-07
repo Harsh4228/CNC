@@ -28,7 +28,7 @@ const num = (v: unknown): number | null => {
 export type Dim = typeof drawingDimensions.$inferSelect
 
 /** Lower / upper limit of a dimension: its resolved limits, else nominal ± tolerances. */
-const limitsOf = (d: Dim) => {
+export const limitsOf = (d: Dim) => {
   let lower = num(d.lowerLimit)
   let upper = num(d.upperLimit)
   const nominal = num(d.nominalValue)
@@ -159,18 +159,29 @@ export const saveMeasurements = async (rows: MeasurementRow[], dims: Dim[], opts
       }).returning({ id: inspections.id })
       inspectionId = ins.id
     }
+    // The new values replace the old ones: one delete per piece (+ operation) for all its characteristics
+    const groups = new Map<string, typeof prepared>()
     for (const p of prepared) {
-      await tx.delete(pieceMeasurements).where(and(
-        eq(pieceMeasurements.pieceId, p.pieceId),
-        p.dimensionId ? eq(pieceMeasurements.dimensionId, p.dimensionId) : eq(pieceMeasurements.characteristic, p.characteristic),
-        p.jobCardId ? eq(pieceMeasurements.jobCardId, p.jobCardId) : sql`${pieceMeasurements.jobCardId} is null`,
-      ))
+      const k = `${p.pieceId}|${p.jobCardId ?? ''}`
+      groups.set(k, [...(groups.get(k) ?? []), p])
     }
+    await Promise.all([...groups.values()].map((g) => {
+      const dimIds = g.flatMap(p => (p.dimensionId ? [p.dimensionId] : []))
+      const names = g.flatMap(p => (p.dimensionId ? [] : [p.characteristic]))
+      return tx.delete(pieceMeasurements).where(and(
+        eq(pieceMeasurements.pieceId, g[0].pieceId),
+        g[0].jobCardId ? eq(pieceMeasurements.jobCardId, g[0].jobCardId) : sql`${pieceMeasurements.jobCardId} is null`,
+        or(
+          dimIds.length ? inArray(pieceMeasurements.dimensionId, dimIds) : undefined,
+          names.length ? inArray(pieceMeasurements.characteristic, names) : undefined,
+        ),
+      ))
+    }))
     for (let i = 0; i < prepared.length; i += 500) {
       await tx.insert(pieceMeasurements).values(prepared.slice(i, i + 500).map(p => ({ ...p, inspectionId })))
     }
     // Piece summary: NG if any latest value is NG, OK once it has judged values and none NG
-    for (const pieceId of pieceIds) {
+    await Promise.all(pieceIds.map(async (pieceId) => {
       const [agg] = await tx.select({
         ng: sql<number>`count(*) filter (where ${pieceMeasurements.result} = 'NG')::int`,
         judged: sql<number>`count(*) filter (where ${pieceMeasurements.result} is not null)::int`,
@@ -178,7 +189,7 @@ export const saveMeasurements = async (rows: MeasurementRow[], dims: Dim[], opts
       await tx.update(productionPieces)
         .set({ inspectionResult: Number(agg.ng) ? 'NG' : Number(agg.judged) ? 'OK' : null })
         .where(eq(productionPieces.id, pieceId))
-    }
+    }))
   })
   return { values: prepared.length, pieces: pieceIds.length, ng: ngCount }
 }

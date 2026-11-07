@@ -14,7 +14,7 @@ import { hrApi, masterApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import type { Employee } from '@/types'
 import {
-  CredentialsModal, useRoleOptions, cleanEmployeePayload, baseSchema, createSchema, blankEmployee, type EmployeeFormData,
+  CredentialsModal, useRoleOptions, cleanEmployeePayload, baseSchema, createSchema, blankEmployee, usesPin, type EmployeeFormData, type Credentials,
 } from './EmployeeForm'
 
 /** Add employee (/hr/employees/new) or edit employee (/hr/employees/:id/edit). */
@@ -25,7 +25,7 @@ export default function EmployeeFormPage() {
   const { user } = useAuth()
   const roles = useRoleOptions()
   const [showPassword, setShowPassword] = useState(false)
-  const [credentials, setCredentials] = useState<{ name: string; username: string; password: string } | null>(null)
+  const [credentials, setCredentials] = useState<Credentials | null>(null)
 
   const { data: editing, isLoading } = useQuery<Employee>({
     queryKey: ['hr-employee', id],
@@ -72,7 +72,9 @@ export default function EmployeeFormPage() {
     onSuccess: (emp: Employee, d) => {
       qc.invalidateQueries({ queryKey: ['hr-employees'] })
       qc.invalidateQueries({ queryKey: ['employees'] })
-      if (!id) setCredentials({ name: emp.name, username: emp.login?.username ?? emp.code, password: d.password })
+      if (!id) setCredentials(usesPin(d.role)
+        ? { name: emp.name, username: emp.login?.username ?? emp.code, password: d.tabletPin, pin: true }
+        : { name: emp.name, username: emp.login?.username ?? emp.code, password: d.password })
       else {
         qc.invalidateQueries({ queryKey: ['hr-employee', id] })
         toast({ title: 'Employee updated' })
@@ -95,7 +97,7 @@ export default function EmployeeFormPage() {
     <>
       <FormPage
         title={editing ? `Edit Employee — ${editing.code}` : 'Add Employee'}
-        description={editing ? undefined : 'The employee ID is generated from the role and is also the login username. The employee must change the initial password at first login.'}
+        description={editing ? undefined : 'The employee ID is generated from the role and is also the login username. Operators sign in on the tablet with a PIN; everyone else with a password they change at first login.'}
         breadcrumbs={[{ label: 'HR' }, { label: 'Employees', href: '/hr/employees' }, { label: editing ? 'Edit' : 'New' }]}
         backTo={editing ? `/hr/employees/${id}` : '/hr/employees'}
         onSubmit={handleSubmit((d) => mutation.mutate(d))}
@@ -120,7 +122,11 @@ export default function EmployeeFormPage() {
             )}
           </FormField>
 
-          {!editing ? (
+          {!editing && usesPin(watch('role')) ? (
+            <FormField label="Tablet PIN" required hint="4 to 6 digits. Operators sign in on the tablet with this; they never use a password." error={errors.tabletPin?.message}>
+              <Input {...register('tabletPin')} type={showPassword ? 'text' : 'password'} inputMode="numeric" maxLength={6} autoComplete="new-password" placeholder="e.g. 4821" />
+            </FormField>
+          ) : !editing ? (
             <FormField label="Initial Password" required error={errors.password?.message}>
               <div className="relative">
                 <Input {...register('password')} type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Min 8 characters" className="pr-10" />

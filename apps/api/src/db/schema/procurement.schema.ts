@@ -3,7 +3,7 @@ import {
   numeric, text, uniqueIndex
 } from 'drizzle-orm/pg-core'
 import { relations, sql } from 'drizzle-orm'
-import { vendors, materials } from './master.schema'
+import { vendors, materials, items } from './master.schema'
 
 export const poTypeEnum = pgEnum('po_type', ['MATERIAL', 'SERVICE', 'SUBCONTRACT'])
 export const poStatusEnum = pgEnum('po_status', ['DRAFT', 'SENT', 'PARTIAL', 'RECEIVED', 'CLOSED', 'CANCELLED'])
@@ -29,6 +29,8 @@ export const poItems = pgTable('po_items', {
   id: uuid('id').primaryKey().defaultRandom(),
   poId: uuid('po_id').notNull().references(() => purchaseOrders.id),
   materialId: uuid('material_id').references(() => materials.id),
+  /** A bought item (casting, forging, bought part) instead of a material: received into item stock */
+  itemId: uuid('item_id').references(() => items.id),
   description: text('description'),
   qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
   qtyReceived: numeric('qty_received', { precision: 12, scale: 3 }).notNull().default('0'),
@@ -66,6 +68,8 @@ export const grItems = pgTable('gr_items', {
   // Null on a DIRECT receipt line, which names its material below instead
   poItemId: uuid('po_item_id').references(() => poItems.id),
   materialId: uuid('material_id').references(() => materials.id),
+  /** An item line: lotId is then the item lot (item_lots), not a material lot */
+  itemId: uuid('item_id').references(() => items.id),
   unit: varchar('unit', { length: 20 }),
   qtyReceived: numeric('qty_received', { precision: 12, scale: 3 }).notNull(),
   qtyAccepted: numeric('qty_accepted', { precision: 12, scale: 3 }),

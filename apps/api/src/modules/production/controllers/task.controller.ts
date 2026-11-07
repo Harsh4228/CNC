@@ -10,6 +10,7 @@
 // (operators are themselves, supervisors may pass operatorId). Every write runs in ONE transaction that locks the
 // work order and then the task(s) — the locks, piece states, timers and totals are in ../taskEngine.ts.
 import { Request, Response, NextFunction, RequestHandler } from 'express'
+import { assertPiecesFree, releasePieces } from '@/modules/shopfloor/pieceClaims'
 import { and, asc, count, eq, inArray, isNotNull, isNull, notInArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
@@ -34,7 +35,7 @@ import {
   SETUP_ACTIVITIES, PIECE_ACTIVITIES, ACTIVITY_TEXT, STATE_TEXT, WO_BLOCK_TEXT, announce, listNos,
   lockWorkOrder, assertWoOpen, assertTaskOpen, assertTaskOwner, lockTask, lockTasks, refOf,
   lastJobCardId, taskPieces, pickPieces, firstOffBlockText, assertNotLocked,
-  checkMachine, checkOperator, nextQueueRank, refreshMachine, closeTaskActivity, tapTime, clampTap, pausedSince, logJobAction,
+  checkMachine, assertPockets, checkOperator, nextQueueRank, refreshMachine, closeTaskActivity, tapTime, clampTap, pausedSince, logJobAction,
   shiftOf, shiftOrNull, recomputeWorkOrder, workOrderMode, assertTaskMode, finishedGoodsRoom,
   splitOff, assertSameOperation, cancelIfEmpty, reusableFirstOff, resumeInTx, assertRunnable, serialList, employeeOfUser,
   type WoStatus, type TaskPiece,
@@ -42,7 +43,7 @@ import {
 import * as views from '../tasks.queries'
 import { sendTrialForApproval } from '../trialApproval'
 import type {
-  AssignTaskBody, SplitTaskBody, SendTaskBody, ReceiveTaskBody, CompletePiecesBody, TaskActivityBody, TaskStopActivityBody, PauseTaskBody,
+  AssignTaskBody, SplitTaskBody, DistributeTaskBody, PlanMachinesBody, SendTaskBody, ReceiveTaskBody, CompletePiecesBody, TaskActivityBody, TaskStopActivityBody, PauseTaskBody,
 } from '../tasks.validation'
 
 const handle = (fn: (req: Request, res: Response) => Promise<unknown>): RequestHandler =>
@@ -53,16 +54,20 @@ const handle = (fn: (req: Request, res: Response) => Promise<unknown>): RequestH
 const userIdOf = (req: Request) => req.user?.userId ?? null
 const bodyOf = <T>(req: Request) => req.body as T
 
+/** In-house / outside work is never put on a machine */
+const noMachine = (op: { workType?: string | null }, taskNo: string) =>
+  new AppError(`${taskNo} is ${op.workType === 'OUTSIDE' ? 'outside work (a vendor does it)' : 'in-house work without a machine'} — it is not put on a machine`, 400)
+
 export interface AssignInput { machineId?: string | null; operatorId?: string | null; queueRank?: number | null }
 
 /** expectedPieceCount: pieces in the task as the planner saw them (its planned qty) — a retried split is refused */
 export interface SplitInput { pieceIds?: string[]; count?: number; machineId?: string | null; operatorId?: string | null; expectedPieceCount?: number | null }
 
-export interface PieceResultInput { pieceIds: string[]; result: 'OK' | 'REJECTED' | 'REWORK'; reason?: string | null; notes?: string | null }
+export interface PieceResultInput { pieceIds: string[]; result: 'OK' | 'REJECTED' | 'REWORK'; reason?: string | null; notes?: string | null; startFirst?: boolean }
 
 /** clientAt: when the operator tapped (tapTime); clientId: the browser tab, echoed in the live event so it skips its own */
 export interface TimerTap { clientAt?: Date | null; clientId?: string | null }
-export interface TaskActivityInput extends TimerTap { activity: ActivityType; pieceId?: string | null; notes?: string | null }
+export interface TaskActivityInput extends TimerTap { activity: ActivityType; label?: string | null; pieceId?: string | null; notes?: string | null }
 
 export interface SendInput { pieceIds?: string[]; vendorId?: string | null; challanNo: string; expectedReturn?: Date | null }
 
@@ -146,6 +151,7 @@ export const taskController = {
     const result = await db.transaction(async (tx) => {
       const { task, op } = await lockTask(tx, taskId, 'assigned')
       if (task.isExternal) throw new AppError(`${task.taskNo} is an outsourced step — send it to the vendor instead`, 400)
+      if (input.machineId && op.workType !== 'MACHINE') throw noMachine(op, task.taskNo)
       const now = new Date()
       const patch: Partial<typeof lotTasks.$inferInsert> = { updatedAt: now, assignedBy: userId, assignedAt: now }
 
@@ -154,7 +160,8 @@ export const taskController = {
           throw new AppError(`${task.taskNo} has started on its machine — split off the pieces not started yet to move them`, 409)
         }
         if (input.machineId) {
-          await checkMachine(tx, input.machineId, op.machineType)
+          await checkMachine(tx, input.machineId, op.machineType, { anyType: true })
+          await assertPockets(tx, input.machineId, task.jobCardId)
           patch.machineId = input.machineId
           patch.queueRank = input.queueRank ?? await nextQueueRank(tx, input.machineId)
           patch.status = 'ASSIGNED'
@@ -175,6 +182,164 @@ export const taskController = {
     })
     announce('task-updated', { taskId, woId: result.woId, machineId: result.machineId })
     success(res, result, 'Task assigned')
+  }),
+  /**
+   * A task's pieces not started onto one or more machines in one go (e.g. 100 pcs → VMC-1 60 + VMC-2 40); the counts
+   * must add up to those pieces. The part on the task's own machine stays in this task. Before the task starts, the
+   * first part otherwise moves this task to its machine; once it has started (pieces in process stay where they
+   * are), every other part becomes a new task of the same operation at the end of its machine's queue.
+   */
+  distribute: handle(async (req, res) => {
+    const taskId = req.params.id
+    const input = bodyOf<DistributeTaskBody>(req)
+    const userId = userIdOf(req)
+    const result = await db.transaction(async (tx) => {
+      const { task, op } = await lockTask(tx, taskId, 'assigned')
+      if (task.isExternal) throw new AppError(`${task.taskNo} is an outsourced step — send it to the vendor instead`, 400)
+      if (op.workType !== 'MACHINE') throw noMachine(op, task.taskNo)
+      const started = task.status === 'IN_PROGRESS' || task.status === 'PAUSED'
+      const rows = await taskPieces(tx, task)
+      const movable = rows.filter(r => MOVABLE.includes(r.state))
+      if (input.expectedPieceCount !== undefined && input.expectedPieceCount !== null && input.expectedPieceCount !== movable.length) {
+        throw new AppError(`This was already done — ${task.taskNo} now holds ${movable.length} pcs to place (not ${input.expectedPieceCount}). Refresh and check`, 409)
+      }
+      const total = input.parts.reduce((s, p) => s + p.count, 0)
+      if (total !== movable.length) {
+        throw new AppError(`The machine counts add up to ${total} pcs, but ${task.taskNo} has ${movable.length} pcs to place — they must be equal`, 422)
+      }
+      for (const p of input.parts) {
+        await checkMachine(tx, p.machineId, op.machineType, { anyType: true })
+        await assertPockets(tx, p.machineId, task.jobCardId)
+      }
+
+      const now = new Date()
+      // Which part stays in this task: the one on its own machine; else (not started) the first one moves it
+      const stayIdx = input.parts.findIndex(p => p.machineId === task.machineId)
+      const keep = stayIdx >= 0 ? input.parts[stayIdx] : started ? null : input.parts[0]
+      const rest = input.parts.filter(p => p !== keep)
+      if (!keep && rows.filter(r => r.state !== 'REJECTED_EARLIER').length - movable.length < 1) {
+        throw new AppError(`Keep some pieces of ${task.taskNo} on its machine`, 422)
+      }
+      // Highest piece numbers go to the other machines, the lowest stay here (as a split does)
+      let end = movable.length
+      const created: { id: string; taskNo: string; machineId: string; count: number }[] = []
+      for (const p of rest) {
+        const chosen = movable.slice(end - p.count, end)
+        end -= p.count
+        const t = await splitOff(tx, task, chosen, { machineId: p.machineId, userId, note: `Split from ${task.taskNo}` })
+        created.push({ id: t.id, taskNo: t.taskNo, machineId: p.machineId, count: p.count })
+      }
+      const patch: Partial<typeof lotTasks.$inferInsert> = { updatedAt: now }
+      if (keep && keep.machineId !== task.machineId) {
+        patch.machineId = keep.machineId
+        patch.queueRank = await nextQueueRank(tx, keep.machineId)
+        patch.status = 'ASSIGNED'
+        patch.assignedBy = userId
+        patch.assignedAt = now
+      }
+      await tx.update(lotTasks).set(patch).where(eq(lotTasks.id, task.id))
+      await recomputeWorkOrder(tx, task.woId)
+      return {
+        woId: task.woId,
+        tasks: [
+          ...(keep ? [{ id: task.id, taskNo: task.taskNo, machineId: keep.machineId, count: keep.count }] : []),
+          ...created,
+        ],
+      }
+    })
+    announce('tasks-changed', { woId: result.woId })
+    for (const t of result.tasks) announce('task-updated', { taskId: t.id, woId: result.woId, machineId: t.machineId })
+    success(res, result, result.tasks.length > 1 ? `Split onto ${result.tasks.length} machines` : 'Task assigned')
+  }),
+  /**
+   * Plan Machines: one operation's pieces not started yet onto the chosen machines with the given counts, whatever
+   * tasks it has now. A task already on a chosen machine keeps its place (and its pieces in process); a task not
+   * started can be moved to another chosen machine; any machine still missing gets a new task. Pieces not started
+   * move between them to match the counts, and a task left without pieces is closed.
+   */
+  planMachines: handle(async (req, res) => {
+    const jobCardId = req.params.id
+    const input = bodyOf<PlanMachinesBody>(req)
+    const userId = userIdOf(req)
+    const result = await db.transaction(async (tx) => {
+      const ids = (await tx.select({ id: lotTasks.id }).from(lotTasks)
+        .where(and(eq(lotTasks.jobCardId, jobCardId), notInArray(lotTasks.status, TERMINAL_TASK), eq(lotTasks.isExternal, false))))
+        .map(r => r.id)
+      if (!ids.length) throw new AppError('This operation has no open work to plan — release the work order first', 422)
+      const { op, task: first } = await lockTask(tx, ids[0], 'planned')
+      if (op.workType !== 'MACHINE') throw noMachine(op, first.taskNo)
+      const tasks = await lockTasks(tx, ids)
+      if (new Set(tasks.map(t => t.lotId)).size > 1) {
+        throw new AppError('This operation runs in more than one lot — plan each lot from the work order board', 422)
+      }
+      const pieces = new Map<string, TaskPiece[]>()
+      for (const t of tasks) pieces.set(t.id, (await taskPieces(tx, t)).filter(r => MOVABLE.includes(r.state)))
+      const total = [...pieces.values()].reduce((s, list) => s + list.length, 0)
+      if (input.expectedPieceCount !== undefined && input.expectedPieceCount !== null && input.expectedPieceCount !== total) {
+        throw new AppError(`This changed meanwhile — ${total} pcs of this operation are not started now (not ${input.expectedPieceCount}). Refresh and check`, 409)
+      }
+      const sum = input.parts.reduce((s, p) => s + p.count, 0)
+      if (sum !== total) throw new AppError(`The machine counts add up to ${sum} pcs, but ${total} pcs of this operation are not started — they must be equal`, 422)
+      for (const p of input.parts) {
+        if (!p.machineId) continue
+        await checkMachine(tx, p.machineId, op.machineType, { anyType: true })
+        await assertPockets(tx, p.machineId, jobCardId)
+      }
+
+      const isStarted = (t: (typeof tasks)[number]) => t.status === 'IN_PROGRESS' || t.status === 'PAUSED'
+      // Which task carries each part: one already on that machine, else a task not started that can move there
+      const used = new Set<string>()
+      const target = new Map<number, (typeof tasks)[number]>()
+      input.parts.forEach((p, i) => {
+        const t = tasks.find(x => !used.has(x.id) && x.machineId === p.machineId)
+        if (t) { used.add(t.id); target.set(i, t) }
+      })
+      input.parts.forEach((p, i) => {
+        if (target.has(i)) return
+        const t = tasks.find(x => !used.has(x.id) && !isStarted(x))
+        if (t) { used.add(t.id); target.set(i, t) }
+      })
+
+      // Surplus pieces (highest numbers first) go into a pool, then fill the parts that are short
+      const pool: TaskPiece[] = []
+      for (const t of tasks) {
+        const i = [...target.entries()].find(([, x]) => x.id === t.id)?.[0]
+        const keep = i === undefined ? 0 : input.parts[i].count
+        const list = pieces.get(t.id)!
+        if (list.length > keep) pool.push(...list.slice(keep))
+      }
+      const now = new Date()
+      const touched: { id: string; taskNo: string; machineId: string | null; count: number }[] = []
+      for (const [i, p] of input.parts.entries()) {
+        const t = target.get(i)
+        if (t) {
+          const have = Math.min(pieces.get(t.id)!.length, p.count)
+          const add = pool.splice(0, p.count - have)
+          if (add.length) await tx.update(pieceOperations).set({ taskId: t.id }).where(inArray(pieceOperations.id, add.map(x => x.opId)))
+          if (t.machineId !== p.machineId) {
+            await tx.update(lotTasks).set({
+              machineId: p.machineId, status: p.machineId ? 'ASSIGNED' : 'OPEN',
+              queueRank: p.machineId ? await nextQueueRank(tx, p.machineId) : 0,
+              assignedBy: userId, assignedAt: now, updatedAt: now,
+            }).where(eq(lotTasks.id, t.id))
+          } else {
+            await tx.update(lotTasks).set({ updatedAt: now }).where(eq(lotTasks.id, t.id))
+          }
+          touched.push({ id: t.id, taskNo: t.taskNo, machineId: p.machineId, count: p.count })
+        } else {
+          const take = pool.splice(0, p.count)
+          const created = await splitOff(tx, tasks[0], take, { machineId: p.machineId, userId, note: 'Planned on Plan machines' })
+          touched.push({ id: created.id, taskNo: created.taskNo, machineId: p.machineId, count: p.count })
+        }
+      }
+      // Tasks left without pieces are closed
+      for (const t of tasks) if (!touched.some(x => x.id === t.id)) await cancelIfEmpty(tx, t)
+      await recomputeWorkOrder(tx, tasks[0].woId)
+      return { woId: tasks[0].woId, tasks: touched }
+    })
+    announce('tasks-changed', { woId: result.woId })
+    for (const t of result.tasks) announce('task-updated', { taskId: t.id, woId: result.woId, machineId: t.machineId })
+    success(res, result, 'Machines planned')
   }),
   /** New task of the same operation and lot for some not-started pieces (e.g. 60 of 100 to another machine). */
   split: handle(async (req, res) => {
@@ -207,7 +372,9 @@ export const taskController = {
       }
       if (input.machineId) {
         if (task.isExternal) throw new AppError('Outsourced steps are not run on a machine', 400)
-        await checkMachine(tx, input.machineId, op.machineType)
+        if (op.workType !== 'MACHINE') throw noMachine(op, task.taskNo)
+        await checkMachine(tx, input.machineId, op.machineType, { anyType: true })
+        await assertPockets(tx, input.machineId, task.jobCardId)
       }
       if (input.operatorId) await checkOperator(tx, input.operatorId)
       const created = await splitOff(tx, task, chosen, {
@@ -364,7 +531,7 @@ export const taskController = {
     const taskId = req.params.id
     const input: SendInput = bodyOf<SendTaskBody>(req)
     const result = await db.transaction(async (tx) => {
-      const { task } = await lockTask(tx, taskId, 'sent')
+      const { task, op } = await lockTask(tx, taskId, 'sent')
       if (!task.isExternal) throw new AppError(`${task.taskNo} is an in-house step — only outsourced steps go to a vendor`, 400)
       const vendorId = input.vendorId ?? task.vendorId
       if (!vendorId) throw new AppError('Pick the vendor', 422)
@@ -378,14 +545,18 @@ export const taskController = {
       if (!chosen.length) throw new AppError(`No piece of ${task.taskNo} is ready to send (pieces must be OK at the previous operation)`, 422)
 
       const now = new Date()
+      // No date given: back in the step's usual vendor days
+      const expectedReturn = input.expectedReturn
+        ?? task.expectedReturn
+        ?? (op.vendorDays ? new Date(now.getTime() + op.vendorDays * 86_400_000) : null)
       await tx.update(pieceOperations).set({ status: 'AT_VENDOR', startedAt: now, completedAt: null })
         .where(inArray(pieceOperations.id, chosen.map(p => p.opId)))
       await tx.update(lotTasks).set({
         status: 'IN_PROGRESS', startedAt: task.startedAt ?? now, vendorId, challanNo: input.challanNo, sentAt: now,
-        sentQty: task.sentQty + chosen.length, expectedReturn: input.expectedReturn ?? task.expectedReturn, updatedAt: now,
+        sentQty: task.sentQty + chosen.length, expectedReturn, updatedAt: now,
       }).where(eq(lotTasks.id, task.id))
       // The operation's subcontracting fields, as before
-      await tx.update(jobCards).set({ vendorId, sendDate: now, expectedReturn: input.expectedReturn ?? undefined }).where(eq(jobCards.id, task.jobCardId))
+      await tx.update(jobCards).set({ vendorId, sendDate: now, expectedReturn: expectedReturn ?? undefined }).where(eq(jobCards.id, task.jobCardId))
       await recomputeWorkOrder(tx, task.woId)
       return { id: task.id, taskNo: task.taskNo, sent: chosen.length, vendor, challanNo: input.challanNo, woId: task.woId }
     })
@@ -442,7 +613,9 @@ export const taskController = {
   // ── Operator ────────────────────────────────────────────────────────────
   myQueue: handle(async (req, res) => {
     const operatorId = await resolveListOperator(req)
-    success(res, operatorId ? await views.myQueue(operatorId) : { machines: [], canTake: [] })
+    // The tablet sends the machine it is signed in at: that machine's whole queue comes first
+    const machineId = typeof req.query.machineId === 'string' ? req.query.machineId : undefined
+    success(res, operatorId ? await views.myQueue(operatorId, machineId) : { machines: [], canTake: [] })
   }),
   taskDetail: handle(async (req, res) => success(res, await views.taskDetail(req.params.id))),
   /** An OPEN / unassigned task (or a paused one, for a shift handover) → the operator and the chosen machine. */
@@ -454,25 +627,27 @@ export const taskController = {
     const result = await db.transaction(async (tx) => {
       const { task, op } = await lockTask(tx, taskId, 'taken')
       if (task.isExternal) throw new AppError(`${task.taskNo} is an outsourced step — it goes to the vendor, not on a machine`, 400)
-      if (task.operatorId === actor.operatorId && (!machineId || machineId === task.machineId) && task.machineId) {
+      // In-house work has no machine: taking it makes it mine, wherever I am signed in
+      const manual = op.workType === 'MANUAL'
+      if (task.operatorId === actor.operatorId && (manual || ((!machineId || machineId === task.machineId) && task.machineId))) {
         return { id: task.id, taskNo: task.taskNo, status: task.status, machineId: task.machineId, operatorId: task.operatorId, woId: task.woId }
       }
       if (task.status === 'IN_PROGRESS') throw new AppError(`${task.taskNo} is running — it can be taken over once it is paused`, 409)
       if (actor.enforceOwner && task.operatorId && task.operatorId !== actor.operatorId && task.status !== 'PAUSED') {
         await assertTaskOwner(tx, task, actor)
       }
-      const mId = machineId ?? task.machineId
-      if (!mId) throw new AppError('Pick the machine you will run it on', 422)
-      if (task.status === 'PAUSED' && task.machineId && mId !== task.machineId) {
+      const mId = manual ? null : machineId ?? task.machineId
+      if (!manual && !mId) throw new AppError('Pick the machine you will run it on', 422)
+      if (mId && task.status === 'PAUSED' && task.machineId && mId !== task.machineId) {
         throw new AppError(`${task.taskNo} is paused on its machine — take it there, or ask the planner to split off the pieces not started`, 409)
       }
-      await checkMachine(tx, mId, op.machineType)
+      if (mId) await checkMachine(tx, mId, op.machineType)
       const now = new Date()
       const [row] = await tx.update(lotTasks).set({
         operatorId: actor.operatorId,
         machineId: mId,
         status: task.status === 'OPEN' ? 'ASSIGNED' : task.status,
-        ...(mId !== task.machineId && { queueRank: await nextQueueRank(tx, mId) }),
+        ...(mId && mId !== task.machineId && { queueRank: await nextQueueRank(tx, mId) }),
         assignedAt: now,
         updatedAt: now,
       }).where(eq(lotTasks.id, taskId))
@@ -495,30 +670,32 @@ export const taskController = {
       await assertTaskOwner(tx, task, actor)
       if (task.status === 'IN_PROGRESS') return { id: task.id, taskNo: task.taskNo, status: task.status, firstOffStatus: task.firstOffStatus, woId: task.woId, machineId: task.machineId }
 
-      let mId = task.machineId
-      if (machineId && machineId !== task.machineId) {
+      // In-house work runs without a machine
+      const manual = op.workType === 'MANUAL'
+      let mId = manual ? null : task.machineId
+      if (!manual && machineId && machineId !== task.machineId) {
         if (task.status === 'PAUSED') throw new AppError(`${task.taskNo} is paused on its machine — resume it there`, 409)
         mId = machineId
       }
-      if (!mId) throw new AppError('No machine for this task yet — pick the machine first', 422)
-      await checkMachine(tx, mId, op.machineType)
+      if (!manual && !mId) throw new AppError('No machine for this task yet — pick the machine first', 422)
+      if (mId) await checkMachine(tx, mId, op.machineType)
 
       const now = new Date()
       const resuming = task.status === 'PAUSED'
-      if (resuming) await closeOpenDowntime(task.jobCardId, tx, mId)
+      if (resuming && mId) await closeOpenDowntime(task.jobCardId, tx, mId)
 
       const patch: Partial<typeof lotTasks.$inferInsert> = {
         status: 'IN_PROGRESS', startedAt: task.startedAt ?? now, operatorId: task.operatorId ?? actor.operatorId,
         machineId: mId, updatedAt: now,
       }
-      if (mId !== task.machineId) patch.queueRank = await nextQueueRank(tx, mId)
-      if (task.firstOffStatus === 'PENDING') {
+      if (mId && mId !== task.machineId) patch.queueRank = await nextQueueRank(tx, mId)
+      if (mId && task.firstOffStatus === 'PENDING') {
         const reuse = await reusableFirstOff(tx, task, op, mId)
         if (reuse) Object.assign(patch, { firstOffStatus: 'REUSED' as FirstOffStatus, firstOffReusedFrom: reuse.id, firstOffAt: now, firstOffNote: `Same setup as ${reuse.taskNo}` })
       }
       const [row] = await tx.update(lotTasks).set(patch).where(eq(lotTasks.id, taskId))
         .returning({ id: lotTasks.id, taskNo: lotTasks.taskNo, status: lotTasks.status, firstOffStatus: lotTasks.firstOffStatus })
-      await tx.update(machines).set({ currentStatus: 'RUNNING' }).where(eq(machines.id, mId))
+      if (mId) await tx.update(machines).set({ currentStatus: 'RUNNING' }).where(eq(machines.id, mId))
       await logJobAction(tx, task, { operatorId: actor.operatorId, machineId: mId, shiftId, action: resuming ? 'RESUME' : 'START' })
       await recomputeWorkOrder(tx, task.woId)
       return { ...row, woId: task.woId, machineId: mId }
@@ -538,10 +715,12 @@ export const taskController = {
       const { task, op } = await lockTask(tx, taskId, 'paused', { anyWoStatus: true })
       await assertTaskOwner(tx, task, actor)
       if (task.status === 'PAUSED') return { id: task.id, taskNo: task.taskNo, status: task.status, woId: task.woId, machineId: task.machineId, downtime: null }
-      if (task.status !== 'IN_PROGRESS' || !task.machineId) throw new AppError(`${task.taskNo} is not running`, 409)
+      if (task.status !== 'IN_PROGRESS') throw new AppError(`${task.taskNo} is not running`, 409)
       const now = new Date()
       await tx.update(lotTasks).set({ status: 'PAUSED', updatedAt: now }).where(eq(lotTasks.id, taskId))
       await closeTaskActivity(tx, task.id, 'PAUSE', now)
+      // In-house work (no machine): paused, without machine downtime
+      if (!task.machineId) return { id: task.id, taskNo: task.taskNo, status: 'PAUSED' as const, woId: task.woId, machineId: null, downtime: null }
       await logJobAction(tx, task, { operatorId: actor.operatorId, machineId: task.machineId, shiftId, action: 'PAUSE', notes })
       const downtime = await openDowntime(tx, {
         jobCardId: task.jobCardId, machineId: task.machineId, operatorId: actor.operatorId, shiftId, reason, notes, refNo: refOf(op, task),
@@ -671,6 +850,8 @@ export const taskController = {
     const taskId = req.params.id
     const input: PieceResultInput = body
     if (input.result === 'REJECTED' && !input.reason) throw new AppError('Pick the reject reason', 422)
+    // Pieces another operator has open right now (measuring / recording) are theirs
+    assertPiecesFree(input.pieceIds, req.user?.userId)
     // Counting pieces needs the operator's shift (piece log); checked before anything is written
     const shiftId = input.result === 'REWORK' ? null : await shiftOf(actor.operatorId)
     let lowTools: { code: string; life: number }[] = []
@@ -688,10 +869,12 @@ export const taskController = {
       const [runningNow] = await tx.select({ activity: jobTimeLogs.activity }).from(jobTimeLogs)
         .where(and(eq(jobTimeLogs.taskId, task.id), isNull(jobTimeLogs.endedAt))).limit(1)
       const wanted = new Set(input.pieceIds)
-      const notMachined = rows.filter(r => wanted.has(r.pieceId) && !skip.includes(r.state) && STARTABLE.includes(r.state)).map(r => r.pieceNo)
+      // startFirst: a piece not started yet is started and recorded in this one step (the tablet's "+1")
+      const notMachined = input.startFirst ? [] : rows.filter(r => wanted.has(r.pieceId) && !skip.includes(r.state) && STARTABLE.includes(r.state)).map(r => r.pieceNo)
       const orderBlock = resultBlock(input.result, { runningActivity: runningNow?.activity ?? null, notMachined })
       if (orderBlock) throw new AppError(orderBlock, 409)
-      const { todo, skipped } = pickPieces(task, rows, input.pieceIds, RESULT_FROM[input.result], verb, skip)
+      const allowed = input.startFirst ? [...new Set([...RESULT_FROM[input.result], ...STARTABLE])] : RESULT_FROM[input.result]
+      const { todo, skipped } = pickPieces(task, rows, input.pieceIds, allowed, verb, skip)
       if (!todo.length) return { changed: 0, skipped, result: input.result, ncrNo: null, woId: task.woId, machineId: task.machineId }
 
       const now = new Date()
@@ -740,6 +923,7 @@ export const taskController = {
     await notifyLowTools(lowTools)
     if (result.changed) announce('task-pieces', { taskId, woId: result.woId, machineId: result.machineId, result: input.result })
     const { woId: _w, machineId: _m, ...rest } = result
+    if (req.user?.userId) releasePieces(taskId, req.user.userId, input.pieceIds)
     success(res, rest, 'Pieces recorded')
   }),
   /**
@@ -860,7 +1044,7 @@ export const taskController = {
       const startedAt = endedAt && endedAt > tappedAt ? endedAt : tappedAt
       const [log] = await tx.insert(jobTimeLogs).values({
         jobCardId: task.jobCardId, taskId: task.id, lotId: task.lotId, pieceId, operatorId: actor.operatorId,
-        machineId: task.machineId, shiftId, activity: input.activity, startedAt, notes: input.notes ?? null,
+        machineId: task.machineId, shiftId, activity: input.activity, label: input.label ?? null, startedAt, notes: input.notes ?? null,
       }).returning({ id: jobTimeLogs.id, activity: jobTimeLogs.activity, pieceId: jobTimeLogs.pieceId, startedAt: jobTimeLogs.startedAt })
       if (pieceStarted) await recomputeWorkOrder(tx, task.woId)
       return { log, taskChanged: resumed || pieceStarted, woId: task.woId, machineId: task.machineId }

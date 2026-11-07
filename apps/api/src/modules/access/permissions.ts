@@ -118,6 +118,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     permissions: [
       { key: 'shopfloor.view', label: 'Scan job cards & see job status', defaults: [M, OP, Q] },
       { key: 'shopfloor.operate', label: 'Run jobs: start / pause / complete, log pieces & downtime', defaults: [M, OP] },
+      { key: 'shopfloor.approve_own_setup', label: 'Approve own first piece / setting (setter, programmer) — no QC wait', defaults: [M] },
     ],
   },
   {

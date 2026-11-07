@@ -4,7 +4,8 @@ import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 // must change it at first login. "Set new password" (forgot password) works the same way.
 // Only an Admin may create, re-role, reset or deactivate Admin / HR accounts.
 import { Request, Response, NextFunction } from 'express'
-import { eq, and, desc, asc } from 'drizzle-orm'
+import { eq, and, desc, asc, sql } from 'drizzle-orm'
+import crypto from 'crypto'
 import { db } from '@/config/database'
 import {
   employees, users, shifts, machines, operations, employeeCertifications, jobCards, routingOperations,
@@ -29,11 +30,25 @@ const employeeRules: RedactRules = { pii: ['aadharNo', 'bankAccount', 'ifsc'] }
 const loginCols = {
   userId: users.id, username: users.username, role: users.role, loginActive: users.isActive,
   mustChangePassword: users.mustChangePassword,
+  // Never the PIN itself: only whether one is set
+  hasTabletPin: sql<boolean>`${employees.tabletPin} is not null`,
 }
 
-const withLogin = <T extends { userId: string | null; username: string | null; role: Role | null; loginActive: boolean | null; mustChangePassword: boolean | null }>(row: T) => {
-  const { userId, username, role: loginRole, loginActive, mustChangePassword, ...employee } = row
-  const login = userId ? { userId, username, role: loginRole, isActive: loginActive, mustChangePassword } : null
+/**
+ * What a new login stores. An operator never uses a password (they sign in on the tablet with a PIN), so a random
+ * one nobody knows is kept and there is nothing to change; everyone else gets HR's initial password.
+ */
+const loginSecrets = async (loginRole: string, password?: string, tabletPin?: string) => loginRole === 'OPERATOR'
+  ? {
+      passwordHash: await hashPassword(crypto.randomBytes(24).toString('base64url')),
+      mustChangePassword: false,
+      tabletPin: await hashPassword(tabletPin!),
+    }
+  : { passwordHash: await hashPassword(password!), mustChangePassword: true, tabletPin: undefined }
+
+const withLogin = <T extends { userId: string | null; username: string | null; role: Role | null; loginActive: boolean | null; mustChangePassword: boolean | null; hasTabletPin: boolean }>(row: T) => {
+  const { userId, username, role: loginRole, loginActive, mustChangePassword, hasTabletPin, ...employee } = row
+  const login = userId ? { userId, username, role: loginRole, isActive: loginActive, mustChangePassword: loginRole !== 'OPERATOR' && !!mustChangePassword, hasTabletPin } : null
   return { ...employee, login }
 }
 
@@ -115,15 +130,15 @@ export const employeeController = {
   /** Employee + login in one transaction; the employee ID is generated from the role and is the username. */
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { role: loginRole, password, ...fields } = req.body as CreateEmployee
+      const { role: loginRole, password, tabletPin, ...fields } = req.body as CreateEmployee
       await assertEmployeeRole(db, loginRole)
       assertMayManage(req, loginRole)
-      const passwordHash = await hashPassword(password)
+      const secrets = await loginSecrets(loginRole, password, tabletPin)
       const employeeId = await db.transaction(async (tx) => {
         const code = await generateEmployeeId(tx, loginRole)
-        const [emp] = await tx.insert(employees).values({ ...fields, code }).returning({ id: employees.id })
+        const [emp] = await tx.insert(employees).values({ ...fields, code, tabletPin: secrets.tabletPin ?? null }).returning({ id: employees.id })
         const [user] = await tx.insert(users)
-          .values({ username: code, passwordHash, mustChangePassword: true, role: loginRole, employeeId: emp.id })
+          .values({ username: code, passwordHash: secrets.passwordHash, mustChangePassword: secrets.mustChangePassword, role: loginRole, employeeId: emp.id })
           .returning({ id: users.id })
         await tx.update(employees).set({ userId: user.id }).where(eq(employees.id, emp.id))
         await auditInTx(tx, {
@@ -204,7 +219,7 @@ export const employeeController = {
    */
   createLogin: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { role: loginRole, password } = req.body as CreateEmployeeLogin
+      const { role: loginRole, password, tabletPin } = req.body as CreateEmployeeLogin
       await assertEmployeeRole(db, loginRole)
       assertMayManage(req, loginRole)
       const existing = await findLogin(req.params.id)
@@ -213,12 +228,12 @@ export const employeeController = {
       const username = emp.code.trim().toUpperCase()
       const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.username, username)).limit(1)
       if (taken) throw new AppError(`Username ${username} is already used by another login`, 409)
-      const passwordHash = await hashPassword(password)
+      const secrets = await loginSecrets(loginRole, password, tabletPin)
       await db.transaction(async (tx) => {
         const [user] = await tx.insert(users)
-          .values({ username, passwordHash, mustChangePassword: true, role: loginRole, employeeId: req.params.id })
+          .values({ username, passwordHash: secrets.passwordHash, mustChangePassword: secrets.mustChangePassword, role: loginRole, employeeId: req.params.id })
           .returning({ id: users.id })
-        await tx.update(employees).set({ userId: user.id }).where(eq(employees.id, req.params.id))
+        await tx.update(employees).set({ userId: user.id, ...(secrets.tabletPin ? { tabletPin: secrets.tabletPin } : {}) }).where(eq(employees.id, req.params.id))
         await auditInTx(tx, {
           userId: req.user?.userId, action: 'EMPLOYEE_LOGIN_CREATED', entityType: 'employee', entityId: req.params.id, ipAddress: req.ip,
           newValues: { username, role: loginRole, loginUserId: user.id },
@@ -235,6 +250,7 @@ export const employeeController = {
       const login = await findLogin(req.params.id)
       if (!login) throw new AppError('This employee has no login yet — create one first', 422)
       assertMayManage(req, login.role)
+      if (login.role === 'OPERATOR') throw new AppError('Operators sign in on the tablet with a PIN, not a password: set a new tablet PIN instead', 422)
       await setInitialPassword(db, login.id, req.body.password)
       // Never the password itself
       await auditSafely({

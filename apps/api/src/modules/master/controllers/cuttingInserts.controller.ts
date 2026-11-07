@@ -1,6 +1,7 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
-import { eq, lte, asc, sql } from 'drizzle-orm'
+import { eq, lte, asc } from 'drizzle-orm'
+import { moveStock } from '@/modules/toolroom/toolingStock'
 import { db } from '@/config/database'
 import { cuttingInserts, vendors } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -79,16 +80,10 @@ export const cuttingInsertsController = {
     try {
       const { delta, reason } = req.body as { delta: number; reason: string }
 
-      const [row] = await db
-        .update(cuttingInserts)
-        .set({
-          currentStock: sql`${cuttingInserts.currentStock} + ${delta}`,
-          updatedAt: new Date(),
-        })
-        .where(eq(cuttingInserts.id, req.params.id))
-        .returning(cuttingInsertCols)
-
-      if (!row) throw new AppError('Cutting insert not found', 404)
+      await db.transaction(tx => moveStock(tx, {
+        kind: 'insert', id: req.params.id, delta, txnType: 'ADJUSTMENT', reason, userId: req.user?.userId,
+      }))
+      const [row] = await db.select(cuttingInsertCols).from(cuttingInserts).where(eq(cuttingInserts.id, req.params.id)).limit(1)
       success(res, redact(role(req), row, insertRules), `Stock adjusted by ${delta > 0 ? '+' : ''}${delta} (${reason})`)
     } catch (err) { next(err) }
   },

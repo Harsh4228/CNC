@@ -6,7 +6,7 @@
 // Every write runs in ONE transaction that locks the work order and then the task(s) (SELECT … FOR UPDATE) — all
 // writes of a work order queue behind each other, so double clicks and retries cannot double-count. Task,
 // operation and work order totals are recomputed from the piece rows in the same transaction (recomputeWorkOrder).
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, like, lt, ne, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, like, lt, ne, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '@/config/database'
 import {
@@ -73,7 +73,7 @@ export const lockWorkOrder = async (tx: Db, woId: string) => {
   const [wo] = await tx
     .select({
       id: workOrders.id, woNo: workOrders.woNo, itemId: workOrders.itemId, qty: workOrders.qty, status: workOrders.status,
-      notes: workOrders.notes,
+      notes: workOrders.notes, lotNo: workOrders.lotNo,
     })
     .from(workOrders)
     .where(eq(workOrders.id, woId))
@@ -106,7 +106,8 @@ export const loadOperation = async (tx: Db, jobCardId: string) => {
   const [op] = await tx
     .select({
       id: jobCards.id, jcNo: jobCards.jcNo, woId: jobCards.woId, sequence: jobCards.sequence,
-      routingOperationId: jobCards.routingOperationId, isExternal: jobCards.isExternal,
+      routingOperationId: jobCards.routingOperationId, isExternal: jobCards.isExternal, workType: jobCards.workType, vendorDays: routingOperations.vendorDays,
+      skippedAt: jobCards.skippedAt, heldAt: jobCards.heldAt, holdReason: jobCards.holdReason,
       machineType: routingOperations.machineType, operationName: operations.name, operationType: operations.operationType,
     })
     .from(jobCards)
@@ -136,8 +137,16 @@ export const lockTask = async (tx: Db, taskId: string, action: string, opts: Con
   if (!opts.anyWoStatus) assertWoOpen(wo)
   if (!opts.anyTaskStatus) assertTaskOpen(task, action)
   const op = await loadOperation(tx, task.jobCardId)
+  // A skipped operation takes no more work; a held one takes nothing new until it is released
+  if (op.skippedAt && !opts.anyTaskStatus) throw new AppError(`${op.jcNo} is skipped on this work order — nothing more is done there`, 409)
+  if (op.heldAt && HELD_BLOCKS.includes(action)) {
+    throw new AppError(`${op.jcNo} is on hold${op.holdReason ? `: ${op.holdReason}` : ''} — release it on the work order first`, 409)
+  }
   return { wo, task, op }
 }
+
+/** What a held operation refuses: anything that starts or moves work there */
+const HELD_BLOCKS = ['started', 'taken', 'resumed', 'worked on', 'timed', 'sent']
 
 /** Locks several tasks of one work order (in id order, so two requests never wait on each other). */
 export const lockTasks = async (tx: Db, taskIds: string[]) => {
@@ -154,16 +163,21 @@ export const refOf = (op: Operation, task: Task) => `${op.jcNo} / ${task.taskNo}
 
 // ── Pieces of a task ─────────────────────────────────────────────────────────
 
-/** The operation before this one (next lower sequence, in-house or external); null = first operation. */
-const previousJobCardId = async (tx: Db, woId: string, sequence: number) => {
+/**
+ * The operation before this one (next lower sequence, in-house or external); null = first operation. Skipped
+ * operations are out of the route: the pieces come from the operation before them.
+ */
+export const previousJobCardId = async (tx: Db, woId: string, sequence: number) => {
   const [p] = await tx.select({ id: jobCards.id }).from(jobCards)
-    .where(and(eq(jobCards.woId, woId), lt(jobCards.sequence, sequence)))
+    .where(and(eq(jobCards.woId, woId), lt(jobCards.sequence, sequence), isNull(jobCards.skippedAt)))
     .orderBy(desc(jobCards.sequence)).limit(1)
   return p?.id ?? null
 }
 
+/** The last operation of the route (not skipped): pieces OK there are finished */
 export const lastJobCardId = async (tx: Db, woId: string) => {
-  const [p] = await tx.select({ id: jobCards.id }).from(jobCards).where(eq(jobCards.woId, woId)).orderBy(desc(jobCards.sequence)).limit(1)
+  const [p] = await tx.select({ id: jobCards.id }).from(jobCards).where(and(eq(jobCards.woId, woId), isNull(jobCards.skippedAt)))
+    .orderBy(desc(jobCards.sequence)).limit(1)
   return p?.id ?? null
 }
 
@@ -224,13 +238,36 @@ export const firstOffBlockText = (task: Task) => {
 // ── Machines, operators, timers ──────────────────────────────────────────────
 
 /** Active machine, of the operation's machine type when the routing step names one. */
-export const checkMachine = async (tx: Db, machineId: string, machineType: string | null) => {
+/** Highest pocket used by the tools of a routing step ("T03" / "3" → 3), null when none is numbered */
+export const highestPocketSql = (routingOperationId: SQL | string) => sql<number | null>`(
+  select max(nullif(regexp_replace(upper(trim(ot.tool_position)), '^T?0*', ''), '')::int) from operation_tools ot
+  where ot.routing_operation_id = ${routingOperationId} and trim(ot.tool_position) ~* '^T?0*[0-9]+$')`
+
+/**
+ * A setup (job card) needs as many tool pockets as its highest numbered pocket: a machine with fewer (its "Tool
+ * pockets" set in Machines) cannot take it. No count on the machine, or no numbered pocket in the setup = no check.
+ */
+export const assertPockets = async (tx: Db, machineId: string, jobCardId: string) => {
+  const [r] = await tx.select({
+    code: machines.code, pockets: machines.toolMagazineCapacity,
+    needed: highestPocketSql(sql`(select jc.routing_operation_id from job_cards jc where jc.id = ${jobCardId})`),
+  }).from(machines).where(eq(machines.id, machineId)).limit(1)
+  if (r?.pockets && r.needed && r.needed > r.pockets) {
+    throw new AppError(`${r.code} has ${r.pockets} tool pockets, but this setup uses pocket ${r.needed} — pick a machine with more pockets, or move the tools to lower pockets in the routing`, 422)
+  }
+}
+
+/**
+ * The machine exists and is active. Its type must match the operation's — except for an "Other" operation (any
+ * machine does it) and when the planner chooses (anyType): planning can put work on any machine, the tablet can't.
+ */
+export const checkMachine = async (tx: Db, machineId: string, machineType: string | null, opts: { anyType?: boolean } = {}) => {
   const [m] = await tx
     .select({ id: machines.id, code: machines.code, name: machines.name, machineType: machines.machineType, isActive: machines.isActive })
     .from(machines).where(eq(machines.id, machineId)).limit(1)
   if (!m) throw new AppError('Machine not found', 404)
   if (!m.isActive) throw new AppError(`Machine ${m.code} is not active`, 422)
-  if (machineType && m.machineType !== machineType) {
+  if (machineType && machineType !== 'OTHER' && !opts.anyType && m.machineType !== machineType) {
     throw new AppError(`${m.code} is a ${m.machineType} machine — this operation needs a ${machineType}`, 422)
   }
   return m
@@ -479,6 +516,8 @@ export const assertTaskMode = async (tx: Db, wo: { id: string; woNo: string }) =
 
 export interface TaskOp {
   jobCardId: string; sequence: number; isExternal: boolean; vendorId: string | null; operationType: string | null
+  /** MACHINE | MANUAL | OUTSIDE (job_cards.work_type) */
+  workType?: string | null
   /** routing_operations.setting_approval_required (the step's toggle; undefined = on) */
   settingApprovalRequired?: boolean | null
   /** routing_operations.first_off_qty of the step (null = shop default) */
@@ -507,7 +546,7 @@ export const createLotTasks = async (tx: Db, woId: string, lotId: string, pieceI
 /** The operations of a work order, as needed to create tasks for a lot. */
 const taskOpsOf = async (tx: Db, woId: string): Promise<TaskOp[]> =>
   tx.select({
-    jobCardId: jobCards.id, sequence: jobCards.sequence, isExternal: jobCards.isExternal, vendorId: jobCards.vendorId,
+    jobCardId: jobCards.id, sequence: jobCards.sequence, isExternal: jobCards.isExternal, workType: jobCards.workType, vendorId: jobCards.vendorId,
     operationType: operations.operationType, firstOffQty: routingOperations.firstOffQty,
     settingApprovalRequired: routingOperations.settingApprovalRequired,
   })
@@ -642,8 +681,12 @@ export const reusableFirstOff = async (tx: Db, task: Task, op: Operation, machin
 }
 
 export const resumeInTx = async (tx: Db, task: Task, actor: Actor, shiftId: string | null) => {
-  if (!task.machineId) throw new AppError(`${task.taskNo} has no machine`, 409)
   const now = new Date()
+  // In-house work (no machine): just running again
+  if (!task.machineId) {
+    await tx.update(lotTasks).set({ status: 'IN_PROGRESS', updatedAt: now }).where(eq(lotTasks.id, task.id))
+    return
+  }
   await closeOpenDowntime(task.jobCardId, tx, task.machineId)
   await tx.update(lotTasks).set({ status: 'IN_PROGRESS', updatedAt: now }).where(eq(lotTasks.id, task.id))
   await tx.update(machines).set({ currentStatus: 'RUNNING' }).where(eq(machines.id, task.machineId))

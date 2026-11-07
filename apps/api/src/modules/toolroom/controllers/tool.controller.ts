@@ -32,14 +32,14 @@ export const toolController = {
   issue: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { jobCardId, issuedTo, issuedQty } = req.body
-      success(res, await issueTool(req.params.id, jobCardId, issuedTo, issuedQty), 'Tool issued', 201)
+      success(res, await issueTool(req.params.id, jobCardId, issuedTo, issuedQty, req.user?.userId), 'Tool issued', 201)
     } catch (err) { next(err) }
   },
 
   return: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { issueId, returnedQty, conditionOnReturn } = req.body
-      success(res, await returnToolIssue(issueId, returnedQty, conditionOnReturn, req.params.id), 'Tool returned')
+      success(res, await returnToolIssue(issueId, returnedQty, conditionOnReturn, req.params.id, req.user?.userId), 'Tool returned')
     } catch (err) { next(err) }
   },
 

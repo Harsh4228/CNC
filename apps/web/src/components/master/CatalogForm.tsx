@@ -44,9 +44,11 @@ interface PhotoSectionProps {
   remove: () => Promise<unknown>
   /** The list must show the new photo */
   onChanged: () => void
+  /** Why the photo matters here */
+  description?: string
 }
 
-export function PhotoSection({ noun, photo, canEdit, upload, remove, onChanged }: PhotoSectionProps) {
+export function PhotoSection({ noun, photo, canEdit, upload, remove, onChanged, description = 'Operators rely on it during tool changes.' }: PhotoSectionProps) {
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const url = getFileUrl(photo)
@@ -59,7 +61,7 @@ export function PhotoSection({ noun, photo, canEdit, upload, remove, onChanged }
   const busy = add.isPending || drop.isPending
 
   return (
-    <FormSection icon={Camera} title="Photo" description="Operators rely on it during tool changes.">
+    <FormSection icon={Camera} title="Photo" description={description}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <button
           type="button"

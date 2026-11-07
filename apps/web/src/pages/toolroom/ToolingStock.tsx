@@ -1,0 +1,293 @@
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ColumnDef } from '@tanstack/react-table'
+import { AlertTriangle, Boxes, IndianRupee, MoreHorizontal, PackagePlus } from 'lucide-react'
+import { DataTable } from '@/components/shared/DataTable'
+import { FormField } from '@/components/shared/FormField'
+import { JobCardCombobox } from '@/components/shared/JobCardCombobox'
+import { KPICard } from '@/components/shared/KPICard'
+import { MachineLoader } from '@/components/shared/MachineLoader'
+import { Modal } from '@/components/shared/Modal'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { VendorCombobox } from '@/components/shared/VendorCombobox'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { toast } from '@/components/ui/use-toast'
+import { usePermissions } from '@/hooks/usePermissions'
+import { masterApi, toolroomApi } from '@/lib/api'
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
+
+type Kind = 'tool' | 'insert'
+interface StockRow {
+  kind: Kind
+  id: string
+  code: string
+  name: string
+  type: string | null
+  make: string | null
+  isConsumable: boolean
+  qty: number
+  minQty: number
+  maxQty: number | null
+  location: string | null
+  out: number
+  low: boolean
+  reorderQty: number | null
+  price?: number | null
+  lastCountAt: string | null
+}
+interface LedgerRow {
+  id: string
+  txnType: string
+  qty: number
+  balanceAfter: number
+  reason: string | null
+  challanNo: string | null
+  createdAt: string
+  jcNo: string | null
+  employeeName: string | null
+  vendorName: string | null
+}
+type Action = 'receive' | 'issue' | 'count' | 'settings' | 'history'
+
+const TXN_LABEL: Record<string, string> = {
+  OPENING: 'Opening', RECEIPT: 'Received', ISSUE: 'Issued', RETURN: 'Returned', ADJUSTMENT: 'Adjusted', COUNT: 'Counted', SCRAP: 'Scrapped',
+}
+
+/** Tool Room → Tooling Stock: every tool and insert, what is on the shelf, and every movement of it. */
+export default function ToolingStock() {
+  const { can } = usePermissions()
+  const canEdit = can('toolroom.edit')
+  const [filter, setFilter] = useState<'all' | 'tool' | 'insert' | 'low'>('all')
+  const [open, setOpen] = useState<{ row: StockRow; action: Action } | null>(null)
+
+  const { data, isLoading, error, refetch } = useQuery<StockRow[]>({
+    queryKey: ['tooling-stock'],
+    queryFn: () => toolroomApi.getToolingStock(),
+  })
+  const rows = useMemo(() => data ?? [], [data])
+  const shown = useMemo(() => rows.filter((r) => (filter === 'all' ? true : filter === 'low' ? r.low : r.kind === filter)), [rows, filter])
+  const lowCount = rows.filter((r) => r.low).length
+  const showPrice = rows.some((r) => r.price !== undefined)
+  const value = rows.reduce((sum, r) => sum + r.qty * (r.price ?? 0), 0)
+
+  const columns: ColumnDef<StockRow>[] = [
+    { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
+    { accessorKey: 'name', header: 'Name' },
+    {
+      id: 'kind', header: 'Kind', accessorFn: (r) => (r.kind === 'insert' ? 'Insert' : r.isConsumable ? 'Tool (used up)' : 'Tool (returned)'),
+      cell: ({ row: { original: r } }) => (
+        <div className="text-sm">
+          <p>{r.kind === 'insert' ? 'Insert' : r.isConsumable ? 'Tool, used up' : 'Tool, returned'}</p>
+          <p className="text-xs text-muted-foreground">{[r.type, r.make].filter(Boolean).join(' · ')}</p>
+        </div>
+      ),
+    },
+    {
+      accessorKey: 'qty', header: 'In stock',
+      cell: ({ row: { original: r } }) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className={`font-semibold tabular-nums ${r.low ? 'text-destructive' : ''}`}>{r.qty}</span>
+          {r.low && <Badge variant="destructive" className="px-1.5 py-0 text-xs"><AlertTriangle className="mr-1 h-3 w-3" />Low</Badge>}
+          {r.out > 0 && <span className="text-xs text-muted-foreground">{r.out} out</span>}
+        </div>
+      ),
+    },
+    { id: 'minMax', header: 'Min / Max', accessorFn: (r) => `${r.minQty} / ${r.maxQty ?? '—'}`, cell: ({ getValue }) => <span className="tabular-nums">{getValue() as string}</span> },
+    { id: 'order', header: 'Order', accessorFn: (r) => r.reorderQty ?? 0, cell: ({ row: { original: r } }) => (r.reorderQty ? <b className="tabular-nums">{r.reorderQty}</b> : <span className="text-muted-foreground">—</span>) },
+    { accessorKey: 'location', header: 'Bin', cell: ({ getValue }) => (getValue() as string) || <span className="text-muted-foreground">—</span> },
+    { id: 'counted', header: 'Last count', accessorFn: (r) => r.lastCountAt ?? '', cell: ({ row: { original: r } }) => (r.lastCountAt ? <span className="text-xs">{formatDate(r.lastCountAt)}</span> : <span className="text-xs text-muted-foreground">Never</span>) },
+    ...(showPrice ? [{ id: 'value', header: 'Value', accessorFn: (r: StockRow) => r.qty * (r.price ?? 0), cell: ({ getValue }: { getValue: () => unknown }) => <span className="tabular-nums">{formatCurrency(getValue() as number)}</span> } as ColumnDef<StockRow>] : []),
+    {
+      id: 'actions', header: '',
+      cell: ({ row: { original: r } }) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Actions for ${r.code}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {canEdit && <DropdownMenuItem onClick={() => setOpen({ row: r, action: 'receive' })}>Receive</DropdownMenuItem>}
+            {canEdit && <DropdownMenuItem disabled={r.qty < 1} onClick={() => setOpen({ row: r, action: 'issue' })}>Issue</DropdownMenuItem>}
+            {canEdit && <DropdownMenuItem onClick={() => setOpen({ row: r, action: 'count' })}>Stock count</DropdownMenuItem>}
+            {canEdit && <DropdownMenuItem onClick={() => setOpen({ row: r, action: 'settings' })}>Min, max and bin</DropdownMenuItem>}
+            <DropdownMenuItem onClick={() => setOpen({ row: r, action: 'history' })}>History</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
+    },
+  ]
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Tooling Stock" description="What is on the shelf: receive, issue and count tools and inserts" breadcrumbs={[{ label: 'Tool Room' }, { label: 'Tooling Stock' }]} />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <KPICard title="Tools and inserts" value={rows.length} icon={Boxes} color="blue" />
+        <KPICard title="At or below minimum" value={lowCount} icon={AlertTriangle} color="red" />
+        {showPrice && <KPICard title="Stock value" value={formatCurrency(value)} icon={IndianRupee} color="green" description="At the price on the master" />}
+      </div>
+      <Tabs value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
+        <TabsList className="h-auto flex-wrap justify-start">
+          <TabsTrigger value="all">All ({rows.length})</TabsTrigger>
+          <TabsTrigger value="tool">Tools ({rows.filter((r) => r.kind === 'tool').length})</TabsTrigger>
+          <TabsTrigger value="insert">Inserts ({rows.filter((r) => r.kind === 'insert').length})</TabsTrigger>
+          <TabsTrigger value="low">Low ({lowCount})</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      <DataTable
+        tableId="toolroom-tooling-stock"
+        columns={columns}
+        data={shown}
+        isLoading={isLoading}
+        error={error ? 'Could not load the tooling stock.' : undefined}
+        onRetry={() => { void refetch() }}
+        searchable
+        searchPlaceholder="Search code or name..."
+        emptyMessage="Nothing here. Add tools and inserts in Master Data first."
+      />
+      {open?.action === 'receive' && <ReceiveDialog row={open.row} onClose={() => setOpen(null)} />}
+      {open?.action === 'issue' && <IssueDialog row={open.row} onClose={() => setOpen(null)} />}
+      {open?.action === 'count' && <CountDialog row={open.row} onClose={() => setOpen(null)} />}
+      {open?.action === 'settings' && <SettingsDialog row={open.row} onClose={() => setOpen(null)} />}
+      {open?.action === 'history' && <HistoryDialog row={open.row} onClose={() => setOpen(null)} />}
+    </div>
+  )
+}
+
+/** Saves, refreshes every screen showing this stock, says so, closes. */
+const useStockAction = (title: string, onClose: () => void, run: () => Promise<unknown>) => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: run,
+    onSuccess: () => {
+      for (const k of ['tooling-stock', 'tooling-ledger', 'tool-issues', 'toolroom-tools', 'cutting-inserts', 'tools']) qc.invalidateQueries({ queryKey: [k] })
+      toast({ title })
+      onClose()
+    },
+    onError: (e: { response?: { data?: { message?: string } } }) => toast({ title: 'Not saved', description: e?.response?.data?.message, variant: 'destructive' }),
+  })
+}
+
+function Dialog({ row, title, onClose, action, disabled, onSave, children }: {
+  row: StockRow; title: string; onClose: () => void; action: string; disabled: boolean; onSave: () => void; children: React.ReactNode
+}) {
+  return (
+    <Modal
+      open
+      onOpenChange={(o) => { if (!o) onClose() }}
+      title={`${title}: ${row.code}`}
+      description={`${row.name} · ${row.qty} in stock`}
+      size="md"
+      footer={<>
+        <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+        <Button type="button" disabled={disabled} onClick={onSave}>{action}</Button>
+      </>}
+    >
+      <div className="space-y-3">{children}</div>
+    </Modal>
+  )
+}
+
+function ReceiveDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
+  const [f, setF] = useState({ qty: '', vendorId: '', challanNo: '', unitPrice: '', notes: '' })
+  const save = useStockAction(`Received ${f.qty} of ${row.code}`, onClose, () => toolroomApi.receiveTooling(row.kind, row.id, { ...f, vendorId: f.vendorId || null }))
+  return (
+    <Dialog row={row} title="Receive" action="Receive" onClose={onClose} disabled={save.isPending || !(Number(f.qty) >= 1)} onSave={() => save.mutate()}>
+      <FormField label="Quantity" required><Input aria-label="Quantity received" type="number" min="1" step="1" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></FormField>
+      <FormField label="Vendor"><VendorCombobox value={f.vendorId} onChange={(v: string) => setF({ ...f, vendorId: v })} /></FormField>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <FormField label="Challan No."><Input value={f.challanNo} onChange={(e) => setF({ ...f, challanNo: e.target.value })} /></FormField>
+        {row.price !== undefined && (
+          <FormField label="Price paid (₹ each)" hint="Kept in the history. Quotes keep using the price on the master."><Input type="number" min="0" step="0.01" value={f.unitPrice} onChange={(e) => setF({ ...f, unitPrice: e.target.value })} /></FormField>
+        )}
+      </div>
+      <FormField label="Notes" hint="For stock already on the shelf, write Opening stock."><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></FormField>
+    </Dialog>
+  )
+}
+
+function IssueDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
+  const [f, setF] = useState({ qty: '1', issuedTo: '', jobCardId: '', notes: '' })
+  const { data: people } = useQuery({
+    queryKey: ['employees-active'],
+    queryFn: () => masterApi.getEmployees({ pageSize: 500, isActive: true }),
+    select: (d: { items?: { id: string; code: string; name: string }[] }) => d?.items ?? [],
+  })
+  const save = useStockAction(`Issued ${f.qty} of ${row.code}`, onClose, () => toolroomApi.issueTooling(row.kind, row.id, { ...f, jobCardId: f.jobCardId || null }))
+  const qty = Number(f.qty)
+  return (
+    <Dialog row={row} title="Issue" action="Issue" onClose={onClose} disabled={save.isPending || !(qty >= 1) || qty > row.qty || !f.issuedTo} onSave={() => save.mutate()}>
+      <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+        {row.kind === 'tool' && !row.isConsumable ? 'A reusable tool: it stays out until it is returned under Tool Crib → Issued.' : 'Used up when issued: it does not come back to stock.'}
+      </p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <FormField label="Quantity" required hint={qty > row.qty ? `Only ${row.qty} in stock` : undefined}><Input aria-label="Quantity issued" type="number" min="1" max={row.qty} step="1" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></FormField>
+        <FormField label="Issued to" required>
+          <Select value={f.issuedTo || undefined} onValueChange={(v) => setF({ ...f, issuedTo: v })}>
+            <SelectTrigger aria-label="Issued to"><SelectValue placeholder="Pick the operator" /></SelectTrigger>
+            <SelectContent>{(people ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.code} · {p.name}</SelectItem>)}</SelectContent>
+          </Select>
+        </FormField>
+      </div>
+      <FormField label="Job card" hint="Ties the tooling to a job"><JobCardCombobox value={f.jobCardId} onChange={(v) => setF({ ...f, jobCardId: v })} /></FormField>
+      <FormField label="Notes"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></FormField>
+    </Dialog>
+  )
+}
+
+function CountDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
+  const [counted, setCounted] = useState(String(row.qty))
+  const [reason, setReason] = useState('')
+  const save = useStockAction(`${row.code} counted`, onClose, () => toolroomApi.countTooling(row.kind, row.id, { countedQty: counted, reason }))
+  const diff = Number(counted) - row.qty
+  return (
+    <Dialog row={row} title="Stock count" action="Save count" onClose={onClose} disabled={save.isPending || counted === '' || Number(counted) < 0 || !reason.trim()} onSave={() => save.mutate()}>
+      <FormField label="Counted on the shelf" required hint={diff ? `${diff > 0 ? '+' : ''}${diff} against the system` : 'Matches the system'}><Input aria-label="Counted on the shelf" type="number" min="0" step="1" value={counted} onChange={(e) => setCounted(e.target.value)} /></FormField>
+      <FormField label="Reason" required><Input aria-label="Reason for the count" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Monthly count, or Opening stock" /></FormField>
+    </Dialog>
+  )
+}
+
+function SettingsDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
+  const [f, setF] = useState({ minQty: String(row.minQty), maxQty: row.maxQty === null ? '' : String(row.maxQty), location: row.location ?? '' })
+  const save = useStockAction('Stock settings saved', onClose, () => toolroomApi.saveToolingSettings(row.kind, row.id, f))
+  const bad = f.maxQty !== '' && Number(f.maxQty) < Number(f.minQty)
+  return (
+    <Dialog row={row} title="Min, max and bin" action="Save" onClose={onClose} disabled={save.isPending || f.minQty === '' || bad} onSave={() => save.mutate()}>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <FormField label="Minimum (reorder point)" required hint="Warns at or below this. 0 = no warning"><Input aria-label="Minimum" type="number" min="0" step="1" value={f.minQty} onChange={(e) => setF({ ...f, minQty: e.target.value })} /></FormField>
+        <FormField label="Maximum (order up to)" error={bad ? 'Cannot be below the minimum' : undefined} hint="Gives the suggested order quantity"><Input aria-label="Maximum" type="number" min="0" step="1" value={f.maxQty} onChange={(e) => setF({ ...f, maxQty: e.target.value })} /></FormField>
+      </div>
+      <FormField label="Bin / location"><Input aria-label="Bin" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} placeholder="e.g. A-12" /></FormField>
+    </Dialog>
+  )
+}
+
+function HistoryDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
+  const { data, isLoading } = useQuery<LedgerRow[]>({
+    queryKey: ['tooling-ledger', row.kind, row.id],
+    queryFn: () => toolroomApi.getToolingLedger(row.kind, row.id),
+  })
+  return (
+    <Modal open onOpenChange={(o) => { if (!o) onClose() }} title={`History: ${row.code}`} description={`${row.name} · ${row.qty} in stock`} size="xl">
+      {isLoading ? <MachineLoader label="Loading history..." size="sm" /> : !data?.length ? (
+        <p className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground"><PackagePlus className="h-4 w-4" />Nothing has moved yet.</p>
+      ) : (
+        <ul className="divide-y rounded-lg border text-sm">
+          {data.map((l) => (
+            <li key={l.id} className="grid grid-cols-[6rem_4rem_4rem_minmax(0,1fr)] items-start gap-2 px-3 py-2">
+              <span className="font-medium">{TXN_LABEL[l.txnType] ?? l.txnType}</span>
+              <span className={`text-right tabular-nums ${l.qty < 0 ? 'text-destructive' : l.qty > 0 ? 'text-green-700' : 'text-muted-foreground'}`}>{l.qty > 0 ? `+${l.qty}` : l.qty}</span>
+              <span className="text-right tabular-nums text-muted-foreground">= {l.balanceAfter}</span>
+              <span className="min-w-0 text-xs text-muted-foreground">
+                {formatDateTime(l.createdAt)}
+                {[l.employeeName, l.jcNo, l.vendorName, l.challanNo, l.reason].filter(Boolean).map((t) => ` · ${t}`).join('')}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
+  )
+}

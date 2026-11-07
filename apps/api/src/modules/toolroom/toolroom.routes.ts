@@ -3,11 +3,13 @@ import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   idParams, emptyObject,
+  toolingParams, receiveToolingBody, issueToolingBody, countToolingBody, toolingSettingsBody,
   listToolsQuery, issueToolBody, returnToolBody, createToolIssueBody, returnToolIssueBody, listToolIssuesQuery,
   listGaugesQuery, issueGaugeBody, returnGaugeBody, calibrateGaugeBody, listGaugeIssuesQuery, listCalibrationLogsQuery,
   listFixturesQuery, createFixtureBody, updateFixtureBody, fixtureMaintenanceBody,
 } from './toolroom.validation'
 import { toolController as tool } from './controllers/tool.controller'
+import { toolingStockController as toolingStock } from './controllers/toolingStock.controller'
 import { toolIssueController as toolIssue } from './controllers/toolIssue.controller'
 import { gaugeController as gauge } from './controllers/gauge.controller'
 import { gaugeIssueController as gaugeIssue } from './controllers/gaugeIssue.controller'
@@ -26,6 +28,14 @@ router.get('/tools', TOOLROOM_READ, validate({ query: listToolsQuery }), tool.li
 router.post('/tools/:id/issue', TOOLROOM, validate({ params: idParams, body: issueToolBody }), tool.issue)
 router.post('/tools/:id/return', TOOLROOM, validate({ params: idParams, body: returnToolBody }), tool.return)
 router.get('/tools/:id/usage-history', TOOLROOM_READ, validate({ params: idParams }), tool.getUsageHistory)
+
+// Tooling stock: one list of tools and inserts, and every movement of them
+router.get('/stock', TOOLROOM_READ, validate({ query: emptyObject }), toolingStock.list)
+router.get('/stock/:kind/:id/ledger', TOOLROOM_READ, validate({ params: toolingParams }), toolingStock.ledger)
+router.post('/stock/:kind/:id/receive', TOOLROOM, validate({ params: toolingParams, body: receiveToolingBody }), toolingStock.receive)
+router.post('/stock/:kind/:id/issue', TOOLROOM, validate({ params: toolingParams, body: issueToolingBody }), toolingStock.issue)
+router.post('/stock/:kind/:id/count', TOOLROOM, validate({ params: toolingParams, body: countToolingBody }), toolingStock.count)
+router.put('/stock/:kind/:id/settings', TOOLROOM, validate({ params: toolingParams, body: toolingSettingsBody }), toolingStock.settings)
 
 // Gauges
 router.get('/gauges', TOOLROOM_READ, validate({ query: listGaugesQuery }), gauge.list)

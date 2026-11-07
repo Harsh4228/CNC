@@ -41,7 +41,7 @@ const quotationSummary = (subtotal: number, discountPct: number, taxPct: number)
 }
 
 /** Letterhead for customer documents: Admin → Settings (company), else the .env defaults. */
-const companyDetails = async () => {
+export const companyDetails = async () => {
   const t = await getTenantSettings()
   return {
     name: t.company_name || env.COMPANY_NAME,

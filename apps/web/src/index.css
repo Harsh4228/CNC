@@ -220,3 +220,27 @@ button:focus-visible .brand-logo-animated {
 ::-webkit-scrollbar-track  { background: transparent; }
 ::-webkit-scrollbar-thumb  { background: hsl(215 20% 78%); border-radius: 2px; }
 ::-webkit-scrollbar-thumb:hover { background: hsl(215 20% 65%); }
+
+/* Routing editor: a step moved to another position blinks; the steps it pushed aside blink lightly */
+@keyframes route-step-moved {
+  0%, 40%, 80%, 100% { background-color: transparent; box-shadow: none; }
+  20%, 60% { background-color: hsl(var(--primary) / 0.18); box-shadow: 0 0 0 2px hsl(var(--primary)); }
+}
+@keyframes route-step-shifted {
+  0%, 100% { background-color: transparent; }
+  30%, 70% { background-color: hsl(45 95% 55% / 0.25); }
+}
+.route-step-moved { animation: route-step-moved 1.6s ease-in-out; }
+.route-step-shifted { animation: route-step-shifted 1.6s ease-in-out; }
+@media (prefers-reduced-motion: reduce) {
+  .route-step-moved, .route-step-shifted { animation: none; outline: 2px solid hsl(var(--primary)); }
+}
+
+/* Shop floor: a clear ring on the control reached with the keyboard (Tab), a hand for the mouse */
+.operator-layout :where(button, a, [role="button"], [role="radio"], input, select, textarea):focus-visible,
+[role="dialog"] :where(button, a, [role="button"], [role="radio"], input, select, textarea):focus-visible {
+  outline: 3px solid hsl(var(--primary));
+  outline-offset: 2px;
+}
+.operator-layout :where(button, [role="button"]):not(:disabled),
+[role="dialog"] :where(button, [role="button"]):not(:disabled) { cursor: pointer; }

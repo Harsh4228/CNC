@@ -37,7 +37,7 @@ const factsOf = (o: Operation, drawingNo: string | null) => {
 /** On a phone only the first facts show (drawing, NC program, fixture, setup) until "Show all" is pressed */
 const PHONE_FACTS = 4
 
-export function JobFacts({ operation, drawingNo }: { operation: Operation | null; drawingNo: string | null }) {
+export function JobFacts({ operation, drawingNo, compact }: { operation: Operation | null; drawingNo: string | null; compact?: boolean }) {
   const [all, setAll] = useState(false)
   if (!operation) return null
   const o = operation
@@ -46,6 +46,23 @@ export function JobFacts({ operation, drawingNo }: { operation: Operation | null
     .map(([label, path]) => [label, getFileUrl(path)] as const)
     .filter((f): f is readonly [typeof f[0], string] => !!f[1])
   if (!shown.length && !files.length) return null
+  // Task screen: one row of small chips (the main facts + files), so the screen fits without scrolling
+  if (compact) {
+    return (
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        {shown.slice(0, 4).map(([label, value]) => (
+          <span key={label} className={cn('inline-flex items-baseline gap-1 rounded-md border px-2 py-1', label === 'Drawing no.' ? 'border-blue-200 bg-blue-50' : 'bg-muted/50')}>
+            <span className="text-muted-foreground">{label}</span><b className="font-mono">{value}</b>
+          </span>
+        ))}
+        {files.map(([label, url]) => (
+          <a key={label} href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/5 px-2 py-1 font-medium text-primary hover:bg-primary/10">
+            <FileText className="h-3.5 w-3.5" />{label}
+          </a>
+        ))}
+      </div>
+    )
+  }
   return (
     <div className="space-y-3 rounded-xl border bg-card p-3 shadow-sm sm:p-4">
       {files.length > 0 && (

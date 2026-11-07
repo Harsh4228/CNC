@@ -8,7 +8,7 @@ import { generateAccessToken, tokenExpiresAt } from '@/utils/jwt'
 import { AppError } from '@/middleware/errorHandler'
 import type { Db } from '@/modules/engineering/drawingLinks'
 import { isPrivilegedRole, roleExists, permissionsOf, ADMIN_ROLE } from '@/modules/access/rolePermissions'
-import { revokeUserSessions } from './session'
+import { passwordChangeDue, revokeUserSessions } from './session'
 
 /**
  * The form a login is looked up in: employee IDs case-insensitively (upper case), emails in lower case.
@@ -28,6 +28,7 @@ export const safeUserColumns = {
   employeeId: users.employeeId,
   isActive: users.isActive,
   mustChangePassword: users.mustChangePassword,
+  photoUrl: users.photoUrl,
   createdAt: users.createdAt,
 }
 
@@ -36,7 +37,7 @@ type TokenUser = { id: string; email: string | null; username: string | null; ro
 /** Access token for a session; its expiry goes along so the browser renews it ahead of time. */
 export const accessFor = (u: TokenUser, sessionId: string) => {
   const accessToken = generateAccessToken({
-    userId: u.id, email: u.email, username: u.username, role: u.role, mustChangePassword: u.mustChangePassword, sid: sessionId,
+    userId: u.id, email: u.email, username: u.username, role: u.role, mustChangePassword: passwordChangeDue(u.role, u.mustChangePassword), sid: sessionId,
   })
   const expiresAt = tokenExpiresAt(accessToken)
   // Seconds left as well: the browser schedules renewal from it, so a wrong PC clock cannot confuse it
@@ -89,5 +90,5 @@ export const findUserById = async (id: string) => {
     .where(eq(users.id, id))
     .limit(1)
   // What the role may do — the web app shows menus and buttons from it
-  return user ? { ...user, permissions: permissionsOf(user.role) } : undefined
+  return user ? { ...user, mustChangePassword: passwordChangeDue(user.role, user.mustChangePassword), permissions: permissionsOf(user.role) } : undefined
 }

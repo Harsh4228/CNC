@@ -13,6 +13,8 @@ export type LiveEvent =
   // Task-based production (docs/production-tasks.md)
   | 'task-updated' | 'task-started' | 'task-completed' | 'task-pieces' | 'task-activity' | 'tasks-changed'
   | 'first-off-requested' | 'first-off-decided' | 'machine-queue-changed' | 'work-order-changed'
+  // A piece opened / released on a tablet (live "in use by …")
+  | 'piece-claims'
 
 export interface LivePayload {
   taskId?: string

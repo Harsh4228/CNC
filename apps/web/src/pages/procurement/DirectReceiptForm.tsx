@@ -7,6 +7,8 @@ import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
 import { MaterialCombobox } from '@/components/shared/MaterialCombobox'
+import { ItemCombobox } from '@/components/shared/ItemCombobox'
+import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
@@ -15,7 +17,10 @@ import { procurementApi } from '@/lib/api'
 import { formatQty, isPieceUnit } from '@/lib/utils'
 
 type Line = {
+  /** A raw material (material lot) or a bought item (casting, forging, part → Item Stock) */
+  kind: 'MATERIAL' | 'ITEM'
   materialId: string
+  itemId: string
   qtyReceived: string
   qtyRejected: string
   rejectionReason: string
@@ -32,7 +37,7 @@ type Form = {
   items: Line[]
 }
 
-const EMPTY_LINE: Line = { materialId: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', supplierLotNo: '', storageLocation: '' }
+const EMPTY_LINE: Line = { kind: 'MATERIAL', materialId: '', itemId: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', supplierLotNo: '', storageLocation: '' }
 const today = () => new Date().toISOString().slice(0, 10)
 
 /** Receive material that came on the vendor's challan with no purchase order. */
@@ -42,7 +47,7 @@ export default function DirectReceiptForm() {
   // Unit / weight of each picked material, by line (the combobox hands the row back when one is picked)
   const [picked, setPicked] = useState<Record<number, { unit: string; weightPerPieceKg?: string | null }>>({})
 
-  const { register, handleSubmit, control, watch, formState: { errors } } = useForm<Form>({
+  const { register, handleSubmit, control, watch, setValue, formState: { errors } } = useForm<Form>({
     defaultValues: { vendorId: '', challanNo: '', challanDate: today(), vehicleNo: '', notes: '', items: [{ ...EMPTY_LINE }] },
   })
   const { fields, append, remove } = useFieldArray({ control, name: 'items' })
@@ -56,7 +61,7 @@ export default function DirectReceiptForm() {
       vehicleNo: f.vehicleNo || null,
       notes: f.notes || null,
       items: f.items.map((l) => ({
-        materialId: l.materialId,
+        ...(l.kind === 'ITEM' ? { itemId: l.itemId } : { materialId: l.materialId }),
         qtyReceived: l.qtyReceived,
         qtyRejected: l.qtyRejected || 0,
         rejectionReason: l.rejectionReason || null,
@@ -66,7 +71,8 @@ export default function DirectReceiptForm() {
     }),
     onSuccess: (grn: any) => {
       for (const k of ['grns', 'stock', 'materials', 'lots']) qc.invalidateQueries({ queryKey: [k] })
-      toast({ title: `${grn.grnNo} booked`, description: 'Stock lots created from the challan.' })
+      for (const k of ['item-lots', 'item-stock-ledger']) qc.invalidateQueries({ queryKey: [k] })
+      toast({ title: `${grn.grnNo} booked`, description: 'Stock lots created from the challan: materials in Material Stock, items in Item Stock.' })
       navigate('/procurement/grn')
     },
     onError: (e: any) => toast({ title: 'Could not book receipt', description: e?.response?.data?.message, variant: 'destructive' }),
@@ -81,7 +87,7 @@ export default function DirectReceiptForm() {
   return (
     <FormPage
       title="Receive Without PO"
-      description="Book material that arrived on the vendor's challan. Stock is available as soon as you save."
+      description="Book raw material and bought items (castings, forgings, parts) that arrived on the vendor's challan without a PO. Stock is available as soon as you save."
       breadcrumbs={[{ label: 'Procurement' }, { label: 'Goods Receipt', href: '/procurement/grn' }, { label: 'Without PO' }]}
       backTo="/procurement/grn"
       onSubmit={handleSubmit((d) => save.mutate(d))}
@@ -114,14 +120,15 @@ export default function DirectReceiptForm() {
 
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-medium">Material on the challan</p>
+            <p className="text-sm font-medium">Material and items on the challan</p>
             <Button type="button" size="sm" variant="outline" onClick={() => append({ ...EMPTY_LINE })}>
               <Plus className="mr-1 h-3.5 w-3.5" />Add line
             </Button>
           </div>
 
           {fields.map((field, i) => {
-            const unit = picked[i]?.unit
+            const kind = lines?.[i]?.kind ?? 'MATERIAL'
+            const unit = kind === 'ITEM' ? 'pcs' : picked[i]?.unit
             const whole = isPieceUnit(unit)
             const received = Number(lines?.[i]?.qtyReceived || 0)
             const rejected = Number(lines?.[i]?.qtyRejected || 0)
@@ -131,12 +138,33 @@ export default function DirectReceiptForm() {
             return (
               <div key={field.id} className="space-y-3 rounded-md border p-3">
                 <div className="flex items-start gap-2">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <Controller control={control} name={`items.${i}.kind`} render={({ field: k }) => (
+                      <div className="inline-flex rounded-md border p-0.5" role="group" aria-label={`Line ${i + 1} type`}>
+                        {([['MATERIAL', 'Material'], ['ITEM', 'Bought item']] as const).map(([v, l]) => (
+                          <button key={v} type="button" aria-pressed={k.value === v}
+                            onClick={() => { k.onChange(v); setValue(`items.${i}.materialId`, ''); setValue(`items.${i}.itemId`, '') }}
+                            className={cn('rounded px-3 py-1 text-xs font-medium', k.value === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}>
+                            {l}
+                          </button>
+                        ))}
+                      </div>
+                    )} />
+                    {kind === 'ITEM' ? (
+                      <FormField label="Item" required hint="Goes into Stores → Stock → Items as a lot" error={lineErr?.itemId?.message}>
+                        <Controller
+                          control={control}
+                          name={`items.${i}.itemId`}
+                          rules={{ validate: (v, all) => all.items[i]?.kind !== 'ITEM' || !!v || 'Select an item' }}
+                          render={({ field: f }) => <ItemCombobox value={f.value} onChange={(id) => f.onChange(id)} />}
+                        />
+                      </FormField>
+                    ) : (
                     <FormField label="Material" required error={lineErr?.materialId?.message}>
                       <Controller
                         control={control}
                         name={`items.${i}.materialId`}
-                        rules={{ required: 'Select a material' }}
+                        rules={{ validate: (v, all) => all.items[i]?.kind === 'ITEM' || !!v || 'Select a material' }}
                         render={({ field: f }) => (
                           <MaterialCombobox
                   addNew
@@ -149,6 +177,7 @@ export default function DirectReceiptForm() {
                         )}
                       />
                     </FormField>
+                    )}
                   </div>
                   {fields.length > 1 && (
                     <Button type="button" variant="ghost" size="sm" className="mt-6" onClick={() => removeLine(i)} title="Remove line">

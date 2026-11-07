@@ -112,8 +112,11 @@ export const shiftFloorController = {
         task = locked.task
         machineId = task.machineId
         refNo = refOf(locked.op, task)
-        if (!body.machineRunning) {
-          if (!task.machineId) throw new AppError(`${task.taskNo} has no machine`, 409)
+        // In-house work (no machine): the task just pauses for the break, no machine downtime
+        if (!body.machineRunning && !task.machineId) {
+          await closeTaskActivity(tx, task.id, 'BREAK', startedAt)
+          await tx.update(lotTasks).set({ status: 'PAUSED', updatedAt: new Date() }).where(eq(lotTasks.id, task.id))
+        } else if (!body.machineRunning && task.machineId) {
           await closeTaskActivity(tx, task.id, 'BREAK', startedAt)
           await tx.update(lotTasks).set({ status: 'PAUSED', updatedAt: new Date() }).where(eq(lotTasks.id, task.id))
           await logJobAction(tx, task, { operatorId: actor.operatorId, machineId: task.machineId, shiftId, action: 'PAUSE', notes: `${body.breakType} break` })

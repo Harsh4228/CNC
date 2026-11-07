@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useHotkeys } from '@/hooks/useHotkeys'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import {
-  AlertCircle, ChevronRight, RefreshCw, ScanLine, Search,
-  Wrench, X, PlayCircle, Clock, CheckCircle2,
+  AlertCircle, ArrowLeft, ChevronRight, RefreshCw, ScanLine, Search,
+  Wrench, X, PlayCircle, Plus, Clock, CheckCircle2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
@@ -15,6 +16,7 @@ import { useLiveEvents } from '@/lib/live'
 import type { MyQueue, QueueMachine, TaskSummary } from '@/types/production'
 import { QRScanner } from '@/components/shared/QRScanner'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { workTypeOf } from '@/lib/workType'
 import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDialog'
 import { TASK_LIVE_EVENTS, errMsg, type TaskLivePayload } from '@/components/shopfloor/task/taskUi'
 
@@ -84,7 +86,7 @@ export default function OperatorHome() {
   // Take a task
   const [takeTarget, setTakeTarget] = useState<TaskSummary | null>(null)
   const takeMutation = useMutation({
-    mutationFn: (v: { task: TaskSummary; machineId: string }) => shopfloorApi.takeTask(v.task.id, { machineId: v.machineId }),
+    mutationFn: (v: { task: TaskSummary; machineId: string }) => shopfloorApi.takeTask(v.task.id, v.machineId ? { machineId: v.machineId } : {}),
     onSuccess: (r: { machineId?: string | null }, v) => {
       const m = myMachines.find((x) => x.id === (r?.machineId ?? v.machineId))
       toast({ title: `Task ${v.task.taskNo} is yours`, description: m ? `Queued on ${m.code}.` : undefined })
@@ -107,6 +109,9 @@ export default function OperatorHome() {
   const myRunning = allTasks.filter((t) => t.operator?.id === myEmployeeId && (t.status === 'IN_PROGRESS' || t.status === 'PAUSED'))
 
   const take = (t: TaskSummary) => {
+    if (workTypeOf(t) === 'MANUAL') { takeMutation.mutate({ task: t, machineId: '' }); return }
+    const here = (() => { try { return sessionStorage.getItem('tablet-machine-id') } catch { return null } })()
+    if (here) { takeMutation.mutate({ task: t, machineId: here }); return }
     const fit = myMachines.filter((m) => !t.machineType || m.machineType === t.machineType)
     if (fit.length === 1) takeMutation.mutate({ task: t, machineId: fit[0].id })
     else setTakeTarget(t)
@@ -122,32 +127,56 @@ export default function OperatorHome() {
   const noSummary = summaryFailed && !summary
 
   const tabletMachineId = (() => { try { return sessionStorage.getItem('tablet-machine-id') } catch { return null } })()
-  const [machineFilter, setMachineFilter] = useState<string | null>(tabletMachineId)
+  const tabletMachineCode = (() => { try { return sessionStorage.getItem('tablet-machine-code') } catch { return null } })()
   const [search, setSearch] = useState('')
   const [scanOpen, setScanOpen] = useState(false)
   const [showDone, setShowDone] = useState(false)
-  const [showTake, setShowTake] = useState(false)
+  // null = decide from the data: a job running here → the two-way choice, otherwise straight to new work
+  const [mode, setMode] = useState<'choose' | 'continue' | 'new' | null>(null)
 
   const q = search.trim().toLowerCase()
   const matchTask = (t: TaskSummary) => !q || [t.woNo, t.taskNo, t.itemCode, t.itemName, t.operationName, t.lotNo, t.machine?.code]
     .some((v) => v?.toLowerCase().includes(q))
 
-  const selectedMachine = myMachines.find((m) => m.id === machineFilter) ?? null
-  const onMachine = (t: TaskSummary) => !selectedMachine || t.machine?.id === selectedMachine.id
-  const fitsMachine = (t: TaskSummary) => !selectedMachine || !t.machineType || t.machineType === selectedMachine.machineType
+  // On a tablet, everything is about the machine it is signed in at
+  const tabletMachine = myMachines.find((m) => m.id === tabletMachineId) ?? null
+  // In-house work (deburring, inspection…) has no machine: it belongs to every tablet
+  const isManual = (t: TaskSummary) => workTypeOf(t) === 'MANUAL'
+  const onMachine = (t: TaskSummary) => !tabletMachineId || isManual(t) || t.machine?.id === tabletMachineId
+  const fitsMachine = (t: TaskSummary) => isManual(t) || !tabletMachine?.machineType || !t.machineType || t.machineType === tabletMachine.machineType
+  const placedHere = (t: TaskSummary) => !!t.machine || isManual(t) || !tabletMachineId
+  /** This tablet's machine queue plus my in-house work (it has no machine group) */
+  const hereGroups = groups.filter((g) => !tabletMachineId || g.machine?.id === tabletMachineId || !g.machine)
+  const machineLabel = tabletMachine?.code ?? tabletMachineCode ?? null
 
-  const runningShown = myRunning.filter((t) => onMachine(t) && matchTask(t))
-  const groupsShown = groups
-    .filter((g) => !selectedMachine || g.machine?.id === selectedMachine.id)
-    .map((g) => {
-      const waiting = g.tasks.filter((t) => !myRunning.some((r) => r.id === t.id) && matchTask(t))
-      const next = waiting.find((t) => t.status !== 'IN_PROGRESS') ?? null
-      return { ...g, next, rest: waiting.filter((t) => t !== next) }
-    })
-    .filter((g) => g.next || g.rest.length)
+  const runningHere = myRunning.filter(onMachine)
+  const runningShown = runningHere.filter(matchTask)
+  const queuedShown = hereGroups
+    .flatMap((g) => g.tasks)
+    .filter((t) => placedHere(t) && !myRunning.some((r) => r.id === t.id) && t.status !== 'IN_PROGRESS' && matchTask(t))
   const takeShown = canTake.filter((t) => fitsMachine(t) && matchTask(t))
+  const newWorkCount = hereGroups
+    .flatMap((g) => g.tasks)
+    .filter((t) => placedHere(t) && !myRunning.some((r) => r.id === t.id) && t.status !== 'IN_PROGRESS').length
+    + canTake.filter(fitsMachine).length
   const historyShown = history.filter((j: any) => !q || [j.jcNo, j.woNo, j.itemName, j.itemCode, j.operationName, j.machineName]
     .some((v: string | null | undefined) => v?.toLowerCase().includes(q)))
+
+  const view = mode === 'continue' && runningHere.length === 0 ? 'new'
+    : mode === 'choose' && runningHere.length === 0 ? 'new'
+    : mode ?? (runningHere.length > 0 ? 'choose' : 'new')
+
+  const continueJob = () => {
+    if (runningHere.length === 1) openTask(runningHere[0])
+    else { setSearch(''); setMode('continue') }
+  }
+  const backToChoice = () => { setSearch(''); setMode('choose') }
+  // Keyboard on the first screen: C = Continue Job, N = New Work, Backspace = back to the choice
+  useHotkeys({
+    c: () => { if (view === 'choose') continueJob() },
+    n: () => { if (view === 'choose') { setSearch(''); setMode('new') } },
+    backspace: () => { if (view !== 'choose' && runningHere.length > 0) backToChoice() },
+  }, true, { skipWhenDialog: true })
 
   const openSingleMatch = (text: string) => {
     const s = text.trim().toLowerCase()
@@ -160,12 +189,12 @@ export default function OperatorHome() {
   }
 
   const isLoading = loadingQueue || loadingMy
-  const firstRunning = myRunning[0] ?? null
+  const firstRunning = runningHere[0] ?? null
 
   // ── Loading state ──
   if (isLoading && !queue) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
+      <div className="flex min-h-full items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-border border-t-primary" />
           <p className="text-muted-foreground">Loading your work…</p>
@@ -177,7 +206,7 @@ export default function OperatorHome() {
   // ── Done Today overlay ──
   if (showDone) {
     return (
-      <div className="min-h-screen bg-background">
+      <div className="min-h-full bg-background">
         <div className="flex items-center gap-3 border-b border-border bg-background px-4 py-3">
           <button onClick={() => setShowDone(false)} className="flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground">
             <ChevronRight className="h-4 w-4 rotate-180" /> Back
@@ -219,100 +248,55 @@ export default function OperatorHome() {
     )
   }
 
-  // ── Take a Job overlay ──
-  if (showTake) {
+  const greeting = (
+    <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+      Hi, <span className="font-semibold text-primary">{user?.name ?? user?.email ?? 'Operator'}</span>
+      {view === 'choose' ? ' — continue, or start new work?' : view === 'continue' ? ' — pick the job to continue.' : ' — what are you working on?'}
+    </p>
+  )
+  const backButton = (
+    <button type="button" onClick={backToChoice}
+      className="flex h-10 shrink-0 items-center gap-2 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted active:scale-95">
+      <ArrowLeft className="h-4 w-4" /> Back
+    </button>
+  )
+  const progress = (t: TaskSummary, bar: string) => {
+    const pct = t.plannedQty > 0 ? Math.min(100, Math.round((t.qtyOk / t.plannedQty) * 100)) : 0
     return (
-      <div className="min-h-screen bg-background">
-        <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-          <button onClick={() => setShowTake(false)} className="flex items-center gap-2 text-sm font-semibold text-foreground hover:text-foreground">
-            <ChevronRight className="h-4 w-4 rotate-180" /> Back
-          </button>
-          <h1 className="text-base font-bold text-foreground">Take a job</h1>
-          <span className="ml-auto rounded-full bg-muted px-2.5 py-0.5 text-xs font-bold text-foreground">{takeShown.length}</span>
+      <div className="flex items-center gap-3">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+          <div className={cn('h-full transition-all', bar)} style={{ width: `${pct}%` }} />
         </div>
-
-        {/* Search */}
-        <div className="px-4 pt-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') openSingleMatch(search) }}
-              placeholder="WO, item, lot or task no…"
-              className="h-11 w-full rounded-xl border border-border bg-card pl-9 pr-9 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-            />
-            {search && (
-              <button type="button" aria-label="Clear" onClick={() => setSearch('')}
-                className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-3 p-4">
-          {takeWaiting && (
-            <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 border border-amber-200">
-              Waiting for connection — take will be sent when network is back
-            </p>
-          )}
-          {takeShown.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 py-16 text-center">
-              <div className="h-16 w-16 rounded-2xl bg-card flex items-center justify-center">
-                <Wrench className="h-8 w-8 text-muted-foreground" />
-              </div>
-              <p className="font-semibold text-foreground">No open jobs right now</p>
-              <p className="text-sm text-muted-foreground">New jobs appear here when the planner releases them.</p>
-            </div>
-          ) : (
-            takeShown.map((t) => {
-              const pct = t.plannedQty > 0 ? Math.min(100, Math.round((t.qtyOk / t.plannedQty) * 100)) : 0
-              return (
-                <div key={t.id}
-                  className="rounded-2xl border border-border bg-card p-4 backdrop-blur-sm">
-                  <div className="mb-3">
-                    <p className="text-xl font-bold text-foreground">{t.itemName ?? t.itemCode ?? t.woNo}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Op {t.sequence}{t.operationName ? ` · ${t.operationName}` : ''}
-                      {t.machineType && ` · ${t.machineType.replace(/_/g, ' ')}`}
-                    </p>
-                    <p className="mt-0.5 font-mono text-xs text-muted-foreground">{t.woNo}</p>
-                  </div>
-                  <div className="mb-4 flex items-center gap-3">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                      <div className="h-full bg-blue-500 transition-all" style={{ width: `${pct}%` }} />
-                    </div>
-                    <span className="text-xs text-muted-foreground">{t.qtyOk} / {t.plannedQty} pcs</span>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={takeMutation.isPending}
-                    onClick={() => take(t)}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors">
-                    Take this job
-                  </button>
-                </div>
-              )
-            })
-          )}
-        </div>
+        <span className="text-xs tabular-nums text-muted-foreground">{t.qtyOk} / {t.plannedQty} pcs</span>
       </div>
     )
   }
+  const jobTitle = (t: TaskSummary) => (
+    <div className="min-w-0 flex-1">
+      <p className="text-xl font-bold text-foreground">{t.itemName ?? t.itemCode ?? t.woNo}</p>
+      <p className="mt-0.5 text-sm text-muted-foreground">
+        Op {t.sequence}{t.operationName ? ` · ${t.operationName}` : ''}
+        {t.machineType && !t.machine && ` · ${t.machineType.replace(/_/g, ' ')}`}
+      </p>
+      <p className="mt-0.5 font-mono text-xs text-muted-foreground">{t.woNo}{t.machine?.code && ` · ${t.machine.code}`}</p>
+      {t.heldAt && (
+        <p className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-yellow-300 bg-yellow-50 px-2 py-0.5 text-xs font-semibold text-yellow-800">
+          On hold{t.holdReason ? ` — ${t.holdReason}` : ''} · cannot start now
+        </p>
+      )}
+    </div>
+  )
 
   // ── Main screen ──
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div className="flex min-h-full flex-col bg-background">
       {/* Top bar */}
       <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-        <p className="flex-1 text-sm text-muted-foreground">
-          Hi, <span className="font-semibold text-foreground">{user?.name ?? user?.email ?? 'Operator'}</span>
-          {myRunning.length > 0 ? ' — continue where you left off.' : ' — what are you working on?'}
-        </p>
+        {view !== 'choose' && runningHere.length > 0 && backButton}
+        {greeting}
         <button
           onClick={() => { void refetchQueue(); void refetchMy() }}
-          className="flex h-9 w-9 items-center justify-center rounded-xl bg-card text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           aria-label="Refresh">
           <RefreshCw className="h-4 w-4" />
         </button>
@@ -330,34 +314,6 @@ export default function OperatorHome() {
         </div>
       )}
 
-      {/* Search bar */}
-      <div className="px-4 pt-4">
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') openSingleMatch(search) }}
-              placeholder="Search WO, item, lot…"
-              className="h-10 w-full rounded-xl border border-border bg-card pl-9 pr-9 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-            />
-            {search && (
-              <button type="button" aria-label="Clear" onClick={() => setSearch('')}
-                className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-          <button
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground hover:bg-muted hover:text-foreground transition-colors border border-border"
-            onClick={() => setScanOpen(true)}
-            aria-label="Scan QR">
-            <ScanLine className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-
       {/* No employee linked warning */}
       {!user?.employeeId && (
         <div className="mx-4 mt-4 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
@@ -369,175 +325,174 @@ export default function OperatorHome() {
         </div>
       )}
 
-      {/* ── RUNNING JOBS (Continue Job) ── */}
-      {runningShown.length > 0 && (
-        <div className="flex flex-1 flex-col px-4 pt-6 pb-4 space-y-4">
-          <div className="text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-card">
-              <PlayCircle className="h-9 w-9 text-emerald-700" />
+      {/* ── CHOICE: continue the running job, or new work ── */}
+      {view === 'choose' && firstRunning && (
+        <div className="grid flex-1 grid-cols-1 gap-4 p-4 md:grid-cols-2 md:p-5">
+          <button
+            type="button"
+            onClick={continueJob}
+            className="group flex min-h-[18rem] flex-col rounded-3xl bg-primary p-8 text-left text-primary-foreground shadow-lg transition-all hover:brightness-110 active:scale-[0.99] md:min-h-[26rem] md:p-10">
+            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-white/10 md:h-24 md:w-24">
+              <RefreshCw className="h-10 w-10 md:h-12 md:w-12" />
             </div>
-            <p className="text-3xl font-bold text-foreground">Continue Job</p>
-            <p className="mt-1 text-muted-foreground">Resume what's already running on this machine.</p>
+            <p className="mt-auto pt-8 text-4xl font-bold tracking-tight md:text-5xl">Continue Job <kbd className="ml-1 hidden rounded border border-white/30 px-1.5 align-middle text-sm font-semibold opacity-70 md:inline">C</kbd></p>
+            <p className="mt-2 text-lg text-primary-foreground/70">Resume what's already running on this machine.</p>
+            <div className="mt-8 flex items-center gap-3 border-t border-white/15 pt-5">
+              <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', firstRunning.status === 'IN_PROGRESS' ? 'animate-pulse bg-emerald-400' : 'bg-amber-400')} />
+              <span className="min-w-0 flex-1 truncate text-sm text-primary-foreground/80">
+                {runningHere.length > 1
+                  ? `${runningHere.length} jobs in progress`
+                  : `${firstRunning.itemName ?? firstRunning.itemCode ?? firstRunning.woNo} · Op ${firstRunning.sequence} · ${firstRunning.qtyOk}/${firstRunning.plannedQty} pcs`}
+              </span>
+              <span className="shrink-0 text-xs font-bold uppercase tracking-wide text-primary-foreground/80">
+                {runningHere.length > 1 ? '' : firstRunning.status === 'IN_PROGRESS' ? 'Running' : 'Paused'}
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => { setSearch(''); setMode('new') }}
+            className="group flex min-h-[18rem] flex-col rounded-3xl border-2 border-border bg-card p-8 text-left text-foreground shadow-sm transition-all hover:border-primary/40 hover:bg-secondary active:scale-[0.99] md:min-h-[26rem] md:p-10">
+            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary/10 md:h-24 md:w-24">
+              <Plus className="h-10 w-10 text-primary md:h-12 md:w-12" />
+            </div>
+            <p className="mt-auto pt-8 text-4xl font-bold tracking-tight md:text-5xl">New Work <kbd className="ml-1 hidden rounded border px-1.5 align-middle text-sm font-semibold text-muted-foreground md:inline">N</kbd></p>
+            <p className="mt-2 text-lg text-muted-foreground">
+              Pick the next job card{machineLabel ? ` for ${machineLabel}` : ''} and start it.
+            </p>
+            <div className="mt-8 flex items-center gap-3 border-t border-border pt-5">
+              <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+                {newWorkCount > 0 ? `${newWorkCount} job card${newWorkCount === 1 ? '' : 's'} ready` : 'No job cards waiting right now'}
+              </span>
+              <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1" />
+            </div>
+          </button>
+        </div>
+      )}
+
+      {/* ── CONTINUE: more than one job in progress here ── */}
+      {view === 'continue' && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 flex-1 content-start p-4">
+          {runningShown.map((t) => {
+            const isRunning = t.status === 'IN_PROGRESS'
+            return (
+              <button key={t.id} type="button" onClick={() => openTask(t)}
+                className="w-full rounded-2xl border border-border bg-card p-4 text-left shadow-sm transition-all hover:border-primary/40 active:scale-[0.99]">
+                <div className="mb-3 flex items-start justify-between gap-3">
+                  {jobTitle(t)}
+                  <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-bold uppercase',
+                    isRunning ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800')}>
+                    {isRunning ? '● Running' : '⏸ Paused'}
+                  </span>
+                </div>
+                {progress(t, isRunning ? 'bg-emerald-500' : 'bg-amber-500')}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {/* ── NEW WORK: this machine's job cards ── */}
+      {view === 'new' && (
+        <div className="flex-1 space-y-3 p-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <h1 className="text-2xl font-bold text-foreground">
+              New work{machineLabel && <span className="font-mono text-primary"> · {machineLabel}</span>}
+            </h1>
+            <span className="shrink-0 text-sm text-muted-foreground">{queuedShown.length + takeShown.length} job cards</span>
           </div>
 
-          <div className="space-y-3">
-            {runningShown.map((t) => {
-              const pct = t.plannedQty > 0 ? Math.min(100, Math.round((t.qtyOk / t.plannedQty) * 100)) : 0
-              const isRunning = t.status === 'IN_PROGRESS'
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => openTask(t)}
-                  className="w-full rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-left transition-all hover:border-emerald-300 hover:bg-emerald-500/15 active:scale-[0.99]">
-                  <div className="mb-3 flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xl font-bold text-foreground">{t.itemName ?? t.itemCode ?? t.woNo}</p>
-                      <p className="mt-0.5 text-sm text-muted-foreground">Op {t.sequence}{t.operationName ? ` · ${t.operationName}` : ''}</p>
-                      <p className="mt-0.5 font-mono text-xs text-muted-foreground">{t.woNo}{t.machine?.code && ` · ${t.machine.code}`}</p>
-                    </div>
-                    <span className={cn(
-                      'shrink-0 rounded-full px-2.5 py-1 text-xs font-bold uppercase',
-                      isRunning ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800',
-                    )}>
-                      {isRunning ? '● Running' : '⏸ Paused'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                      <div className={cn('h-full transition-all', isRunning ? 'bg-emerald-500' : 'bg-amber-500')} style={{ width: `${pct}%` }} />
-                    </div>
-                    <span className="text-xs text-muted-foreground">{t.qtyOk} / {t.plannedQty}</span>
-                  </div>
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') openSingleMatch(search) }}
+                placeholder="Search or scan WO, item, lot…"
+                className="h-11 w-full rounded-xl border border-border bg-card pl-9 pr-9 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary"
+              />
+              {search && (
+                <button type="button" aria-label="Clear" onClick={() => setSearch('')}
+                  className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
+                  <X className="h-4 w-4" />
                 </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* ── QUEUED NEXT JOBS ── */}
-      {runningShown.length === 0 && groupsShown.length > 0 && (
-        <div className="flex flex-1 flex-col px-4 pt-6 pb-4 space-y-4">
-          <div className="text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-card">
-              <Wrench className="h-9 w-9 text-blue-700" />
+              )}
             </div>
-            <p className="text-3xl font-bold text-foreground">Start a Job</p>
-            <p className="mt-1 text-muted-foreground">Your next job is ready to begin.</p>
-          </div>
-
-          <div className="space-y-3">
-            {groupsShown.map((g) => (
-              <div key={g.machine?.id ?? 'none'} className="space-y-2">
-                {g.machine && (
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    {g.machine.code ?? g.machine.name ?? 'Machine'}
-                  </p>
-                )}
-                {g.next && (
-                  <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4">
-                    <div className="mb-3">
-                      <p className="text-xl font-bold text-foreground">{g.next.itemName ?? g.next.itemCode ?? g.next.woNo}</p>
-                      <p className="mt-0.5 text-sm text-muted-foreground">Op {g.next.sequence}{g.next.operationName ? ` · ${g.next.operationName}` : ''}</p>
-                      <p className="mt-0.5 font-mono text-xs text-muted-foreground">{g.next.woNo}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => openTask(g.next!)}
-                      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-700 transition-colors">
-                      {g.next.status === 'PAUSED' ? 'Resume' : 'Start'} →
-                    </button>
-                  </div>
-                )}
-                {g.rest.length > 0 && (
-                  <div className="overflow-hidden rounded-2xl border border-border bg-card">
-                    {g.rest.map((t, i) => (
-                      <button key={t.id} type="button" onClick={() => openTask(t)}
-                        className={cn('flex min-h-[3.5rem] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-card active:bg-muted', i > 0 && 'border-t border-border')}>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-foreground">{t.itemName ?? t.itemCode ?? t.woNo}</p>
-                          <p className="truncate text-xs text-muted-foreground">Op {t.sequence}{t.operationName ? ` · ${t.operationName}` : ''}</p>
-                        </div>
-                        <p className="shrink-0 text-sm font-bold tabular-nums text-muted-foreground">{t.plannedQty} <span className="text-xs font-normal text-slate-600">pcs</span></p>
-                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-600" />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── EMPTY: only canTake available ── */}
-      {runningShown.length === 0 && groupsShown.length === 0 && canTake.length > 0 && (
-        <div className="flex flex-1 flex-col items-center justify-center px-4 pb-4 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-card">
-            <Wrench className="h-9 w-9 text-blue-700" />
-          </div>
-          <p className="text-3xl font-bold text-foreground">Take a Job</p>
-          <p className="mt-2 text-muted-foreground">You have {canTake.length} job{canTake.length === 1 ? '' : 's'} available to take.</p>
-          <button
-            type="button"
-            onClick={() => setShowTake(true)}
-            className="mt-6 flex h-14 items-center gap-2 rounded-2xl bg-blue-600 px-8 text-base font-bold text-white hover:bg-blue-700 transition-colors">
-            See available jobs →
-          </button>
-        </div>
-      )}
-
-      {/* ── EMPTY: nothing ── */}
-      {runningShown.length === 0 && groupsShown.length === 0 && canTake.length === 0 && !queueFailed && (
-        <div className="flex flex-1 flex-col items-center justify-center px-4 pb-4 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-card">
-            <CheckCircle2 className="h-9 w-9 text-muted-foreground" />
-          </div>
-          <p className="text-2xl font-bold text-foreground">No work assigned</p>
-          <p className="mt-2 text-muted-foreground">Ask the planner to assign a job, or scan a job card.</p>
-        </div>
-      )}
-
-      {/* Spacer before bottom actions */}
-      <div className="flex-1" />
-
-      {/* Bottom action buttons */}
-      <div className="border-t border-border px-4 py-3 space-y-2">
-        <div className="grid grid-cols-2 gap-2">
-          {canTake.length > 0 && runningShown.length === 0 && groupsShown.length === 0 ? null : (
             <button
-              type="button"
-              onClick={() => setShowTake(true)}
-              className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold text-foreground hover:bg-muted transition-colors">
-              Take a job
-              {canTake.length > 0 && <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">{canTake.length}</span>}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              onClick={() => setScanOpen(true)}
+              aria-label="Scan QR">
+              <ScanLine className="h-4 w-4" />
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setShowDone(true)}
-            className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold text-foreground hover:bg-muted transition-colors col-span-full">
-            <Clock className="h-4 w-4" />
-            Done today
-            {history.length > 0 && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-bold text-foreground">{history.length}</span>}
-          </button>
-        </div>
-      </div>
-
-      {/* Bottom status bar */}
-      {firstRunning && (
-        <div className="border-t border-border bg-card px-4 py-2.5">
-          <div className="flex items-center gap-2 text-sm">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-            <span className="font-medium text-emerald-700">Active</span>
-            <span className="text-muted-foreground">·</span>
-            <span className="truncate text-foreground">{firstRunning.itemName ?? firstRunning.itemCode}</span>
-            <span className="text-muted-foreground">·</span>
-            <span className="font-mono text-xs text-muted-foreground">{firstRunning.woNo}</span>
           </div>
+
+          {takeWaiting && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
+              Waiting for connection — the job will be taken when the network is back
+            </p>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {queuedShown.map((t) => (
+            <div key={t.id} className="flex flex-col rounded-2xl border border-border bg-card p-4 shadow-sm">
+              <div className="mb-3 flex items-start justify-between gap-3">
+                {jobTitle(t)}
+                <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-bold uppercase', isManual(t) ? 'bg-emerald-100 text-emerald-800' : 'bg-primary/10 text-primary')}>
+                  {t.status === 'PAUSED' ? 'Paused' : isManual(t) ? 'In-house' : 'Queued'}
+                </span>
+              </div>
+              <div className="mb-4 mt-auto">{progress(t, 'bg-primary')}</div>
+              <button type="button" onClick={() => openTask(t)}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90">
+                <PlayCircle className="h-5 w-5" /> {t.status === 'PAUSED' ? 'Resume' : 'Start'}
+              </button>
+            </div>
+          ))}
+
+          {takeShown.map((t) => (
+            <div key={t.id} className="flex flex-col rounded-2xl border border-border bg-card p-4 shadow-sm">
+              <div className="mb-3 flex items-start justify-between gap-3">
+                {jobTitle(t)}
+                <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-bold uppercase', isManual(t) ? 'bg-emerald-100 text-emerald-800' : 'bg-muted text-muted-foreground')}>{isManual(t) ? 'In-house · no machine' : 'Open'}</span>
+              </div>
+              <div className="mb-4 mt-auto">{progress(t, 'bg-primary')}</div>
+              <button type="button" disabled={takeMutation.isPending} onClick={() => take(t)}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50">
+                <PlayCircle className="h-5 w-5" /> Take this job
+              </button>
+            </div>
+          ))}
+          </div>
+
+          {queuedShown.length === 0 && takeShown.length === 0 && !queueFailed && (
+            <div className="flex flex-col items-center gap-3 py-16 text-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-muted">
+                {q ? <Search className="h-8 w-8 text-muted-foreground" /> : <Wrench className="h-8 w-8 text-muted-foreground" />}
+              </div>
+              <p className="text-lg font-semibold text-foreground">
+                {q ? `Nothing matches "${search.trim()}"` : `No job cards${machineLabel ? ` for ${machineLabel}` : ''} right now`}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {q ? 'Try another WO, item or lot no.' : 'New job cards appear here when the planner releases them.'}
+              </p>
+            </div>
+          )}
         </div>
       )}
+
+      {/* Bottom actions */}
+      <div className="border-t border-border px-4 py-3">
+        <button
+          type="button"
+          onClick={() => setShowDone(true)}
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold text-foreground transition-colors hover:bg-muted">
+          <Clock className="h-4 w-4" />
+          Done today
+          {history.length > 0 && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-bold text-foreground">{history.length}</span>}
+        </button>
+      </div>
 
       {/* QR Scanner dialog */}
       <Dialog open={scanOpen} onOpenChange={setScanOpen}>

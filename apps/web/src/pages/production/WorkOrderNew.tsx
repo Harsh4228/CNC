@@ -83,6 +83,7 @@ export default function WorkOrderNew() {
   const [startDate, setStartDate] = useState(todayIso())
   const [dueDate, setDueDate] = useState('')
   const [notes, setNotes] = useState('')
+  const [lotNo, setLotNo] = useState('')
   const [touchedQty, setTouchedQty] = useState(false)
 
   // Operations list (editable)
@@ -243,6 +244,7 @@ export default function WorkOrderNew() {
       startDate: startDate || undefined,
       dueDate,
       notes: notes.trim() || undefined,
+      lotNo: lotNo.trim() || undefined,
       ...(soId ? { soId } : {}),
       ...(lineId ? { soItemId: lineId } : {}),
       operations: ops.map((op, i) => ({
@@ -389,6 +391,11 @@ export default function WorkOrderNew() {
 
           <FormField label="Due date" required error={dueDate || showErrors ? errors.due : undefined}>
             <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          </FormField>
+
+          <FormField label="Production lot no." hint="Unique. Leave empty and one is given at release">
+            <Input aria-label="Production lot number" className="font-mono uppercase" value={lotNo} maxLength={50}
+              onChange={(e) => setLotNo(e.target.value.toUpperCase())} placeholder="e.g. PI1729-2611-01" />
           </FormField>
 
           <FormField label="Notes" className="sm:col-span-2">

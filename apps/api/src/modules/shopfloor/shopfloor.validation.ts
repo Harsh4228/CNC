@@ -60,7 +60,7 @@ export const logDowntimeBody = z
 
 // ── Query ────────────────────────────────────────────────────────────────────
 /** my-jobs / my-history: operatorId is only honoured for ADMIN/MANAGER. */
-export const operatorQuery = z.object({ operatorId: uuid.optional() })
+export const operatorQuery = z.object({ operatorId: uuid.optional(), machineId: uuid.optional() })
 
 export const dailyProductionQuery = z.object({
   machineId: uuid.optional(),

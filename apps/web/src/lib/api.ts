@@ -1,4 +1,5 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import type { MeasureSheet, WorkTimer } from '@/types/production'
 import axiosRetry from 'axios-retry'
 import { useAuthStore } from '@/stores/auth.store'
 import { getAccessToken, renewSession, signOut, setOffline, isBusyError, SessionEndedError, type SessionResponse } from '@/lib/session'
@@ -867,6 +868,17 @@ export const productionApi = {
     api.post(`/production/work-orders/${id}/resume`).then((r) => r.data),
 
   // ── Tasks: board, pieces matrix, planning, machine queues, first-off, outsourcing (docs/production-tasks.md) ──
+  /**
+   * Quality report data: setting approval (first n pieces) or in-process (all) of one setup — a job card, or a routing
+   * step before release — or the final inspection of the work order ('final', every drawing dimension)
+   */
+  getInspectionSheet: (woId: string, setup: { jobCardId?: string | null; routingOperationId?: string | null }, pieces: number | 'all' | 'final') =>
+    api.get(`/production/work-orders/${woId}/inspection-sheet`, {
+      params: { ...(setup.jobCardId ? { jobCardId: setup.jobCardId } : setup.routingOperationId ? { routingOperationId: setup.routingOperationId } : {}), pieces },
+    }).then((r) => r.data),
+  /** The setups quality reports are made for: job cards once released, else the item's routing steps */
+  getQualitySetups: (woId: string): Promise<{ setupNo: number; jobCardId: string | null; routingOperationId: string | null; label: string; jcNo: string | null; machine: string | null }[]> =>
+    api.get(`/production/work-orders/${woId}/quality-setups`).then((r) => r.data),
   getBoard: (woId: string): Promise<WorkOrderBoard> =>
     api.get(`/production/work-orders/${woId}/board`).then((r) => r.data),
   getPiecesMatrix: (woId: string): Promise<PiecesMatrix> =>
@@ -880,6 +892,27 @@ export const productionApi = {
   /** Not-started pieces (or a count — the highest piece numbers) to a new task of the same operation; expectedPieceCount = pieces shown (a retry is refused) */
   splitTask: (taskId: string, data: { pieceIds?: string[]; count?: number; machineId?: string | null; operatorId?: string | null; expectedPieceCount?: number }): Promise<SplitResult> =>
     api.post(`/production/tasks/${taskId}/split`, data).then((r) => r.data),
+  /** Plan machines: one operation (job card) onto machines; machineId null = any machine. Counts add up to its pieces not started */
+  // ── Changing a released work order's route (this order only; the item's routing stays) ──
+  /** Skip operations: their open work is cancelled, pieces go from the operation before to the one after */
+  skipOperations: (woId: string, data: { jobCardIds: string[]; reason: string }) =>
+    api.post(`/production/work-orders/${woId}/operations/skip`, data).then((r) => r.data),
+  /** Every operation after this one is skipped: pieces OK here are the finished pieces */
+  finishAfterOperation: (woId: string, data: { jobCardId: string; reason: string }) =>
+    api.post(`/production/work-orders/${woId}/operations/finish-after`, data).then((r) => r.data),
+  restoreOperation: (woId: string, jobCardId: string) =>
+    api.post(`/production/work-orders/${woId}/operations/${jobCardId}/restore`).then((r) => r.data),
+  addWoOperation: (woId: string, data: { operationId: string; afterJobCardId: string | null; workType?: 'MACHINE' | 'MANUAL' | 'OUTSIDE'; vendorId?: string | null }) =>
+    api.post(`/production/work-orders/${woId}/operations`, data).then((r) => r.data),
+  holdOperation: (woId: string, jobCardId: string, reason?: string) =>
+    api.post(`/production/work-orders/${woId}/operations/${jobCardId}/hold`, { reason }).then((r) => r.data),
+  releaseOperation: (woId: string, jobCardId: string) =>
+    api.post(`/production/work-orders/${woId}/operations/${jobCardId}/release-hold`).then((r) => r.data),
+  planMachines: (jobCardId: string, data: { parts: { machineId: string | null; count: number }[]; expectedPieceCount?: number }) =>
+    api.post(`/production/job-cards/${jobCardId}/plan-machines`, data).then((r) => r.data),
+  /** A task onto one or more machines at once; the counts must add up to its pieces not started */
+  distributeTask: (taskId: string, data: { parts: { machineId: string; count: number }[]; expectedPieceCount?: number }) =>
+    api.post(`/production/tasks/${taskId}/distribute`, data).then((r) => r.data),
   moveTaskPieces: (taskId: string, data: { pieceIds: string[]; toTaskId: string }) =>
     api.post(`/production/tasks/${taskId}/move-pieces`, data).then((r) => r.data),
   /** All not-started pieces of `fromTaskId` into this task */
@@ -960,8 +993,11 @@ export const shopfloorApi = {
   completePiece: (jobCardId: string, pieceId: string, data: { result: 'OK' | 'REJECTED' | 'REWORK'; rejectReason?: string | null; notes?: string }) =>
     api.post(`/shopfloor/job-cards/${jobCardId}/pieces/${pieceId}/complete`, data).then((r) => r.data),
   // ── Tasks (docs/production-tasks.md). operatorId: supervisors acting on behalf; operators are themselves ──
-  getMyQueue: (operatorId?: string): Promise<MyQueue> =>
-    api.get('/shopfloor/my-queue', { params: operatorId ? { operatorId } : undefined }).then((r) => r.data),
+  /** On a tablet, the machine it is signed in at comes first with its whole queue */
+  getMyQueue: (operatorId?: string): Promise<MyQueue> => {
+    const machineId = (() => { try { return sessionStorage.getItem('tablet-machine-id') || undefined } catch { return undefined } })()
+    return api.get('/shopfloor/my-queue', { params: { ...(operatorId ? { operatorId } : {}), ...(machineId ? { machineId } : {}) } }).then((r) => r.data)
+  },
   getTask: (taskId: string): Promise<TaskDetail> =>
     api.get(`/shopfloor/tasks/${taskId}`).then((r) => r.data),
   takeTask: (taskId: string, data: { machineId?: string | null; operatorId?: string } = {}) =>
@@ -980,6 +1016,8 @@ export const shopfloorApi = {
   handover: (data: HandoverInput) => api.post('/shopfloor/handover', data).then((r) => r.data),
   /** Pause / stop reasons for the operator's popup (Admin → Settings) */
   getStopReasons: (): Promise<StopReason[]> => api.get('/shopfloor/stop-reasons').then((r) => r.data),
+  /** The work timer buttons of the job screen (Admin → Settings → Work timers) */
+  getWorkTimers: (): Promise<WorkTimer[]> => api.get('/shopfloor/work-timers').then((r) => r.data),
   urgentStop: (taskId: string, data: { reason: string; piece: 'KEEP' | 'REWORK'; operatorId?: string }) =>
     api.post(`/shopfloor/tasks/${taskId}/urgent-stop`, data).then((r) => r.data),
   preemptTask: (runningTaskId: string, data: { p1TaskId: string; notes?: string }) =>
@@ -987,10 +1025,20 @@ export const shopfloorApi = {
   /** completed = false: pieces still to do (remainingPieces) — split them or keep the task open; splitRemaining moves them to a new task */
   completeTask: (taskId: string, data: { splitRemaining?: boolean; operatorId?: string } = {}): Promise<CompleteTaskResult> =>
     api.post(`/shopfloor/tasks/${taskId}/complete`, data).then((r) => r.data),
+  /** Measuring on the tablet: this setup's dimensions with limits, readings so far, which pieces are setting pieces */
+  getMeasureSheet: (taskId: string): Promise<MeasureSheet> =>
+    api.get(`/shopfloor/tasks/${taskId}/measure-sheet`).then((r) => r.data),
+  /** expectedMeasuredAt: the piece's last save the screen showed — someone else saving in between is refused (409) */
+  saveTaskMeasurements: (taskId: string, pieceId: string, rows: { dimensionId: string; measured?: number | null; measuredText?: string | null }[], expectedMeasuredAt?: string | null): Promise<{ result: 'OK' | 'NG'; outOfLimits: string[]; setting: boolean }> =>
+    api.post(`/shopfloor/tasks/${taskId}/pieces/${pieceId}/measurements`, { rows, expectedMeasuredAt: expectedMeasuredAt ?? null }).then((r) => r.data),
+  /** Setter / programmer passes the setup himself (setting pieces measured, all in limits) */
+  selfApproveSetup: (taskId: string, pieceId?: string | null) =>
+    api.post(`/shopfloor/tasks/${taskId}/first-off/self-approve`, { pieceId: pieceId ?? null }).then((r) => r.data),
   startTaskPieces: (taskId: string, pieceIds: string[], operatorId?: string) =>
     api.post(`/shopfloor/tasks/${taskId}/pieces/start`, { pieceIds, operatorId }).then((r) => r.data),
   /** Bulk result; reason required for REJECTED; OK needs the first-off cleared */
-  completeTaskPieces: (taskId: string, data: { pieceIds: string[]; result: PieceResult; reason?: string | null; notes?: string; operatorId?: string }): Promise<PieceResultResponse> =>
+  /** startFirst: pieces not started yet are started and recorded in the same request */
+  completeTaskPieces: (taskId: string, data: { pieceIds: string[]; result: PieceResult; reason?: string | null; notes?: string; operatorId?: string; startFirst?: boolean }): Promise<PieceResultResponse> =>
     api.post(`/shopfloor/tasks/${taskId}/pieces/complete`, data).then((r) => r.data),
   /** The first N pieces (trial batch) are made: send them for setting approval */
   sendTrial: (taskId: string, operatorId?: string): Promise<{ id: string; taskNo: string; settingApprovalId: string; approvalNo: string; qty: number }> =>
@@ -998,7 +1046,7 @@ export const shopfloorApi = {
   requestFirstOff: (taskId: string, pieceId: string, operatorId?: string) =>
     api.post(`/shopfloor/tasks/${taskId}/first-off/request`, { pieceId, operatorId }).then((r) => r.data),
   /** clientAt: the tap on the server clock (lib/serverClock); the answer has the task's new timeline */
-  startTaskActivity: (taskId: string, data: TimerTap & { activity: ActivityType; pieceId?: string | null; notes?: string; operatorId?: string }): Promise<TimerAnswer> =>
+  startTaskActivity: (taskId: string, data: TimerTap & { activity: ActivityType; label?: string | null; pieceId?: string | null; notes?: string; operatorId?: string }): Promise<TimerAnswer> =>
     api.post(`/shopfloor/tasks/${taskId}/activity`, data).then((r) => r.data),
   stopTaskActivity: (taskId: string, data: TimerTap & { operatorId?: string } = {}): Promise<TimerAnswer> =>
     api.post(`/shopfloor/tasks/${taskId}/activity/stop`, data).then((r) => r.data),
@@ -1087,6 +1135,14 @@ export const toolroomApi = {
   // Gauges (with server-computed calibration due state)
   getGauges: (params?: Record<string, unknown>) =>
     api.get('/toolroom/gauges', { params }).then((r) => r.data),
+
+  // Tooling stock (tools and inserts)
+  getToolingStock: () => api.get('/toolroom/stock').then((r) => r.data),
+  getToolingLedger: (kind: string, id: string) => api.get(`/toolroom/stock/${kind}/${id}/ledger`).then((r) => r.data),
+  receiveTooling: (kind: string, id: string, data: unknown) => api.post(`/toolroom/stock/${kind}/${id}/receive`, data).then((r) => r.data),
+  issueTooling: (kind: string, id: string, data: unknown) => api.post(`/toolroom/stock/${kind}/${id}/issue`, data).then((r) => r.data),
+  countTooling: (kind: string, id: string, data: unknown) => api.post(`/toolroom/stock/${kind}/${id}/count`, data).then((r) => r.data),
+  saveToolingSettings: (kind: string, id: string, data: unknown) => api.put(`/toolroom/stock/${kind}/${id}/settings`, data).then((r) => r.data),
 
   // Tool Issues
   getToolIssues: (params?: Record<string, unknown>) =>
@@ -1262,7 +1318,7 @@ export const hrApi = {
   deactivateEmployee: (id: string) =>
     api.post(`/hr/employees/${id}/deactivate`).then((r) => r.data),
   /** Login for an employee added before logins were issued (username = their code) */
-  createEmployeeLogin: (id: string, data: { role: string; password: string }) =>
+  createEmployeeLogin: (id: string, data: { role: string; password?: string; tabletPin?: string }) =>
     api.post(`/hr/employees/${id}/login`, data).then((r) => r.data),
   /** Forgot password: new initial password, changed at next login */
   setEmployeeTabletPin: (id: string, pin: string | null) =>
@@ -1423,6 +1479,8 @@ export const adminApi = {
     api.post(`/admin/users/${id}/deactivate`).then((r) => r.data),
   resetUserPassword: (id: string) =>
     api.post(`/admin/users/${id}/reset-password`).then((r) => r.data),
+  uploadUserPhoto: (id: string, file: File): Promise<{ photoUrl: string }> => uploadPhoto(`/admin/users/${id}/photo`, file),
+  removeUserPhoto: (id: string) => api.delete(`/admin/users/${id}/photo`).then((r) => r.data),
 
   /** The one profile picture all operator badges show (stored file path, or null) */
   getOperatorAvatar: (): Promise<{ path: string | null }> =>
@@ -1438,6 +1496,8 @@ export const adminApi = {
     api.get('/admin/tenant/settings').then((r) => r.data),
   updateTenantSettings: (data: unknown) =>
     api.put('/admin/tenant/settings', data).then((r) => r.data),
+  saveWorkTimers: (timers: WorkTimer[]): Promise<WorkTimer[]> =>
+    api.put('/admin/work-timers', { timers }).then((r) => r.data),
   saveStopReasons: (reasons: StopReason[]): Promise<StopReason[]> =>
     api.put('/admin/stop-reasons', { reasons }).then((r) => r.data),
 

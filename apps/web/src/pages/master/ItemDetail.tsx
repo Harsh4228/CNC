@@ -51,6 +51,7 @@ const itemSchema = z.object({
   stockWeightKg: z.string().optional(),
   rawMaterialId: z.string().optional(),
   handlingCharge: z.string().optional(),
+  hsnCode: z.string().optional(),
   startFrom: z.string().optional(),
   boughtPricePerPiece: z.string().optional(),
 })
@@ -157,6 +158,7 @@ function ItemDetailPage() {
     stockWeightKg: it.stockWeightKg != null ? String(Number(it.stockWeightKg)) : '',
     rawMaterialId: it.rawMaterialId ?? it.rawMaterial?.id ?? '',
     handlingCharge: it.handlingCharge != null ? String(Number(it.handlingCharge)) : '',
+    hsnCode: it.hsnCode ?? '',
     startFrom: it.startFrom ?? '',
     boughtPricePerPiece: it.boughtPricePerPiece != null ? String(Number(it.boughtPricePerPiece)) : (it.boughtPricePerPiece === null ? '' : undefined),
   })
@@ -167,9 +169,9 @@ function ItemDetailPage() {
   }, [item, editing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateItemMutation = useMutation({
-    mutationFn: ({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, startFrom, boughtPricePerPiece, ...d }: ItemFormData) => masterApi.updateItem(id!, {
+    mutationFn: ({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece, ...d }: ItemFormData) => masterApi.updateItem(id!, {
       ...d,
-      ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, startFrom, boughtPricePerPiece }),
+      ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece }),
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['item', id] })
@@ -342,6 +344,10 @@ function ItemDetailPage() {
                   <p>{(item as any)?.handlingCharge != null ? `₹${Number((item as any).handlingCharge).toFixed(2)} / pc` : '-'}</p>
                 </div>
               )}
+              <div>
+                <p className="text-sm text-muted-foreground">HSN code</p>
+                <p className="font-mono">{(item as any)?.hsnCode || '-'}</p>
+              </div>
               <div>
                 <p className="text-sm text-muted-foreground">Customer Part No.</p>
                 <p className="font-mono">{(item as any)?.customerPartNo || '-'}</p>

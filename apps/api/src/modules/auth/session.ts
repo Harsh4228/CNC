@@ -21,6 +21,13 @@ import { AppError } from '@/middleware/errorHandler'
 import type { Db } from '@/modules/engineering/drawingLinks'
 import { auditInTx } from './audit'
 
+/**
+ * Whether the user must replace an initial password before doing anything. Never for an operator: operators sign
+ * in on the tablet with a PIN and never use a password, so the flag (set when HR creates the login) would lock
+ * them out of the shop floor.
+ */
+export const passwordChangeDue = (role: string, mustChangePassword: boolean) => role !== 'OPERATOR' && mustChangePassword
+
 const IDLE_MS = durationMs(env.SESSION_IDLE_TIMEOUT, 7 * 86_400_000)
 const SHARED_IDLE_MS = durationMs(env.SESSION_SHARED_IDLE_TIMEOUT, 30 * 60_000)
 const MAX_AGE_MS = durationMs(env.SESSION_MAX_AGE, 30 * 86_400_000)
@@ -117,7 +124,7 @@ export const sessionState = async (sid: string): Promise<SessionState | null> =>
     live,
     code: live ? undefined : timedOut ? SESSION_EXPIRED : SESSION_REVOKED,
     role: row.role,
-    mustChangePassword: row.mustChangePassword,
+    mustChangePassword: passwordChangeDue(row.role, row.mustChangePassword),
     checkedAt: Date.now(),
   }
   stateCache.set(sid, state)
@@ -199,6 +206,7 @@ export const rotateSession = async (refreshToken: string | null | undefined) => 
       .from(users)
       .where(eq(users.id, s.userId))
       .limit(1)
+    if (user) user.mustChangePassword = passwordChangeDue(user.role, user.mustChangePassword)
     if (!user || !user.isActive) {
       return end('DEACTIVATED', new AppError('Your account is deactivated', 401, SESSION_REVOKED))
     }

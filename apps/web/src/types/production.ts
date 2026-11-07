@@ -74,6 +74,8 @@ export const FIRST_OFF_CLEARED: FirstOffStatus[] = ['APPROVED', 'OVERRIDDEN', 'R
 
 /** The card every task list shows */
 export interface TaskSummary {
+  /** Highest tool pocket its setup uses (routing); a machine needs at least this many pockets */
+  pocketsNeeded?: number | null
   id: string
   taskNo: string
   woId: string
@@ -102,6 +104,13 @@ export interface TaskSummary {
   atVendorQty: number
   firstOffStatus: FirstOffStatus
   isExternal: boolean
+  /** MACHINE | MANUAL (in-house, no machine) | OUTSIDE (vendor) */
+  workType?: 'MACHINE' | 'MANUAL' | 'OUTSIDE'
+  /** Outside work: days the vendor usually takes */
+  vendorDays?: number | null
+  /** The operation is held on this work order: nothing new starts here */
+  heldAt?: string | null
+  holdReason?: string | null
   vendor: { id: string; name: string | null } | null
   dueDate: string | null
   priority: WoPriority
@@ -146,6 +155,14 @@ export interface BoardOperation {
   name: string | null
   machineType: string | null
   isExternal: boolean
+  /** MACHINE | MANUAL (in-house, no machine) | OUTSIDE (vendor) */
+  workType?: 'MACHINE' | 'MANUAL' | 'OUTSIDE'
+  /** Skipped on this work order: out of the route */
+  skippedAt?: string | null
+  skipReason?: string | null
+  /** Held on this work order: nothing new starts there */
+  heldAt?: string | null
+  holdReason?: string | null
   status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | 'ON_HOLD'
   totals: StateTotals
   /** Empty for legacy work orders */
@@ -192,6 +209,8 @@ export interface QueueMachine {
   name: string
   machineType: MachineType
   status: MachineStatus
+  /** Tool pockets (Machines → Tool pockets); null = not set */
+  pockets?: number | null
 }
 
 /** GET /production/machine-queues */
@@ -305,11 +324,11 @@ export interface TaskDetail {
   pieces: TaskPiece[]
   counts: StateTotals & { total: number; rejectedEarlier: number }
   timeline: {
-    current: { id: string; activity: ActivityType; startedAt: string; pieceId: string | null; serialNo: string | null } | null
+    current: { id: string; activity: ActivityType; label?: string | null; startedAt: string; pieceId: string | null; serialNo: string | null } | null
     minutesByActivity: Partial<Record<ActivityType, number>>
     totalMin: number
     recent: {
-      id: string; activity: ActivityType; startedAt: string; endedAt: string | null; seconds: number
+      id: string; activity: ActivityType; label?: string | null; startedAt: string; endedAt: string | null; seconds: number
       serialNo: string | null; operatorName: string | null; running: boolean
     }[]
   }
@@ -394,6 +413,12 @@ export interface MachineLiveSnapshot {
     qtyRejected: number
     plannedQty: number
     startedAt: string | null
+    /** What is being timed now on the machine: activity (and its button name), piece, who, since when */
+    timer?: { activity: string; label: string | null; startedAt: string; pieceNo: number | null; serialNo: string | null; operatorName: string | null } | null
+    /** Pieces in process at this job (numbers) */
+    piecesInProcess?: number[]
+    /** Pieces open on a tablet now (measuring / recording): number + who */
+    piecesOpen?: { pieceNo: number | null; name: string }[]
   } | null
   downtime: {
     reasonCategory: string
@@ -402,4 +427,21 @@ export interface MachineLiveSnapshot {
   } | null
   todayGoodQty: number
   todayRejectQty: number
+}
+
+/** GET /shopfloor/tasks/:id/measure-sheet — the tablet's measuring screen */
+export interface MeasureSheet {
+  dimensions: { id: string; balloonNo: string | null; name: string; feature: string | null; nominal: number | null; lower: number | null; upper: number | null; tolerance: string | null; unit: string; instrument: string | null }[]
+  pieces: { id: string; pieceNo: number; serialNo: string; setting: boolean; measuredAt: string | null; measuredBy: string | null; readings: Record<string, { value: number | null; text: string | null; result: string | null }> }[]
+}
+
+/** A work timer button of the job screen (Admin → Settings → Work timers) */
+export interface WorkTimer {
+  label: string
+  /** The activity it counts as on reports */
+  category: ActivityType
+  /** Time is booked on the piece being made */
+  perPiece: boolean
+  color: 'violet' | 'sky' | 'emerald' | 'teal' | 'amber' | 'orange' | 'rose' | 'slate' | 'indigo' | 'lime'
+  active: boolean
 }

@@ -177,6 +177,7 @@ const itemFields = {
   rawMaterialId: optUuid,
   // JOB_WORK items: ₹ per piece charged instead of material cost
   handlingCharge: optNum,
+  hsnCode: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().regex(/^\d{4,8}$/, 'HSN is 4 to 8 digits').nullable()).optional(),
   startFrom: z.preprocess(v => (isBlank(v) ? null : v), z.enum(['BAR', 'BOUGHT', 'CUSTOMER']).nullable()).optional(),
   boughtPricePerPiece: optNum.optional(),
   isActive: bool.optional(),
@@ -244,7 +245,11 @@ export const routingOperationLine = z.object({
   outputWeightKg: optNum,
   pocketCount: optPosInt,
   isExternal: bool.optional(),
+  /** MACHINE | MANUAL (in-house, no machine) | OUTSIDE (vendor); left out = from isExternal and the operation type */
+  workType: z.enum(['MACHINE', 'MANUAL', 'OUTSIDE']).optional(),
   vendorId: optUuid,
+  /** Outside step: days the vendor usually takes */
+  vendorDays: optPosInt,
   // Outsourced step price: per piece, or per kg of the item's weight
   externalRate: optNum,
   externalRateUnit: z.preprocess(v => (isBlank(v) ? null : v), z.enum(['PIECE', 'KG']).nullable()).optional(),

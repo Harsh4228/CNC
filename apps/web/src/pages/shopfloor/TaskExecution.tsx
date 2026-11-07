@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useHotkeys } from '@/hooks/useHotkeys'
 import { useNavigate, useParams } from 'react-router-dom'
 import { onlineManager, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import {
-  AlertCircle, AlertOctagon, ArrowLeft, ArrowRightLeft, Calendar, Check, CheckCircle2, Clipboard,
+  AlertCircle, AlertOctagon, Keyboard, Ruler, ArrowLeft, ArrowRightLeft, Calendar, Check, CheckCircle2, Clipboard,
   Coffee, Cpu, Droplets, Layers, Lock, LogOut, OctagonX, Pause, Play, RotateCcw,
   MoreHorizontal, Square, Truck, UserCheck, Wrench, X, Zap, Maximize2,
 } from 'lucide-react'
@@ -15,13 +16,16 @@ import { LIVE_CLIENT_ID, useLiveEvents } from '@/lib/live'
 import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
-import type { DowntimeReason, MyQueue, PieceResult, PieceResultResponse, TaskDetail, TaskPiece, TaskStatus } from '@/types/production'
+import type { DowntimeReason, MyQueue, PieceResult, PieceResultResponse, StateTotals, TaskDetail, TaskPiece, TaskPieceState, TaskStatus } from '@/types/production'
 import { PiecePicker } from '@/components/shopfloor/task/PiecePicker'
 import { TaskTimers } from '@/components/shopfloor/task/TaskTimers'
 import { FirstOffBanner } from '@/components/shopfloor/task/FirstOffBanner'
 import { TrialBanner } from '@/components/shopfloor/task/TrialBanner'
 import { RejectReasonDialog } from '@/components/shopfloor/task/RejectReasonDialog'
+import { workTypeOf } from '@/lib/workType'
 import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDialog'
+import { MeasureDialog } from '@/components/shopfloor/task/MeasureDialog'
+import { PiecesDoneDialog } from '@/components/shopfloor/task/PiecesDoneDialog'
 import { PauseTaskDialog } from '@/components/shopfloor/task/PauseTaskDialog'
 import { BreakDialog } from '@/components/shopfloor/task/BreakDialog'
 import { HandoverDialog } from '@/components/shopfloor/task/HandoverDialog'
@@ -71,7 +75,7 @@ function ArcGauge({ pct, running, paused }: { pct: number; running: boolean; pau
   const color = running ? '#047857' : paused ? '#b45309' : 'hsl(var(--primary))'
 
   return (
-    <svg viewBox="0 0 300 270" className="w-full max-w-[260px]" aria-hidden="true">
+    <svg viewBox="0 0 300 270" className="h-full max-h-[240px] w-auto max-w-full" aria-hidden="true">
       {/* Background track */}
       <path d={bgPath} fill="none" stroke="hsl(var(--muted))" strokeWidth={18} strokeLinecap="round" />
       {/* Progress arc */}
@@ -138,7 +142,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
       task: { ...current.task, status },
       timeline: status === 'PAUSED' ? { ...current.timeline, current: null } : current.timeline,
     })
-    return refresh()
+    void refresh()
   }
 
   useLiveEvents(TASK_LIVE_EVENTS, (_e, d) => {
@@ -181,6 +185,20 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const [urgentOpen, setUrgentOpen] = useState(false)
   const [preemptOpen, setPreemptOpen] = useState(false)
   const [piecesOpen, setPiecesOpen] = useState(false)
+  // Calculator screen: type a piece's readings
+  const [measureOpen, setMeasureOpen] = useState(false)
+  // +1: "how many pieces done?"
+  const [doneOpen, setDoneOpen] = useState(false)
+  // Setter / programmer: approves his own first piece (measured, all in limits)
+  const selfApproveMutation = useMutation({
+    mutationFn: (pieceId: string) => shopfloorApi.selfApproveSetup(id!, pieceId),
+    onSuccess: () => { toast({ title: 'Setting approved', description: 'Pieces can be recorded OK now.' }); void qc.invalidateQueries({ queryKey: ['task', id] }) },
+    onError: (e) => toast({ title: 'Cannot approve', description: errMsg(e), variant: 'destructive' }),
+  })
+  // The work timer buttons (Admin → Settings → Work timers)
+  const { data: workTimers } = useQuery({ queryKey: ['work-timers'], queryFn: shopfloorApi.getWorkTimers, staleTime: 5 * 60_000 })
+  /** Piece the measuring screen opens on (the first-off piece), else the selected one */
+  const [measurePiece, setMeasurePiece] = useState<string | null>(null)
   const [insertChangeOpen, setInsertChangeOpen] = useState(false)
   const [fluidOilOpen, setFluidOilOpen] = useState(false)
   const [countChecked, setCountChecked] = useState(false)
@@ -235,17 +253,34 @@ function TaskScreen({ id }: { id: string | undefined }) {
       const text = `${r.started} piece${r.started === 1 ? '' : 's'} started${r.skipped ? ` · ${r.skipped} already in process (skipped)` : ''}`
       toast({ title: text })
       setLastResult(text)
-      return refresh()
+      void refresh()
     },
     onError: (e) => { toast({ title: 'Cannot start the pieces', description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const resultMutation = useMutation({
+    // One request: pieces not started yet are started and recorded together
     mutationFn: (v: { ids: string[]; result: PieceResult; reason?: string; startFirst?: boolean }) =>
-      recordPiece(
-        !!v.startFirst,
-        () => shopfloorApi.startTaskPieces(id!, v.ids),
-        () => shopfloorApi.completeTaskPieces(id!, { pieceIds: v.ids, result: v.result, reason: v.reason ?? null }),
-      ),
+      shopfloorApi.completeTaskPieces(id!, { pieceIds: v.ids, result: v.result, reason: v.reason ?? null, startFirst: !!v.startFirst }),
+    // The screen shows the result at once; the server's answer (or its refusal) follows
+    onMutate: async (v) => {
+      await qc.cancelQueries({ queryKey: ['task', id] })
+      const before = qc.getQueryData<TaskDetail>(['task', id])
+      if (before) {
+        const next: TaskPieceState = v.result === 'OK' ? 'OK' : v.result === 'REJECTED' ? 'REJECTED' : 'REWORK'
+        const key: Partial<Record<TaskPieceState, keyof StateTotals>> = { READY: 'ready', WAITING: 'waiting', IN_PROCESS: 'inProcess', OK: 'ok', REJECTED: 'rejected', REWORK: 'rework', AT_VENDOR: 'atVendor' }
+        const counts = { ...before.counts }
+        const pieces = before.pieces.map((p) => {
+          if (!v.ids.includes(p.id) || p.state === next) return p
+          const from = key[p.state]
+          const to = key[next]
+          if (from) counts[from] = Math.max(0, counts[from] - 1)
+          if (to) counts[to] += 1
+          return { ...p, state: next, completedAt: new Date().toISOString() }
+        })
+        qc.setQueryData<TaskDetail>(['task', id], { ...before, pieces, counts })
+      }
+      return { before }
+    },
     onSuccess: (r: PieceResultResponse) => {
       setRejectOpen(false)
       setConfirmOk(false)
@@ -259,9 +294,13 @@ function TaskScreen({ id }: { id: string | undefined }) {
       const title = `${r.changed} piece${r.changed === 1 ? '' : 's'} ${verb}`
       toast({ title, description: parts.join(' · ') || undefined })
       setLastResult([title, ...parts].join(' · '))
-      return refresh()
+      void refresh()
     },
-    onError: (e) => { toast({ title: 'Cannot record the pieces', description: errMsg(e), variant: 'destructive' }); refresh() },
+    onError: (e, _v, ctx) => {
+      if (ctx?.before) qc.setQueryData(['task', id], ctx.before)   // back to what the server has
+      toast({ title: 'Cannot record the pieces', description: errMsg(e), variant: 'destructive' })
+      void refresh()
+    },
   })
   const sendTrialMutation = useMutation({
     mutationFn: () => shopfloorApi.sendTrial(id!),
@@ -278,9 +317,14 @@ function TaskScreen({ id }: { id: string | undefined }) {
   })
 
   // ── Loading / error ──
+  // ── Keyboard: one key per main action (wired below, once the task is loaded); quiet while a pop-up is open ──
+  const keyActions = useRef<Record<string, () => void>>({})
+  const [keysOpen, setKeysOpen] = useState(false)
+  useHotkeys(Object.fromEntries(['+', '=', 'space', 'm', 's', 'p', 'r', 'f', '?'].map((k) => [k, () => keyActions.current[k]?.()])), true, { skipWhenDialog: true })
+
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
+      <div className="flex min-h-full items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-700 border-t-primary" />
           <p className="text-muted-foreground">Loading task…</p>
@@ -291,7 +335,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const notFound = isError && (error as { response?: { status?: number } })?.response?.status === 404
   if (!data || notFound) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-6 text-center">
+      <div className="flex min-h-full flex-col items-center justify-center gap-4 bg-background p-6 text-center">
         <AlertCircle className="h-10 w-10 text-red-700" />
         <p className="text-lg font-semibold text-foreground">{notFound ? 'Task not found' : 'Could not load the task'}</p>
         <p className="text-sm text-muted-foreground">{errMsg(error)}</p>
@@ -332,14 +376,21 @@ function TaskScreen({ id }: { id: string | undefined }) {
   }
 
   // +1 quick action
+  // +1: asks how many pieces are done, then records that many OK (pieces in process first, then the next ready ones)
+  const doable = [
+    ...pieces.filter((p) => p.state === 'IN_PROCESS' && !p.lockedReason),
+    ...pieces.filter((p) => STARTABLE.includes(p.state) && !p.lockedReason),
+  ]
   const quickPlusOne = () => {
     if (anyBusy) return
-    const piece = quickPiece(pieces)
-    if (piece) {
-      resultMutation.mutate({ ids: [piece.id], result: 'OK', startFirst: STARTABLE.includes(piece.state) })
-      return
-    }
-    toast({ title: 'No pieces to record', description: 'No unlocked ready, in-process, or rework pieces are available.' })
+    if (doable.length) { setDoneOpen(true); return }
+    toast({ title: 'No pieces to record', description: 'No ready or in-process pieces are left on this job.' })
+  }
+  const recordDone = (ids: string[]) => {
+    const chosen = pieces.filter((p) => ids.includes(p.id))
+    if (!chosen.length) return
+    resultMutation.mutate({ ids: chosen.map((p) => p.id), result: 'OK', startFirst: chosen.some((p) => STARTABLE.includes(p.state)) })
+    setDoneOpen(false)
   }
 
   const staleStrip = isError && (
@@ -348,12 +399,14 @@ function TaskScreen({ id }: { id: string | undefined }) {
     </div>
   )
 
-  const machineText = task.machine ? `${task.machine.code ?? ''} ${task.machine.name ?? ''}`.trim() : task.isExternal ? 'Outsourced' : 'No machine yet'
+  // In-house work (deburring, inspection…) runs without a machine
+  const manual = workTypeOf(task) === 'MANUAL'
+  const machineText = task.machine ? `${task.machine.code ?? ''} ${task.machine.name ?? ''}`.trim() : task.isExternal ? 'Outsourced' : manual ? 'In-house · no machine' : 'No machine yet'
 
   // ── Outsourced ──
   if (task.isExternal) {
     return (
-      <div className="min-h-screen bg-background">
+      <div className="min-h-full bg-background">
         {/* Header */}
         <div className="flex items-center gap-3 border-b border-border px-4 py-3">
           <button className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => navigate('/shopfloor')}>
@@ -418,9 +471,6 @@ function TaskScreen({ id }: { id: string | undefined }) {
     if ((task.status === 'OPEN' || task.status === 'ASSIGNED') && task.machine) {
       more.push({ key: 'machine', label: 'Use another machine', hint: 'Start this job on a different machine', icon: Cpu, disabled: !!woBlock || startMutation.isPending, onClick: () => setMachineOpen(true) })
     }
-    if (started) {
-      more.push({ key: 'finish', label: 'Finish the job', hint: 'All pieces are done', icon: Square, disabled: !!woBlock, onClick: () => setFinishOpen(true) })
-    }
     return { primary: null, more }
   }
 
@@ -430,7 +480,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
   if (task.status === 'PAUSED' && !countVerified) {
     const left = counts.planned - counts.ok
     return (
-      <div className="min-h-screen bg-background">
+      <div className="min-h-full bg-background">
         {/* Header */}
         <div className="border-b border-border px-4 py-4">
           <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">CONTINUE WORK</p>
@@ -521,7 +571,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
   // ── JOB DONE SCREEN ──
   if ((task.status as string) === 'DONE' || (task.status as string) === 'COMPLETED') {
     const firstName = user?.name?.split(' ')[0] ?? 'Operator'
-    const machineInitials = task.machine?.code?.slice(0, 2).toUpperCase() ?? 'M'
+    const machineInitials = task.machine?.code?.slice(0, 2).toUpperCase() ?? (manual ? 'IH' : 'M')
     return (
       <div className="fixed inset-0 flex flex-col bg-background overflow-hidden">
         {/* Top bar */}
@@ -529,7 +579,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-background text-sm font-black text-foreground">{machineInitials}</div>
             <div className="leading-tight">
-              <p className="text-sm font-bold text-foreground">{task.machine?.name ?? 'Machine'}</p>
+              <p className="text-sm font-bold text-foreground">{task.machine?.name ?? (manual ? 'In-house work' : 'Machine')}</p>
               {task.machine?.code && <p className="text-xs text-muted-foreground">{task.machine.code}</p>}
             </div>
           </div>
@@ -607,7 +657,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
             onClick={() => navigate('/shopfloor')}>
             <ArrowLeft className="h-4 w-4" />
           </button>
-          <span className="font-mono text-sm font-semibold text-foreground">{machineText}</span>
+          <span className="hidden min-w-0 truncate font-mono text-sm font-semibold text-foreground sm:inline">{machineText}</span>
           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">⏸ Paused</span>
         </div>
 
@@ -689,8 +739,26 @@ function TaskScreen({ id }: { id: string | undefined }) {
     </div>
   )
 
+  // The keys of this screen (also listed in the "?" window)
+  const canStart = (task.status === 'OPEN' || task.status === 'ASSIGNED') && canAct && !woBlock && !task.heldAt
+  keyActions.current = {
+    '+': () => { if (canAct && started) quickPlusOne() },
+    '=': () => { if (canAct && started) quickPlusOne() },
+    space: () => { if (canAct && started) quickPlusOne() },
+    m: () => setMeasureOpen(true),
+    s: () => {
+      if (!canStart) return
+      if (task.machine || manual) startMutation.mutate(undefined)
+      else setMachineOpen(true)
+    },
+    p: () => { if (canAct && running) { setPauseReason(''); setPauseOpen(true) } },
+    r: () => { if (canAct && task.status === 'PAUSED') resumeMutation.mutate() },
+    f: () => { if (canAct && started && !woBlock) setFinishOpen(true) },
+    '?': () => setKeysOpen(true),
+  }
+
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
       {/* ── Thin top header strip ── */}
       <div className="flex shrink-0 items-center gap-2 border-b border-border bg-card px-3 py-2">
         <button className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -705,23 +773,35 @@ function TaskScreen({ id }: { id: string | undefined }) {
           {running ? '● Running' : task.status === 'PAUSED' ? '⏸ Paused' : task.status}
         </span>
         {/* Progress dots */}
-        <div className="flex items-center gap-1 ml-1">
+        <div className="ml-1 hidden items-center gap-1 md:flex">
           {Array.from({ length: 5 }).map((_, i) => (
             <span key={i} className={cn('h-1.5 w-1.5 rounded-full', i < filledDots ? 'bg-emerald-400' : 'bg-muted')} />
           ))}
         </div>
         <div className="flex-1" />
+        {/* Finish the job — whenever the operator decides it is done */}
+        {started && canAct && (
+          <button type="button" disabled={!!woBlock} onClick={() => setFinishOpen(true)}
+            className={cn('flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-bold transition-colors disabled:opacity-50',
+              remaining === 0 ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border border-emerald-600 text-emerald-700 hover:bg-emerald-50')}>
+            <CheckCircle2 className="h-4 w-4" />Finish job
+          </button>
+        )}
         {/* Right side icons */}
+        <button type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={() => setKeysOpen(true)}
+          className="hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground md:flex">
+          <Keyboard className="h-4 w-4" />
+        </button>
         <button className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
           onClick={() => void qc.invalidateQueries({ queryKey: ['task', id] })}>
           <RotateCcw className="h-4 w-4" />
         </button>
-        <button className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+        <button className="hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:flex"
           onClick={() => { try { void document.documentElement.requestFullscreen() } catch { /* ignore */ } }}>
           <Maximize2 className="h-4 w-4" />
         </button>
         <span className="font-mono text-xs text-muted-foreground">{format(new Date(), 'HH:mm')}</span>
-        <div className="flex h-7 w-7 items-center justify-center rounded-full bg-muted text-xs font-bold text-foreground">
+        <div className="hidden h-7 w-7 items-center justify-center rounded-full bg-muted text-xs font-bold text-foreground sm:flex">
           {(user?.name ?? user?.email ?? 'U')[0].toUpperCase()}
         </div>
       </div>
@@ -730,34 +810,26 @@ function TaskScreen({ id }: { id: string | undefined }) {
       {breakStrip}
 
       {/* ── Split panel ── */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* ── LEFT PANEL (~60%) ── */}
-        <div className="flex w-[60%] shrink-0 flex-col overflow-y-auto bg-background px-4 py-4">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+        {/* ── LEFT PANEL: job, progress, first piece, facts (below the actions on a phone) ── */}
+        <div className="order-3 flex w-full flex-col gap-2 bg-background px-3 py-3 lg:order-1 lg:w-[55%] lg:shrink-0 lg:overflow-y-auto lg:py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
           {/* Job label */}
-          <div className="mb-2">
-            <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">JOB</p>
-            <p className="mt-0.5 text-sm font-semibold text-foreground">
-              ● {task.taskNo} · {task.itemName ?? data.item.name}{task.lotNo ? ` · Rev ${task.lotNo}` : ''}
-            </p>
-          </div>
+          <p className="truncate text-sm font-semibold text-foreground">
+            <span className="mr-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Job</span>
+            {task.taskNo} · {task.itemName ?? data.item.name}{task.lotNo ? ` · Rev ${task.lotNo}` : ''}
+          </p>
 
-          {/* Arc gauge */}
-          <div className="flex items-center justify-center py-2">
-            <ArcGauge pct={pct} running={running} paused={task.status === 'PAUSED'} />
-          </div>
-
-          {/* "Log pieces to see efficiency" heading */}
-          {counts.ok === 0 && (
-            <p className="mb-1 text-center text-sm font-semibold text-muted-foreground">Log pieces to see efficiency</p>
-          )}
-
-          {/* Timer + "My day" pill */}
-          <div className="mb-3 flex flex-col items-center gap-1.5">
+          {/* Gauge (grows / shrinks with the screen) + timer under it */}
+          <div className="!shrink hidden min-h-[5.5rem] flex-1 flex-col items-center justify-center gap-0.5 lg:flex">
+            <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+              <ArcGauge pct={pct} running={running} paused={task.status === 'PAUSED'} />
+            </div>
             <div className="flex items-center gap-2">
               <span className={cn('h-2 w-2 rounded-full', running ? 'animate-pulse bg-emerald-400' : 'bg-slate-500')} />
               <ElapsedDisplay />
+              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">My day</span>
             </div>
-            <span className="rounded-full bg-muted px-3 py-0.5 text-xs font-semibold text-muted-foreground">My day</span>
+            {counts.ok === 0 && <p className="text-xs font-semibold text-muted-foreground">Log pieces to see efficiency</p>}
           </div>
 
           {/* Stats — 2 column (JOB | STANDARD) matching OpeEye */}
@@ -769,13 +841,13 @@ function TaskScreen({ id }: { id: string | undefined }) {
             return (
               <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border">
                 {/* LEFT: JOB */}
-                <div className="border-r border-border bg-card p-3">
+                <div className="border-r border-border bg-card px-3 py-2">
                   <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">JOB</p>
-                  <p className="mt-1 text-3xl font-bold tabular-nums leading-none text-foreground">
-                    {counts.ok}<span className="text-lg font-normal text-muted-foreground"> / {counts.planned}</span>
+                  <p className="mt-0.5 text-2xl font-bold tabular-nums leading-none text-foreground">
+                    {counts.ok}<span className="text-base font-normal text-muted-foreground"> / {counts.planned}</span>
                   </p>
-                  <p className="mt-1 text-xs text-muted-foreground">{remaining} to go</p>
-                  <div className="mt-2 flex items-center gap-2">
+                  <p className="mt-0.5 text-xs text-muted-foreground">{remaining} to go</p>
+                  <div className="mt-1 flex items-center gap-2">
                     <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
                       <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
                     </div>
@@ -783,21 +855,21 @@ function TaskScreen({ id }: { id: string | undefined }) {
                   </div>
                 </div>
                 {/* RIGHT: STANDARD */}
-                <div className="bg-card p-3">
+                <div className="bg-card px-3 py-2">
                   <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">STANDARD</p>
                   {pcHr !== null ? (
-                    <p className="mt-1 text-3xl font-bold tabular-nums leading-none text-foreground">
+                    <p className="mt-0.5 text-2xl font-bold tabular-nums leading-none text-foreground">
                       {pcHr}<span className="text-sm font-normal text-muted-foreground"> pc/hr</span>
                     </p>
                   ) : (
                     <p className="mt-1 text-sm text-muted-foreground">—</p>
                   )}
-                  <div className="mt-2 grid grid-cols-2 gap-1.5">
-                    <div className="rounded-lg bg-background px-2 py-1.5 text-center">
+                  <div className="mt-1 grid grid-cols-2 gap-1.5">
+                    <div className="rounded-lg bg-background px-2 py-1 text-center">
                       <p className="text-sm font-bold tabular-nums text-foreground">{cycSec ? fmtSec(cycSec) : '—'}</p>
                       <p className="text-[10px] text-muted-foreground">cyc</p>
                     </div>
-                    <div className="rounded-lg bg-background px-2 py-1.5 text-center">
+                    <div className="rounded-lg bg-background px-2 py-1 text-center">
                       <p className="text-sm font-bold tabular-nums text-foreground">—</p>
                       <p className="text-[10px] text-muted-foreground">load</p>
                     </div>
@@ -809,32 +881,25 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
           {/* Notices */}
           {!myEmployeeId && (
-            <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <p>Account not linked to an employee — ask the admin to link it.</p>
             </div>
           )}
           {woBlock && (
-            <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <p>Work order {task.woNo} {woBlock}.</p>
             </div>
           )}
           {waitingForConnection && (
-            <div className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-medium text-amber-800 border border-amber-200">
+            <div className="rounded-xl bg-amber-50 p-3 text-xs font-medium text-amber-800 border border-amber-200">
               Waiting for connection — will send when back
             </div>
           )}
 
-          {/* Pieces section (collapsible/scrollable in left panel) */}
-          <div className="mt-4 flex-1">
-            <button
-              type="button"
-              onClick={() => setPiecesOpen(true)}
-              className="mb-3 flex w-full items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-left hover:bg-muted">
-              <span className="font-semibold text-foreground">Pieces</span>
-              <span className="text-xs text-muted-foreground">{selPieces.length > 0 ? `${selPieces.length} selected` : 'Tap to pick'} →</span>
-            </button>
+          {/* Trial batch / first-off, then the job's facts */}
+          <div className="space-y-2">
             {data.trial && data.trial.status !== 'NOT_REQUIRED' ? (
               <TrialBanner trial={data.trial} running={running} canAct={canAct} pending={sendTrialMutation.isPending} onSend={() => sendTrialMutation.mutate()} />
             ) : (
@@ -842,47 +907,76 @@ function TaskScreen({ id }: { id: string | undefined }) {
                 firstOff={firstOff}
                 taskStatus={task.status}
                 selected={selPieces}
+                pieces={pieces}
                 canAct={canAct}
                 pending={firstOffMutation.isPending}
                 onRequest={(pieceId) => firstOffMutation.mutate(pieceId)}
+                onMeasure={(pieceId) => { setMeasurePiece(pieceId); setMeasureOpen(true) }}
+                onSelfApprove={can('shopfloor.approve_own_setup') ? (pieceId) => selfApproveMutation.mutate(pieceId) : undefined}
+                selfApproving={selfApproveMutation.isPending}
               />
             )}
-            <JobFacts operation={operation} drawingNo={data.item.drawingNo} />
+            <JobFacts operation={operation} drawingNo={data.item.drawingNo} compact />
           </div>
         </div>
 
+        {/* ── TIMERS: a column between the two sides ── */}
+        <div className="order-2 w-full shrink-0 border-y border-border bg-muted/40 p-2 lg:order-2 lg:flex lg:w-24 lg:flex-col lg:border-y-0 lg:border-l lg:p-1.5">
+          {/* Work timer: what the operator is doing now (Setup · Load · Cycle · Unload · QC · Tool), else idle */}
+          <TaskTimers
+            variant="strip"
+            timers={workTimers}
+            taskId={task.id}
+            timeline={data.timeline}
+            started={started}
+            piece={selPieces.length === 1 ? selPieces[0] : (pieces.find((p) => p.id === data.timeline.current?.pieceId) ?? quickPiece(pieces) ?? null)}
+            canAct={canAct}
+            canStop={mayAct && !closed}
+            hasMachine={!!task.machine || manual}
+            idleSince={task.startedAt}
+            onChanged={() => void qc.invalidateQueries({ queryKey: ['task', id] })}
+          />
+        </div>
+
         {/* ── RIGHT PANEL (white/light, ~40%) ── */}
-        <div className="flex flex-1 flex-col overflow-y-auto bg-card border-l border-border">
-          {/* +1 Piece Done card */}
+        <div className="order-1 flex min-w-0 flex-col bg-card lg:order-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:border-l lg:border-border [&>*]:shrink-0">
+          {/* +1 Piece Done card — once every piece is done it says so (Finish job is in the top bar) */}
+          {started && remaining === 0 ? (
+            <div className="flex h-24 flex-col items-center justify-center bg-emerald-600 px-4 py-1 text-center text-white lg:h-[clamp(4.5rem,18dvh,9rem)]">
+              <CheckCircle2 className="h-[clamp(1.75rem,5dvh,2.5rem)] w-[clamp(1.75rem,5dvh,2.5rem)]" />
+              <p className="mt-1 text-lg font-black">All {counts.planned} pieces done</p>
+              <p className="text-xs font-semibold opacity-90">Tap Finish job at the top</p>
+            </div>
+          ) : (
           <button
             type="button"
             aria-busy={resultMutation.isPending}
             disabled={!canAct || !started || okLocked || anyBusy}
             onClick={quickPlusOne}
-            className="flex flex-col items-center justify-center bg-primary px-4 py-6 text-center transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.99]"
-            style={{ minHeight: '35%' }}>
-            <p className="text-6xl font-black text-primary-foreground leading-none">+1</p>
-            <p aria-live="polite" className="mt-2 text-base font-semibold text-primary-foreground">{resultMutation.isPending ? 'Saving…' : 'Piece done'}</p>
+            className="flex h-24 flex-col items-center justify-center bg-primary px-4 py-1 lg:h-[clamp(4.5rem,18dvh,9rem)] text-center transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.99]">
+            <p className="text-[clamp(2rem,6dvh,3rem)] font-black text-primary-foreground leading-none">+1</p>
+            <p aria-live="polite" className="mt-1 text-base font-semibold text-primary-foreground">{resultMutation.isPending ? 'Saving…' : 'Piece done'}</p>
             {okLocked && <p className="mt-1 flex items-center gap-1 text-xs text-primary-foreground"><Lock className="h-3 w-3" />First-off pending</p>}
           </button>
+          )}
 
-          {/* Log pieces card */}
+          {/* Measure: dimensions of a piece, then OK / rework / reject (also bad pieces without measuring) */}
           <button
             type="button"
-            onClick={() => setPiecesOpen(true)}
-            className="flex items-center gap-3 border-b border-border px-4 py-4 text-left hover:bg-accent/50 transition-colors">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-border text-muted-foreground">
-              <span className="text-xl font-bold">+</span>
+            onClick={() => setMeasureOpen(true)}
+            className="flex items-center gap-3 border-b border-border px-4 py-2.5 text-left transition-colors hover:bg-accent/50">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Ruler className="h-5 w-5" />
             </div>
-            <div>
-              <p className="font-semibold text-foreground">Log pieces</p>
-              <p className="text-xs text-muted-foreground">many / rejects</p>
+            <div className="min-w-0">
+              <p className="font-semibold text-foreground">Measure / check a piece</p>
+              <p className="text-xs text-muted-foreground">enter dimensions · OK, rework or reject</p>
             </div>
           </button>
 
           {/* QC check alert */}
           {qcDue && (
-            <div className="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3">
+            <div className="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-3 py-2">
               <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-amber-900">QC check due</p>
@@ -890,22 +984,22 @@ function TaskScreen({ id }: { id: string | undefined }) {
               </div>
               <button
                 type="button"
-                className="shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted"
-                onClick={() => { /* First-off action — handled by FirstOffBanner in left panel */ setPiecesOpen(true) }}>
-                Check &gt;
+                className="shrink-0 rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-amber-700"
+                onClick={() => setMeasureOpen(true)}>
+                Measure &gt;
               </button>
             </div>
           )}
 
           {/* 2x2 Action grid */}
-          <div className="grid flex-1 grid-cols-2">
+          <div className="!shrink grid auto-rows-[3.5rem] grid-cols-2 border-b border-border sm:grid-cols-4 lg:min-h-0 lg:flex-1 lg:auto-rows-fr lg:grid-cols-2 lg:border-b-0">
             {/* Pause */}
             <button
               type="button"
               disabled={!canAct || !running}
               onClick={() => { setPauseReason(''); setPauseOpen(true) }}
-              className="flex flex-col items-center justify-center gap-2 border-b border-r border-border p-4 text-amber-600 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-40 transition-colors">
-              <Pause className="h-7 w-7" />
+              className="flex min-h-0 items-center justify-center gap-2 overflow-hidden border-b border-r border-border px-2 py-1 text-amber-600 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-40 transition-colors">
+              <Pause className="h-5 w-5 shrink-0" />
               <span className="text-sm font-bold">Pause</span>
             </button>
 
@@ -913,8 +1007,8 @@ function TaskScreen({ id }: { id: string | undefined }) {
             <button
               type="button"
               onClick={() => setInsertChangeOpen(true)}
-              className="flex flex-col items-center justify-center gap-2 border-b border-border p-4 text-muted-foreground hover:bg-accent/50 transition-colors">
-              <Wrench className="h-7 w-7" />
+              className="flex min-h-0 items-center justify-center gap-2 overflow-hidden border-b border-border px-2 py-1 text-muted-foreground hover:bg-accent/50 transition-colors">
+              <Wrench className="h-5 w-5 shrink-0" />
               <span className="text-sm font-bold">Insert change</span>
             </button>
 
@@ -922,8 +1016,8 @@ function TaskScreen({ id }: { id: string | undefined }) {
             <button
               type="button"
               onClick={() => setFluidOilOpen(true)}
-              className="flex flex-col items-center justify-center gap-2 border-r border-border p-4 text-muted-foreground hover:bg-accent/50 transition-colors">
-              <Droplets className="h-7 w-7" />
+              className="flex min-h-0 items-center justify-center gap-2 overflow-hidden border-r border-border px-2 py-1 text-muted-foreground hover:bg-accent/50 transition-colors">
+              <Droplets className="h-5 w-5 shrink-0" />
               <span className="text-sm font-bold">Fluid / Oil</span>
             </button>
 
@@ -932,8 +1026,8 @@ function TaskScreen({ id }: { id: string | undefined }) {
               type="button"
               disabled={!canAct}
               onClick={() => { setPauseReason('BREAKDOWN'); setPauseOpen(true) }}
-              className="flex flex-col items-center justify-center gap-2 p-4 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 transition-colors">
-              <AlertOctagon className="h-7 w-7" />
+              className="flex min-h-0 items-center justify-center gap-2 overflow-hidden px-2 py-1 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 transition-colors">
+              <AlertOctagon className="h-5 w-5 shrink-0" />
               <span className="text-sm font-bold">Breakdown</span>
             </button>
           </div>
@@ -943,7 +1037,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
             <button
               type="button"
               onClick={() => setMoreOpen(true)}
-              className="flex h-12 items-center justify-center gap-2 border-t border-border text-sm font-semibold text-muted-foreground hover:bg-accent/50 transition-colors">
+              className="flex h-10 items-center justify-center gap-2 border-t border-border text-sm font-semibold text-muted-foreground hover:bg-accent/50 transition-colors">
               <MoreHorizontal className="h-5 w-5" /> More options
             </button>
           )}
@@ -952,62 +1046,52 @@ function TaskScreen({ id }: { id: string | undefined }) {
           {(task.status === 'OPEN' || task.status === 'ASSIGNED') && canAct && (
             <button
               type="button"
-              disabled={!!woBlock || startMutation.isPending}
-              onClick={() => (task.machine ? startMutation.mutate(undefined) : setMachineOpen(true))}
-              className="flex h-14 items-center justify-center gap-2 bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors border-t border-emerald-700">
+              disabled={!!woBlock || !!task.heldAt || startMutation.isPending}
+              onClick={() => (task.machine || manual ? startMutation.mutate(undefined) : setMachineOpen(true))}
+              className="flex h-12 items-center justify-center gap-2 bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors border-t border-emerald-700">
               <Play className="h-5 w-5" />
-              {startMutation.isPending ? 'Starting…' : 'Start task'}
+              {startMutation.isPending ? 'Starting…' : task.heldAt ? `On hold${task.holdReason ? ` — ${task.holdReason}` : ''}` : 'Start task'}
             </button>
           )}
         </div>
       </div>
 
-      {/* ── Pieces Modal ── */}
-      <Modal open={piecesOpen} onOpenChange={setPiecesOpen} size="lg" title="Pieces">
-        <div className="space-y-4">
-          {pieces.length ? (
-            <PiecePicker
-              pieces={pieces}
-              selected={selected}
-              onChange={setSelected}
-              firstOffPieceId={firstOff.piece?.id ?? null}
-              runningPieceId={data.timeline.current?.pieceId ?? null}
-            />
-          ) : (
-            <p className="py-6 text-center text-muted-foreground">No pieces in this task.</p>
-          )}
 
-          {/* Bulk action buttons inside the modal */}
-          <div className="grid grid-cols-4 gap-2 pt-2 border-t border-border">
-            <Button className="h-12 flex-col gap-0.5 bg-sky-600 px-1 text-xs font-semibold text-white hover:bg-sky-700"
-              disabled={!canAct || !running || !startable.length || anyBusy}
-              onClick={() => { startPiecesMutation.mutate(startable.map((p) => p.id)); setPiecesOpen(false) }}>
-              <Play className="h-4 w-4" />Start
-            </Button>
-            <Button className="h-12 flex-col gap-0.5 bg-emerald-600 px-1 text-xs font-semibold text-white hover:bg-emerald-700"
-              disabled={!canAct || !started || okLocked || !selPieces.length || anyBusy}
-              onClick={() => { recordOk(); setPiecesOpen(false) }}>
-              {okLocked ? <Lock className="h-4 w-4" /> : <Check className="h-4 w-4" />}OK
-            </Button>
-            <Button variant="destructive" className="h-12 flex-col gap-0.5 px-1 text-xs font-semibold"
-              disabled={!canAct || !started || !selPieces.length || anyBusy}
-              onClick={() => { setRejectOpen(true); setPiecesOpen(false) }}>
-              <X className="h-4 w-4" />Reject
-            </Button>
-            <Button variant="outline" className="h-12 flex-col gap-0.5 border-2 border-amber-500 px-1 text-xs font-semibold text-amber-900 hover:bg-amber-50"
-              disabled={!canAct || !started || !selPieces.length || anyBusy}
-              onClick={() => { resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REWORK' }); setPiecesOpen(false) }}>
-              <RotateCcw className="h-4 w-4" />Rework
-            </Button>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            <b className="text-foreground">{selPieces.length}</b> selected
-            {selPieces.length > 0 && <span className="ml-2 font-mono text-xs">{compactNos(selNos, 8)}</span>}
-            {lastResult && selPieces.length === 0 && <span className="ml-2 text-xs text-emerald-700">{lastResult}</span>}
-          </p>
+      <Modal open={keysOpen} onOpenChange={setKeysOpen} size="sm" title="Keyboard shortcuts">
+        <div className="space-y-3 text-sm">
+          {([
+            ['Job screen', [['+  or  Space', 'Pieces done'], ['M', 'Measure / check a piece'], ['S', 'Start the job'], ['P', 'Pause'], ['R', 'Resume'], ['F', 'Finish the job'], ['1 – 9', 'Work timer buttons (tap the lit one again: stop)'], ['?', 'This list']]],
+            ['Pieces done', [['type a number', 'Pick that piece'], ['A', 'All pieces left'], ['Enter', 'Done'], ['Esc', 'Close']]],
+            ['Measure', [['0–9  .  −', 'Type the reading'], ['Backspace', 'Delete'], ['Enter  or  →', 'Next dimension (on the last one: save)'], ['←', 'Previous dimension'], ['[  ]  or  PgUp PgDn', 'Previous / next piece'], ['N', 'Nominal value'], ['O', 'Piece OK (after saving, all in limits)'], ['Esc', 'Close']]],
+          ] as [string, [string, string][]][]).map(([group, rows]) => (
+            <div key={group}>
+              <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">{group}</p>
+              <div className="divide-y rounded-lg border">
+                {rows.map(([k, what]) => (
+                  <div key={k} className="flex items-center justify-between gap-3 px-3 py-1.5">
+                    <span>{what}</span><kbd className="shrink-0 rounded border bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold">{k}</kbd>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       </Modal>
-
+      <PiecesDoneDialog taskId={task.id} open={doneOpen} onOpenChange={setDoneOpen} pieces={pieces} pending={resultMutation.isPending} onSave={recordDone} />
+      <MeasureDialog
+        taskId={task.id}
+        open={measureOpen}
+        onOpenChange={(o) => { setMeasureOpen(o); if (!o) setMeasurePiece(null) }}
+        pieceId={measurePiece ?? selPieces[0]?.id ?? data.timeline.current?.pieceId ?? null}
+        canRecord={canAct && started}
+        onOk={(pid) => resultMutation.mutate({ ids: [pid], result: 'OK', startFirst: pieces.find((p) => p.id === pid)?.state === 'READY' })}
+        onReject={(pid, reason) => resultMutation.mutate({ ids: [pid], result: 'REJECTED', reason, startFirst: false })}
+        onRework={(pid, reason) => resultMutation.mutate({ ids: [pid], result: 'REWORK', reason, startFirst: pieces.find((p) => p.id === pid)?.state === 'READY' })}
+        canSelfApprove={can('shopfloor.approve_own_setup')}
+        setupOpen={!['APPROVED', 'OVERRIDDEN', 'REUSED', 'NOT_REQUIRED'].includes(firstOff.status)}
+        onSelfApproved={() => void qc.invalidateQueries({ queryKey: ['task', id] })}
+        pieceStates={Object.fromEntries(pieces.map((p) => [p.id, p.state]))}
+      />
       <AllDialogs />
     </div>
   )

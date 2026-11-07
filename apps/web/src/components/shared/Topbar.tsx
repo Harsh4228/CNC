@@ -14,7 +14,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/hooks/useAuth'
 import { useNotificationsStore } from '@/stores/notifications.store'
-import { cn, getInitials, formatDateTime } from '@/lib/utils'
+import { cn, getFileUrl, getInitials, formatDateTime } from '@/lib/utils'
 import { notificationsApi } from '@/lib/api'
 import { useQueryClient } from '@tanstack/react-query'
 
@@ -118,7 +118,7 @@ export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="flex items-center gap-2 px-2">
               <Avatar className="h-8 w-8">
-                <AvatarImage src={undefined} />
+                <AvatarImage src={getFileUrl(user?.photoUrl ?? null) || undefined} className="object-cover" />
                 <AvatarFallback className="text-xs">{getInitials(user?.name ?? user?.email ?? '')}</AvatarFallback>
               </Avatar>
               <div className="hidden text-left md:block">

@@ -3,11 +3,11 @@ import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import { z } from 'zod'
 import {
-  workOrderParams, jobCardParams, createWorkOrderBody, updateWorkOrderBody, cancelWorkOrderBody,
+  workOrderParams, jobCardParams, inspectionSheetQuery, jobCardParams2, skipOperationsBody, finishAfterBody, addOperationBody, holdOperationBody, createWorkOrderBody, updateWorkOrderBody, cancelWorkOrderBody,
   listWorkOrdersQuery, stockToPlanQuery, listJobCardsQuery, assignJobCardBody, updateJobCardBody, schedulingQuery, createLotBody,
 } from './production.validation'
 import {
-  taskParams, assignTaskBody, splitTaskBody, movePiecesBody, mergeTaskBody, machineQueuesQuery, reorderQueueBody,
+  taskParams, assignTaskBody, splitTaskBody, distributeTaskBody, planMachinesBody, movePiecesBody, mergeTaskBody, machineQueuesQuery, reorderQueueBody,
   finishedGoodsBody, decideFirstOffBody, overrideFirstOffBody, sendTaskBody, receiveTaskBody,
 } from './tasks.validation'
 import { workOrderController as workOrder } from './controllers/workOrder.controller'
@@ -38,6 +38,8 @@ router.post('/work-orders/:id/resume', planner, woId, taskController.resumeWorkO
 router.post('/work-orders/:id/finished-goods', planner, validate({ params: workOrderParams, body: finishedGoodsBody }), taskController.finishedGoods)
 router.post('/tasks/:id/assign', planner, task(assignTaskBody), taskController.assign)
 router.post('/tasks/:id/split', planner, task(splitTaskBody), taskController.split)
+router.post('/tasks/:id/distribute', planner, task(distributeTaskBody), taskController.distribute)
+router.post('/job-cards/:id/plan-machines', planner, validate({ params: jobCardParams, body: planMachinesBody }), taskController.planMachines)
 router.post('/tasks/:id/move-pieces', planner, task(movePiecesBody), taskController.movePieces)
 router.post('/tasks/:id/merge', planner, task(mergeTaskBody), taskController.merge)
 router.get('/machine-queues', viewer, validate({ query: machineQueuesQuery }), taskController.machineQueues)
@@ -57,12 +59,21 @@ router.get('/work-orders/:id/material', staff, woId, workOrder.material)
 router.post('/work-orders/:id/release', planner, woId, workOrder.release)
 router.post('/work-orders/:id/cancel', planner, validate({ params: workOrderParams, body: cancelWorkOrderBody }), workOrder.cancel)
 router.post('/work-orders/:id/hold', planner, woId, workOrder.hold)
+// Changing this work order's route: skip / finish after / restore / add / hold an operation
+router.post('/work-orders/:id/operations', planner, validate({ params: workOrderParams, body: addOperationBody }), workOrder.addOperation)
+router.post('/work-orders/:id/operations/skip', planner, validate({ params: workOrderParams, body: skipOperationsBody }), workOrder.skipOperations)
+router.post('/work-orders/:id/operations/finish-after', planner, validate({ params: workOrderParams, body: finishAfterBody }), workOrder.finishAfter)
+router.post('/work-orders/:id/operations/:jobCardId/restore', planner, validate({ params: jobCardParams2 }), workOrder.restoreOperation)
+router.post('/work-orders/:id/operations/:jobCardId/hold', planner, validate({ params: jobCardParams2, body: holdOperationBody }), workOrder.holdOperation)
+router.post('/work-orders/:id/operations/:jobCardId/release-hold', planner, validate({ params: jobCardParams2 }), workOrder.releaseOperation)
 // Production lots: pieces numbered 1…n (serial = lot no. + piece no.). Planners, and operators at the machine.
 router.get('/work-orders/:id/lots', staff, woId, lot.list)
 router.post('/work-orders/:id/lots', requirePermission('production.edit', 'shopfloor.operate'), validate({ params: workOrderParams, body: createLotBody }), lot.create)
 // Actual time per operation vs plan (costs only for roles that may see them)
 router.get('/work-orders/:id/time-analysis', staff, woId, workOrder.timeAnalysis)
 router.get('/work-orders/:id/job-cards', staff, woId, workOrder.jobCards)
+router.get('/work-orders/:id/inspection-sheet', staff, validate({ params: workOrderParams, query: inspectionSheetQuery }), workOrder.inspectionSheet)
+router.get('/work-orders/:id/quality-setups', staff, validate({ params: workOrderParams }), workOrder.qualitySetups)
 
 router.get('/job-cards', staff, validate({ query: listJobCardsQuery }), jobCard.list)
 router.get('/job-cards/:id', staff, jcId, jobCard.get)

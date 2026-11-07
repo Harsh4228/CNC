@@ -14,6 +14,8 @@ export const jcStatusEnum = pgEnum('jc_status', ['PENDING', 'ASSIGNED', 'IN_PROG
 export const workOrders = pgTable('work_orders', {
   id: uuid('id').primaryKey().defaultRandom(),
   woNo: varchar('wo_no', { length: 50 }).notNull().unique(),
+  /** Production lot number chosen by the planner; the lot made at release takes it (else one is generated) */
+  lotNo: varchar('lot_no', { length: 50 }).unique(),
   soId: uuid('so_id').references(() => salesOrders.id),
   /** Sales Order line the work order was created from */
   soItemId: uuid('so_item_id').references(() => soItems.id, { onDelete: 'set null' }),
@@ -45,6 +47,19 @@ export const jobCards = pgTable('job_cards', {
   setupTimeActualMin: numeric('setup_time_actual_min', { precision: 8, scale: 2 }),
   status: jcStatusEnum('status').notNull().default('PENDING'),
   materialLotId: uuid('material_lot_id').references(() => materialLots.id),
+  /** Copied from the routing step at release: MACHINE | MANUAL (in-house, no machine) | OUTSIDE (vendor) */
+  workType: varchar('work_type', { length: 10 }).notNull().default('MACHINE'),
+  /**
+   * Skipped on this work order (the customer no longer wants it, or it is not needed): its open work is cancelled
+   * and the operation drops out of the chain — the pieces go from the operation before it to the one after it, and
+   * the last operation not skipped finishes the work order. Null = part of the route.
+   */
+  skippedAt: timestamp('skipped_at'),
+  skippedBy: uuid('skipped_by'),
+  skipReason: text('skip_reason'),
+  /** Held on this work order: nothing can be started here until it is released (the rest of the order runs on) */
+  heldAt: timestamp('held_at'),
+  holdReason: text('hold_reason'),
   isExternal: boolean('is_external').notNull().default(false),
   vendorId: uuid('vendor_id').references(() => vendors.id),
   sendDate: timestamp('send_date'),

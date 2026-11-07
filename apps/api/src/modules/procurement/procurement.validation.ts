@@ -29,13 +29,15 @@ export const poListQuery = listQueryWith({
 export const poItemSchema = z
   .object({
     materialId: optUuid,
+    itemId: optUuid,
     description: optText(2000),
     qty: posQty,
     unitPrice,
     taxPct,
     notes: optText(2000),
   })
-  .refine(v => !!v.materialId || !!v.description, { path: ['description'], message: 'Select a material or enter a description' })
+  .refine(v => !!v.materialId || !!v.itemId || !!v.description, { path: ['description'], message: 'Select a material or an item, or enter a description' })
+  .refine(v => !(v.materialId && v.itemId), { path: ['itemId'], message: 'A line is either a material or an item' })
 
 export const createPoSchema = z.object({
   vendorId: uuid,
@@ -93,8 +95,10 @@ export const receivePoSchema = z.object({
     .refine(items => new Set(items.map(i => i.poItemId)).size === items.length, 'Duplicate PO line in receipt'),
 })
 
-// A receipt on the vendor's challan with no PO: the lines name the material themselves
-const directLine = z.object({ materialId: uuid, ...lineFields }).transform(withSplit).superRefine(splitChecks)
+// A receipt on the vendor's challan with no PO: each line names its material, or a bought item (into Item Stock)
+const directLine = z.object({ materialId: optUuid.optional(), itemId: optUuid.optional(), ...lineFields })
+  .refine(l => !!l.materialId !== !!l.itemId, { path: ['materialId'], message: 'Select a material or an item' })
+  .transform(withSplit).superRefine(splitChecks)
 
 export const receiveDirectSchema = z.object({
   vendorId: uuid,
@@ -104,7 +108,7 @@ export const receiveDirectSchema = z.object({
   notes: optText(5000),
   items: z.array(directLine).min(1, 'At least one line is required').max(500)
     .refine(items => items.every(i => i.qtyReceived > 0), 'Every line needs a received quantity')
-    .refine(items => new Set(items.map(i => i.materialId)).size === items.length, 'Each material can appear once — combine the quantities'),
+    .refine(items => new Set(items.map(i => i.materialId ?? i.itemId)).size === items.length, 'Each material or item can appear once — combine the quantities'),
 })
 
 export const grnListQuery = listQueryWith({

@@ -4,13 +4,53 @@ import { eq, and, count, desc, sql, sum, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   purchaseOrders, poItems, goodsReceipts, grItems, materialLots, stockLedger, vendors, materials,
+  items, itemReceipts, itemReceiptLines, itemLots,
 } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { assertWholeQty } from '@/utils/units'
+import { recordItemMovement } from '@/modules/stores/itemStockLedger'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
 import type { ReceivePoInput, ReceiveDirectInput, GrnListQuery } from '../procurement.validation'
 import { pageOf, whereOf, type Tx } from '../procurement.helpers'
+
+/**
+ * Bought items on a GRN go into Item Stock exactly as Item Inward does: one item receipt per GRN (the GRN number as
+ * its challan reference, so a challan split over several GRNs never clashes) and one lot per accepted line.
+ */
+const itemStockForGrn = (tx: Tx, g: { grnNo: string; vendorId: string; vehicleNo?: string | null; challanNo?: string | null; note: string; userId: string }) => {
+  let receipt: { id: string; receiptNo: string } | null = null
+  return async (l: { itemId: string; qtyReceived: number; qtyAccepted: number; qtyRejected: number; rejectionReason?: string | null; storageLocation?: string | null; supplierLotNo?: string | null }) => {
+    if (!receipt) {
+      const [r] = await tx.insert(itemReceipts).values({
+        receiptNo: await generateNumber('ITEM_RECEIPT', tx), source: 'VENDOR', vendorId: g.vendorId,
+        challanNo: g.grnNo, challanDate: new Date(), vehicleNo: g.vehicleNo ?? null, notes: g.note, createdBy: g.userId,
+      }).returning({ id: itemReceipts.id, receiptNo: itemReceipts.receiptNo })
+      receipt = r
+    }
+    let lotId: string | null = null
+    if (l.qtyAccepted > 0) {
+      const [lot] = await tx.insert(itemLots).values({
+        lotNo: await generateNumber('ITEM_LOT', tx), itemId: l.itemId, ownerType: 'OWN', customerId: null,
+        receiptId: receipt.id, qtyReceived: String(l.qtyAccepted), qtyAvailable: String(l.qtyAccepted),
+        storageLocation: l.storageLocation ?? null, supplierLotNo: l.supplierLotNo ?? null, status: 'AVAILABLE',
+      }).returning({ id: itemLots.id })
+      lotId = lot.id
+      await recordItemMovement(tx, {
+        itemId: l.itemId, lotId: lot.id, ownerType: 'OWN', customerId: null,
+        txnType: 'RECEIPT', qty: l.qtyAccepted, referenceType: 'ITEM_RECEIPT', referenceId: receipt.id, referenceNo: receipt.receiptNo,
+        challanNo: g.challanNo ?? g.grnNo,
+        notes: `${g.note}${l.qtyRejected > 0 ? ` · ${l.qtyRejected} rejected: ${l.rejectionReason}` : ''}`,
+        userId: g.userId,
+      })
+    }
+    await tx.insert(itemReceiptLines).values({
+      receiptId: receipt.id, itemId: l.itemId, qtyReceived: String(l.qtyReceived), qtyAccepted: String(l.qtyAccepted),
+      qtyRejected: String(l.qtyRejected), rejectionReason: l.rejectionReason ?? null, lotId,
+    })
+    return lotId
+  }
+}
 
 const getRunningBalance = async (tx: Tx, materialId: string) => {
   const [row] = await tx
@@ -70,13 +110,27 @@ export const grnController = {
       if (!vendor) throw new AppError('Vendor not found', 404)
       if (!vendor.isActive) throw new AppError('Vendor is inactive', 400)
 
-      const mats = await db
+      const matIds = data.items.map(i => i.materialId).filter((x): x is string => !!x)
+      const itemIds = data.items.map(i => i.itemId).filter((x): x is string => !!x)
+      const mats = matIds.length ? await db
         .select({ id: materials.id, unit: materials.unit, isActive: materials.isActive, name: materials.name })
         .from(materials)
-        .where(inArray(materials.id, data.items.map(i => i.materialId)))
+        .where(inArray(materials.id, matIds)) : []
+      const its = itemIds.length ? await db
+        .select({ id: items.id, isActive: items.isActive, code: items.code })
+        .from(items).where(inArray(items.id, itemIds)) : []
       const matById = new Map(mats.map(m => [m.id, m]))
       for (const l of data.items) {
-        const m = matById.get(l.materialId)
+        if (l.itemId) {
+          const it = its.find(x => x.id === l.itemId)
+          if (!it) throw new AppError('Item not found', 404)
+          if (!it.isActive) throw new AppError(`${it.code} is inactive`, 400)
+          assertWholeQty('pcs', l.qtyReceived, 'Received quantity')
+          assertWholeQty('pcs', l.qtyAccepted, 'Accepted quantity')
+          assertWholeQty('pcs', l.qtyRejected, 'Rejected quantity')
+          continue
+        }
+        const m = matById.get(l.materialId!)
         if (!m) throw new AppError('Material not found', 404)
         if (!m.isActive) throw new AppError(`${m.name} is inactive`, 400)
         assertWholeQty(m.unit, l.qtyReceived, 'Received quantity')
@@ -114,10 +168,23 @@ export const grnController = {
           })
           .returning({ id: goodsReceipts.id, grnNo: goodsReceipts.grnNo })
 
+        const toItemStock = itemStockForGrn(tx, {
+          grnNo: grn.grnNo, vendorId: data.vendorId, vehicleNo: data.vehicleNo, challanNo: data.challanNo,
+          note: `${grn.grnNo} without PO · vendor challan ${data.challanNo}`, userId: createdBy,
+        })
         for (const l of data.items) {
-          const unit = matById.get(l.materialId)!.unit
+          if (l.itemId) {
+            const lotId = await toItemStock({ ...l, itemId: l.itemId })
+            await tx.insert(grItems).values({
+              grId: grn.id, poItemId: null, materialId: null, itemId: l.itemId, unit: 'pcs',
+              qtyReceived: String(l.qtyReceived), qtyAccepted: String(l.qtyAccepted), qtyRejected: String(l.qtyRejected),
+              rejectionReason: l.rejectionReason, lotId,
+            })
+            continue
+          }
+          const unit = matById.get(l.materialId!)!.unit
           const lotId = l.qtyAccepted > 0
-            ? await bookLot(tx, grn.id, createdBy, { ...l, unit })
+            ? await bookLot(tx, grn.id, createdBy, { ...l, materialId: l.materialId!, unit })
             : null
           await tx.insert(grItems).values({
             grId: grn.id,
@@ -156,21 +223,27 @@ export const grnController = {
 
       const lines = receiveData.items.filter(i => i.qtyReceived > 0)
       const poLines = await db
-        .select({ id: poItems.id, poId: poItems.poId, materialId: poItems.materialId, materialUnit: materials.unit })
+        .select({
+          id: poItems.id, poId: poItems.poId, materialId: poItems.materialId, materialUnit: materials.unit,
+          itemId: poItems.itemId, itemUnit: items.unit, itemCode: items.code,
+        })
         .from(poItems)
         .leftJoin(materials, eq(poItems.materialId, materials.id))
+        .leftJoin(items, eq(poItems.itemId, items.id))
         .where(inArray(poItems.id, lines.map(l => l.poItemId)))
       const poLineById = new Map(poLines.map(l => [l.id, l]))
       const foreign = lines.find(l => poLineById.get(l.poItemId)?.poId !== poId)
       if (foreign) throw new AppError('Receipt line does not belong to this purchase order', 400)
       for (const l of lines) {
-        const unit = poLineById.get(l.poItemId)?.materialUnit
+        const line = poLineById.get(l.poItemId)
+        const unit = line?.materialUnit ?? (line?.itemId ? line.itemUnit ?? 'pcs' : undefined)
         assertWholeQty(unit, l.qtyReceived, 'Received quantity')
         assertWholeQty(unit, l.qtyAccepted, 'Accepted quantity')
         assertWholeQty(unit, l.qtyRejected, 'Rejected quantity')
       }
 
       const grnNo = await generateNumber('GRN')
+      const [poRef] = await db.select({ poNo: purchaseOrders.poNo }).from(purchaseOrders).where(eq(purchaseOrders.id, poId)).limit(1)
 
       const result = await db.transaction(async (tx) => {
         const [grn] = await tx
@@ -187,20 +260,29 @@ export const grnController = {
           })
           .returning({ id: goodsReceipts.id, grnNo: goodsReceipts.grnNo })
 
+        const toItemStock = itemStockForGrn(tx, {
+          grnNo: grn.grnNo, vendorId: po.vendorId, vehicleNo: receiveData.vehicleNo, challanNo: receiveData.challanNo,
+          note: `${grn.grnNo} against ${poRef?.poNo ?? 'PO'}${receiveData.challanNo ? ` · vendor challan ${receiveData.challanNo}` : ''}`, userId: createdBy,
+        })
+
         for (const item of lines) {
           const poLine = poLineById.get(item.poItemId)!
           const qtyReceived = String(item.qtyReceived)
           const qtyAccepted = String(item.qtyAccepted)
 
-          const lotId = poLine.materialId && item.qtyAccepted > 0
-            ? await bookLot(tx, grn.id, createdBy, { ...item, materialId: poLine.materialId, unit: poLine.materialUnit ?? 'pcs' })
-            : null
+          let lotId: string | null = null
+          if (poLine.materialId && item.qtyAccepted > 0) {
+            lotId = await bookLot(tx, grn.id, createdBy, { ...item, materialId: poLine.materialId, unit: poLine.materialUnit ?? 'pcs' })
+          } else if (poLine.itemId) {
+            lotId = await toItemStock({ ...item, itemId: poLine.itemId })
+          }
 
           await tx.insert(grItems).values({
             grId: grn.id,
             poItemId: item.poItemId,
             materialId: poLine.materialId,
-            unit: poLine.materialUnit,
+            itemId: poLine.itemId,
+            unit: poLine.materialUnit ?? (poLine.itemId ? poLine.itemUnit ?? 'pcs' : null),
             qtyReceived,
             qtyAccepted,
             qtyRejected: String(item.qtyRejected),
@@ -313,14 +395,16 @@ export const grnController = {
           rejectionReason: grItems.rejectionReason,
           lotId: grItems.lotId,
           description: poItems.description,
-          materialName: materials.name,
-          materialCode: materials.code,
-          materialUnit: materials.unit,
+          materialName: sql<string | null>`coalesce(${materials.name}, ${items.name})`,
+          materialCode: sql<string | null>`coalesce(${materials.code}, ${items.code})`,
+          materialUnit: sql<string | null>`coalesce(${materials.unit}, ${items.unit})`,
+          itemId: grItems.itemId,
         })
         .from(grItems)
         .leftJoin(poItems, eq(grItems.poItemId, poItems.id))
-        // A direct line names its material itself; a PO line gets it through the PO
+        // A direct line names its material itself; a PO line gets it through the PO; an item line names its item
         .leftJoin(materials, eq(materials.id, sql`coalesce(${grItems.materialId}, ${poItems.materialId})`))
+        .leftJoin(items, eq(items.id, grItems.itemId))
         .where(eq(grItems.grId, id))
 
       const { vendorName, vendorCode, poNo, poType, ...header } = grn

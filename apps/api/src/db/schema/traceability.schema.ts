@@ -183,6 +183,8 @@ export const jobTimeLogs = pgTable('job_time_logs', {
   durationSec: numeric('duration_sec', { precision: 10, scale: 1 }),
   /** Why it ended: SWITCH (next activity), STOP, PAUSE, PIECE_DONE, COMPLETE */
   endReason: varchar('end_reason', { length: 20 }),
+  /** The timer button's name as set up in Admin → Work timers (e.g. "Chip cleaning"); null = the activity's own name */
+  label: varchar('label', { length: 60 }),
   notes: text('notes'),
 }, (t) => ({
   jobIdx: index('job_time_logs_job_idx').on(t.jobCardId),

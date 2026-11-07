@@ -2,15 +2,15 @@ import { Fragment, useState } from 'react'
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { pocketNumber, pocketPosition } from '@/lib/stepTime'
 import { insertCostPerPiece, toolCostPerPiece, toolLineCostPerPiece } from '@/lib/toolCost'
 import { cn, formatCurrency } from '@/lib/utils'
 import type { CuttingInsert, OperationTool, RoutingOperation, Tool } from '@/types'
 import { SearchPicker } from './SearchPicker'
+import { useActiveMachines } from '@/components/production/board/pickers'
 
-const POCKET_CHOICES = [4, 6, 8, 10, 12]
-const NO_POCKET = '__none__'
+/** Pockets offered when no machine of the step's type has its "Tool pockets" set */
+const MAX_POCKETS = 18
 const blank = (v: unknown) => v === null || v === undefined || v === ''
 
 /** Pockets offered on this step: what was chosen, but never fewer than the highest pocket in use. */
@@ -49,7 +49,14 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
   const [openRow, setOpenRow] = useState<number | null>(null)
   const count = pocketsOf(op, tools)
   const highestUsed = Math.max(0, ...tools.map((t) => pocketNumber(t.toolPosition) ?? 0))
-  const choices = [...new Set([...POCKET_CHOICES, count])].sort((a, b) => a - b)
+  // Up to the most pockets a machine that runs this step has (Machines → Tool pockets), else 18; never below the highest in use
+  const { data: machineRows = [] } = useActiveMachines()
+  const fitting = machineRows.filter((m) => !op.machineType || op.machineType === 'OTHER' || m.machineType === op.machineType)
+  const machinePockets = Math.max(0, ...fitting.map((m) => Number(m.toolMagazineCapacity) || 0))
+  const maxPockets = machinePockets || MAX_POCKETS
+  const countOptions = Array.from({ length: Math.max(maxPockets, count) }, (_, n) => n + 1)
+    .filter((n) => n >= Math.max(1, highestUsed))
+    .map((n) => ({ value: String(n), label: `${n} pocket${n === 1 ? '' : 's'}` }))
   const used = new Set(tools.map((t) => pocketNumber(t.toolPosition)).filter((n): n is number => n !== null))
 
   const update = (i: number, change: Partial<OperationTool>) => setTools(tools.map((t, j) => (j === i ? { ...t, ...change } : t)))
@@ -84,24 +91,23 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pockets on the machine</span>
-          {choices.map((n) => (
-            <button
-              key={n}
-              type="button"
-              aria-pressed={n === count}
-              disabled={readOnly || n < highestUsed}
-              title={n < highestUsed ? `Pocket ${highestUsed} is in use` : undefined}
-              onClick={() => updateOp('pocketCount', n)}
-              className={cn(
-                'h-8 min-w-10 rounded-md border px-2 text-sm font-medium transition-colors',
-                n === count ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted',
-                !readOnly && n >= highestUsed ? 'cursor-pointer' : 'cursor-default opacity-60',
-                n === count && 'opacity-100',
-              )}
-            >
-              {n}
-            </button>
-          ))}
+          <div className="w-40">
+            <SearchPicker
+              ariaLabel="Pockets on the machine"
+              value={String(count)}
+              options={countOptions}
+              placeholder="Pockets"
+              emptyText="1 to 18"
+              disabled={readOnly}
+              onChange={(v) => { if (v) updateOp('pocketCount', Number(v)) }}
+            />
+          </div>
+          <span className="text-xs text-muted-foreground">
+            {machinePockets
+              ? `${op.machineType && op.machineType !== 'OTHER' ? `${op.machineType.replace(/_/g, ' ')} machines` : 'Machines'} have up to ${machinePockets} pockets`
+              : 'Set "Tool pockets" on the machines to limit this'}
+            {highestUsed > 1 ? ` · pocket ${highestUsed} in use` : ''}
+          </span>
         </div>
         {!readOnly && <Button type="button" size="sm" variant="outline" onClick={addPocket}><Plus className="mr-1 h-4 w-4" />Add pocket</Button>}
       </div>
@@ -133,20 +139,23 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                 <Fragment key={i}>
                   <tr className="align-top">
                     <td className="px-2 py-2">
-                      <Select
-                        value={oddPosition ? line.toolPosition! : pocket !== null ? String(pocket) : NO_POCKET}
+                      <SearchPicker
+                        ariaLabel={`Pocket of line ${i + 1}`}
+                        value={oddPosition ? line.toolPosition! : pocket !== null ? String(pocket) : ''}
+                        options={[
+                          ...(oddPosition ? [{ value: line.toolPosition!, label: line.toolPosition! }] : []),
+                          // Free pockets, and this line's own
+                          ...Array.from({ length: count }, (_, n) => n + 1)
+                            .filter((n) => !used.has(n) || n === pocket)
+                            .map((n) => ({ value: String(n), label: `Pocket ${n}` })),
+                        ]}
+                        placeholder="—"
+                        clearLabel="No pocket"
+                        emptyText="Every pocket is used"
                         disabled={readOnly}
-                        onValueChange={(v) => update(i, { toolPosition: v === NO_POCKET ? undefined : pocketPosition(Number(v)) })}
-                      >
-                        <SelectTrigger className={`h-9 text-sm ${editClass}`} aria-label={`Pocket of line ${i + 1}`}><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={NO_POCKET}>—</SelectItem>
-                          {oddPosition && <SelectItem value={line.toolPosition!}>{line.toolPosition}</SelectItem>}
-                          {Array.from({ length: count }, (_, n) => n + 1).map((n) => (
-                            <SelectItem key={n} value={String(n)} disabled={used.has(n) && n !== pocket}>{n}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        className={`h-9 text-sm ${editClass}`}
+                        onChange={(v) => update(i, { toolPosition: !v ? undefined : /^\d+$/.test(v) ? pocketPosition(Number(v)) : v })}
+                      />
                     </td>
                     <td className="px-2 py-2">
                       <SearchPicker

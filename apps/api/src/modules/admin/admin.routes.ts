@@ -1,4 +1,5 @@
 import { Router, type RequestHandler } from 'express'
+import { getWorkTimers, saveWorkTimers, saveWorkTimersSchema } from '@/modules/shopfloor/workTimers'
 import { userController } from '@/modules/auth/controllers/user.controller'
 import { auditLogController as auditLog } from './controllers/auditLog.controller'
 import { tenantSettingsController as tenantSettings } from './controllers/tenantSettings.controller'
@@ -6,6 +7,7 @@ import { moduleController as modules } from './controllers/module.controller'
 import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { upload } from '@/middleware/upload'
 import { operatorAvatarController as avatar } from './operatorAvatar'
+import { userPhoto } from '@/modules/auth/userPhoto'
 import { validate } from '@/middleware/validate'
 import { success } from '@/utils/response'
 import { getStopReasons, saveStopReasons, saveStopReasonsSchema } from '@/modules/shopfloor/stopReasons'
@@ -27,6 +29,8 @@ router.get('/users/:id', users, validate({ params: userIdParams, query: emptyQue
 router.put('/users/:id', users, validate({ params: userIdParams, body: updateUserSchema }), userController.updateUser)
 router.post('/users/:id/deactivate', users, validate({ params: userIdParams, body: emptyBody }), userController.deactivateUser)
 router.post('/users/:id/reset-password', users, validate({ params: userIdParams, body: emptyBody }), userController.resetPassword)
+router.post('/users/:id/photo', users, upload.single('file') as unknown as RequestHandler, validate({ params: userIdParams }), userPhoto.upload)
+router.delete('/users/:id/photo', users, validate({ params: userIdParams }), userPhoto.remove)
 
 // Audit Logs
 router.get('/audit-logs', requirePermission('admin.audit'), validate({ query: auditLogsQuery }), auditLog.list)
@@ -44,6 +48,14 @@ router.put('/stop-reasons', settings, validate({ body: saveStopReasonsSchema }),
   try {
     await saveStopReasons(req.body.reasons, req.user?.userId)
     success(res, await getStopReasons(), 'Stop reasons saved')
+  } catch (err) { next(err) }
+})
+
+// Work timer buttons of the operator's job screen
+router.put('/work-timers', settings, validate({ body: saveWorkTimersSchema }), async (req, res, next) => {
+  try {
+    await saveWorkTimers(req.body.timers, req.user?.userId)
+    success(res, await getWorkTimers(), 'Work timers saved')
   } catch (err) { next(err) }
 })
 

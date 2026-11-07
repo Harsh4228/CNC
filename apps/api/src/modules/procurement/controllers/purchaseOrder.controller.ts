@@ -2,7 +2,7 @@ import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { purchaseOrders, poItems, vendors, materials } from '@/db/schema'
+import { purchaseOrders, poItems, vendors, materials, items } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
@@ -47,6 +47,7 @@ const findPurchaseOrder = async (id: string) => {
     .select({
       id: poItems.id,
       materialId: poItems.materialId,
+      itemId: poItems.itemId,
       description: poItems.description,
       qty: poItems.qty,
       qtyReceived: poItems.qtyReceived,
@@ -56,20 +57,25 @@ const findPurchaseOrder = async (id: string) => {
       materialName: materials.name,
       materialCode: materials.code,
       materialUnit: materials.unit,
+      itemName: items.name,
+      itemCode: items.code,
+      itemUnit: items.unit,
     })
     .from(poItems)
     .leftJoin(materials, eq(poItems.materialId, materials.id))
+    .leftJoin(items, eq(poItems.itemId, items.id))
     .where(eq(poItems.poId, id))
 
-  const items = itemRows.map(({ materialName, materialCode, materialUnit, ...i }) => ({
+  const lines = itemRows.map(({ materialName, materialCode, materialUnit, itemName, itemCode, itemUnit, ...i }) => ({
     ...i,
     material: materialName ? { name: materialName, code: materialCode, unit: materialUnit } : null,
+    item: itemName ? { name: itemName, code: itemCode, unit: itemUnit ?? 'pcs' } : null,
     pendingQty: round3(Math.max(Number(i.qty) - Number(i.qtyReceived), 0)),
     ...lineAmounts(Number(i.qty), Number(i.unitPrice), Number(i.taxPct ?? 0)),
   }))
 
-  const totalQty = items.reduce((s, i) => s + Number(i.qty), 0)
-  const totalReceived = items.reduce((s, i) => s + Number(i.qtyReceived), 0)
+  const totalQty = lines.reduce((s, i) => s + Number(i.qty), 0)
+  const totalReceived = lines.reduce((s, i) => s + Number(i.qtyReceived), 0)
   const {
     vendorName, vendorCode, vendorPhone, vendorEmail, vendorGstNumber, vendorPaymentTerms, ...header
   } = po
@@ -81,9 +87,9 @@ const findPurchaseOrder = async (id: string) => {
       name: vendorName, code: vendorCode, phone: vendorPhone,
       email: vendorEmail, gstNumber: vendorGstNumber, paymentTerms: vendorPaymentTerms,
     } : null,
-    items,
+    items: lines,
     summary: {
-      itemCount: items.length,
+      itemCount: lines.length,
       totalQty: round3(totalQty),
       totalReceived: round3(totalReceived),
       receiptPct: totalQty > 0 ? Math.round((totalReceived / totalQty) * 100) : 0,
@@ -196,6 +202,7 @@ export const purchaseOrderController = {
         const [item] = await tx.insert(poItems).values(toItemRow(poId, data)).returning({
           id: poItems.id,
           materialId: poItems.materialId,
+          itemId: poItems.itemId,
           description: poItems.description,
           qty: poItems.qty,
           unitPrice: poItems.unitPrice,

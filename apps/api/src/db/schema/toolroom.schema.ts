@@ -1,9 +1,9 @@
 import {
   pgTable, uuid, varchar, timestamp, pgEnum,
-  numeric, integer, text, boolean
+  numeric, integer, text, boolean, index
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
-import { tools, gauges, employees, customers } from './master.schema'
+import { tools, gauges, employees, customers, cuttingInserts, vendors } from './master.schema'
 import { jobCards } from './production.schema'
 import { inspections } from './quality.schema'
 
@@ -11,6 +11,35 @@ export const fixtureAssetTypeEnum = pgEnum('fixture_asset_type', ['DIE', 'MOLD',
 export const fixtureOwnershipEnum = pgEnum('fixture_ownership', ['INTERNAL', 'CUSTOMER'])
 export const fixtureStatusEnum = pgEnum('fixture_status', ['AVAILABLE', 'IN_USE', 'MAINTENANCE', 'RETIRED'])
 export const calibrationResultEnum = pgEnum('calibration_result', ['PASS', 'FAIL'])
+
+export const toolingTxnTypeEnum = pgEnum('tooling_txn_type', ['OPENING', 'RECEIPT', 'ISSUE', 'RETURN', 'ADJUSTMENT', 'COUNT', 'SCRAP'])
+
+/**
+ * Every stock movement of a tool or cutting insert, never edited or deleted: who, when, how many, why and the balance
+ * after it. An issue names the job and the operator, which is what ties tooling use to a job.
+ */
+export const toolingLedger = pgTable('tooling_ledger', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  toolId: uuid('tool_id').references(() => tools.id),
+  insertId: uuid('insert_id').references(() => cuttingInserts.id),
+  txnType: toolingTxnTypeEnum('txn_type').notNull(),
+  // Signed: + in, − out
+  qty: integer('qty').notNull(),
+  balanceAfter: integer('balance_after').notNull(),
+  jobCardId: uuid('job_card_id').references(() => jobCards.id),
+  employeeId: uuid('employee_id').references(() => employees.id),
+  toolIssueId: uuid('tool_issue_id'),
+  vendorId: uuid('vendor_id').references(() => vendors.id),
+  challanNo: varchar('challan_no', { length: 100 }),
+  unitPrice: numeric('unit_price', { precision: 12, scale: 2 }),
+  reason: text('reason'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  toolIdx: index('tooling_ledger_tool_idx').on(t.toolId, t.createdAt),
+  insertIdx: index('tooling_ledger_insert_idx').on(t.insertId, t.createdAt),
+  jobIdx: index('tooling_ledger_job_idx').on(t.jobCardId),
+}))
 
 export const toolIssues = pgTable('tool_issues', {
   id: uuid('id').primaryKey().defaultRandom(),

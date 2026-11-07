@@ -60,6 +60,7 @@ export const statusResult = { id: purchaseOrders.id, poNo: purchaseOrders.poNo, 
 export const toItemRow = (poId: string, i: PoItemInput) => ({
   poId,
   materialId: i.materialId,
+  itemId: i.itemId,
   description: i.description,
   qty: i.qty,
   unitPrice: i.unitPrice,
@@ -68,7 +69,9 @@ export const toItemRow = (poId: string, i: PoItemInput) => ({
 })
 
 /** PO lines for a piece-unit material (PCS / NOS) must be a whole number of pieces. */
-export const assertPoLinesWhole = async (lines: { materialId?: string | null; qty: string | number }[]) => {
+export const assertPoLinesWhole = async (lines: { materialId?: string | null; itemId?: string | null; qty: string | number }[]) => {
+  // Bought items are counted in pieces
+  for (const l of lines) if (l.itemId) assertWholeQty('pcs', l.qty, 'Quantity')
   const withMaterial = lines.filter(l => l.materialId)
   if (!withMaterial.length) return
   const rows = await db

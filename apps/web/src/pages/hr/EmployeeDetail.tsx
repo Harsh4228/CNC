@@ -22,7 +22,7 @@ import { formatDate } from '@/lib/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import type { Employee } from '@/types'
-import { CredentialsModal, useRoleOptions } from './EmployeeForm'
+import { CredentialsModal, useRoleOptions, usesPin, type Credentials } from './EmployeeForm'
 
 const errMsg = (e: any) => e?.response?.data?.message
 
@@ -52,7 +52,11 @@ export default function EmployeeDetail() {
   const [newPassword, setNewPassword] = useState('')
   const [loginRole, setLoginRole] = useState('')
   const [confirmDeactivate, setConfirmDeactivate] = useState(false)
-  const [credentials, setCredentials] = useState<{ name: string; username: string; password: string } | null>(null)
+  const [credentials, setCredentials] = useState<Credentials | null>(null)
+  // Operators sign in on the tablet with a PIN (never a password); a blocked login gets neither until activated
+  const isOperator = login?.role === 'OPERATOR'
+  const loginBlocked = !!login && !login.isActive
+  const newIsOperator = usesPin(loginRole)
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['hr-employee', id] })
@@ -64,7 +68,7 @@ export default function EmployeeDetail() {
   const passwordMutation = useMutation({
     mutationFn: () => login
       ? hrApi.setEmployeePassword(id!, newPassword)
-      : hrApi.createEmployeeLogin(id!, { role: loginRole, password: newPassword }),
+      : hrApi.createEmployeeLogin(id!, newIsOperator ? { role: loginRole, tabletPin: newPassword } : { role: loginRole, password: newPassword }),
     onSuccess: (res: any) => {
       refresh()
       setPasswordOpen(false)
@@ -72,6 +76,7 @@ export default function EmployeeDetail() {
         name: employee?.name ?? '',
         username: login?.username ?? res?.login?.username ?? employee?.code ?? '',
         password: newPassword,
+        pin: !login && newIsOperator,
       })
     },
     onError: (e: any) => toast({ title: 'Error', description: errMsg(e), variant: 'destructive' }),
@@ -84,7 +89,7 @@ export default function EmployeeDetail() {
   })
 
   const openPassword = () => { setNewPassword(''); setLoginRole(''); setPasswordOpen(true) }
-  const passwordValid = newPassword.length >= 8 && (!!login || !!loginRole)
+  const passwordValid = (!login && newIsOperator ? /^\d{4,6}$/.test(newPassword) : newPassword.length >= 8) && (!!login || !!loginRole)
 
   const { data: certsData } = useQuery({
     queryKey: ['employee-certs', id],
@@ -137,12 +142,12 @@ export default function EmployeeDetail() {
                 <Edit className="mr-2 h-4 w-4" />Edit
               </Button>
             )}
-            {mayManageLogin && employee?.isActive && (
+            {mayManageLogin && employee?.isActive && !loginBlocked && (
               <>
-              <TabletPinButton what={(employee as { name?: string })?.name ?? 'operator'} save={(pin) => hrApi.setEmployeeTabletPin(id!, pin)} />
-              <Button onClick={openPassword}>
-                {login ? <><KeyRound className="mr-2 h-4 w-4" />Set New Password</> : <><UserPlus className="mr-2 h-4 w-4" />Create Login</>}
-              </Button>
+              {isOperator && <TabletPinButton what={(employee as { name?: string })?.name ?? 'operator'} save={(pin) => hrApi.setEmployeeTabletPin(id!, pin)} onSaved={refresh} />}
+              {!login
+                ? <Button onClick={openPassword}><UserPlus className="mr-2 h-4 w-4" />Create Login</Button>
+                : !isOperator && <Button onClick={openPassword}><KeyRound className="mr-2 h-4 w-4" />Set New Password</Button>}
               </>
             )}
             {mayManageLogin && employee?.isActive && !isSelf && (
@@ -183,15 +188,21 @@ export default function EmployeeDetail() {
                     <div>
                       <p className="text-muted-foreground">Login status</p>
                       <div className="mt-1">
-                        {!login.isActive
+                        {loginBlocked
                           ? <Badge variant="outline">Blocked</Badge>
-                          : login.mustChangePassword
-                            ? <Badge variant="warning">Initial password — not changed yet</Badge>
-                            : <Badge variant="success">Active</Badge>}
+                          : isOperator
+                            ? (login.hasTabletPin ? <Badge variant="success">Active · PIN set</Badge> : <Badge variant="warning">No tablet PIN: cannot sign in</Badge>)
+                            : login.mustChangePassword
+                              ? <Badge variant="warning">Initial password — not changed yet</Badge>
+                              : <Badge variant="success">Active</Badge>}
                       </div>
                     </div>
                     <div className="text-xs text-muted-foreground sm:self-end">
-                      Forgot password? Use &quot;Set New Password&quot; — the employee must change it at next login.
+                      {loginBlocked
+                        ? 'This login is blocked, so no password or PIN can be set. Activate it first: Admin → User Management → ⋯ → Activate.'
+                        : isOperator
+                          ? 'Operators never use a password: they sign in on the tablet with the machine PIN and their own PIN. Forgot the PIN? Use "Tablet PIN".'
+                          : 'Forgot password? Use "Set New Password": the employee must change it at next login.'}
                     </div>
                   </div>
                 ) : (
@@ -492,10 +503,17 @@ export default function EmployeeDetail() {
               </Select>
             </FormField>
           )}
-          <FormField label={login ? 'New initial password' : 'Initial password'} required
-            error={newPassword && newPassword.length < 8 ? 'At least 8 characters' : undefined}>
-            <Input type="text" autoComplete="off" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Min 8 characters" />
-          </FormField>
+          {!login && newIsOperator ? (
+            <FormField label="Tablet PIN" required hint="Operators sign in on the tablet with this PIN; they never use a password."
+              error={newPassword && !/^\d{4,6}$/.test(newPassword) ? '4 to 6 digits' : undefined}>
+              <Input type="text" inputMode="numeric" maxLength={6} autoComplete="off" value={newPassword} onChange={e => setNewPassword(e.target.value.replace(/\D/g, ''))} placeholder="e.g. 4821" />
+            </FormField>
+          ) : (
+            <FormField label={login ? 'New initial password' : 'Initial password'} required
+              error={newPassword && newPassword.length < 8 ? 'At least 8 characters' : undefined}>
+              <Input type="text" autoComplete="off" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Min 8 characters" />
+            </FormField>
+          )}
         </div>
       </Modal>
 

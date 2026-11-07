@@ -3,10 +3,12 @@
 import { Request, Response, NextFunction, RequestHandler } from 'express'
 import { and, asc, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
+import { alias } from 'drizzle-orm/pg-core'
 import {
   machines, employees, items, workOrders, jobCards, operations,
-  lotTasks, downtimeLogs,
+  lotTasks, downtimeLogs, jobTimeLogs, pieceOperations, productionPieces,
 } from '@/db/schema'
+import { claimsOf } from '@/modules/shopfloor/pieceClaims'
 import { success } from '@/utils/response'
 import { startOfToday } from '@/modules/dashboard/dashboard.helpers'
 
@@ -39,8 +41,9 @@ export const liveController = {
 
     const machineIds = allMachines.map((m) => m.id)
 
+    // 2–4 side by side (each round trip to the database costs ~70 ms)
     // 2. Current IN_PROGRESS lot task per machine (only one should be running per machine)
-    const runningTasks = await db
+    const runningQuery = db
       .select({
         machineId: lotTasks.machineId,
         taskId: lotTasks.id,
@@ -67,7 +70,7 @@ export const liveController = {
       )
 
     // 3. Open downtime per machine (end_time IS NULL)
-    const openDowntimes = await db
+    const downtimeQuery = db
       .select({
         machineId: downtimeLogs.machineId,
         reasonCategory: downtimeLogs.reasonCategory,
@@ -82,7 +85,7 @@ export const liveController = {
       )
 
     // 4. Today's totals from lot_tasks: sum qtyOk and qtyRejected for tasks started today on each machine
-    const todayTotals = await db
+    const totalsQuery = db
       .select({
         machineId: lotTasks.machineId,
         todayGoodQty: sql<string>`coalesce(sum(${lotTasks.qtyOk}), 0)`,
@@ -96,6 +99,29 @@ export const liveController = {
         ),
       )
       .groupBy(lotTasks.machineId)
+
+    const [runningTasks, openDowntimes, todayTotals] = await Promise.all([runningQuery, downtimeQuery, totalsQuery])
+
+    // 5. Piece level for the running tasks: the timer running now (what, which piece, by whom) and the pieces in process
+    const taskIds = runningTasks.map(t => t.taskId)
+    const timerOperator = alias(employees, 'timer_operator')
+    const [timers, inProcess] = taskIds.length ? await Promise.all([
+      db.select({
+        taskId: jobTimeLogs.taskId, activity: jobTimeLogs.activity, label: jobTimeLogs.label, startedAt: jobTimeLogs.startedAt,
+        pieceNo: productionPieces.pieceNo, serialNo: productionPieces.serialNo, operatorName: timerOperator.name,
+      }).from(jobTimeLogs)
+        .leftJoin(productionPieces, eq(jobTimeLogs.pieceId, productionPieces.id))
+        .leftJoin(timerOperator, eq(jobTimeLogs.operatorId, timerOperator.id))
+        .where(and(inArray(jobTimeLogs.taskId, taskIds), isNull(jobTimeLogs.endedAt))),
+      db.select({ taskId: pieceOperations.taskId, pieceId: productionPieces.id, pieceNo: productionPieces.pieceNo })
+        .from(pieceOperations).innerJoin(productionPieces, eq(pieceOperations.pieceId, productionPieces.id))
+        .where(and(inArray(pieceOperations.taskId, taskIds), eq(pieceOperations.status, 'IN_PROCESS'))),
+    ]) : [[], []]
+    // Pieces open on a tablet right now (measuring / recording): their numbers
+    const claimed = taskIds.flatMap(tid => Object.entries(claimsOf(tid)).map(([pieceId, c]) => ({ taskId: tid, pieceId, name: c.name })))
+    const claimedNos = claimed.length
+      ? await db.select({ id: productionPieces.id, pieceNo: productionPieces.pieceNo }).from(productionPieces).where(inArray(productionPieces.id, claimed.map(c => c.pieceId)))
+      : []
 
     // Build maps for O(1) lookups
     const taskByMachine = new Map(runningTasks.map((t) => [t.machineId, t]))
@@ -126,6 +152,19 @@ export const liveController = {
             qtyRejected: Number(task.qtyRejected ?? 0),
             plannedQty: Number(task.plannedQty ?? 0),
             startedAt: task.startedAt?.toISOString() ?? null,
+            /** What is being timed now on the machine: activity, piece, who, since when */
+            timer: (() => {
+              const t = timers.find(x => x.taskId === task.taskId)
+              return t ? {
+                activity: t.activity, label: t.label, startedAt: t.startedAt.toISOString(),
+                pieceNo: t.pieceNo ?? null, serialNo: t.serialNo ?? null, operatorName: t.operatorName ?? null,
+              } : null
+            })(),
+            /** Pieces in process at this job (numbers) */
+            piecesInProcess: inProcess.filter(x => x.taskId === task.taskId).map(x => x.pieceNo).sort((a, b) => a - b),
+            /** Pieces open on a tablet now: number + who */
+            piecesOpen: claimed.filter(c => c.taskId === task.taskId)
+              .map(c => ({ pieceNo: claimedNos.find(n => n.id === c.pieceId)?.pieceNo ?? null, name: c.name })),
           }
           : null,
         downtime: downtime

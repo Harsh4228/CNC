@@ -34,7 +34,7 @@ export type CapaListParams = Page & { search?: string; status?: CapaStatus; ncrI
 export type CapaInsert = typeof capa.$inferInsert
 export type QualityReportParams = { dateFrom?: Date; dateTo?: Date; machineId?: string }
 export type TraceabilityParams = { search: string; type: 'jc' | 'so' | 'lot' }
-export type SettingApprovalListParams = Page & { status?: SettingStatus; machineId?: string; dateFrom?: Date; dateTo?: Date; search?: string }
+export type SettingApprovalListParams = Page & { status?: SettingStatus; machineId?: string; woId?: string; dateFrom?: Date; dateTo?: Date; search?: string }
 export type SettingApprovalInsert = typeof settingApprovals.$inferInsert
 
 // ── Column projections ───────────────────────────────────────────────────────

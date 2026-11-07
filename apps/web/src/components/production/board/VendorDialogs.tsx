@@ -24,7 +24,8 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
   useEffect(() => {
     setVendorId(task?.vendor?.id ?? '')
     setChallanNo('')
-    setExpectedReturn('')
+    // Back in the step's usual vendor days (routing → Outside → Back in)
+    setExpectedReturn(task?.vendorDays ? new Date(Date.now() + task.vendorDays * 86_400_000).toISOString().slice(0, 10) : '')
     setPicked(new Set())
   }, [task])
   // Default: every ready piece (once per opening, not on every refetch)

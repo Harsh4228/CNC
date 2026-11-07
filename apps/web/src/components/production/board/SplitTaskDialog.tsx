@@ -1,5 +1,5 @@
 // Split a task: some of its not-started pieces go to a new task of the same operation, optionally straight onto
-// another machine / operator — "100 pcs: 40 on L-01, 60 on L-03" is one step.
+// another machine — "100 pcs: 40 on L-01, 60 on L-03" is one step.
 import { useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
@@ -12,8 +12,9 @@ import { toast } from '@/components/ui/use-toast'
 import { productionApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import type { TaskSummary } from '@/types/production'
-import { MachinePicker, OperatorPicker, PiecePicker, useActiveMachines, useTaskPieces } from './pickers'
+import { MachinePicker, PiecePicker, useActiveMachines, useTaskPieces } from './pickers'
 import { errMsg, humanize, useRefreshProduction } from './boardUi'
+import { workTypeOf } from '@/lib/workType'
 
 export function SplitTaskDialog({ task, onClose }: { task: TaskSummary | null; onClose: () => void }) {
   const refresh = useRefreshProduction()
@@ -21,7 +22,6 @@ export function SplitTaskDialog({ task, onClose }: { task: TaskSummary | null; o
   const [count, setCount] = useState('')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [machineId, setMachineId] = useState('')
-  const [operatorId, setOperatorId] = useState('')
   const { data: machines = [] } = useActiveMachines()
   const pieces = useTaskPieces(task && mode === 'pieces' ? task.id : null)
 
@@ -32,7 +32,6 @@ export function SplitTaskDialog({ task, onClose }: { task: TaskSummary | null; o
     setCount(task ? String(Math.floor(movable / 2) || '') : '')
     setPicked(new Set())
     setMachineId('')
-    setOperatorId('')
   }, [task]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const n = mode === 'count' ? Math.floor(Number(count) || 0) : picked.size
@@ -45,7 +44,6 @@ export function SplitTaskDialog({ task, onClose }: { task: TaskSummary | null; o
       // By number: the pieces the task held when the dialog showed it — a retry after a lost answer is refused
       ...(mode === 'count' ? { count: n, expectedPieceCount: task!.plannedQty } : { pieceIds: [...picked] }),
       machineId: machineId || null,
-      operatorId: operatorId || null,
     }),
     onSuccess: (r) => {
       toast({ title: `${r.moved} pcs moved to the new task ${r.task.taskNo}`, description: `${r.from.taskNo} keeps the rest` })
@@ -86,15 +84,10 @@ export function SplitTaskDialog({ task, onClose }: { task: TaskSummary | null; o
           </FormField>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          {!task?.isExternal && (
+        <div className="grid gap-4">
+          {task && workTypeOf(task) === 'MACHINE' && (
             <FormField label="Machine for the new task" hint={task?.machineType ? `${humanize(task.machineType)} machines` : undefined}>
               <WithAdd entity="machine" tall><MachinePicker machineType={task?.machineType} value={machineId} onChange={setMachineId} clearLabel="No machine yet (Unassigned)" /></WithAdd>
-            </FormField>
-          )}
-          {!task?.isExternal && (
-            <FormField label="Operator for the new task">
-              <WithAdd entity="employee" tall><OperatorPicker value={operatorId} onChange={setOperatorId} /></WithAdd>
             </FormField>
           )}
         </div>

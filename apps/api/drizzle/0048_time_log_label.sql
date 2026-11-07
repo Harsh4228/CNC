@@ -1,0 +1,1 @@
+ALTER TABLE "job_time_logs" ADD COLUMN "label" varchar(60);

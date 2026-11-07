@@ -34,6 +34,8 @@ export interface ItemExtraValues {
   weightKg?: string
   /** Job-work items: ₹ per piece charged instead of material */
   handlingCharge?: string
+  /** Printed on the tax invoice */
+  hsnCode?: string
   /** In-house items: how the part starts */
   startFrom?: string
   /** A bought part: what one costs */
@@ -164,7 +166,9 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
       <FormField label="Customer Part No.">
         <Input {...reg('customerPartNo')} placeholder="Customer's own number" />
       </FormField>
-      <div />
+      <FormField label="HSN code" hint="4 to 8 digits. Printed on the tax invoice.">
+        <Input {...reg('hsnCode')} inputMode="numeric" maxLength={8} className="font-mono" placeholder="e.g. 8481" />
+      </FormField>
       {!jobWork && (
         <div className="col-span-2 grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3 sm:grid-cols-2">
           <FormField
@@ -295,6 +299,7 @@ export const extraPayload = (v: ItemExtraValues) => {
     weightKg: v.weightKg || null,
     // Only a job-work item has one; the server drops it for in-house items
     ...(v.handlingCharge !== undefined ? { handlingCharge: v.handlingCharge || null } : {}),
+    ...(v.hsnCode !== undefined ? { hsnCode: v.hsnCode || null } : {}),
     // The server works these out for job-work items
     ...(v.startFrom !== undefined ? { startFrom: v.startFrom || null } : {}),
     // A role that cannot see costs is not sent the price, so it leaves it alone

@@ -23,9 +23,10 @@ test('piece readiness at a task', () => {
   }
 })
 
-test('first-off per step', () => {
-  expect(initialFirstOff({ isExternal: false, operationType: 'MACHINING' })).toBe('PENDING')
-  expect(initialFirstOff({ isExternal: false, operationType: null })).toBe('PENDING')
+test('first-off per step: the QC gate is off for the shop — no new task waits for it', () => {
+  expect(initialFirstOff({ isExternal: false, operationType: 'MACHINING' })).toBe('NOT_REQUIRED')
+  expect(initialFirstOff({ isExternal: false, operationType: null })).toBe('NOT_REQUIRED')
+  expect(initialFirstOff({ isExternal: false, operationType: 'MACHINING', workType: 'MACHINE' })).toBe('NOT_REQUIRED')
   expect(initialFirstOff({ isExternal: true, operationType: 'MACHINING' })).toBe('NOT_REQUIRED')
   for (const t of ['INSPECTION', 'QUALITY_CHECK', 'DEBURRING', 'ASSEMBLY']) {
     expect(initialFirstOff({ isExternal: false, operationType: t })).toBe('NOT_REQUIRED')

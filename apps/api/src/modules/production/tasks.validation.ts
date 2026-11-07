@@ -29,6 +29,30 @@ export const splitTaskBody = z
   })
   .refine(d => !!d.pieceIds?.length || !!d.count, { message: 'Choose the pieces or how many to split off', path: ['count'] })
 
+/** A task → one or more machines at once; the counts must add up to the task's pieces not started. */
+export const distributeTaskBody = z.object({
+  parts: z.array(z.object({
+    machineId: uuid,
+    count: z.coerce.number().int().min(1, 'At least 1 piece').max(MAX_PIECES),
+  })).min(1, 'Pick at least one machine').max(20),
+  /** Pieces in the task as the planner saw them — a retried request is refused (409) */
+  expectedPieceCount: z.coerce.number().int().min(0).max(1_000_000).optional(),
+}).refine(d => new Set(d.parts.map(p => p.machineId)).size === d.parts.length, { message: 'Each machine only once', path: ['parts'] })
+
+/**
+ * One operation (job card) of a work order onto machines: the counts add up to its pieces not started yet. No
+ * machine (one part, machineId null) = "any machine": the first free machine of the right type takes it.
+ */
+export const planMachinesBody = z.object({
+  parts: z.array(z.object({
+    machineId: uuid.nullable(),
+    count: z.coerce.number().int().min(1, 'At least 1 piece').max(MAX_PIECES),
+  })).min(1, 'Pick at least one machine').max(20),
+  expectedPieceCount: z.coerce.number().int().min(0).max(1_000_000).optional(),
+})
+  .refine(d => new Set(d.parts.map(p => p.machineId)).size === d.parts.length, { message: 'Each machine only once', path: ['parts'] })
+  .refine(d => d.parts.length === 1 || d.parts.every(p => p.machineId), { message: '"Any machine" cannot be mixed with machines', path: ['parts'] })
+
 export const movePiecesBody = z.object({ pieceIds, toTaskId: uuid })
 export const mergeTaskBody = z.object({ fromTaskId: uuid })
 
@@ -82,6 +106,8 @@ export const completePiecesBody = z.object({
   ...actor,
   pieceIds,
   result: z.enum(['OK', 'REJECTED', 'REWORK']),
+  /** Pieces not started yet are started and recorded in the same step (one tap, one request) */
+  startFirst: z.boolean().optional(),
   // Reject reason master id / code / category (required for REJECTED)
   reason: z.string().trim().max(100).optional().nullable(),
   notes: optText(1000).optional(),
@@ -93,6 +119,8 @@ export const taskActivityBody = z.object({
   ...actor,
   ...tap,
   activity: z.enum(activityTypeEnum.enumValues),
+  /** The timer button's name (Admin → Work timers); left out = the activity's own name */
+  label: optText(60).optional(),
   pieceId: optUuid.optional(),
   notes: optText(500).optional(),
 })
@@ -100,6 +128,8 @@ export const taskStopActivityBody = z.object({ ...actor, ...tap })
 
 export type AssignTaskBody = z.infer<typeof assignTaskBody>
 export type SplitTaskBody = z.infer<typeof splitTaskBody>
+export type DistributeTaskBody = z.infer<typeof distributeTaskBody>
+export type PlanMachinesBody = z.infer<typeof planMachinesBody>
 export type SendTaskBody = z.infer<typeof sendTaskBody>
 export type ReceiveTaskBody = z.infer<typeof receiveTaskBody>
 export type CompletePiecesBody = z.infer<typeof completePiecesBody>

@@ -38,6 +38,28 @@ export const returnToolIssueBody = z.object({
 
 export const returnToolBody = returnToolIssueBody.extend({ issueId: uuid })
 
+// ── Tooling stock ──
+export const toolingParams = z.object({ kind: z.enum(['tool', 'insert']), id: uuid })
+export const receiveToolingBody = z.object({
+  qty: qty(1),
+  vendorId: optUuid.optional(),
+  challanNo: optText(100).optional(),
+  unitPrice: optNum.optional(),
+  notes: optText(1000).optional(),
+})
+export const issueToolingBody = z.object({
+  qty: qty(1),
+  issuedTo: uuid,
+  jobCardId: optUuid.optional(),
+  notes: optText(1000).optional(),
+})
+export const countToolingBody = z.object({ countedQty: qty(0), reason: reqText(500) })
+export const toolingSettingsBody = z.object({
+  minQty: qty(0),
+  maxQty: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().int().min(0).nullable()),
+  location: optText(100),
+}).refine(s => s.maxQty === null || s.maxQty >= s.minQty, { path: ['maxQty'], message: 'The maximum cannot be below the minimum' })
+
 export const listToolIssuesQuery = listQueryWith({
   status: optEnum(['open', 'returned']),
   toolId: optQueryUuid,

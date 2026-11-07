@@ -3,7 +3,7 @@ import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, gte, lte, ilike, or, inArray, asc } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { settingApprovals, settingMachineParams, settingProductParams, machines, employees, users } from '@/db/schema'
+import { settingApprovals, settingMachineParams, settingProductParams, machines, employees, users, jobCards, lotTasks } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
@@ -184,6 +184,12 @@ export const settingApprovalController = {
       const where = tq.whereWith(whereAll([
         params.status ? eq(settingApprovals.status, params.status) : undefined,
         params.machineId ? eq(settingApprovals.machineId, params.machineId) : undefined,
+        params.woId
+          ? or(
+            inArray(settingApprovals.jobCardId, db.select({ id: jobCards.id }).from(jobCards).where(eq(jobCards.woId, params.woId))),
+            inArray(settingApprovals.taskId, db.select({ id: lotTasks.id }).from(lotTasks).where(eq(lotTasks.woId, params.woId))),
+          )
+          : undefined,
         params.dateFrom ? gte(settingApprovals.date, params.dateFrom) : undefined,
         params.dateTo ? lte(settingApprovals.date, endOfDay(params.dateTo)) : undefined,
         params.search

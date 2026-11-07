@@ -21,6 +21,7 @@ export const toolColumns = {
   totalLife: tools.totalLife,
   currentLifeRemaining: tools.currentLifeRemaining,
   costPerUnit: tools.costPerUnit,
+  stockQty: tools.stockQty,
   isActive: tools.isActive,
 }
 

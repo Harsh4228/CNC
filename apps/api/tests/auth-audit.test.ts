@@ -205,8 +205,8 @@ describe('authenticate middleware (session checks served by the fake DB)', () =>
   })
 
   test('initial password: only /auth/me, change-password, set-initial-password, logout pass', async () => {
-    fake.rows = [liveRow({ mustChangePassword: true })]
-    const t = sign({ userId: uuidA, role: 'OPERATOR', sid: crypto.randomUUID(), mustChangePassword: true })
+    fake.rows = [liveRow({ role: 'MANAGER', mustChangePassword: true })]
+    const t = sign({ userId: uuidA, role: 'MANAGER', sid: crypto.randomUUID(), mustChangePassword: true })
     let r = await run(authenticate, bearer(t, '/api/v1/master/customers'))
     expect([r.res.statusCode, r.res.body.message]).toEqual([403, PASSWORD_CHANGE_REQUIRED])
     r = await run(authenticate, bearer(t, '/api/v1/auth/me?x=1'))
@@ -215,6 +215,15 @@ describe('authenticate middleware (session checks served by the fake DB)', () =>
     expect(r.nextCalled).toBe(true)
     r = await run(authenticate, bearer(t, '/api/v1/auth/sessions'))
     expect(r.res.statusCode).toBe(403)
+  })
+
+  // Operators sign in on the tablet with a PIN and never use a password: HR's "change at first login" flag must
+  // not lock them out of the shop floor
+  test('an operator flagged for a password change is not blocked', async () => {
+    fake.rows = [liveRow({ role: 'OPERATOR', mustChangePassword: true })]
+    const t = sign({ userId: uuidA, role: 'OPERATOR', sid: crypto.randomUUID(), mustChangePassword: false })
+    const r = await run(authenticate, bearer(t, '/api/v1/shopfloor/my-tasks'))
+    expect(r.nextCalled).toBe(true)
   })
 
   // Audit finding: `portal: true` skips EVERY session check (revocation, deactivation, role-stale) whatever the

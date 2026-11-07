@@ -1,4 +1,4 @@
-// Pickers of the planner dialogs: machine (only the operation's machine type), operator, and pieces of a task.
+// Pickers of the planner dialogs: machine (only the operation's machine type) and pieces of a task.
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronsUpDown, Search, X } from 'lucide-react'
@@ -85,21 +85,12 @@ export function SearchPicker({
   )
 }
 
-interface MachineRow { id: string; code: string; name: string; machineType: string; currentStatus?: string | null }
-interface EmployeeRow { id: string; code: string | null; name: string; designation?: string | null; department?: string | null }
+interface MachineRow { id: string; code: string; name: string; machineType: string; currentStatus?: string | null; toolMagazineCapacity?: number | null }
 
 export function useActiveMachines() {
   return useQuery<MachineRow[]>({
     queryKey: ['planner-machines'],
     queryFn: () => masterApi.getMachines({ pageSize: 500, isActive: true }).then((r: { items?: MachineRow[] }) => r?.items ?? []),
-    staleTime: 5 * 60_000,
-  })
-}
-
-export function useActiveEmployees() {
-  return useQuery<EmployeeRow[]>({
-    queryKey: ['planner-employees'],
-    queryFn: () => masterApi.getEmployees({ pageSize: 500, isActive: true }).then((r: { items?: EmployeeRow[] }) => r?.items ?? []),
     staleTime: 5 * 60_000,
   })
 }
@@ -122,23 +113,6 @@ export function MachinePicker({ machineType, value, onChange, clearLabel, exclud
     <SearchPicker value={value} onChange={onChange} options={options} loading={isLoading} disabled={disabled}
       clearLabel={clearLabel} placeholder="Choose the machine…"
       emptyText={machineType ? `No active ${humanize(machineType)} machine` : 'No active machine'} />
-  )
-}
-
-/** '' = no operator (anyone on the machine may take it) */
-export function OperatorPicker({ value, onChange, clearLabel = 'No operator — whoever runs the machine', disabled }: {
-  value: string
-  onChange: (id: string) => void
-  clearLabel?: string
-  disabled?: boolean
-}) {
-  const { data = [], isLoading } = useActiveEmployees()
-  const options = data.map((e) => ({
-    value: e.id, label: e.name, sub: [e.code, e.designation, e.department].filter(Boolean).join(' · ') || undefined,
-  }))
-  return (
-    <SearchPicker value={value} onChange={onChange} options={options} loading={isLoading} disabled={disabled}
-      clearLabel={clearLabel} placeholder="Choose the operator…" emptyText="No active employee" />
   )
 }
 

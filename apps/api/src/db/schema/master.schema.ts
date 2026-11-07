@@ -204,6 +204,8 @@ export const items = pgTable('items', {
   // Fixed when the item is created (the code prefix follows it); items made before it existed are IN_HOUSE
   itemType: itemTypeEnum('item_type').notNull().default('IN_HOUSE'),
   startFrom: itemStartFromEnum('start_from'),
+  // Printed on the tax invoice (HSN / SAC)
+  hsnCode: varchar('hsn_code', { length: 8 }),
   // BOUGHT only: what one casting / blank costs (₹). It replaces the raw material on the quote
   boughtPricePerPiece: numeric('bought_price_per_piece', { precision: 12, scale: 2 }),
   // JOB_WORK only: ₹ per piece charged instead of any material cost
@@ -306,6 +308,12 @@ export const tools = pgTable('tools', {
   costPerUnit: numeric('cost_per_unit', { precision: 12, scale: 2 }),
   // false = holder / boring bar / chuck: lasts for years, not charged per piece
   isConsumable: boolean('is_consumable').notNull().default(true),
+  // Tool crib: how many are on the shelf (tooling_ledger holds every movement), the reorder point, the level to order
+  // up to, and the bin
+  stockQty: integer('stock_qty').notNull().default(0),
+  minStockQty: integer('min_stock_qty').notNull().default(0),
+  maxStockQty: integer('max_stock_qty'),
+  storageLocation: varchar('storage_location', { length: 100 }),
   isActive: boolean('is_active').notNull().default(true),
 })
 
@@ -332,8 +340,16 @@ export const routingOperations = pgTable('routing_operations', {
   drawingFile: varchar('drawing_file', { length: 500 }),
   setupSheetFile: varchar('setup_sheet_file', { length: 500 }),
   fixturePhotoFile: varchar('fixture_photo_file', { length: 500 }),
+  /**
+   * How the step is done: MACHINE = a setup on a machine (machine type, tools, NC, setting approval);
+   * MANUAL = in-house hand work without a machine (tapping, deburring, inspection…);
+   * OUTSIDE = a vendor does it (= isExternal, kept in step for older code)
+   */
+  workType: varchar('work_type', { length: 10 }).notNull().default('MACHINE'),
   isExternal: boolean('is_external').notNull().default(false),
   vendorId: uuid('vendor_id').references(() => vendors.id),
+  /** Outside step: days the vendor usually takes (sets the expected return date when pieces are sent) */
+  vendorDays: integer('vendor_days'),
   // Outsourced step: vendor price per piece or per kg (kg uses the item's weight)
   externalRate: numeric('external_rate', { precision: 12, scale: 2 }),
   externalRateUnit: varchar('external_rate_unit', { length: 10 }),
@@ -463,6 +479,8 @@ export const cuttingInserts = pgTable('cutting_inserts', {
   piecesPerEdge: integer('pieces_per_edge'),          // expected life per cutting edge
   currentStock: integer('current_stock').notNull().default(0),
   minStockQty: integer('min_stock_qty').notNull().default(5),
+  maxStockQty: integer('max_stock_qty'),
+  storageLocation: varchar('storage_location', { length: 100 }),
   notes: text('notes'),                               // "Description" on the screen
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at').notNull().defaultNow(),

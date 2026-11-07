@@ -66,7 +66,7 @@ export default function Invoices() {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => window.print()}>
+          <Button variant="outline" size="sm" onClick={() => navigate(`/dispatch/invoices/${row.original.id}/print`)}>
             <FileText className="mr-1 h-3 w-3" />Print
           </Button>
           {row.original.status === 'DRAFT' && (

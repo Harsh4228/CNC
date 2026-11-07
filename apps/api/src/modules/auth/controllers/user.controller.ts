@@ -1,9 +1,9 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
-import { and, count, desc, eq, ilike, or, SQL } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, or, sql, SQL } from 'drizzle-orm'
 import crypto from 'crypto'
 import { db } from '@/config/database'
-import { users, employees } from '@/db/schema'
+import { users, employees, userSessions } from '@/db/schema'
 import { hashPassword } from '@/utils/password'
 import { success, paginated } from '@/utils/response'
 import { AppError } from '@/middleware/errorHandler'
@@ -13,6 +13,9 @@ import {
   safeUserColumns, setInitialPassword, assertEmployeeFree, assertMayManageAccount, findUserById,
 } from '../accounts'
 import type { CreateUserInput, UpdateUserInput, ListUsersParams } from '../auth.types'
+
+/** The user's latest sign-in (web or tablet); the outer row written out in full so it cannot bind to the subquery's table */
+const lastLoginAt = sql<string | null>`(select max(${userSessions.createdAt}) from ${userSessions} where ${userSessions.userId} = "users"."id")`
 
 const accountActor = (req: Request) => ({ userId: req.user!.userId, role: req.user!.role, ip: req.ip ?? null })
 
@@ -50,7 +53,7 @@ export const userController = {
 
   listUsers: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const tq = tableQueryFor(req, res, { ...tableColumns(users, ['id', 'email', 'username', 'role', 'isActive', 'createdAt', 'employeeId', 'mustChangePassword']), name: employees.name }, users.id)
+      const tq = tableQueryFor(req, res, { ...tableColumns(users, ['id', 'email', 'username', 'role', 'isActive', 'createdAt', 'employeeId', 'mustChangePassword']), name: employees.name, employeeCode: employees.code }, users.id)
       const params = req.query as unknown as ListUsersParams
       const page = params.page ?? 1
       const pageSize = params.pageSize ?? 20
@@ -67,7 +70,7 @@ export const userController = {
 
       const [items, [{ total }]] = await Promise.all([
         db
-          .select({ ...safeUserColumns, name: employees.name })
+          .select({ ...safeUserColumns, name: employees.name, employeeCode: employees.code, lastLoginAt, hasTabletPin: sql<boolean>`${employees.tabletPin} is not null` })
           .from(users)
           .leftJoin(employees, eq(users.employeeId, employees.id))
           .where(where)
@@ -150,6 +153,8 @@ export const userController = {
       const id = req.params.id
       const actor = accountActor(req)
       await assertMayManageAccount(actor, id)
+      const [target] = await db.select({ role: users.role }).from(users).where(eq(users.id, id)).limit(1)
+      if (target?.role === 'OPERATOR') throw new AppError('Operators sign in on the tablet with a PIN, not a password: set a new tablet PIN instead', 422)
       const tempPassword = `Tmp-${crypto.randomBytes(9).toString('base64url')}`
       const user = await setInitialPassword(db, id, tempPassword)
       // Never the password itself

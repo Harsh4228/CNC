@@ -2,7 +2,8 @@ import { DataTable } from '@/components/shared/DataTable'
 import { useState } from 'react'
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, PackageCheck, Pause, Play, X, AlertTriangle, Layers, Grid3x3, Timer } from 'lucide-react'
+import { CalendarClock, PackageCheck, Pause, Play, X, AlertTriangle, Layers, Grid3x3, Timer, FileDown } from 'lucide-react'
+import { InspectionSheetDialog } from '@/components/production/board/InspectionSheetDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -69,6 +70,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
   const [confirm, setConfirm] = useState<'release' | 'hold' | 'resume' | null>(null)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [fgOpen, setFgOpen] = useState(false)
+  const [sheetsOpen, setSheetsOpen] = useState(false)
 
   const wo = board.wo
   const qty = toNum(wo.qty)
@@ -106,6 +108,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
         actions={
           <div className="flex flex-wrap gap-2">
             {canEdit && wo.status === 'PLANNED' && <Button onClick={() => setConfirm('release')}><Play className="mr-2 h-4 w-4" />Release</Button>}
+            {wo.status !== 'CANCELLED' && <Button variant="outline" onClick={() => setSheetsOpen(true)}><FileDown className="mr-2 h-4 w-4" />Quality reports</Button>}
             {canEdit && canFg && <Button variant="outline" onClick={() => setFgOpen(true)}><PackageCheck className="mr-2 h-4 w-4" />Move to finished goods ({fg?.available})</Button>}
             {canEdit && canHold && <Button variant="outline" onClick={() => setConfirm('hold')}><Pause className="mr-2 h-4 w-4" />Hold</Button>}
             {canEdit && wo.status === 'ON_HOLD' && <Button onClick={() => setConfirm('resume')}><Play className="mr-2 h-4 w-4" />Resume</Button>}
@@ -174,7 +177,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
           <TabsTrigger value="time" className="gap-1.5 px-4"><Timer className="h-4 w-4" />Time &amp; cost</TabsTrigger>
         </TabsList>
         <TabsContent value="operations" className="mt-4">
-          <OperationsBoard operations={board.operations} woStatus={wo.status} canEdit={canEdit} />
+          <OperationsBoard woId={wo.id} operations={board.operations} woStatus={wo.status} canEdit={canEdit} />
         </TabsContent>
         <TabsContent value="pieces" className="mt-4">
           {wo.status === 'PLANNED' && !board.pieces.total
@@ -189,6 +192,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
         </TabsContent>
       </Tabs>
 
+      <InspectionSheetDialog woId={wo.id} open={sheetsOpen} onClose={() => setSheetsOpen(false)} />
       <ConfirmDialog
         open={confirm === 'release'}
         onOpenChange={(o) => { if (!o) setConfirm(null) }}

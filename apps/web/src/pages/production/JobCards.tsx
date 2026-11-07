@@ -4,6 +4,8 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 // Table view: searchable / filterable data table for deeper analysis.
 // Auto-refreshes every 15 s.
 import { useMemo, useState } from 'react'
+import { PlanMachinesDialog } from '@/components/production/board/PlanMachinesDialog'
+import { usePermissions } from '@/hooks/usePermissions'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -63,7 +65,7 @@ const STATUS_GROUPS = {
 // ── Sub-components ────────────────────────────────────────────────────────────
 
 /** One job card tile used in the board sections */
-function JcTile({ jc, onClick }: { jc: JobCardRow; onClick: () => void }) {
+function JcTile({ jc, onClick, onPlan }: { jc: JobCardRow; onClick: () => void; onPlan?: () => void }) {
   const planned = Math.max(n(jc.plannedQty), 1)
   const good    = n(jc.goodQty)
   const reject  = n(jc.rejectQty)
@@ -118,6 +120,12 @@ function JcTile({ jc, onClick }: { jc: JobCardRow; onClick: () => void }) {
           <span className="italic text-muted-foreground/60">No machine assigned</span>
         )}
       </div>
+      {onPlan && (
+        <Button type="button" size="sm" variant="outline" className="mt-2 h-7 px-2 text-xs"
+          onClick={(e) => { e.stopPropagation(); onPlan() }} onKeyDown={(e) => e.stopPropagation()}>
+          <Cpu className="mr-1 h-3.5 w-3.5" />{jc.machineName ? 'Change machine(s)' : 'Plan machines'}
+        </Button>
+      )}
 
       {/* Progress */}
       <div className="mt-3 space-y-1">
@@ -228,6 +236,9 @@ export default function JobCards() {
 
   const navigate = useNavigate()
   const [view, setView]     = useState<'board' | 'table'>('board')
+  const { can } = usePermissions()
+  const canPlan = can('production.edit')
+  const [planning, setPlanning] = useState<{ woId: string; jobCardId: string } | null>(null)
   const [statusFilter, setStatusFilter] = useState('all')
 
   // ── Board queries: load all active + recent completed ──
@@ -381,7 +392,8 @@ export default function JobCards() {
             emptyText="No job cards are running right now."
           >
             {running.map((jc) => (
-              <JcTile key={jc.id} jc={jc} onClick={() => navigate(`/production/job-cards/${jc.id}`)} />
+              <JcTile key={jc.id} jc={jc} onClick={() => navigate(`/production/job-cards/${jc.id}`)}
+                onPlan={canPlan && jc.status !== 'COMPLETED' ? () => setPlanning({ woId: jc.woId, jobCardId: jc.id }) : undefined} />
             ))}
           </BoardSection>
 
@@ -448,6 +460,7 @@ export default function JobCards() {
           />
         </div>
       )}
+      <PlanMachinesDialog woId={planning?.woId ?? null} focusJobCardId={planning?.jobCardId} open={!!planning} onClose={() => setPlanning(null)} />
     </div>
   )
 }

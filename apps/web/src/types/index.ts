@@ -25,6 +25,13 @@ export interface User {
   /** Logged in with an initial password — must set their own before using the app */
   mustChangePassword?: boolean
   name?: string | null
+  /** Optional photo (upload path), set in Admin → Users */
+  photoUrl?: string | null
+  /** User list only: the linked employee's code and the latest sign-in */
+  employeeCode?: string | null
+  lastLoginAt?: string | null
+  /** Operators: whether a tablet PIN is set */
+  hasTabletPin?: boolean
   isActive: boolean
   createdAt: string
   /** What this user's role may do (keys like 'sales.edit') — ADMIN gets every key */
@@ -156,8 +163,10 @@ export interface EmployeeLogin {
   username: string | null
   role: UserRole
   isActive: boolean
-  /** Still on the initial password from HR */
+  /** Still on the initial password from HR (never for operators: they use a PIN) */
   mustChangePassword: boolean
+  /** Operators: whether a tablet PIN is set */
+  hasTabletPin?: boolean
 }
 
 /** GET /hr/roles — roles offered when adding an employee, with the employee ID prefix */
@@ -334,6 +343,7 @@ export interface Item {
   handlingCharge?: string | null
   /** How the part starts: cut from bar, bought ready to machine, or the customer's */
   startFrom?: 'BAR' | 'BOUGHT' | 'CUSTOMER' | null
+  hsnCode?: string | null
   /** A bought part: what one costs (only roles with costing.view) */
   boughtPricePerPiece?: string | null
   name: string
@@ -473,6 +483,9 @@ export interface OperationGauge {
   notes?: string
 }
 
+/** How a routing step is done */
+export type WorkType = 'MACHINE' | 'MANUAL' | 'OUTSIDE'
+
 export interface RoutingOperation {
   id: string
   routingId: string
@@ -494,6 +507,10 @@ export interface RoutingOperation {
   drawingFile?: string | null
   setupSheetFile?: string | null
   fixturePhotoFile?: string | null
+  /** How the step is done: MACHINE (setup on a machine) | MANUAL (in-house, no machine) | OUTSIDE (vendor) */
+  workType?: WorkType
+  /** Outside step: days the vendor usually takes */
+  vendorDays?: number | string | null
   isExternal: boolean
   vendorId?: string
   /** Outsourced step: vendor price per piece or per kg of item weight */

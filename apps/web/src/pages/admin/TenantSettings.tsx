@@ -18,6 +18,7 @@ import { Separator } from '@/components/ui/separator'
 import { toast } from '@/components/ui/use-toast'
 import { adminApi } from '@/lib/api'
 import { StopReasonsCard } from './StopReasonsCard'
+import { WorkTimersCard } from './WorkTimersCard'
 import { OperatorAvatarCard } from './OperatorAvatarCard'
 
 const ALL_MODULES = [
@@ -285,6 +286,7 @@ export default function TenantSettings() {
       </Card>
 
       <StopReasonsCard />
+      <WorkTimersCard />
     </div>
 
     {cropSrc && (

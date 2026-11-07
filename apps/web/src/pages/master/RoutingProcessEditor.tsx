@@ -1,21 +1,21 @@
 /**
  * The routing's process sheet editor. Left: the part and its operations (pick, drag to reorder, add, copy from
- * another part). Right: the chosen operation with its tabs: Timing, Tools & inserts, Quality, Files, Process
- * (or Vendor when it is outsourced). Used by the Routings page and the item's Routing tab.
+ * another part). Right: the chosen operation — how it is done (Machine / In-house / Outside) and its tabs:
+ * machine: Timing, Tools & inserts, Quality, Files, Process; in-house: Timing, Quality, Files, Instructions;
+ * outside: Vendor, Quality, Files. Used by the Routings page and the item's Routing tab.
  * Changes are kept on screen until "Save changes"; saving an approved routing puts it back to Draft.
  * Files are the exception: they are stored as soon as they are uploaded (routing/StepFilesTab).
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Cpu, FileCode, GripVertical, LayoutGrid, MoreHorizontal, Plus, Save, Trash2, Truck, Undo2,
+  ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Cpu, FileCode, GripVertical, Hand, LayoutGrid, MoreHorizontal, Plus, Save, Trash2, Truck, Undo2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -35,11 +35,10 @@ import { MACHINE_TYPES } from '@/lib/machineCost'
 import { formatStepTime, pocketNumber } from '@/lib/stepTime'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
+import { WORK_KINDS, WORK_TYPE_ORDER, defaultWorkTypeFor, workTypeOf, type WorkType } from '@/lib/workType'
 
 const COOLANT_TYPES = ['DRY', 'FLOOD', 'MIST', 'THROUGH_SPINDLE']
 const QUALITY_CHECK_TYPES = ['NONE', 'FIRST_PIECE', 'PATROL', 'FINAL']
-/** Operations without a machine setup: no setting approval */
-const NO_SETUP_TYPES = ['INSPECTION', 'QUALITY_CHECK', 'DEBURRING', 'ASSEMBLY', 'EXTERNAL']
 /** Radix Select can't use '' as an item value: this stands for "none" */
 const NONE = '__none__'
 
@@ -51,7 +50,7 @@ interface EditableOp extends Omit<RoutingOperation, 'tools' | 'gauges'> {
 
 const tempId = () => Math.random().toString(36).slice(2)
 const blankOp = (routingId: string): EditableOp => ({
-  id: '', _tempId: tempId(), routingId, sequence: 0, operationId: '', isExternal: false, settingApprovalRequired: true, tools: [], gauges: [],
+  id: '', _tempId: tempId(), routingId, sequence: 0, operationId: '', workType: 'MACHINE', isExternal: false, settingApprovalRequired: true, tools: [], gauges: [],
 })
 const blankGauge = (): OperationGauge => ({ parameter: '', unit: 'mm', checkFrequency: 'FIRST_PIECE' })
 
@@ -62,7 +61,7 @@ const fromRouting = (routing: any): EditableOp[] => (routing?.operations ?? []).
 /** What the server would refuse, said in the words of the screen. */
 const toolProblem = (ops: EditableOp[]): string | null => {
   for (const [i, op] of ops.entries()) {
-    if (op.isExternal) continue
+    if (op.isExternal || (op.workType && op.workType !== 'MACHINE')) continue
     const seen = new Set<number>()
     for (const t of op.tools) {
       const pocket = pocketNumber(t.toolPosition)
@@ -144,43 +143,48 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
       const problem = toolProblem(ops)
       if (problem) throw new Error(problem)
       return masterApi.updateRoutingOperations(routingId, ops.map((op, i) => {
-        // Outsourced: the vendor does the work, so no machine, times, cutting data, tools or NC program
-        const ext = op.isExternal
-        const mc = <T,>(v: T) => (ext ? null : v)
+        // Only a machine step keeps machine data (machine type, cutting data, tools, NC, setting approval);
+        // only an outside step keeps vendor data; an outside step has no shop times
+        const kind = kindOf(op)
+        const ext = kind === 'OUTSIDE'
+        const mc = <T,>(v: T) => (kind === 'MACHINE' ? v : null)
+        const shop = <T,>(v: T) => (ext ? null : v)
         return {
         // Existing steps keep their id so drawing dimensions, NC programs and job cards stay linked
         id: op.id || undefined,
         operationId: op.operationId,
+        workType: kind,
         machineType: mc(op.machineType || null),
-        setupTimeMin: mc(num(op.setupTimeMin)),
-        cycleTimeMin: mc(num(op.cycleTimeMin)),
-        loadUnloadTimeMin: mc(num(op.loadUnloadTimeMin)),
+        setupTimeMin: shop(num(op.setupTimeMin)),
+        cycleTimeMin: shop(num(op.cycleTimeMin)),
+        loadUnloadTimeMin: shop(num(op.loadUnloadTimeMin)),
         qtyCheckEvery: num(op.qtyCheckEvery),
         usualBatch: num(op.usualBatch),
         inputWeightKg: num(op.inputWeightKg),
         outputWeightKg: num(op.outputWeightKg),
         pocketCount: mc(num(op.pocketCount)),
-        isExternal: op.isExternal,
-        vendorId: op.isExternal ? op.vendorId || null : null,
-        externalRate: op.isExternal ? num(op.externalRate) ?? null : null,
-        externalRateUnit: op.isExternal && num(op.externalRate) !== undefined ? op.externalRateUnit || 'PIECE' : null,
+        isExternal: ext,
+        vendorId: ext ? op.vendorId || null : null,
+        vendorDays: ext ? num(op.vendorDays) ?? null : null,
+        externalRate: ext ? num(op.externalRate) ?? null : null,
+        externalRateUnit: ext && num(op.externalRate) !== undefined ? op.externalRateUnit || 'PIECE' : null,
         notes: op.notes,
         cuttingSpeedMmin: mc(num(op.cuttingSpeedMmin)),
         feedMmRev: mc(num(op.feedMmRev)),
         depthOfCutMm: mc(num(op.depthOfCutMm)),
         spindleRpm: mc(num(op.spindleRpm)),
         coolantType: mc(op.coolantType),
-        fixtureCode: mc(op.fixtureCode),
+        fixtureCode: shop(op.fixtureCode),
         surfaceFinishRa: mc(num(op.surfaceFinishRa)),
         workInstructions: op.workInstructions,
         qualityCheckType: op.qualityCheckType,
         inspectionFrequency: num(op.inspectionFrequency),
-        // Setting approval is a switch; outsourced steps never have one. The size is always the default (5)
-        settingApprovalRequired: op.isExternal ? false : op.settingApprovalRequired !== false,
+        // Setting approval is a switch on machine steps only. The size is always the default (5)
+        settingApprovalRequired: kind === 'MACHINE' && op.settingApprovalRequired !== false,
         firstOffQty: null,
         ncProgramRef: mc(op.ncProgramRef),
         sequence: i + 1,
-        tools: ext ? [] : op.tools.filter(t => t.toolId).map(t => ({
+        tools: kind !== 'MACHINE' ? [] : op.tools.filter(t => t.toolId).map(t => ({
           toolId: t.toolId,
           insertId: t.insertId || null,
           toolPosition: t.toolPosition,
@@ -217,15 +221,39 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const change = (updater: (prev: EditableOp[]) => EditableOp[]) => { setOps(updater); setDirty(true) }
   const updateOp = (index: number, field: string, value: any) => change(prev => prev.map((op, i) => (i === index ? { ...op, [field]: value } : op)))
   /** Moves the step at `index` to position `target` (0-based) and keeps it selected. */
+  /** Moves the step at `index` to position `target` (0-based); the moved step blinks, the ones it pushed aside blink lightly */
   const moveOp = (index: number, target: number) => {
     if (target < 0 || target >= ops.length || target === index) return
-    change(prev => {
-      const next = [...prev]
-      const [moved] = next.splice(index, 1)
-      next.splice(target, 0, moved)
-      return next
-    })
+    const keyOf = (o: EditableOp, i: number) => o.id || o._tempId || String(i)
+    const before = ops.map(keyOf)
+    const next = [...ops]
+    const [moved] = next.splice(index, 1)
+    next.splice(target, 0, moved)
+    const shifted = next.map(keyOf).filter((k, i) => k !== keyOf(moved, index) && before.indexOf(k) !== i)
+    change(() => next)
     setSelected(target)
+    setFlash(null)
+    requestAnimationFrame(() => setFlash({ moved: keyOf(moved, index), shifted }))
+    toast({ title: `${nameOf(moved) ?? 'Operation'} moved from ${index + 1} to ${target + 1}`, description: shifted.length ? `${shifted.length} other step${shifted.length === 1 ? '' : 's'} moved ${target > index ? 'up' : 'down'} one place` : undefined })
+  }
+  // Blink after a move (cleared when the animation is over)
+  const [flash, setFlash] = useState<{ moved: string; shifted: string[] } | null>(null)
+  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 1700); return () => clearTimeout(t) }, [flash])
+  const flashClass = (o: EditableOp, i: number) => {
+    const k = o.id || o._tempId || String(i)
+    return flash?.moved === k ? 'route-step-moved' : flash?.shifted.includes(k) ? 'route-step-shifted' : ''
+  }
+  // Typing a step's position number (left list): which step is being edited
+  const [posEdit, setPosEditState] = useState<number | null>(null)
+  // The box being edited (a ref: Enter and the blur that follows must not move the step twice)
+  const posEditRef = useRef<number | null>(null)
+  const setPosEdit = (i: number | null) => { posEditRef.current = i; setPosEditState(i) }
+  const commitPos = (index: number, raw: string) => {
+    if (posEditRef.current !== index) return
+    setPosEdit(null)
+    const n = Math.round(Number(raw))
+    if (!Number.isFinite(n) || n < 1) return
+    moveOp(index, Math.min(ops.length, n) - 1)
   }
   const addOp = () => {
     change(prev => [...prev, { ...blankOp(routingId), sequence: prev.length + 1 }])
@@ -266,13 +294,27 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   )
   const nameOf = (op: EditableOp) => (allOperations as any[]).find((o: any) => o.id === op.operationId)?.name ?? op.operation?.name
   const typeOf = (op: EditableOp): string | undefined => (allOperations as any[]).find((o: any) => o.id === op.operationId)?.operationType ?? op.operation?.operationType
+  /** Machine / In-house / Outside: as chosen, else from the outsourced flag and the operation type */
+  function kindOf(op: EditableOp): WorkType { return workTypeOf(op, typeOf(op)) }
+  const setKind = (index: number, kind: WorkType) => change(prev => prev.map((o, i) => (i !== index ? o : {
+    ...o, workType: kind, isExternal: kind === 'OUTSIDE',
+    // A machine setup is approved before the rest; in-house and outside work have nothing to set up
+    settingApprovalRequired: kind === 'MACHINE',
+  })))
 
   const opIndex = Math.min(selected, Math.max(ops.length - 1, 0))
   const op = ops[opIndex] as EditableOp | undefined
   const opKey = op ? op.id || op._tempId || String(opIndex) : ''
-  // An outsourced step has no Timing or Tools; it opens on Vendor, and the other way round
-  const activeTab = op?.isExternal ? (tab === 'timing' || tab === 'tools' || tab === 'process' ? 'vendor' : tab) : tab === 'vendor' ? 'timing' : tab
-  const setupNo = op ? ops.slice(0, opIndex + 1).filter(o => !o.isExternal && !NO_SETUP_TYPES.includes(typeOf(o) ?? '')).length : 0
+  const kind: WorkType = op ? kindOf(op) : 'MACHINE'
+  // Tabs by kind: outside opens on Vendor; in-house has no Tools; machine has no Vendor
+  const tabsOf: Record<WorkType, string[]> = {
+    MACHINE: ['timing', 'tools', 'quality', 'files', 'process'],
+    MANUAL: ['timing', 'quality', 'files', 'process'],
+    OUTSIDE: ['vendor', 'quality', 'files'],
+  }
+  const activeTab = tabsOf[kind].includes(tab) ? tab : tabsOf[kind][0]
+  // Setup numbers count machine steps only
+  const setupNo = op ? ops.slice(0, opIndex + 1).filter(o => kindOf(o) === 'MACHINE').length : 0
   const fileCount = op ? [op.drawingFile, op.setupSheetFile, op.fixturePhotoFile].filter(Boolean).length : 0
   const opTitle = op ? nameOf(op) : undefined
 
@@ -300,9 +342,13 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
             </div>
             <ol className="space-y-1">
               {ops.map((o, i) => {
-                const sub = o.isExternal
-                  ? ['Outsourced']
-                  : [o.machineType ?? 'Any machine', formatStepTime(o.cycleTimeMin), o.tools.length ? `${o.tools.length} tool${o.tools.length === 1 ? '' : 's'}` : ''].filter(Boolean)
+                const k = kindOf(o)
+                const KindIcon = WORK_KINDS[k].icon
+                const sub = k === 'OUTSIDE'
+                  ? ['Outside', o.vendorDays ? `back in ${o.vendorDays} d` : ''].filter(Boolean)
+                  : k === 'MANUAL'
+                    ? ['In-house', formatStepTime(o.cycleTimeMin)].filter(Boolean)
+                    : [o.machineType ?? 'Any machine', formatStepTime(o.cycleTimeMin), o.tools.length ? `${o.tools.length} tool${o.tools.length === 1 ? '' : 's'}` : ''].filter(Boolean)
                 return (
                   <li
                     key={o.id || o._tempId || i}
@@ -317,12 +363,29 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                       type="button"
                       aria-current={i === opIndex ? 'step' : undefined}
                       onClick={() => setSelected(i)}
-                      className={cn('flex w-full cursor-pointer items-center gap-2 rounded-md border border-transparent p-2 text-left transition-colors hover:bg-muted/60', i === opIndex && 'border-primary bg-primary/5')}
+                      className={cn('flex w-full cursor-pointer items-center gap-2 rounded-md border border-transparent p-2 text-left transition-colors hover:bg-muted/60', i === opIndex && 'border-primary bg-primary/5', flashClass(o, i))}
                     >
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{i + 1}</span>
+                      {posEdit === i ? (
+                        <input
+                          autoFocus type="number" min={1} max={ops.length} defaultValue={i + 1} aria-label="Move to position"
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') commitPos(i, e.currentTarget.value); if (e.key === 'Escape') setPosEdit(null) }}
+                          onBlur={(e) => commitPos(i, e.currentTarget.value)}
+                          className="h-7 w-10 shrink-0 rounded-md border-2 border-primary bg-background text-center text-xs font-bold tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                      ) : (
+                        <span
+                          role={readOnly || ops.length < 2 ? undefined : 'button'}
+                          tabIndex={readOnly || ops.length < 2 ? undefined : 0}
+                          title={readOnly || ops.length < 2 ? undefined : 'Tap to type a new position'}
+                          onClick={(e) => { if (readOnly || ops.length < 2) return; e.stopPropagation(); setPosEdit(i) }}
+                          onKeyDown={(e) => { if (!readOnly && ops.length > 1 && e.key === 'Enter') { e.stopPropagation(); setPosEdit(i) } }}
+                          className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground',
+                            !readOnly && ops.length > 1 && 'cursor-text ring-offset-1 hover:ring-2 hover:ring-primary/50')}>{i + 1}</span>
+                      )}
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{nameOf(o) || 'Choose the operation'}</span>
-                        <span className="block truncate text-xs text-muted-foreground">{sub.join(' · ')}</span>
+                        <span className="flex items-center gap-1 truncate text-xs text-muted-foreground"><KindIcon className={cn('h-3 w-3 shrink-0', WORK_KINDS[k].tone)} />{sub.join(' · ')}</span>
                       </span>
                       {!readOnly && ops.length > 1 && <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground" />}
                     </button>
@@ -349,6 +412,18 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
             <div className="min-w-0 space-y-3 rounded-lg border p-3 sm:p-4">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary font-bold text-primary-foreground">{opIndex + 1}</span>
+                {!readOnly && ops.length > 1 && (
+                  <label className="order-last flex items-center gap-1.5 text-xs text-muted-foreground sm:order-none">
+                    Position
+                    <input
+                      key={`${opKey}-${opIndex}`} type="number" min={1} max={ops.length} defaultValue={opIndex + 1} aria-label="Position of this operation"
+                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+                      onBlur={(e) => { const n = Math.round(Number(e.currentTarget.value)); if (n >= 1 && n !== opIndex + 1) moveOp(opIndex, Math.min(ops.length, n) - 1) }}
+                      className="h-8 w-14 rounded-md border bg-background text-center text-sm font-bold tabular-nums text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    />
+                    of {ops.length}
+                  </label>
+                )}
                 <div className="min-w-0 flex-1 basis-56">
                   {readOnly ? (
                     <h3 className="truncate text-lg font-semibold">{opTitle || 'Unknown operation'}</h3>
@@ -356,9 +431,8 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                     <WithAdd entity="operation" compact>
                       <Select value={op.operationId || undefined} disabled={optionsLoading} onValueChange={v => {
                         updateOp(opIndex, 'operationId', v)
-                        // inspection, deburring, assembly… have no machine setup to approve
-                        const type = (allOperations as { id: string; operationType?: string }[]).find(o => o.id === v)?.operationType
-                        if (type && NO_SETUP_TYPES.includes(type)) updateOp(opIndex, 'settingApprovalRequired', false)
+                        // A new step takes the operation's usual kind (deburring → in-house, plating → outside…)
+                        if (!op.id) setKind(opIndex, defaultWorkTypeFor((allOperations as { id: string; operationType?: string }[]).find(o => o.id === v)?.operationType))
                       }}>
                         <SelectTrigger className={`h-9 max-w-sm font-semibold ${ed}`} aria-label="Operation"><SelectValue placeholder={optionsLoading ? 'Loading…' : 'Select operation...'} /></SelectTrigger>
                         <SelectContent>
@@ -367,11 +441,11 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                       </Select>
                     </WithAdd>
                   )}
-                  <p className="mt-0.5 flex items-center gap-1 text-xs text-primary">
-                    {op.isExternal
-                      ? <><Truck className="h-3 w-3" />Outsourced operation</>
-                      : NO_SETUP_TYPES.includes(typeOf(op) ?? '')
-                        ? <><Cpu className="h-3 w-3" />Operation without a machine setup</>
+                  <p className={cn('mt-0.5 flex items-center gap-1 text-xs', WORK_KINDS[kind].tone)}>
+                    {kind === 'OUTSIDE'
+                      ? <><Truck className="h-3 w-3" />Outside work — a vendor does it</>
+                      : kind === 'MANUAL'
+                        ? <><Hand className="h-3 w-3" />In-house work — no machine, any operator</>
                         : <><Cpu className="h-3 w-3" />Machine operation · setup {setupNo}</>}
                   </p>
                 </div>
@@ -386,7 +460,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem disabled={opIndex === 0} onClick={() => moveOp(opIndex, opIndex - 1)}><ArrowUp className="mr-2 h-4 w-4" />Move up</DropdownMenuItem>
                         <DropdownMenuItem disabled={opIndex >= ops.length - 1} onClick={() => moveOp(opIndex, opIndex + 1)}><ArrowDown className="mr-2 h-4 w-4" />Move down</DropdownMenuItem>
-                        {!op.isExternal && (
+                        {kind === 'MACHINE' && (
                           <DropdownMenuItem disabled={!op.id} onClick={() => setNcOp((routing.operations ?? []).find((o: any) => o.id === op.id) ?? op)}>
                             <FileCode className="mr-2 h-4 w-4" />{op.id ? 'NC program' : 'NC program (save first)'}
                           </DropdownMenuItem>
@@ -401,7 +475,22 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
               </div>
 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                {!op.isExternal && (
+                {/* How the step is done */}
+                <div role="radiogroup" aria-label="How the operation is done" className="inline-flex rounded-lg border bg-muted/40 p-1">
+                  {WORK_TYPE_ORDER.map(k => {
+                    const K = WORK_KINDS[k]
+                    const on = kind === k
+                    return (
+                      <button key={k} type="button" role="radio" aria-checked={on} disabled={readOnly} title={K.hint}
+                        onClick={() => !on && setKind(opIndex, k)}
+                        className={cn('inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-default',
+                          on ? cn('bg-background shadow-sm', K.tone) : 'text-muted-foreground hover:text-foreground')}>
+                        <K.icon className="h-4 w-4" />{K.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                {kind === 'MACHINE' && (
                   <label className="flex items-center gap-2 text-sm text-muted-foreground">Runs on
                     <Select value={op.machineType || NONE} disabled={readOnly} onValueChange={v => updateOp(opIndex, 'machineType', v === NONE ? null : v)}>
                       <SelectTrigger className={`h-9 w-44 text-foreground ${ed}`} aria-label="Runs on"><SelectValue /></SelectTrigger>
@@ -412,35 +501,27 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                     </Select>
                   </label>
                 )}
-                {!readOnly && (
-                  <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
-                    <Checkbox checked={op.isExternal} onCheckedChange={v => updateOp(opIndex, 'isExternal', !!v)} />
-                    Outsourced (done by a vendor)
-                  </label>
-                )}
-                {!op.isExternal && !op.machineType && showToolCost && (
+                {kind === 'MACHINE' && !op.machineType && showToolCost && (
                   <p className="basis-full text-xs text-muted-foreground">Quotes use the shop labour rate until a machine type is picked.</p>
                 )}
               </div>
 
               <Tabs key={opKey} value={activeTab} onValueChange={setTab}>
                 <TabsList className="h-auto flex-wrap justify-start">
-                  {op.isExternal
-                    ? <TabsTrigger value="vendor">Vendor</TabsTrigger>
-                    : <>
-                        <TabsTrigger value="timing">Timing</TabsTrigger>
-                        <TabsTrigger value="tools">Tools &amp; inserts{op.tools.length ? ` (${op.tools.length})` : ''}</TabsTrigger>
-                      </>}
+                  {kind === 'OUTSIDE' && <TabsTrigger value="vendor">Vendor</TabsTrigger>}
+                  {kind !== 'OUTSIDE' && <TabsTrigger value="timing">Timing</TabsTrigger>}
+                  {kind === 'MACHINE' && <TabsTrigger value="tools">Tools &amp; inserts{op.tools.length ? ` (${op.tools.length})` : ''}</TabsTrigger>}
                   <TabsTrigger value="quality">Quality{op.gauges.length ? ` (${op.gauges.length})` : ''}</TabsTrigger>
                   <TabsTrigger value="files">Files{fileCount ? ` (${fileCount})` : ''}</TabsTrigger>
-                  {!op.isExternal && <TabsTrigger value="process">Process</TabsTrigger>}
+                  {kind !== 'OUTSIDE' && <TabsTrigger value="process">{kind === 'MANUAL' ? 'Instructions' : 'Process'}</TabsTrigger>}
                 </TabsList>
 
                 {/* VENDOR */}
-                {op.isExternal && (
+                {kind === 'OUTSIDE' && (
                   <TabsContent value="vendor" className="mt-3">
-                    <div className="grid grid-cols-1 gap-3 rounded-md border border-dashed p-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="grid grid-cols-1 gap-3 rounded-md border border-dashed p-3 sm:grid-cols-2 xl:grid-cols-5">
                       {field('Vendor', <VendorCombobox addNew value={op.vendorId ?? ''} onChange={(v: string) => updateOp(opIndex, 'vendorId', v)} disabled={readOnly} className={ed} />)}
+                      {field('Back in (days)', <Input className={`h-9 text-sm ${ed}`} type="number" min="1" step="1" inputMode="numeric" value={op.vendorDays ?? ''} onChange={e => updateOp(opIndex, 'vendorDays', e.target.value)} placeholder="e.g. 7" disabled={readOnly} />)}
                       {field('Vendor rate (₹)', <Input className={`h-9 text-sm ${ed}`} type="number" step="0.01" min="0" value={op.externalRate ?? ''} onChange={e => updateOp(opIndex, 'externalRate', e.target.value)} placeholder="Prices the quote" disabled={readOnly} />)}
                       {field('Rate per', (
                         <Select value={op.externalRateUnit || 'PIECE'} onValueChange={v => updateOp(opIndex, 'externalRateUnit', v)} disabled={readOnly}>
@@ -457,14 +538,14 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                 )}
 
                 {/* TIMING */}
-                {!op.isExternal && (
+                {kind !== 'OUTSIDE' && (
                   <TabsContent value="timing" className="mt-3">
                     <StepTimingTab op={op as RoutingOperation} readOnly={readOnly} editClass={ed} update={(f, v) => updateOp(opIndex, f, v)} />
                   </TabsContent>
                 )}
 
                 {/* TOOLS & INSERTS */}
-                {!op.isExternal && (
+                {kind === 'MACHINE' && (
                   <TabsContent value="tools" className="mt-3">
                     <StepToolsTab
                       op={{ ...op, pocketCount: pocketsOf(op, op.tools) } as RoutingOperation}
@@ -493,21 +574,6 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                       </Select>
                     ))}
                     {field('Inspection frequency (every N pcs)', <Input className={`h-9 text-sm ${ed}`} type="number" value={op.inspectionFrequency ?? ''} onChange={e => updateOp(opIndex, 'inspectionFrequency', e.target.value)} placeholder="e.g. 10" disabled={readOnly} />)}
-                    {!op.isExternal && (
-                      <div className="col-span-full rounded-md border bg-muted/20 p-3">
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium">Setting approval</p>
-                            <p className="text-xs text-muted-foreground">
-                              {op.settingApprovalRequired === false
-                                ? 'Off: all pieces can be made straight away on this operation.'
-                                : 'On: the first 5 pieces are made and approved before the rest.'}
-                            </p>
-                          </div>
-                          <Switch checked={op.settingApprovalRequired !== false} onCheckedChange={v => updateOp(opIndex, 'settingApprovalRequired', v)} disabled={readOnly} aria-label="Setting approval" />
-                        </div>
-                      </div>
-                    )}
                   </div>
                   <div className="overflow-x-auto rounded-md border">
                     <table className="w-full min-w-[44rem] text-xs">
@@ -570,10 +636,10 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   />
                 </TabsContent>
 
-                {/* PROCESS: cutting data, program, instructions */}
-                {!op.isExternal && (
+                {/* PROCESS: cutting data, program, instructions (in-house: instructions only) */}
+                {kind !== 'OUTSIDE' && (
                   <TabsContent value="process" className="mt-3 space-y-3">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    {kind === 'MACHINE' && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                       {field('NC program ref', <Input className={`h-9 font-mono text-sm ${ed}`} value={op.ncProgramRef ?? ''} onChange={e => updateOp(opIndex, 'ncProgramRef', e.target.value)} placeholder="O1234" disabled={readOnly} />)}
                       {field('Fixture / jig code', <Input className={`h-9 text-sm ${ed}`} value={op.fixtureCode ?? ''} onChange={e => updateOp(opIndex, 'fixtureCode', e.target.value)} placeholder="JIG-001" disabled={readOnly} />)}
                       {field('Cutting speed (m/min)', <Input className={`h-9 text-sm ${ed}`} type="number" value={op.cuttingSpeedMmin ?? ''} onChange={e => updateOp(opIndex, 'cuttingSpeedMmin', e.target.value)} disabled={readOnly} />)}
@@ -590,7 +656,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                         </Select>
                       ))}
                       {field('Surface finish Ra (µm)', <Input className={`h-9 text-sm ${ed}`} type="number" step="0.1" value={op.surfaceFinishRa ?? ''} onChange={e => updateOp(opIndex, 'surfaceFinishRa', e.target.value)} disabled={readOnly} />)}
-                    </div>
+                    </div>}
                     {field('Work instructions', (
                       <Textarea
                         rows={6}

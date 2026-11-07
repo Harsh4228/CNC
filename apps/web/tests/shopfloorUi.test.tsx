@@ -25,7 +25,7 @@ describe('main operator panel and controls', () => {
       )
       expect(markup).toContain('bg-background')
       expect(markup).not.toContain('bg-[#0f172a]')
-      expect(markup).toContain('Search WO, item, lot')
+      expect(markup).toContain('WO, item, lot')
       expect(markup).toContain('aria-label="Scan QR"')
       expect(markup).toContain('Account not linked')
       expect(markup).toContain('aria-label="Refresh"')

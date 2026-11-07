@@ -147,7 +147,7 @@ export default function OperatorMaterial() {
   const myIssues = issues.filter((iss: any) => iss.jobCardId && jobIds.has(iss.jobCardId))
 
   return (
-    <div className="min-h-screen bg-background p-4 space-y-5 pb-20">
+    <div className="min-h-full bg-background p-4 space-y-5 pb-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>

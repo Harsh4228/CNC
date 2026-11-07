@@ -1,4 +1,5 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
+import { workTypeOf } from '@/modules/master/stepWork'
 // Work orders: list (with KPI summary), detail, create (optionally from a Sales Order line), update, release
 // (operations + 1 lot + 1 task per operation, one transaction), hold, cancel, job cards and time analysis.
 // Resume and finished goods are task actions (task.controller.ts).
@@ -19,6 +20,9 @@ import { emitToRoom } from '@/sockets'
 import { assertItemsReleased } from '@/modules/master/itemRelease'
 import { issuedQtyForWo, stockToPlan } from '@/modules/stores/itemStockLedger'
 import { workOrderMaterial } from '@/modules/stores/workOrderMaterial'
+import { inspectionSheet, workOrderSetups } from '@/modules/quality/inspectionSheet'
+import { addOperation, finishAfter, holdOperation, restoreOperation, skipOperations, type AddOperationInput } from '../routeChanges'
+import { issueItemToWo } from '@/modules/stores/controllers/itemStock.controller'
 import { syncSalesOrderStatus } from '@/modules/sales/salesOrderStatus'
 import { closeOpenDowntime } from '@/modules/shopfloor/shopfloorOps'
 import { workOrderTimeAnalysis } from '@/modules/shopfloor/pieceTracking'
@@ -30,9 +34,81 @@ import {
 import { OPEN_WO_STATUSES, CLOSED_WO_STATUSES, DAY_MS, pctOf, isWoOverdue, jcProgress, where, type WoStatus } from '../production.helpers'
 import type { CreateWorkOrderBody, UpdateWorkOrderBody, ListWorkOrdersQuery } from '../production.validation'
 
+/** The kind of a routing step (machine / in-house / outside), copied onto its job card */
+const stepKind = (s: { workType?: string | null; isExternal?: boolean | null; operationType?: string | null }) => workTypeOf(s, s.operationType)
+
 const CLOSED_WO: WoStatus[] = ['COMPLETED', 'CLOSED', 'CANCELLED']
 
+/** A lot number names one lot only: not taken by another work order or an existing production lot (any case). */
+const assertLotNoFree = async (tx: Pick<typeof db, 'select'>, lotNo: string, exceptWoId?: string) => {
+  const [wo] = await tx.select({ woNo: workOrders.woNo }).from(workOrders)
+    .where(and(sql`lower(${workOrders.lotNo}) = lower(${lotNo})`, exceptWoId ? ne(workOrders.id, exceptWoId) : undefined)).limit(1)
+  if (wo) throw new AppError(`Lot number ${lotNo} is already used by ${wo.woNo} — enter another one`, 409)
+  const [lot] = await tx.select({ lotNo: productionLots.lotNo }).from(productionLots)
+    .where(sql`lower(${productionLots.lotNo}) = lower(${lotNo})`).limit(1)
+  if (lot) throw new AppError(`Lot number ${lotNo} already exists — enter another one`, 409)
+}
+
 export const workOrderController = {
+  /**
+   * GET /work-orders/:id/inspection-sheet?jobCardId=|routingOperationId=&pieces=5|all|final
+   * setting approval (first N pieces) or in-process (all pieces) of a setup, or the final inspection of the work order
+   */
+  inspectionSheet: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { jobCardId, routingOperationId, pieces } = req.query as unknown as { jobCardId?: string; routingOperationId?: string; pieces: number | 'all' | 'final' }
+      const kind = pieces === 'final' ? 'final' : pieces === 'all' ? 'all' : 'setting'
+      success(res, await inspectionSheet(req.params.id, { jobCardId, routingOperationId }, kind, kind === 'setting' ? Number(pieces) : 0))
+    } catch (err) { next(err) }
+  },
+
+  // ── Route changes of a released work order (this order only) ──
+  /** POST /work-orders/:id/operations/skip { jobCardIds, reason } */
+  skipOperations: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const b = req.body as { jobCardIds: string[]; reason: string }
+      const r = await skipOperations(req.params.id, b.jobCardIds, b.reason, req.user?.userId ?? null)
+      success(res, r, `Skipped ${r.skipped.join(', ')}`)
+    } catch (err) { next(err) }
+  },
+  /** POST /work-orders/:id/operations/finish-after { jobCardId, reason } — every later operation skipped */
+  finishAfter: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const b = req.body as { jobCardId: string; reason: string }
+      success(res, await finishAfter(req.params.id, b.jobCardId, b.reason, req.user?.userId ?? null), 'Later operations skipped')
+    } catch (err) { next(err) }
+  },
+  /** POST /work-orders/:id/operations/:jobCardId/restore */
+  restoreOperation: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await restoreOperation(req.params.id, req.params.jobCardId), 'Operation restored')
+    } catch (err) { next(err) }
+  },
+  /** POST /work-orders/:id/operations { operationId, afterJobCardId, workType, vendorId } */
+  addOperation: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await addOperation(req.params.id, req.body as AddOperationInput), 'Operation added', 201)
+    } catch (err) { next(err) }
+  },
+  /** POST /work-orders/:id/operations/:jobCardId/hold { reason } · …/release-hold */
+  holdOperation: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await holdOperation(req.params.id, req.params.jobCardId, true, (req.body as { reason?: string })?.reason ?? null), 'Operation on hold')
+    } catch (err) { next(err) }
+  },
+  releaseOperation: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await holdOperation(req.params.id, req.params.jobCardId, false, null), 'Operation released')
+    } catch (err) { next(err) }
+  },
+
+  /** GET /work-orders/:id/quality-setups — the setups the quality reports are made for (job cards, or routing steps before release) */
+  qualitySetups: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await workOrderSetups(req.params.id))
+    } catch (err) { next(err) }
+  },
+
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const tq = tableQueryFor(req, res, {
@@ -58,6 +134,7 @@ export const workOrderController = {
         .select({
           id: workOrders.id,
           woNo: workOrders.woNo,
+          lotNo: sql<string | null>`coalesce((select pl.lot_no from production_lots pl where pl.wo_id = ${workOrders.id} order by pl.created_at limit 1), ${workOrders.lotNo})`,
           soId: workOrders.soId,
           soItemId: workOrders.soItemId,
           qty: workOrders.qty,
@@ -283,18 +360,28 @@ export const workOrderController = {
       // Only released items (approved drawing + routing) go into production
       await assertItemsReleased([itemId], 'make them')
 
-      const { operations: opRows, ...woData } = data
+      const { operations: opRows, fromItemLotId, ...woData } = data
 
       const result = await db.transaction(async (tx) => {
+        if (woData.lotNo) await assertLotNoFree(tx, woData.lotNo)
         const woNo = await generateNumber('WORK_ORDER', tx)
         const [wo] = await tx
           .insert(workOrders)
           .values({ ...woData, itemId, qty, soId, dueDate, woNo, createdBy })
-          .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status, soItemId: workOrders.soItemId })
+          .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status, soItemId: workOrders.soItemId, lotNo: workOrders.lotNo })
+        // Made from Item Stock: the pieces leave stock now and show as in production on that stock lot
+        if (fromItemLotId) await issueItemToWo(tx, { lotId: fromItemLotId, woId: wo.id, qty: Number(qty) }, createdBy)
 
         // If manager provided operations on the form, create job cards immediately (no separate release needed)
         if (opRows && opRows.length > 0) {
           const sorted = [...opRows].sort((a, b) => a.sequence - b.sequence)
+          // Each operation's kind: its routing step's when picked from the routing, else from the operation type
+          const formTypes = new Map((await tx.select({ id: operations.id, type: operations.operationType }).from(operations)
+            .where(inArray(operations.id, sorted.map(o => o.operationId)))).map(r => [r.id, r.type] as const))
+          const stepKinds = new Map((await tx.select({ id: routingOperations.id, workType: routingOperations.workType }).from(routingOperations)
+            .where(inArray(routingOperations.id, sorted.flatMap(o => (o.routingOperationId ? [o.routingOperationId] : []))))).map(r => [r.id, r.workType] as const))
+          const formKind = (o: (typeof sorted)[number]) =>
+            workTypeOf({ workType: o.isExternal ? 'OUTSIDE' : (o.routingOperationId ? stepKinds.get(o.routingOperationId) : null), isExternal: o.isExternal }, formTypes.get(o.operationId))
           const createdJcs: { id: string; jcNo: string; sequence: number }[] = []
           for (let i = 0; i < sorted.length; i++) {
             const op = sorted[i]
@@ -308,7 +395,8 @@ export const workOrderController = {
               sequence: i + 1,           // re-sequence 1,2,3… in the manager's chosen order
               plannedQty: qty,
               status: 'PENDING',
-              isExternal: op.isExternal ?? false,
+              workType: formKind(op),
+              isExternal: formKind(op) === 'OUTSIDE',
               vendorId: op.vendorId ?? null,
               qrCode,
             }).returning({ id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence })
@@ -346,6 +434,13 @@ export const workOrderController = {
       const [current] = await db.select({ status: workOrders.status, itemId: workOrders.itemId, qty: workOrders.qty, soId: workOrders.soId })
         .from(workOrders).where(eq(workOrders.id, id)).limit(1)
       if (!current) throw new AppError('Work order not found', 404)
+      if (data.lotNo !== undefined) {
+        const [w] = await db.select({ lotNo: workOrders.lotNo }).from(workOrders).where(eq(workOrders.id, id)).limit(1)
+        if ((data.lotNo ?? null) !== (w?.lotNo ?? null)) {
+          if (current.status !== 'PLANNED') throw new AppError('The lot number can only be changed before release — its pieces carry it', 422)
+          if (data.lotNo) await assertLotNoFree(db, data.lotNo, id)
+        }
+      }
       // After release the operations, lot, pieces and tasks are built from item + qty: they can't change any more
       if (current.status !== 'PLANNED') {
         const changed = (['itemId', 'qty', 'soId'] as const).filter(k => data[k] !== undefined && String(data[k]) !== String(current[k] ?? ''))
@@ -442,7 +537,7 @@ export const workOrderController = {
           const steps = await tx
             .select({
               id: routingOperations.id, operationId: routingOperations.operationId, sequence: routingOperations.sequence,
-              isExternal: routingOperations.isExternal, vendorId: routingOperations.vendorId, operationType: operations.operationType,
+              isExternal: routingOperations.isExternal, workType: routingOperations.workType, vendorId: routingOperations.vendorId, operationType: operations.operationType,
               firstOffQty: routingOperations.firstOffQty, settingApprovalRequired: routingOperations.settingApprovalRequired,
             })
             .from(routingOperations)
@@ -456,15 +551,15 @@ export const workOrderController = {
             const qrCode = await generateJobCardQR(jcNo)
             const [jc] = await tx.insert(jobCards).values({
               jcNo, woId: wo.id, operationId: step.operationId, routingOperationId: step.id, sequence: step.sequence,
-              plannedQty: wo.qty, status: 'PENDING', isExternal: step.isExternal, vendorId: step.vendorId ?? null, qrCode,
+              plannedQty: wo.qty, status: 'PENDING', workType: stepKind(step), isExternal: stepKind(step) === 'OUTSIDE', vendorId: step.vendorId ?? null, qrCode,
             }).returning({ id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status })
             createdJobCards.push(jc)
-            ops.push({ jobCardId: jc.id, sequence: step.sequence, isExternal: step.isExternal, vendorId: step.vendorId ?? null, operationType: step.operationType, firstOffQty: step.firstOffQty, settingApprovalRequired: step.settingApprovalRequired })
+            ops.push({ jobCardId: jc.id, sequence: step.sequence, workType: stepKind(step), isExternal: stepKind(step) === 'OUTSIDE', vendorId: step.vendorId ?? null, operationType: step.operationType, firstOffQty: step.firstOffQty, settingApprovalRequired: step.settingApprovalRequired })
           }
         }
 
         // 1 lot = the whole work order, pieces 1…qty
-        const lotNo = await generateNumber('PRODUCTION_LOT', tx)
+        const lotNo = wo.lotNo ?? await generateNumber('PRODUCTION_LOT', tx)
         // The bar's lot goes with the pieces: its heat number traces them (several lots: the first one issued)
         const [barLot] = await tx.select({ id: materialIssues.materialLotId }).from(materialIssues)
           .where(eq(materialIssues.woId, wo.id)).orderBy(asc(materialIssues.issuedAt)).limit(1)

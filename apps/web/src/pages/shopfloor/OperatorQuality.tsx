@@ -154,7 +154,7 @@ export default function OperatorQuality() {
   const failed  = myInspections.filter((i: any) => i.status === 'FAIL').length
 
   return (
-    <div className="min-h-screen bg-background p-4 space-y-5 pb-20">
+    <div className="min-h-full bg-background p-4 space-y-5 pb-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>

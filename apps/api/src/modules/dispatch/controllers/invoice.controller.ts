@@ -1,3 +1,5 @@
+import { splitGst } from '../gst'
+import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
 import { syncSalesOrderStatus } from '@/modules/sales/salesOrderStatus'
 import { tableQueryFor } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
@@ -25,6 +27,12 @@ const invoiceComputed = (inv: { totalAmount: string; paidAmount: string; dueDate
   isOverdue: !!inv.dueDate && inv.dueDate.getTime() < Date.now() && !['PAID', 'CANCELLED'].includes(inv.status),
 })
 
+/** The invoice's tax columns; they always add up to the tax. */
+const gstColumns = (tax: number, seller: string | null | undefined, buyer: string | null | undefined) => {
+  const s = splitGst(tax, seller, buyer)
+  return { cgstAmount: s.cgst.toFixed(2), sgstAmount: s.sgst.toFixed(2), igstAmount: s.igst.toFixed(2) }
+}
+
 export const invoiceController = {
   /** Creates an invoice from a dispatch note. */
   create: async (req: Request, res: Response, next: NextFunction) => {
@@ -42,9 +50,10 @@ export const invoiceController = {
 
       // Prices come from the sales order lines, not from the client.
       const dnLines = await db
-        .select({ soItemId: dispatchItems.soItemId, itemId: dispatchItems.itemId, qty: dispatchItems.qty, unitPrice: soItems.unitPrice })
+        .select({ hsnCode: items.hsnCode, soItemId: dispatchItems.soItemId, itemId: dispatchItems.itemId, qty: dispatchItems.qty, unitPrice: soItems.unitPrice })
         .from(dispatchItems)
         .innerJoin(soItems, eq(dispatchItems.soItemId, soItems.id))
+        .leftJoin(items, eq(dispatchItems.itemId, items.id))
         .where(eq(dispatchItems.dnId, data.dnId))
       if (!dnLines.length) throw new AppError('Dispatch note has no items to invoice', 400)
 
@@ -52,7 +61,7 @@ export const invoiceController = {
       const lines = dnLines.map(l => ({ ...l, taxPct, amount: round(num(l.qty) * num(l.unitPrice)) }))
       const totals = computeInvoiceTotals(lines, data.discountAmount ?? 0)
 
-      const [customer] = await db.select({ creditTermsDays: customers.creditTermsDays }).from(customers).where(eq(customers.id, dn.customerId)).limit(1)
+      const [customer] = await db.select({ creditTermsDays: customers.creditTermsDays, gstNumber: customers.gstNumber, state: customers.state }).from(customers).where(eq(customers.id, dn.customerId)).limit(1)
       const invoiceDate = data.invoiceDate ?? new Date()
       const dueDate = data.dueDate ?? new Date(invoiceDate.getTime() + (customer?.creditTermsDays ?? 30) * DAY_MS)
 
@@ -66,6 +75,8 @@ export const invoiceController = {
         dueDate,
         subtotal: money(totals.subtotal),
         taxAmount: money(totals.taxAmount),
+        ...gstColumns(totals.taxAmount, (await companyDetails()).gstNumber, customer?.gstNumber),
+        placeOfSupply: customer?.state ?? null,
         discountAmount: money(totals.discountAmount),
         totalAmount: money(totals.totalAmount),
         notes: data.notes ?? null,
@@ -77,6 +88,7 @@ export const invoiceController = {
         invoiceId: invoice.id,
         soItemId: l.soItemId,
         itemId: l.itemId,
+        hsnCode: l.hsnCode,
         qty: l.qty,
         unitPrice: l.unitPrice,
         taxPct: String(l.taxPct),
@@ -171,6 +183,7 @@ export const invoiceController = {
           dueDate: invoices.dueDate,
           subtotal: invoices.subtotal,
           taxAmount: invoices.taxAmount,
+          cgstAmount: invoices.cgstAmount, sgstAmount: invoices.sgstAmount, igstAmount: invoices.igstAmount, placeOfSupply: invoices.placeOfSupply,
           discountAmount: invoices.discountAmount,
           totalAmount: invoices.totalAmount,
           paidAmount: invoices.paidAmount,
@@ -178,6 +191,8 @@ export const invoiceController = {
           notes: invoices.notes,
           createdAt: invoices.createdAt,
           customerName: customers.name,
+          customerAddress: customers.address, customerCity: customers.city, customerState: customers.state,
+          vehicleNo: dispatchNotes.vehicleNo, transporter: dispatchNotes.transporter, lrNo: dispatchNotes.lrNo, ewayBillNo: dispatchNotes.ewayBillNo,
           customerGstNumber: customers.gstNumber,
           dnNo: dispatchNotes.dnNo,
           soNo: salesOrders.soNo,
@@ -199,6 +214,8 @@ export const invoiceController = {
           unitPrice: invoiceItems.unitPrice,
           taxPct: invoiceItems.taxPct,
           amount: invoiceItems.amount,
+          hsnCode: invoiceItems.hsnCode,
+          unit: items.unit,
           itemCode: items.code,
           itemName: items.name,
         })
@@ -223,6 +240,7 @@ export const invoiceController = {
       success(res, {
         ...rest,
         ...invoiceComputed(invoice),
+        company: await companyDetails(),
         customer: { id: invoice.customerId, name: customerName, gstNumber: customerGstNumber },
         dispatchNote: dnNo ? { dnNo } : null,
         salesOrder: soNo ? { soNo } : null,
@@ -240,13 +258,14 @@ export const invoiceController = {
       if (!current) throw new AppError('Invoice not found', 404)
       const { discountAmount, ...rest } = data
 
-      let totals: Partial<Record<'subtotal' | 'taxAmount' | 'discountAmount' | 'totalAmount', string>> = {}
+      let totals: Partial<Record<'subtotal' | 'taxAmount' | 'discountAmount' | 'totalAmount' | 'cgstAmount' | 'sgstAmount' | 'igstAmount', string>> = {}
       if (discountAmount !== undefined) {
         if (current.status !== 'DRAFT') throw new AppError('Discount can only be changed on a DRAFT invoice', 400)
         const lines = await db.select({ amount: invoiceItems.amount, taxPct: invoiceItems.taxPct })
           .from(invoiceItems).where(eq(invoiceItems.invoiceId, id))
         const t = computeInvoiceTotals(lines.map(l => ({ amount: num(l.amount), taxPct: l.taxPct == null ? DEFAULT_TAX_PCT : num(l.taxPct) })), discountAmount)
-        totals = { subtotal: money(t.subtotal), taxAmount: money(t.taxAmount), discountAmount: money(t.discountAmount), totalAmount: money(t.totalAmount) }
+        const [buyer] = await db.select({ gstNumber: customers.gstNumber }).from(invoices).innerJoin(customers, eq(invoices.customerId, customers.id)).where(eq(invoices.id, id)).limit(1)
+        totals = { ...gstColumns(t.taxAmount, (await companyDetails()).gstNumber, buyer?.gstNumber), subtotal: money(t.subtotal), taxAmount: money(t.taxAmount), discountAmount: money(t.discountAmount), totalAmount: money(t.totalAmount) }
       }
 
       const [invoice] = await db.update(invoices).set(nonEmpty({ ...rest, ...totals })).where(eq(invoices.id, id)).returning(invoiceRef)

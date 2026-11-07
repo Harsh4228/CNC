@@ -16,12 +16,21 @@ import {
 import type { ZodTypeAny } from 'zod'
 import { taskController } from '@/modules/production/controllers/task.controller'
 import { getStopReasons } from './stopReasons'
-import { success } from '@/utils/response'
 import { emptyObject } from '@/utils/validation'
 import {
   taskParams, actorBody, takeTaskBody, startTaskBody, pauseTaskBody, completeTaskBody, startPiecesBody,
   completePiecesBody, requestFirstOffBody, taskActivityBody, taskStopActivityBody,
 } from '@/modules/production/tasks.validation'
+import { z } from 'zod'
+import { uuid } from '@/utils/validation'
+import { success } from '@/utils/response'
+import { AppError } from '@/middleware/errorHandler'
+import { saveTaskMeasurements, selfApproveSetup, taskMeasureSheet } from '@/modules/production/taskMeasurements'
+import { getWorkTimers } from './workTimers'
+import { claimPiece, claimsOf, releasePieces } from './pieceClaims'
+import { db } from '@/config/database'
+import { employees, users } from '@/db/schema'
+import { eq } from 'drizzle-orm'
 
 const router = Router()
 
@@ -47,6 +56,55 @@ router.post('/tasks/:id/resume', operate, task(actorBody), taskController.resume
 router.post('/tasks/:id/complete', operate, task(completeTaskBody), taskController.complete)
 router.post('/tasks/:id/pieces/start', operate, task(startPiecesBody), taskController.startPieces)
 router.post('/tasks/:id/pieces/complete', operate, task(completePiecesBody), taskController.completePieces)
+// A setter / programmer approves his own first piece / setting (readings measured, all in limits)
+router.post('/tasks/:id/first-off/self-approve', requirePermission('shopfloor.approve_own_setup'),
+  validate({ params: taskParams, body: z.object({ pieceId: uuid.nullable().optional() }) }), async (req, res, next) => {
+    try {
+      const userId = req.user?.userId
+      if (!userId) throw new AppError('Sign in first', 401)
+      success(res, await selfApproveSetup(req.params.id, userId, req.body.pieceId), 'Setting approved')
+    } catch (err) { next(err) }
+  })
+// The work timer buttons of the job screen (set up in Admin → Settings)
+router.get('/work-timers', requirePermission('shopfloor.operate', 'shopfloor.view', 'admin.settings'), async (_req, res, next) => {
+  try { success(res, await getWorkTimers()) } catch (err) { next(err) }
+})
+// Measuring pieces on the tablet (calculator screen): this setup's dimensions, readings judged OK / NG
+router.get('/tasks/:id/measure-sheet', requirePermission('shopfloor.operate', 'shopfloor.view', 'quality.view'), validate({ params: taskParams }), async (req, res, next) => {
+  try { success(res, await taskMeasureSheet(req.params.id)) } catch (err) { next(err) }
+})
+// Pieces open on a tablet right now (live "in use by …"): claim while open, release when done
+router.get('/tasks/:id/claims', requirePermission('shopfloor.operate', 'shopfloor.view', 'quality.view'), validate({ params: taskParams }), (req, res) => {
+  success(res, claimsOf(req.params.id))
+})
+router.post('/tasks/:id/pieces/:pieceId/claim', requirePermission('shopfloor.operate', 'quality.edit'),
+  validate({ params: z.object({ id: uuid, pieceId: uuid }) }), async (req, res, next) => {
+    try {
+      const userId = req.user?.userId
+      if (!userId) throw new AppError('Sign in first', 401)
+      const [u] = await db.select({ name: employees.name, username: users.username }).from(users)
+        .leftJoin(employees, eq(users.employeeId, employees.id)).where(eq(users.id, userId)).limit(1)
+      success(res, claimPiece(req.params.id, req.params.pieceId, { userId, name: u?.name ?? u?.username ?? 'another operator' }))
+    } catch (err) { next(err) }
+  })
+router.post('/tasks/:id/claims/release', requirePermission('shopfloor.operate', 'quality.edit'),
+  validate({ params: taskParams, body: z.object({ pieceIds: z.array(uuid).max(500).optional() }) }), (req, res) => {
+    if (req.user?.userId) releasePieces(req.params.id, req.user.userId, req.body.pieceIds)
+    success(res, { ok: true })
+  })
+router.post('/tasks/:id/pieces/:pieceId/measurements', requirePermission('shopfloor.operate', 'quality.edit'),
+  validate({ params: z.object({ id: uuid, pieceId: uuid }), body: z.object({
+    rows: z.array(z.object({ dimensionId: uuid, measured: z.coerce.number().nullable().optional(), measuredText: z.string().trim().max(50).nullable().optional() })).min(1).max(300),
+    /** The piece's last save the screen showed (null = none) */
+    expectedMeasuredAt: z.string().datetime({ offset: true }).nullable().optional(),
+  }) }),
+  async (req, res, next) => {
+    try {
+      const userId = req.user?.userId
+      if (!userId) throw new AppError('Sign in first', 401)
+      success(res, await saveTaskMeasurements(req.params.id, req.params.pieceId, req.body.rows, userId, req.body.expectedMeasuredAt), 'Readings saved')
+    } catch (err) { next(err) }
+  })
 router.post('/tasks/:id/first-off/request', operate, task(requestFirstOffBody), taskController.requestFirstOff)
 // The first N pieces of a task (trial batch) are made: send them for setting approval
 router.post('/tasks/:id/trial/send', operate, task(actorBody), taskController.sendTrial)
