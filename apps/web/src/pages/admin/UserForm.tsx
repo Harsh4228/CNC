@@ -16,6 +16,7 @@ import { adminApi, accessApi, masterApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useAuthStore } from '@/stores/auth.store'
 import type { User, UserRole, RoleInfo } from '@/types'
+import { PasswordInput } from '@/components/auth/PasswordInput'
 
 const NOT_LINKED = '__none'
 /** Editing keeps the login as it is (email cannot change), so only creating asks for email and password. */
@@ -146,8 +147,8 @@ export default function UserForm() {
             </Select>
           </FormField>
           {!editUser && (
-            <FormField label="First password" required hint="They must change it at the first login" error={errors.password?.message} className="md:col-span-2">
-              <Input {...register('password')} type="password" autoComplete="new-password" placeholder="Min 8 characters" />
+            <FormField label="First password" required hint="They choose their own at the first sign-in. Give it to them in person." error={errors.password?.message} className="md:col-span-2">
+              <PasswordInput {...register('password')} autoComplete="new-password" placeholder="At least 8 characters" />
             </FormField>
           )}
         </div>

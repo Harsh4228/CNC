@@ -5,7 +5,10 @@ import { tabletAuthController } from './controllers/tabletAuth.controller'
 import { authenticate } from '@/middleware/auth'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
+import { requestPasswordReset, resetPassword, checkResetToken, RESET_REQUESTED_MESSAGE } from './passwordReset'
+import { success } from '@/utils/response'
 import {
+  forgotPasswordSchema, resetPasswordSchema, resetTokenQuery,
   loginSchema, tabletLoginSchema, sessionBodySchema, changePasswordSchema, setInitialPasswordSchema,
   createUserSchema, updateUserSchema, listUsersQuery, userIdParams, emptyQuery,
 } from './auth.validation'
@@ -14,6 +17,22 @@ const router = Router()
 
 router.post('/login', validate({ body: loginSchema }), authController.login)
 router.post('/refresh', validate({ body: sessionBodySchema }), authController.refresh)
+// Forgot password (no sign-in): same answer for every login; the e-mailed link sets a new password once
+router.post('/forgot-password', validate({ body: forgotPasswordSchema }), async (req, res, next) => {
+  try {
+    await requestPasswordReset(req.body.login, req.ip ?? null)
+    success(res, null, RESET_REQUESTED_MESSAGE)
+  } catch (err) { next(err) }
+})
+router.get('/reset-password', validate({ query: resetTokenQuery }), async (req, res, next) => {
+  try { success(res, { valid: await checkResetToken(String(req.query.token)) }) } catch (err) { next(err) }
+})
+router.post('/reset-password', validate({ body: resetPasswordSchema }), async (req, res, next) => {
+  try {
+    await resetPassword(req.body.token, req.body.newPassword, req.ip ?? null)
+    success(res, null, 'Password set — sign in with your new password')
+  } catch (err) { next(err) }
+})
 router.post('/logout', validate({ body: sessionBodySchema }), authController.logout)
 // Signed-in devices (Profile): list, sign out one, keep only this device
 router.get('/sessions', authenticate, validate({ query: emptyQuery }), authController.listSessions)

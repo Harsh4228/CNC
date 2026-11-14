@@ -18,6 +18,7 @@ import { runInTenant } from './context'
 import { seedTenant } from './seedTenant'
 import { sendMail } from './mailer'
 import { removeTenantUploads } from './uploads'
+import { companyLink } from './urls'
 import { AppError } from '@/middleware/errorHandler'
 import { hashPassword } from '@/utils/password'
 import { env } from '@/config/env'
@@ -58,13 +59,7 @@ const update = async (id: string, set: Partial<typeof tenants.$inferInsert>) => 
   return t
 }
 
-const loginUrl = (slug: string) => {
-  if (env.APP_BASE_DOMAIN) {
-    const proto = env.APP_URL.startsWith('https') ? 'https' : 'http'
-    return `${proto}://${slug}.${env.APP_BASE_DOMAIN}/login`
-  }
-  return `${env.APP_URL.replace(/\/$/, '')}/login?company=${encodeURIComponent(slug)}`
-}
+const loginUrl = (slug: string) => companyLink(slug, '/login')
 
 // ── Sign-up (public) ─────────────────────────────────────────────────────────
 

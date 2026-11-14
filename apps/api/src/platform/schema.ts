@@ -70,6 +70,17 @@ export const platformAdmins = pgTable('platform_admins', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
+/** Super admin "Forgot password": one-time e-mailed link, only its SHA-256 stored, 30 minutes. */
+export const platformPasswordResets = pgTable('platform_password_resets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  adminId: uuid('admin_id').notNull().references(() => platformAdmins.id, { onDelete: 'cascade' }),
+  tokenHash: varchar('token_hash', { length: 64 }).notNull().unique(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  ip: varchar('ip', { length: 64 }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
 export const platformAudit = pgTable('platform_audit', {
   id: uuid('id').primaryKey().defaultRandom(),
   adminId: uuid('admin_id'),

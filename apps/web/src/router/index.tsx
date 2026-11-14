@@ -67,6 +67,11 @@ export const router = createBrowserRouter([
       // ── Company sign-up and the super admin panel (outside every company) ──
       { path: '/signup', element: lp(() => import('@/pages/platform/Signup')) },
       { path: '/platform/login', element: lp(() => import('@/pages/platform/PlatformLogin')) },
+      { path: '/platform/forgot-password', element: lp(() => import('@/pages/platform/PlatformPassword').then((m) => ({ default: m.PlatformForgotPassword }))) },
+      { path: '/platform/reset-password', element: lp(() => import('@/pages/platform/PlatformPassword').then((m) => ({ default: m.PlatformResetPassword }))) },
+      // Forgot / reset password (staff): no sign-in needed; the company comes from the address or the code
+      { path: '/forgot-password', element: lp(() => import('@/pages/auth/ForgotPassword')) },
+      { path: '/reset-password', element: lp(() => import('@/pages/auth/ResetPassword')) },
       {
         path: '/platform',
         element: lp(() => import('@/pages/platform/PlatformLayout')),

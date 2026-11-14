@@ -74,6 +74,20 @@ export const userSessions = pgTable('user_sessions', {
   userIdx: index('user_sessions_user_idx').on(t.userId),
 }))
 
+// Self-service "Forgot password": a one-time link e-mailed to the account's address. Only the SHA-256 of the
+// token is stored; it works once, for 30 minutes, and a newer request replaces older ones (modules/auth/passwordReset.ts).
+export const passwordResets = pgTable('password_resets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: varchar('token_hash', { length: 64 }).notNull().unique(),
+  expiresAt: timestamp('expires_at').notNull(),
+  usedAt: timestamp('used_at'),
+  ip: varchar('ip', { length: 64 }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  userIdx: index('password_resets_user_idx').on(t.userId),
+}))
+
 export const usersRelations = relations(users, ({ one, many }) => ({
   employee: one(employees, { fields: [users.employeeId], references: [employees.id] }),
   sessions: many(userSessions),

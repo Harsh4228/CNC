@@ -49,7 +49,7 @@ axiosRetry(api, {
 type TimedConfig = InternalAxiosRequestConfig & { _sentAt?: number }
 
 /** Endpoints that work without an access token */
-const PUBLIC_PATH = /\/(auth\/(login|refresh|logout)|portal\/auth|health)\/?$/
+const PUBLIC_PATH = /\/(auth\/(login|refresh|logout|forgot-password|reset-password)|portal\/auth|health)\/?$/
 
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   // A valid access token for every signed-in request — renewed first when it is about to run out, so requests
@@ -240,10 +240,13 @@ export const authApi = {
   /** First login / after an HR reset: only the new password; returns a fresh { accessToken, accessExpiresIn } */
   setInitialPassword: (newPassword: string) =>
     api.post('/auth/set-initial-password', { newPassword }).then((r) => r.data),
-  forgotPassword: (email: string) =>
-    api.post('/auth/forgot-password', { email }).then((r) => r.data),
-  resetPassword: (token: string, password: string) =>
-    api.post('/auth/reset-password', { token, password }).then((r) => r.data),
+  /** Forgot password: always answers the same (it never tells whether the login exists) */
+  forgotPassword: (login: string): Promise<void> =>
+    api.post('/auth/forgot-password', { login }).then(() => undefined),
+  resetLinkValid: (token: string): Promise<boolean> =>
+    api.get('/auth/reset-password', { params: { token } }).then((r) => !!(r.data as { valid: boolean }).valid),
+  resetPassword: (token: string, newPassword: string) =>
+    api.post('/auth/reset-password', { token, newPassword }).then((r) => r.data),
   tabletMachines: (): Promise<{ id: string; code: string; name: string; machineType: string; currentStatus: string }[]> =>
     api.get('/auth/tablet/machines').then((r) => r.data),
   tabletOperators: (): Promise<{ id: string; code: string; name: string; designation?: string }[]> =>

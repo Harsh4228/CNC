@@ -4,9 +4,9 @@ import { useAuthStore } from '@/stores/auth.store'
 import { authApi } from '@/lib/api'
 import { initSession, completeReauth, cancelReauth, requestReauth, stayActive, logout } from '@/lib/session'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { MachineLoader } from '@/components/shared/MachineLoader'
+import { PasswordInput } from '@/components/auth/PasswordInput'
 
 /** Show the "session ends soon" reminder this long before the 30-day limit */
 const EXPIRY_NOTICE_MS = 15 * 60_000
@@ -179,15 +179,18 @@ function ReauthDialog() {
             <p className="text-sm">
               Signed in as <b className="font-mono">{loginName}</b>{user.name ? <> · {user.name}</> : null}
             </p>
-            <Input
-              type="password"
+            <PasswordInput
               autoFocus
               autoComplete="current-password"
               placeholder="Password"
+              aria-label="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            <a href="/forgot-password" target="_blank" rel="noopener" className="inline-block text-xs font-medium text-primary hover:underline">
+              Forgot password? (opens in a new tab — this page stays)
+            </a>
           </div>
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={() => (expired ? void logout() : cancelReauth())}>

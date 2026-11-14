@@ -5,7 +5,6 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { KeyRound, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FormField } from '@/components/shared/FormField'
 import { toast } from '@/components/ui/use-toast'
@@ -15,10 +14,13 @@ import { useAuthStore } from '@/stores/auth.store'
 import { applyAccessToken } from '@/lib/session'
 import { homePathFor } from '@/hooks/usePermissions'
 import { BrandLogo } from '@/components/shared/BrandLogo'
+import { PasswordInput } from '@/components/auth/PasswordInput'
+import { PasswordStrength } from '@/components/auth/PasswordStrength'
+import { passwordProblem } from '@/lib/passwordPolicy'
 
 const schema = z
   .object({
-    newPassword: z.string().min(8, 'At least 8 characters'),
+    newPassword: z.string().min(1, 'Required').refine((p) => !passwordProblem(p), (p) => ({ message: passwordProblem(p) ?? '' })),
     confirmPassword: z.string().min(1, 'Required'),
   })
   .refine((d) => d.newPassword === d.confirmPassword, { message: 'Passwords do not match', path: ['confirmPassword'] })
@@ -35,7 +37,8 @@ export default function ChangePassword() {
   const { user, isAuthenticated, logout } = useAuth()
   const { setUser } = useAuthStore()
 
-  const { register, handleSubmit, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
+  const { register, handleSubmit, watch, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
+  const newPassword = watch('newPassword') ?? ''
 
   const mutation = useMutation({
     mutationFn: (d: FormData) => authApi.setInitialPassword(d.newPassword),
@@ -66,10 +69,11 @@ export default function ChangePassword() {
       <CardContent>
         <form onSubmit={handleSubmit((d) => mutation.mutate(d))} className="space-y-4">
           <FormField label="New password" required error={errors.newPassword?.message}>
-            <Input type="password" autoComplete="new-password" {...register('newPassword')} />
+            <PasswordInput autoComplete="new-password" autoFocus {...register('newPassword')} />
           </FormField>
+          <PasswordStrength password={newPassword} context={{ username: user?.username, email: user?.email, name: user?.name }} />
           <FormField label="Confirm new password" required error={errors.confirmPassword?.message}>
-            <Input type="password" autoComplete="new-password" {...register('confirmPassword')} />
+            <PasswordInput autoComplete="new-password" {...register('confirmPassword')} />
           </FormField>
           <Button type="submit" className="w-full" size="lg" disabled={mutation.isPending}>
             {mutation.isPending ? 'Saving…' : 'Set Password & Continue'}

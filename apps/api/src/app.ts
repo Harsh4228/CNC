@@ -123,6 +123,26 @@ const tabletLoginLimiter = rateLimit({
 })
 app.use('/api/v1/auth/tablet/login', loginIpLimiter, tabletLoginLimiter)
 app.use('/api/v1/auth/refresh', refreshLimiter)
+// Forgot / reset password: a few requests per address and login — enough for a person, useless for guessing or
+// for flooding someone's inbox
+const forgotLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}|${normalizeSlug(req.headers[TENANT_HEADER])}|${loginLookupKey(String(req.body?.login ?? ''))}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests — wait 15 minutes and try again' },
+})
+const resetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? ''),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many attempts — wait 15 minutes and try again' },
+})
+app.use('/api/v1/auth/forgot-password', forgotLimiter)
+app.use('/api/v1/auth/reset-password', resetLimiter)
 
 // Static file serving for uploads (multer does not create the folder itself)
 fs.mkdirSync(path.resolve(env.UPLOAD_DIR), { recursive: true })

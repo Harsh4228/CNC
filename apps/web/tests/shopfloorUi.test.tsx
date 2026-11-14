@@ -107,8 +107,11 @@ describe('main operator panel and controls', () => {
 
   test('PIN keypad keeps large controls, accessible deletion and disabled behavior', () => {
     const markup = renderToStaticMarkup(<NumPad onComplete={() => {}} loading error="Invalid PIN" />)
-    expect(markup.match(/type="button"/g)).toHaveLength(11)
+    // 10 digits + delete, plus the show / hide PIN button (stays usable while signing in)
+    expect(markup.match(/type="button"/g)).toHaveLength(12)
     expect(markup.match(/disabled=""/g)).toHaveLength(11)
+    expect(markup).toContain('aria-label="Show PIN"')
+    expect(markup).toContain('aria-pressed="false"')
     expect(markup).toContain('h-16 w-16')
     expect(markup).toContain('operator-choice')
     expect(markup).toContain('aria-label="Delete last PIN digit"')

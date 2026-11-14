@@ -48,7 +48,7 @@ export const subdomainTenant = (host: string | undefined): string | null => {
 }
 
 export const PLAN_ENDED = 'PLAN_ENDED'
-const READ_ONLY_ALLOWED = /^\/auth\/(login|refresh|logout|me|sessions.*|change-password|set-initial-password|tablet\/.*)\/?$/
+const READ_ONLY_ALLOWED = /^\/auth\/(login|refresh|logout|me|sessions.*|change-password|set-initial-password|forgot-password|reset-password|tablet\/.*)\/?$/
 
 export const tenantContext = async (req: Request, _res: Response, next: NextFunction) => {
   try {

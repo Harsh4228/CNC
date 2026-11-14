@@ -136,8 +136,15 @@ The baseline is the OWASP Top 10 and OWASP ASVS level 2. Specific rules:
 - Staff sessions follow the existing design (`modules/auth/session.ts`): opaque rotating refresh token in an
   HttpOnly, `SameSite=strict`, `Secure` cookie; 15-minute access token in memory only; session checked on every
   request. **MUST NOT** move tokens into `localStorage` / `sessionStorage` or readable cookies.
-- Passwords: bcrypt (`utils/password.ts`, cost 12). Minimum 8 characters with a letter and a digit for new
-  passwords. Unknown usernames are checked against a dummy hash (no timing leak).
+- Passwords: bcrypt (`utils/password.ts`, cost 12). New passwords follow **one** rule, `utils/passwordPolicy.ts`
+  (NIST SP 800-63B): 8–128 characters, every character and pasting allowed, **no composition rules**, refused when
+  common / leaked, a keyboard or repeat pattern, or built from the user's name, login, e-mail or company. The web
+  mirror (`lib/passwordPolicy.ts`) only explains; the server decides. Unknown usernames are checked against a dummy
+  hash (no timing leak).
+- Every password / PIN field uses `PasswordInput` (show / hide, Caps Lock warning, correct `autocomplete`); new
+  passwords show `PasswordStrength`. Sign-in screens follow `docs/authentication.md`.
+- Forgot password: one answer for every request (never reveals whether an account exists), one-time 30-minute
+  link of which only the hash is stored, every session ended after a reset, a "password changed" e-mail.
 - Every sign-in endpoint **MUST** be rate-limited (see `app.ts` and `platform/platform.routes.ts`).
 - The super admin session is separate: own signing key, cookie limited to `/api/v1/platform`, `X-Requested-With`
   required on changes. **MUST NOT** accept a company token on platform routes or the reverse.

@@ -4,7 +4,10 @@ import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { CheckCircle2, Eye, EyeOff } from 'lucide-react'
+import { CheckCircle2 } from 'lucide-react'
+import { PasswordInput } from '@/components/auth/PasswordInput'
+import { PasswordStrength } from '@/components/auth/PasswordStrength'
+import { passwordProblem } from '@/lib/passwordPolicy'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,7 +24,7 @@ const schema = z.object({
   contactName: z.string().trim().min(2, 'Enter your name').max(150),
   email: z.string().trim().email('Enter a valid e-mail'),
   phone: z.string().trim().min(6, 'Enter a phone number').max(30),
-  password: z.string().min(8, 'At least 8 characters').regex(/[A-Za-z]/, 'Include a letter').regex(/[0-9]/, 'Include a digit'),
+  password: z.string().min(1, 'Choose a password').refine((p) => !passwordProblem(p), (p) => ({ message: passwordProblem(p) ?? '' })),
   gstNumber: z.string().trim().max(20).optional(),
   address: z.string().trim().max(1000).optional(),
   city: z.string().trim().max(100).optional(),
@@ -45,7 +48,6 @@ export default function Signup() {
   const [serverError, setServerError] = useState<string | null>(null)
   const [codeEdited, setCodeEdited] = useState(false)
   const [codeCheck, setCodeCheck] = useState<{ code: string; message: string | null } | null>(null)
-  const [showPassword, setShowPassword] = useState(false)
   const modules = useQuery({ queryKey: ['public-modules'], queryFn: platformApi.publicModules, staleTime: Infinity })
   // Everything but the paid AI module is ticked to start with; core modules are always included
   const [wanted, setWanted] = useState<Set<string> | null>(null)
@@ -163,19 +165,13 @@ export default function Signup() {
             <FormField label="E-mail" required error={errors.email?.message} hint="You sign in with this e-mail">
               <Input type="email" autoComplete="email" {...register('email')} />
             </FormField>
-            <FormField label="Password" required error={errors.password?.message} hint="At least 8 characters with a letter and a digit">
-              <div className="relative">
-                <Input type={showPassword ? 'text' : 'password'} autoComplete="new-password" className="pr-10" {...register('password')} />
-                <button
-                  type="button"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  onClick={() => setShowPassword((v) => !v)}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+            <FormField label="Password" required error={errors.password?.message}>
+              <PasswordInput autoComplete="new-password" {...register('password')} />
             </FormField>
+            <PasswordStrength
+              password={watch('password') ?? ''}
+              context={{ email: watch('email'), name: watch('contactName'), company: watch('companyName') }}
+            />
           </section>
 
           {modules.data && wanted && (

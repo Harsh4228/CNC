@@ -34,6 +34,9 @@ exports[`routes of every module stay the same 1`] = `
   "auth/auth.routes.ts": [
     "POST /login  handlers=2",
     "POST /refresh  handlers=2",
+    "POST /forgot-password  handlers=2",
+    "GET /reset-password  handlers=2",
+    "POST /reset-password  handlers=2",
     "POST /logout  handlers=2",
     "GET /sessions  handlers=3",
     "POST /sessions/revoke-others  handlers=3",

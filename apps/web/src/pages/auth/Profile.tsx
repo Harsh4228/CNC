@@ -7,7 +7,9 @@ import { User, Lock, Save } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/auth/PasswordInput'
+import { PasswordStrength } from '@/components/auth/PasswordStrength'
+import { passwordProblem } from '@/lib/passwordPolicy'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
@@ -23,7 +25,7 @@ import type { User as UserType } from '@/types'
 const pwSchema = z
   .object({
     currentPassword: z.string().min(1, 'Required'),
-    newPassword: z.string().min(8, 'At least 8 characters'),
+    newPassword: z.string().min(1, 'Required').refine((p) => !passwordProblem(p), (p) => ({ message: passwordProblem(p) ?? '' })),
     confirmPassword: z.string().min(1, 'Required'),
   })
   .refine((d) => d.newPassword === d.confirmPassword, {
@@ -45,7 +47,7 @@ export default function Profile() {
   }, [me]) // eslint-disable-line react-hooks/exhaustive-deps
   const user = me ?? storedUser
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<PwForm>({
+  const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<PwForm>({
     resolver: zodResolver(pwSchema),
   })
 
@@ -130,13 +132,14 @@ export default function Profile() {
         <CardContent>
           <form className="space-y-4 max-w-sm" onSubmit={handleSubmit((d) => changePwMutation.mutate(d))}>
             <FormField label="Current Password" required error={errors.currentPassword?.message}>
-              <Input {...register('currentPassword')} type="password" autoComplete="current-password" />
+              <PasswordInput {...register('currentPassword')} autoComplete="current-password" />
             </FormField>
             <FormField label="New Password" required error={errors.newPassword?.message}>
-              <Input {...register('newPassword')} type="password" autoComplete="new-password" />
+              <PasswordInput {...register('newPassword')} autoComplete="new-password" />
             </FormField>
+            <PasswordStrength password={watch('newPassword') ?? ''} context={{ username: storedUser?.username, email: storedUser?.email, name: storedUser?.name }} />
             <FormField label="Confirm New Password" required error={errors.confirmPassword?.message}>
-              <Input {...register('confirmPassword')} type="password" autoComplete="new-password" />
+              <PasswordInput {...register('confirmPassword')} autoComplete="new-password" />
             </FormField>
             <Button type="submit" disabled={changePwMutation.isPending}>
               <Save className="mr-2 h-4 w-4" />

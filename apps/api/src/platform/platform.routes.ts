@@ -18,14 +18,20 @@ import { normalizeSlug, findTenant, SLUG_RE } from './registry'
 import { requirePlatformAdmin, setPlatformCookie, clearPlatformCookie } from './adminAuth'
 import { subdomainTenant } from './tenantMiddleware'
 import * as svc from './tenants.service'
+import { passwordProblem, assertPasswordAllowed } from '@/utils/passwordPolicy'
+import { requestAdminReset, checkAdminResetToken, resetAdminPassword, ADMIN_RESET_MESSAGE } from './adminPasswordReset'
 
 const router = Router()
 const ip = (req: Request) => req.ip ?? null
 const actor = (req: Request) => ({ adminId: req.platformAdmin!.id, ip: ip(req) })
 
 // Strong enough for an account that owns a whole company's data
-const password = z.string().min(8, 'At least 8 characters').max(128)
-  .regex(/[A-Za-z]/, 'Include a letter').regex(/[0-9]/, 'Include a digit')
+// Same rule as company passwords (utils/passwordPolicy.ts — NIST 800-63B: length + not common, no composition rules)
+const password = z.string().max(256).superRefine((p, ctx) => {
+  const problem = passwordProblem(p)
+  if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem })
+})
+const resetToken = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/, 'This link is not valid')
 const text = (max: number) => z.string().trim().max(max)
 const optText = (max: number) => z.string().trim().max(max).nullish().transform(v => v || null)
 const idParams = z.object({ id: z.string().uuid() })
@@ -60,6 +66,7 @@ const signupSchema = z.object({
 
 router.post('/public/signup', signupLimiter, validate({ body: signupSchema }), async (req, res, next) => {
   try {
+    assertPasswordAllowed(req.body.password, { email: req.body.email, name: req.body.contactName, company: req.body.companyName })
     const result = await svc.signup(req.body, ip(req))
     success(res, result, 'Request received — we will e-mail you when your workspace is ready', 201)
   } catch (err) { next(err) }
@@ -120,6 +127,30 @@ router.post('/auth/login', adminLoginLimiter,
     } catch (err) { next(err) }
   })
 
+const adminResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}|${String(req.body?.email ?? '').toLowerCase()}`,
+  message: { success: false, message: 'Too many requests — wait 15 minutes and try again' },
+})
+
+router.post('/auth/forgot-password', adminResetLimiter, validate({ body: z.object({ email: z.string().trim().max(200) }) }),
+  async (req, res, next) => {
+    try {
+      await requestAdminReset(req.body.email, ip(req))
+      success(res, null, ADMIN_RESET_MESSAGE)
+    } catch (err) { next(err) }
+  })
+router.get('/auth/reset-password', lookupLimiter, validate({ query: z.object({ token: resetToken }) }), async (req, res, next) => {
+  try { success(res, { valid: await checkAdminResetToken(String(req.query.token)) }) } catch (err) { next(err) }
+})
+router.post('/auth/reset-password', adminLoginLimiter, validate({ body: z.object({ token: resetToken, newPassword: password }) }),
+  async (req, res, next) => {
+    try {
+      await resetAdminPassword(req.body.token, req.body.newPassword, ip(req))
+      success(res, null, 'Password set — sign in with your new password')
+    } catch (err) { next(err) }
+  })
+
 router.post('/auth/logout', (_req, res) => {
   clearPlatformCookie(res)
   success(res, null, 'Signed out')
@@ -136,6 +167,8 @@ router.post('/auth/change-password',
     try {
       const [admin] = await platformDb.select().from(platformAdmins).where(eq(platformAdmins.id, req.platformAdmin!.id)).limit(1)
       if (!(await comparePassword(req.body.currentPassword, admin.passwordHash))) throw new AppError('Current password is wrong', 400)
+      if (req.body.currentPassword === req.body.newPassword) throw new AppError('Choose a password different from the current one', 400)
+      assertPasswordAllowed(req.body.newPassword, { email: admin.email, name: admin.name })
       const [updated] = await platformDb.update(platformAdmins)
         .set({ passwordHash: await hashPassword(req.body.newPassword), tokenVersion: admin.tokenVersion + 1 })
         .where(eq(platformAdmins.id, admin.id)).returning()

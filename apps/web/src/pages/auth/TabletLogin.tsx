@@ -172,7 +172,8 @@ function TabletSignIn({ companyName, onChangeCompany }: { companyName: string; o
               <span className="font-mono font-semibold">{selectedMachine.code}</span>
               {' · '}{selectedMachine.name}
             </p>
-            <NumPad onComplete={verifyMachinePin} loading={loading} error={pinError} />
+            <NumPad onComplete={verifyMachinePin} loading={loading} error={pinError} label="machine PIN" />
+            <p className="mt-6 max-w-xs text-center text-sm text-muted-foreground">Forgot the machine PIN? Your supervisor sets it in Machines.</p>
           </>
         )}
 
@@ -218,7 +219,8 @@ function TabletSignIn({ companyName, onChangeCompany }: { companyName: string; o
                 <span className="text-sm">Signing in…</span>
               </div>
             )}
-            <NumPad onComplete={verifyOperatorPin} loading={loading} error={pinError} />
+            <NumPad onComplete={verifyOperatorPin} loading={loading} error={pinError} label="your PIN" />
+            <p className="mt-6 max-w-xs text-center text-sm text-muted-foreground">Forgot your PIN? Ask your supervisor or HR to set a new one.</p>
           </>
         )}
       </div>

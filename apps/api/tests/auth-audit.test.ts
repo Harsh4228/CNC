@@ -95,16 +95,19 @@ describe('auth validators', () => {
 
   test('password rules: min 8, max 128; change must differ', () => {
     expect(validators.newPasswordRule.safeParse('1234567').success).toBe(false)
-    expect(validators.newPasswordRule.safeParse('12345678').success).toBe(true)
+    expect(validators.newPasswordRule.safeParse('lathe runs').success).toBe(true)
+    // Common passwords and keyboard runs are refused even at the right length (utils/passwordPolicy.ts)
+    expect(validators.newPasswordRule.safeParse('12345678').success).toBe(false)
+    expect(validators.newPasswordRule.safeParse('Admin@123').success).toBe(false)
     expect(validators.newPasswordRule.safeParse('x'.repeat(129)).success).toBe(false)
-    expect(validators.changePasswordSchema.safeParse({ currentPassword: 'abcdefgh', newPassword: 'abcdefgh' }).success).toBe(false)
-    expect(validators.changePasswordSchema.safeParse({ currentPassword: 'abcdefgh', newPassword: 'abcdefgi' }).success).toBe(true)
+    expect(validators.changePasswordSchema.safeParse({ currentPassword: 'mill shift 7', newPassword: 'mill shift 7' }).success).toBe(false)
+    expect(validators.changePasswordSchema.safeParse({ currentPassword: 'mill shift 7', newPassword: 'mill shift 8' }).success).toBe(true)
     expect(validators.setInitialPasswordSchema.safeParse({ newPassword: 'short' }).success).toBe(false)
   })
 
   test('user create / update schemas strip mass-assignment fields', () => {
-    const c = validators.createUserSchema.parse({ email: ' A@B.CO ', password: 'abcdefgh', role: 'OPERATOR', passwordHash: 'x', isActive: false, mustChangePassword: false })
-    expect(c).toEqual({ email: 'a@b.co', password: 'abcdefgh', role: 'OPERATOR' })
+    const c = validators.createUserSchema.parse({ email: ' A@B.CO ', password: 'mill shift 7', role: 'OPERATOR', passwordHash: 'x', isActive: false, mustChangePassword: false })
+    expect(c).toEqual({ email: 'a@b.co', password: 'mill shift 7', role: 'OPERATOR' })
     const u = validators.updateUserSchema.parse({ role: 'ADMIN', email: 'evil@x.co', passwordHash: 'x', mustChangePassword: false, isActive: 'false' })
     expect(u).toEqual({ role: 'ADMIN', isActive: false })
     expect(validators.userIdParams.safeParse({ id: 'not-a-uuid' }).success).toBe(false)
@@ -471,13 +474,13 @@ describe('password hashing', () => {
   // (the plain passwords are unknown), so the fix is at the source: a NEW password longer than 72 bytes is refused.
   // The login schema still accepts up to 128 characters so accounts with such passwords keep signing in.
   test('new passwords over 72 bytes are refused (bcrypt would ignore the rest); login still accepts them', () => {
-    const base = 'p'.repeat(72)
+    const base = 'lathe-'.repeat(12)   // 72 bytes, not a common password or a short repeat
     expect(validators.newPasswordRule.safeParse(base).success).toBe(true)
     expect(validators.newPasswordRule.safeParse(`${base}A`).success).toBe(false)
     // bytes, not characters: 25 × "é" (2 bytes) + 25 × "€" (3 bytes) = 50 characters but 125 bytes
     expect(validators.newPasswordRule.safeParse('é'.repeat(25) + '€'.repeat(25)).success).toBe(false)
     expect(validators.setInitialPasswordSchema.safeParse({ newPassword: `${base}AAAA` }).success).toBe(false)
-    expect(validators.changePasswordSchema.safeParse({ currentPassword: 'abcdefgh', newPassword: `${base}AAAA` }).success).toBe(false)
+    expect(validators.changePasswordSchema.safeParse({ currentPassword: 'mill shift 7', newPassword: `${base}AAAA` }).success).toBe(false)
     expect(validators.createUserSchema.safeParse({ email: 'a@b.co', password: `${base}AAAA`, role: 'OPERATOR' }).success).toBe(false)
     expect(validators.loginSchema.safeParse({ username: 'u', password: `${base}AAAA` }).success).toBe(true)
   })

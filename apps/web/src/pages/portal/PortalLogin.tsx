@@ -13,6 +13,7 @@ import api from '@/lib/api'
 import { startPortalSession } from '@/lib/session'
 import { BrandLogo } from '@/components/shared/BrandLogo'
 import { CompanyGate } from '@/components/shared/CompanyGate'
+import { PasswordInput } from '@/components/auth/PasswordInput'
 
 const schema = z.object({
   customerCode: z.string().min(1, 'Customer code is required'),
@@ -79,6 +80,9 @@ function PortalSignIn() {
               <Input
                 id="customerCode"
                 placeholder="e.g., CUST001"
+                autoComplete="username"
+                spellCheck={false}
+                aria-invalid={!!errors.customerCode}
                 {...register('customerCode')}
                 className="uppercase"
               />
@@ -86,10 +90,12 @@ function PortalSignIn() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="accessToken">Access Token</Label>
-              <Input
+              <PasswordInput
                 id="accessToken"
-                type="password"
+                noun="access token"
+                autoComplete="current-password"
                 placeholder="Enter your access token"
+                aria-invalid={!!errors.accessToken}
                 {...register('accessToken')}
               />
               {errors.accessToken && <p className="text-xs text-destructive">{errors.accessToken.message}</p>}
@@ -105,7 +111,7 @@ function PortalSignIn() {
       </Card>
 
       <p className="mt-6 text-xs text-slate-400 text-center">
-        Don't have access? Contact your account manager.<br />
+        Lost your access token or never got one? Ask your account manager at the company that sent you this portal — they can issue a new one.<br />
         This portal shows read-only order status and delivery information.
       </p>
     </div>

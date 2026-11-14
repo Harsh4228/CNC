@@ -3,15 +3,18 @@
 import { z } from 'zod'
 import { optUuid, bool, listQueryWith, idParams } from '@/utils/validation'
 
-export const PASSWORD_MIN = 8
-/** bcrypt uses only the first 72 bytes: a longer new password would match anything sharing those 72 bytes. */
-export const PASSWORD_MAX_BYTES = 72
-const fitsBcrypt = (p: string) => Buffer.byteLength(p, 'utf8') <= PASSWORD_MAX_BYTES
-const TOO_LONG = `Password is too long — at most ${PASSWORD_MAX_BYTES} bytes (72 plain letters / digits, fewer with accented or non-Latin letters)`
+import { passwordProblem, PASSWORD_MIN, PASSWORD_MAX_BYTES } from '@/utils/passwordPolicy'
+export { PASSWORD_MIN, PASSWORD_MAX_BYTES }
 
-/** A password someone types for another user (initial / reset) or for themselves — same rule. */
-export const newPasswordRule = z.string().min(PASSWORD_MIN, `Password must be at least ${PASSWORD_MIN} characters`).max(128)
-  .refine(fitsBcrypt, TOO_LONG)
+/**
+ * A password someone types for another user (initial / reset) or for themselves — same rule (utils/passwordPolicy.ts:
+ * length, common / leaked passwords, keyboard patterns). Checks against the user's own name / login run in the
+ * handlers that know the user (assertPasswordAllowed).
+ */
+export const newPasswordRule = z.string().max(256).superRefine((p, ctx) => {
+  const problem = passwordProblem(p)
+  if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem })
+})
 
 const email = z.string().trim().toLowerCase().email('Valid email required').max(255)
 // New passwords only — the login schema keeps accepting what it always did, so existing accounts still sign in
@@ -48,6 +51,12 @@ export const changePasswordSchema = z.object({
   message: 'New password must differ from the current password',
   path: ['newPassword'],
 })
+
+/** Forgot password: the login (employee ID or e-mail) the user remembers. */
+export const forgotPasswordSchema = z.object({ login: z.string().trim().min(1, 'Enter your username or e-mail').max(255) })
+const resetToken = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/, 'This link is not valid')
+export const resetTokenQuery = z.object({ token: resetToken })
+export const resetPasswordSchema = z.object({ token: resetToken, newPassword: newPasswordRule })
 
 /** Forced first-login change: only the new password (the initial one was proven at login). */
 export const setInitialPasswordSchema = z.object({ newPassword: password })

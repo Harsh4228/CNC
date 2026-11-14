@@ -351,6 +351,13 @@
       "when": 1793970860031,
       "tag": "0049_open_first_off_gate",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1794640505967,
+      "tag": "0050_password_resets",
+      "breakpoints": true
     }
   ]
 }

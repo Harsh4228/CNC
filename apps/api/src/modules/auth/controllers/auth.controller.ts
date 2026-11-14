@@ -14,7 +14,9 @@ import {
 import { auditSafely } from '../audit'
 import { loginLookupKey, accessFor, findUserById } from '../accounts'
 import type { LoginInput } from '../auth.types'
-import { companyInfo } from '@/platform/context'
+import { companyInfo, currentTenant } from '@/platform/context'
+import { assertPasswordAllowed } from '@/utils/passwordPolicy'
+import { notifyPasswordChanged } from '../passwordReset'
 
 // Compared against when the username does not exist, so an unknown username takes as long as a wrong password
 // (the answer time does not tell which usernames exist). Hash of a random value nobody knows.
@@ -147,8 +149,9 @@ export const authController = {
       const userId = req.user!.userId
       const sessionId = sessionIdOf(req)
       const [user] = await db
-        .select({ passwordHash: users.passwordHash })
+        .select({ passwordHash: users.passwordHash, username: users.username, email: users.email, name: employees.name })
         .from(users)
+        .leftJoin(employees, eq(users.employeeId, employees.id))
         .where(eq(users.id, userId))
         .limit(1)
 
@@ -156,6 +159,7 @@ export const authController = {
 
       const valid = await comparePassword(currentPassword, user.passwordHash)
       if (!valid) throw new AppError('Current password is incorrect', 400)
+      assertPasswordAllowed(newPassword, { username: user.username, email: user.email, name: user.name, company: currentTenant().name })
 
       const passwordHash = await hashPassword(newPassword)
       const [updated] = await db.update(users)
@@ -164,6 +168,7 @@ export const authController = {
         .returning({ id: users.id, email: users.email, username: users.username, role: users.role, mustChangePassword: users.mustChangePassword })
       await revokeUserSessions(db, userId, 'PASSWORD_CHANGED', sessionId)
       await auditSafely({ userId, action: 'PASSWORD_CHANGED', entityType: 'user', entityId: userId, newValues: { sessionId, otherSessionsEnded: true } })
+      if (user.email) void notifyPasswordChanged(user.email, user.name ?? user.username)
       const result = withFilesCookie(res, accessFor(updated, sessionId))
       success(res, result, 'Password changed successfully')
     } catch (err) { next(err) }
@@ -179,11 +184,16 @@ export const authController = {
       const sessionId = sessionIdOf(req)
       const newPassword: string = req.body.newPassword
       const [user] = await db
-        .select({ passwordHash: users.passwordHash, mustChangePassword: users.mustChangePassword })
+        .select({
+          passwordHash: users.passwordHash, mustChangePassword: users.mustChangePassword,
+          username: users.username, email: users.email, name: employees.name,
+        })
         .from(users)
+        .leftJoin(employees, eq(users.employeeId, employees.id))
         .where(eq(users.id, userId))
         .limit(1)
       if (!user) throw new AppError('User not found', 404)
+      assertPasswordAllowed(newPassword, { username: user.username, email: user.email, name: user.name, company: currentTenant().name })
       if (!user.mustChangePassword) throw new AppError('Your password is already set — change it from your Profile', 400)
       if (await comparePassword(newPassword, user.passwordHash)) {
         throw new AppError('Choose a password different from the one HR gave you', 400)

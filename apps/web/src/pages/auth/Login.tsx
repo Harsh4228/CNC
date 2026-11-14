@@ -3,7 +3,8 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
-import { Building2, Eye, EyeOff, Info } from 'lucide-react'
+import { Building2, Info } from 'lucide-react'
+import { PasswordInput } from '@/components/auth/PasswordInput'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
@@ -49,7 +50,6 @@ export default function Login() {
   const reason = REASONS[params.get('reason') ?? '']
   const [isLoading, setIsLoading] = useState(false)
   const [sharedDevice, setSharedDevice] = useState(readSharedDevice)
-  const [showPassword, setShowPassword] = useState(false)
 
   const {
     register,
@@ -183,32 +183,23 @@ export default function Login() {
               </FormField>
             )}
 
-            <FormField label="Username" required error={errors.username?.message}>
+            <FormField label="Username" required error={errors.username?.message} hint="Your employee ID or e-mail">
               <Input
-                placeholder="e.g. OPI323232"
+                placeholder="e.g. MGR323232"
                 autoComplete="username"
-                autoCapitalize="characters"
+                autoCapitalize="none"
+                spellCheck={false}
                 {...register('username')}
               />
             </FormField>
 
-            <FormField label="Password" required error={errors.password?.message}>
-              <div className="relative">
-                <Input
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder="Enter password"
-                  autoComplete="current-password"
-                  className="pr-10"
-                  {...register('password')}
-                />
-                <button
-                  type="button"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  onClick={() => setShowPassword(!showPassword)}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+            <FormField
+              label="Password"
+              required
+              error={errors.password?.message}
+              labelAside={<Link to="/forgot-password" className="text-xs font-medium text-primary hover:underline">Forgot password?</Link>}
+            >
+              <PasswordInput placeholder="Enter password" autoComplete="current-password" {...register('password')} />
             </FormField>
 
             <div className="flex items-start gap-2">
@@ -225,7 +216,7 @@ export default function Login() {
           </form>
 
           <p className="mt-4 text-center text-xs text-muted-foreground">
-            Your username and first password come from HR. Forgot your password? Ask HR to set a new one.
+            Your username and first password come from HR or your administrator.
           </p>
           <p className="mt-2 text-center text-xs text-muted-foreground">
             New to CNC MES? <Link to="/signup" className="font-medium text-primary hover:underline">Register your company</Link>

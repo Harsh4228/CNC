@@ -3,7 +3,6 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Eye, EyeOff } from 'lucide-react'
 import { FormPage } from '@/components/shared/FormPage'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
@@ -13,6 +12,7 @@ import { toast } from '@/components/ui/use-toast'
 import { hrApi, masterApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import type { Employee } from '@/types'
+import { PasswordInput } from '@/components/auth/PasswordInput'
 import {
   CredentialsModal, useRoleOptions, cleanEmployeePayload, baseSchema, createSchema, blankEmployee, usesPin, type EmployeeFormData, type Credentials,
 } from './EmployeeForm'
@@ -24,7 +24,6 @@ export default function EmployeeFormPage() {
   const qc = useQueryClient()
   const { user } = useAuth()
   const roles = useRoleOptions()
-  const [showPassword, setShowPassword] = useState(false)
   const [credentials, setCredentials] = useState<Credentials | null>(null)
 
   const { data: editing, isLoading } = useQuery<Employee>({
@@ -124,17 +123,11 @@ export default function EmployeeFormPage() {
 
           {!editing && usesPin(watch('role')) ? (
             <FormField label="Tablet PIN" required hint="4 to 6 digits. Operators sign in on the tablet with this; they never use a password." error={errors.tabletPin?.message}>
-              <Input {...register('tabletPin')} type={showPassword ? 'text' : 'password'} inputMode="numeric" maxLength={6} autoComplete="new-password" placeholder="e.g. 4821" />
+              <PasswordInput {...register('tabletPin')} noun="PIN" inputMode="numeric" maxLength={6} autoComplete="off" placeholder="e.g. 4821" />
             </FormField>
           ) : !editing ? (
             <FormField label="Initial Password" required error={errors.password?.message}>
-              <div className="relative">
-                <Input {...register('password')} type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Min 8 characters" className="pr-10" />
-                <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  onClick={() => setShowPassword((v) => !v)}>
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+              <PasswordInput {...register('password')} autoComplete="new-password" placeholder="At least 8 characters" />
             </FormField>
           ) : <div />}
 

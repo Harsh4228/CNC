@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FormField } from '@/components/shared/FormField'
+import { PasswordInput } from '@/components/auth/PasswordInput'
+import { PasswordStrength } from '@/components/auth/PasswordStrength'
 import { toast } from '@/components/ui/use-toast'
 import { fmtDate } from './shared'
 
@@ -71,9 +73,10 @@ export default function Admins() {
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); add.mutate() }}>
               <FormField label="Name" required><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></FormField>
               <FormField label="E-mail" required><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></FormField>
-              <FormField label="First password" required hint="At least 8 characters with a letter and a digit — they should change it">
-                <Input type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+              <FormField label="First password" required hint="Give it to them in person; they should change it after signing in">
+                <PasswordInput autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
               </FormField>
+              <PasswordStrength password={form.password} context={{ email: form.email, name: form.name }} />
               <Button type="submit" disabled={add.isPending || !form.name || !form.email || !form.password}>Add super admin</Button>
             </form>
           </CardContent>
@@ -84,11 +87,12 @@ export default function Admins() {
           <CardContent>
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); change.mutate() }}>
               <FormField label="Current password" required>
-                <Input type="password" autoComplete="current-password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} />
+                <PasswordInput autoComplete="current-password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} />
               </FormField>
-              <FormField label="New password" required hint="At least 8 characters with a letter and a digit">
-                <Input type="password" autoComplete="new-password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} />
+              <FormField label="New password" required>
+                <PasswordInput autoComplete="new-password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} />
               </FormField>
+              <PasswordStrength password={pw.newPassword} context={{ email: me.data?.email, name: me.data?.name }} />
               <Button type="submit" disabled={change.isPending || !pw.currentPassword || !pw.newPassword}>Change password</Button>
             </form>
           </CardContent>

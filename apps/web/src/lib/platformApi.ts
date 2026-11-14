@@ -117,6 +117,9 @@ export const platformApi = {
   logout: () => d<null>(http.post('/auth/logout', {})),
   me: () => d<PlatformAdmin>(http.get('/auth/me')),
   changePassword: (currentPassword: string, newPassword: string) => d<null>(http.post('/auth/change-password', { currentPassword, newPassword })),
+  forgotPassword: (email: string) => d<null>(http.post('/auth/forgot-password', { email })).then(() => undefined),
+  resetLinkValid: (token: string) => d<{ valid: boolean }>(http.get('/auth/reset-password', { params: { token } })).then((r) => r.valid),
+  resetPassword: (token: string, newPassword: string) => d<null>(http.post('/auth/reset-password', { token, newPassword })),
 
   // Companies
   modules: () => d<ModuleDef[]>(http.get('/modules')),

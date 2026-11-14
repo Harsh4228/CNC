@@ -4,8 +4,8 @@ import { KeyRound } from 'lucide-react'
 import { FormField } from '@/components/shared/FormField'
 import { Modal } from '@/components/shared/Modal'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
+import { PasswordInput } from '@/components/auth/PasswordInput'
 
 /** Sets or removes the PIN used on the tablet sign-in screen. The PIN is stored hashed and never shown again. */
 export function TabletPinDialog({ open, onOpenChange, what, save, onSaved }: {
@@ -42,7 +42,7 @@ export function TabletPinDialog({ open, onOpenChange, what, save, onSaved }: {
       {confirmRemove
         ? <p className="text-sm">Remove the PIN? Tablet sign-in stops until a new one is set.</p>
         : <FormField label="New PIN" hint="4 to 6 digits. It can't be seen again, so a forgotten PIN is simply replaced.">
-            <Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} aria-label="New PIN" />
+            <PasswordInput noun="PIN" inputMode="numeric" autoComplete="off" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} aria-label="New PIN" />
           </FormField>}
     </Modal>
   )
