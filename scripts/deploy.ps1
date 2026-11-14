@@ -35,7 +35,8 @@ cmd /c "git archive --format=tar HEAD | ssh -o BatchMode=yes $Server ""tar -x -C
 if ($LASTEXITCODE) { throw 'Upload failed' }
 
 Write-Host 'Building and restarting on the server...' -ForegroundColor Cyan
-ssh -o BatchMode=yes $Server @'
+# Sent through stdin with Windows line endings removed (a  after each command breaks bash)
+$remote = @'
 set -e
 cd /opt/cnc
 docker build -q --target web-export --output type=local,dest=deploy/web-dist . >/dev/null
@@ -47,7 +48,8 @@ for i in $(seq 1 60); do
 done
 docker compose logs --since 3m cnc-api 2>&1 | grep -iE "migrated|failed" | tail -3
 '@
-if ($LASTEXITCODE) { throw 'Server build / restart failed — check: ssh ' + $Server + ' "cd /opt/cnc/deploy && docker compose logs --tail 100 cnc-api"' }
+($remote -replace "`r", '') | ssh -o BatchMode=yes $Server 'bash -s'
+if ($LASTEXITCODE) { throw 'Server build / restart failed - check: ssh ' + $Server + ' "cd /opt/cnc/deploy && docker compose logs --tail 100 cnc-api"' }
 
 $health = Invoke-RestMethod "$Url/api/v1/health" -TimeoutSec 20
 if (-not $health.success) { throw "Live health check failed at $Url" }
