@@ -54,7 +54,7 @@ export function RoutingHistoryDialog({ routingId, open, onOpenChange }: {
                   <span className="flex items-center gap-2">
                     {open_ ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                     <span className="font-medium">{formatDateTime(h.approvedAt)}</span>
-                    {i === 0 && <Badge variant="success" className="text-[10px]">latest approval</Badge>}
+                    {i === 0 && <Badge variant="success" className="text-2xs">latest approval</Badge>}
                   </span>
                   <span className="text-xs text-muted-foreground">
                     {h.stepCount} step{h.stepCount === 1 ? '' : 's'}

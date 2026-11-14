@@ -152,7 +152,7 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
     return (
       <div className="mt-1 flex flex-wrap gap-1">
         {options.map(o => (
-          <Button key={`${o.label}-${o.weightKg}`} type="button" variant="outline" size="sm" className="h-6 px-2 text-[11px]"
+          <Button key={`${o.label}-${o.weightKg}`} type="button" variant="outline" size="sm" className="h-6 px-2 text-2xs"
             title={`Use ${o.weightKg} kg`} onClick={() => set(field, String(o.weightKg), { shouldDirty: true, shouldValidate: true })}>
             {o.label}: {o.weightKg} kg
           </Button>

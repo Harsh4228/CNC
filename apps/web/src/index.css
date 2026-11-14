@@ -61,10 +61,13 @@
     font-feature-settings: 'cv11', 'ss01';
   }
 
-  /* Poppins for headings */
+  /* Headings: the same family as the text (one type system), tighter letter spacing */
   h1, h2, h3, h4 {
-    font-family: 'Poppins', 'Inter', system-ui, sans-serif;
+    font-family: 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.015em;
   }
+  /* Codes and numbers: same width per digit so columns line up */
+  .font-mono { font-variant-numeric: tabular-nums slashed-zero; }
 
   h1 { @apply text-2xl font-semibold tracking-tight; }
   h2 { @apply text-xl  font-semibold tracking-tight; }
@@ -157,6 +160,10 @@ button:focus-visible .brand-logo-animated {
 
 /* ── Operator / shopfloor tablet ──────────────────── */
 .operator-layout { font-size: 15px; }
+/* Touch screens: fields at least 16px, so iPad/iPhone don't zoom the page in when one is tapped */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]), textarea, select { font-size: max(16px, 1em); }
+}
 
 @layer components {
   .operator-page {

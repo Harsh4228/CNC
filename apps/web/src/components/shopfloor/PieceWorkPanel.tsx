@@ -303,8 +303,8 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
                       {done && !running && <CheckCircle2 className="absolute right-1.5 top-1.5 h-4 w-4 text-emerald-600" />}
                       <Icon className="h-7 w-7" />
                       {step.label}
-                      {isNext && !running && <span className="text-[10px] font-bold uppercase tracking-wide">Next</span>}
-                      {step.optional && !isNext && !running && <span className="text-[10px] font-normal text-muted-foreground">if done here</span>}
+                      {isNext && !running && <span className="text-2xs font-bold uppercase tracking-wide">Next</span>}
+                      {step.optional && !isNext && !running && <span className="text-2xs font-normal text-muted-foreground">if done here</span>}
                     </button>
                   )
                 })}
@@ -493,7 +493,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
         </>}>
         <div className="space-y-4 text-left">
           <FormField label="Number of pieces" hint={`${Math.max(woQty - inLots, 0)} pieces of this work order are not in a lot yet`}>
-            <Input type="number" min={1} value={lotQty} onChange={(e) => setLotQty(e.target.value)} className="h-12 text-lg" />
+            <Input type="number" inputMode="numeric" enterKeyHint="done" min={1} value={lotQty} onChange={(e) => setLotQty(e.target.value)} className="h-12 text-lg" />
           </FormField>
           <FormField label="Made from material lot / heat" hint="For traceability back to the material certificate">
             <Select value={materialLotId} onValueChange={setMaterialLotId}>

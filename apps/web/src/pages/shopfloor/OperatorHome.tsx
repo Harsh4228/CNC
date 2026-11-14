@@ -411,6 +411,10 @@ export default function OperatorHome() {
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') openSingleMatch(search) }}
                 placeholder="Search or scan WO, item, lot…"
+                enterKeyHint="search"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
                 className="h-11 w-full rounded-xl border border-border bg-card pl-9 pr-9 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary"
               />
               {search && (

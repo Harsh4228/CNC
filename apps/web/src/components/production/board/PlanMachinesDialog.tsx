@@ -213,7 +213,7 @@ export function PlanMachinesDialog({ woId, open, onClose, focusJobCardId }: {
                     {tiles.map((t) => (
                       <Tile key={t.id} selected={plan.machines.includes(t.id)} onClick={() => toggle(t.id)}
                         disabled={t.tooFewPockets && !plan.machines.includes(t.id)}
-                        title={<span className="inline-flex flex-wrap items-center gap-1.5">{t.code}{t.holdsThis && <span className="rounded bg-green-100 px-1.5 text-[10px] font-semibold text-green-800">now</span>}{t.otherType && <span className="rounded bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800">{humanize(t.machineType)}</span>}</span>}
+                        title={<span className="inline-flex flex-wrap items-center gap-1.5">{t.code}{t.holdsThis && <span className="rounded bg-green-100 px-1.5 text-2xs font-semibold text-green-800">now</span>}{t.otherType && <span className="rounded bg-amber-100 px-1.5 text-2xs font-semibold text-amber-800">{humanize(t.machineType)}</span>}</span>}
                         sub={<>
                           <span className="block truncate">{t.name}</span>
                           <span className="mt-1 inline-flex items-center gap-1.5">

@@ -104,10 +104,10 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
         {p.pieceNo}
         {locked && <Lock className="absolute -right-1.5 -top-1.5 h-4 w-4 rounded-full bg-card p-0.5 text-muted-foreground ring-1 ring-border" />}
         {p.inTrial && !locked && p.id !== firstOffPieceId && (
-          <span className="absolute -right-1.5 -top-1.5 rounded-full bg-blue-600 px-1 text-[9px] font-bold leading-4 text-white">1st</span>
+          <span className="absolute -right-1.5 -top-1.5 rounded-full bg-blue-600 px-1 text-2xs font-bold leading-4 text-white">1st</span>
         )}
         {p.id === firstOffPieceId && !p.inTrial && (
-          <span className="absolute -right-1.5 -top-1.5 rounded-full bg-blue-600 px-1 text-[9px] font-bold leading-4 text-white">1st</span>
+          <span className="absolute -right-1.5 -top-1.5 rounded-full bg-blue-600 px-1 text-2xs font-bold leading-4 text-white">1st</span>
         )}
         {p.id === runningPieceId && (
           <span className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 animate-pulse rounded-full bg-emerald-500 ring-2 ring-white" />

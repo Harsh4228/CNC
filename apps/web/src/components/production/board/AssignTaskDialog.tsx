@@ -156,9 +156,9 @@ export function AssignTaskDialog({ task, focus = 'all', onClose }: {
                         </span>
                         <span className="flex items-center gap-1.5 pr-6 font-mono font-semibold">
                           {m.code}
-                          {m.id === currentId && <span className="rounded bg-green-100 px-1.5 font-sans text-[10px] font-semibold text-green-800">now</span>}
+                          {m.id === currentId && <span className="rounded bg-green-100 px-1.5 font-sans text-2xs font-semibold text-green-800">now</span>}
                         </span>
-                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">{m.name}{m.otherType && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-800">{humanize(m.machineType)}</span>}</span>
+                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">{m.name}{m.otherType && <span className="ml-1 rounded bg-amber-100 px-1 text-2xs font-semibold text-amber-800">{humanize(m.machineType)}</span>}</span>
                         <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <MachineStatusDot status={m.status} />
                           <span className="text-xs text-muted-foreground">

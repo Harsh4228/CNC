@@ -204,7 +204,7 @@ export function MeasureDialog({ taskId, open, onOpenChange, pieceId: startPiece,
                                 : measured ? 'border-sky-300 bg-sky-50 text-sky-900'
                                   : 'border-border bg-background text-foreground')}>
                       <span className="text-lg leading-none">{p.pieceNo}</span>
-                      <span className="mt-0.5 text-[9px] font-semibold uppercase leading-none">
+                      <span className="mt-0.5 text-2xs font-semibold uppercase leading-none">
                         {by ? `🔒 ${by.split(' ')[0]}` : ng ? 'out' : st === 'OK' ? 'OK' : st === 'REJECTED' ? 'rej.' : measured ? 'meas.' : p.setting ? 'setting' : ''}
                       </span>
                       {p.setting && !on && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-500" />}
@@ -222,10 +222,10 @@ export function MeasureDialog({ taskId, open, onOpenChange, pieceId: startPiece,
                 <p className="text-xl font-black tabular-nums">Piece {piece.pieceNo}</p>
                 <span className="font-mono text-xs text-muted-foreground">{piece.serialNo}</span>
                 {piece.setting && (
-                  <span className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800" title="Readings go to the setting approval report">Setting piece</span>
+                  <span className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wide text-amber-800" title="Readings go to the setting approval report">Setting piece</span>
                 )}
                 {piece.measuredAt && (
-                  <span className="ml-auto truncate text-[11px] text-muted-foreground">
+                  <span className="ml-auto truncate text-2xs text-muted-foreground">
                     Measured{piece.measuredBy ? ` by ${piece.measuredBy}` : ''} · {new Date(piece.measuredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 )}

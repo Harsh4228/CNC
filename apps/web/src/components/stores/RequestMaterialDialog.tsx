@@ -139,7 +139,7 @@ export function RequestMaterialDialog({ open, onOpenChange, taskId: presetTaskId
                   task?.id === t.id ? 'border-primary bg-primary/5' : 'border-slate-200 bg-white')}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-sm font-bold">{t.woNo}</span>
-                  <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                  <span className={cn('rounded-full px-2 py-0.5 text-2xs font-semibold',
                     t.status === 'IN_PROGRESS' ? 'bg-emerald-100 text-emerald-800' : t.status === 'PAUSED' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700')}>
                     {t.status === 'IN_PROGRESS' ? 'Running' : t.status === 'PAUSED' ? 'Paused' : 'Not started'}
                   </span>

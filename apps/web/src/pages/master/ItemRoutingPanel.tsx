@@ -281,7 +281,7 @@ function OperationCard({
                     {
                         id: 'dimensionType', header: "Type", accessorFn: (dim, index) => dim?.dimensionType, cell: ({ row }) => {
                             const dim = row.original;
-                            return <div className="py-1"><Badge variant="outline" className="text-[10px] px-1 py-0">{dim.dimensionType}</Badge></div>;
+                            return <div className="py-1"><Badge variant="outline" className="text-2xs px-1 py-0">{dim.dimensionType}</Badge></div>;
                         }
                     },
                     {

@@ -102,6 +102,24 @@ export const closeOpenDowntime = async (jobCardId: string, tx: Db = db, machineI
     .where(eq(downtimeLogs.id, open.id))
 }
 
+/**
+ * Closes every open stop on a machine: work starting on it means it is no longer down, whichever job the stop was
+ * logged on (otherwise a stop of a job paused and never resumed there stays open for weeks and inflates downtime).
+ */
+export const closeMachineDowntime = async (machineId: string, tx: Db = db) => {
+  const open = await tx
+    .select({ id: downtimeLogs.id, startTime: downtimeLogs.startTime })
+    .from(downtimeLogs)
+    .where(and(eq(downtimeLogs.machineId, machineId), sql`${downtimeLogs.endTime} IS NULL`))
+  const endTime = new Date()
+  for (const o of open) {
+    await tx
+      .update(downtimeLogs)
+      .set({ endTime, durationMin: ((endTime.getTime() - o.startTime.getTime()) / 60000).toFixed(2) })
+      .where(eq(downtimeLogs.id, o.id))
+  }
+}
+
 export interface DowntimeInput {
   jobCardId: string
   machineId: string

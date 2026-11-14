@@ -102,7 +102,7 @@ function DrawingCard({ drawing, itemId, kind, unused }: {
             {drawing.currentRevision && <Badge variant="outline" className="font-mono text-xs">Rev {drawing.currentRevision}</Badge>}
             {drawing.drawingType !== 'MODEL_3D' && (current?.modelFilePath
               ? <Badge variant="outline" className="text-xs"><Box className="mr-1 h-3 w-3" />3D</Badge>
-              : <span className="text-[11px] text-muted-foreground">no 3D</span>)}
+              : <span className="text-2xs text-muted-foreground">no 3D</span>)}
             {current && (current.approvedAt
               ? <Badge variant="success" className="text-xs">Approved</Badge>
               : <Badge variant="warning" className="text-xs">Pending approval</Badge>)}
@@ -133,9 +133,9 @@ function DrawingCard({ drawing, itemId, kind, unused }: {
           <div className="overflow-x-auto rounded-md border">
             <DataTable<NonNullable<typeof revisions>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId={`item-drawing-revisions-${kind}`} data={revisions ?? []} columns={[
                 {
-                    id: 'revision', header: "Revision", accessorFn: (r, index) => [r?.revision, r?.isCurrent && <Badge variant="outline" className="ml-2 text-[10px]">current</Badge>]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                    id: 'revision', header: "Revision", accessorFn: (r, index) => [r?.revision, r?.isCurrent && <Badge variant="outline" className="ml-2 text-2xs">current</Badge>]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
                         const r = tableRow.original;
-                        return <div className="px-3 py-2"><span className="font-mono font-semibold">Rev {r.revision}</span>{r.isCurrent && <Badge variant="outline" className="ml-2 text-[10px]">current</Badge>}</div>;
+                        return <div className="px-3 py-2"><span className="font-mono font-semibold">Rev {r.revision}</span>{r.isCurrent && <Badge variant="outline" className="ml-2 text-2xs">current</Badge>}</div>;
                     }
                 },
                 {
@@ -348,7 +348,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
               {
                   id: 'revision', header: "Revision", accessorFn: (r, index) => [r?.revision, r?.createdAt]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
                       const r = tableRow.original;
-                      return <div className="px-3 py-2.5"><span className="font-mono font-semibold">Rev {r.revision}</span>{r.isCurrent && <Badge variant="outline" className="ml-2 text-[10px]">current</Badge>}<p className="text-xs text-muted-foreground">{formatDate(r.createdAt)}</p></div>;
+                      return <div className="px-3 py-2.5"><span className="font-mono font-semibold">Rev {r.revision}</span>{r.isCurrent && <Badge variant="outline" className="ml-2 text-2xs">current</Badge>}<p className="text-xs text-muted-foreground">{formatDate(r.createdAt)}</p></div>;
                   }
               },
               {
@@ -672,7 +672,7 @@ function CastingCheckPanel({ itemId, revisionId, label, onClose }: { itemId: str
               {r.castingWeightKg != null && !r.weightPrinted && <span className="text-amber-700"> (estimate)</span>}
             </span>
             {r.castingWeightKg != null && r.castingWeightKg !== itemWeight && (
-              <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={update.isPending}
+              <Button size="sm" variant="outline" className="h-6 px-2 text-2xs" disabled={update.isPending}
                 onClick={() => update.mutate({ stockWeightKg: String(r.castingWeightKg), stockShape: r.kind === 'FORGING' ? 'FORGING' : 'CASTING' })}>
                 Update input weight
               </Button>
@@ -680,12 +680,12 @@ function CastingCheckPanel({ itemId, revisionId, label, onClose }: { itemId: str
           </div>
           <div className="flex items-center justify-between gap-2 py-2">
             <span><span className="text-muted-foreground">Material: </span>item {itemMaterial ? <b>{itemMaterial}</b> : <i>not set</i>} → drawing {r.material ? <b>{r.material}</b> : <i>not found</i>}</span>
-            {r.material && <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={update.isPending} onClick={applyMaterial}>Set from material master</Button>}
+            {r.material && <Button size="sm" variant="outline" className="h-6 px-2 text-2xs" disabled={update.isPending} onClick={applyMaterial}>Set from material master</Button>}
           </div>
           {requirements.length > 0 && (
             <div className="flex items-center justify-between gap-2 py-2">
               <span><span className="text-muted-foreground">Requirements: </span>{requirements.join(' · ')}</span>
-              <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={update.isPending}
+              <Button size="sm" variant="outline" className="h-6 px-2 text-2xs" disabled={update.isPending}
                 onClick={() => update.mutate({ description: [(item as any)?.description, `Casting: ${requirements.join(' · ')}`].filter(Boolean).join('\n').slice(0, 5000) })}>
                 Add to description
               </Button>

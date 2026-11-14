@@ -504,7 +504,7 @@ function CastingReadingPanel({ r, onUseWeight, onUseMaterial, onUseRequirements 
     </div>
   )
   const use = (onClick: () => void, text = 'Use') => (
-    <Button type="button" size="sm" variant="outline" className="h-6 shrink-0 px-2 text-[11px]" onClick={onClick}>{text}</Button>
+    <Button type="button" size="sm" variant="outline" className="h-6 shrink-0 px-2 text-2xs" onClick={onClick}>{text}</Button>
   )
   return (
     <div className="mt-2 divide-y rounded-md border bg-background px-2 text-xs">

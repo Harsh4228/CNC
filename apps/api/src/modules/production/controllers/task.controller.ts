@@ -25,7 +25,7 @@ import { emitToRoom } from '@/sockets'
 import { createNotification } from '@/modules/notifications/notify'
 import { resolveActor, resolveListOperator } from '@/modules/shopfloor/actor'
 import {
-  closeOpenDowntime, openDowntime, announceDowntime, bookOutput, notifyLowTools, type DowntimeReason,
+  closeOpenDowntime, closeMachineDowntime, openDowntime, announceDowntime, bookOutput, notifyLowTools, type DowntimeReason,
 } from '@/modules/shopfloor/shopfloorOps'
 import {
   STARTABLE, COMPLETABLE, MOVABLE, OPEN_STATES, BUSY_STATES, FIRST_OFF_CLEARED, TERMINAL_TASK, activityBlock, RESULT_FROM, resultBlock,
@@ -682,7 +682,9 @@ export const taskController = {
 
       const now = new Date()
       const resuming = task.status === 'PAUSED'
-      if (resuming && mId) await closeOpenDowntime(task.jobCardId, tx, mId)
+      // Work starting on the machine ends any stop open on it (this job's or one left open by another job)
+      if (mId) await closeMachineDowntime(mId, tx)
+      else if (resuming && task.machineId) await closeOpenDowntime(task.jobCardId, tx, task.machineId)
 
       const patch: Partial<typeof lotTasks.$inferInsert> = {
         status: 'IN_PROGRESS', startedAt: task.startedAt ?? now, operatorId: task.operatorId ?? actor.operatorId,

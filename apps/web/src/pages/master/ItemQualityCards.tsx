@@ -119,7 +119,7 @@ export function DrawingConflictsCard({ itemId }: { itemId: string }) {
                 <td className="py-1.5"><Checkbox checked={picked.has(c.field)} disabled={!editing} onCheckedChange={() => toggle(c.field)} /></td>
                 <td className="py-1.5">
                   {c.label}
-                  <Badge variant={c.kind === 'DIFFERENT' ? 'warning' : 'outline'} className="ml-2 text-[10px]">{c.kind === 'DIFFERENT' ? 'different' : 'missing on item'}</Badge>
+                  <Badge variant={c.kind === 'DIFFERENT' ? 'warning' : 'outline'} className="ml-2 text-2xs">{c.kind === 'DIFFERENT' ? 'different' : 'missing on item'}</Badge>
                 </td>
                 <td className="py-1.5 text-muted-foreground">{c.itemValue ?? '—'}</td>
                 <td className="py-1.5 font-medium">{c.drawingValue}</td>

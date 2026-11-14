@@ -22,7 +22,7 @@ function NowOnMachine({ timer }: { timer: NonNullable<NonNullable<MachineLiveSna
         {timer.pieceNo != null && <span>· piece <b>{timer.pieceNo}</b></span>}
         <span className="ml-auto font-mono font-bold tabular-nums">{clock(sec)}</span>
       </div>
-      <div className="mt-0.5 flex items-center gap-1 text-[11px] text-emerald-800/80">
+      <div className="mt-0.5 flex items-center gap-1 text-2xs text-emerald-800/80">
         {timer.serialNo && <span className="truncate font-mono">{timer.serialNo}</span>}
         {timer.operatorName && <span className="ml-auto shrink-0">by {timer.operatorName}</span>}
       </div>

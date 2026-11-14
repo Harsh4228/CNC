@@ -85,6 +85,8 @@ function RequestMaterialModal({ open, onClose, jobs }: { open: boolean; onClose:
           <label className="text-sm font-semibold text-foreground block mb-1.5">Quantity</label>
           <input
             type="number"
+            inputMode="decimal"
+            enterKeyHint="done"
             min="0.001"
             step="any"
             className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500"

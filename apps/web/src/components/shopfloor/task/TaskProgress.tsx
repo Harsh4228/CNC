@@ -54,7 +54,7 @@ export function TaskProgress({ c, className }: { c: ProgressCounts; className?: 
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <span className="text-xl font-bold tabular-nums sm:text-2xl">{pct}%</span>
-          <span className="text-[11px] font-medium text-muted-foreground">{c.ok}/{c.planned} OK</span>
+          <span className="text-2xs font-medium text-muted-foreground">{c.ok}/{c.planned} OK</span>
         </div>
       </div>
       <div className="min-w-0 flex-1">

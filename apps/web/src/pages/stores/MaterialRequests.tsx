@@ -164,7 +164,7 @@ function RequestRow({ r, canDecide, onIssue, onReject }: { r: MaterialRequest; c
 function Fact({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
     <div className={cn('min-w-0', className)}>
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className="truncate">{children}</p>
     </div>
   )

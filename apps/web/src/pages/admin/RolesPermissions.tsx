@@ -264,7 +264,7 @@ export default function RolesPermissions() {
                                 <Checkbox className="mt-0.5" checked={on} disabled={!editable} onCheckedChange={(v) => toggle(p.key, v === true)} />
                                 <span className="min-w-0 flex-1">
                                   {p.label}
-                                  <span className="block font-mono text-[11px] text-muted-foreground">{p.key}</span>
+                                  <span className="block font-mono text-2xs text-muted-foreground">{p.key}</span>
                                 </span>
                                 {PRIVILEGED_PERMISSIONS.includes(p.key) && (
                                   <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-label="Privileged" />

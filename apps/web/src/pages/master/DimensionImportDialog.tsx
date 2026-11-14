@@ -192,7 +192,7 @@ export function DimensionImportDialog({ open, onOpenChange, revId, label, onImpo
                     {visible.map(r => (
                       <tr key={r.row} className={r.status === 'ERROR' ? 'bg-red-50/60' : r.warnings.length ? 'bg-amber-50/60' : ''}>
                         <td className="px-2 py-1 font-mono">{r.row}</td>
-                        <td className="px-2 py-1"><Badge variant={STATUS[r.status].variant} className="text-[10px]">{STATUS[r.status].label}</Badge></td>
+                        <td className="px-2 py-1"><Badge variant={STATUS[r.status].variant} className="text-2xs">{STATUS[r.status].label}</Badge></td>
                         <td className="px-2 py-1 font-mono">{r.values.balloonNo ?? ''}</td>
                         <td className="px-2 py-1">{r.values.dimensionName ?? ''}</td>
                         <td className="px-2 py-1">{r.values.dimensionType ?? ''}</td>

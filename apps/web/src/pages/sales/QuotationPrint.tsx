@@ -60,7 +60,7 @@ export default function QuotationPrint() {
         </div>
       </div>
 
-      <div className="quote-sheet relative mx-auto w-[210mm] max-w-full bg-white p-[12mm] text-[12px] leading-snug text-slate-900 shadow-lg">
+      <div className="quote-sheet relative mx-auto w-[210mm] max-w-full bg-white p-[12mm] text-xs leading-snug text-slate-900 shadow-lg">
         {draft && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
             <span className="rotate-[-30deg] text-[90px] font-bold tracking-widest text-slate-200/70">DRAFT</span>
@@ -96,7 +96,7 @@ export default function QuotationPrint() {
         {/* Customer */}
         <section className="relative mt-4 grid grid-cols-2 gap-6">
           <div>
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">To</p>
+            <p className="mb-1 text-2xs font-semibold uppercase tracking-wider text-slate-500">To</p>
             <p className="text-sm font-semibold">{cu.name}</p>
             {cu.address && <p className="whitespace-pre-line">{cu.address}</p>}
             {cu.state && <p>{cu.state}</p>}
@@ -104,7 +104,7 @@ export default function QuotationPrint() {
           </div>
           {(cu.contactPerson || cu.phone || cu.email) && (
             <div>
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Kind attention</p>
+              <p className="mb-1 text-2xs font-semibold uppercase tracking-wider text-slate-500">Kind attention</p>
               {cu.contactPerson && <p className="font-medium">{cu.contactPerson}</p>}
               {cu.phone && <p>{cu.phone}</p>}
               {cu.email && <p>{cu.email}</p>}
@@ -120,7 +120,7 @@ export default function QuotationPrint() {
         {/* Items */}
         <table className="relative mt-3 w-full border-collapse">
           <thead>
-            <tr className="bg-slate-800 text-left text-[11px] uppercase tracking-wide text-white">
+            <tr className="bg-slate-800 text-left text-2xs uppercase tracking-wide text-white">
               <th className="px-2 py-1.5 w-8">Sr</th>
               <th className="px-2 py-1.5">Part description</th>
               <th className="px-2 py-1.5">Drawing / Rev</th>
@@ -135,11 +135,11 @@ export default function QuotationPrint() {
                 <td className="px-2 py-1.5">{l.sr}</td>
                 <td className="px-2 py-1.5">
                   <p className="font-medium">{l.description}</p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-2xs text-slate-500">
                     Our code {l.itemCode}{l.customerPartNo ? ` · Your part no. ${l.customerPartNo}` : ''}
                   </p>
                 </td>
-                <td className="px-2 py-1.5 font-mono text-[11px]">{l.drawingNo ? `${l.drawingNo} / ${l.drawingRevision ?? '—'}` : '—'}</td>
+                <td className="px-2 py-1.5 font-mono text-2xs">{l.drawingNo ? `${l.drawingNo} / ${l.drawingRevision ?? '—'}` : '—'}</td>
                 <td className="px-2 py-1.5 text-right tabular-nums">{qtyFmt.format(l.qty)}</td>
                 <td className="px-2 py-1.5 text-right tabular-nums">{inr.format(l.unitPrice)}</td>
                 <td className="px-2 py-1.5 text-right font-medium tabular-nums">{inr.format(l.totalPrice)}</td>
@@ -150,7 +150,7 @@ export default function QuotationPrint() {
 
         {/* Totals */}
         <section className="relative mt-3 flex justify-between gap-6">
-          <p className="max-w-[55%] self-end text-[11px] italic text-slate-600">{inWords(s.grandTotal)}</p>
+          <p className="max-w-[55%] self-end text-2xs italic text-slate-600">{inWords(s.grandTotal)}</p>
           <table className="w-[45%] text-right">
             <tbody>
               <tr><td className="py-0.5 text-slate-600">Sub-total</td><td className="py-0.5 tabular-nums">{inr.format(s.subtotal)}</td></tr>
@@ -170,7 +170,7 @@ export default function QuotationPrint() {
 
         {/* Terms */}
         <section className="relative mt-6 break-inside-avoid">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Terms &amp; conditions</p>
+          <p className="mb-1 text-2xs font-semibold uppercase tracking-wider text-slate-500">Terms &amp; conditions</p>
           <table className="w-full">
             <tbody className="align-top">
               {terms.payment && <tr><td className="w-28 py-0.5 font-medium">Payment</td><td className="py-0.5 whitespace-pre-line">{terms.payment}</td></tr>}

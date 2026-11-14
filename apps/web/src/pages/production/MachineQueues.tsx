@@ -131,7 +131,7 @@ export default function MachineQueues() {
                   </div>
                 ) : tasks.map((t, i) => (
                   <div key={t.id} className="relative">
-                    <span className="absolute -left-1 -top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-foreground text-[10px] font-bold text-background">{i + 1}</span>
+                    <span className="absolute -left-1 -top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-foreground text-2xs font-bold text-background">{i + 1}</span>
                     <TaskCard task={t} showWo menu={menu(t, true)}
                       toolbar={canEdit && tasks.length > 1 ? (<>
                         <Button size="icon" variant="outline" className="h-7 w-7" aria-label="Move up" disabled={i === 0 || reorder.isPending}

@@ -486,15 +486,15 @@ export default function QuotationDetail() {
                           const item = tableRow.original;
                           const check = item.check;
                           return <div className="py-2"><p className="font-medium">{item.item?.name || item.itemId}</p><p className="text-xs text-muted-foreground">{item.item?.code}</p><div className="mt-1 flex flex-wrap gap-1">
-                                          {item.drawingNo && <Badge variant="outline" className="text-[10px]">Dwg {item.drawingNo} rev {item.drawingRevision ?? '—'}</Badge>}
+                                          {item.drawingNo && <Badge variant="outline" className="text-2xs">Dwg {item.drawingNo} rev {item.drawingRevision ?? '—'}</Badge>}
                                           {item.routingId
-                                  ? <Badge variant="outline" className="text-[10px]">From routing</Badge>
-                                  : !item.costedAt && <Badge variant="secondary" className="text-[10px]">Manual price</Badge>}
-                                          {check?.isEstimate && <Badge variant="warning" className="text-[10px]">Estimate — routing not approved</Badge>}
-                                          {check?.needsReview && <Badge variant="error" className="text-[10px]">Routing needs review</Badge>}
-                                          {check?.drawingChanged && <Badge variant="warning" className="text-[10px]">Drawing now rev {check.currentDrawingRevision}</Badge>}
-                                          {check?.routingChanged && <Badge variant="warning" className="text-[10px]">Routing changed — recalculate</Badge>}
-                                          {(item.costBreakdown?.gaps?.length ?? 0) > 0 && (<Badge variant="error" className="cursor-help text-[10px]" title={item.costBreakdown!.gaps!.join('\n')}>
+                                  ? <Badge variant="outline" className="text-2xs">From routing</Badge>
+                                  : !item.costedAt && <Badge variant="secondary" className="text-2xs">Manual price</Badge>}
+                                          {check?.isEstimate && <Badge variant="warning" className="text-2xs">Estimate — routing not approved</Badge>}
+                                          {check?.needsReview && <Badge variant="error" className="text-2xs">Routing needs review</Badge>}
+                                          {check?.drawingChanged && <Badge variant="warning" className="text-2xs">Drawing now rev {check.currentDrawingRevision}</Badge>}
+                                          {check?.routingChanged && <Badge variant="warning" className="text-2xs">Routing changed — recalculate</Badge>}
+                                          {(item.costBreakdown?.gaps?.length ?? 0) > 0 && (<Badge variant="error" className="cursor-help text-2xs" title={item.costBreakdown!.gaps!.join('\n')}>
                                               {item.costBreakdown!.gaps!.length} missing input{item.costBreakdown!.gaps!.length === 1 ? '' : 's'} — price too low
                                             </Badge>)}
                                         </div></div>;
@@ -661,7 +661,7 @@ export default function QuotationDetail() {
                 <div className="space-y-1">
                   <p>
                     {estimate.routingId ? 'From routing' : 'No routing'}
-                    {estimate.isEstimate && <Badge variant="warning" className="ml-2 text-[10px]">Estimate — routing not approved</Badge>}
+                    {estimate.isEstimate && <Badge variant="warning" className="ml-2 text-2xs">Estimate — routing not approved</Badge>}
                     {estimate.drawingNo && <span className="ml-2 text-muted-foreground">Dwg {estimate.drawingNo} rev {estimate.drawingRevision}</span>}
                     <span className="ml-2 text-muted-foreground">Rejection {rejectionText(estimate.scrapPct)} ({estimate.breakdown?.scrap.source === 'HISTORY' ? 'history' : 'default'})</span>
                   </p>

@@ -147,7 +147,7 @@ export default function ShopCosts() {
                     () => update.mutate({ id: c.id, data: payload(editing.draft) }), () => setEditing(null), update.isPending)}</Fragment>
                 : (
                   <tr key={c.id} className={c.isActive ? '' : 'text-muted-foreground'}>
-                    <td className="p-2 font-medium">{c.name}{!c.isActive && <Badge variant="outline" className="ml-2 text-[10px]">Paused</Badge>}</td>
+                    <td className="p-2 font-medium">{c.name}{!c.isActive && <Badge variant="outline" className="ml-2 text-2xs">Paused</Badge>}</td>
                     <td className="p-2">{SHOP_COST_CATEGORY_LABEL[c.category] ?? c.category}</td>
                     <td className="p-2 whitespace-nowrap">{formatCurrency(Number(c.amount))} <span className="text-muted-foreground">{FREQUENCY_LABEL[c.frequency]}</span></td>
                     <td className="p-2 text-right whitespace-nowrap">{c.isActive ? formatCurrency(perMonth(c, days)) : '—'}</td>
@@ -207,7 +207,7 @@ export function OverheadSummary({ s }: { s: ShopOverhead }) {
     <div className={`rounded-lg border p-3 ${strong ? 'border-primary/40 bg-primary/5' : 'bg-card'}`}>
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className={`mt-1 font-bold ${strong ? 'text-xl text-primary' : 'text-lg'}`}>{value}</p>
-      {hint && <p className="mt-0.5 text-[11px] text-muted-foreground">{hint}</p>}
+      {hint && <p className="mt-0.5 text-2xs text-muted-foreground">{hint}</p>}
     </div>
   )
   return (

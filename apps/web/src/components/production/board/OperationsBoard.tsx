@@ -34,7 +34,7 @@ function Total({ label, value, cls }: { label: string; value: number; cls?: stri
   return (
     <div className="min-w-[64px] rounded-md border bg-background px-2 py-1 text-center">
       <p className={cn('text-base font-bold tabular-nums leading-tight', value === 0 && 'text-muted-foreground/60', value !== 0 && cls)}>{value}</p>
-      <p className="text-[11px] text-muted-foreground">{label}</p>
+      <p className="text-2xs text-muted-foreground">{label}</p>
     </div>
   )
 }

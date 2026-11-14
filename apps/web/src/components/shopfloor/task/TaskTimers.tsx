@@ -179,7 +179,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
       <div className="flex min-w-0 gap-1.5 lg:h-full lg:min-h-0 lg:flex-col">
         {/* What is being timed now (idle when nothing is) */}
         <div className={cn('flex w-24 shrink-0 flex-col items-center justify-center rounded-lg px-1 py-1.5 text-center text-white lg:w-auto', tone)}>
-          <span className="w-full truncate text-[10px] font-bold uppercase tracking-wider opacity-90">
+          <span className="w-full truncate text-2xs font-bold uppercase tracking-wider opacity-90">
             {current ? current.label ?? runningBtn?.label ?? ACTIVITY_LABEL[current.activity] : started ? 'Idle' : 'Not started'}
           </span>
           <span className="whitespace-nowrap font-mono text-base font-black leading-tight tabular-nums">
@@ -202,7 +202,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
                 <Icon className="h-4 w-4 shrink-0" /><span className="w-full truncate text-center">{x.label}</span>
                 {/* Keyboard key: a small corner badge, never over the name */}
                 {buttons.indexOf(x) < 9 && (
-                  <span className="absolute right-1 top-0.5 hidden font-mono text-[9px] font-semibold leading-none opacity-50 lg:block" aria-hidden>{buttons.indexOf(x) + 1}</span>
+                  <span className="absolute right-1 top-0.5 hidden font-mono text-2xs font-semibold leading-none opacity-50 lg:block" aria-hidden>{buttons.indexOf(x) + 1}</span>
                 )}
               </button>
             )

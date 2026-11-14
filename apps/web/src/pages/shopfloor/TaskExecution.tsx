@@ -815,7 +815,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
         <div className="order-3 flex w-full flex-col gap-2 bg-background px-3 py-3 lg:order-1 lg:w-[55%] lg:shrink-0 lg:overflow-y-auto lg:py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
           {/* Job label */}
           <p className="truncate text-sm font-semibold text-foreground">
-            <span className="mr-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Job</span>
+            <span className="mr-1.5 text-2xs font-bold uppercase tracking-widest text-muted-foreground">Job</span>
             {task.taskNo} · {task.itemName ?? data.item.name}{task.lotNo ? ` · Rev ${task.lotNo}` : ''}
           </p>
 
@@ -842,7 +842,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border">
                 {/* LEFT: JOB */}
                 <div className="border-r border-border bg-card px-3 py-2">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">JOB</p>
+                  <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">JOB</p>
                   <p className="mt-0.5 text-2xl font-bold tabular-nums leading-none text-foreground">
                     {counts.ok}<span className="text-base font-normal text-muted-foreground"> / {counts.planned}</span>
                   </p>
@@ -851,12 +851,12 @@ function TaskScreen({ id }: { id: string | undefined }) {
                     <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
                       <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
                     </div>
-                    <span className="shrink-0 text-[11px] font-semibold tabular-nums text-muted-foreground">{pct}%</span>
+                    <span className="shrink-0 text-2xs font-semibold tabular-nums text-muted-foreground">{pct}%</span>
                   </div>
                 </div>
                 {/* RIGHT: STANDARD */}
                 <div className="bg-card px-3 py-2">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">STANDARD</p>
+                  <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">STANDARD</p>
                   {pcHr !== null ? (
                     <p className="mt-0.5 text-2xl font-bold tabular-nums leading-none text-foreground">
                       {pcHr}<span className="text-sm font-normal text-muted-foreground"> pc/hr</span>
@@ -867,11 +867,11 @@ function TaskScreen({ id }: { id: string | undefined }) {
                   <div className="mt-1 grid grid-cols-2 gap-1.5">
                     <div className="rounded-lg bg-background px-2 py-1 text-center">
                       <p className="text-sm font-bold tabular-nums text-foreground">{cycSec ? fmtSec(cycSec) : '—'}</p>
-                      <p className="text-[10px] text-muted-foreground">cyc</p>
+                      <p className="text-2xs text-muted-foreground">cyc</p>
                     </div>
                     <div className="rounded-lg bg-background px-2 py-1 text-center">
                       <p className="text-sm font-bold tabular-nums text-foreground">—</p>
-                      <p className="text-[10px] text-muted-foreground">load</p>
+                      <p className="text-2xs text-muted-foreground">load</p>
                     </div>
                   </div>
                 </div>

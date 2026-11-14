@@ -72,7 +72,7 @@ export function PiecesDoneDialog({ open, onOpenChange, pieces, pending, onSave, 
                           : bad ? 'border-red-200 bg-red-50 text-red-400 line-through'
                             : 'border-dashed border-border bg-muted/40 text-muted-foreground/50')}>
                   <span className="text-2xl leading-none">{p.pieceNo}</span>
-                  <span className="mt-1 text-[10px] font-semibold uppercase tracking-wide">
+                  <span className="mt-1 text-2xs font-semibold uppercase tracking-wide">
                     {busy[p.id] ? `🔒 ${busy[p.id].split(' ')[0]}` : on ? 'done ✓' : done ? 'OK' : bad ? 'rejected' : p.state === 'IN_PROCESS' ? 'on machine' : p.state === 'REWORK' ? 'rework' : can ? '' : 'waiting'}
                   </span>
                   {done && <Check className="absolute right-1 top-1 h-3.5 w-3.5" />}

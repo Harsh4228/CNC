@@ -495,7 +495,7 @@ function OperationGroup({
         className={`block min-h-[18px] cursor-pointer hover:bg-primary/10 rounded px-1 ${align === 'right' ? 'text-right' : ''}`}
         onClick={() => { setActiveCell({ dimId: dim.id, field }); setCellValue(value ?? '') }}
       >
-        {value ?? <span className="text-muted-foreground italic text-[10px]">set</span>}
+        {value ?? <span className="text-muted-foreground italic text-2xs">set</span>}
       </span>
     )
   }
@@ -588,13 +588,13 @@ function OperationGroup({
                   <td className="px-2 py-1.5 text-center font-mono font-bold">{dim.balloonNo ?? '—'}</td>
                   <td className="px-2 py-1.5 font-medium min-w-[160px]">
                     {cell(dim, 'dimensionName')}
-                    {dim.featureDescription && <span className="block px-1 text-[10px] font-normal text-muted-foreground">{dim.featureDescription}</span>}
+                    {dim.featureDescription && <span className="block px-1 text-2xs font-normal text-muted-foreground">{dim.featureDescription}</span>}
                   </td>
                   <td className="px-2 py-1.5">
                     <select
                       value={dim.dimensionType}
                       onChange={e => updateMutation.mutate({ dimId: dim.id, data: { dimensionType: e.target.value } })}
-                      className={`cursor-pointer rounded-full border-0 px-1.5 py-0.5 text-[10px] font-medium focus:outline-none focus:ring-1 focus:ring-primary ${TYPE_COLORS[dim.dimensionType] ?? TYPE_COLORS.OTHER}`}
+                      className={`cursor-pointer rounded-full border-0 px-1.5 py-0.5 text-2xs font-medium focus:outline-none focus:ring-1 focus:ring-primary ${TYPE_COLORS[dim.dimensionType] ?? TYPE_COLORS.OTHER}`}
                       title="Correct the feature type — limits and instrument are recomputed"
                     >
                       {DIMENSION_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
@@ -603,7 +603,7 @@ function OperationGroup({
                       <select
                         value={dim.featureKind ?? ''}
                         onChange={e => updateMutation.mutate({ dimId: dim.id, data: { featureKind: e.target.value || null } })}
-                        className="mt-0.5 block cursor-pointer bg-transparent text-[10px] text-muted-foreground focus:outline-none"
+                        className="mt-0.5 block cursor-pointer bg-transparent text-2xs text-muted-foreground focus:outline-none"
                         title="Outside (shaft / OD) or inside (bore / hole) — changes the instrument"
                       >
                         <option value="">in / out?</option>
@@ -611,7 +611,7 @@ function OperationGroup({
                         <option value="INTERNAL">inside</option>
                       </select>
                     )}
-                    {dim.source !== 'AI' && dim.source !== 'TEXT' && <span className="ml-1 text-[10px] text-muted-foreground">{dim.source === 'EXCEL' ? 'excel' : 'manual'}</span>}
+                    {dim.source !== 'AI' && dim.source !== 'TEXT' && <span className="ml-1 text-2xs text-muted-foreground">{dim.source === 'EXCEL' ? 'excel' : 'manual'}</span>}
                   </td>
                   <td className="px-2 py-1.5 w-14 text-right font-mono" title="Number of identical features (4X = 4)">
                     {activeCell?.dimId === dim.id && activeCell?.field === 'quantity'
@@ -625,10 +625,10 @@ function OperationGroup({
                   </td>
                   <td className="px-2 py-1.5 w-20">
                     {!dim.nominalValue && dim.tableColumn && !titleBlock?.selectedVariant && tableRange(titleBlock?.variants, dim.tableColumn)
-                      ? <span className="block px-1 text-right text-[10px] italic text-primary" title={`From the size table, column ${dim.tableColumn} — choose the size`}>{tableRange(titleBlock?.variants, dim.tableColumn)}</span>
+                      ? <span className="block px-1 text-right text-2xs italic text-primary" title={`From the size table, column ${dim.tableColumn} — choose the size`}>{tableRange(titleBlock?.variants, dim.tableColumn)}</span>
                       : cell(dim, 'nominalValue', 'right')}
-                    {dim.tableColumn && <span className="block px-1 text-right text-[10px] text-muted-foreground">table: {dim.tableColumn}</span>}
-                    {dim.fitClass && <span className="block text-right text-[10px] text-muted-foreground px-1">{dim.fitClass}</span>}
+                    {dim.tableColumn && <span className="block px-1 text-right text-2xs text-muted-foreground">table: {dim.tableColumn}</span>}
+                    {dim.fitClass && <span className="block text-right text-2xs text-muted-foreground px-1">{dim.fitClass}</span>}
                   </td>
                   {(['tolerancePlus', 'toleranceMinus'] as const).map(field => {
                     const upper = field === 'tolerancePlus'
@@ -638,22 +638,22 @@ function OperationGroup({
                     return (
                       <td key={field} className="px-2 py-1.5 w-24 text-right align-top">
                         {fixed ? (
-                          <span className="block px-1 font-mono text-[11px] text-muted-foreground">
+                          <span className="block px-1 font-mono text-2xs text-muted-foreground">
                             {dim.limitType === 'REF' ? 'REF' : dim.dimensionType === 'THREAD' ? (dim.toleranceText ?? 'gauge') : dim.limitType === 'NOTE' ? '—' : upper ? 'open' : '0'}
                           </span>
                         ) : dim.dimensionType === 'GDT' && upper ? (
-                          <span className="block px-1 font-mono text-[11px]">{dim.toleranceText ?? '—'}</span>
+                          <span className="block px-1 font-mono text-2xs">{dim.toleranceText ?? '—'}</span>
                         ) : cell(dim, field, 'right')}
                         {limit && !['REF', 'NOTE'].includes(dim.limitType) && (
-                          <span className={`block px-1 font-mono text-[11px] font-semibold ${upper ? 'text-green-700' : 'text-red-700'}`}>{limit}</span>
+                          <span className={`block px-1 font-mono text-2xs font-semibold ${upper ? 'text-green-700' : 'text-red-700'}`}>{limit}</span>
                         )}
                         {!upper && SOURCE_LABEL[dim.toleranceSource] && (
-                          <span className={`block px-1 text-[10px] ${dim.toleranceSource === 'STANDARD' ? 'text-amber-600' : 'text-muted-foreground'}`}>{SOURCE_LABEL[dim.toleranceSource]}</span>
+                          <span className={`block px-1 text-2xs ${dim.toleranceSource === 'STANDARD' ? 'text-amber-600' : 'text-muted-foreground'}`}>{SOURCE_LABEL[dim.toleranceSource]}</span>
                         )}
                       </td>
                     )
                   })}
-                  <td className="px-2 py-1.5 text-[10px] whitespace-nowrap">
+                  <td className="px-2 py-1.5 text-2xs whitespace-nowrap">
                     {dim.dimensionType === 'GDT' ? (
                       <span className="flex items-center gap-1">
                         <select
@@ -670,9 +670,9 @@ function OperationGroup({
                     ) : dim.gdtSymbol && <span className="font-semibold">{dim.gdtSymbol}{dim.datumReference ? ` |${dim.datumReference}` : ''}</span>}
                     {dim.surfaceFinishRa && <span className="ml-1 text-muted-foreground">Ra {dim.surfaceFinishRa}</span>}
                   </td>
-                  <td className="px-2 py-1.5 min-w-[150px] text-[11px]">
+                  <td className="px-2 py-1.5 min-w-[150px] text-2xs">
                     {cell(dim, 'measuringInstrument')}
-                    {dim.gauge?.code && <span className="block px-1 text-[10px] text-green-700">gauge {dim.gauge.code}</span>}
+                    {dim.gauge?.code && <span className="block px-1 text-2xs text-green-700">gauge {dim.gauge.code}</span>}
                   </td>
                   <td className="px-2 py-1.5">
                     <select
@@ -820,8 +820,8 @@ export function PlanReview({ plan, onChange }: { plan: Plan; onChange: (ops: Pla
               </label>
               {op.isExternal && <Badge variant="secondary" className="text-xs">External</Badge>}
               {op.existingOperationCode
-                ? <Badge variant="outline" className="text-[10px]">master: {op.existingOperationCode}</Badge>
-                : <Badge variant="outline" className="text-[10px] text-purple-700 border-purple-200">new master entry</Badge>}
+                ? <Badge variant="outline" className="text-2xs">master: {op.existingOperationCode}</Badge>
+                : <Badge variant="outline" className="text-2xs text-purple-700 border-purple-200">new master entry</Badge>}
               <div className="ml-auto flex gap-1">
                 <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setOpen(open === i ? null : i)}>
                   {open === i ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />} Details
@@ -838,7 +838,7 @@ export function PlanReview({ plan, onChange }: { plan: Plan; onChange: (ops: Pla
               {op.dimensionIds.map(id => {
                 const d = dimById.get(id)
                 return d ? (
-                  <span key={id} className={`font-mono text-[10px] rounded px-1 py-0.5 ${d.isCritical ? 'bg-amber-100 text-amber-800' : 'bg-muted'}`} title={d.dimensionName}>
+                  <span key={id} className={`font-mono text-2xs rounded px-1 py-0.5 ${d.isCritical ? 'bg-amber-100 text-amber-800' : 'bg-muted'}`} title={d.dimensionName}>
                     {d.balloonNo ? `#${d.balloonNo}` : d.dimensionName}
                   </span>
                 ) : null
@@ -865,8 +865,8 @@ export function PlanReview({ plan, onChange }: { plan: Plan; onChange: (ops: Pla
                         {(t.specification || t.insertGrade) && <span className="text-muted-foreground">{[t.specification, t.insertGrade].filter(Boolean).join(' · ')}</span>}
                         {t.expectedLifePieces != null && <span className="text-muted-foreground">life {t.expectedLifePieces} pcs</span>}
                         {t.existingToolCode
-                          ? <Badge variant="outline" className="text-[10px]">{t.existingToolCode}</Badge>
-                          : <Badge variant="info" className="text-[10px]">new tool</Badge>}
+                          ? <Badge variant="outline" className="text-2xs">{t.existingToolCode}</Badge>
+                          : <Badge variant="info" className="text-2xs">new tool</Badge>}
                       </li>
                     ))}
                   </ul>
@@ -1184,10 +1184,10 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
             <span key={r.id} className="inline-flex items-center gap-1.5 rounded-md border bg-muted/30 px-2 py-1">
               <span className="text-muted-foreground">{r.operationCount} ops · NC {r.withProgram}/{r.machiningOps}</span>
               {r.needsReview
-                ? <Badge className="h-5 bg-yellow-100 text-[10px] text-yellow-800 border-yellow-200">needs review</Badge>
+                ? <Badge className="h-5 bg-yellow-100 text-2xs text-yellow-800 border-yellow-200">needs review</Badge>
                 : r.approvedAt
-                  ? <Badge className="h-5 bg-green-100 text-[10px] text-green-700 border-green-200">approved</Badge>
-                  : <Badge variant="secondary" className="h-5 text-[10px]">draft</Badge>}
+                  ? <Badge className="h-5 bg-green-100 text-2xs text-green-700 border-green-200">approved</Badge>
+                  : <Badge variant="secondary" className="h-5 text-2xs">draft</Badge>}
             </span>
           ))}
           {onRoutingCreated && <button type="button" className="ml-auto text-primary hover:underline" onClick={onRoutingCreated}>Open routing & NC →</button>}

@@ -69,9 +69,16 @@ const config: Config = {
         'accordion-down': 'accordion-down 0.2s ease-out',
         'accordion-up': 'accordion-up 0.2s ease-out',
       },
+      // One type system for the whole app: Inter for all text and headings, JetBrains Mono for codes / serials /
+      // numbers (WO-26-00012, LAT-001, PL-26-00011-007) so they read the same on every device
       fontFamily: {
         sans:    ['Inter', 'system-ui', 'sans-serif'],
-        heading: ['Poppins', 'Inter', 'system-ui', 'sans-serif'],
+        heading: ['Inter', 'system-ui', 'sans-serif'],
+        mono:    ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
+      },
+      // The type scale: 2xs (11px) for tiny labels, then Tailwind's xs 12 · sm 14 · base 16 · lg 18 · xl 20 · 2xl 24 …
+      fontSize: {
+        '2xs': ['0.6875rem', { lineHeight: '1rem' }],
       },
     },
   },

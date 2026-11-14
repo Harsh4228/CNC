@@ -93,7 +93,7 @@ function JcTile({ jc, onClick, onPlan }: { jc: JobCardRow; onClick: () => void; 
 
       {/* Priority */}
       {jc.priority && PRIORITY_STYLE[jc.priority] && (
-        <span className={cn('mb-2 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold uppercase', PRIORITY_STYLE[jc.priority])}>
+        <span className={cn('mb-2 inline-block rounded px-1.5 py-0.5 text-2xs font-bold uppercase', PRIORITY_STYLE[jc.priority])}>
           {jc.priority}
         </span>
       )}

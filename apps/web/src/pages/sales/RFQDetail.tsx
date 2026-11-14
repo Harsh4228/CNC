@@ -235,7 +235,7 @@ export default function RFQDetail() {
                               <span className="font-mono font-medium">{primaryDrawing.drawingNo}</span>
                               {primaryDrawing.title && <span> — {primaryDrawing.title}</span>}
                               {primaryDrawing.currentRevision && <span className="text-muted-foreground"> · Rev {primaryDrawing.currentRevision}</span>}
-                              {primaryDrawing.isPrimary && <Badge variant="outline" className="ml-1.5 text-[10px]">Primary</Badge>}
+                              {primaryDrawing.isPrimary && <Badge variant="outline" className="ml-1.5 text-2xs">Primary</Badge>}
                             </>
                           ) : <span className="text-amber-700">no drawing on this item</span>}
                         </div>

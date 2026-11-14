@@ -29,7 +29,8 @@ const jcId = validate({ params: jobCardParams })
 const task = <T extends z.ZodTypeAny>(body: T) => validate({ params: taskParams, body })
 
 // ── Live machine board ───────────────────────────────────────────────────────
-router.get('/live', viewer, liveController.getLiveBoard)
+// Also on the management dashboard (Machines now): readable with the dashboard right too
+router.get('/live', requirePermission('production.view', 'dashboard.view'), liveController.getLiveBoard)
 
 // ── Tasks: work order board, planning, machine queues, first-off, outsourcing (docs/production-tasks.md) ──
 router.get('/work-orders/:id/board', viewer, woId, taskController.board)
