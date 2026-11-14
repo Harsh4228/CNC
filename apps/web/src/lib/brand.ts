@@ -7,9 +7,9 @@
 import { useSyncExternalStore } from 'react'
 import { create } from 'zustand'
 
-export const DEFAULT_PLATFORM_NAME = 'Cellbe MES'
+export const DEFAULT_PLATFORM_NAME = 'SpindleIQ'
 /** The product's own artwork, used until a super admin uploads another logo (Super admins → Branding) */
-export const DEFAULT_PLATFORM_LOGO = '/brand/cellbe-logo.svg'
+export const DEFAULT_PLATFORM_LOGO = '/brand/spindleiq-logo.svg'
 export const DEFAULT_PLATFORM_MARK = '/brand/cellbe-mark.svg'
 
 export interface Brand {

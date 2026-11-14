@@ -1,4 +1,4 @@
-// Who the user sees: the PLATFORM brand (your product — e.g. "Cellbe MES" — on the home page, sign-up, the
+// Who the user sees: the PLATFORM brand (your product — e.g. "SpindleIQ" — on the home page, sign-up, the
 // super admin panel and the main sign-in) or a COMPANY's brand (its name and logo, set by its admin in
 // Admin → Company settings) everywhere inside that company: sign-in on its address, tablet, portal, sidebar,
 // prints. A company without a logo shows the platform brand.
@@ -14,7 +14,7 @@ import { runInTenant, type TenantContext } from './context'
 import { getTenantSettings } from '@/modules/admin/tenantSettings'
 import { AppError } from '@/middleware/errorHandler'
 
-export const DEFAULT_PLATFORM_NAME = 'Cellbe MES'
+export const DEFAULT_PLATFORM_NAME = 'SpindleIQ'
 const KEY = 'branding'
 const CACHE_MS = 60_000
 /** Logos up to ~1 MB of image (base64 grows it by a third) */

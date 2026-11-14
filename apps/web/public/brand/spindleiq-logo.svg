@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 34" role="img" aria-label="SpindleIQ by Cellbe">
+  <title>SpindleIQ by Cellbe</title>
+  <g fill="#4C6BFF" transform="translate(2 4)">
+    <rect x="0" y="0" width="7" height="7"/>
+    <rect x="9.5" y="0" width="7" height="7" opacity=".5"/>
+    <rect x="0" y="9.5" width="7" height="7" opacity=".5"/>
+    <rect x="9.5" y="9.5" width="7" height="7"/>
+    <rect x="19" y="9.5" width="7" height="7" opacity=".3"/>
+    <rect x="9.5" y="19" width="7" height="7" opacity=".3"/>
+  </g>
+  <text x="36" y="21" font-family="Inter, 'Segoe UI', Arial, Helvetica, sans-serif" font-size="21" font-weight="800" letter-spacing="-0.5" fill="#08090B">Spindle<tspan fill="#4C6BFF">IQ</tspan></text>
+  <text x="37" y="32" font-family="Inter, 'Segoe UI', Arial, Helvetica, sans-serif" font-size="8.5" font-weight="600" letter-spacing="0.4" fill="#6B7280">BY CELLBE</text>
+</svg>

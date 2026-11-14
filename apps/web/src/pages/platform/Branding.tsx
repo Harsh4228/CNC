@@ -62,7 +62,7 @@ export default function Branding() {
         </CardHeader>
         <CardContent>
           <form className="grid max-w-2xl gap-4" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
-            <FormField label="Product name" required hint="e.g. Cellbe MES">
+            <FormField label="Product name" required hint="e.g. SpindleIQ">
               <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
             </FormField>
             <FormField label="Tagline" hint="Optional — one short line under the name">

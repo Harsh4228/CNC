@@ -19,10 +19,10 @@ describe('BrandLogo', () => {
   })
 
   test('the product logo, with accessible text and bounded proportions', () => {
-    useBrandStore.setState({ platform: { name: 'Cellbe MES', logoUrl: '/brand/cellbe.png' } })
+    useBrandStore.setState({ platform: { name: 'SpindleIQ', logoUrl: '/brand/cellbe.png' } })
     const markup = renderToStaticMarkup(<BrandLogo />)
     expect(markup).toContain('/brand/cellbe.png')
-    expect(markup).toContain('alt="Cellbe MES"')
+    expect(markup).toContain('alt="SpindleIQ"')
     expect(markup).toContain('max-w-full')
     expect(markup).toContain('object-contain')
     expect(markup).toContain('draggable="false"')
@@ -31,7 +31,7 @@ describe('BrandLogo', () => {
 
   test('inside a company its own logo and name win; the home page keeps the product brand', () => {
     useBrandStore.setState({
-      platform: { name: 'Cellbe MES', logoUrl: '/brand/cellbe.png' },
+      platform: { name: 'SpindleIQ', logoUrl: '/brand/cellbe.png' },
       company: { code: 'acme', name: 'Acme Precision', logoUrl: '/api/v1/platform/public/company/logo?code=acme&v=1' },
     })
     const inside = renderToStaticMarkup(<BrandLogo />)
@@ -42,7 +42,7 @@ describe('BrandLogo', () => {
 
   test('a company without a logo shows its name as a mark, not the product logo', () => {
     useBrandStore.setState({
-      platform: { name: 'Cellbe MES', logoUrl: '/brand/cellbe.png' },
+      platform: { name: 'SpindleIQ', logoUrl: '/brand/cellbe.png' },
       company: { code: 'acme', name: 'Acme Precision', logoUrl: null },
     })
     const markup = renderToStaticMarkup(<BrandLogo variant="mark" className="h-9 w-9" />)
@@ -59,14 +59,14 @@ describe('BrandLogo', () => {
   })
 
   test('document letterheads can explicitly disable animation', () => {
-    useBrandStore.setState({ platform: { name: 'Cellbe MES', logoUrl: '/brand/cellbe.png' } })
+    useBrandStore.setState({ platform: { name: 'SpindleIQ', logoUrl: '/brand/cellbe.png' } })
     const markup = renderToStaticMarkup(<BrandLogo animated={false} />)
     expect(markup).toContain('brand-logo')
     expect(markup).not.toContain('brand-logo-animated')
   })
 
   test('CNC loaders keep the logo upright inside the animated machine ring', () => {
-    useBrandStore.setState({ platform: { name: 'Cellbe MES', logoUrl: '/brand/cellbe.png' } })
+    useBrandStore.setState({ platform: { name: 'SpindleIQ', logoUrl: '/brand/cellbe.png' } })
     const markup = renderToStaticMarkup(<MachineLoader size="sm" />)
     expect(markup).toContain('/brand/cellbe.png')
     expect(markup).toContain('-translate-x-1/2')
