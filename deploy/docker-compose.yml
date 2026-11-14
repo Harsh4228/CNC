@@ -74,9 +74,32 @@ services:
         done
     networks: [internal]
 
+  # Front door when this server runs only CNC MES (COMPOSE_PROFILES=standalone in deploy/.env): HTTPS for
+  # APP_BASE_DOMAIN and every company subdomain. Off when CellMate's Caddy serves CNC instead.
+  caddy:
+    image: caddy:2.8.4
+    profiles: [standalone]
+    restart: unless-stopped
+    depends_on: [cnc-api]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      CNC_DOMAIN: ${APP_BASE_DOMAIN:?set APP_BASE_DOMAIN in deploy/.env}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/cnc.caddy:/etc/caddy/cnc.caddy:ro
+      - ./web-dist:/srv/cnc:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [web]
+
 volumes:
   cnc-pg:
   cnc-uploads:
+  caddy-data:
+  caddy-config:
 
 networks:
   internal:

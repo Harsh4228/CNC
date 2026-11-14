@@ -1,0 +1,10 @@
+# Standalone front door for CNC MES (docker compose profile "standalone": the server runs only CNC MES).
+# When CellMate's Caddy becomes the front door, switch the profile off and follow deploy/README.md §1.
+{
+	# Company subdomains get a certificate on first visit — only after the API confirms the company exists
+	on_demand_tls {
+		ask http://cnc-api:4000/api/v1/platform/public/tls-check
+	}
+}
+
+import /etc/caddy/cnc.caddy

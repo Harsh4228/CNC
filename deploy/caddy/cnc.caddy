@@ -1,5 +1,7 @@
-# CNC MES for CellMate's Caddy. Copy to /opt/cellmate/infra/sites/cnc.caddy and replace mes.example.com with
-# your domain (the same value as APP_BASE_DOMAIN in deploy/.env).
+# CNC MES site for Caddy. The domain comes from the CNC_DOMAIN environment variable (= APP_BASE_DOMAIN in
+# deploy/.env, e.g. mes.cellbe.in). Used by the standalone Caddy in deploy/docker-compose.yml (profile
+# "standalone"), or copied to /opt/cellmate/infra/sites/ when CellMate's Caddy is the front door (then give that
+# Caddy CNC_DOMAIN too).
 #
 #   mes.example.com        sign-up page, super admin panel (/platform), sign-in with a company code
 #   <code>.mes.example.com each company's own address (sign-in page already knows the company)
@@ -41,11 +43,11 @@
 	}
 }
 
-mes.example.com {
+{$CNC_DOMAIN} {
 	import cnc_app
 }
 
-*.mes.example.com {
+*.{$CNC_DOMAIN} {
 	tls {
 		on_demand
 	}

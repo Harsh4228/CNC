@@ -28,6 +28,20 @@ cnc-backup: every night, each database dumped separately + all uploads → deplo
 - **Limits**: max active users, max machines (`402` with a clear message when full).
 - **Suspend**: everyone of that company is signed out at once; nothing is deleted.
 
+## 0. Only CNC MES on the server (standalone — the current setup, mes.cellbe.in)
+
+CNC MES runs with its own HTTPS front door (the `caddy` service, profile `standalone`). Skip §1; do §2 and §3–§7.
+Later, when CellMate moves to this server, set `COMPOSE_PROFILES=` (empty), restart, and do §1 so CellMate's
+Caddy serves both (pass `CNC_DOMAIN=mes.cellbe.in` to that Caddy).
+
+```bash
+# once, as root on a fresh Ubuntu 24.04
+apt update && apt -y upgrade
+curl -fsSL https://get.docker.com | sh                 # Docker Engine + compose plugin
+ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp && ufw allow 443/udp && ufw --force enable
+docker network create web
+```
+
 ## 1. Changes in CellMate (`/opt/cellmate/infra`)
 
 1. `Caddyfile`: put this at the very top (global options), and this as the last line:
