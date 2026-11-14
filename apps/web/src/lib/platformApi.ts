@@ -132,6 +132,7 @@ export const platformApi = {
 
   // Companies
   modules: () => d<ModuleDef[]>(http.get('/modules')),
+  saveBranding: (input: { name: string; tagline?: string | null; logo?: string | null }) => d<{ name: string; logoUrl: string | null }>(http.put('/branding', input)),
   features: () => d<FeatureDef[]>(http.get('/features')),
   stats: () => d<{ byStatus: Partial<Record<TenantStatus, number>>; endingWithin7Days: number; total: number }>(http.get('/stats')),
   tenants: (params: { status?: TenantStatus; q?: string }) => d<Tenant[]>(http.get('/tenants', { params })),

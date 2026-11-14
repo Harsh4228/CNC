@@ -14,6 +14,7 @@ import { platformDb } from './db'
 import { platformAdmins, platformAudit, tenants, TENANT_STATUSES } from './schema'
 import { MODULES } from './modules'
 import { FEATURES } from './features'
+import { publicCompanyBrand, getCompanyBrand, sendLogo, publicPlatformBrand, getPlatformBrand, savePlatformBrand } from './branding'
 import { normalizeSlug, findTenant, SLUG_RE } from './registry'
 import { requirePlatformAdmin, setPlatformCookie, clearPlatformCookie } from './adminAuth'
 import { subdomainTenant } from './tenantMiddleware'
@@ -89,8 +90,26 @@ router.get('/public/company', lookupLimiter, async (req, res, next) => {
     const slug = normalizeSlug(req.query.code) || subdomainTenant(req.hostname)
     const t = slug ? await findTenant(slug) : null
     if (!t || t.status !== 'ACTIVE') throw new AppError('Company code not found', 404, 'TENANT_UNKNOWN')
-    success(res, { code: t.ctx.slug, name: t.ctx.name })
+    success(res, await publicCompanyBrand(t.ctx))
   } catch (err) { next(err) }
+})
+
+/** A company's logo (its sign-in page, tablet, portal and screens show it — before and after sign-in). */
+router.get('/public/company/logo', async (req, res, next) => {
+  try {
+    const slug = normalizeSlug(req.query.code) || subdomainTenant(req.hostname)
+    const t = slug ? await findTenant(slug) : null
+    if (!t || !['ACTIVE', 'SUSPENDED'].includes(t.status)) { res.status(404).end(); return }
+    sendLogo(res, (await getCompanyBrand(t.ctx)).logo, !!req.query.v)
+  } catch (err) { next(err) }
+})
+
+/** The product's own name and logo (home page, sign-up, super admin panel, main sign-in). */
+router.get('/public/branding', async (_req, res, next) => {
+  try { success(res, await publicPlatformBrand()) } catch (err) { next(err) }
+})
+router.get('/public/branding/logo', async (req, res, next) => {
+  try { sendLogo(res, (await getPlatformBrand()).logo, !!req.query.v) } catch (err) { next(err) }
 })
 
 /**
@@ -229,6 +248,20 @@ router.post('/auth/change-password',
 // ── Companies ────────────────────────────────────────────────────────────────
 
 router.get('/modules', (_req, res) => success(res, MODULES))
+
+// The product's brand (Super admins → Branding)
+router.put('/branding', validate({ body: z.object({
+  name: text(80).min(2, 'Enter the product name'),
+  tagline: optText(160).optional(),
+  /** data:image/...;base64 — null removes the logo, absent keeps it */
+  logo: z.string().max(1_500_000).nullable().optional(),
+}) }), async (req, res, next) => {
+  try {
+    const brand = await savePlatformBrand(req.body)
+    await platformDb.insert(platformAudit).values({ action: 'PLATFORM_BRANDING_CHANGED', adminId: req.platformAdmin!.id, ip: ip(req), details: { name: brand.name, logo: !!brand.logoUrl } })
+    success(res, brand, 'Branding saved')
+  } catch (err) { next(err) }
+})
 /** Features inside modules, grouped by module, for the company page (paths are internal — not sent) */
 router.get('/features', (_req, res) => success(res, FEATURES.map(({ key, module, label, required }) => ({ key, module, label, required: !!required }))))
 router.get('/stats', async (_req, res, next) => { try { success(res, await svc.stats()) } catch (err) { next(err) } })

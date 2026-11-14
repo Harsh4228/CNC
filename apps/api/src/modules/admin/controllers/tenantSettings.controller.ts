@@ -3,6 +3,8 @@ import { success } from '@/utils/response'
 import { TENANT_SETTING_KEYS, type TenantSettingField } from '../admin.validation'
 import { upsertConfig } from '../admin.helpers'
 import { getTenantSettings } from '../tenantSettings'
+import { forgetCompanyBrand } from '@/platform/branding'
+import { currentTenant } from '@/platform/context'
 
 export const tenantSettingsController = {
   get: async (_req: Request, res: Response, next: NextFunction) => {
@@ -21,6 +23,8 @@ export const tenantSettingsController = {
         await upsertConfig(TENANT_SETTING_KEYS[field], value, 'COMPANY', updatedBy)
       }
       const settings = await getTenantSettings()
+      // The new name / logo show at once on sign-in pages and in every screen of this company
+      forgetCompanyBrand(currentTenant().slug)
       success(res, settings, 'Settings updated')
     } catch (err) { next(err) }
   },

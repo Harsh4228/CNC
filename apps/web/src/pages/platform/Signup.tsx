@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/shared/FormField'
 import { platformApi, errorMessage } from '@/lib/platformApi'
 import { setCompanyCode } from '@/lib/company'
+import { BrandLogo } from '@/components/shared/BrandLogo'
 
 const CODE_RE = /^[a-z][a-z0-9-]{1,30}[a-z0-9]$/
 
@@ -109,6 +110,7 @@ export default function Signup() {
     <div className="min-h-screen bg-muted/30 px-4 py-10">
       <div className="mx-auto w-full max-w-2xl">
         <div className="mb-6">
+          <BrandLogo scope="platform" animated={false} className="mb-5 h-9" />
           <h1 className="text-2xl font-semibold">Register your company</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Tell us about your shop. Once approved you get your own workspace — your data is never shared with any other company.

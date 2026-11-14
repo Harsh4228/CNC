@@ -2,6 +2,7 @@
 // a sign-up never fails because mail is not set up. Sending never throws into the caller.
 import nodemailer from 'nodemailer'
 import { env } from '@/config/env'
+import { getPlatformBrand, DEFAULT_PLATFORM_NAME } from './branding'
 
 const transport = env.SMTP_HOST
   ? nodemailer.createTransport({
@@ -16,9 +17,12 @@ const escape = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '
 
 export interface Mail { to: string | string[]; subject: string; lines: string[] }
 
-export const sendMail = async ({ to, subject, lines }: Mail) => {
+export const sendMail = async ({ to, subject, lines: body }: Mail) => {
   const recipients = (Array.isArray(to) ? to : to.split(',')).map(s => s.trim()).filter(Boolean)
   if (!recipients.length) return
+  // Every e-mail is signed with the product's name (Super admins → Branding)
+  const brand = await getPlatformBrand().catch(() => ({ name: DEFAULT_PLATFORM_NAME }))
+  const lines = [...body, '', `— ${brand.name}`]
   if (!transport) {
     console.log(`[mail] (SMTP not configured) to ${recipients.join(', ')}: ${subject}\n  ${lines.join('\n  ')}`)
     return

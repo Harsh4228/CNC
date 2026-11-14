@@ -75,6 +75,13 @@ export const platformAdmins = pgTable('platform_admins', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
+/** Platform-wide settings set in the super admin panel (key → JSON value), e.g. the product's name and logo. */
+export const platformSettings = pgTable('platform_settings', {
+  key: varchar('key', { length: 100 }).primaryKey(),
+  value: jsonb('value'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
 /** Super admin "Forgot password": one-time e-mailed link, only its SHA-256 stored, 30 minutes. */
 export const platformPasswordResets = pgTable('platform_password_resets', {
   id: uuid('id').primaryKey().defaultRandom(),

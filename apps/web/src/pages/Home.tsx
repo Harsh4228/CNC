@@ -8,6 +8,7 @@ import {
 import { useAuth } from '@/hooks/useAuth'
 import { homePathFor } from '@/hooks/usePermissions'
 import { BrandLogo } from '@/components/shared/BrandLogo'
+import { useBrand } from '@/lib/brand'
 
 /* ── Animate on scroll helper ─────────────── */
 function FadeUp({ children, delay = 0, className = '' }: { children: React.ReactNode; delay?: number; className?: string }) {
@@ -119,6 +120,7 @@ function CNCMachine() {
 
 /* ── Main ─────────────────────────────────── */
 export default function Home() {
+  const platformName = useBrand('platform').name
   const { isAuthenticated, user } = useAuth()
 
   // Authenticated users skip the homepage and go to their dashboard
@@ -153,7 +155,7 @@ export default function Home() {
       {/* ── Nav bar ──────────────────────────────── */}
       <header className="fixed top-0 left-0 right-0 z-50 flex h-16 items-center justify-between px-6 bg-white/90 backdrop-blur border-b border-border">
         <div className="min-w-0 pr-4">
-          <BrandLogo className="h-10 max-w-[200px]" />
+          <BrandLogo scope="platform" className="h-10 max-w-[200px]" />
         </div>
         <Link
           to="/login"
@@ -340,7 +342,7 @@ export default function Home() {
       {/* ── Footer ───────────────────────────────── */}
       <footer className="border-t border-border py-6 bg-white">
         <p className="text-center text-xs text-muted-foreground">
-          © 2026 CNC MES · Manufacturing Execution System
+          © {new Date().getFullYear()} {platformName} · Manufacturing Execution System
         </p>
       </footer>
     </div>

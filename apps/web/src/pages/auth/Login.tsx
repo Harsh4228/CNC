@@ -19,6 +19,7 @@ import { homePathFor } from '@/hooks/usePermissions'
 import { toast } from '@/components/ui/use-toast'
 import { BrandLogo } from '@/components/shared/BrandLogo'
 import { getCompanyCode, setCompanyCode, lookupCompany, normalizeCode, isValidCode, type CompanyLookup } from '@/lib/company'
+import { useBrand } from '@/lib/brand'
 
 const schema = z.object({
   company: z.string().trim().toLowerCase().refine(isValidCode, 'Enter the company code you were given'),
@@ -45,8 +46,11 @@ export default function Login() {
   // On a company's own address (<code>.<domain>) the company is known; elsewhere its code is typed
   const [fromAddress, setFromAddress] = useState<CompanyLookup | null>(null)
   const [company, setCompany] = useState<CompanyLookup | null>(null)
-  const displayName = (fromAddress ?? company)?.name || 'CNC MES'
-  const logo_url: string | undefined = undefined
+  const platformBrand = useBrand('platform')
+  const known = fromAddress ?? company
+  const displayName = known?.name || platformBrand.name
+  // A known company without a logo shows its name (null), never the product's or another company's artwork
+  const brandLogo = known ? (known.logoUrl ?? null) : undefined
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const reason = REASONS[params.get('reason') ?? '']
@@ -125,7 +129,7 @@ export default function Login() {
           {/* Top: logo + name */}
           <div>
             <div className="flex items-center gap-3 mb-8">
-              <BrandLogo variant="mark" src={logo_url} name={displayName} className="h-12 w-12 rounded-xl bg-white p-1.5" />
+              <BrandLogo variant="mark" src={brandLogo} scope={known ? 'company' : 'platform'} name={displayName} className="h-12 w-12 rounded-xl bg-white p-1.5" />
               <div className="min-w-0">
                 <p className="font-bold text-white leading-tight">{displayName}</p>
                 <p className="text-xs text-white/60">Manufacturing Execution System</p>
@@ -154,13 +158,13 @@ export default function Login() {
           </div>
 
           {/* Bottom: copyright */}
-          <p className="text-xs text-white/40">© 2026 CNC MES</p>
+          <p className="text-xs text-white/40">© {new Date().getFullYear()} {platformBrand.name}</p>
         </div>
 
         {/* Right form panel */}
         <div className="flex-1 bg-card rounded-r-xl rounded-l-xl md:rounded-l-none p-8 md:p-10 flex flex-col justify-center">
           <BrandLogo
-            src={logo_url}
+            src={brandLogo} scope={known ? 'company' : 'platform'}
             name={displayName}
             className="mb-6 h-12 max-w-[200px] self-start md:hidden"
           />
@@ -234,7 +238,7 @@ export default function Login() {
             Your username and first password come from HR or your administrator.
           </p>
           <p className="mt-2 text-center text-xs text-muted-foreground">
-            New to CNC MES? <Link to="/signup" className="font-medium text-primary hover:underline">Register your company</Link>
+            New to {platformBrand.name}? <Link to="/signup" className="font-medium text-primary hover:underline">Register your company</Link>
           </p>
           <div className="mt-4 border-t pt-4 text-center">
             <p className="text-xs text-muted-foreground mb-2">On a shop-floor tablet?</p>

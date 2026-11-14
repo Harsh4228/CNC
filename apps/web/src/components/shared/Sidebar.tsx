@@ -15,7 +15,7 @@ import { useQuery } from '@tanstack/react-query'
 import { storesApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { usePermissions, useHiddenPath } from '@/hooks/usePermissions'
-import { useTenantSettings } from '@/hooks/useTenantSettings'
+import { useBrand } from '@/lib/brand'
 import { BrandLogo } from './BrandLogo'
 
 interface NavItem {
@@ -376,8 +376,7 @@ interface SidebarProps {
 export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProps) {
   const { pathname } = useLocation()
   const [expandedGroup, setExpandedGroup] = useState(() => activeGroupForPath(pathname))
-  const { company_name, logo_url } = useTenantSettings()
-  const displayName = company_name || 'Globe Overseas'
+  const { name: displayName, logoUrl } = useBrand('company')
 
   useEffect(() => {
     setExpandedGroup(activeGroupForPath(pathname))
@@ -404,7 +403,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
       )}>
         {/* Logo → home */}
         <Link to="/" className={cn('flex items-center gap-2.5 flex-1 min-w-0', collapsed && 'flex-none')}>
-          <BrandLogo variant="mark" src={logo_url} name={displayName} className="h-9 w-9 rounded-lg bg-white p-1" />
+          <BrandLogo variant="mark" src={logoUrl ?? null} name={displayName} className="h-9 w-9 rounded-lg bg-white p-1" />
           {!collapsed && (
             <div className="leading-tight min-w-0">
               <p className="text-sm font-semibold text-white truncate">{displayName}</p>

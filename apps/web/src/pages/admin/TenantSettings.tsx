@@ -116,6 +116,8 @@ export default function TenantSettings() {
   const saveMutation = useMutation({
     mutationFn: adminApi.updateTenantSettings,
     onSuccess: () => {
+      // New name / logo: sign-in pages, sidebar and prints pick them up now
+      void qc.invalidateQueries({ queryKey: ['brand'] })
       qc.invalidateQueries({ queryKey: ['tenant-settings'] })
       toast({ title: 'Settings saved' })
     },

@@ -16,6 +16,7 @@ import {
   newTotpSecret, verifyTotp, encryptSecret, decryptSecret, enrolment, newRecoveryCodes, useRecoveryCode, looksLikeTotp,
 } from '@/utils/totp'
 import { auditSafely } from './audit'
+import { getPlatformBrand } from '@/platform/branding'
 import { revokeUserSessions } from './session'
 
 const MFA_AUDIENCE = 'mfa'
@@ -79,7 +80,7 @@ export const startMfaSetup = async (userId: string) => {
   if (u.mfaEnabledAt) throw new AppError('Two-step sign-in is already on', 409)
   const secret = newTotpSecret()
   await db.update(users).set({ mfaSecret: encryptSecret(secret), mfaLastStep: null }).where(eq(users.id, userId))
-  return enrolment(`CNC MES · ${currentTenant().name}`, u.username ?? u.email ?? 'account', secret)
+  return enrolment(`${(await getPlatformBrand()).name} · ${currentTenant().name}`, u.username ?? u.email ?? 'account', secret)
 }
 
 /** Step 2: the first code from the app proves it is set up; recovery codes are shown once. */

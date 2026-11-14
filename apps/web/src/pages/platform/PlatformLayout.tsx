@@ -1,19 +1,22 @@
 import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, LayoutDashboard, Loader2, LogOut, ScrollText, ShieldCheck } from 'lucide-react'
+import { Building2, LayoutDashboard, Loader2, LogOut, Palette, ScrollText, ShieldCheck } from 'lucide-react'
 import { platformApi } from '@/lib/platformApi'
 import { cn } from '@/lib/utils'
+import { useBrand } from '@/lib/brand'
 
 const NAV = [
   { to: '/platform', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/platform/companies', label: 'Companies', icon: Building2 },
   { to: '/platform/admins', label: 'Super admins', icon: ShieldCheck },
+  { to: '/platform/branding', label: 'Branding', icon: Palette },
   { to: '/platform/activity', label: 'Activity log', icon: ScrollText },
 ]
 
 /** Super admin panel frame: separate sign-in (platform cookie), its own navigation. */
 export default function PlatformLayout() {
   const { pathname } = useLocation()
+  const platformName = useBrand('platform').name
   const me = useQuery({ queryKey: ['platform', 'me'], queryFn: platformApi.me, retry: false, staleTime: 60_000 })
 
   if (me.isLoading) {
@@ -32,7 +35,7 @@ export default function PlatformLayout() {
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
           <div className="flex items-center gap-2 font-semibold">
             <ShieldCheck className="h-5 w-5 text-primary" />
-            <span className="hidden sm:inline">CNC MES · Super admin</span>
+            <span className="hidden sm:inline">{platformName} · Super admin</span>
           </div>
           <nav className="flex flex-1 gap-1 overflow-x-auto" aria-label="Super admin">
             {NAV.map(({ to, label, icon: Icon, end }) => (

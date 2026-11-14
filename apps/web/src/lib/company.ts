@@ -32,7 +32,7 @@ try {
   if (fromUrl && isValidCode(normalizeCode(fromUrl))) setCompanyCode(fromUrl)
 } catch { /* not in a browser */ }
 
-export interface CompanyLookup { code: string; name: string }
+export interface CompanyLookup { code: string; name: string; /** the company's own logo (null = none uploaded) */ logoUrl?: string | null }
 
 const publicHttp = axios.create({ baseURL: import.meta.env.VITE_API_URL || '/api/v1', timeout: 10_000 })
 

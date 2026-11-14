@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
 import { platformApi, errorMessage, type PlatformAdmin } from '@/lib/platformApi'
 import { MfaCodeStep } from '@/components/auth/MfaCodeStep'
+import { BrandLogo } from '@/components/shared/BrandLogo'
 
 export default function PlatformLogin() {
   const navigate = useNavigate()
@@ -53,6 +54,7 @@ export default function PlatformLogin() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4">
       <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border bg-card p-6 shadow-sm">
+        <BrandLogo scope="platform" animated={false} className="h-8" />
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
             <ShieldCheck className="h-5 w-5" />

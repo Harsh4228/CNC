@@ -11,6 +11,7 @@ import {
 } from '@/utils/totp'
 import { platformDb } from './db'
 import { platformAdmins, platformAudit } from './schema'
+import { getPlatformBrand } from './branding'
 
 const KEY = crypto.createHmac('sha256', env.JWT_SECRET).update('cnc-platform-mfa-step-v1').digest('base64')
 const audit = (action: string, adminId: string, ip: string | null, details?: unknown) =>
@@ -58,7 +59,7 @@ export const startAdminMfaSetup = async (adminId: string) => {
   if (a.mfaEnabledAt) throw new AppError('Two-step sign-in is already on', 409)
   const secret = newTotpSecret()
   await platformDb.update(platformAdmins).set({ mfaSecret: encryptSecret(secret), mfaLastStep: null }).where(eq(platformAdmins.id, adminId))
-  return enrolment('CNC MES · Super admin', a.email, secret)
+  return enrolment(`${(await getPlatformBrand()).name} · Super admin`, a.email, secret)
 }
 
 export const enableAdminMfa = async (adminId: string, code: string, ip: string | null) => {
