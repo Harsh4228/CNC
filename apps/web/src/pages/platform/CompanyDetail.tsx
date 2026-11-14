@@ -197,7 +197,9 @@ export default function CompanyDetail() {
 
   const [dialog, setDialog] = useState<Pending>(null)
   const [reason, setReason] = useState('')
-  const [tempPassword, setTempPassword] = useState<{ login: string; password: string } | null>(null)
+  const [tempPassword, setTempPassword] = useState<{ login: string; name: string; password: string } | null>(null)
+  /** Which admin the one-time password is for — asked before anything is generated */
+  const [otpFor, setOtpFor] = useState<{ id: string; login: string; name: string } | null>(null)
   const [details, setDetails] = useState<DetailsForm | null>(null)
 
   const refresh = () => {
@@ -268,8 +270,9 @@ export default function CompanyDetail() {
     onError,
   })
   const reset = useMutation({
-    mutationFn: (u: { id: string; login: string }) => platformApi.resetAdminPassword(id, u.id).then((r) => ({ login: u.login, password: r.temporaryPassword })),
-    onSuccess: setTempPassword,
+    mutationFn: (u: { id: string; login: string; name: string }) =>
+      platformApi.resetAdminPassword(id, u.id).then((r) => ({ login: u.login, name: u.name, password: r.temporaryPassword })),
+    onSuccess: (r) => { setOtpFor(null); setTempPassword(r) },
     onError,
   })
 
@@ -388,7 +391,7 @@ export default function CompanyDetail() {
                             Reset 2-step
                           </Button>
                         )}
-                        <Button size="sm" variant="outline" disabled={reset.isPending} onClick={() => reset.mutate({ id: a.id, login })}>
+                        <Button size="sm" variant="outline" onClick={() => setOtpFor({ id: a.id, login: a.username ?? login, name: a.name ?? login })}>
                           <KeyRound className="mr-1.5 h-3.5 w-3.5" /> One-time password
                         </Button>
                       </span>
@@ -498,16 +501,38 @@ export default function CompanyDetail() {
         </DialogContent>
       </Dialog>
 
+      {/* Confirm WHO before generating — a click on the wrong row must not replace someone else's password */}
+      <Dialog open={!!otpFor} onOpenChange={(o) => { if (!o && !reset.isPending) setOtpFor(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>One-time password for {otpFor?.name}?</DialogTitle>
+            <DialogDescription>
+              Sign-in name <b className="font-mono text-foreground">{otpFor?.login}</b>. Their current password stops working and
+              they are signed out everywhere; with the new one they sign in once and choose their own.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOtpFor(null)} disabled={reset.isPending}>Cancel</Button>
+            <Button onClick={() => otpFor && reset.mutate(otpFor)} disabled={reset.isPending}>
+              {reset.isPending ? 'Creating…' : `Create for ${otpFor?.login}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!tempPassword} onOpenChange={(o) => { if (!o) setTempPassword(null) }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>One-time password</DialogTitle>
             <DialogDescription>
-              Give it to {tempPassword?.login} directly (not by e-mail). It works once: they set their own password at sign-in, and every other session of theirs has ended. It is not shown again.
+              For <b className="text-foreground">{tempPassword?.name}</b>. Give it to them directly (not by e-mail). It works once: they choose their own password at sign-in. It is not shown again.
             </DialogDescription>
           </DialogHeader>
           <div className="flex items-center gap-2">
-            <code className="flex-1 rounded bg-muted px-3 py-2 font-mono text-base">{tempPassword?.password}</code>
+            <div className="flex-1 space-y-2">
+              <p className="text-sm">Sign in as <code className="rounded bg-muted px-2 py-1 font-mono text-base font-semibold">{tempPassword?.login}</code></p>
+              <p className="text-sm">with <code className="rounded bg-muted px-2 py-1 font-mono text-base font-semibold">{tempPassword?.password}</code></p>
+            </div>
             <Button
               variant="outline"
               size="icon"

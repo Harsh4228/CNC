@@ -22,6 +22,7 @@ import { SignedInDevices } from './SignedInDevices'
 import { getInitials } from '@/lib/utils'
 import type { User as UserType } from '@/types'
 import { MfaSettings } from '@/components/auth/MfaSettings'
+import { OwnEmailCard } from '@/components/auth/OwnEmailCard'
 
 const pwSchema = z
   .object({
@@ -149,6 +150,8 @@ export default function Profile() {
           </form>
         </CardContent>
       </Card>
+
+      {storedUser?.role !== 'OPERATOR' && <OwnEmailCard />}
 
       {storedUser?.role !== 'OPERATOR' && (
         <MfaSettings

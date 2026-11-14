@@ -20,7 +20,7 @@ import { sendMail } from './mailer'
 import { removeTenantUploads } from './uploads'
 import { companyLink } from './urls'
 import { AppError } from '@/middleware/errorHandler'
-import { hashPassword } from '@/utils/password'
+import { hashPassword, readableTempPassword } from '@/utils/password'
 import { env } from '@/config/env'
 import { db } from '@/config/database'
 import { users, machines, employees, userSessions } from '@/db/schema'
@@ -357,7 +357,7 @@ export const resetCompanyAdminMfa = async (id: string, userId: string, actor: { 
 /** A one-time password for a company Admin who is locked out (must be changed at next sign-in). */
 export const resetCompanyAdminPassword = async (id: string, userId: string, actor: { adminId: string; ip: string | null }) => {
   const { t, ctx } = await activeContext(id)
-  const temporary = `${crypto.randomBytes(6).toString('base64url')}A1!`
+  const temporary = readableTempPassword()
   await runInTenant(ctx, async () => {
     const [u] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1)
     if (!u || u.role !== 'ADMIN') throw new AppError('Only an Admin login of this company can be reset here', 400)

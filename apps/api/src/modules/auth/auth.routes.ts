@@ -7,9 +7,10 @@ import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import { requestPasswordReset, resetPassword, checkResetToken, RESET_REQUESTED_MESSAGE } from './passwordReset'
 import { success } from '@/utils/response'
+import { setOwnEmail } from './ownEmail'
 import { mfaStatus, startMfaSetup, enableMfa, disableMfa, regenerateRecoveryCodes } from './mfa'
 import {
-  forgotPasswordSchema, resetPasswordSchema, resetTokenQuery, loginMfaSchema, mfaCodeSchema, mfaPasswordSchema,
+  ownEmailSchema, forgotPasswordSchema, resetPasswordSchema, resetTokenQuery, loginMfaSchema, mfaCodeSchema, mfaPasswordSchema,
   loginSchema, tabletLoginSchema, sessionBodySchema, changePasswordSchema, setInitialPasswordSchema,
   createUserSchema, updateUserSchema, listUsersQuery, userIdParams, emptyQuery,
 } from './auth.validation'
@@ -41,6 +42,10 @@ router.get('/sessions', authenticate, validate({ query: emptyQuery }), authContr
 router.post('/sessions/revoke-others', authenticate, validate({ body: sessionBodySchema }), authController.revokeOtherSessions)
 router.delete('/sessions/:id', authenticate, validate({ params: userIdParams }), authController.revokeSession)
 router.get('/me', authenticate, validate({ query: emptyQuery }), authController.me)
+// The user's own e-mail (Profile) — where "Forgot password" sends the link
+router.post('/me/email', authenticate, validate({ body: ownEmailSchema }), async (req, res, next) => {
+  try { success(res, await setOwnEmail(req.user!.userId, req.body.email, req.body.password, req.ip ?? null), 'E-mail saved') } catch (err) { next(err) }
+})
 // Two-step sign-in of the signed-in user (Profile)
 router.get('/mfa', authenticate, validate({ query: emptyQuery }), async (req, res, next) => {
   try { success(res, await mfaStatus(req.user!.userId)) } catch (err) { next(err) }

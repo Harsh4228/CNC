@@ -44,6 +44,7 @@ exports[`routes of every module stay the same 1`] = `
     "POST /sessions/revoke-others  handlers=3",
     "DELETE /sessions/:id  handlers=3",
     "GET /me  handlers=3",
+    "POST /me/email  handlers=3",
     "GET /mfa  handlers=3",
     "POST /mfa/setup  handlers=3",
     "POST /mfa/enable  handlers=3",

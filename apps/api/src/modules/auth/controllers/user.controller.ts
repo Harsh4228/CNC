@@ -4,7 +4,7 @@ import { and, count, desc, eq, ilike, or, sql, SQL } from 'drizzle-orm'
 import crypto from 'crypto'
 import { db } from '@/config/database'
 import { users, employees, userSessions } from '@/db/schema'
-import { hashPassword } from '@/utils/password'
+import { hashPassword, readableTempPassword } from '@/utils/password'
 import { success, paginated } from '@/utils/response'
 import { AppError } from '@/middleware/errorHandler'
 import { forgetUser, revokeUserSessions } from '../session'
@@ -159,7 +159,7 @@ export const userController = {
       await assertMayManageAccount(actor, id)
       const [target] = await db.select({ role: users.role }).from(users).where(eq(users.id, id)).limit(1)
       if (target?.role === 'OPERATOR') throw new AppError('Operators sign in on the tablet with a PIN, not a password: set a new tablet PIN instead', 422)
-      const tempPassword = `Tmp-${crypto.randomBytes(9).toString('base64url')}`
+      const tempPassword = readableTempPassword()
       const user = await setInitialPassword(db, id, tempPassword)
       // Never the password itself
       await auditSafely({ userId: actor.userId, action: 'PASSWORD_RESET', entityType: 'user', entityId: id, ipAddress: actor.ip, newValues: { mustChangePassword: true } })

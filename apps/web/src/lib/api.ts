@@ -237,6 +237,9 @@ export const authApi = {
   /** Second step: the code from the authenticator app (or a recovery code) */
   loginMfa: (mfaToken: string, code: string): Promise<SessionResponse> =>
     api.post('/auth/login/mfa', { mfaToken, code }, { 'axios-retry': { retries: 0 } } as object).then((r) => r.data),
+  /** The user's own e-mail for password resets (empty = remove); needs the current password */
+  setOwnEmail: (email: string, password: string): Promise<{ email: string | null }> =>
+    api.post('/auth/me/email', { email, password }).then((r) => r.data),
   mfaStatus: (): Promise<MfaStatus> => api.get('/auth/mfa').then((r) => r.data),
   mfaSetup: (): Promise<MfaEnrolment> => api.post('/auth/mfa/setup', {}).then((r) => r.data),
   mfaEnable: (code: string): Promise<{ recoveryCodes: string[] }> => api.post('/auth/mfa/enable', { code }).then((r) => r.data),

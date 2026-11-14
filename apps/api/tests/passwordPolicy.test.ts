@@ -40,3 +40,17 @@ describe('password policy', () => {
     expect(passwordProblem('roomy garage door', { name: 'Om Sai' })).toBeNull()
   })
 })
+
+describe('one-time passwords (read off a screen, typed by hand)', () => {
+  test('three groups of four, no look-alike characters, all different', async () => {
+    const { readableTempPassword } = await import('../src/utils/password')
+    const seen = new Set<string>()
+    for (let i = 0; i < 200; i++) {
+      const p = readableTempPassword()
+      expect(p).toMatch(/^[A-HJ-NP-Za-km-np-z2-9]{4}-[A-HJ-NP-Za-km-np-z2-9]{4}-[A-HJ-NP-Za-km-np-z2-9]{4}$/)
+      expect(p).not.toMatch(/[01OIl]/)
+      seen.add(p)
+    }
+    expect(seen.size).toBe(200)
+  })
+})

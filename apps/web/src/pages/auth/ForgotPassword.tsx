@@ -50,7 +50,9 @@ export default function ForgotPassword() {
               If this account has an e-mail address, a link to set a new password is on its way. It works for 30 minutes.
             </p>
             <p className="text-sm text-muted-foreground">
-              No e-mail on your account (for example an employee ID login)? Ask your HR or administrator to set a new password for you.
+              Accounts that sign in with an employee ID usually have <b>no e-mail</b>, so no link is sent. Then ask your HR or
+              administrator for a one-time password. After signing in, add your e-mail in <b>Profile → E-mail for password resets</b>
+              so you can do this yourself next time.
             </p>
             <Button asChild variant="outline" className="w-full"><Link to="/login">Back to sign in</Link></Button>
           </div>
