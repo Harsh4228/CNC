@@ -9,6 +9,7 @@ import { BrandLogo } from '@/components/shared/BrandLogo'
 import { authApi } from '@/lib/api'
 import { startSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
+import { CompanyGate } from '@/components/shared/CompanyGate'
 
 type Machine = { id: string; code: string; name: string; machineType: string; currentStatus: string }
 type Operator = { id: string; code: string; name: string; designation?: string; photoUrl?: string | null }
@@ -22,6 +23,14 @@ const STATUS_COLOR: Record<string, string> = {
 }
 
 export default function TabletLogin() {
+  return (
+    <CompanyGate subject="this tablet">
+      {(company, change) => <TabletSignIn companyName={company.name} onChangeCompany={change} />}
+    </CompanyGate>
+  )
+}
+
+function TabletSignIn({ companyName, onChangeCompany }: { companyName: string; onChangeCompany: () => void }) {
   const navigate = useNavigate()
   const [step, setStep] = useState(1)
   const [machines, setMachines] = useState<Machine[]>([])
@@ -106,10 +115,13 @@ export default function TabletLogin() {
             <ArrowLeft className="h-4 w-4" /> Back
           </Button>
         ) : (
-          <div />
+          <Button variant="ghost" size="sm" onClick={onChangeCompany} className="text-xs text-muted-foreground" title="Set this tablet up for another company">
+            Change company
+          </Button>
         )}
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-col items-center">
           <BrandLogo className="h-10 max-w-[160px]" />
+          <span className="truncate text-xs text-muted-foreground">{companyName}</span>
         </div>
         <div aria-live="polite" className="shrink-0 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">Step {step} / 4</div>
       </div>

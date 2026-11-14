@@ -10,7 +10,7 @@ import { emitToRole } from '@/sockets'
 import { success } from '@/utils/response'
 import { PERMISSION_KEYS, PRIVILEGED_PERMISSIONS } from '../permissions'
 import {
-  ADMIN_ROLE, isPrivilegedRole, permissionsOf, loadPermissions, getCatalog, listRoles, roleExists,
+  ADMIN_ROLE, isPrivilegedRole, permissionsOf, loadPermissions, inCompanyModules, getCatalog, listRoles, roleExists,
   assertMayEdit, mayGrant, type Actor,
 } from '../rolePermissions'
 
@@ -118,6 +118,10 @@ export const roleController = {
       const wanted = new Set(requested)
       const added = [...wanted].filter(p => !before.has(p))
       const removed = [...before].filter(p => !wanted.has(p))
+      const outsidePlan = added.filter(p => !inCompanyModules(p))
+      if (outsidePlan.length) {
+        throw new AppError(`These permissions belong to modules your company does not have: ${outsidePlan.join(', ')}`, 403)
+      }
       const notAllowed = [...added, ...removed].filter(p => !mayGrant(actor, p))
       if (notAllowed.length) {
         throw new AppError(`You can only give or take permissions you have yourself: ${notAllowed.join(', ')}`, 403)

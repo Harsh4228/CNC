@@ -4,6 +4,8 @@ import { error } from '../utils/response'
 import { sessionState, TOKEN_STALE } from '../modules/auth/session'
 import { portalAccessLive } from '../modules/portal/portalAccess'
 import { readFilesCookie } from '../modules/auth/sessionCookie'
+import { runInTenant, type TenantContext } from '../platform/context'
+import { usableTenant } from '../platform/registry'
 
 declare global {
   namespace Express {
@@ -117,11 +119,22 @@ export const requireFileAccess = async (req: Request, res: Response, next: NextF
   } catch {
     return denied('Your sign-in for files has expired: go back to the MES tab and open the file again.')
   }
+  let tenant: TenantContext
   try {
-    const check = await checkAccessToken(decoded)
+    tenant = await usableTenant(decoded.tid!)
+    const check = await runInTenant(tenant, () => checkAccessToken(decoded))
     if (!check.ok || check.kind !== 'staff' || decoded.mustChangePassword) return denied('Sign in to the MES to open this file.')
   } catch (err) {
     return next(err)
+  }
+  // Each company's files are in UPLOAD_DIR/<company>/; only the company adopted from the single-company install
+  // also has its older files directly in UPLOAD_DIR. Anything else is another company's file: not found.
+  const parts = req.path.split('/').filter(Boolean)
+  const own = parts.length >= 2 && parts[0] === tenant.slug
+  const legacy = parts.length === 1 && tenant.legacyRootUploads
+  if (!own && !legacy) {
+    res.status(404).type('text/plain').send('File not found.')
+    return
   }
   next()
 }

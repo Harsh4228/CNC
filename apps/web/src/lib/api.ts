@@ -4,6 +4,7 @@ import axiosRetry from 'axios-retry'
 import { useAuthStore } from '@/stores/auth.store'
 import { getAccessToken, renewSession, signOut, setOffline, isBusyError, SessionEndedError, type SessionResponse } from '@/lib/session'
 import { noteServerTime } from '@/lib/serverClock'
+import { getCompanyCode } from '@/lib/company'
 import type {
   UserSession, PermissionGroup, RoleInfo, PieceCost, QuotationDocument, QuoteTerms,
   ActivityType, JobPieces, JobTimeline, ProductionLot, TimeAnalysis, LotOption, MeasurementUploadResult, PieceSearchHit, PieceHistory,
@@ -67,11 +68,9 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
     config.headers.Authorization = `Bearer ${token}`
   }
 
-  // Forward tenant id for multi-tenant SaaS
-  const tenantId = import.meta.env.VITE_TENANT_ID
-  if (tenantId) {
-    config.headers['X-Tenant-ID'] = tenantId
-  }
+  // The company to sign in to (signed-in requests carry it in their token; the server prefers that)
+  const company = getCompanyCode()
+  if (company) config.headers['X-Tenant'] = company
 
   ;(config as TimedConfig)._sentAt = Date.now()
   return config
@@ -132,6 +131,14 @@ api.interceptors.response.use(
       }
       return api(originalRequest)
     }
+
+    // The company was suspended / removed while someone was signed in: sign out with the reason
+    if ((code === 'TENANT_INACTIVE' || code === 'TENANT_UNKNOWN') && useAuthStore.getState().isAuthenticated) {
+      signOut('company')
+      return Promise.reject(error)
+    }
+    // The plan / trial has ended: the workspace is read-only (the banner explains it)
+    if (status === 402 && code === 'PLAN_ENDED') window.dispatchEvent(new CustomEvent('app:plan-ended'))
 
     if (status === 403) {
       const message = error.response?.data?.message

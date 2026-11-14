@@ -7,6 +7,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { generatePortalToken } from '@/utils/jwt'
 import { success } from '@/utils/response'
 import type { PortalJwt } from '../portalAccess'
+import { companyInfo } from '@/platform/context'
 
 const INVALID_LOGIN = 'Invalid customer code or access token'
 
@@ -38,7 +39,7 @@ export const authController = {
         token,
         accessToken: token,
         customer: { id: customer.id, code: customer.code, name: customer.name },
-        user: { id: access.id, email, role: 'CUSTOMER' as const, name: customer.name, isActive: true, createdAt: access.createdAt },
+        user: { id: access.id, email, role: 'CUSTOMER' as const, name: customer.name, isActive: true, createdAt: access.createdAt, company: companyInfo() },
       }
       success(res, result, 'Portal authentication successful')
     } catch (err) { next(err) }

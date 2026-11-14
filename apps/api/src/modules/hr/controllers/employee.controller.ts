@@ -22,6 +22,7 @@ import { auditInTx, auditSafely } from '@/modules/auth/audit'
 import { hashPassword } from '@/utils/password'
 import { employeeRoles, assertEmployeeRole, isPrivileged, generateEmployeeId } from '../roles'
 import type { CreateEmployee, UpdateEmployee, CreateEmployeeLogin } from '../hr.validation'
+import { assertUserSeat } from '@/platform/limits'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
 const employeeRules: RedactRules = { pii: ['aadharNo', 'bankAccount', 'ifsc'] }
@@ -135,6 +136,7 @@ export const employeeController = {
       assertMayManage(req, loginRole)
       const secrets = await loginSecrets(loginRole, password, tabletPin)
       const employeeId = await db.transaction(async (tx) => {
+        await assertUserSeat(tx)
         const code = await generateEmployeeId(tx, loginRole)
         const [emp] = await tx.insert(employees).values({ ...fields, code, tabletPin: secrets.tabletPin ?? null }).returning({ id: employees.id })
         const [user] = await tx.insert(users)
@@ -230,6 +232,7 @@ export const employeeController = {
       if (taken) throw new AppError(`Username ${username} is already used by another login`, 409)
       const secrets = await loginSecrets(loginRole, password, tabletPin)
       await db.transaction(async (tx) => {
+        await assertUserSeat(tx)
         const [user] = await tx.insert(users)
           .values({ username, passwordHash: secrets.passwordHash, mustChangePassword: secrets.mustChangePassword, role: loginRole, employeeId: req.params.id })
           .returning({ id: users.id })

@@ -29,7 +29,7 @@ const IDLE_WARNING_MS = 60_000
 const PORTAL_TOKEN_KEY = 'portal-token'
 const PORTAL_CUSTOMER_KEY = 'portal-customer'
 
-export type SignOutReason = 'logout' | 'expired' | 'revoked' | 'idle'
+export type SignOutReason = 'logout' | 'expired' | 'revoked' | 'idle' | 'company'
 
 /** Thrown to a request when there is no session to send it with (the user is being signed out). */
 export class SessionEndedError extends Error {
@@ -185,7 +185,7 @@ const onRenewalFailed = async (e: unknown): Promise<string> => {
   // Not on a shared device (the next person must not land in someone else's work), not right after a reload.
   const keepPage = (code === 'SESSION_EXPIRED' || code === 'NO_SESSION') && s.status === 'ready' && !s.session?.sharedDevice
   if (keepPage) return requestReauth('expired')
-  signOut(code === 'SESSION_REVOKED' ? 'revoked' : 'expired')
+  signOut(code === 'SESSION_REVOKED' ? 'revoked' : code === 'TENANT_INACTIVE' || code === 'TENANT_UNKNOWN' ? 'company' : 'expired')
   throw new SessionEndedError()
 }
 

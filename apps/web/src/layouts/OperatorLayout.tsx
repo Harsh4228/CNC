@@ -2,6 +2,7 @@ import { Outlet, Navigate, NavLink } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { LogOut, LayoutDashboard, Package, ShieldCheck, Wrench, Cpu } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { PlanBanner } from '@/components/shared/PlanBanner'
 
 const navItems = [
   { to: '/shopfloor',          label: 'Jobs',     icon: LayoutDashboard, end: true },
@@ -36,7 +37,7 @@ export function OperatorLayout() {
             {machineCode ? (
               <>
                 <p className="font-mono text-base font-bold leading-tight text-foreground">{machineCode}</p>
-                {machineName && <p className="truncate text-[11px] text-muted-foreground sm:text-xs">{machineName}</p>}
+                {machineName && <p className="truncate text-2xs text-muted-foreground sm:text-xs">{machineName}</p>}
               </>
             ) : (
               <p className="text-base font-bold text-foreground sm:text-lg">Shop Floor</p>
@@ -47,7 +48,7 @@ export function OperatorLayout() {
           {user?.name && (
             <div className="hidden min-w-0 text-right sm:block">
               <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
-              <p className="text-[11px] text-muted-foreground">{user.role}</p>
+              <p className="text-2xs text-muted-foreground">{user.role}</p>
             </div>
           )}
           <button
@@ -62,6 +63,7 @@ export function OperatorLayout() {
       </header>
 
       <main className="min-h-0 flex-1 overflow-y-auto">
+        <PlanBanner className="m-3 mb-0" />
         <Outlet />
       </main>
 
@@ -74,7 +76,7 @@ export function OperatorLayout() {
             end={end}
             className={({ isActive }) =>
               cn(
-                'flex min-h-[3rem] flex-col items-center justify-center gap-0.5 py-1 text-[11px] font-semibold transition-colors sm:text-xs',
+                'flex min-h-[3rem] flex-col items-center justify-center gap-0.5 py-1 text-2xs font-semibold transition-colors sm:text-xs',
                 isActive
                   ? 'text-primary border-t-2 border-primary -mt-px bg-primary/10'
                   : 'text-muted-foreground hover:text-foreground'

@@ -9,6 +9,7 @@ import { permissionsOf } from '@/modules/access/rolePermissions'
 import { setSessionCookie, setFilesCookie } from '../sessionCookie'
 import { createSession, sessionInfo } from '../session'
 import { accessFor } from '../accounts'
+import { companyInfo } from '@/platform/context'
 
 /** Same answer for every wrong detail: a caller cannot find out which PIN was wrong or which PIN was never set. */
 // One answer for any mismatch, so a guess never tells which of the two PINs was right
@@ -90,6 +91,7 @@ export const tabletAuthController = {
           mustChangePassword: false,
           name: employee.name,
           permissions: permissionsOf(user.role),
+          company: companyInfo(),
         },
       }, 'Login successful')
     } catch (err) { next(err) }

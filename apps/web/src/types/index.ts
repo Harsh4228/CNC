@@ -36,6 +36,26 @@ export interface User {
   createdAt: string
   /** What this user's role may do (keys like 'sales.edit') — ADMIN gets every key */
   permissions?: string[]
+  /** The company signed in to (sent with login / refresh / me) */
+  company?: CompanyInfo
+}
+
+/** The signed-in company: its modules, plan limits and period (Super admin sets them) */
+export interface CompanyInfo {
+  code: string
+  name: string
+  plan: string
+  modules: string[]
+  maxUsers: number | null
+  maxMachines: number | null
+  /** Trial / paid period end (ISO); null = open-ended */
+  accessEndsAt: string | null
+  /** The period has ended: everything can be seen, nothing changed */
+  readOnly: boolean
+  /** Features switched off inside the company's modules (e.g. "sales.orders") */
+  disabledFeatures?: string[]
+  /** Web paths of those features: hidden from the menu, refused when opened */
+  hiddenPaths?: string[]
 }
 
 /** Admin → Roles & Permissions */

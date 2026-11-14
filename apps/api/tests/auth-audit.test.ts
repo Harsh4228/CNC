@@ -3,7 +3,7 @@
 // Pure unit tests from the auth / security audit. NO database, NO network, NO server:
 // `@/config/database` is replaced by an in-memory fake whose every query resolves to `fake.rows`.
 // Tests named "BUG:" encode the behaviour the code SHOULD have; they fail on purpose until the defect is fixed.
-import { test, expect, describe, mock, beforeEach, afterAll, spyOn } from 'bun:test'
+import { test as bunTest, expect, describe, mock, beforeEach as bunBeforeEach, afterAll, spyOn } from 'bun:test'
 import jwt from 'jsonwebtoken'
 
 // ── Fake DB (must be registered before any module that imports it) ──────────────
@@ -38,6 +38,17 @@ const { hashPassword, comparePassword } = await import('../src/utils/password')
 const portalService = await import('../src/modules/portal/portalAccess')
 const { resolveActor } = await import('../src/modules/shopfloor/actor')
 const multer = (await import('multer')).default
+const { runInTenant } = await import('../src/platform/context')
+const { MODULES } = await import('../src/platform/modules')
+
+// Every test runs as one company that has every module (the code under test reads the company from context)
+const TEST_TENANT = {
+  id: '00000000-0000-4000-8000-000000000000', slug: 'test', name: 'Test Co', dbName: 'cnc_test', plan: 'TEST',
+  modules: new Set(MODULES.map(m => m.key)), disabledFeatures: new Set<string>(), maxUsers: null, maxMachines: null, accessEndsAt: null, readOnly: false,
+  legacyRootUploads: false,
+}
+const test = (name: string, fn: () => unknown) => bunTest(name, () => runInTenant(TEST_TENANT, fn) as any)
+const beforeEach = (fn: () => unknown) => bunBeforeEach(() => runInTenant(TEST_TENANT, fn) as any)
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────
 type MockRes = { statusCode: number; body: any; status: (c: number) => MockRes; json: (b: unknown) => MockRes }
@@ -60,7 +71,7 @@ const run = async (mw: any, rq: any) => {
   return { res, nextCalled, nextArg }
 }
 
-const sign = (payload: object, opts: jwt.SignOptions = {}) => jwt.sign(payload, env.JWT_SECRET, { expiresIn: '5m', ...opts })
+const sign = (payload: object, opts: jwt.SignOptions = {}) => jwt.sign({ tid: 'test', ...payload }, env.JWT_SECRET, { expiresIn: '5m', audience: 'tenant', ...opts })
 const uuidA = '11111111-1111-4111-8111-111111111111'
 const uuidB = '22222222-2222-4222-8222-222222222222'
 
@@ -142,7 +153,10 @@ describe('token helpers', () => {
 
   test('readSessionCookie finds the session cookie among others, decodes it, tolerates junk', () => {
     expect(readSessionCookie(req({ headers: {} }))).toBeNull()
-    expect(readSessionCookie(req({ headers: { cookie: 'a=1; cnc_session=abc%2Edef; b=2' } }))).toBe('abc.def')
+    expect(readSessionCookie(req({ headers: { cookie: 'a=1; cnc_session=test%3Aabc%2Edef; b=2' } }))).toBe('abc.def')
+    // Another company's session cookie (or one from before companies) is not this company's session
+    expect(readSessionCookie(req({ headers: { cookie: 'cnc_session=other%3Aabc.def' } }))).toBeNull()
+    expect(readSessionCookie(req({ headers: { cookie: 'cnc_session=abc.def' } }))).toBeNull()
     expect(readSessionCookie(req({ headers: { cookie: 'xcnc_session=nope' } }))).toBeNull()
     expect(readSessionCookie(req({ headers: { cookie: 'cnc_session=%E0%A4%A' } }))).toBeNull()
   })

@@ -1,0 +1,83 @@
+// Platform (control-plane) database: the companies using the MES, the super admins who approve and manage them,
+// and what was done to them. Company data never lives here — each company has its own database (tenants.db_name).
+// Migrations: drizzle-platform/ (drizzle.platform.config.ts), applied at start-up by platform/migrate.ts.
+import {
+  pgTable, uuid, varchar, timestamp, boolean, text, integer, jsonb, index,
+} from 'drizzle-orm/pg-core'
+
+export const TENANT_STATUSES = ['PENDING', 'PROVISIONING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'FAILED'] as const
+export type TenantStatus = typeof TENANT_STATUSES[number]
+
+/** The first admin login of a company, as entered at sign-up; created in its database at approval, then cleared. */
+export interface PendingAdmin { name: string; email: string; phone?: string | null; passwordHash: string }
+
+export const tenants = pgTable('tenants', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** Company code: lower-case letters, digits and dashes. Typed at sign-in, used in tokens and folders. Never changes. */
+  slug: varchar('slug', { length: 40 }).notNull().unique(),
+  name: varchar('name', { length: 200 }).notNull(),
+  status: varchar('status', { length: 20 }).$type<TenantStatus>().notNull().default('PENDING'),
+
+  contactName: varchar('contact_name', { length: 150 }).notNull(),
+  contactEmail: varchar('contact_email', { length: 200 }).notNull(),
+  contactPhone: varchar('contact_phone', { length: 30 }),
+  gstNumber: varchar('gst_number', { length: 20 }),
+  address: text('address'),
+  city: varchar('city', { length: 100 }),
+  state: varchar('state', { length: 100 }),
+  country: varchar('country', { length: 100 }).default('India'),
+  /** What they told us at sign-up (machines, team size, what they need) */
+  message: text('message'),
+
+  /** Free label shown to the super admin (Trial, Standard, Enterprise…); access is decided by modules + limits */
+  plan: varchar('plan', { length: 50 }).notNull().default('TRIAL'),
+  /** Module keys the company may use (platform/modules.ts); core modules are always on */
+  modules: jsonb('modules').$type<string[]>().notNull().default([]),
+  /** Features switched off inside its modules (platform/features.ts), e.g. "sales.orders" */
+  disabledFeatures: jsonb('disabled_features').$type<string[]>().notNull().default([]),
+  /** Most active logins the company may have (null = no limit) */
+  maxUsers: integer('max_users'),
+  /** Most machines the company may have — pricing is per machine (null = no limit) */
+  maxMachines: integer('max_machines'),
+  /** Access ends at this moment (trial / paid period); null = no end */
+  accessEndsAt: timestamp('access_ends_at', { withTimezone: true }),
+
+  /** Its Postgres database (set at approval) */
+  dbName: varchar('db_name', { length: 63 }).unique(),
+  legacyRootUploads: boolean('legacy_root_uploads').notNull().default(false),
+  pendingAdmin: jsonb('pending_admin').$type<PendingAdmin | null>(),
+
+  notes: text('notes'),
+  statusReason: text('status_reason'),
+  signupIp: varchar('signup_ip', { length: 64 }),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  approvedBy: uuid('approved_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  statusIdx: index('tenants_status_idx').on(t.status),
+}))
+
+export const platformAdmins = pgTable('platform_admins', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: varchar('email', { length: 200 }).notNull().unique(),
+  name: varchar('name', { length: 150 }).notNull(),
+  passwordHash: varchar('password_hash', { length: 255 }).notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  /** Raised on password change / sign-out everywhere: older tokens stop working */
+  tokenVersion: integer('token_version').notNull().default(0),
+  lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const platformAudit = pgTable('platform_audit', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  adminId: uuid('admin_id'),
+  tenantId: uuid('tenant_id'),
+  action: varchar('action', { length: 60 }).notNull(),
+  details: jsonb('details'),
+  ip: varchar('ip', { length: 64 }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  tenantIdx: index('platform_audit_tenant_idx').on(t.tenantId, t.createdAt),
+}))

@@ -12,6 +12,7 @@ import { claudeProvider } from './claude'
 import { geminiProvider } from './gemini'
 import { openAiProvider } from './openai'
 import { PROVIDER_NAMES, type LlmProvider, type ProviderName } from './types'
+import { aiModuleOn } from '@/platform/aiModule'
 
 const set = (v: string | undefined) => !!v && !v.startsWith('your-')
 
@@ -67,6 +68,7 @@ export function pipelineProviders(): { extract: LlmProvider; verify: LlmProvider
 }
 
 export function pipelineConfigured(): boolean {
+  if (!aiModuleOn()) return false
   try {
     const ex = extractName()
     return isProviderConfigured(ex)

@@ -23,6 +23,7 @@ import { AppError } from '@/middleware/errorHandler'
 
 import { azureChatJson, azureDeployment, isAzureConfigured } from './azureOpenAi'
 import { renderPdfForAi, type RenderedPage } from './drawingImages'
+import { aiModuleOn } from '@/platform/aiModule'
 
 /** Per-request timeout of the Anthropic client (the SDK default, made explicit) */
 const AI_REQUEST_TIMEOUT_MS = 10 * 60 * 1000
@@ -42,6 +43,8 @@ type ContentBlock = Anthropic.Beta.Messages.BetaContentBlockParam
 let _client: Anthropic | null = null
 
 export function isAiConfigured(): boolean {
+  // The company must have the AI module (Super admin → Company → Modules); AI calls cost money per use
+  if (!aiModuleOn()) return false
   if (USE_AZURE) return isAzureConfigured()
   const key = process.env.ANTHROPIC_API_KEY
   return !!key && !key.startsWith('your-')
@@ -49,7 +52,7 @@ export function isAiConfigured(): boolean {
 
 function getClient(): Anthropic {
   if (!isAiConfigured()) {
-    throw new AppError('AI is not configured. Add ANTHROPIC_API_KEY to apps/api/.env and restart the API.', 503)
+    throw new AppError('AI is not available for your company. Ask the MES support team to enable it.', 503)
   }
   // Explicit bounds: each request (up to the first streamed bytes) gives up after 10 min, retried at most twice
   _client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: AI_REQUEST_TIMEOUT_MS, maxRetries: 2 })

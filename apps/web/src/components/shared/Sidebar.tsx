@@ -14,7 +14,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
 import { storesApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { usePermissions } from '@/hooks/usePermissions'
+import { usePermissions, useHiddenPath } from '@/hooks/usePermissions'
 import { useTenantSettings } from '@/hooks/useTenantSettings'
 import { BrandLogo } from './BrandLogo'
 
@@ -252,9 +252,13 @@ function NavItemComponent({
 }) {
   const location = useLocation()
   const { canAccess } = usePermissions()
+  const hiddenPath = useHiddenPath()
   const expanded = expandedGroup === item.label
 
   if (item.module && !canAccess(item.module)) return null
+  // Features the company does not have; a group left with nothing to open disappears too
+  if (hiddenPath(item.href)) return null
+  if (item.children && !item.children.some((c) => !hiddenPath(c.href) && (!c.module || canAccess(c.module)))) return null
 
   const isActive = item.href ? location.pathname === item.href : false
   const isChildActive = item.children?.some((c) => c.href && location.pathname.startsWith(c.href))
@@ -281,7 +285,7 @@ function NavItemComponent({
           <item.icon className={cn('h-[18px] w-[18px] shrink-0', isChildActive ? 'opacity-100' : 'opacity-60')} />
           {!collapsed && (
             <>
-              <span className="flex-1 text-left text-[13px]">{item.label}</span>
+              <span className="flex-1 text-left text-sm">{item.label}</span>
               <ChevronDown className={cn(
                 'h-3.5 w-3.5 text-white/30 transition-transform duration-200',
                 expanded && '-rotate-180',
@@ -323,7 +327,7 @@ function NavItemComponent({
         to={item.href!}
         title={collapsed ? item.label : undefined}
         className={cn(
-          'flex items-center gap-2.5 px-2.5 py-2 text-[13px] font-medium rounded-lg transition-all duration-150',
+          'flex items-center gap-2.5 px-2.5 py-2 text-sm font-medium rounded-lg transition-all duration-150',
           isActive ? 'bg-white/20 text-white' : 'text-white/60 hover:text-white hover:bg-white/10',
           collapsed && 'justify-center px-0',
         )}
@@ -338,7 +342,7 @@ function NavItemComponent({
     <Link
       to={item.href!}
       className={cn(
-        'flex items-center gap-2 py-1.5 pl-1.5 pr-2 text-[12.5px] rounded-md transition-all duration-150',
+        'flex items-center gap-2 py-1.5 pl-1.5 pr-2 text-xs rounded-md transition-all duration-150',
         isActive
           ? 'bg-white/15 text-white font-medium border-l-2 border-white/80'
           : 'text-white/55 hover:text-white hover:bg-white/8',
@@ -359,7 +363,7 @@ function PendingRequestsBadge() {
   })
   const n = data?.PENDING ?? 0
   if (!n) return null
-  return <span className="rounded-full bg-amber-500 px-1.5 text-[11px] font-bold leading-5 text-white tabular-nums">{n}</span>
+  return <span className="rounded-full bg-amber-500 px-1.5 text-2xs font-bold leading-5 text-white tabular-nums">{n}</span>
 }
 
 /* ── Sidebar ─────────────────────────────────────────── */
@@ -403,8 +407,8 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
           <BrandLogo variant="mark" src={logo_url} name={displayName} className="h-9 w-9 rounded-lg bg-white p-1" />
           {!collapsed && (
             <div className="leading-tight min-w-0">
-              <p className="text-[13px] font-semibold text-white truncate">{displayName}</p>
-              <p className="text-[10px] text-white/45 tracking-wider uppercase">Manufacturing ERP</p>
+              <p className="text-sm font-semibold text-white truncate">{displayName}</p>
+              <p className="text-2xs text-white/45 tracking-wider uppercase">Manufacturing ERP</p>
             </div>
           )}
         </Link>
@@ -447,7 +451,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
           return (
             <div key={group.label}>
               {group.label && !collapsed && (
-                <p className="px-3 mb-1.5 text-[10px] font-semibold text-white/25 uppercase tracking-widest">
+                <p className="px-3 mb-1.5 text-2xs font-semibold text-white/25 uppercase tracking-widest">
                   {group.label}
                 </p>
               )}

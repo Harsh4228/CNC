@@ -20,6 +20,7 @@ import { durationMs } from '@/utils/jwt'
 import { AppError } from '@/middleware/errorHandler'
 import type { Db } from '@/modules/engineering/drawingLinks'
 import { auditInTx } from './audit'
+import { currentTenant } from '@/platform/context'
 
 /**
  * Whether the user must replace an initial password before doing anything. Never for an operator: operators sign
@@ -93,11 +94,19 @@ interface SessionState {
   mustChangePassword: boolean
   checkedAt: number
 }
-const stateCache = new Map<string, SessionState>()
+// Keyed "<company>:<session id>": session ids are only unique within one company's database
+const cache = new Map<string, SessionState>()
+const cacheKey = (sid: string) => `${currentTenant().slug}:${sid}`
+const stateCache = {
+  get: (sid: string) => cache.get(cacheKey(sid)),
+  set: (sid: string, v: SessionState) => { cache.set(cacheKey(sid), v) },
+  delete: (sid: string) => { cache.delete(cacheKey(sid)) },
+}
 
 /** Drops cached checks of the user's sessions (role / password state changed): the next request reads them again. */
 export const forgetUser = (userId: string) => {
-  for (const [sid, s] of stateCache) if (s.userId === userId) stateCache.delete(sid)
+  const prefix = `${currentTenant().slug}:`
+  for (const [key, s] of cache) if (key.startsWith(prefix) && s.userId === userId) cache.delete(key)
 }
 
 /** Is the session behind an access token still live? (cached for STATE_CACHE_MS) */

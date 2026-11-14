@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import api from '@/lib/api'
 import { startPortalSession } from '@/lib/session'
 import { BrandLogo } from '@/components/shared/BrandLogo'
+import { CompanyGate } from '@/components/shared/CompanyGate'
 
 const schema = z.object({
   customerCode: z.string().min(1, 'Customer code is required'),
@@ -20,6 +21,14 @@ const schema = z.object({
 type FormData = z.infer<typeof schema>
 
 export default function PortalLogin() {
+  return (
+    <CompanyGate subject="the customer portal">
+      {() => <PortalSignIn />}
+    </CompanyGate>
+  )
+}
+
+function PortalSignIn() {
   const navigate = useNavigate()
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)

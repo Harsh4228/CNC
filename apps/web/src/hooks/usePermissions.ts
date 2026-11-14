@@ -87,14 +87,18 @@ export function usePermissions() {
   const isAdmin = user?.role === 'ADMIN'
   const granted = new Set(user?.permissions ?? [])
 
-  /** Does the user's role hold this permission (e.g. 'sales.edit')? */
-  const can = (permission: string): boolean => !!user && (isAdmin || granted.has(permission))
+  /**
+   * Does the user's role hold this permission (e.g. 'sales.edit')? The server sends every role's list — Admin's
+   * too — already limited to the modules the company has, so the list alone decides (Admin no longer means
+   * "everything": a module the company does not have stays hidden for Admin as well).
+   */
+  const can = (permission: string): boolean => !!user && granted.has(permission)
   const canAny = (...permissions: string[]): boolean => permissions.some(can)
 
   const canAccess = (module: string): boolean => {
     if (!user) return false
     // OPERATOR role always has the shopfloor — even if the DB permission wasn't seeded
-    if (module === 'shopfloor' && user.role === 'OPERATOR') return true
+    if (module === 'shopfloor' && user.role === 'OPERATOR') return user.company?.modules.includes('shopfloor') ?? true
     const needed = VIEW[module]
     if (!needed) return true // screens without a permission: any signed-in staff
     return canAny(...asList(needed))
@@ -157,4 +161,14 @@ export function homePathFor(user: { role: string; permissions?: string[] } | nul
     return !needed || asList(needed).some((p) => granted.has(p))
   }
   return HOME_CANDIDATES.find((c) => allowed(c.module))?.path ?? '/profile'
+}
+
+/** Is this screen part of a feature the company does not have (Super admin → Company → features)? */
+export const isHiddenPath = (hiddenPaths: readonly string[] | undefined, path: string | undefined | null) =>
+  !!path && !!hiddenPaths?.some((p) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`))
+
+export function useHiddenPath() {
+  const { user } = useAuth()
+  const hidden = user?.company?.hiddenPaths
+  return (path: string | undefined | null) => isHiddenPath(hidden, path)
 }

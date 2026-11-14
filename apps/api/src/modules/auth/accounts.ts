@@ -9,6 +9,7 @@ import { AppError } from '@/middleware/errorHandler'
 import type { Db } from '@/modules/engineering/drawingLinks'
 import { isPrivilegedRole, roleExists, permissionsOf, ADMIN_ROLE } from '@/modules/access/rolePermissions'
 import { passwordChangeDue, revokeUserSessions } from './session'
+import { companyInfo } from '@/platform/context'
 
 /**
  * The form a login is looked up in: employee IDs case-insensitively (upper case), emails in lower case.
@@ -90,5 +91,5 @@ export const findUserById = async (id: string) => {
     .where(eq(users.id, id))
     .limit(1)
   // What the role may do — the web app shows menus and buttons from it
-  return user ? { ...user, mustChangePassword: passwordChangeDue(user.role, user.mustChangePassword), permissions: permissionsOf(user.role) } : undefined
+  return user ? { ...user, mustChangePassword: passwordChangeDue(user.role, user.mustChangePassword), permissions: permissionsOf(user.role), company: companyInfo() } : undefined
 }

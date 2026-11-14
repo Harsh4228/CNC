@@ -175,7 +175,7 @@ export default function Home() {
               <span className="inline-block px-3 py-1 rounded-full bg-white/10 text-white/80 text-xs font-medium mb-5 tracking-widest uppercase">
                 Manufacturing Execution System
               </span>
-              <h1 className="text-4xl md:text-5xl font-bold text-white leading-tight mb-5" style={{ fontFamily: 'Poppins, sans-serif' }}>
+              <h1 className="text-4xl md:text-5xl font-bold text-white leading-tight mb-5" >
                 Precision Manufacturing,<br />
                 <span className="text-amber-400">Fully Digitized</span>
               </h1>
@@ -184,7 +184,7 @@ export default function Home() {
               </p>
               <div className="flex flex-wrap gap-3">
                 <Link
-                  to="/login"
+                  to="/signup"
                   className="inline-flex items-center gap-2 rounded-lg bg-amber-400 px-6 py-3 text-sm font-semibold text-gray-900 hover:bg-amber-300 transition-colors"
                 >
                   Get Started <ArrowRight className="h-4 w-4" />
@@ -226,7 +226,7 @@ export default function Home() {
         <div className="max-w-4xl mx-auto px-6 grid grid-cols-3 gap-6">
           {stats.map((s, i) => (
             <FadeUp key={s.label} delay={i * 0.1} className="text-center">
-              <p className="text-3xl font-bold text-white mb-1" style={{ fontFamily: 'Poppins, sans-serif' }}>{s.value}</p>
+              <p className="text-3xl font-bold text-white mb-1" >{s.value}</p>
               <p className="text-sm text-white/55">{s.label}</p>
             </FadeUp>
           ))}
@@ -237,7 +237,7 @@ export default function Home() {
       <section className="py-20 bg-white">
         <div className="max-w-6xl mx-auto px-6">
           <FadeUp className="text-center mb-12">
-            <h2 className="text-3xl font-bold text-foreground mb-3" style={{ fontFamily: 'Poppins, sans-serif' }}>
+            <h2 className="text-3xl font-bold text-foreground mb-3" >
               Built for the Machine Shop Floor
             </h2>
             <p className="text-muted-foreground max-w-xl mx-auto">
@@ -252,7 +252,7 @@ export default function Home() {
                   <div className="h-11 w-11 rounded-lg bg-primary/8 flex items-center justify-center mb-4 group-hover:bg-primary/15 transition-colors">
                     <s.icon className="h-5 w-5 text-primary" />
                   </div>
-                  <h3 className="font-semibold text-foreground mb-2" style={{ fontFamily: 'Poppins, sans-serif' }}>{s.title}</h3>
+                  <h3 className="font-semibold text-foreground mb-2" >{s.title}</h3>
                   <p className="text-sm text-muted-foreground leading-relaxed">{s.desc}</p>
                 </div>
               </FadeUp>
@@ -265,7 +265,7 @@ export default function Home() {
       <section id="features" className="py-20 bg-muted/40">
         <div className="max-w-6xl mx-auto px-6 grid md:grid-cols-2 gap-12 items-center">
           <FadeUp>
-            <h2 className="text-3xl font-bold text-foreground mb-4" style={{ fontFamily: 'Poppins, sans-serif' }}>
+            <h2 className="text-3xl font-bold text-foreground mb-4" >
               Everything your shop needs, nothing it doesn't
             </h2>
             <p className="text-muted-foreground mb-8">
@@ -321,17 +321,17 @@ export default function Home() {
       <section className="py-16" style={{ background: 'linear-gradient(135deg, #0d2347 0%, #1a3d7a 100%)' }}>
         <div className="max-w-2xl mx-auto text-center px-6">
           <FadeUp>
-            <h2 className="text-3xl font-bold text-white mb-4" style={{ fontFamily: 'Poppins, sans-serif' }}>
+            <h2 className="text-3xl font-bold text-white mb-4" >
               Ready to digitize your shop floor?
             </h2>
             <p className="text-white/65 mb-8">
-              Sign in and start tracking your machines, jobs, and quality in real time.
+              Register your company and start tracking your machines, jobs, and quality in real time.
             </p>
             <Link
-              to="/login"
+              to="/signup"
               className="inline-flex items-center gap-2 rounded-lg bg-amber-400 px-8 py-3.5 text-sm font-semibold text-gray-900 hover:bg-amber-300 transition-colors"
             >
-              Sign In to MES <ArrowRight className="h-4 w-4" />
+              Register your company <ArrowRight className="h-4 w-4" />
             </Link>
           </FadeUp>
         </div>

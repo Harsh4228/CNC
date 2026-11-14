@@ -21,6 +21,7 @@ import {
   startOfToday, daysFromNow, quotationRules,
 } from '../sales.helpers'
 import { pricingDefaults, costedLine, quotationLineValues, recalcQuotationTotal } from '../quotationPricing'
+import { currentTenant } from '@/platform/context'
 
 type QuotationStatus = typeof quotations.$inferSelect['status']
 
@@ -40,13 +41,13 @@ const quotationSummary = (subtotal: number, discountPct: number, taxPct: number)
   }
 }
 
-/** Letterhead for customer documents: Admin → Settings (company), else the .env defaults. */
+/** Letterhead for customer documents: Admin → Settings (company), else the name the company signed up with. */
 export const companyDetails = async () => {
   const t = await getTenantSettings()
   return {
-    name: t.company_name || env.COMPANY_NAME,
-    gstNumber: t.gst_number || env.COMPANY_GST || null,
-    address: t.address || env.COMPANY_ADDRESS || null,
+    name: t.company_name || currentTenant().name,
+    gstNumber: t.gst_number || null,
+    address: t.address || null,
     phone: t.phone || null,
     email: t.email || null,
     logoUrl: t.logo_url || null,

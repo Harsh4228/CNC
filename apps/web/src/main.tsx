@@ -7,7 +7,11 @@ import { queryClient } from '@/lib/queryClient'
 import { router } from '@/router'
 import { toast } from '@/components/ui/use-toast'
 import { reloadOnceForNewVersion } from '@/lib/chunkReload'
+import { keepFocusedFieldVisible } from '@/lib/touchKeyboard'
+import { useAuthStore } from '@/stores/auth.store'
 import '@/index.css'
+
+keepFocusedFieldVisible()
 
 // Global event handlers for security events fired from axios interceptors
 window.addEventListener('app:forbidden', () => {
@@ -27,6 +31,12 @@ window.addEventListener('app:rate-limited', () => {
   if (Date.now() - rateLimitedAt < 5_000) return
   rateLimitedAt = Date.now()
   toast({ title: 'Too many requests', description: 'Please wait a moment and try again.', variant: 'destructive' })
+})
+
+// A change was refused because the plan has ended: switch the session to read-only (the banner explains it)
+window.addEventListener('app:plan-ended', () => {
+  const { user, setUser } = useAuthStore.getState()
+  if (user?.company && !user.company.readOnly) setUser({ ...user, company: { ...user.company, readOnly: true } })
 })
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

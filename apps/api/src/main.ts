@@ -1,17 +1,25 @@
 import { env } from '@/config/env'
 import { httpServer, io } from '@/app'
-import { client } from '@/config/database'
-import { syncCatalog } from '@/modules/access/rolePermissions'
+import { closeDatabases } from '@/config/database'
+import '@/modules/access/rolePermissions'   // registers the per-company permission boot step
 import { startTimerJanitor } from '@/modules/production/timerJanitor'
+import { migratePlatform, migrateAllTenants } from '@/platform/migrate'
+import { recoverInterruptedProvisioning } from '@/platform/tenants.service'
 
 // Start server
 const PORT = env.PORT
 
-// Role permissions must be in memory before the first request (new permissions get their defaults here)
-await syncCatalog().catch((e) => {
-  console.error('Could not load role permissions:', e)
+// Schema first: the platform database, then every company database (a broken one is reported, not fatal).
+// Each company loads its roles & permissions on its first request (platform/registry.ts boot).
+try {
+  await migratePlatform()
+  const { total, failed } = await migrateAllTenants()
+  console.log(` Migrated platform + ${total} company database(s)${failed.length ? ` — FAILED: ${failed.join(', ')}` : ''}`)
+  await recoverInterruptedProvisioning()
+} catch (e) {
+  console.error('Could not migrate the platform database:', e)
   process.exit(1)
-})
+}
 
 httpServer.listen(PORT, () => {
   console.log(`\n CNC MES API Server`)
@@ -47,8 +55,8 @@ const gracefulShutdown = async (signal: string) => {
     // Disconnects the sockets and closes the HTTP server it is attached to (waits for open requests)
     await io.close((err) => { if (err) console.error('HTTP server close:', err.message) })
     console.log('HTTP server closed.')
-    await client.end({ timeout: 5 })
-    console.log('Database pool closed.')
+    await closeDatabases()
+    console.log('Database pools closed.')
   } catch (e) {
     console.error('Error during shutdown:', e)
     process.exit(1)

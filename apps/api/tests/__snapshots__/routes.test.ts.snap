@@ -23,6 +23,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /operator-avatar  handlers=3",
     "POST /operator-avatar  handlers=4",
     "DELETE /operator-avatar  handlers=3",
+    "GET /setup-status  handlers=3",
     "GET /tenant/settings  handlers=3",
     "PUT /tenant/settings  handlers=3",
     "PUT /stop-reasons  handlers=3",

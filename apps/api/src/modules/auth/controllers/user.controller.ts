@@ -13,6 +13,7 @@ import {
   safeUserColumns, setInitialPassword, assertEmployeeFree, assertMayManageAccount, findUserById,
 } from '../accounts'
 import type { CreateUserInput, UpdateUserInput, ListUsersParams } from '../auth.types'
+import { assertUserSeat } from '@/platform/limits'
 
 /** The user's latest sign-in (web or tablet); the outer row written out in full so it cannot bind to the subquery's table */
 const lastLoginAt = sql<string | null>`(select max(${userSessions.createdAt}) from ${userSessions} where ${userSessions.userId} = "users"."id")`
@@ -30,6 +31,7 @@ export const userController = {
       const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
       if (existing) throw new AppError('Email already in use', 409)
       await assertEmployeeFree(input.employeeId)
+      await assertUserSeat(db)
 
       const passwordHash = await hashPassword(input.password)
       const [user] = await db
@@ -110,6 +112,8 @@ export const userController = {
       if (data.employeeId) await assertEmployeeFree(data.employeeId, id)
       const [before] = await db.select({ role: users.role, employeeId: users.employeeId, isActive: users.isActive })
         .from(users).where(eq(users.id, id)).limit(1)
+      // Re-activating a login takes a place of the plan's user limit
+      if (data.isActive === true && before && !before.isActive) await assertUserSeat(db)
 
       const [user] = await db
         .update(users)

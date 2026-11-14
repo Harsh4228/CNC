@@ -5,6 +5,8 @@ import { useAuth } from '@/hooks/useAuth'
 import { useSocket } from '@/hooks/useSocket'
 import { Sidebar } from '@/components/shared/Sidebar'
 import { Topbar } from '@/components/shared/Topbar'
+import { PlanBanner } from '@/components/shared/PlanBanner'
+import { isHiddenPath } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
 
 const SIDEBAR_KEY = 'cnc-sidebar-open'
@@ -31,6 +33,8 @@ export function AppLayout() {
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />
   if (user?.role === 'OPERATOR') return <Navigate to="/shopfloor" replace />
   if (user?.role === 'CUSTOMER') return <Navigate to="/portal/orders" replace />
+  // A screen of a feature the company does not have (switched off by the super admin)
+  if (isHiddenPath(user?.company?.hiddenPaths, pathname)) return <Navigate to="/403" replace />
 
   return (
     <div className="min-h-dvh min-w-0 bg-background">
@@ -61,6 +65,7 @@ export function AppLayout() {
         )}
       >
         <div className="min-w-0 max-w-full p-4 md:p-6">
+          <PlanBanner className="mb-4" />
           <PageWrapper key={pathname}>
             <Outlet />
           </PageWrapper>

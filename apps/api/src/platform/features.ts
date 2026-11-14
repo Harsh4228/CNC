@@ -1,0 +1,128 @@
+// Features inside modules (Super admin → Company → Modules → a module's features). A company can have a module but
+// not all of its screens — e.g. Sales with quotations but without sales orders.
+//
+// A feature that is switched off:
+//   - disappears from the menu and its screens open the 403 page (web app: company.disabledFeatures);
+//   - refuses every change on its API paths (POST / PUT / PATCH / DELETE → 403 FEATURE_DISABLED);
+//   - stays readable (GET), because other screens look its records up — a work order still shows its sales order.
+// Paths are prefixes: `web` of the web app's routes, `api` of the API under /api/v1.
+// Features of a module that is off are off anyway; `required` ones cannot be switched off (others depend on them).
+
+export interface FeatureDef {
+  key: string
+  module: string
+  label: string
+  web: string[]
+  api: string[]
+  required?: boolean
+}
+
+const f = (module: string, key: string, label: string, web: string[], api: string[] = web, required?: boolean): FeatureDef =>
+  ({ key: `${module}.${key}`, module, label, web, api, ...(required ? { required } : {}) })
+
+export const FEATURES: FeatureDef[] = [
+  // Master data
+  f('master', 'customers', 'Customers', ['/master/customers']),
+  f('master', 'vendors', 'Vendors', ['/master/vendors']),
+  f('master', 'machines', 'Machines & cost heads', ['/master/machines', '/master/cost-heads'], ['/master/machines', '/master/cost-heads', '/master/machine-type-rates'], true),
+  f('master', 'items', 'Items', ['/master/items'], ['/master/items'], true),
+  f('master', 'operations', 'Operations', ['/master/operations']),
+  f('master', 'routings', 'Routings', ['/master/routings'], ['/master/routings', '/master/routing-operations']),
+  f('master', 'materials', 'Materials', ['/master/materials']),
+  f('master', 'tools', 'Tools', ['/master/tools']),
+  f('master', 'gauges', 'Gauges', ['/master/gauges']),
+  f('master', 'inserts', 'Cutting inserts', ['/master/cutting-inserts']),
+  f('master', 'shifts', 'Shifts', ['/master/shifts'], ['/master/shifts'], true),
+
+  // Sales
+  f('sales', 'rfq', 'RFQs', ['/sales/rfq']),
+  f('sales', 'quotations', 'Quotations', ['/sales/quotations'], ['/sales/quotations', '/sales/quote-terms', '/sales/costing-settings']),
+  f('sales', 'orders', 'Sales orders', ['/sales/orders']),
+  f('sales', 'complaints', 'Customer complaints', ['/sales/complaints']),
+
+  // Engineering
+  f('engineering', 'drawings', 'Drawings & dimensions', ['/engineering/drawings'], ['/engineering/drawings', '/engineering/items-from-drawing']),
+  f('engineering', 'nc-programs', 'NC programs', ['/engineering/nc-programs']),
+  f('engineering', 'ppap', 'PPAP', ['/engineering/ppap'], ['/engineering/ppap-documents']),
+
+  // Procurement
+  f('procurement', 'purchase-orders', 'Purchase orders', ['/procurement/purchase-orders']),
+  f('procurement', 'grn', 'Goods receipt (GRN)', ['/procurement/grn']),
+  f('procurement', 'vendors', 'Vendor follow-up', ['/procurement/vendors']),
+
+  // Production
+  f('production', 'live', 'Live board', ['/production/live', '/live'], ['/production/live']),
+  f('production', 'work-orders', 'Work orders', ['/production/work-orders']),
+  f('production', 'job-cards', 'Job cards', ['/production/job-cards']),
+  f('production', 'machine-queues', 'Machine queues', ['/production/machine-queues']),
+  f('production', 'scheduling', 'Scheduling & capacity', ['/production/scheduling'], ['/production/scheduling', '/production/capacity']),
+
+  // Stores
+  f('stores', 'inward', 'Item inward', ['/stores/item-inward'], ['/stores/item-receipts']),
+  f('stores', 'stock', 'Stock & lots', ['/stores/stock', '/stores/lots'], ['/stores/stock', '/stores/item-stock', '/stores/lots', '/stores/item-lots']),
+  f('stores', 'requests', 'Material requests', ['/stores/requests'], ['/stores/material-requests']),
+  f('stores', 'issuance', 'Issuance & returns', ['/stores/issuance'], ['/stores/issuance', '/stores/item-issues', '/stores/returns']),
+  f('stores', 'ledger', 'Ledger', ['/stores/ledger'], ['/stores/ledger', '/stores/item-ledger', '/stores/item-stock-ledger']),
+
+  // Scrap
+  f('scrap', 'stock', 'Scrap stock', ['/scrap/stock'], ['/scrap/stock', '/scrap/adjustments']),
+  f('scrap', 'orders', 'Scrap by sales order', ['/scrap/orders']),
+  f('scrap', 'sales', 'Scrap sales', ['/scrap/sales']),
+  f('scrap', 'ledger', 'Scrap ledger', ['/scrap/ledger']),
+  f('scrap', 'types', 'Scrap types', ['/scrap/types']),
+
+  // Quality
+  f('quality', 'inspections', 'Inspections', ['/quality/inspections']),
+  f('quality', 'piece-inspection', 'Piece-wise inspection', ['/quality/piece-inspection'], ['/quality/lots', '/quality/piece-measurements', '/quality/pieces']),
+  f('quality', 'first-off', 'First-off approval', ['/quality/first-off'], ['/quality/first-piece-approvals']),
+  f('quality', 'piece-records', 'Piece records & traceability', ['/quality/pieces'], ['/quality/traceability']),
+  f('quality', 'setting-approval', 'Setting approval', ['/quality/setting-approval'], ['/quality/setting-approvals']),
+  f('quality', 'ncr', 'NCR', ['/quality/ncr']),
+  f('quality', 'capa', 'CAPA', ['/quality/capa']),
+
+  // Tool room
+  f('toolroom', 'stock', 'Tooling stock', ['/toolroom/stock']),
+  f('toolroom', 'crib', 'Tool crib', ['/toolroom/crib'], ['/toolroom/tools', '/toolroom/issues']),
+  f('toolroom', 'gauges', 'Gauges & calibration', ['/toolroom/gauges'], ['/toolroom/gauges', '/toolroom/gauge-issues', '/toolroom/calibration-logs']),
+  f('toolroom', 'fixtures', 'Fixture assets', ['/toolroom/fixtures'], ['/toolroom/fixtures', '/toolroom/fixture-assets']),
+
+  // Maintenance
+  f('maintenance', 'tickets', 'Breakdown tickets', ['/maintenance/tickets']),
+  f('maintenance', 'pm', 'Preventive maintenance', ['/maintenance/pm-schedule'], ['/maintenance/pm-schedules']),
+  f('maintenance', 'spares', 'Spare parts', ['/maintenance/spare-parts']),
+
+  // Dispatch
+  f('dispatch', 'finished-goods', 'Finished goods', ['/dispatch/finished-goods']),
+  f('dispatch', 'notes', 'Dispatch notes', ['/dispatch/notes']),
+  f('dispatch', 'invoices', 'Invoices', ['/dispatch/invoices']),
+
+  // Finance
+  f('finance', 'ar', 'Accounts receivable', ['/finance/ar']),
+  f('finance', 'cost-analysis', 'Cost analysis', ['/finance/cost-analysis']),
+  f('finance', 'shop-costs', 'Shop costs', ['/finance/shop-costs']),
+  f('finance', 'tally', 'Tally export', [], ['/finance/export']),
+
+  // HR
+  f('hr', 'productivity', 'Productivity', ['/hr/productivity']),
+  f('hr', 'incentives', 'Incentives', ['/hr/incentives']),
+  f('hr', 'training', 'Training', ['/hr/training'], ['/hr/training', '/hr/training-records']),
+
+  // Safety
+  f('safety', 'incidents', 'Incidents', ['/safety/incidents']),
+  f('safety', 'documents', 'Safety documents', ['/safety/documents']),
+]
+
+export const FEATURE_KEYS = new Set(FEATURES.map(x => x.key))
+const REQUIRED = new Set(FEATURES.filter(x => x.required).map(x => x.key))
+
+/** Stored list → the features really switched off (unknown and required ones dropped). */
+export const effectiveDisabled = (stored: readonly string[] | null | undefined): Set<string> =>
+  new Set((stored ?? []).filter(k => FEATURE_KEYS.has(k) && !REQUIRED.has(k)))
+
+const startsWithPath = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
+
+/** The switched-off feature an API path belongs to, if any (path relative to /api/v1). */
+export const disabledFeatureOf = (path: string, disabled: ReadonlySet<string>): FeatureDef | null => {
+  if (!disabled.size) return null
+  return FEATURES.find(x => disabled.has(x.key) && x.api.some(p => startsWithPath(path, p))) ?? null
+}

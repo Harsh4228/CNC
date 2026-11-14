@@ -4,6 +4,7 @@ import { db } from '@/config/database'
 import { portalAccess, customers } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { JwtPayload } from '@/utils/jwt'
+import { currentTenant } from '@/platform/context'
 
 /** JWT issued by /portal/auth carries the customer id, signed by the server. */
 export type PortalJwt = JwtPayload & { customerId?: string; portal?: boolean }
@@ -19,7 +20,7 @@ const accessCache = new Map<string, { live: boolean; checkedAt: number }>()
  */
 export const portalAccessLive = async (accessId: string | undefined, customerId?: string): Promise<boolean> => {
   if (!accessId || !UUID.test(accessId)) return false
-  const key = `${accessId}|${customerId ?? ''}`
+  const key = `${currentTenant().slug}|${accessId}|${customerId ?? ''}`
   const cached = accessCache.get(key)
   if (cached && Date.now() - cached.checkedAt < ACCESS_CACHE_MS) return cached.live
   const [row] = await db.select({ customerId: portalAccess.customerId, expiresAt: portalAccess.expiresAt })

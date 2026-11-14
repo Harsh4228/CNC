@@ -14,6 +14,7 @@ import {
   type MachineWithCosts, type PmScheduleInsert, type CalculateRateInput,
 } from '../master.types'
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n } from '../master.helpers'
+import { assertMachineSlot } from '@/platform/limits'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
 const machineRules: RedactRules = {
@@ -85,6 +86,7 @@ export const machineController = {
     try {
       const { costs, ...fields } = req.body as MachineWithCosts
       const machineId = await db.transaction(async (tx) => {
+        if (fields.isActive !== false) await assertMachineSlot(tx)
         const [machine] = await tx.insert(machines).values(fields).returning({ id: machines.id })
         if (costs?.length) await tx.insert(machineCosts).values(costs.map(c => ({ ...c, machineId: machine.id })))
         return machine.id
@@ -110,6 +112,11 @@ export const machineController = {
       const id = req.params.id
       const { costs, ...fields } = req.body as Partial<MachineWithCosts>
       await db.transaction(async (tx) => {
+        // Switching a machine back on takes a place of the plan's machine limit
+        if (fields.isActive === true) {
+          const [was] = await tx.select({ isActive: machines.isActive }).from(machines).where(eq(machines.id, id)).limit(1)
+          if (was && !was.isActive) await assertMachineSlot(tx)
+        }
         const [machine] = Object.keys(fields).length
           ? await tx.update(machines).set(fields).where(eq(machines.id, id)).returning({ id: machines.id })
           : await tx.select({ id: machines.id }).from(machines).where(eq(machines.id, id)).limit(1)

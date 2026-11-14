@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
-import { Eye, EyeOff, Info } from 'lucide-react'
+import { Building2, Eye, EyeOff, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
@@ -14,10 +14,11 @@ import { authApi } from '@/lib/api'
 import { startSession } from '@/lib/session'
 import { homePathFor } from '@/hooks/usePermissions'
 import { toast } from '@/components/ui/use-toast'
-import { useTenantSettings } from '@/hooks/useTenantSettings'
 import { BrandLogo } from '@/components/shared/BrandLogo'
+import { getCompanyCode, setCompanyCode, lookupCompany, normalizeCode, isValidCode, type CompanyLookup } from '@/lib/company'
 
 const schema = z.object({
+  company: z.string().trim().toLowerCase().refine(isValidCode, 'Enter the company code you were given'),
   // Employee ID (e.g. OPI323232) — an email also works for older / office accounts
   username: z.string().trim().min(1, 'Username is required'),
   password: z.string().min(1, 'Password is required'),
@@ -34,11 +35,15 @@ const REASONS: Record<string, string> = {
   idle: 'You were signed out because this shared device was not used for a while.',
   expired: 'Your session has ended. Please sign in again.',
   revoked: 'You were signed out — from another device, after a password change, or by an administrator.',
+  company: 'Your company account is not available right now. Contact your administrator or our support team.',
 }
 
 export default function Login() {
-  const { company_name, logo_url } = useTenantSettings()
-  const displayName = company_name || 'Globe Overseas'
+  // On a company's own address (<code>.<domain>) the company is known; elsewhere its code is typed
+  const [fromAddress, setFromAddress] = useState<CompanyLookup | null>(null)
+  const [company, setCompany] = useState<CompanyLookup | null>(null)
+  const displayName = (fromAddress ?? company)?.name || 'CNC MES'
+  const logo_url: string | undefined = undefined
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const reason = REASONS[params.get('reason') ?? '']
@@ -50,11 +55,30 @@ export default function Login() {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<FormData>({ resolver: zodResolver(schema) })
+    setValue,
+    watch,
+  } = useForm<FormData>({ resolver: zodResolver(schema), defaultValues: { company: getCompanyCode() ?? '' } })
+
+  useEffect(() => {
+    void lookupCompany().then((c) => {
+      if (!c) return
+      setFromAddress(c)
+      setValue('company', c.code)
+    })
+  }, [setValue])
+
+  // Shows the company's name under the code once it is recognised
+  const typed = normalizeCode(watch('company') ?? '')
+  useEffect(() => {
+    if (fromAddress || !isValidCode(typed)) { setCompany(null); return }
+    const t = setTimeout(() => { void lookupCompany(typed).then(setCompany) }, 400)
+    return () => clearTimeout(t)
+  }, [typed, fromAddress])
 
   const onSubmit = async (data: FormData) => {
     setIsLoading(true)
     try {
+      setCompanyCode(data.company)
       const response = await authApi.login(data.username, data.password, sharedDevice)
       try { localStorage.setItem(SHARED_DEVICE_KEY, sharedDevice ? '1' : '0') } catch { /* ignore */ }
       startSession(response)
@@ -143,6 +167,22 @@ export default function Login() {
           )}
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            {fromAddress ? (
+              <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                <Building2 className="h-4 w-4 text-muted-foreground" />
+                <span>Signing in to <span className="font-medium">{fromAddress.name}</span></span>
+              </div>
+            ) : (
+              <FormField
+                label="Company code"
+                required
+                error={errors.company?.message}
+                hint={company ? `Signing in to ${company.name}` : undefined}
+              >
+                <Input placeholder="e.g. acme-precision" autoComplete="organization" autoCapitalize="none" spellCheck={false} {...register('company')} />
+              </FormField>
+            )}
+
             <FormField label="Username" required error={errors.username?.message}>
               <Input
                 placeholder="e.g. OPI323232"
@@ -186,6 +226,9 @@ export default function Login() {
 
           <p className="mt-4 text-center text-xs text-muted-foreground">
             Your username and first password come from HR. Forgot your password? Ask HR to set a new one.
+          </p>
+          <p className="mt-2 text-center text-xs text-muted-foreground">
+            New to CNC MES? <Link to="/signup" className="font-medium text-primary hover:underline">Register your company</Link>
           </p>
           <div className="mt-4 border-t pt-4 text-center">
             <p className="text-xs text-muted-foreground mb-2">On a shop-floor tablet?</p>

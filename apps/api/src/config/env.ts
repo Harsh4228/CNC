@@ -1,11 +1,32 @@
 import { z } from 'zod'
 
 const envSchema = z.object({
+  /** The PLATFORM database (companies, super admins). Each company has its own database on the same server. */
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
-  /** Pool size. Keep it below the database's connection limit (hosted plans: 20 with 3 reserved) minus other clients */
-  DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+  /** Optional: the server holding the company databases, if not the platform's (the database name is replaced) */
+  TENANT_DATABASE_URL: z.string().optional(),
+  /** Pool size PER COMPANY database (opened on first use, closed after 15 min idle). Keep companies × this below
+   *  the server's connection limit. */
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(5),
+  PLATFORM_DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(5),
+  /** Public address of the web app (links in e-mails, super admin panel), e.g. https://mes.example.com */
+  APP_URL: z.string().default('http://localhost:3000'),
+  /** Companies open the app at <company code>.<APP_BASE_DOMAIN> (e.g. acme.mes.example.com). Unset = only the
+   *  company code typed at sign-in picks the company. */
+  APP_BASE_DOMAIN: z.string().optional(),
+  // Outgoing mail (sign-up received / approved / rejected). Unset SMTP_HOST = e-mails are only logged.
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  EMAIL_FROM: z.string().default('CNC MES <noreply@localhost>'),
+  /** Super admins are told about new company sign-ups at this address (comma separated) */
+  PLATFORM_NOTIFY_EMAIL: z.string().optional(),
   // CA certificate of a hosted Postgres (e.g. certs/aiven-ca.pem) — see config/dbSsl.ts
   DATABASE_CA_CERT: z.string().optional(),
+  // "off" = the database is on a private network with no public port (e.g. the cnc-db container in
+  // deploy/docker-compose.yml), so no TLS / CA certificate is expected even in production
+  DATABASE_SSL: z.enum(['verify', 'off']).default('verify'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   // No longer used (refresh tokens are opaque session tokens now) — optional so existing .env files still load
   JWT_REFRESH_SECRET: z.string().optional(),
@@ -96,7 +117,7 @@ const isLocalDb = (url: string) => {
     else warnings.push(msg)
   }
   // A hosted database must be reached over verified TLS in production (config/dbSsl.ts)
-  if (!parsed.data.DATABASE_CA_CERT && !isLocalDb(parsed.data.DATABASE_URL)) {
+  if (parsed.data.DATABASE_SSL !== 'off' && !parsed.data.DATABASE_CA_CERT && !isLocalDb(parsed.data.DATABASE_URL)) {
     const msg = 'DATABASE_CA_CERT is not set — the database server certificate is not verified'
     if (parsed.data.NODE_ENV === 'production') problems.push(msg)
     else warnings.push(msg)

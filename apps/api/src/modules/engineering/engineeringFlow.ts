@@ -33,6 +33,7 @@ import {
   extractDrawing, planProcess, generateNcCode,
   type AiExtractResult,
 } from '@/services/ai.service'
+import { tenantUploadDir } from '@/platform/uploads'
 import {
   resolveDrawing, resolveDimension, pickVariant, normalizeTable, type DefaultTolerances, type GaugeRow, type ResolvedDimension, type SizeTable,
 } from '@/services/drawingNormalize'
@@ -235,7 +236,7 @@ async function readDrawing(filePath: string): Promise<{ result: AiExtractResult;
   }
 
   if (!isPdf) {
-    throw new AppError('Only PDF drawings can be read without AI. Add ANTHROPIC_API_KEY to apps/api/.env to read images.', 400)
+    throw new AppError('Only PDF drawings can be read without AI. Images need the AI module.', 400)
   }
   const { extractFromPdf } = await pdfText()
   return { result: fromTextParser(await extractFromPdf(filePath)), method: 'TEXT' }
@@ -420,7 +421,7 @@ export async function assertPlanSource(rev: Awaited<ReturnType<typeof loadRevisi
 /** An uploaded file name handed back to the client — only a bare generated name inside UPLOAD_DIR is accepted. */
 export function resolveUploadedFile(fileName: string) {
   if (!/^[0-9a-f-]{36}\.(pdf|png|jpe?g|gif|webp)$/i.test(fileName)) throw new AppError('Invalid drawing file reference', 400)
-  const filePath = path.join(env.UPLOAD_DIR, fileName)
+  const filePath = path.join(tenantUploadDir(), fileName)
   if (!fs.existsSync(filePath)) throw new AppError('Uploaded drawing not found — upload it again.', 404)
   return filePath
 }
@@ -628,7 +629,7 @@ export const deleteDimension = async (id: string) => {
 // ─── 2. PROCESS PLAN ───────────────────────────────────────────────────────
 
 export const planProcessForRevision = async (revisionId: string) => {
-  if (!isAiConfigured()) throw new AppError('AI is not configured. Add ANTHROPIC_API_KEY to apps/api/.env', 503)
+  if (!isAiConfigured()) throw new AppError('AI is not available for your company. Ask the MES support team to enable it.', 503)
   const rev = await loadRevision(revisionId)
   await assertPlanSource(rev, 'plan the process')
   const [extraction] = await db.select().from(drawingExtractions).where(eq(drawingExtractions.revisionId, revisionId)).limit(1)
@@ -700,7 +701,7 @@ export const planProcessForRevision = async (revisionId: string) => {
 // ─── 3. NC PROGRAMS ────────────────────────────────────────────────────────
 
 export const generateNcCodeForOperation = async (routingOperationId: string, opts: { machineId?: string | null; controller?: string | null; programRef?: string | null }) => {
-  if (!isAiConfigured()) throw new AppError('AI is not configured. Add ANTHROPIC_API_KEY to apps/api/.env', 503)
+  if (!isAiConfigured()) throw new AppError('AI is not available for your company. Ask the MES support team to enable it.', 503)
 
   const [op] = await db
     .select({

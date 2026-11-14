@@ -1,0 +1,142 @@
+// Super admin panel + company sign-up API (/api/v1/platform). Separate from the company app's client: the admin
+// session is an HttpOnly cookie limited to /api/v1/platform, and every request carries X-Requested-With (the
+// server refuses changes without it, so another site cannot post a form here).
+import axios, { type AxiosError } from 'axios'
+
+const http = axios.create({
+  baseURL: `${import.meta.env.VITE_API_URL || '/api/v1'}/platform`,
+  withCredentials: true,
+  timeout: 30_000,
+  headers: { 'X-Requested-With': 'cnc-platform', 'Content-Type': 'application/json' },
+})
+
+http.interceptors.response.use(
+  (r) => (r.data && typeof r.data === 'object' && 'data' in r.data ? { ...r, data: r.data.data } : r),
+  (err: AxiosError<{ code?: string }>) => {
+    // Admin session ended: back to the admin sign-in (not the company one)
+    if (err.response?.status === 401 && err.response.data?.code === 'PLATFORM_AUTH' && !window.location.pathname.startsWith('/platform/login')) {
+      window.location.replace(`/platform/login?next=${encodeURIComponent(window.location.pathname)}`)
+    }
+    return Promise.reject(err)
+  },
+)
+
+export const errorMessage = (err: unknown, fallback = 'Something went wrong') =>
+  (err as AxiosError<{ message?: string; errors?: { message: string }[] }>)?.response?.data?.errors?.[0]?.message
+  ?? (err as AxiosError<{ message?: string }>)?.response?.data?.message
+  ?? fallback
+
+export type TenantStatus = 'PENDING' | 'PROVISIONING' | 'ACTIVE' | 'SUSPENDED' | 'REJECTED' | 'FAILED'
+
+export interface ModuleDef { key: string; label: string; description: string; core?: boolean }
+export interface FeatureDef { key: string; module: string; label: string; required: boolean }
+
+export interface Tenant {
+  id: string
+  slug: string
+  name: string
+  status: TenantStatus
+  contactName: string
+  contactEmail: string
+  contactPhone: string | null
+  gstNumber: string | null
+  address: string | null
+  city: string | null
+  state: string | null
+  country: string | null
+  message: string | null
+  plan: string
+  modules: string[]
+  disabledFeatures: string[]
+  maxUsers: number | null
+  maxMachines: number | null
+  accessEndsAt: string | null
+  dbName: string | null
+  notes: string | null
+  statusReason: string | null
+  approvedAt: string | null
+  createdAt: string
+  updatedAt: string
+  pendingAdmin: { name: string; email: string; phone: string | null } | null
+}
+
+export interface AuditEntry {
+  id: string
+  action: string
+  details: Record<string, unknown> | null
+  ip: string | null
+  createdAt: string
+  tenantId?: string | null
+  tenantName?: string | null
+  adminName?: string | null
+  adminId?: string | null
+}
+
+export interface TenantDetail extends Tenant {
+  usage: { activeUsers: number; activeMachines: number; lastActivityAt: string | null } | null
+  history: AuditEntry[]
+}
+
+export interface PlatformAdmin { id: string; email: string; name: string; isActive?: boolean; lastLoginAt?: string | null; createdAt?: string }
+
+export interface PlanInput {
+  plan?: string
+  modules?: string[]
+  disabledFeatures?: string[]
+  maxUsers?: number | null
+  maxMachines?: number | null
+  accessEndsAt?: string | null
+}
+
+export interface SignupInput {
+  companyName: string
+  companyCode: string
+  contactName: string
+  email: string
+  phone: string
+  password: string
+  gstNumber?: string
+  address?: string
+  city?: string
+  state?: string
+  message?: string
+  modules?: string[]
+  website?: string
+}
+
+const d = <T,>(p: Promise<{ data: T }>) => p.then((r) => r.data)
+
+export const platformApi = {
+  // Public
+  signup: (input: SignupInput) => d<{ id: string; slug: string; status: TenantStatus }>(http.post('/public/signup', input)),
+  publicModules: () => d<ModuleDef[]>(http.get('/public/modules')),
+  checkCode: (code: string) => d<{ available: boolean; message: string | null }>(http.get('/public/check-code', { params: { code } })),
+
+  // Super admin session
+  login: (email: string, password: string) => d<PlatformAdmin>(http.post('/auth/login', { email, password })),
+  logout: () => d<null>(http.post('/auth/logout', {})),
+  me: () => d<PlatformAdmin>(http.get('/auth/me')),
+  changePassword: (currentPassword: string, newPassword: string) => d<null>(http.post('/auth/change-password', { currentPassword, newPassword })),
+
+  // Companies
+  modules: () => d<ModuleDef[]>(http.get('/modules')),
+  features: () => d<FeatureDef[]>(http.get('/features')),
+  stats: () => d<{ byStatus: Partial<Record<TenantStatus, number>>; endingWithin7Days: number; total: number }>(http.get('/stats')),
+  tenants: (params: { status?: TenantStatus; q?: string }) => d<Tenant[]>(http.get('/tenants', { params })),
+  tenant: (id: string) => d<TenantDetail>(http.get(`/tenants/${id}`)),
+  approve: (id: string, input: PlanInput & { trialDays?: number | null }) => d<Tenant>(http.post(`/tenants/${id}/approve`, input)),
+  reject: (id: string, reason: string) => d<Tenant>(http.post(`/tenants/${id}/reject`, { reason })),
+  suspend: (id: string, reason: string) => d<Tenant>(http.post(`/tenants/${id}/suspend`, { reason })),
+  reactivate: (id: string) => d<Tenant>(http.post(`/tenants/${id}/reactivate`, {})),
+  update: (id: string, input: PlanInput & Partial<Pick<Tenant, 'name' | 'contactName' | 'contactEmail' | 'contactPhone' | 'gstNumber' | 'address' | 'city' | 'state' | 'notes'>>) =>
+    d<Tenant>(http.patch(`/tenants/${id}`, input)),
+  companyAdmins: (id: string) => d<{ id: string; username: string | null; email: string | null; isActive: boolean; name: string | null }[]>(http.get(`/tenants/${id}/admins`)),
+  resetAdminPassword: (id: string, userId: string) => d<{ temporaryPassword: string }>(http.post(`/tenants/${id}/admins/reset-password`, { userId })),
+  remove: (id: string, confirmCode: string) => d<null>(http.delete(`/tenants/${id}`, { data: { confirmCode } })),
+  audit: (tenantId?: string) => d<AuditEntry[]>(http.get('/audit', { params: tenantId ? { tenantId } : {} })),
+
+  // Super admins
+  admins: () => d<PlatformAdmin[]>(http.get('/admins')),
+  addAdmin: (input: { email: string; name: string; password: string }) => d<PlatformAdmin>(http.post('/admins', input)),
+  setAdminActive: (id: string, isActive: boolean) => d<null>(http.patch(`/admins/${id}`, { isActive })),
+}

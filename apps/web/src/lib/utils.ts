@@ -120,8 +120,8 @@ export function sanitize(html: string): string {
 export function getFileUrl(filePath: string | null | undefined): string | null {
   if (!filePath) return null
   // filePath is stored relative to the server root (e.g. "uploads/uuid.pdf")
-  // Derive base from VITE_API_URL by stripping /api/v1
-  const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1'
+  // Derive base from VITE_API_URL by stripping /api/v1; unset (production) = this site, where /uploads is proxied
+  const apiUrl = import.meta.env.VITE_API_URL || ''
   const base = apiUrl.replace(/\/api\/v\d+\/?$/, '')
   const clean = filePath.replace(/\\/g, '/').replace(/^\//, '')
   return `${base}/${clean}`

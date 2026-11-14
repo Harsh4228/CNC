@@ -1,6 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
-import { usePermissions } from '@/hooks/usePermissions'
+import { usePermissions, isHiddenPath } from '@/hooks/usePermissions'
 import type { UserRole } from '@/types'
 
 interface ProtectedRouteProps {
@@ -45,6 +45,11 @@ export function ProtectedRoute({
   }
 
   if (module && !canAccess(module)) {
+    return <Navigate to={redirectTo} replace />
+  }
+
+  // A screen of a feature the company does not have (switched off by the super admin)
+  if (isHiddenPath(user?.company?.hiddenPaths, location.pathname)) {
     return <Navigate to={redirectTo} replace />
   }
 

@@ -19,3 +19,6 @@ package-lock.json
 
 # Local-only test runs (throwaway database scripts, reports) - never committed
 /local-test/
+
+# Server deploy: web build output
+deploy/web-dist/

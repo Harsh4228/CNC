@@ -1,0 +1,125 @@
+// Platform commands (run in apps/api):
+//
+//   bun run platform setup                        first install: create + migrate the platform database, say what's next
+//   bun run platform migrate                      platform + every company database
+//   bun run platform list                         companies and their status
+//   bun run platform admin <email> "<name>"       add a super admin (password printed once; or PLATFORM_ADMIN_PASSWORD)
+//   bun run platform adopt <code> <database> "<company name>" <contact e-mail>
+//                                                 register an EXISTING company database (the single-company
+//                                                 install) as an active company with every module; its old
+//                                                 files stay directly in UPLOAD_DIR
+//   bun run platform run <code> <script.ts>       run a script (seed, demo data…) against that company's database
+import crypto from 'crypto'
+import { spawnSync } from 'child_process'
+import { eq } from 'drizzle-orm'
+import { platformDb, closeAllPools, databaseUrl, maintenanceConnection } from './db'
+import { tenants, platformAdmins, platformAudit } from './schema'
+import { MODULES } from './modules'
+import { SLUG_RE, normalizeSlug } from './registry'
+import { migratePlatform, migrateAllTenants, migrateTenant } from './migrate'
+import { hashPassword } from '@/utils/password'
+import { env } from '@/config/env'
+
+const [cmd, ...args] = process.argv.slice(2)
+
+const fail = (msg: string): never => {
+  console.error(`✘ ${msg}`)
+  process.exit(1)
+}
+
+const main = async () => {
+  switch (cmd) {
+    case 'setup': {
+      const name = decodeURIComponent(new URL(env.DATABASE_URL).pathname.replace(/^\//, ''))
+      const sql = await maintenanceConnection()
+      try {
+        const [exists] = await sql`select 1 from pg_database where datname = ${name}`
+        if (!exists) {
+          await sql.unsafe(`CREATE DATABASE "${name.replace(/"/g, '')}"`)
+          console.log(`✔ Created the platform database "${name}"`)
+        }
+      } finally { await sql.end({ timeout: 5 }) }
+      await migratePlatform()
+      const { total, failed } = await migrateAllTenants()
+      console.log(`✔ Platform database ready; ${total} company database(s) migrated${failed.length ? ` — FAILED: ${failed.join(', ')}` : ''}`)
+      const admins = await platformDb.select({ id: platformAdmins.id }).from(platformAdmins).limit(1)
+      if (!admins.length) console.log('  Next: add yourself as super admin →  bun run platform admin you@example.com "Your Name"')
+      const companies = await platformDb.select({ id: tenants.id }).from(tenants).limit(1)
+      if (!companies.length) {
+        console.log('  No companies yet. Either sign one up at /signup and approve it in /platform, or register an')
+        console.log('  existing single-company database →  bun run platform adopt <code> <database> "<name>" <email>')
+      }
+      return
+    }
+    case 'migrate': {
+      await migratePlatform()
+      const { total, failed } = await migrateAllTenants()
+      console.log(`✔ platform + ${total} company database(s) migrated${failed.length ? ` — FAILED: ${failed.join(', ')}` : ''}`)
+      if (failed.length) process.exitCode = 1
+      return
+    }
+    case 'list': {
+      const rows = await platformDb.select().from(tenants).orderBy(tenants.slug)
+      if (!rows.length) console.log('No companies yet.')
+      for (const t of rows) console.log(`${t.slug.padEnd(24)} ${t.status.padEnd(12)} ${t.dbName ?? '-'}  ${t.name}`)
+      return
+    }
+    case 'admin': {
+      const [rawEmail, name] = args
+      const email = rawEmail?.trim().toLowerCase()
+      if (!email?.includes('@') || !name) fail('Usage: bun run platform admin <email> "<name>"')
+      await migratePlatform()
+      const [exists] = await platformDb.select({ id: platformAdmins.id }).from(platformAdmins).where(eq(platformAdmins.email, email!)).limit(1)
+      if (exists) fail(`${email} is already a super admin`)
+      const password = process.env.PLATFORM_ADMIN_PASSWORD || `${crypto.randomBytes(9).toString('base64url')}7a`
+      await platformDb.insert(platformAdmins).values({ email: email!, name: name!, passwordHash: await hashPassword(password) })
+      await platformDb.insert(platformAudit).values({ action: 'ADMIN_CREATED', details: { email, via: 'cli' } })
+      console.log(`✔ Super admin ${email} added.`)
+      if (!process.env.PLATFORM_ADMIN_PASSWORD) console.log(`  Password (shown once — change it after signing in): ${password}`)
+      return
+    }
+    case 'adopt': {
+      const [rawCode, dbName, name, email] = args
+      const slug = normalizeSlug(rawCode)
+      if (!SLUG_RE.test(slug) || !dbName || !name || !email?.includes('@')) {
+        fail('Usage: bun run platform adopt <code> <database> "<company name>" <contact e-mail>')
+      }
+      await migratePlatform()
+      const [taken] = await platformDb.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, slug)).limit(1)
+      if (taken) fail(`Company code ${slug} is already used`)
+      // Brings the database up to date first: a failure leaves nothing registered
+      await migrateTenant(dbName)
+      const [legacy] = await platformDb.select({ id: tenants.id }).from(tenants).where(eq(tenants.legacyRootUploads, true)).limit(1)
+      const [t] = await platformDb.insert(tenants).values({
+        slug, name, status: 'ACTIVE', contactName: name, contactEmail: email.toLowerCase(),
+        plan: 'OWNER', modules: MODULES.map(m => m.key), dbName,
+        // Only one company can own the files that sit directly in UPLOAD_DIR
+        legacyRootUploads: !legacy, approvedAt: new Date(),
+      }).returning()
+      await platformDb.insert(platformAudit).values({ action: 'TENANT_ADOPTED', tenantId: t.id, details: { slug, dbName, via: 'cli' } })
+      console.log(`✔ ${name} registered as company "${slug}" on database ${dbName} (all modules, no limits).`)
+      console.log('  Its users now sign in with this company code; existing passwords keep working.')
+      return
+    }
+    case 'run': {
+      const [rawCode, script] = args
+      const slug = normalizeSlug(rawCode)
+      if (!slug || !script) fail('Usage: bun run platform run <code> <script.ts>')
+      const [t] = await platformDb.select().from(tenants).where(eq(tenants.slug, slug)).limit(1)
+      if (!t?.dbName) fail(`Company ${slug} has no database`)
+      await closeAllPools()
+      const r = spawnSync(process.execPath, ['run', script!], {
+        stdio: 'inherit',
+        env: { ...process.env, DATABASE_URL: databaseUrl(t!.dbName!), DB_POOL_MAX: '3' },
+      })
+      process.exit(r.status ?? 1)
+    }
+    // eslint-disable-next-line no-fallthrough
+    default:
+      fail('Commands: setup | migrate | list | admin <email> "<name>" | adopt <code> <database> "<name>" <email> | run <code> <script.ts>')
+  }
+}
+
+main()
+  .catch((err) => { console.error(err); process.exitCode = 1 })
+  .finally(() => closeAllPools().catch(() => { /* closed */ }))

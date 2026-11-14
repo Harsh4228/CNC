@@ -8,6 +8,7 @@ import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { upload } from '@/middleware/upload'
 import { operatorAvatarController as avatar } from './operatorAvatar'
 import { userPhoto } from '@/modules/auth/userPhoto'
+import { setupStatus } from './setupStatus'
 import { validate } from '@/middleware/validate'
 import { success } from '@/utils/response'
 import { getStopReasons, saveStopReasons, saveStopReasonsSchema } from '@/modules/shopfloor/stopReasons'
@@ -40,6 +41,10 @@ router.get('/audit-logs', requirePermission('admin.audit'), validate({ query: au
 router.get('/operator-avatar', requireInternal, validate({ query: emptyQuery }), avatar.get)
 router.post('/operator-avatar', settings, upload.single('file') as unknown as RequestHandler, validate({ body: emptyBody }), avatar.upload)
 router.delete('/operator-avatar', settings, validate({ query: emptyQuery }), avatar.remove)
+// New company's setup checklist (dashboard card for its admin)
+router.get('/setup-status', settings, validate({ query: emptyQuery }), async (_req, res, next) => {
+  try { success(res, await setupStatus()) } catch (err) { next(err) }
+})
 router.get('/tenant/settings', settings, validate({ query: emptyQuery }), tenantSettings.get)
 router.put('/tenant/settings', settings, validate({ body: updateTenantSettingsSchema }), tenantSettings.update)
 

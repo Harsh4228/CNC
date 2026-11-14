@@ -10,12 +10,15 @@
  */
 import { randomUUID } from 'crypto'
 import { AppError } from '@/middleware/errorHandler'
+import { currentTenant } from '@/platform/context'
 
 type JobStatus = 'running' | 'done' | 'failed'
 
 interface Job {
   id: string
   kind: string
+  /** Company that started it: only its users can read it */
+  tenant: string
   userId: string
   status: JobStatus
   startedAt: number
@@ -37,12 +40,13 @@ function sweep() {
 
 export function startAiJob(kind: string, userId: string, run: () => Promise<unknown>) {
   sweep()
-  const running = [...jobs.values()].filter(j => j.userId === userId && j.status === 'running').length
+  const tenant = currentTenant().slug
+  const running = [...jobs.values()].filter(j => j.tenant === tenant && j.userId === userId && j.status === 'running').length
   if (running >= MAX_RUNNING_PER_USER) {
     throw new AppError('Too many AI tasks running. Wait for one to finish.', 429)
   }
 
-  const job: Job = { id: randomUUID(), kind, userId, status: 'running', startedAt: Date.now() }
+  const job: Job = { id: randomUUID(), kind, tenant, userId, status: 'running', startedAt: Date.now() }
   jobs.set(job.id, job)
 
   run()
@@ -64,7 +68,7 @@ export function startAiJob(kind: string, userId: string, run: () => Promise<unkn
 
 export function getAiJob(jobId: string, userId: string) {
   const job = jobs.get(jobId)
-  if (!job || job.userId !== userId) {
+  if (!job || job.userId !== userId || job.tenant !== currentTenant().slug) {
     throw new AppError('AI task not found — it may have expired or the server restarted. Start it again.', 404)
   }
   return {

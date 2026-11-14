@@ -64,6 +64,21 @@ export const router = createBrowserRouter([
         element: lp(() => import('@/pages/Home')),
       },
 
+      // ── Company sign-up and the super admin panel (outside every company) ──
+      { path: '/signup', element: lp(() => import('@/pages/platform/Signup')) },
+      { path: '/platform/login', element: lp(() => import('@/pages/platform/PlatformLogin')) },
+      {
+        path: '/platform',
+        element: lp(() => import('@/pages/platform/PlatformLayout')),
+        children: [
+          { index: true, element: lp(() => import('@/pages/platform/Overview')) },
+          { path: 'companies', element: lp(() => import('@/pages/platform/Companies')) },
+          { path: 'companies/:id', element: lp(() => import('@/pages/platform/CompanyDetail')) },
+          { path: 'admins', element: lp(() => import('@/pages/platform/Admins')) },
+          { path: 'activity', element: lp(() => import('@/pages/platform/Activity')) },
+        ],
+      },
+
       // ── Public auth routes ──────────────────────────────────────────────
       {
         path: '/login',

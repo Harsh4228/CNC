@@ -18,6 +18,7 @@ import {
   type ListNcProgramsParams, type UploadNcProgramParams, type SaveNcProgramData,
 } from '../engineering.types'
 import { q } from '../engineering.helpers'
+import { tenantUploadDir } from '@/platform/uploads'
 
 export const ncProgramController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
@@ -236,7 +237,7 @@ export const ncProgramController = {
       // Fails early (before writing the file) for an unknown / external step
       await findNcStep(db, routingOperationId)
       const ext = data.controller?.toUpperCase() === 'SIEMENS' ? '.mpf' : data.controller?.toUpperCase() === 'HEIDENHAIN' ? '.h' : '.nc'
-      const filePath = path.join(env.UPLOAD_DIR, `${randomUUID()}${ext}`)
+      const filePath = path.join(tenantUploadDir(), `${randomUUID()}${ext}`)
       await fs.promises.writeFile(filePath, data.code.replace(/\r?\n/g, '\r\n'), 'utf8')
 
       let program: Awaited<ReturnType<typeof addNcVersion>>

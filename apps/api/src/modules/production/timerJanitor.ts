@@ -7,6 +7,8 @@ import { and, inArray, isNull, lt, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { jobTimeLogs, jobCards } from '@/db/schema'
 import { emitToRoom } from '@/sockets'
+import { activeTenants } from '@/platform/registry'
+import { runInTenant } from '@/platform/context'
 
 const SWEEP_MS = 5 * 60_000
 const DEFAULT_MAX_HOURS = 12
@@ -62,9 +64,16 @@ export const startTimerJanitor = (): (() => void) => {
     if (running) return   // a slow sweep is not overtaken by the next one
     running = true
     try {
-      await closeForgottenTimers()
+      // Every company in turn, each in its own database
+      for (const tenant of await activeTenants()) {
+        try {
+          await runInTenant(tenant, closeForgottenTimers)
+        } catch (err) {
+          console.error(`[timers] closing forgotten timers of ${tenant.slug} failed:`, err)
+        }
+      }
     } catch (err) {
-      console.error('[timers] closing forgotten timers failed:', err)
+      console.error('[timers] listing companies failed:', err)
     } finally {
       running = false
     }

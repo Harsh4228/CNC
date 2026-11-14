@@ -5,6 +5,7 @@ import type { Request } from 'express'
 import { env } from '../config/env'
 import { v4 as uuidv4 } from 'uuid'
 import { AppError } from './errorHandler'
+import { tenantUploadDir } from '@/platform/uploads'
 
 /** NC program files from CAM software (Fanuc / Siemens / Heidenhain / generic G-code). */
 export const NC_EXTENSIONS = ['.nc', '.mpf', '.spf', '.h', '.tap', '.ngc', '.cnc', '.eia', '.iso', '.min', '.ptp', '.txt']
@@ -72,12 +73,12 @@ const removeOnError = (req: Request, filePath: string) => {
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
-    cb(null, env.UPLOAD_DIR)
+    cb(null, tenantUploadDir())
   },
   filename: (req, file, cb) => {
     // The extension passed the filter below, so the stored name can only end in an allowed one
     const name = `${uuidv4()}${extOf(file.originalname)}`
-    removeOnError(req as Request, path.join(env.UPLOAD_DIR, name))
+    removeOnError(req as Request, path.join(tenantUploadDir(), name))
     cb(null, name)
   },
 })

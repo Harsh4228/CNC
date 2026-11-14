@@ -1,7 +1,11 @@
 // The refresh token travels only in this HttpOnly cookie: page scripts cannot read it (XSS), and it is sent only
 // to the auth endpoints that need it (path), never to other sites (SameSite).
+//
+// The cookie value is "<company code>:<refresh token>": the refresh call has no access token, so the company whose
+// database holds the session comes from here (platform/tenantMiddleware.ts).
 import type { Request, Response, CookieOptions } from 'express'
 import { env } from '@/config/env'
+import { currentTenant, maybeTenant } from '@/platform/context'
 
 export const SESSION_COOKIE = 'cnc_session'
 
@@ -15,7 +19,7 @@ const options = (): CookieOptions => ({
 })
 
 export const setSessionCookie = (res: Response, refreshToken: string, expiresAt: Date) => {
-  res.cookie(SESSION_COOKIE, refreshToken, { ...options(), expires: expiresAt })
+  res.cookie(SESSION_COOKIE, `${currentTenant().slug}:${refreshToken}`, { ...options(), expires: expiresAt })
 }
 
 export const clearSessionCookie = (res: Response) => {
@@ -33,7 +37,19 @@ const readCookie = (req: Request, name: string): string | null => {
   return null
 }
 
-export const readSessionCookie = (req: Request): string | null => readCookie(req, SESSION_COOKIE)
+const splitSession = (value: string | null) => {
+  const i = value?.indexOf(':') ?? -1
+  return value && i > 0 ? { tenant: value.slice(0, i), token: value.slice(i + 1) } : null
+}
+
+/** Company the session cookie belongs to (decides the company of /auth/refresh and /auth/logout). */
+export const sessionCookieTenant = (req: Request): string | null => splitSession(readCookie(req, SESSION_COOKIE))?.tenant ?? null
+
+/** The refresh token — only when the cookie belongs to the request's company (another company's is ignored). */
+export const readSessionCookie = (req: Request): string | null => {
+  const parts = splitSession(readCookie(req, SESSION_COOKIE))
+  return parts && parts.tenant === maybeTenant()?.slug ? parts.token : null
+}
 
 // Uploaded files open as plain links (img / a href / PDF viewer send no Authorization header): a copy of the access
 // token rides along in this HttpOnly cookie, sent only to /uploads. It is renewed with every access token and dies

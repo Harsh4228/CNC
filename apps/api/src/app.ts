@@ -16,6 +16,8 @@ import { initializeSockets, socketRequestAllowed } from '@/sockets'
 import { INLINE_EXTENSIONS } from '@/middleware/upload'
 import { loginLookupKey } from '@/modules/auth/accounts'
 import { secretReplacer } from '@/utils/visibility'
+import { TENANT_HEADER } from '@/platform/tenantMiddleware'
+import { normalizeSlug } from '@/platform/registry'
 
 const app = express()
 const httpServer = createServer(app)
@@ -83,7 +85,7 @@ const loginLimiter = rateLimit({
   // Same normalisation as the account lookup (auth.service): every spelling that reaches one account shares a key
   keyGenerator: (req) => {
     const login = loginLookupKey(String(req.body?.username || req.body?.email || ''))
-    return `${ipKeyGenerator(req.ip ?? '')}|${login}`
+    return `${ipKeyGenerator(req.ip ?? '')}|${normalizeSlug(req.headers[TENANT_HEADER])}|${login}`
   },
   standardHeaders: true,
   legacyHeaders: false,
@@ -114,7 +116,7 @@ const tabletLoginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
   skipSuccessfulRequests: true,
-  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}|${String(req.body?.employeeId ?? '')}`,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}|${normalizeSlug(req.headers[TENANT_HEADER])}|${String(req.body?.employeeId ?? '')}`,
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: 'Too many wrong PINs — try again in 15 minutes, or ask HR to set a new PIN' },

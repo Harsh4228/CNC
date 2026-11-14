@@ -26,6 +26,8 @@ import portalRoutes from './portal/portal.routes'
 import adminRoutes from './admin/admin.routes'
 import accessRoutes from './access/access.routes'
 import reportsRoutes from './reports/reports.routes'
+import platformRoutes from '@/platform/platform.routes'
+import { tenantContext, requireModule } from '@/platform/tenantMiddleware'
 
 const router = Router()
 
@@ -33,6 +35,12 @@ const router = Router()
 router.get('/health', (_req, res) => {
   res.json({ success: true, data: { status: 'ok', timestamp: new Date().toISOString() } })
 })
+
+// Platform: company sign-up (public) and the super admin panel — not inside any company
+router.use('/platform', platformRoutes)
+
+// Everything below belongs to one company: its database, files, live events and modules (platform/context.ts)
+router.use(tenantContext)
 
 // Auth (no authenticate middleware on auth itself)
 router.use('/auth', authRoutes)
@@ -64,7 +72,7 @@ router.use('/reports', ...staff, reportsRoutes)
 router.use('/notifications', ...staff, notificationsRoutes)
 
 // Customer portal (has its own auth)
-router.use('/portal', portalRoutes)
+router.use('/portal', requireModule('portal'), portalRoutes)
 
 // Admin management
 router.use('/admin', ...staff, adminRoutes)

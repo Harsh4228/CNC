@@ -3,6 +3,8 @@ import { eq, and, gte, lte } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { invoices, customers } from '@/db/schema'
 import { env } from '@/config/env'
+import { currentTenant } from '@/platform/context'
+import { getTenantSettings } from '@/modules/admin/tenantSettings'
 
 const xmlEscape = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
@@ -22,6 +24,7 @@ export const tallyExportController = {
         .leftJoin(customers, eq(invoices.customerId, customers.id))
         .where(and(gte(invoices.invoiceDate, fromDate), lte(invoices.invoiceDate, toDate)))
 
+      const companyName = (await getTenantSettings()).company_name || currentTenant().name
       // Generate simple Tally XML format (all interpolated text is XML-escaped)
       const xml = `<?xml version="1.0" encoding="utf-8"?>
 <ENVELOPE>
@@ -33,7 +36,7 @@ export const tallyExportController = {
       <REQUESTDESC>
         <REPORTNAME>Vouchers</REPORTNAME>
         <STATICVARIABLES>
-          <SVCURRENTCOMPANY>${xmlEscape(env.COMPANY_NAME)}</SVCURRENTCOMPANY>
+          <SVCURRENTCOMPANY>${xmlEscape(companyName)}</SVCURRENTCOMPANY>
         </STATICVARIABLES>
       </REQUESTDESC>
       <REQUESTDATA>

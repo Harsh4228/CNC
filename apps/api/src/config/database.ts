@@ -1,26 +1,26 @@
-import { drizzle } from 'drizzle-orm/postgres-js'
-import postgres from 'postgres'
-import * as schema from '../db/schema'
-import { env } from './env'
-import { withSsl } from './dbSsl'
+// `db` = the database of the company this request belongs to (platform/context.ts).
+//
+// Every company has its own Postgres database. Code everywhere keeps importing `db` as before; each access is
+// forwarded to the current company's pool (platform/db.ts), so one company's request can never read or write
+// another company's data, even through a query that forgets a filter. Outside a company (platform routes,
+// start-up) using `db` throws.
+import { currentTenant } from '@/platform/context'
+import { tenantDbFor, closeAllPools, type TenantDb } from '@/platform/db'
 
-/** The raw pool — exported so shutdown can close it (client.end). */
-export const client = postgres(env.DATABASE_URL, withSsl({
-  // Over the server's limit, new connections are refused ("remaining connection slots are reserved") and requests
-  // fail; a smaller pool makes them wait a few ms for a free connection instead.
-  max: env.DB_POOL_MAX,
-  idle_timeout: 30,
-  connect_timeout: 10,
-  connection: {
-    // A runaway query, a lock wait or a transaction left open must not hold a pool connection for ever
-    statement_timeout: 60_000,
-    lock_timeout: 10_000,
-    idle_in_transaction_session_timeout: 60_000,
-    // Timestamps are read and written in UTC whatever the server's own zone is (a local IST Postgres included)
-    TimeZone: 'UTC',
+const resolve = (): TenantDb => tenantDbFor(currentTenant().dbName)
+
+export const db: TenantDb = new Proxy({} as TenantDb, {
+  get(_target, prop) {
+    const real = resolve()
+    const value = Reflect.get(real, prop, real)
+    return typeof value === 'function' ? value.bind(real) : value
   },
-}))
+  has(_target, prop) {
+    return prop in resolve()
+  },
+})
 
-export const db = drizzle(client, { schema })
+export type DB = TenantDb
 
-export type DB = typeof db
+/** Shutdown: closes the platform pool and every company pool. */
+export const closeDatabases = closeAllPools

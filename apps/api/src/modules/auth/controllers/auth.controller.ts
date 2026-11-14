@@ -14,6 +14,7 @@ import {
 import { auditSafely } from '../audit'
 import { loginLookupKey, accessFor, findUserById } from '../accounts'
 import type { LoginInput } from '../auth.types'
+import { companyInfo } from '@/platform/context'
 
 // Compared against when the username does not exist, so an unknown username takes as long as a wrong password
 // (the answer time does not tell which usernames exist). Hash of a random value nobody knows.
@@ -96,7 +97,7 @@ export const authController = {
       const { passwordHash: _hash, ...profile } = user
       const result = {
         ...accessFor(user, session.id), refreshToken, session: sessionInfo(session),
-        user: { ...profile, permissions: permissionsOf(user.role) },
+        user: { ...profile, permissions: permissionsOf(user.role), company: companyInfo() },
       }
       success(res, withCookie(res, result), 'Login successful')
     } catch (err) { next(err) }

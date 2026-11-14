@@ -12,18 +12,31 @@ import { db } from '@/config/database'
 import { roles, rolePermissions, users, systemConfigs } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { PERMISSION_GROUPS, ALL_PERMISSIONS, PERMISSION_KEYS, PRIVILEGED_PERMISSIONS } from './permissions'
+import { currentTenant } from '@/platform/context'
+import { moduleOfPermission } from '@/platform/modules'
+import { onTenantBoot } from '@/platform/registry'
 
 export const ADMIN_ROLE = 'ADMIN'
 /** Customer-portal logins: not staff, never in the permission matrix */
 export const CUSTOMER_ROLE = 'CUSTOMER'
 
-/** role code → permissions it holds (ADMIN is not stored: it holds everything) */
-let grants = new Map<string, Set<string>>()
+/** company → role code → permissions it holds (ADMIN is not stored: it holds everything) */
+const grantsByTenant = new Map<string, Map<string, Set<string>>>()
+const grants = () => grantsByTenant.get(currentTenant().slug) ?? new Map<string, Set<string>>()
+
+/**
+ * Is the permission part of a module the company has (Super admin → Company → Modules)? Grants of other modules
+ * stay stored — they come back when the module is switched on again — but nobody holds them meanwhile.
+ */
+export const inCompanyModules = (permission: string) => {
+  const module = moduleOfPermission(permission)
+  return !module || currentTenant().modules.has(module)
+}
 
 export const hasPermission = (role: string | null | undefined, permission: string): boolean => {
-  if (!role) return false
+  if (!role || !inCompanyModules(permission)) return false
   if (role === ADMIN_ROLE) return true
-  return grants.get(role)?.has(permission) ?? false
+  return grants().get(role)?.has(permission) ?? false
 }
 
 export const hasAnyPermission = (role: string | null | undefined, permissions: readonly string[]) =>
@@ -32,8 +45,8 @@ export const hasAnyPermission = (role: string | null | undefined, permissions: r
 /** Every permission of the role (what the web app uses to show menus and buttons). */
 export const permissionsOf = (role: string | null | undefined): string[] => {
   if (!role) return []
-  if (role === ADMIN_ROLE) return ALL_PERMISSIONS.map(p => p.key)
-  return [...(grants.get(role) ?? [])].sort()
+  if (role === ADMIN_ROLE) return ALL_PERMISSIONS.map(p => p.key).filter(inCompanyModules)
+  return [...(grants().get(role) ?? [])].filter(inCompanyModules).sort()
 }
 
 /** Can the role create users or change roles / permissions? Such roles are assigned only by an Admin. */
@@ -50,7 +63,7 @@ export const loadPermissions = async () => {
     if (!next.has(r.roleCode)) next.set(r.roleCode, new Set())
     next.get(r.roleCode)!.add(r.permission)
   }
-  grants = next
+  grantsByTenant.set(currentTenant().slug, next)
 }
 
 const KNOWN_PERMISSIONS_KEY = 'access.knownPermissions'
@@ -86,9 +99,13 @@ export const syncCatalog = async () => {
   await loadPermissions()
 }
 
+// Every company loads its roles & permissions before its first request in this process
+onTenantBoot(syncCatalog)
+
 // ── Reading ──────────────────────────────────────────────────────────────────
 
-export const getCatalog = () => PERMISSION_GROUPS.map(g => ({
+/** The permission groups of the company's modules (Roles & Permissions shows only these). */
+export const getCatalog = () => PERMISSION_GROUPS.filter(g => currentTenant().modules.has(g.module)).map(g => ({
   module: g.module,
   label: g.label,
   permissions: g.permissions.map(({ key, label }) => ({ key, label })),

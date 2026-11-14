@@ -1,0 +1,63 @@
+// Modules a company can be given (Super admin → Company → Modules).
+//
+// A module is a permission group of the role catalog (modules/access/permissions.ts) plus a few features that are
+// not permissions (customer portal, AI). A company's users only ever hold permissions of the modules it has
+// (rolePermissions.ts intersects every role with them), so menus, screens, buttons and requirePermission checks
+// all follow the company's modules without any extra code in the modules themselves.
+import { PERMISSION_GROUPS } from '@/modules/access/permissions'
+
+export interface ModuleDef {
+  key: string
+  label: string
+  description: string
+  /** Always on: the app does not work without it */
+  core?: boolean
+}
+
+const DESCRIPTIONS: Record<string, string> = {
+  dashboard: 'Management and owner dashboards',
+  master: 'Customers, vendors, machines, items, routings, materials, tools, gauges, shifts',
+  costing: 'Machine rates, cost heads and every price / cost on screen',
+  sales: 'RFQs, quotations, sales orders, customer complaints',
+  engineering: 'Drawings, dimensions, process planning, NC programs',
+  procurement: 'Purchase requests, purchase orders, vendor follow-up',
+  stores: 'Material stock, GRN, issues, material requests',
+  production: 'Work orders, planning board, job cards, live board',
+  shopfloor: 'Operator tablet panel: tasks, timers, pieces, measurements',
+  quality: 'Inspections, first-off, NCR, quality reports',
+  toolroom: 'Tool and insert stock, tool life, regrinds',
+  maintenance: 'Breakdowns, preventive maintenance, spares',
+  scrap: 'Scrap types, scrap stock and sales',
+  dispatch: 'Packing, dispatch notes, invoices',
+  finance: 'Shop costs, receivables, Tally export',
+  hr: 'Employees, attendance, skills, PINs',
+  safety: 'Incidents, permits, safety checks',
+  reports: 'OEE and production reports',
+  admin: 'Users, roles & permissions, company settings, audit log',
+}
+
+const CORE = new Set(['dashboard', 'master', 'admin'])
+
+export const MODULES: ModuleDef[] = [
+  ...PERMISSION_GROUPS.map(g => ({
+    key: g.module,
+    label: g.label,
+    description: DESCRIPTIONS[g.module] ?? g.label,
+    core: CORE.has(g.module) || undefined,
+  })),
+  { key: 'portal', label: 'Customer portal', description: 'Customers sign in to follow their orders and dispatches' },
+  { key: 'ai', label: 'AI drawing reading', description: 'Reads drawings, plans processes and writes NC programs with AI (uses AI credits)' },
+]
+
+export const MODULE_KEYS = new Set(MODULES.map(m => m.key))
+export const CORE_MODULES = MODULES.filter(m => m.core).map(m => m.key)
+/** What a newly approved company gets unless the super admin changes it */
+export const DEFAULT_MODULES = MODULES.filter(m => m.key !== 'ai').map(m => m.key)
+
+/** permission key → its module */
+const MODULE_OF_PERMISSION = new Map(PERMISSION_GROUPS.flatMap(g => g.permissions.map(p => [p.key, g.module] as const)))
+export const moduleOfPermission = (permission: string) => MODULE_OF_PERMISSION.get(permission)
+
+/** Stored list → the modules in force (unknown keys dropped, core always added). */
+export const effectiveModules = (stored: readonly string[] | null | undefined): Set<string> =>
+  new Set([...CORE_MODULES, ...(stored ?? []).filter(k => MODULE_KEYS.has(k))])

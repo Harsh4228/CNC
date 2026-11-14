@@ -4,11 +4,15 @@ import { verifyAccessToken } from '../utils/jwt'
 import { env } from '../config/env'
 import { checkAccessToken, type AccessTokenClaims } from '../middleware/auth'
 import { onSessionsRevoked } from '../modules/auth/session'
+import { maybeTenant, runInTenant, type TenantContext } from '../platform/context'
+import { usableTenant } from '../platform/registry'
 
 let ioInstance: Server | null = null
 
 /** Who the connection belongs to (checked once in the handshake, like an HTTP request). */
 interface SocketUser {
+  /** Company: every room name starts with it, so live events never cross companies */
+  tenant: TenantContext
   userId: string
   role: string
   /** Login session of a staff token (absent on customer-portal tokens) */
@@ -30,15 +34,21 @@ const userOf = (socket: Socket) => (socket.data as { user?: SocketUser }).user
 /** The access token of a handshake → its user, or the reason it is refused. */
 const identify = async (token: unknown): Promise<SocketUser | string> => {
   if (typeof token !== 'string' || !token) return 'Authentication required'
-  let decoded: AccessTokenClaims
+  let decoded: AccessTokenClaims & { tid: string }
   try {
     decoded = verifyAccessToken(token)
   } catch {
     return 'Invalid token'
   }
-  const fromToken: SocketUser = { userId: decoded.userId, role: decoded.role, sid: decoded.sid, portal: !decoded.sid }
+  let tenant: TenantContext
   try {
-    const check = await checkAccessToken(decoded)
+    tenant = await usableTenant(decoded.tid)
+  } catch (err) {
+    return err instanceof Error ? err.message : 'Company not available'
+  }
+  const fromToken: SocketUser = { tenant, userId: decoded.userId, role: decoded.role, sid: decoded.sid, portal: !decoded.sid }
+  try {
+    const check = await runInTenant(tenant, () => checkAccessToken(decoded))
     if (!check.ok) return check.message
     // A role change since the token was issued: the session's current role decides the rooms (no TOKEN_STALE
     // round trip here — a refused handshake is not retried by the browser)
@@ -68,7 +78,8 @@ export const socketRequestAllowed = (req: IncomingMessage, cb: (err: string | nu
 const disconnectRevoked = async (e: { userId?: string; sessionId?: string; exceptSessionId?: string }) => {
   if (!ioInstance) return
   if (e.sessionId) {
-    ioInstance.in(`session:${e.sessionId}`).disconnectSockets(true)
+    const room = scoped(`session:${e.sessionId}`)
+    if (room) ioInstance.in(room).disconnectSockets(true)
     return
   }
   if (!e.userId) return
@@ -77,7 +88,9 @@ const disconnectRevoked = async (e: { userId?: string; sessionId?: string; excep
     return
   }
   // "Sign out other devices" / own password change: this device keeps its connection
-  const sockets = await ioInstance.in(`user:${e.userId}`).fetchSockets()
+  const room = scoped(`user:${e.userId}`)
+  if (!room) return
+  const sockets = await ioInstance.in(room).fetchSockets()
   for (const s of sockets) {
     if ((s.data as { user?: SocketUser }).user?.sid !== e.exceptSessionId) s.disconnect(true)
   }
@@ -101,54 +114,76 @@ export const initializeSockets = (io: Server): void => {
 
   io.on('connection', (socket: Socket) => {
     const user = userOf(socket)!
-    console.log(`[Socket] Client connected: ${socket.id}`)
+    const room = (name: string) => `${user.tenant.slug}:${name}`
+    console.log(`[Socket] Client connected: ${socket.id} (${user.tenant.slug})`)
 
     // The rooms stay joined for the life of the connection, however often the access token is renewed meanwhile
-    socket.join(`user:${user.userId}`)
-    socket.join(`role:${user.role}`)
-    if (user.sid) socket.join(`session:${user.sid}`)
+    socket.join(room(`user:${user.userId}`))
+    socket.join(room(`role:${user.role}`))
+    if (user.sid) socket.join(room(`session:${user.sid}`))
     socket.emit('authenticated', { userId: user.userId, role: user.role })
     console.log(`[Socket] User ${user.userId} authenticated (${user.role})`)
 
     // Older clients re-send their token: accepted only for the same user (the handshake decided who this is)
     socket.on('authenticate', async (token: unknown) => {
       const again = await identify(token)
-      if (typeof again === 'string' || again.userId !== user.userId) {
+      if (typeof again === 'string' || again.userId !== user.userId || again.tenant.slug !== user.tenant.slug) {
         socket.emit('auth-error', { message: 'Invalid token' })
         return
       }
       socket.emit('authenticated', { userId: user.userId, role: user.role })
     })
 
-    for (const [event, room] of Object.entries(STAFF_ROOMS)) {
+    for (const [event, channel] of Object.entries(STAFF_ROOMS)) {
       socket.on(event, () => {
         if (user.portal || user.role === 'CUSTOMER') return
-        socket.join(room)
-        console.log(`[Socket] ${socket.id} joined ${room} room`)
+        socket.join(room(channel))
       })
     }
 
-    socket.on('leave-shopfloor', () => socket.leave('shopfloor'))
+    socket.on('leave-shopfloor', () => socket.leave(room('shopfloor')))
 
     socket.on('disconnect', () => console.log(`[Socket] Client disconnected: ${socket.id}`))
   })
 }
 
+/** A room of the current company (null outside a company — nothing is sent then). */
+const scoped = (name: string): string | null => {
+  const t = maybeTenant()
+  if (!t) {
+    console.warn(`[Socket] live event for "${name}" outside a company — not sent`)
+    return null
+  }
+  return `${t.slug}:${name}`
+}
+
 export const emitToRoom = (room: string, event: string, data: unknown): void => {
-  ioInstance?.to(room).emit(event, data)
+  const r = scoped(room)
+  if (r) ioInstance?.to(r).emit(event, data)
 }
 
 export const emitToUser = (userId: string, event: string, data: unknown): void => {
-  ioInstance?.to(`user:${userId}`).emit(event, data)
+  const r = scoped(`user:${userId}`)
+  if (r) ioInstance?.to(r).emit(event, data)
 }
 
 export const emitToRole = (role: string, event: string, data: unknown): void => {
-  ioInstance?.to(`role:${role}`).emit(event, data)
+  const r = scoped(`role:${role}`)
+  if (r) ioInstance?.to(r).emit(event, data)
 }
 
 /** Closes every live connection of the user (they reconnect only after signing in again). */
 export const disconnectUser = (userId: string): void => {
-  ioInstance?.in(`user:${userId}`).disconnectSockets(true)
+  const r = scoped(`user:${userId}`)
+  if (r) ioInstance?.in(r).disconnectSockets(true)
+}
+
+/** Closes every live connection of a company (suspended / deleted by a super admin). */
+export const disconnectTenant = async (slug: string): Promise<void> => {
+  if (!ioInstance) return
+  for (const s of await ioInstance.fetchSockets()) {
+    if ((s.data as { user?: SocketUser }).user?.tenant.slug === slug) s.disconnect(true)
+  }
 }
 
 export const getIO = (): Server | null => ioInstance

@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken'
 import { env } from '../config/env'
+import { currentTenant } from '../platform/context'
 
 export interface JwtPayload {
   userId: string
@@ -10,21 +11,32 @@ export interface JwtPayload {
   mustChangePassword?: boolean
   /** Login session (user_sessions.id); absent on customer-portal tokens */
   sid?: string
+  /** Company (tenant slug) the token belongs to — set when signing, from the request's company */
+  tid?: string
 }
 
+/** Company tokens carry this audience; platform (super admin) tokens are signed with another key altogether. */
+const AUDIENCE = 'tenant'
+
 export const generateAccessToken = (payload: JwtPayload): string =>
-  jwt.sign(payload, env.JWT_SECRET, {
+  jwt.sign({ ...payload, tid: currentTenant().slug }, env.JWT_SECRET, {
     expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+    audience: AUDIENCE,
   })
 
 /** Customer portal: no session to refresh from, so the token itself lasts the portal visit. */
 export const generatePortalToken = (payload: JwtPayload): string =>
-  jwt.sign(payload, env.JWT_SECRET, {
+  jwt.sign({ ...payload, tid: currentTenant().slug }, env.JWT_SECRET, {
     expiresIn: env.PORTAL_TOKEN_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+    audience: AUDIENCE,
   })
 
-export const verifyAccessToken = (token: string): JwtPayload =>
-  jwt.verify(token, env.JWT_SECRET) as JwtPayload
+/** Verifies a company token (signature, expiry, audience). Tokens from before companies existed are refused. */
+export const verifyAccessToken = (token: string): JwtPayload & { tid: string } => {
+  const decoded = jwt.verify(token, env.JWT_SECRET, { audience: AUDIENCE }) as JwtPayload
+  if (!decoded.tid) throw new jwt.JsonWebTokenError('token has no company')
+  return decoded as JwtPayload & { tid: string }
+}
 
 /** Expiry of a token we just signed (ms since epoch), so the browser can renew it ahead of time. */
 export const tokenExpiresAt = (token: string): number => {
