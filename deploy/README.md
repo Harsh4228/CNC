@@ -5,7 +5,7 @@ Internet ─► CellMate's Caddy (80/443, HTTPS for every name)
               ├─ chat domain(s)          ─► CellMate
               ├─ mes.example.com         ─┐  /api /socket.io /uploads ─► cnc-api:4000 (network "web")
               └─ *.mes.example.com       ─┘  everything else         ─► /srv/cnc (deploy/web-dist)
-cnc-db (Postgres 17, private): cnc_platform (companies, super admins) + cnc_<code> per company
+cnc-db (Postgres 18, private): cnc_platform (companies, super admins) + cnc_<code> per company
 cnc-backup: every night, each database dumped separately + all uploads → deploy/backups/<date>/
 ```
 
@@ -108,7 +108,7 @@ Sign in at `https://mes.example.com/platform` and change that password (Super ad
 
 ## 6. Your existing company (today's data on Aiven) becomes the first company
 
-On your PC (Postgres 17+ client tools):
+On your PC (Postgres 18 client tools — same major version as Aiven):
 
 ```bash
 pg_dump "postgres://USER:PASS@HOST:PORT/defaultdb?sslmode=require" -Fc --no-owner --no-acl -f globe.dump

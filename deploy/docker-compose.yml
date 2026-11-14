@@ -9,7 +9,7 @@ name: cnc
 
 services:
   cnc-db:
-    image: postgres:17
+    image: postgres:18
     restart: unless-stopped
     # Each company opens a small pool (DB_POOL_MAX, default 5) while it is in use
     command: ["postgres", "-c", "max_connections=300", "-c", "shared_buffers=256MB"]
@@ -18,7 +18,8 @@ services:
       POSTGRES_USER: cnc
       POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in deploy/.env}
     volumes:
-      - cnc-pg:/var/lib/postgresql/data
+      # Postgres 18 keeps its data under /var/lib/postgresql/18/docker: the volume holds the parent folder
+      - cnc-pg:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cnc -d cnc_platform"]
       interval: 10s
@@ -49,7 +50,7 @@ services:
 
   # Every night: each database (platform + every company) dumped separately, plus all uploads; 14 days kept
   cnc-backup:
-    image: postgres:17
+    image: postgres:18
     restart: unless-stopped
     depends_on: [cnc-db]
     environment:
