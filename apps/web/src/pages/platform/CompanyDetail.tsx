@@ -262,6 +262,11 @@ export default function CompanyDetail() {
     onSuccess: () => { setDetails(null); toast({ title: 'Company details saved' }); refresh() },
     onError,
   })
+  const resetMfa = useMutation({
+    mutationFn: (userId: string) => platformApi.resetCompanyAdminMfa(id, userId),
+    onSuccess: () => { toast({ title: 'Two-step sign-in reset', description: 'They sign in with the password and can set it up again.' }); void qc.invalidateQueries({ queryKey: ['platform', 'tenant', id, 'admins'] }) },
+    onError,
+  })
   const reset = useMutation({
     mutationFn: (u: { id: string; login: string }) => platformApi.resetAdminPassword(id, u.id).then((r) => ({ login: u.login, password: r.temporaryPassword })),
     onSuccess: setTempPassword,
@@ -377,9 +382,16 @@ export default function CompanyDetail() {
                         <span className="font-medium">{a.name ?? login}</span>{' '}
                         <span className="text-muted-foreground">{a.username}{a.email ? ` · ${a.email}` : ''}{!a.isActive ? ' · inactive' : ''}</span>
                       </span>
-                      <Button size="sm" variant="outline" disabled={reset.isPending} onClick={() => reset.mutate({ id: a.id, login })}>
-                        <KeyRound className="mr-1.5 h-3.5 w-3.5" /> One-time password
-                      </Button>
+                      <span className="flex flex-wrap gap-2">
+                        {a.mfaEnabledAt && (
+                          <Button size="sm" variant="ghost" disabled={resetMfa.isPending} onClick={() => resetMfa.mutate(a.id)}>
+                            Reset 2-step
+                          </Button>
+                        )}
+                        <Button size="sm" variant="outline" disabled={reset.isPending} onClick={() => reset.mutate({ id: a.id, login })}>
+                          <KeyRound className="mr-1.5 h-3.5 w-3.5" /> One-time password
+                        </Button>
+                      </span>
                     </li>
                   )
                 })}

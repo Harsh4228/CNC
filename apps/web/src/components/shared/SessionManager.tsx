@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Loader2, LogIn, WifiOff, Clock, Hand } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth.store'
-import { authApi } from '@/lib/api'
+import { authApi, isMfaChallenge } from '@/lib/api'
 import { initSession, completeReauth, cancelReauth, requestReauth, stayActive, logout } from '@/lib/session'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { PasswordInput } from '@/components/auth/PasswordInput'
+import { MfaCodeStep } from '@/components/auth/MfaCodeStep'
 
 /** Show the "session ends soon" reminder this long before the 30-day limit */
 const EXPIRY_NOTICE_MS = 15 * 60_000
@@ -136,9 +137,11 @@ function ReauthDialog() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // Two-step sign-in on: after the password, the code
+  const [mfaToken, setMfaToken] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!reauth) { setPassword(''); setError('') }
+    if (!reauth) { setPassword(''); setError(''); setMfaToken(null) }
   }, [reauth])
 
   if (!reauth || !user) return null
@@ -151,7 +154,9 @@ function ReauthDialog() {
     setBusy(true)
     setError('')
     try {
-      completeReauth(await authApi.login(loginName, password, session?.sharedDevice ?? false))
+      const r = await authApi.login(loginName, password, session?.sharedDevice ?? false)
+      if (isMfaChallenge(r)) { setMfaToken(r.mfaToken); return }
+      completeReauth(r)
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Could not sign in — check the connection')
     } finally {
@@ -166,6 +171,12 @@ function ReauthDialog() {
         onPointerDownOutside={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => { if (expired) e.preventDefault() }}
       >
+        {mfaToken ? (
+          <MfaCodeStep
+            onSubmit={async (code) => completeReauth(await authApi.loginMfa(mfaToken, code))}
+            onCancel={() => setMfaToken(null)}
+          />
+        ) : (
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>{expired ? 'Your session has ended' : 'Sign in again'}</DialogTitle>
@@ -202,6 +213,7 @@ function ReauthDialog() {
             </Button>
           </DialogFooter>
         </form>
+        )}
       </DialogContent>
     </Dialog>
   )

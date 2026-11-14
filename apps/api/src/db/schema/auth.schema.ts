@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, boolean, timestamp, index, primaryKey, text } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, varchar, boolean, timestamp, index, primaryKey, text, jsonb, integer } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { employees } from './master.schema'
 
@@ -44,6 +44,12 @@ export const users = pgTable('users', {
   /** Optional photo (Admin → Users); shown in the user list, the top bar and the tablet login. An upload path. */
   photoUrl: varchar('photo_url', { length: 500 }),
   isActive: boolean('is_active').notNull().default(true),
+  // Two-step sign-in (utils/totp.ts): encrypted app secret; enabled once the first code was confirmed;
+  // hashes of the unused recovery codes; last accepted 30-second step (a code never works twice)
+  mfaSecret: text('mfa_secret'),
+  mfaEnabledAt: timestamp('mfa_enabled_at'),
+  mfaRecoveryCodes: jsonb('mfa_recovery_codes').$type<string[]>(),
+  mfaLastStep: integer('mfa_last_step'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 })

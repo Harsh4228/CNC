@@ -9,6 +9,8 @@ import { upload } from '@/middleware/upload'
 import { operatorAvatarController as avatar } from './operatorAvatar'
 import { userPhoto } from '@/modules/auth/userPhoto'
 import { setupStatus } from './setupStatus'
+import { resetMfaForUser } from '@/modules/auth/mfa'
+import { assertMayManageAccount } from '@/modules/auth/accounts'
 import { validate } from '@/middleware/validate'
 import { success } from '@/utils/response'
 import { getStopReasons, saveStopReasons, saveStopReasonsSchema } from '@/modules/shopfloor/stopReasons'
@@ -30,6 +32,14 @@ router.get('/users/:id', users, validate({ params: userIdParams, query: emptyQue
 router.put('/users/:id', users, validate({ params: userIdParams, body: updateUserSchema }), userController.updateUser)
 router.post('/users/:id/deactivate', users, validate({ params: userIdParams, body: emptyBody }), userController.deactivateUser)
 router.post('/users/:id/reset-password', users, validate({ params: userIdParams, body: emptyBody }), userController.resetPassword)
+// Lost phone: switch the user's two-step sign-in off (they set it up again); their sessions end
+router.post('/users/:id/mfa-reset', users, validate({ params: userIdParams, body: emptyBody }), async (req, res, next) => {
+  try {
+    await assertMayManageAccount({ userId: req.user!.userId, role: req.user!.role, ip: req.ip }, req.params.id)
+    await resetMfaForUser(req.params.id, req.user!.userId, req.ip ?? null)
+    success(res, null, 'Two-step sign-in reset — they can sign in with their password and set it up again')
+  } catch (err) { next(err) }
+})
 router.post('/users/:id/photo', users, upload.single('file') as unknown as RequestHandler, validate({ params: userIdParams }), userPhoto.upload)
 router.delete('/users/:id/photo', users, validate({ params: userIdParams }), userPhoto.remove)
 

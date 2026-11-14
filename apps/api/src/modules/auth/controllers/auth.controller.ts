@@ -17,6 +17,7 @@ import type { LoginInput } from '../auth.types'
 import { companyInfo, currentTenant } from '@/platform/context'
 import { assertPasswordAllowed } from '@/utils/passwordPolicy'
 import { notifyPasswordChanged } from '../passwordReset'
+import { issueMfaToken, readMfaToken, checkSecondFactor } from '../mfa'
 
 // Compared against when the username does not exist, so an unknown username takes as long as a wrong password
 // (the answer time does not tell which usernames exist). Hash of a random value nobody knows.
@@ -33,6 +34,28 @@ const withCookie = <T extends { refreshToken: string | null; session: { expiresA
   const { refreshToken, ...body } = withFilesCookie(res, result)
   if (refreshToken) setSessionCookie(res, refreshToken, new Date(result.session.expiresAt))
   return body
+}
+
+type SignInUser = Parameters<typeof accessFor>[0] & { id: string; role: string }
+
+/** Starts the session after every sign-in check passed (password, and the code when two-step sign-in is on). */
+const startSignedIn = async (
+  res: Response,
+  user: SignInUser & Record<string, unknown>,
+  ctx: NewSessionContext & { previousRefreshToken?: string | null },
+) => {
+  await revokeByToken(ctx.previousRefreshToken, 'REPLACED')
+  const { session, refreshToken } = await createSession(user.id, ctx)
+  await auditSafely({
+    userId: user.id, action: 'LOGIN', entityType: 'user', entityId: user.id, ipAddress: ctx.ip,
+    newValues: { sessionId: session.id, sharedDevice: ctx.sharedDevice },
+  })
+  // Everything but the hash goes to the browser (isActive included — the Profile shows it)
+  const result = {
+    ...accessFor(user, session.id), refreshToken, session: sessionInfo(session),
+    user: { ...user, permissions: permissionsOf(user.role), company: companyInfo() },
+  }
+  return withCookie(res, result)
 }
 
 /** Session of the signed-in request (access tokens of staff logins carry it). */
@@ -68,6 +91,7 @@ export const authController = {
           mustChangePassword: users.mustChangePassword,
           photoUrl: users.photoUrl,
           passwordHash: users.passwordHash,
+          mfaEnabledAt: users.mfaEnabledAt,
           name: employees.name,
         })
         .from(users)
@@ -89,19 +113,39 @@ export const authController = {
       // Operators must use the shop-floor tablet login — block the web form entirely
       if (user.role === 'OPERATOR') throw new AppError('Operators must sign in using the shop-floor tablet login.', 403)
 
-      await revokeByToken(ctx.previousRefreshToken, 'REPLACED')
-      const { session, refreshToken } = await createSession(user.id, { ...ctx, sharedDevice: !!input.sharedDevice })
-      await auditSafely({
-        userId: user.id, action: 'LOGIN', entityType: 'user', entityId: user.id, ipAddress: ctx.ip,
-        newValues: { sessionId: session.id, sharedDevice: !!input.sharedDevice },
-      })
-      // Everything but the hash goes to the browser (isActive included — the Profile shows it)
-      const { passwordHash: _hash, ...profile } = user
-      const result = {
-        ...accessFor(user, session.id), refreshToken, session: sessionInfo(session),
-        user: { ...profile, permissions: permissionsOf(user.role), company: companyInfo() },
+      // Two-step sign-in on: the password was right, now the code (no session until then)
+      if (user.mfaEnabledAt) {
+        await auditSafely({ userId: user.id, action: 'LOGIN_PASSWORD_OK_CODE_ASKED', entityType: 'user', entityId: user.id, ipAddress: ctx.ip })
+        success(res, { mfaRequired: true, mfaToken: issueMfaToken(user.id, !!input.sharedDevice) }, 'Enter the code from your authenticator app')
+        return
       }
-      success(res, withCookie(res, result), 'Login successful')
+      const { passwordHash: _hash, ...profile } = user
+      success(res, await startSignedIn(res, profile, { ...ctx, sharedDevice: !!input.sharedDevice }), 'Login successful')
+    } catch (err) { next(err) }
+  },
+
+  /** Second step of a sign-in with two-step sign-in on: the code from the app, or a recovery code. */
+  loginMfa: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const claims = readMfaToken(req.body.mfaToken)
+      const ip = req.ip ?? null
+      const [user] = await db
+        .select({
+          id: users.id, username: users.username, email: users.email, role: users.role, employeeId: users.employeeId,
+          isActive: users.isActive, mustChangePassword: users.mustChangePassword, photoUrl: users.photoUrl,
+          mfaEnabledAt: users.mfaEnabledAt, name: employees.name,
+        })
+        .from(users)
+        .leftJoin(employees, eq(users.employeeId, employees.id))
+        .where(eq(users.id, claims.uid))
+        .limit(1)
+      if (!user || !user.isActive) throw new AppError('Account is deactivated', 401)
+      if (!(await checkSecondFactor(user.id, req.body.code))) {
+        await auditSafely({ userId: user.id, action: 'LOGIN_FAILED', entityType: 'user', entityId: user.id, ipAddress: ip, newValues: { reason: 'WRONG_CODE' } })
+        throw new AppError('That code is not right — use the newest code from your app, or a recovery code', 401, 'MFA_INVALID')
+      }
+      const ctx = { userAgent: req.get('user-agent') ?? null, ip, previousRefreshToken: readSessionCookie(req), sharedDevice: claims.shared }
+      success(res, await startSignedIn(res, user, ctx), 'Login successful')
     } catch (err) { next(err) }
   },
 

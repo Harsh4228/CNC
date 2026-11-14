@@ -44,10 +44,21 @@ come from:
 | Super admin forgot / reset | `/platform/forgot-password`, `/platform/reset-password` | same rules as staff |
 | Company sign-up | `/signup` | admin password with show / hide and strength (checked against the company and contact names) |
 
+## Two-step sign-in (authenticator app)
+
+| Standard says | CNC MES | Where |
+|---|---|---|
+| Offer a second factor; required for privileged accounts at ASVS L2 | TOTP (RFC 6238) for every staff user and super admin, switched on in Profile / Super admins; "strongly recommended" shown to Admins and super admins | `utils/totp.ts`, `modules/auth/mfa.ts`, `platform/adminMfa.ts` |
+| Secret protected at rest | AES-256-GCM, key derived from JWT_SECRET; never in any response | `encryptSecret`, `SECRET_KEYS` |
+| One-time use, small clock tolerance | ±1 step (30 s); the last accepted step is stored — a code never works twice | `verifyTotp` |
+| No session before the second factor | Password step answers a 5-minute step token only; the session starts after the code | `issueMfaToken`, `/auth/login/mfa` |
+| Throttle code guessing | 10 wrong codes / 15 min per address (+ the 5-minute step token) | `app.ts`, `platform.routes.ts` |
+| Recovery when the device is lost | 10 single-use recovery codes (hashed); Admin → Users "Reset 2-step"; super admins reset each other (or `bun run platform admin-mfa-reset`); resets end every session | `MfaSettings`, `resetMfaForUser`, `resetAdminMfa` |
+| Usable | QR + typed key, `autocomplete="one-time-code"`, paste allowed, codes copy / download, "Lost your phone?" path on the code step | `MfaCodeStep`, `MfaSettings` |
+
 ## Not done (and why)
 
-- **Two-factor sign-in (TOTP / passkeys)** — recommended for super admins and company Admins next (OWASP ASVS L2
-  asks for it on privileged accounts). Needs an authenticator-app enrolment flow and recovery codes.
+- **Passkeys (WebAuthn)** — phishing-resistant; a good next step after TOTP.
 - **Breached-password check against a large online list** (e.g. Have I Been Pwned k-anonymity API) — the built-in
   list covers the most common passwords without sending anything outside; add the API check if the server may call
   out.

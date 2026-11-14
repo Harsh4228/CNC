@@ -67,6 +67,11 @@ export const platformAdmins = pgTable('platform_admins', {
   /** Raised on password change / sign-out everywhere: older tokens stop working */
   tokenVersion: integer('token_version').notNull().default(0),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+  // Two-step sign-in, as for company users (utils/totp.ts)
+  mfaSecret: text('mfa_secret'),
+  mfaEnabledAt: timestamp('mfa_enabled_at', { withTimezone: true }),
+  mfaRecoveryCodes: jsonb('mfa_recovery_codes').$type<string[]>(),
+  mfaLastStep: integer('mfa_last_step'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 

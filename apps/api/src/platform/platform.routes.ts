@@ -2,7 +2,7 @@
 //   /public/*  company sign-up, code check, company name for the sign-in page, TLS check for Caddy (no auth)
 //   /auth/*    super admin sign-in
 //   the rest   super admin panel (requirePlatformAdmin)
-import { Router, type Request } from 'express'
+import { Router, type Request, type Response } from 'express'
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
 import { z } from 'zod'
 import { desc, eq, sql } from 'drizzle-orm'
@@ -19,6 +19,10 @@ import { requirePlatformAdmin, setPlatformCookie, clearPlatformCookie } from './
 import { subdomainTenant } from './tenantMiddleware'
 import * as svc from './tenants.service'
 import { passwordProblem, assertPasswordAllowed } from '@/utils/passwordPolicy'
+import {
+  issueAdminMfaToken, readAdminMfaToken, checkAdminSecondFactor, adminMfaStatus, startAdminMfaSetup, enableAdminMfa,
+  disableAdminMfa, regenerateAdminRecoveryCodes, resetAdminMfa,
+} from './adminMfa'
 import { requestAdminReset, checkAdminResetToken, resetAdminPassword, ADMIN_RESET_MESSAGE } from './adminPasswordReset'
 
 const router = Router()
@@ -120,10 +124,40 @@ router.post('/auth/login', adminLoginLimiter,
         await platformDb.insert(platformAudit).values({ action: 'ADMIN_LOGIN_FAILED', ip: ip(req), details: { email: req.body.email } })
         throw new AppError('Wrong e-mail or password', 401)
       }
-      await platformDb.update(platformAdmins).set({ lastLoginAt: new Date() }).where(eq(platformAdmins.id, admin.id))
-      await platformDb.insert(platformAudit).values({ action: 'ADMIN_LOGIN', adminId: admin.id, ip: ip(req) })
-      setPlatformCookie(res, admin)
-      success(res, { id: admin.id, email: admin.email, name: admin.name })
+      // Two-step sign-in on: no session until the code is right
+      if (admin.mfaEnabledAt) {
+        success(res, { mfaRequired: true, mfaToken: issueAdminMfaToken(admin.id) }, 'Enter the code from your authenticator app')
+        return
+      }
+      await finishAdminLogin(res, admin, ip(req))
+    } catch (err) { next(err) }
+  })
+
+const finishAdminLogin = async (res: Response, admin: typeof platformAdmins.$inferSelect, from: string | null) => {
+  await platformDb.update(platformAdmins).set({ lastLoginAt: new Date() }).where(eq(platformAdmins.id, admin.id))
+  await platformDb.insert(platformAudit).values({ action: 'ADMIN_LOGIN', adminId: admin.id, ip: from })
+  setPlatformCookie(res, admin)
+  success(res, { id: admin.id, email: admin.email, name: admin.name })
+}
+
+const mfaCode = z.string().trim().min(6, 'Enter the code').max(20)
+const mfaStepLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 10, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? ''),
+  message: { success: false, message: 'Too many wrong codes — wait 15 minutes and sign in again' },
+})
+
+router.post('/auth/login/mfa', mfaStepLimiter, validate({ body: z.object({ mfaToken: z.string().min(20).max(2048), code: mfaCode }) }),
+  async (req, res, next) => {
+    try {
+      const adminId = readAdminMfaToken(req.body.mfaToken)
+      const [admin] = await platformDb.select().from(platformAdmins).where(eq(platformAdmins.id, adminId)).limit(1)
+      if (!admin || !admin.isActive) throw new AppError('Wrong e-mail or password', 401)
+      if (!(await checkAdminSecondFactor(admin.id, req.body.code, ip(req)))) {
+        await platformDb.insert(platformAudit).values({ action: 'ADMIN_LOGIN_FAILED', adminId: admin.id, ip: ip(req), details: { reason: 'WRONG_CODE' } })
+        throw new AppError('That code is not right — use the newest code from your app, or a recovery code', 401, 'MFA_INVALID')
+      }
+      await finishAdminLogin(res, admin, ip(req))
     } catch (err) { next(err) }
   })
 
@@ -160,6 +194,19 @@ router.post('/auth/logout', (_req, res) => {
 router.use(requirePlatformAdmin)
 
 router.get('/auth/me', (req, res) => success(res, req.platformAdmin))
+
+// Two-step sign-in of the signed-in super admin
+router.get('/auth/mfa', async (req, res, next) => { try { success(res, await adminMfaStatus(req.platformAdmin!.id)) } catch (err) { next(err) } })
+router.post('/auth/mfa/setup', async (req, res, next) => { try { success(res, await startAdminMfaSetup(req.platformAdmin!.id)) } catch (err) { next(err) } })
+router.post('/auth/mfa/enable', mfaStepLimiter, validate({ body: z.object({ code: mfaCode }) }), async (req, res, next) => {
+  try { success(res, await enableAdminMfa(req.platformAdmin!.id, req.body.code, ip(req)), 'Two-step sign-in is on') } catch (err) { next(err) }
+})
+router.post('/auth/mfa/disable', validate({ body: z.object({ password: z.string().min(1).max(200) }) }), async (req, res, next) => {
+  try { await disableAdminMfa(req.platformAdmin!.id, req.body.password, ip(req)); success(res, null, 'Two-step sign-in is off') } catch (err) { next(err) }
+})
+router.post('/auth/mfa/recovery-codes', validate({ body: z.object({ password: z.string().min(1).max(200) }) }), async (req, res, next) => {
+  try { success(res, await regenerateAdminRecoveryCodes(req.platformAdmin!.id, req.body.password, ip(req)), 'New recovery codes') } catch (err) { next(err) }
+})
 
 router.post('/auth/change-password',
   validate({ body: z.object({ currentPassword: z.string().max(200), newPassword: password }) }),
@@ -241,6 +288,12 @@ router.get('/tenants/:id/admins', validate({ params: idParams }), async (req, re
   try { success(res, await svc.listCompanyAdmins(req.params.id)) } catch (err) { next(err) }
 })
 
+router.post('/tenants/:id/admins/mfa-reset',
+  validate({ params: idParams, body: z.object({ userId: z.string().uuid() }) }),
+  async (req, res, next) => {
+    try { await svc.resetCompanyAdminMfa(req.params.id, req.body.userId, actor(req)); success(res, null, 'Two-step sign-in reset') } catch (err) { next(err) }
+  })
+
 router.post('/tenants/:id/admins/reset-password',
   validate({ params: idParams, body: z.object({ userId: z.string().uuid() }) }),
   async (req, res, next) => {
@@ -275,7 +328,7 @@ router.get('/admins', async (_req, res, next) => {
   try {
     success(res, await platformDb.select({
       id: platformAdmins.id, email: platformAdmins.email, name: platformAdmins.name, isActive: platformAdmins.isActive,
-      lastLoginAt: platformAdmins.lastLoginAt, createdAt: platformAdmins.createdAt,
+      lastLoginAt: platformAdmins.lastLoginAt, createdAt: platformAdmins.createdAt, mfaEnabledAt: platformAdmins.mfaEnabledAt,
     }).from(platformAdmins).orderBy(platformAdmins.name))
   } catch (err) { next(err) }
 })
@@ -292,6 +345,10 @@ router.post('/admins', validate({ body: z.object({ email: z.string().trim().toLo
       success(res, a, 'Super admin added', 201)
     } catch (err) { next(err) }
   })
+
+router.post('/admins/:id/mfa-reset', validate({ params: idParams }), async (req, res, next) => {
+  try { await resetAdminMfa(req.params.id, req.platformAdmin!.id, ip(req)); success(res, null, 'Two-step sign-in reset — they set it up again at their next sign-in') } catch (err) { next(err) }
+})
 
 router.patch('/admins/:id', validate({ params: idParams, body: z.object({ isActive: z.boolean() }) }), async (req, res, next) => {
   try {

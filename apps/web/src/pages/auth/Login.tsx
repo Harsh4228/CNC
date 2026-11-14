@@ -11,7 +11,9 @@ import { FormField } from '@/components/shared/FormField'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { authApi } from '@/lib/api'
+import { authApi, isMfaChallenge } from '@/lib/api'
+import type { SessionResponse } from '@/lib/session'
+import { MfaCodeStep } from '@/components/auth/MfaCodeStep'
 import { startSession } from '@/lib/session'
 import { homePathFor } from '@/hooks/usePermissions'
 import { toast } from '@/components/ui/use-toast'
@@ -75,22 +77,28 @@ export default function Login() {
     return () => clearTimeout(t)
   }, [typed, fromAddress])
 
+  // Two-step sign-in on: the password was right, the code is asked next
+  const [mfaToken, setMfaToken] = useState<string | null>(null)
+
+  const signedIn = (response: SessionResponse) => {
+    startSession(response)
+    // First login / after a reset by HR: the initial password must be replaced before anything else
+    if (response.user.mustChangePassword) {
+      navigate('/change-password')
+      return
+    }
+    // The first screen this role may open (customers → portal, else first allowed screen)
+    navigate(homePathFor(response.user))
+  }
+
   const onSubmit = async (data: FormData) => {
     setIsLoading(true)
     try {
       setCompanyCode(data.company)
       const response = await authApi.login(data.username, data.password, sharedDevice)
       try { localStorage.setItem(SHARED_DEVICE_KEY, sharedDevice ? '1' : '0') } catch { /* ignore */ }
-      startSession(response)
-
-      // First login / after a reset by HR: the initial password must be replaced before anything else
-      if (response.user.mustChangePassword) {
-        navigate('/change-password')
-        return
-      }
-
-      // The first screen this role may open (customers → portal, else first allowed screen)
-      navigate(homePathFor(response.user))
+      if (isMfaChallenge(response)) { setMfaToken(response.mfaToken); return }
+      signedIn(response)
     } catch (error: any) {
       const msg: string = error?.response?.data?.message || 'Invalid username or password.'
       // Operator blocked — send them to the tablet login instead of showing an error
@@ -166,6 +174,12 @@ export default function Login() {
             </Alert>
           )}
 
+          {mfaToken ? (
+            <MfaCodeStep
+              onSubmit={async (code) => signedIn(await authApi.loginMfa(mfaToken, code))}
+              onCancel={() => setMfaToken(null)}
+            />
+          ) : (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {fromAddress ? (
               <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
@@ -214,6 +228,7 @@ export default function Login() {
               {isLoading ? 'Signing in...' : 'Sign In'}
             </Button>
           </form>
+          )}
 
           <p className="mt-4 text-center text-xs text-muted-foreground">
             Your username and first password come from HR or your administrator.

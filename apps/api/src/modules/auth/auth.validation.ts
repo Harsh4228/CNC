@@ -52,6 +52,12 @@ export const changePasswordSchema = z.object({
   path: ['newPassword'],
 })
 
+/** Two-step sign-in: the code from the app (6 digits) or a recovery code (XXXX-XXXX) */
+const mfaCode = z.string().trim().min(6, 'Enter the code').max(20)
+export const loginMfaSchema = z.object({ mfaToken: z.string().min(20).max(2048), code: mfaCode })
+export const mfaCodeSchema = z.object({ code: mfaCode })
+export const mfaPasswordSchema = z.object({ password: z.string().min(1, 'Enter your password').max(128) })
+
 /** Forgot password: the login (employee ID or e-mail) the user remembers. */
 export const forgotPasswordSchema = z.object({ login: z.string().trim().min(1, 'Enter your username or e-mail').max(255) })
 const resetToken = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/, 'This link is not valid')

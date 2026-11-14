@@ -10,6 +10,7 @@ import { PasswordInput } from '@/components/auth/PasswordInput'
 import { PasswordStrength } from '@/components/auth/PasswordStrength'
 import { toast } from '@/components/ui/use-toast'
 import { fmtDate } from './shared'
+import { MfaSettings } from '@/components/auth/MfaSettings'
 
 export default function Admins() {
   const qc = useQueryClient()
@@ -22,6 +23,11 @@ export default function Admins() {
   const add = useMutation({
     mutationFn: () => platformApi.addAdmin(form),
     onSuccess: () => { setForm({ name: '', email: '', password: '' }); toast({ title: 'Super admin added' }); void qc.invalidateQueries({ queryKey: ['platform', 'admins'] }) },
+    onError,
+  })
+  const resetMfa = useMutation({
+    mutationFn: (id: string) => platformApi.resetAdminMfa(id),
+    onSuccess: () => { toast({ title: 'Two-step sign-in reset' }); void qc.invalidateQueries({ queryKey: ['platform', 'admins'] }) },
     onError,
   })
   const toggle = useMutation({
@@ -49,7 +55,19 @@ export default function Admins() {
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                 <span>
                   <span className="font-medium">{a.name}</span> <span className="text-muted-foreground">{a.email}</span>
-                  <span className="block text-xs text-muted-foreground">Last sign-in {fmtDate(a.lastLoginAt, true)}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Last sign-in {fmtDate(a.lastLoginAt, true)} · 2-step sign-in {a.mfaEnabledAt ? 'on' : 'off'}
+                    {a.mfaEnabledAt && a.id !== me.data?.id && (
+                      <button
+                        type="button"
+                        className="ml-2 text-primary hover:underline"
+                        disabled={resetMfa.isPending}
+                        onClick={() => { if (window.confirm(`Switch off 2-step sign-in for ${a.name}? Use it only when they lost their phone.`)) resetMfa.mutate(a.id) }}
+                      >
+                        Reset 2-step
+                      </button>
+                    )}
+                  </span>
                 </span>
                 <label className="flex items-center gap-2 text-sm text-muted-foreground">
                   {a.isActive ? 'Active' : 'Inactive'}
@@ -65,6 +83,18 @@ export default function Admins() {
           </ul>
         </CardContent>
       </Card>
+
+      <MfaSettings
+        queryKey={['platform', 'mfa']}
+        recommended
+        api={{
+          status: platformApi.mfaStatus,
+          setup: platformApi.mfaSetup,
+          enable: platformApi.mfaEnable,
+          disable: platformApi.mfaDisable,
+          recoveryCodes: platformApi.mfaRecoveryCodes,
+        }}
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>

@@ -36,6 +36,8 @@ export interface User {
   createdAt: string
   /** What this user's role may do (keys like 'sales.edit') — ADMIN gets every key */
   permissions?: string[]
+  /** When two-step sign-in was switched on (null = off) */
+  mfaEnabledAt?: string | null
   /** The company signed in to (sent with login / refresh / me) */
   company?: CompanyInfo
 }

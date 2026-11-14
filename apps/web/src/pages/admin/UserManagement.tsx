@@ -3,7 +3,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Check, Copy, Edit, KeyRound, MoreHorizontal, Plus, UserCheck, UserX } from 'lucide-react'
+import { Check, Copy, Edit, KeyRound, MoreHorizontal, Plus, ShieldOff, UserCheck, UserX } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -36,7 +36,7 @@ export default function UserManagement() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { user: me } = useAuth()
-  const [confirm, setConfirm] = useState<{ user: User; action: 'deactivate' | 'activate' | 'reset' } | null>(null)
+  const [confirm, setConfirm] = useState<{ user: User; action: 'deactivate' | 'activate' | 'reset' | 'mfa' } | null>(null)
   const [temp, setTemp] = useState<{ user: User; password: string } | null>(null)
   const [copied, setCopied] = useState(false)
   const [pinFor, setPinFor] = useState<User | null>(null)
@@ -64,6 +64,8 @@ export default function UserManagement() {
     },
     onError,
   })
+
+  const resetMfa = useMutation({ mutationFn: (u: User) => adminApi.resetUserMfa(u.id), onSuccess: () => done('Two-step sign-in reset'), onError })
 
   const columns: ColumnDef<User>[] = [
     {
@@ -134,6 +136,11 @@ export default function UserManagement() {
                 : <DropdownMenuItem disabled={!u.isActive} onClick={() => setConfirm({ user: u, action: 'reset' })}>
                     <KeyRound className="mr-2 h-4 w-4" />Reset password
                   </DropdownMenuItem>}
+              {u.mfaEnabledAt && !self && (
+                <DropdownMenuItem onClick={() => setConfirm({ user: u, action: 'mfa' })}>
+                  <ShieldOff className="mr-2 h-4 w-4" />Reset 2-step sign-in
+                </DropdownMenuItem>
+              )}
               {!self && <DropdownMenuSeparator />}
               {!self && (u.isActive
                 ? <DropdownMenuItem className="text-destructive" onClick={() => setConfirm({ user: u, action: 'deactivate' })}><UserX className="mr-2 h-4 w-4" />Deactivate</DropdownMenuItem>
@@ -150,6 +157,7 @@ export default function UserManagement() {
     deactivate: { title: 'Deactivate user', text: 'They are signed out and can no longer log in. You can activate them again later.', label: 'Deactivate', run: deactivate },
     activate: { title: 'Activate user', text: 'They can log in again with their current password.', label: 'Activate', run: activate },
     reset: { title: 'Reset password', text: 'A new temporary password is made and shown once. They are signed out everywhere and must choose their own password at the next login.', label: 'Reset password', run: reset },
+    mfa: { title: 'Reset 2-step sign-in', text: 'For someone who lost the phone with their authenticator app: 2-step sign-in is switched off and they are signed out everywhere. They sign in with their password and can set it up again in their Profile.', label: 'Reset 2-step sign-in', run: resetMfa },
   }[confirm?.action ?? 'reset']
 
   return (

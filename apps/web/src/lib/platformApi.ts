@@ -77,7 +77,7 @@ export interface TenantDetail extends Tenant {
   history: AuditEntry[]
 }
 
-export interface PlatformAdmin { id: string; email: string; name: string; isActive?: boolean; lastLoginAt?: string | null; createdAt?: string }
+export interface PlatformAdmin { id: string; email: string; name: string; isActive?: boolean; lastLoginAt?: string | null; createdAt?: string; mfaEnabledAt?: string | null }
 
 export interface PlanInput {
   plan?: string
@@ -113,7 +113,16 @@ export const platformApi = {
   checkCode: (code: string) => d<{ available: boolean; message: string | null }>(http.get('/public/check-code', { params: { code } })),
 
   // Super admin session
-  login: (email: string, password: string) => d<PlatformAdmin>(http.post('/auth/login', { email, password })),
+  /** The admin — or { mfaRequired, mfaToken } when two-step sign-in is on */
+  login: (email: string, password: string) => d<PlatformAdmin | { mfaRequired: true; mfaToken: string }>(http.post('/auth/login', { email, password })),
+  loginMfa: (mfaToken: string, code: string) => d<PlatformAdmin>(http.post('/auth/login/mfa', { mfaToken, code })),
+  mfaStatus: () => d<{ enabled: boolean; enabledAt: string | null; recoveryCodesLeft: number }>(http.get('/auth/mfa')),
+  mfaSetup: () => d<{ uri: string; qr: string; secret: string }>(http.post('/auth/mfa/setup', {})),
+  mfaEnable: (code: string) => d<{ recoveryCodes: string[] }>(http.post('/auth/mfa/enable', { code })),
+  mfaDisable: (password: string) => d<null>(http.post('/auth/mfa/disable', { password })).then(() => undefined),
+  mfaRecoveryCodes: (password: string) => d<{ recoveryCodes: string[] }>(http.post('/auth/mfa/recovery-codes', { password })),
+  resetAdminMfa: (id: string) => d<null>(http.post(`/admins/${id}/mfa-reset`, {})),
+  resetCompanyAdminMfa: (tenantId: string, userId: string) => d<null>(http.post(`/tenants/${tenantId}/admins/mfa-reset`, { userId })),
   logout: () => d<null>(http.post('/auth/logout', {})),
   me: () => d<PlatformAdmin>(http.get('/auth/me')),
   changePassword: (currentPassword: string, newPassword: string) => d<null>(http.post('/auth/change-password', { currentPassword, newPassword })),
@@ -133,7 +142,7 @@ export const platformApi = {
   reactivate: (id: string) => d<Tenant>(http.post(`/tenants/${id}/reactivate`, {})),
   update: (id: string, input: PlanInput & Partial<Pick<Tenant, 'name' | 'contactName' | 'contactEmail' | 'contactPhone' | 'gstNumber' | 'address' | 'city' | 'state' | 'notes'>>) =>
     d<Tenant>(http.patch(`/tenants/${id}`, input)),
-  companyAdmins: (id: string) => d<{ id: string; username: string | null; email: string | null; isActive: boolean; name: string | null }[]>(http.get(`/tenants/${id}/admins`)),
+  companyAdmins: (id: string) => d<{ id: string; username: string | null; email: string | null; isActive: boolean; name: string | null; mfaEnabledAt: string | null }[]>(http.get(`/tenants/${id}/admins`)),
   resetAdminPassword: (id: string, userId: string) => d<{ temporaryPassword: string }>(http.post(`/tenants/${id}/admins/reset-password`, { userId })),
   remove: (id: string, confirmCode: string) => d<null>(http.delete(`/tenants/${id}`, { data: { confirmCode } })),
   audit: (tenantId?: string) => d<AuditEntry[]>(http.get('/audit', { params: tenantId ? { tenantId } : {} })),

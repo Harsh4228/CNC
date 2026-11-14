@@ -8,6 +8,7 @@
 //                                                 register an EXISTING company database (the single-company
 //                                                 install) as an active company with every module; its old
 //                                                 files stay directly in UPLOAD_DIR
+//   bun run platform admin-mfa-reset <email>     super admin lost their phone: two-step sign-in off
 //   bun run platform run <code> <script.ts>       run a script (seed, demo data…) against that company's database
 import crypto from 'crypto'
 import { spawnSync } from 'child_process'
@@ -18,6 +19,7 @@ import { MODULES } from './modules'
 import { SLUG_RE, normalizeSlug } from './registry'
 import { migratePlatform, migrateAllTenants, migrateTenant } from './migrate'
 import { hashPassword } from '@/utils/password'
+import { resetAdminMfa } from './adminMfa'
 import { env } from '@/config/env'
 
 const [cmd, ...args] = process.argv.slice(2)
@@ -101,6 +103,16 @@ const main = async () => {
       console.log('  Its users now sign in with this company code; existing passwords keep working.')
       return
     }
+    case 'admin-mfa-reset': {
+      // A super admin lost their phone and no other super admin can reset it in the panel
+      const email = args[0]?.trim().toLowerCase()
+      if (!email) fail('Usage: bun run platform admin-mfa-reset <email>')
+      const [a] = await platformDb.select({ id: platformAdmins.id }).from(platformAdmins).where(eq(platformAdmins.email, email!)).limit(1)
+      if (!a) fail(`No super admin ${email}`)
+      await resetAdminMfa(a!.id, null, null)
+      console.log(`✔ Two-step sign-in of ${email} switched off — they sign in with the password and set it up again.`)
+      return
+    }
     case 'run': {
       const [rawCode, script] = args
       const slug = normalizeSlug(rawCode)
@@ -116,7 +128,7 @@ const main = async () => {
     }
     // eslint-disable-next-line no-fallthrough
     default:
-      fail('Commands: setup | migrate | list | admin <email> "<name>" | adopt <code> <database> "<name>" <email> | run <code> <script.ts>')
+      fail('Commands: setup | migrate | list | admin <email> "<name>" | admin-mfa-reset <email> | adopt <code> <database> "<name>" <email> | run <code> <script.ts>')
   }
 }
 

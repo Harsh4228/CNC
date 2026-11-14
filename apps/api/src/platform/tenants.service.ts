@@ -25,6 +25,7 @@ import { env } from '@/config/env'
 import { db } from '@/config/database'
 import { users, machines, employees, userSessions } from '@/db/schema'
 import { setInitialPassword } from '@/modules/auth/accounts'
+import { resetMfaForUser } from '@/modules/auth/mfa'
 import { disconnectTenant } from '@/sockets'
 import crypto from 'crypto'
 
@@ -338,7 +339,19 @@ export const listCompanyAdmins = async (id: string) => {
   const { ctx } = await activeContext(id)
   return runInTenant(ctx, () => db.select({
     id: users.id, username: users.username, email: users.email, isActive: users.isActive, name: employees.name,
+    mfaEnabledAt: users.mfaEnabledAt,
   }).from(users).leftJoin(employees, eq(users.employeeId, employees.id)).where(eq(users.role, 'ADMIN')))
+}
+
+/** A company Admin lost the phone with their authenticator app: two-step sign-in off, sessions ended. */
+export const resetCompanyAdminMfa = async (id: string, userId: string, actor: { adminId: string; ip: string | null }) => {
+  const { t, ctx } = await activeContext(id)
+  await runInTenant(ctx, async () => {
+    const [u] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1)
+    if (!u || u.role !== 'ADMIN') throw new AppError('Only an Admin login of this company can be reset here', 400)
+    await resetMfaForUser(userId, null, actor.ip)
+  })
+  await audit('TENANT_ADMIN_MFA_RESET', { adminId: actor.adminId, tenantId: t.id, ip: actor.ip, details: { userId } })
 }
 
 /** A one-time password for a company Admin who is locked out (must be changed at next sign-in). */

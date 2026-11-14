@@ -21,6 +21,7 @@ import { applyAccessToken } from '@/lib/session'
 import { SignedInDevices } from './SignedInDevices'
 import { getInitials } from '@/lib/utils'
 import type { User as UserType } from '@/types'
+import { MfaSettings } from '@/components/auth/MfaSettings'
 
 const pwSchema = z
   .object({
@@ -148,6 +149,20 @@ export default function Profile() {
           </form>
         </CardContent>
       </Card>
+
+      {storedUser?.role !== 'OPERATOR' && (
+        <MfaSettings
+          queryKey={['mfa-status']}
+          recommended={storedUser?.role === 'ADMIN'}
+          api={{
+            status: authApi.mfaStatus,
+            setup: authApi.mfaSetup,
+            enable: authApi.mfaEnable,
+            disable: authApi.mfaDisable,
+            recoveryCodes: authApi.mfaRecoveryCodes,
+          }}
+        />
+      )}
 
       <SignedInDevices />
     </div>

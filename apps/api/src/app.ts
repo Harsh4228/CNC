@@ -142,6 +142,18 @@ const resetLimiter = rateLimit({
   message: { success: false, message: 'Too many attempts — wait 15 minutes and try again' },
 })
 app.use('/api/v1/auth/forgot-password', forgotLimiter)
+// Codes are 6 digits: few wrong tries per address (the 5-minute sign-in token limits them further)
+const mfaLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}|${normalizeSlug(req.headers[TENANT_HEADER])}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many wrong codes — wait 15 minutes and sign in again' },
+})
+app.use('/api/v1/auth/login/mfa', mfaLimiter)
+app.use('/api/v1/auth/mfa', mfaLimiter)
 app.use('/api/v1/auth/reset-password', resetLimiter)
 
 // Static file serving for uploads (multer does not create the folder itself)

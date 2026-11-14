@@ -30,6 +30,8 @@ export const safeUserColumns = {
   isActive: users.isActive,
   mustChangePassword: users.mustChangePassword,
   photoUrl: users.photoUrl,
+  /** When two-step sign-in was switched on (null = off) — never the secret itself */
+  mfaEnabledAt: users.mfaEnabledAt,
   createdAt: users.createdAt,
 }
 

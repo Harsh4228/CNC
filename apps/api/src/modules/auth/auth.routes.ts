@@ -7,8 +7,9 @@ import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import { requestPasswordReset, resetPassword, checkResetToken, RESET_REQUESTED_MESSAGE } from './passwordReset'
 import { success } from '@/utils/response'
+import { mfaStatus, startMfaSetup, enableMfa, disableMfa, regenerateRecoveryCodes } from './mfa'
 import {
-  forgotPasswordSchema, resetPasswordSchema, resetTokenQuery,
+  forgotPasswordSchema, resetPasswordSchema, resetTokenQuery, loginMfaSchema, mfaCodeSchema, mfaPasswordSchema,
   loginSchema, tabletLoginSchema, sessionBodySchema, changePasswordSchema, setInitialPasswordSchema,
   createUserSchema, updateUserSchema, listUsersQuery, userIdParams, emptyQuery,
 } from './auth.validation'
@@ -16,6 +17,7 @@ import {
 const router = Router()
 
 router.post('/login', validate({ body: loginSchema }), authController.login)
+router.post('/login/mfa', validate({ body: loginMfaSchema }), authController.loginMfa)
 router.post('/refresh', validate({ body: sessionBodySchema }), authController.refresh)
 // Forgot password (no sign-in): same answer for every login; the e-mailed link sets a new password once
 router.post('/forgot-password', validate({ body: forgotPasswordSchema }), async (req, res, next) => {
@@ -39,6 +41,22 @@ router.get('/sessions', authenticate, validate({ query: emptyQuery }), authContr
 router.post('/sessions/revoke-others', authenticate, validate({ body: sessionBodySchema }), authController.revokeOtherSessions)
 router.delete('/sessions/:id', authenticate, validate({ params: userIdParams }), authController.revokeSession)
 router.get('/me', authenticate, validate({ query: emptyQuery }), authController.me)
+// Two-step sign-in of the signed-in user (Profile)
+router.get('/mfa', authenticate, validate({ query: emptyQuery }), async (req, res, next) => {
+  try { success(res, await mfaStatus(req.user!.userId)) } catch (err) { next(err) }
+})
+router.post('/mfa/setup', authenticate, validate({ body: emptyQuery }), async (req, res, next) => {
+  try { success(res, await startMfaSetup(req.user!.userId)) } catch (err) { next(err) }
+})
+router.post('/mfa/enable', authenticate, validate({ body: mfaCodeSchema }), async (req, res, next) => {
+  try { success(res, await enableMfa(req.user!.userId, req.body.code, req.ip ?? null), 'Two-step sign-in is on') } catch (err) { next(err) }
+})
+router.post('/mfa/disable', authenticate, validate({ body: mfaPasswordSchema }), async (req, res, next) => {
+  try { await disableMfa(req.user!.userId, req.body.password, req.ip ?? null); success(res, null, 'Two-step sign-in is off') } catch (err) { next(err) }
+})
+router.post('/mfa/recovery-codes', authenticate, validate({ body: mfaPasswordSchema }), async (req, res, next) => {
+  try { success(res, await regenerateRecoveryCodes(req.user!.userId, req.body.password, req.ip ?? null), 'New recovery codes') } catch (err) { next(err) }
+})
 // The web client POSTs; PUT kept for API compatibility
 router.put('/change-password', authenticate, validate({ body: changePasswordSchema }), authController.changePassword)
 router.post('/change-password', authenticate, validate({ body: changePasswordSchema }), authController.changePassword)

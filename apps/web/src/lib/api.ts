@@ -15,6 +15,11 @@ import type {
   OperatorBreak, StartBreakInput, HandoverInput, StopReason,
 } from '@/types/production'
 import type { MaterialRequest, MaterialRequestReason, MaterialRequestStatus, Paged, RequestMaterialOptions } from '@/types/materialRequests'
+/** Two-step sign-in (authenticator app) */
+export interface MfaChallenge { mfaRequired: true; mfaToken: string }
+export interface MfaStatus { enabled: boolean; enabledAt: string | null; recoveryCodesLeft: number }
+export interface MfaEnrolment { uri: string; qr: string; secret: string }
+export const isMfaChallenge = (r: unknown): r is MfaChallenge => !!(r as MfaChallenge)?.mfaRequired
 
 // ─── Axios Instance ───────────────────────────────────────────────────────────
 
@@ -49,7 +54,7 @@ axiosRetry(api, {
 type TimedConfig = InternalAxiosRequestConfig & { _sentAt?: number }
 
 /** Endpoints that work without an access token */
-const PUBLIC_PATH = /\/(auth\/(login|refresh|logout|forgot-password|reset-password)|portal\/auth|health)\/?$/
+const PUBLIC_PATH = /\/(auth\/(login|login\/mfa|refresh|logout|forgot-password|reset-password)|portal\/auth|health)\/?$/
 
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   // A valid access token for every signed-in request — renewed first when it is about to run out, so requests
@@ -226,8 +231,17 @@ export const authApi = {
    * Username = employee ID (e.g. OPI323232); an email also works (customer portal / older accounts).
    * Starts a session (HttpOnly cookie) — hand the result to startSession() (lib/session.ts).
    */
-  login: (username: string, password: string, sharedDevice = false): Promise<SessionResponse> =>
+  /** A session — or, when two-step sign-in is on, { mfaRequired, mfaToken } for loginMfa */
+  login: (username: string, password: string, sharedDevice = false): Promise<SessionResponse | MfaChallenge> =>
     api.post('/auth/login', { username, password, sharedDevice }).then((r) => r.data),
+  /** Second step: the code from the authenticator app (or a recovery code) */
+  loginMfa: (mfaToken: string, code: string): Promise<SessionResponse> =>
+    api.post('/auth/login/mfa', { mfaToken, code }, { 'axios-retry': { retries: 0 } } as object).then((r) => r.data),
+  mfaStatus: (): Promise<MfaStatus> => api.get('/auth/mfa').then((r) => r.data),
+  mfaSetup: (): Promise<MfaEnrolment> => api.post('/auth/mfa/setup', {}).then((r) => r.data),
+  mfaEnable: (code: string): Promise<{ recoveryCodes: string[] }> => api.post('/auth/mfa/enable', { code }).then((r) => r.data),
+  mfaDisable: (password: string): Promise<void> => api.post('/auth/mfa/disable', { password }).then(() => undefined),
+  mfaRecoveryCodes: (password: string): Promise<{ recoveryCodes: string[] }> => api.post('/auth/mfa/recovery-codes', { password }).then((r) => r.data),
   me: () => api.get('/auth/me').then((r) => r.data),
   /** Signed-in devices of the current user (Profile) */
   sessions: (): Promise<UserSession[]> => api.get('/auth/sessions').then((r) => r.data),
@@ -1489,6 +1503,9 @@ export const adminApi = {
     api.post(`/admin/users/${id}/deactivate`).then((r) => r.data),
   resetUserPassword: (id: string) =>
     api.post(`/admin/users/${id}/reset-password`).then((r) => r.data),
+  /** Lost phone: switches the user's two-step sign-in off */
+  resetUserMfa: (id: string) =>
+    api.post(`/admin/users/${id}/mfa-reset`, {}).then((r) => r.data),
   uploadUserPhoto: (id: string, file: File): Promise<{ photoUrl: string }> => uploadPhoto(`/admin/users/${id}/photo`, file),
   removeUserPhoto: (id: string) => api.delete(`/admin/users/${id}/photo`).then((r) => r.data),
 

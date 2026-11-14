@@ -6,7 +6,8 @@ import { ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
-import { platformApi, errorMessage } from '@/lib/platformApi'
+import { platformApi, errorMessage, type PlatformAdmin } from '@/lib/platformApi'
+import { MfaCodeStep } from '@/components/auth/MfaCodeStep'
 
 export default function PlatformLogin() {
   const navigate = useNavigate()
@@ -16,16 +17,32 @@ export default function PlatformLogin() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [mfaToken, setMfaToken] = useState<string | null>(null)
+
+  const done = (me: PlatformAdmin) => {
+    qc.setQueryData(['platform', 'me'], me)
+    const next = params.get('next')
+    navigate(next?.startsWith('/platform') ? next : '/platform', { replace: true })
+  }
+
+  if (mfaToken) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4">
+        <div className="w-full max-w-sm rounded-xl border bg-card p-6 shadow-sm">
+          <MfaCodeStep onSubmit={async (code) => done(await platformApi.loginMfa(mfaToken, code))} onCancel={() => setMfaToken(null)} />
+        </div>
+      </div>
+    )
+  }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setBusy(true)
     setError(null)
     try {
-      const me = await platformApi.login(email, password)
-      qc.setQueryData(['platform', 'me'], me)
-      const next = params.get('next')
-      navigate(next?.startsWith('/platform') ? next : '/platform', { replace: true })
+      const r = await platformApi.login(email, password)
+      if ('mfaRequired' in r) { setMfaToken(r.mfaToken); return }
+      done(r)
     } catch (err) {
       setError(errorMessage(err, 'Could not sign in'))
     } finally {
