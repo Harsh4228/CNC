@@ -35,7 +35,7 @@ cmd /c "git archive --format=tar HEAD | ssh -o BatchMode=yes $Server ""tar -x -C
 if ($LASTEXITCODE) { throw 'Upload failed' }
 
 Write-Host 'Building and restarting on the server...' -ForegroundColor Cyan
-# Sent through stdin with Windows line endings removed (a  after each command breaks bash)
+# Sent through stdin with Windows line endings removed (a carriage return after each command breaks bash)
 $remote = @'
 set -e
 cd /opt/cnc
