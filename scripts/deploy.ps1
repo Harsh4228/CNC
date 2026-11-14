@@ -11,7 +11,9 @@ param(
   [string]$Url = 'https://mes.cellbe.in',
   [switch]$SkipChecks
 )
-$ErrorActionPreference = 'Stop'
+# 'Continue': Windows PowerShell 5.1 turns anything a native program writes to stderr (bun test prints its
+# summary there) into a fatal error under 'Stop'. Every step checks $LASTEXITCODE and throws itself instead.
+$ErrorActionPreference = 'Continue'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $bun = Join-Path $env:USERPROFILE '.bun\bin\bun.exe'
 
