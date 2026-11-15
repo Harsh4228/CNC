@@ -1,4 +1,4 @@
-# Deploys the committed code to the CNC MES server (deploy/README.md has the full guide).
+﻿# Deploys the committed code to the CNC MES server (deploy/README.md has the full guide).
 #
 #   .\scripts\deploy.ps1                 # deploy HEAD
 #   .\scripts\deploy.ps1 -SkipChecks     # skip the local typecheck / tests (not recommended)
@@ -48,6 +48,8 @@ for i in $(seq 1 60); do
 done
 docker compose logs --since 3m cnc-api 2>&1 | grep -iE "migrated|failed" | tail -3
 '@
+# Windows PowerShell would put a byte-order mark before the first line (breaking `set -e`): pipe plain UTF-8
+$OutputEncoding = New-Object System.Text.UTF8Encoding $false
 ($remote -replace "`r", '') | ssh -o BatchMode=yes $Server 'bash -s'
 if ($LASTEXITCODE) { throw 'Server build / restart failed - check: ssh ' + $Server + ' "cd /opt/cnc/deploy && docker compose logs --tail 100 cnc-api"' }
 
