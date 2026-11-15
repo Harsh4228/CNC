@@ -14,12 +14,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { usePermissions } from '@/hooks/usePermissions'
-import { masterApi, toolroomApi } from '@/lib/api'
+import { toolroomApi } from '@/lib/api'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
+import { EmployeeCombobox } from '@/components/shared/EmployeeCombobox'
 
 type Kind = 'tool' | 'insert'
 interface StockRow {
@@ -195,7 +195,7 @@ function ReceiveDialog({ row, onClose }: { row: StockRow; onClose: () => void })
   return (
     <Dialog row={row} title="Receive" action="Receive" onClose={onClose} disabled={save.isPending || !(Number(f.qty) >= 1)} onSave={() => save.mutate()}>
       <FormField label="Quantity" required><Input aria-label="Quantity received" type="number" min="1" step="1" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></FormField>
-      <FormField label="Vendor"><VendorCombobox value={f.vendorId} onChange={(v: string) => setF({ ...f, vendorId: v })} /></FormField>
+      <FormField label="Vendor"><VendorCombobox addNew value={f.vendorId} onChange={(v: string) => setF({ ...f, vendorId: v })} /></FormField>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <FormField label="Challan No."><Input value={f.challanNo} onChange={(e) => setF({ ...f, challanNo: e.target.value })} /></FormField>
         {row.price !== undefined && (
@@ -209,11 +209,6 @@ function ReceiveDialog({ row, onClose }: { row: StockRow; onClose: () => void })
 
 function IssueDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
   const [f, setF] = useState({ qty: '1', issuedTo: '', jobCardId: '', notes: '' })
-  const { data: people } = useQuery({
-    queryKey: ['employees-active'],
-    queryFn: () => masterApi.getEmployees({ pageSize: 500, isActive: true }),
-    select: (d: { items?: { id: string; code: string; name: string }[] }) => d?.items ?? [],
-  })
   const save = useStockAction(`Issued ${f.qty} of ${row.code}`, onClose, () => toolroomApi.issueTooling(row.kind, row.id, { ...f, jobCardId: f.jobCardId || null }))
   const qty = Number(f.qty)
   return (
@@ -224,10 +219,7 @@ function IssueDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <FormField label="Quantity" required hint={qty > row.qty ? `Only ${row.qty} in stock` : undefined}><Input aria-label="Quantity issued" type="number" min="1" max={row.qty} step="1" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></FormField>
         <FormField label="Issued to" required>
-          <Select value={f.issuedTo || undefined} onValueChange={(v) => setF({ ...f, issuedTo: v })}>
-            <SelectTrigger aria-label="Issued to"><SelectValue placeholder="Pick the operator" /></SelectTrigger>
-            <SelectContent>{(people ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.code} · {p.name}</SelectItem>)}</SelectContent>
-          </Select>
+          <EmployeeCombobox addNew value={f.issuedTo} onChange={(v) => setF({ ...f, issuedTo: v })} placeholder="Pick the operator" />
         </FormField>
       </div>
       <FormField label="Job card" hint="Ties the tooling to a job"><JobCardCombobox value={f.jobCardId} onChange={(v) => setF({ ...f, jobCardId: v })} /></FormField>

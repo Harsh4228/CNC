@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { hrApi, masterApi } from '@/lib/api'
 import { useToast } from '@/components/ui/use-toast'
+import { EmployeeCombobox } from '@/components/shared/EmployeeCombobox'
 
 const schema = z.object({
   employeeId: z.string().min(1, 'Employee required'),
@@ -58,16 +59,7 @@ export default function TrainingRecordForm() {
     >
       <div className="space-y-4">
         <FormField label="Employee" required error={form.formState.errors.employeeId?.message}>
-          <WithAdd entity="employee">
-          <Select onValueChange={(v) => form.setValue('employeeId', v)} disabled={employeesLoading}>
-            <SelectTrigger><SelectValue placeholder={employeesLoading ? 'Loading employees…' : 'Select employee'} /></SelectTrigger>
-            <SelectContent>
-              {(employees?.items || []).map((e: any) => (
-                <SelectItem key={e.id} value={e.id}>{e.name} ({e.code})</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          </WithAdd>
+          <EmployeeCombobox addNew value={form.watch('employeeId') ?? ''} onChange={(v) => form.setValue('employeeId', v, { shouldValidate: true })} />
         </FormField>
         <FormField label="Training Type" required error={form.formState.errors.trainingType?.message}>
           <Select onValueChange={(v) => form.setValue('trainingType', v)}>

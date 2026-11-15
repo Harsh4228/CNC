@@ -129,7 +129,7 @@ export function AddOperationDialog({ woId, open, after, operations, onClose }: {
       </>}>
       <div className="space-y-4">
         <FormField label="Operation">
-          <SearchPicker value={operationId} loading={isLoading} placeholder="Choose the operation…"
+          <SearchPicker value={operationId} loading={isLoading} placeholder="Choose the operation…" createEntity="operation"
             options={allOps.map((o) => ({ value: o.id, label: o.name, sub: o.operationType?.replace(/_/g, ' ') }))}
             onChange={(v) => { setOperationId(v); setKind(defaultWorkTypeFor(allOps.find((o) => o.id === v)?.operationType)) }} />
         </FormField>

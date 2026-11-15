@@ -12,6 +12,7 @@ import { toast } from '@/components/ui/use-toast'
 import { masterApi, scrapApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { isPieceUnit } from '@/lib/utils'
+import { SearchPicker } from '@/components/production/board/pickers'
 
 type MaterialRow = {
   id: string
@@ -181,15 +182,11 @@ function MaterialFormBody({ editing }: { editing: MaterialRow | null }) {
             control={control}
             name="scrapTypeId"
             render={({ field }) => (
-              <Select value={field.value || 'NONE'} onValueChange={(v) => field.onChange(v === 'NONE' ? '' : v)}>
-                <SelectTrigger><SelectValue placeholder="Select scrap type" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="NONE">No scrap type</SelectItem>
-                  {(scrapTypes ?? []).filter((t) => t.isActive || t.id === field.value).map((t) => (
-                    <SelectItem key={t.id} value={t.id}>{t.name}{showCost && t.ratePerKg ? ' · ₹' + Number(t.ratePerKg).toFixed(2) + '/kg' : ''}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchPicker value={field.value || ''} onChange={field.onChange} createEntity="scrapType" addButtonSize="default"
+                placeholder="Select scrap type" clearLabel="No scrap type" emptyText="No scrap type matches" className="h-9"
+                options={(scrapTypes ?? []).filter((t) => t.isActive || t.id === field.value).map((t) => ({
+                  value: t.id, label: t.name, sub: showCost && t.ratePerKg ? `₹${Number(t.ratePerKg).toFixed(2)}/kg` : undefined,
+                }))} />
             )}
           />
         </FormField>

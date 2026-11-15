@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
+import { PickerCreateRows, usePickerCreate } from '@/components/shared/quickCreate/PickerCreate'
+import { QUICK_ENTITIES, type QuickEntityKey } from '@/components/shared/quickCreate/entities'
 
 export interface PickerOption {
   value: string
@@ -21,8 +23,9 @@ const bestIndex = (rows: { label: string; sub?: string }[], q: string) => {
 /**
  * A dropdown with a type-to-filter box: "acpl-1 · turning tool" with "holder · sd" under it.
  * Keyboard: type to filter (also straight on the closed field), ↑ / ↓ to move, Enter to choose, Esc to close.
+ * `createEntity`: "Add new …" in the list and "/new" in the filter open the quick-create popup; the new record is chosen.
  */
-export function SearchPicker({ value, options, placeholder, clearLabel, emptyText, onChange, disabled, invalid, className, ariaLabel }: {
+export function SearchPicker({ value, options, placeholder, clearLabel, emptyText, onChange, disabled, invalid, className, ariaLabel, createEntity }: {
   value?: string | null
   options: PickerOption[]
   placeholder: string
@@ -34,12 +37,19 @@ export function SearchPicker({ value, options, placeholder, clearLabel, emptyTex
   invalid?: boolean
   className?: string
   ariaLabel: string
+  /** Kind of master record this picks — enables "Add new …" for people allowed to create it */
+  createEntity?: QuickEntityKey
 }) {
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState('')
   const [active, setActive] = useState(0)
+  const [created, setCreated] = useState<PickerOption | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const selected = options.find((o) => o.value === value)
+  const pc = usePickerCreate(disabled ? null : createEntity, filter, (r) => {
+    setCreated({ value: r.id, label: createEntity ? QUICK_ENTITIES[createEntity].display(r) : String(r.name ?? '') })
+    onChange(r.id)
+  }, () => { setOpen(false); setFilter('') })
+  const selected = options.find((o) => o.value === value) ?? (created?.value === value ? created : undefined)
   const q = filter.trim().toLowerCase()
   const shown = options.filter((o) => !q || `${o.label} ${o.sub ?? ''}`.toLowerCase().includes(q))
   // What the arrows walk through: the clear row (when not filtering), then the options shown
@@ -77,6 +87,7 @@ export function SearchPicker({ value, options, placeholder, clearLabel, emptyTex
     else if (e.key === 'End') { e.preventDefault(); setActive(rows.length - 1) }
     else if (e.key === 'Enter') {
       e.preventDefault()
+      if (pc.isCommand) { void pc.start(); return }
       const row = rows[active]
       if (row) pick(row.value)
     } else if (e.key === 'Escape') { setOpen(false); setFilter('') }
@@ -110,11 +121,11 @@ export function SearchPicker({ value, options, placeholder, clearLabel, emptyTex
         <div className="relative border-b p-2">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            autoFocus value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Type to filter…" aria-label="Filter"
+            autoFocus value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={pc.placeholder('Type to filter…')} aria-label="Filter"
             className="h-8 pl-8 text-sm" role="combobox" aria-expanded aria-activedescendant={rows[active] ? `${ariaLabel}-row-${active}` : undefined}
           />
         </div>
-        <div ref={listRef} className="max-h-60 overflow-y-auto p-1" role="listbox" aria-label={ariaLabel}>
+        {!pc.isCommand && <div ref={listRef} className="max-h-60 overflow-y-auto p-1" role="listbox" aria-label={ariaLabel}>
           {rows.map((o, i) => (
             <button
               key={o.clear ? '__clear__' : o.value}
@@ -141,7 +152,8 @@ export function SearchPicker({ value, options, placeholder, clearLabel, emptyTex
             </button>
           ))}
           {shown.length === 0 && <p className="px-2 py-3 text-center text-xs text-muted-foreground">{emptyText}</p>}
-        </div>
+        </div>}
+        <PickerCreateRows pc={pc} noMatches={shown.length === 0} />
       </PopoverContent>
     </Popover>
   )

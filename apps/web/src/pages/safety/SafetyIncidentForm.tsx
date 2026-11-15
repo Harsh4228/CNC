@@ -11,6 +11,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { safetyApi, masterApi } from '@/lib/api'
 import { useToast } from '@/components/ui/use-toast'
+import { MachineCombobox } from '@/components/shared/MachineCombobox'
+import { EmployeeCombobox } from '@/components/shared/EmployeeCombobox'
 
 const schema = z.object({
   incidentType: z.string().min(1, 'Type required'),
@@ -92,30 +94,10 @@ export default function SafetyIncidentForm() {
         </FormField>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormField label="Machine Involved">
-            <WithAdd entity="machine">
-            <Select onValueChange={(v) => form.setValue('machineId', v)} disabled={machinesLoading}>
-              <SelectTrigger><SelectValue placeholder={machinesLoading ? 'Loading machines…' : 'Select machine (optional)'} /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="">None</SelectItem>
-                {(machines?.items || []).map((m: any) => (
-                  <SelectItem key={m.id} value={m.id}>{m.code} — {m.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            </WithAdd>
+            <MachineCombobox addNew value={form.watch('machineId') ?? ''} onChange={(v) => form.setValue('machineId', v)} placeholder="Select machine (optional)" />
           </FormField>
           <FormField label="Employee Involved">
-            <WithAdd entity="employee">
-            <Select onValueChange={(v) => form.setValue('employeeId', v)} disabled={employeesLoading}>
-              <SelectTrigger><SelectValue placeholder={employeesLoading ? 'Loading employees…' : 'Select employee (optional)'} /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="">None</SelectItem>
-                {(employees?.items || []).map((e: any) => (
-                  <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            </WithAdd>
+            <EmployeeCombobox addNew value={form.watch('employeeId') ?? ''} onChange={(v) => form.setValue('employeeId', v)} placeholder="Select employee (optional)" />
           </FormField>
         </div>
         <FormField label="Description" required error={form.formState.errors.description?.message}>

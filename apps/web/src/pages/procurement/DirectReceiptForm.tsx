@@ -156,7 +156,7 @@ export default function DirectReceiptForm() {
                           control={control}
                           name={`items.${i}.itemId`}
                           rules={{ validate: (v, all) => all.items[i]?.kind !== 'ITEM' || !!v || 'Select an item' }}
-                          render={({ field: f }) => <ItemCombobox value={f.value} onChange={(id) => f.onChange(id)} />}
+                          render={({ field: f }) => <ItemCombobox addNew value={f.value} onChange={(id) => f.onChange(id)} />}
                         />
                       </FormField>
                     ) : (

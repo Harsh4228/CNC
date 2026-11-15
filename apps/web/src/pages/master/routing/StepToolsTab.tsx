@@ -162,6 +162,7 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                         ariaLabel={`Tool of line ${i + 1}`}
                         value={line.toolId}
                         options={toolOptions}
+                        createEntity="tool"
                         placeholder="Pick a tool"
                         emptyText="No tool matches"
                         disabled={readOnly}
@@ -175,6 +176,7 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                         ariaLabel={`Insert of line ${i + 1}`}
                         value={line.insertId}
                         options={insertOptions}
+                        createEntity="insert"
                         placeholder="No insert"
                         clearLabel="No insert"
                         emptyText="No insert matches"

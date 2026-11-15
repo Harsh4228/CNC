@@ -325,6 +325,12 @@ These come from the owner and the client shops. They are not open to "improvemen
   header word (shared `DataTable` sizes them).
 - Long forms use `FormPage` (or `FormActionBar`): one Cancel / Save bar that stays at the bottom of the screen.
 - Never ask a person to type an internal id (UUID): use a picker (`CustomerCombobox`, `SearchPicker`, …).
+- **Add new from the picker.** Every data-entry field that picks a master record (customer, vendor, item, material,
+  machine, operation, employee, tool, insert, gauge, cost head, scrap type, shift) uses a shared picker with "Add new"
+  on (`addNew` / `createEntity`): `/new` in its search, "Add new …" in its list and the "+" open the quick-create popup
+  with only the required fields, and the new record is chosen. New kinds go into `QUICK_ENTITIES`. No plain
+  `<Select>` over master data, no "+" that leaves the form; filters and the operator tablet leave it off.
+  See `docs/quick-create.md`.
 - Respect `prefers-reduced-motion`; animations are short (≤ 200 ms) and never block input.
 
 ---

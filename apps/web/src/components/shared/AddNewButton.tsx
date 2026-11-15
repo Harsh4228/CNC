@@ -7,6 +7,11 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
 import { ADD_TARGETS, type AddEntity } from './addNewTargets'
+import { QUICK_ENTITIES, type QuickEntityKey, type QuickRecord } from './quickCreate/entities'
+import { useQuickCreate } from './quickCreate/QuickCreate'
+import { QuickAddButton } from './RemoteCombobox'
+
+const quickKey = (entity: AddEntity): QuickEntityKey | null => (entity in QUICK_ENTITIES ? entity as QuickEntityKey : null)
 
 /**
  * Opens the add page in a NEW TAB, so what the person has already typed in the form they are on (a receipt with ten lines,
@@ -23,7 +28,21 @@ export const useCanAdd = (entity: AddEntity) => usePermissions().canEdit(ADD_TAR
  * Hidden when the user may not add. When the person comes back to this tab, the lists of that kind of record are reloaded,
  * so the record they just added is in the picker.
  */
-export function AddNewButton({ entity, tall, compact, className }: { entity: AddEntity; tall?: boolean; compact?: boolean; className?: string }) {
+export function AddNewButton({ entity, tall, compact, className, onCreated }: {
+  entity: AddEntity; tall?: boolean; compact?: boolean; className?: string
+  /** Told about the record added in the popup (choose it in the field) */
+  onCreated?: (r: QuickRecord) => void
+}) {
+  const quick = useQuickCreate(quickKey(entity))
+  // Kinds with a quick form open the popup on this screen; the others (a sales order) open their page in a new tab
+  if (quick.canCreate) {
+    return <QuickAddButton label={quick.label} className={className} size={compact ? 'compact' : tall ? 'tall' : 'default'}
+      onClick={async () => { const r = await quick.create(); if (r) onCreated?.(r) }} />
+  }
+  return <AddPageLink entity={entity} tall={tall} compact={compact} className={className} />
+}
+
+function AddPageLink({ entity, tall, compact, className }: { entity: AddEntity; tall?: boolean; compact?: boolean; className?: string }) {
   const canAdd = useCanAdd(entity)
   const qc = useQueryClient()
   const waiting = useRef(false)
@@ -68,14 +87,19 @@ export function AddNewButton({ entity, tall, compact, className }: { entity: Add
   )
 }
 
-/** Puts the "+" beside any field (a plain dropdown, a custom picker). Renders the field alone when the user may not add. */
-export function WithAdd({ entity, tall, compact, children }: { entity: AddEntity; tall?: boolean; compact?: boolean; children: React.ReactNode }) {
+/**
+ * Puts the "+" beside a field that is not one of the shared pickers. Renders the field alone when the user may not add.
+ * Prefer a picker with "Add new" built in (CustomerCombobox… addNew, SearchPicker createEntity): it also understands /new.
+ */
+export function WithAdd({ entity, tall, compact, children, onCreated }: {
+  entity: AddEntity; tall?: boolean; compact?: boolean; children: React.ReactNode; onCreated?: (r: QuickRecord) => void
+}) {
   const canAdd = useCanAdd(entity)
   if (!canAdd) return <>{children}</>
   return (
     <div className="flex items-center gap-1.5">
       <div className="min-w-0 flex-1">{children}</div>
-      <AddNewButton entity={entity} tall={tall} compact={compact} />
+      <AddNewButton entity={entity} tall={tall} compact={compact} onCreated={onCreated} />
     </div>
   )
 }

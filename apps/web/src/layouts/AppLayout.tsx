@@ -8,6 +8,7 @@ import { Topbar } from '@/components/shared/Topbar'
 import { PlanBanner } from '@/components/shared/PlanBanner'
 import { isHiddenPath } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
+import { QuickCreateProvider } from '@/components/shared/quickCreate/QuickCreate'
 
 const SIDEBAR_KEY = 'cnc-sidebar-open'
 // The person's own choice wins; otherwise the full sidebar only where it leaves room for the page (laptops and up)
@@ -72,9 +73,12 @@ export function AppLayout() {
       >
         <div className="min-w-0 max-w-full p-4 md:p-6">
           <PlanBanner className="mb-4" />
-          <PageWrapper key={pathname}>
-            <Outlet />
-          </PageWrapper>
+          {/* "Add new …" popups of every picker (type /new in a picker, or its "+") */}
+          <QuickCreateProvider>
+            <PageWrapper key={pathname}>
+              <Outlet />
+            </PageWrapper>
+          </QuickCreateProvider>
         </div>
       </main>
     </div>

@@ -9,13 +9,23 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { masterApi, shopfloorApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import type { TaskPiece, TaskPieceState } from '@/types/production'
+import { PickerCreateRows, usePickerCreate } from '@/components/shared/quickCreate/PickerCreate'
+import { useQuickCreate } from '@/components/shared/quickCreate/QuickCreate'
+import type { QuickEntityKey, QuickRecord, QuickEntity } from '@/components/shared/quickCreate/entities'
+import { QUICK_ENTITIES } from '@/components/shared/quickCreate/entities'
+import { QuickAddButton } from '@/components/shared/RemoteCombobox'
 import { PIECE_STATE, PieceStateIcon, humanize } from './boardUi'
 
 export interface PickOption { value: string; label: string; sub?: string; disabled?: boolean }
 
-/** Searchable single choice (no Radix Select, so no empty-value pitfalls). value '' = nothing chosen. */
+/**
+ * Searchable single choice (no Radix Select, so no empty-value pitfalls). value '' = nothing chosen.
+ * `createEntity` (data-entry fields over master data): "Add new …" in the list, "/new" in the search and a "+" beside it
+ * open the quick-create popup; the new record is chosen (`onChange(id)`) and the caller's list refreshes by itself.
+ */
 export function SearchPicker({
   value, onChange, options, placeholder = 'Choose…', emptyText = 'Nothing found', clearLabel, disabled, loading, className,
+  createEntity, onCreated, addButton = true, addButtonSize,
 }: {
   value: string
   onChange: (v: string) => void
@@ -27,17 +37,33 @@ export function SearchPicker({
   disabled?: boolean
   loading?: boolean
   className?: string
+  /** Kind of master record this field picks — enables "Add new …" for people allowed to create it */
+  createEntity?: QuickEntityKey
+  /** Told about a record created here (after it was chosen) */
+  onCreated?: (r: QuickRecord) => void
+  /** Show the "+" beside the picker as well (default yes) */
+  addButton?: boolean
+  addButtonSize?: 'default' | 'tall' | 'compact'
 }) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
+  const [created, setCreated] = useState<PickOption | null>(null)
   useEffect(() => { if (!open) setSearch('') }, [open])
-  const selected = options.find((o) => o.value === value)
+  const entity: QuickEntity | undefined = createEntity && !disabled ? QUICK_ENTITIES[createEntity] : undefined
+  const choose = (r: QuickRecord) => {
+    setCreated({ value: r.id, label: entity ? entity.display(r) : String(r.name ?? '') })
+    onChange(r.id)
+    onCreated?.(r)
+  }
+  const pc = usePickerCreate(entity?.key, search, choose, () => setOpen(false))
+  const quick = useQuickCreate(entity?.key)
+  const selected = options.find((o) => o.value === value) ?? (created?.value === value ? created : undefined)
   const shown = useMemo(() => {
     const s = search.trim().toLowerCase()
     return s ? options.filter((o) => `${o.label} ${o.sub ?? ''}`.toLowerCase().includes(s)) : options
   }, [options, search])
 
-  return (
+  const picker = (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" role="combobox" disabled={disabled}
@@ -54,10 +80,10 @@ export function SearchPicker({
       <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[280px] p-0" align="start">
         <div className="flex items-center gap-2 border-b px-3 py-2">
           <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <Input placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)}
+          <Input placeholder={pc.placeholder('Search…')} value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={pc.onKeyDown}
             className="h-7 border-none p-0 shadow-none focus-visible:ring-0" autoFocus />
         </div>
-        <div className="max-h-64 overflow-y-auto py-1">
+        {!pc.isCommand && <div className="max-h-64 overflow-y-auto py-1">
           {clearLabel !== undefined && !search && (
             <button type="button" onClick={() => { onChange(''); setOpen(false) }}
               className={cn('flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent', value === '' && 'bg-accent')}>
@@ -79,9 +105,17 @@ export function SearchPicker({
               </div>
             </button>
           ))}
-        </div>
+        </div>}
+        <PickerCreateRows pc={pc} noMatches={!loading && shown.length === 0} />
       </PopoverContent>
     </Popover>
+  )
+  if (!quick.canCreate || !addButton) return picker
+  return (
+    <div className="flex min-w-0 items-center gap-1.5">
+      <div className="min-w-0 flex-1">{picker}</div>
+      <QuickAddButton label={quick.label} size={addButtonSize ?? 'tall'} onClick={async () => { const r = await quick.create(); if (r) choose(r) }} />
+    </div>
   )
 }
 

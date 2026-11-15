@@ -21,7 +21,6 @@ import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
-import { WithAdd } from '@/components/shared/AddNewButton'
 import { EDITABLE, useEditMode, useEditSection } from '@/components/shared/editModeContext'
 import { toast } from '@/components/ui/use-toast'
 import { NcProgramDialog } from './NcProgramDialog'
@@ -36,6 +35,7 @@ import { formatStepTime, pocketNumber } from '@/lib/stepTime'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
 import { WORK_KINDS, WORK_TYPE_ORDER, defaultWorkTypeFor, workTypeOf, type WorkType } from '@/lib/workType'
+import { SearchPicker as RoutingPicker } from './routing/SearchPicker'
 
 const COOLANT_TYPES = ['DRY', 'FLOOD', 'MIST', 'THROUGH_SPINDLE']
 const QUALITY_CHECK_TYPES = ['NONE', 'FIRST_PIECE', 'PATROL', 'FINAL']
@@ -428,18 +428,23 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   {readOnly ? (
                     <h3 className="truncate text-lg font-semibold">{opTitle || 'Unknown operation'}</h3>
                   ) : (
-                    <WithAdd entity="operation" compact>
-                      <Select value={op.operationId || undefined} disabled={optionsLoading} onValueChange={v => {
-                        updateOp(opIndex, 'operationId', v)
-                        // A new step takes the operation's usual kind (deburring → in-house, plating → outside…)
-                        if (!op.id) setKind(opIndex, defaultWorkTypeFor((allOperations as { id: string; operationType?: string }[]).find(o => o.id === v)?.operationType))
-                      }}>
-                        <SelectTrigger className={`h-9 max-w-sm font-semibold ${ed}`} aria-label="Operation"><SelectValue placeholder={optionsLoading ? 'Loading…' : 'Select operation...'} /></SelectTrigger>
-                        <SelectContent>
-                          {(allOperations as any[]).map((o: any) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    </WithAdd>
+                    <div className="max-w-sm">
+                      <RoutingPicker
+                        ariaLabel="Operation"
+                        value={op.operationId}
+                        disabled={optionsLoading}
+                        createEntity="operation"
+                        placeholder={optionsLoading ? 'Loading…' : 'Select operation...'}
+                        emptyText="No operation matches"
+                        className={`font-semibold ${ed}`}
+                        options={(allOperations as { id: string; name: string; code?: string }[]).map(o => ({ value: o.id, label: o.name, sub: o.code }))}
+                        onChange={v => {
+                          updateOp(opIndex, 'operationId', v)
+                          // A new step takes the operation's usual kind (deburring → in-house, plating → outside…)
+                          if (!op.id) setKind(opIndex, defaultWorkTypeFor((allOperations as { id: string; operationType?: string }[]).find(o => o.id === v)?.operationType))
+                        }}
+                      />
+                    </div>
                   )}
                   <p className={cn('mt-0.5 flex items-center gap-1 text-xs', WORK_KINDS[kind].tone)}>
                     {kind === 'OUTSIDE'
@@ -598,13 +603,18 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                             <td className="px-2 py-1"><Input className={`h-7 w-14 text-xs ${ed}`} type="number" step="0.001" value={g.toleranceMinusMm ?? ''} onChange={e => updateGauge(opIndex, gi, 'toleranceMinusMm', e.target.value)} placeholder="0.02" disabled={readOnly} /></td>
                             <td className="px-2 py-1"><Input className={`h-7 w-14 text-xs ${ed}`} value={g.unit ?? 'mm'} onChange={e => updateGauge(opIndex, gi, 'unit', e.target.value)} disabled={readOnly} /></td>
                             <td className="px-2 py-1">
-                              <Select value={g.gaugeId || NONE} onValueChange={v => updateGauge(opIndex, gi, 'gaugeId', v === NONE ? null : v)} disabled={readOnly}>
-                                <SelectTrigger className={`h-7 w-40 text-xs ${ed}`}><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value={NONE}>— None —</SelectItem>
-                                  {(allGauges as any[]).map((gauge: any) => <SelectItem key={gauge.id} value={gauge.id}>{gauge.code} — {gauge.name}</SelectItem>)}
-                                </SelectContent>
-                              </Select>
+                              <RoutingPicker
+                                ariaLabel={`Gauge of check ${gi + 1}`}
+                                value={g.gaugeId}
+                                disabled={readOnly}
+                                createEntity="gauge"
+                                placeholder="— None —"
+                                clearLabel="— None —"
+                                emptyText="No gauge matches"
+                                className={`h-7 w-40 text-xs ${ed}`}
+                                options={(allGauges as { id: string; code: string; name: string }[]).map(x => ({ value: x.id, label: `${x.code} — ${x.name}` }))}
+                                onChange={v => updateGauge(opIndex, gi, 'gaugeId', v || null)}
+                              />
                             </td>
                             <td className="px-2 py-1"><Input className={`h-7 w-24 text-xs ${ed}`} value={g.checkFrequency ?? ''} onChange={e => updateGauge(opIndex, gi, 'checkFrequency', e.target.value)} placeholder="1st + every 10" disabled={readOnly} /></td>
                             {!readOnly && (

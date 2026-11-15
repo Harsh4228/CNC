@@ -62,7 +62,7 @@ export default function ComplaintForm() {
           <Controller
             control={control}
             name="customerId"
-            render={({ field }) => <CustomerCombobox value={field.value} onChange={(v) => { field.onChange(v); setValue('soId', '') }} />}
+            render={({ field }) => <CustomerCombobox addNew value={field.value} onChange={(v) => { field.onChange(v); setValue('soId', '') }} />}
           />
         </FormField>
         <FormField label="Sales order" hint={customerId ? 'Optional — the order the complaint is about' : 'Pick the customer first'} error={errors.soId?.message}>

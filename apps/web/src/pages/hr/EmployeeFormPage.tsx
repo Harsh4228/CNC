@@ -13,6 +13,7 @@ import { hrApi, masterApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import type { Employee } from '@/types'
 import { PasswordInput } from '@/components/auth/PasswordInput'
+import { SearchPicker } from '@/components/production/board/pickers'
 import {
   CredentialsModal, useRoleOptions, cleanEmployeePayload, baseSchema, createSchema, blankEmployee, usesPin, type EmployeeFormData, type Credentials,
 } from './EmployeeForm'
@@ -32,7 +33,7 @@ export default function EmployeeFormPage() {
     enabled: !!id,
   })
   const { data: shiftsData } = useQuery({ queryKey: ['shifts'], queryFn: masterApi.getShifts })
-  const shifts: { id: string; name: string }[] = Array.isArray(shiftsData) ? shiftsData : (shiftsData as any)?.items ?? []
+  const shifts: { id: string; name: string; startTime?: string; endTime?: string }[] = Array.isArray(shiftsData) ? shiftsData : (shiftsData as any)?.items ?? []
 
   // Admin, and roles that can manage users / employees / roles: only an Admin gives them or edits their accounts
   const isPrivilegedRole = (role?: string | null) => role === 'ADMIN' || !!roles.find((r) => r.role === role)?.privileged
@@ -135,13 +136,9 @@ export default function EmployeeFormPage() {
           <FormField label="Designation" error={errors.designation?.message}><Input {...register('designation')} placeholder="CNC Operator" /></FormField>
           <FormField label="Shift" error={errors.shiftId?.message}>
             <Controller name="shiftId" control={control} render={({ field }) => (
-              <Select value={field.value || 'none'} onValueChange={(v) => field.onChange(v === 'none' ? '' : v)}>
-                <SelectTrigger><SelectValue placeholder="Select shift…" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No shift</SelectItem>
-                  {shifts.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <SearchPicker value={field.value || ''} onChange={field.onChange} createEntity="shift" addButtonSize="default"
+                placeholder="Select shift…" clearLabel="No shift" emptyText="No shift matches" className="h-9"
+                options={shifts.map((s) => ({ value: s.id, label: s.name, sub: s.startTime && s.endTime ? `${String(s.startTime).slice(0, 5)}–${String(s.endTime).slice(0, 5)}` : undefined }))} />
             )} />
           </FormField>
           <FormField label="Date of Joining" error={errors.dateOfJoining?.message}><Input {...register('dateOfJoining')} type="date" /></FormField>

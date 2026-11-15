@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { maintenanceApi, masterApi } from '@/lib/api'
+import { MachineCombobox } from '@/components/shared/MachineCombobox'
 
 const schema = z.object({
   machineId: z.string().min(1, 'Machine is required'),
@@ -73,16 +74,7 @@ export default function PMScheduleForm() {
             control={control}
             name="machineId"
             render={({ field }) => (
-              <WithAdd entity="machine">
-              <Select value={field.value} onValueChange={field.onChange} disabled={machinesLoading}>
-                <SelectTrigger><SelectValue placeholder={machinesLoading ? 'Loading machines…' : 'Select machine'} /></SelectTrigger>
-                <SelectContent>
-                  {(machinesData?.items ?? []).map((m: any) => (
-                    <SelectItem key={m.id} value={m.id}>{m.code} — {m.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              </WithAdd>
+              <MachineCombobox addNew value={field.value} onChange={field.onChange} />
             )}
           />
         </FormField>

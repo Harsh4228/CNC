@@ -405,7 +405,7 @@ export default function PurchaseOrderDetail() {
                 control={ctrlItem}
                 name="itemId"
                 rules={{ validate: (v) => kind !== 'ITEM' || !!v || 'Select the item' }}
-                render={({ field }) => <ItemCombobox value={field.value} onChange={(id) => field.onChange(id)} />}
+                render={({ field }) => <ItemCombobox addNew value={field.value} onChange={(id) => field.onChange(id)} />}
               />
             </FormField>
           )}

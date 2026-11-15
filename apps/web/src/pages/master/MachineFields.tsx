@@ -21,6 +21,7 @@ import {
   MACHINE_TYPES, MACHINE_CONTROL_TYPES, COST_BASIS_LABEL, enumLabel,
 } from '@/lib/machineCost'
 import type { CostHead, CostBasis, Machine, MachineRatePreview, MachineStatus } from '@/types'
+import { SearchPicker } from '@/components/production/board/pickers'
 
 const MACHINE_STATUSES: MachineStatus[] = ['IDLE', 'RUNNING', 'BREAKDOWN', 'MAINTENANCE', 'OFFLINE']
 const CONTROLLER_MAKES = ['Fanuc', 'Siemens', 'Mitsubishi', 'Heidenhain', 'Haas', 'Mazatrol', 'Fagor', 'GSK', 'Syntec']
@@ -317,14 +318,11 @@ function RunningCostsCard({ form, cls, numInput }: {
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <div className="w-72">
-            <Select value={headToAdd} onValueChange={setHeadToAdd} disabled={costHeadsLoading}>
-              <SelectTrigger className={cls}><SelectValue placeholder={costHeadsLoading ? 'Loading…' : availableHeads.length ? 'Select cost head...' : 'All cost heads added'} /></SelectTrigger>
-              <SelectContent>
-                {availableHeads.map((h) => (
-                  <SelectItem key={h.id} value={h.id}>{h.name} <span className="text-muted-foreground">({COST_BASIS_LABEL[h.basis]})</span></SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SearchPicker value={headToAdd} onChange={setHeadToAdd} loading={costHeadsLoading} createEntity="costHead" addButtonSize="default"
+              placeholder={availableHeads.length ? 'Select cost head...' : 'All cost heads added'} emptyText="No cost head matches" className={`h-9 ${cls ?? ''}`}
+              options={availableHeads.map((h) => ({ value: h.id, label: h.name, sub: COST_BASIS_LABEL[h.basis] }))}
+              // A head added here goes straight onto the machine
+              onCreated={(h) => { addHead(h as unknown as CostHead); setHeadToAdd('') }} />
           </div>
           <Button type="button" variant="outline" disabled={!headToAdd}
             onClick={() => { const h = costHeads.find((c) => c.id === headToAdd); if (h) addHead(h); setHeadToAdd('') }}>
