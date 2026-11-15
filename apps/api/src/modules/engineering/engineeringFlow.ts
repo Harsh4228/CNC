@@ -23,6 +23,7 @@ import {
   drawings, drawingRevisions, drawingExtractions, drawingExtractionRuns, drawingDimensions,
   items, machines, operations, itemRoutings, routingOperations, gauges, tools,
 } from '@/db/schema'
+import { keepTypedInstrument } from './dimensionInstrument'
 import { pipelineEnabled, runDrawingPipeline, saveRun, type PipelineRun } from '@/services/drawingPipeline/pipeline'
 import { pipelineConfigured } from '@/services/llm/config'
 import { AppError } from '@/middleware/errorHandler'
@@ -582,9 +583,10 @@ export const getRevisionExtraction = async (revisionId: string) => {
 /** Entered by a person → counts as verified. */
 export const createDimension = async (revisionId: string, data: DimensionInput & { dimensionName: string; dimensionType: DimensionType }, userId?: string) => {
   await loadRevision(revisionId)
-  const values = await recompute(revisionId, data)
+  const values = keepTypedInstrument(await recompute(revisionId, data), data.measuringInstrument)
   const [dim] = await db.insert(drawingDimensions)
-    .values({ ...values, revisionId, source: 'MANUAL', verifiedAt: new Date(), verifiedBy: userId ?? null })
+    // The step picked for the row stays linked (the resolver only works out values, limits and instrument)
+    .values({ ...values, routingOperationId: data.routingOperationId ?? null, revisionId, source: 'MANUAL', verifiedAt: new Date(), verifiedBy: userId ?? null })
     .returning(dimensionColumns)
   return dim
 }
@@ -612,7 +614,10 @@ export const updateDimension = async (id: string, data: DimensionInput, userId?:
   const affectsLimits = ['nominalValue', 'toleranceText', 'dimensionType', 'featureKind', 'limitType', 'dimensionName', 'measuringInstrument', 'gdtSymbol']
     .some(k => k in data)
   const values = affectsLimits
-    ? { ...(await recompute(current.revisionId, { ...current, ...data })), routingOperationId: data.routingOperationId ?? current.routingOperationId }
+    ? {
+        ...keepTypedInstrument(await recompute(current.revisionId, { ...current, ...data }), 'measuringInstrument' in data ? data.measuringInstrument : null),
+        routingOperationId: data.routingOperationId ?? current.routingOperationId,
+      }
     : data
   const verified = checkedByPerson ? { verifiedAt: new Date(), verifiedBy: userId ?? null } : {}
   const [dim] = await db.update(drawingDimensions).set({ ...values, ...verified, updatedAt: new Date() })
