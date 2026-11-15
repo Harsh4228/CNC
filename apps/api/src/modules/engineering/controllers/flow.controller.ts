@@ -4,21 +4,16 @@ import { and, desc, eq, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { drawings, drawingRevisions, drawingExtractions, drawingDimensions, ncPrograms, itemRoutings, routingOperations } from '@/db/schema'
 import { success } from '@/utils/response'
-import { AI_MODEL, isAiConfigured } from '@/services/ai.service'
+import { isAiConfigured } from '@/services/ai.service'
 import { pipelineEnabled } from '@/services/drawingPipeline/pipeline'
-import { pipelineConfigured, pipelineDescription } from '@/services/llm/config'
+import { pipelineConfigured } from '@/services/llm/config'
 import { getAiJob } from '@/services/aiJobs'
 
 export const flowController = {
   getAiStatus: async (_req: Request, res: Response, next: NextFunction) => {
     try {
-      // Drawing reading uses the v2 pipeline when EXTRACTION_PIPELINE=v2 (planning / NC stay on ai.service)
-      const v2 = pipelineEnabled()
-      success(res, {
-        configured: isAiConfigured() || (v2 && pipelineConfigured()),
-        model: AI_MODEL,
-        drawingPipeline: v2 ? { version: 'v2', configured: pipelineConfigured(), ...pipelineDescription() } : { version: 'v1', configured: isAiConfigured(), extract: AI_MODEL },
-      })
+      // Only whether AI can be used: provider / model names stay on the server
+      success(res, { configured: pipelineEnabled() ? pipelineConfigured() || isAiConfigured() : isAiConfigured() })
     } catch (err) { next(err) }
   },
 

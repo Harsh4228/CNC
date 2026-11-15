@@ -93,7 +93,7 @@ export default function MaintenanceTickets() {
         actions={<Button onClick={() => navigate('/maintenance/tickets/new')}><Plus className="mr-2 h-4 w-4" />New Ticket</Button>}
       />
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <KPICard title="Open Tickets" value={open} icon={Wrench} color="red" />
         <KPICard title="In Progress" value={inProgress} icon={Clock} color="yellow" />
         <KPICard title="Critical Priority" value={critical} icon={AlertTriangle} color="red" />

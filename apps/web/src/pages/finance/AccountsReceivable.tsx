@@ -138,14 +138,14 @@ export default function AccountsReceivable() {
         breadcrumbs={[{ label: 'Finance' }, { label: 'Accounts Receivable' }]}
       />
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <KPICard title="Total Receivable" value={formatCurrency(summary?.totalReceivable ?? 0)} icon={IndianRupee} color="blue" />
         <KPICard title="Overdue Invoices" value={summary?.overdueCount ?? 0} icon={AlertTriangle} color="red" />
         <KPICard title="Paid Invoices" value={summary?.paidCount ?? 0} icon={CheckCircle} color="green" />
       </div>
 
       {summary?.ageing?.length > 0 && (
-        <div className="grid grid-cols-5 gap-3 rounded-md border p-3 text-sm">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 rounded-md border p-3 text-sm">
           {summary.ageing.map((b: { bucket: string; label: string; amount: number }) => (
             <div key={b.bucket}>
               <p className="text-xs text-muted-foreground">{b.label}</p>

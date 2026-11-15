@@ -83,7 +83,7 @@ export default function FinishedGoods() {
         breadcrumbs={[{ label: 'Dispatch' }, { label: 'Finished Goods' }]}
       />
 
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KPICard title="Total FG" value={totalCount} icon={Package} color="blue" />
         <KPICard title="Available" value={readyQty} icon={CheckCircle} color="green" />
         <KPICard title="On Hold" value={holdQty} icon={AlertTriangle} color="yellow" />

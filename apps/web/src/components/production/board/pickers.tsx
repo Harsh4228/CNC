@@ -42,7 +42,7 @@ export function SearchPicker({
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" role="combobox" disabled={disabled}
           className={cn('h-10 w-full justify-between px-3 font-normal', !selected && 'text-muted-foreground', className)}>
-          <span className="truncate">{selected ? `${selected.label}${selected.sub ? ` · ${selected.sub}` : ''}` : (value === '' && clearLabel) ? clearLabel : placeholder}</span>
+          <span className="min-w-0 truncate">{selected ? `${selected.label}${selected.sub ? ` · ${selected.sub}` : ''}` : (value === '' && clearLabel) ? clearLabel : placeholder}</span>
           <span className="ml-2 flex shrink-0 items-center gap-1">
             {value && !disabled && clearLabel === undefined && (
               <X className="h-3.5 w-3.5 opacity-50 hover:opacity-100" onClick={(e) => { e.stopPropagation(); onChange('') }} />

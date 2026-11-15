@@ -388,7 +388,7 @@ export default function PurchaseOrderDetail() {
       >
         <div className="space-y-4">
           <FormField label="What are you buying?">
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid gap-2 sm:grid-cols-3">
               {([['MATERIAL', 'Material', 'Bar, plate, consumables'], ['ITEM', 'Bought item', 'Casting, forging, bought part'], ['OTHER', 'Service / other', 'Job work, labour']] as const).map(([k, label, sub]) => (
                 <button key={k} type="button" aria-pressed={kind === k}
                   onClick={() => { setKind(k); setValueItem('materialId', ''); setValueItem('itemId', ''); setPickedMat(k === 'ITEM' ? { unit: 'pcs' } : null) }}
@@ -425,7 +425,7 @@ export default function PurchaseOrderDetail() {
           <FormField label="Description">
             <Input {...regItem('description')} placeholder="e.g. MS Round Bar 50mm, Turning job work..." />
           </FormField>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <FormField
               label={qtyUnit ? `Qty (${qtyUnit})` : 'Qty'}
               required
@@ -515,7 +515,7 @@ export default function PurchaseOrderDetail() {
                     </span>
                   </div>
                   <input type="hidden" {...regRcv(`items.${idx}.poItemId`)} />
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     <FormField label="Qty Received">
                       <Input {...regRcv(`items.${idx}.qtyReceived`)} type="number" step={isPieceUnit(poItem?.material?.unit) ? 1 : 0.001} />
                     </FormField>
@@ -532,7 +532,7 @@ export default function PurchaseOrderDetail() {
                     </FormField>
                   )}
                   {poItem?.material && (
-                    <div className="grid grid-cols-3 gap-2 border-t pt-2">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 border-t pt-2">
                       <FormField label="Supplier Lot No." hint="Vendor's heat/batch number">
                         <Input {...regRcv(`items.${idx}.supplierLotNo`)} placeholder="HT-2024-001" className="font-mono text-xs" />
                       </FormField>

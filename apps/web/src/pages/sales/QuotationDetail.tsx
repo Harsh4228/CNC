@@ -673,7 +673,7 @@ export default function QuotationDetail() {
             </div>
           )}
 
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {costInput('materialCost', 'Material (₹/pc)', routingValues?.materialCost ?? (usesRouting ? Number(form.materialCost) : undefined))}
             {costInput('machineCost', 'Machining (₹/pc)', routingValues?.machineCost ?? (usesRouting ? Number(form.machineCost) : undefined))}
             {costInput('toolingCost', 'Tooling (₹/pc)', routingValues?.toolingCost ?? (usesRouting ? Number(form.toolingCost) : undefined))}
@@ -684,7 +684,7 @@ export default function QuotationDetail() {
             <p className="-mt-2 text-xs text-muted-foreground">Pick an item — these come from its routing and BOM.</p>
           )}
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid gap-3 sm:grid-cols-3">
             {costInput('otherCost', 'Other (₹/pc)')}
             <FormField label="Rejection" className="col-span-2" hint="Empty = item history / shop default">
               <Controller name="scrapPct" control={control} render={({ field }) => (
@@ -707,7 +707,7 @@ export default function QuotationDetail() {
             </FormField>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid gap-3 sm:grid-cols-3">
             {overheadInRupees ? (
               <FormField label="Overhead (₹/pc)" hint={autoOverhead != null && routingValues?.breakdown?.overhead
                 ? `${routingValues.breakdown.overhead.minutesPerPiece} machine min × ₹${routingValues.breakdown.overhead.perMachineHour}/hr`

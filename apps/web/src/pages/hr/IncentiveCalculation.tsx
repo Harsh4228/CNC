@@ -108,7 +108,7 @@ export default function IncentiveCalculation() {
         }
       />
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         {summary?.totalAmount !== undefined && (
           <KPICard title="Total Incentive" value={formatCurrency(summary.totalAmount)} icon={IndianRupee} color="green" />
         )}

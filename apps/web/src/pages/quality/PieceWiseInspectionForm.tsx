@@ -139,7 +139,7 @@ export default function PieceWiseInspectionForm() {
           <div className="space-y-4">
             {parameters.map((param, pi) => (
               <div key={pi} className="border rounded-lg p-3 space-y-2">
-                <div className="grid grid-cols-5 gap-2 text-sm">
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-5 text-sm">
                   <div className="col-span-2 space-y-1">
                     <Label className="text-xs">Parameter Name</Label>
                     <Input value={param.parameterName} onChange={(e) => updateParam(pi, 'parameterName', e.target.value)} placeholder="e.g. OD, Length..." className="h-7 text-xs" />

@@ -94,6 +94,18 @@ function columnLabel<T>(column: Column<T, unknown>): string {
     ?? (typeof column.columnDef.header === 'string' && column.columnDef.header ? column.columnDef.header : column.id)
 }
 
+const DEFAULT_COLUMN_SIZE = 180
+
+/** Narrowest a column may get before the table scrolls sideways: its header stays on whole words. */
+function columnMinWidth<T>(column: Column<T, unknown>): number {
+  const header = column.columnDef.header
+  const label = typeof header === 'string' ? header : ''
+  const longestWord = label.split(/\s+/).reduce((n, w) => Math.max(n, w.length), 0)
+  // Uppercase 12px header ≈ 8px a letter, plus padding and the sort icon
+  const fromHeader = label ? Math.min(220, Math.max(longestWord * 10, Math.ceil(label.length / 2) * 9) + 52) : 56
+  return label ? Math.max(104, fromHeader) : 64
+}
+
 export function DataTable<TData, TValue = unknown>({
   tableId, columns, data, isLoading, error, onRetry, pagination, onPageChange,
   searchable = true, onSearch, searchPlaceholder = 'Search all columns…', emptyMessage = 'No records found.',
@@ -201,7 +213,7 @@ export function DataTable<TData, TValue = unknown>({
   const table = useReactTable({
     data,
     columns: preparedColumns,
-    defaultColumn: { size: 180, minSize: 80, maxSize: 800 },
+    defaultColumn: { size: DEFAULT_COLUMN_SIZE, minSize: 80, maxSize: 800 },
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getColumnCanGlobalFilter: (column) => !!column.accessorFn,
@@ -238,7 +250,16 @@ export function DataTable<TData, TValue = unknown>({
   const totalPages = Math.max(1, server ? pagination?.totalPages ?? 1 : Math.ceil(total / pageSize))
   const leafColumns = table.getAllLeafColumns()
   const visibleColumns = table.getVisibleLeafColumns()
+  // Column widths in px: the header's whole words fit; a column someone resized (or the page sized) keeps that size.
+  // The table is at least as wide as the screen area and scrolls sideways when the columns need more.
+  const columnWidth = (column: Column<TData, unknown>) => {
+    // columnDef already carries the default size, so "sized by the page" = a size other than the default
+    const pageSized = (column.columnDef.size ?? DEFAULT_COLUMN_SIZE) !== DEFAULT_COLUMN_SIZE
+    const resized = columnSizing[column.id] !== undefined && columnSizing[column.id] !== (column.columnDef.size ?? DEFAULT_COLUMN_SIZE)
+    return resized || pageSized ? Math.max(columnMinWidth(column), column.getSize()) : columnMinWidth(column)
+  }
   const selectionEnabled = enableRowSelection && !!onSelectionChange
+  const tableWidth = visibleColumns.reduce((sum, c) => sum + columnWidth(c), 0) + (selectionEnabled ? 48 : 0)
 
   React.useEffect(() => {
     if (!server && query.page > totalPages) setLocalQuery((current) => ({ ...current, page: totalPages }))
@@ -349,7 +370,7 @@ export function DataTable<TData, TValue = unknown>({
         </div> : isLoading ? <div className="flex min-h-48 items-center rounded-lg border border-border">
           <MachineLoader label="Loading records..." size="sm" />
         </div> : <Table containerClassName={stickyHeader ? 'max-h-[65dvh] overscroll-contain print:max-h-none print:overflow-visible' : undefined}
-          className="w-full table-fixed" style={{ minWidth: visibleColumns.length * 72 + (selectionEnabled ? 48 : 0) }}>
+          className="table-fixed" style={{ width: `max(100%, ${tableWidth}px)` }}>
           <TableHeader className={stickyHeader ? 'sticky top-0 z-10 bg-muted shadow-sm' : undefined}>
             {table.getHeaderGroups().map((headerGroup) => <TableRow key={headerGroup.id}>
               {selectionEnabled && <TableHead className="w-12" style={{ width: 48 }}>
@@ -360,14 +381,14 @@ export function DataTable<TData, TValue = unknown>({
               {headerGroup.headers.map((header) => {
                 const column = header.column, sorted = column.getIsSorted(), label = columnLabel(column)
                 return <TableHead key={header.id} colSpan={header.colSpan}
-                  style={{ width: `${header.getSize() / table.getTotalSize() * 100}%` }}
+                  style={{ width: columnWidth(column) }}
                   className="relative h-auto min-w-0 px-2 py-2 align-top"
                   aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}>
                   {!header.isPlaceholder && <div className="flex min-h-7 min-w-0 items-center pr-2">
                     {column.getCanSort() ? <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-semibold uppercase tracking-wider hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                       title={`Sort ${label}. Shift-click to sort multiple columns.`}
                       onClick={(e) => column.toggleSorting(undefined, e.shiftKey)}>
-                      <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{flexRender(column.columnDef.header, header.getContext())}</span>
+                      <span className="min-w-0 flex-1 break-words">{flexRender(column.columnDef.header, header.getContext())}</span>
                       {sorted === 'asc' ? <ArrowUp className="h-3.5 w-3.5 shrink-0" /> : sorted === 'desc' ? <ArrowDown className="h-3.5 w-3.5 shrink-0" /> : <ArrowUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />}
                       {sorted && query.sorting.length > 1 && <span>{column.getSortIndex() + 1}</span>}
                     </button> : flexRender(column.columnDef.header, header.getContext())}
@@ -402,9 +423,10 @@ export function DataTable<TData, TValue = unknown>({
               } : undefined}>
               {selectionEnabled && <TableCell className="w-12"><input type="checkbox" aria-label={`Select row ${row.index + 1}`}
                 checked={row.getIsSelected()} onChange={row.getToggleSelectedHandler()} /></TableCell>}
-              {row.getVisibleCells().map((cell) => <TableCell key={cell.id} className="break-words px-2 [overflow-wrap:anywhere] [&_img]:max-w-full">{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
+              {row.getVisibleCells().map((cell) => <TableCell key={cell.id} className="break-words px-2 [&_img]:max-w-full">{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
             </TableRow>) : <TableRow><TableCell colSpan={Math.max(1, visibleColumns.length + (selectionEnabled ? 1 : 0))} className="h-32 text-center">
-              <div className="flex flex-col items-center gap-2 text-muted-foreground"><Inbox className="h-8 w-8" /><p className="text-sm">{emptyMessage}</p></div>
+              {/* Stays in view when the (empty) table is wider than a phone screen */}
+              <div className="sticky left-0 flex w-[min(100%,calc(100dvw-3rem))] flex-col items-center gap-2 text-muted-foreground"><Inbox className="h-8 w-8" /><p className="text-sm">{emptyMessage}</p></div>
             </TableCell></TableRow>}
           </TableBody>
         </Table>}

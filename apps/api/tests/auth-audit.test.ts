@@ -33,7 +33,7 @@ const { requirePermission, requireInternal } = await import('../src/middleware/r
 const access = await import('../src/modules/access/rolePermissions')
 const { PRIVILEGED_PERMISSIONS, ALL_PERMISSIONS, PERMISSION_KEYS } = await import('../src/modules/access/permissions')
 const { upload, NC_EXTENSIONS } = await import('../src/middleware/upload')
-const { startAiJob, getAiJob } = await import('../src/services/aiJobs')
+const { startAiJob, getAiJob, resetAiJobsForTests, userFacingAiError } = await import('../src/services/aiJobs')
 const { hashPassword, comparePassword } = await import('../src/utils/password')
 const portalService = await import('../src/modules/portal/portalAccess')
 const { resolveActor } = await import('../src/modules/shopfloor/actor')
@@ -357,9 +357,72 @@ describe('AI jobs are per user and capped', () => {
     const s = getAiJob(jobId, 'user-c')
     expect(s.status).toBe('failed')
     expect(s.errorCode).toBe(503)
+    // Server set-up details (setting names, providers) never reach the company user
+    expect(s.error).not.toMatch(/ANTHROPIC|API_KEY|\.env/)
+    expect(s.error).toMatch(/AI service is not available/)
     const { jobId: j2 } = startAiJob('plan', 'user-c', async () => { throw new Error('socket hang up at /secret/path') })
     await new Promise(r => setTimeout(r, 10))
     expect(getAiJob(j2, 'user-c').error).toBe('The AI task failed unexpectedly. Please retry.')
+  })
+
+  test('AI error messages: file problems stay readable, set-up / provider details are hidden', () => {
+    expect(userFacingAiError(new AppError('This file type cannot be read. Upload a PDF.', 400)).message).toBe('This file type cannot be read. Upload a PDF.')
+    expect(userFacingAiError(new AppError('Check AZURE_AI_KEY in apps/api/.env.', 502)).message).toMatch(/not available right now/)
+    expect(userFacingAiError(new AppError('The Anthropic account has no credits left.', 402))).toEqual({ message: expect.stringMatching(/not available right now/), statusCode: 503 })
+    expect(userFacingAiError(new AppError('Claude could not process the request: prompt too long', 400)).message).not.toMatch(/Claude/)
+    expect(userFacingAiError(new AppError('Lower LLM_RENDER_DPI.', 413)).message).toMatch(/too large/)
+    expect(userFacingAiError(new Error('ECONNRESET 10.0.0.5')).message).toBe('The AI task failed unexpectedly. Please retry.')
+  })
+
+  test('a job of one company cannot be read from another company with the same user id', () => {
+    const { jobId } = startAiJob('nc', 'shared-id', async () => 'secret G-code')
+    const other = { ...TEST_TENANT, slug: 'other', id: '00000000-0000-4000-8000-000000000001' }
+    expect(() => runInTenant(other, () => getAiJob(jobId, 'shared-id'))).toThrow(/not found/)
+  })
+
+  test('hourly limit per person and daily limit per company → 429 AI_QUOTA', async () => {
+    resetAiJobsForTests()
+    process.env.AI_MAX_PER_USER_HOUR = '3'
+    process.env.AI_MAX_PER_COMPANY_DAY = '5'
+    try {
+      const done = async () => 'ok'
+      for (let i = 0; i < 3; i++) startAiJob('extract', 'quota-a', done)
+      await new Promise(r => setTimeout(r, 5))
+      try { startAiJob('extract', 'quota-a', done); throw new Error('no hourly limit') } catch (e) {
+        expect((e as InstanceType<typeof AppError>).statusCode).toBe(429)
+        expect((e as InstanceType<typeof AppError>).code).toBe('AI_QUOTA')
+      }
+      startAiJob('extract', 'quota-b', done)
+      startAiJob('extract', 'quota-b', done)
+      try { startAiJob('extract', 'quota-c', done); throw new Error('no company limit') } catch (e) {
+        expect((e as Error).message).toMatch(/company has used today's AI limit/)
+      }
+      // Another company has its own allowance
+      const other = { ...TEST_TENANT, slug: 'other2', id: '00000000-0000-4000-8000-000000000002' }
+      expect(runInTenant(other, () => startAiJob('extract', 'quota-c', done)).status).toBe('running')
+    } finally {
+      delete process.env.AI_MAX_PER_USER_HOUR
+      delete process.env.AI_MAX_PER_COMPANY_DAY
+      resetAiJobsForTests()
+    }
+  })
+
+  test('AI routes need the company AI module and engineering.edit, checked before upload', async () => {
+    const { default: engineeringRoutes } = await import('../src/modules/engineering/engineering.routes')
+    const aiPaths = ['/drawings/analyze', '/drawings/read-casting', '/drawings/revisions/:revId/read-casting',
+      '/drawings/revisions/:revId/extract', '/drawings/revisions/:revId/plan-process', '/routing-operations/:opId/generate-nc-code']
+    const stack = (engineeringRoutes as any).stack as { route?: { path: string; stack: { handle: Function }[] } }[]
+    for (const p of aiPaths) {
+      const layer = stack.find(l => l.route?.path === p)
+      expect(layer).toBeDefined()
+      const handles = layer!.route!.stack.map(s => s.handle)
+      const noAi = { ...TEST_TENANT, modules: new Set([...TEST_TENANT.modules].filter(m => m !== 'ai')) }
+      // The module guard is the second handler (after the permission check) and refuses a company without AI
+      const err = await new Promise<any>(resolve => runInTenant(noAi, () => handles[1]({}, {}, resolve)))
+      expect(err?.statusCode).toBe(403)
+      const ok = await new Promise<any>(resolve => handles[1]({}, {}, resolve))
+      expect(ok).toBeUndefined()
+    }
   })
 })
 

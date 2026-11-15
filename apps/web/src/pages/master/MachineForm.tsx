@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowLeft, Save } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { FormActionBar } from '@/components/shared/FormPage'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
@@ -55,18 +56,14 @@ function NewMachineForm() {
           { label: 'Machines', href: '/master/machines' },
           { label: 'New' },
         ]}
-        actions={<>
-          <Button type="button" variant="outline" onClick={() => navigate(backTo)}><ArrowLeft className="mr-2 h-4 w-4" />Cancel</Button>
-          <Button type="submit" disabled={mutation.isPending}><Save className="mr-2 h-4 w-4" />{mutation.isPending ? 'Saving...' : 'Save Machine'}</Button>
-        </>}
       />
 
       <MachineFields form={form} showCosts={showCosts} />
 
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={() => navigate(backTo)}>Cancel</Button>
+      <FormActionBar>
+        <Button type="button" variant="outline" onClick={() => navigate(backTo)}><ArrowLeft className="mr-2 h-4 w-4" />Cancel</Button>
         <Button type="submit" disabled={mutation.isPending}><Save className="mr-2 h-4 w-4" />{mutation.isPending ? 'Saving...' : 'Save Machine'}</Button>
-      </div>
+      </FormActionBar>
     </form>
   )
 }

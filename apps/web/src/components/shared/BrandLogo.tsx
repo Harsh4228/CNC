@@ -51,9 +51,10 @@ export function BrandLogo({ className, variant = 'full', src, name, scope = 'aut
     <span
       role="img"
       aria-label={label}
-      className={cn('brand-logo flex h-10 max-w-full shrink-0 select-none items-center truncate text-lg font-bold tracking-tight text-primary', className)}
+      className={cn('brand-logo flex h-10 max-w-full shrink-0 select-none items-center text-lg font-bold leading-tight tracking-tight text-primary', className)}
     >
-      {label}
+      {/* A long company name wraps to a second line instead of being cut mid-letter */}
+      <span className="line-clamp-2 min-w-0 break-words">{label}</span>
     </span>
   )
 }

@@ -11,7 +11,8 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      'inline-flex h-10 items-center justify-center rounded-md bg-muted p-1 text-muted-foreground',
+      // Narrow screens: the tabs scroll sideways inside the bar instead of widening the page
+      'inline-flex h-10 max-w-full items-center justify-start overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-md bg-muted p-1 text-muted-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
       className
     )}
     {...props}

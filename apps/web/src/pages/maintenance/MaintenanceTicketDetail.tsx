@@ -16,11 +16,12 @@ import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { toast } from '@/components/ui/use-toast'
-import { maintenanceApi } from '@/lib/api'
+import { maintenanceApi, masterApi } from '@/lib/api'
+import { SearchPicker } from '@/components/production/board/pickers'
 import { formatDateTime } from '@/lib/utils'
 
 const workLogSchema = z.object({
-  technicianId: z.string().min(1, 'Technician ID required'),
+  technicianId: z.string().min(1, 'Pick who did the work'),
   workDone: z.string().min(1, 'Work description required'),
   notes: z.string().optional(),
 })
@@ -42,7 +43,12 @@ export default function MaintenanceTicketDetail() {
     queryFn: () => maintenanceApi.getTicket(id!),
   })
 
-  const workLogForm = useForm<WorkLogForm>({ resolver: zodResolver(workLogSchema) })
+  const workLogForm = useForm<WorkLogForm>({ resolver: zodResolver(workLogSchema), defaultValues: { technicianId: '' } })
+  const { data: employees, isLoading: employeesLoading } = useQuery({
+    queryKey: ['employees-list'],
+    queryFn: () => masterApi.getEmployees({ pageSize: 200 }),
+    enabled: logModalOpen,
+  })
   const resolveForm = useForm<ResolveForm>({ resolver: zodResolver(resolveSchema) })
 
   const startMutation = useMutation({
@@ -199,8 +205,15 @@ export default function MaintenanceTicketDetail() {
         </>}
       >
         <form className="space-y-4">
-          <FormField label="Technician Employee ID" required error={workLogForm.formState.errors.technicianId?.message}>
-            <Input {...workLogForm.register('technicianId')} placeholder="Technician UUID" />
+          <FormField label="Technician" required error={workLogForm.formState.errors.technicianId?.message}>
+            <SearchPicker
+              value={workLogForm.watch('technicianId') ?? ''}
+              onChange={(v) => workLogForm.setValue('technicianId', v, { shouldValidate: true })}
+              loading={employeesLoading}
+              placeholder="Who did the work?"
+              options={((employees as any)?.items ?? []).map((e: any) => ({ value: e.id, label: e.name, sub: [e.employeeCode, e.designation].filter(Boolean).join(' · ') || undefined }))}
+              emptyText="No employees yet"
+            />
           </FormField>
           <FormField label="Work Done" required error={workLogForm.formState.errors.workDone?.message}>
             <Textarea {...workLogForm.register('workDone')} placeholder="Describe what was done..." rows={3} />

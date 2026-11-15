@@ -10,7 +10,13 @@ import { isHiddenPath } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
 
 const SIDEBAR_KEY = 'cnc-sidebar-open'
-const readOpen = () => { try { return localStorage.getItem(SIDEBAR_KEY) !== '0' } catch { return true } }
+// The person's own choice wins; otherwise the full sidebar only where it leaves room for the page (laptops and up)
+const readOpen = () => {
+  let saved: string | null = null
+  try { saved = localStorage.getItem(SIDEBAR_KEY) } catch { /* private mode */ }
+  if (saved !== null) return saved !== '0'
+  return typeof window === 'undefined' || window.innerWidth >= 1024
+}
 
 export function AppLayout() {
   const { isAuthenticated, user } = useAuth()

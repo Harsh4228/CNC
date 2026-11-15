@@ -147,7 +147,7 @@ export default function TenantSettings() {
     <>
     <div className="space-y-6">
       <PageHeader
-        title="Tenant Settings"
+        title="Company settings"
         description="Configure company profile, modules and system preferences"
         breadcrumbs={[{ label: 'Admin' }, { label: 'Settings' }]}
         actions={

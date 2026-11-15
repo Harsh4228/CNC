@@ -107,7 +107,7 @@ export default function EmployeeProductivity() {
         }
       />
 
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KPICard title="Avg Efficiency" value={`${Number(summary?.avgEfficiency ?? 0).toFixed(1)}%`} icon={TrendingUp} color="blue" />
         <KPICard title="Operators" value={summary?.operatorCount ?? 0} icon={Users} color="green" />
         <KPICard title="Total Hours" value={`${Number(summary?.totalHours ?? 0).toFixed(0)}h`} icon={Clock} color="yellow" />

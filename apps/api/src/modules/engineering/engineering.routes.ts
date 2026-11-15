@@ -1,6 +1,7 @@
 import { Router, RequestHandler } from 'express'
 import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { upload } from '@/middleware/upload'
+import { requireModule } from '@/platform/tenantMiddleware'
 import { validate } from '@/middleware/validate'
 import { revertReasonSchema } from '@/utils/validation'
 import {
@@ -28,6 +29,8 @@ const uploadFile = upload.single('file') as unknown as RequestHandler
 // Reads: any staff member (CUSTOMER logins may not see drawings / NC code). Changes need the engineering
 // permissions (Admin → Roles & Permissions).
 const edit = requirePermission('engineering.edit')
+// AI steps: engineering.edit AND the company's AI module (checked before any upload or AI call)
+const ai: RequestHandler[] = [edit, requireModule('ai')]
 const approve = requirePermission('engineering.approve')
 const revert = requirePermission('engineering.revert')
 // Uploads: validate() runs after multer so it sees the multipart body fields.
@@ -53,15 +56,15 @@ router.get('/ai-jobs/:jobId', requireInternal, validate({ params: jobIdParams, q
 router.get('/items/:itemId/flow-status', requireInternal, validate({ params: itemIdParams, query: emptyQuery }), flow.getItemFlowStatus)
 
 // New item from drawing: 1) analyze the file (prefills the item form)  2) create item + drawing + extraction
-router.post('/drawings/analyze', edit, uploadFile, validate({ body: emptyBody }), extraction.analyze)
-router.post('/drawings/read-casting', edit, uploadFile, validate({ body: emptyBody }), extraction.readCasting)
-router.post('/drawings/revisions/:revId/read-casting', edit, validate({ params: revisionIdParams, body: emptyBody }), extraction.readCastingRevision)
+router.post('/drawings/analyze', ...ai, uploadFile, validate({ body: emptyBody }), extraction.analyze)
+router.post('/drawings/read-casting', ...ai, uploadFile, validate({ body: emptyBody }), extraction.readCasting)
+router.post('/drawings/revisions/:revId/read-casting', ...ai, validate({ params: revisionIdParams, body: emptyBody }), extraction.readCastingRevision)
 router.post('/drawings/revisions/:revId/model', edit, uploadFile, validate({ params: revisionIdParams, body: emptyBody }), drawing.uploadModel)
 router.put('/drawings/revisions/:revId/casting', edit, validate({ params: revisionIdParams, body: revisionCastingSchema }), drawing.setRevisionCasting)
 router.post('/items-from-drawing', edit, validate({ body: createItemFromDrawingSchema }), extraction.createItemFromDrawing)
 
 // Extraction for an existing revision (re-runs; manually added dimensions are kept)
-router.post('/drawings/revisions/:revId/extract', edit, validate({ params: revisionIdParams, body: emptyBody }), extraction.extract)
+router.post('/drawings/revisions/:revId/extract', ...ai, validate({ params: revisionIdParams, body: emptyBody }), extraction.extract)
 // Table drawings: choose the size → values / limits re-resolved from the stored transcription (no AI call)
 router.put('/drawings/revisions/:revId/variant', edit, validate({ params: revisionIdParams, body: setVariantSchema }), extraction.setVariant)
 // Tolerance for dimensions the drawing gives none for → limits recomputed (no AI call)
@@ -81,11 +84,11 @@ router.get('/items/:itemId/drawing-conflicts', requireInternal, validate({ param
 router.post('/items/:itemId/drawing-conflicts/apply', edit, validate({ params: itemIdParams, body: applyDrawingFieldsSchema }), drawingConflict.apply)
 
 // Process plan: AI proposal → engineer edits → confirm creates the routing and links dimensions
-router.post('/drawings/revisions/:revId/plan-process', edit, validate({ params: revisionIdParams, body: emptyBody }), processPlan.plan)
+router.post('/drawings/revisions/:revId/plan-process', ...ai, validate({ params: revisionIdParams, body: emptyBody }), processPlan.plan)
 router.post('/drawings/revisions/:revId/confirm-plan', edit, validate({ params: revisionIdParams, body: confirmPlanSchema }), processPlan.confirm)
 
 // NC program per routing operation: AI draft → review → save as a versioned program
-router.post('/routing-operations/:opId/generate-nc-code', edit, validate({ params: opIdParams, body: generateNcSchema }), ncProgram.generateNcCode)
+router.post('/routing-operations/:opId/generate-nc-code', ...ai, validate({ params: opIdParams, body: generateNcSchema }), ncProgram.generateNcCode)
 router.post('/routing-operations/:opId/nc-program', edit, validate({ params: opIdParams, body: saveNcSchema }), ncProgram.saveNcProgram)
 
 // ─── NC PROGRAMS ──────────────────────────────────────────────────────────────

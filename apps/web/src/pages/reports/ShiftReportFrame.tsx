@@ -21,8 +21,8 @@ export function ReportPickers(props: {
   const { who } = props
   return (
     <Card className="no-print mb-4">
-      <CardContent className="grid gap-4 pt-6 md:grid-cols-5">
-        <div className="md:col-span-2">
+      <CardContent className="grid gap-4 pt-6 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <div className="min-w-0 sm:col-span-2 xl:col-span-1">
           <Label className="mb-1 block">{who.label}</Label>
           <Select value={who.value} onValueChange={who.onChange}>
             <SelectTrigger><SelectValue placeholder={who.placeholder} /></SelectTrigger>
@@ -46,7 +46,7 @@ export function ReportPickers(props: {
             </SelectContent>
           </Select>
         </div>
-        <div className="flex items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2 sm:col-span-2 xl:col-span-1">
           <Button variant="outline" disabled={!props.canExport || props.excelBusy} onClick={props.onExcel}>
             {props.excelBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}Excel
           </Button>

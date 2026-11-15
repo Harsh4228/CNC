@@ -72,7 +72,7 @@ export default function FixtureAssets() {
         actions={<Button onClick={() => navigate('/toolroom/fixtures/new')}><Plus className="mr-2 h-4 w-4" />New Fixture</Button>}
       />
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <KPICard title="Available" value={available} icon={CheckCircle} color="green" />
         <KPICard title="In Use" value={inUse} icon={Package} color="blue" />
         <KPICard title="In Maintenance" value={maintenance} icon={Wrench} color="yellow" />

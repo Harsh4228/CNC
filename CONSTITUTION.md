@@ -320,6 +320,11 @@ These come from the owner and the client shops. They are not open to "improvemen
   labels on inputs, `aria-*` on icon-only buttons, no information by colour alone.
 - Layout works from 360 px phone width to large desktop; no horizontal page scroll; tables scroll inside
   themselves.
+- Grids of cards or fields start at one or two columns and add columns at `sm:` / `md:` / `lg:` — never a bare
+  `grid-cols-3`+ that squeezes a phone. Tab bars scroll sideways (shared `TabsList`); table columns never break a
+  header word (shared `DataTable` sizes them).
+- Long forms use `FormPage` (or `FormActionBar`): one Cancel / Save bar that stays at the bottom of the screen.
+- Never ask a person to type an internal id (UUID): use a picker (`CustomerCombobox`, `SearchPicker`, …).
 - Respect `prefers-reduced-motion`; animations are short (≤ 200 ms) and never block input.
 
 ---
@@ -344,13 +349,19 @@ These come from the owner and the client shops. They are not open to "improvemen
 ## Article 11 — AI features
 
 - AI calls cost money per use. They run only for companies with the **AI module** (`platform/aiModule.ts`).
+- Every route that starts an AI task **MUST** be behind `authenticate` + staff + `requirePermission('engineering.edit')`
+  + `requireModule('ai')` (checked before any upload) and start the work through `startAiJob`, which enforces the
+  per-person hourly and per-company daily caps (`AI_MAX_PER_USER_HOUR`, `AI_MAX_PER_COMPANY_DAY`). A job is readable
+  only by the person and company that started it. No AI route for portal, tablet or platform tokens.
+- `ai-status` says only whether AI can be used — never the provider, model or keys.
 - **MUST NOT** retry AI calls automatically (the web sends them with retries disabled); every retry is another
   paid run.
 - AI results are **suggestions** until a person verifies them (dimensions, process plans, NC programs). The UI
   shows them as unverified and the server enforces verification gates.
 - Prompts live in `apps/api/prompts/` as versioned files; changing behaviour means a new version, not silent edits.
 - **MUST NOT** send passwords, tokens or other companies' data to an AI provider. Send only what the task needs.
-- Errors from providers are turned into plain messages without keys, stacks or raw provider output.
+- Errors from providers are turned into plain messages without keys, stacks or raw provider output — and without
+  setting names, file paths, provider or model names (`userFacingAiError`); the details go to the server log only.
 
 ---
 

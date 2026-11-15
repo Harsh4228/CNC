@@ -97,7 +97,7 @@ export default function SpareParts() {
         actions={<Button onClick={() => navigate('/maintenance/spare-parts/new')}><Plus className="mr-2 h-4 w-4" />Add Part</Button>}
       />
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <KPICard title="Total Parts" value={totalParts} icon={Package} color="blue" />
         <KPICard title="Low Stock Alerts" value={lowStock} icon={AlertTriangle} color="red" />
         {canSeeCost && <KPICard title="Total Value" value={`₹${(totalValue ?? 0).toLocaleString('en-IN')}`} icon={Wrench} color="green" />}

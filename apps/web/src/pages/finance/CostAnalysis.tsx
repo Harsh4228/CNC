@@ -40,7 +40,7 @@ export default function CostAnalysis() {
         <CardHeader><CardTitle>Current Period</CardTitle></CardHeader>
         <CardContent>
           {isLoading ? <MachineLoader label="Loading period..." size="sm" /> : (
-            <div className="grid grid-cols-3 gap-6 text-center">
+            <div className="grid gap-6 sm:grid-cols-3 text-center">
               <div>
                 <p className="text-sm text-muted-foreground">Period</p>
                 <p className="font-medium mt-1">

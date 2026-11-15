@@ -392,7 +392,7 @@ export function UploadForm({ itemId, drawingId, newDrawing, title, defaultRevisi
             ))}
           </div>
           {needsCastingFile && (
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {castingMode === 'ADD' && (
                 <FormField label="Casting drawing no" required error={errors.castingNo?.message}>
                   <Input {...register('castingNo', { validate: v => castingMode !== 'ADD' || !!v.trim() || 'Enter the casting drawing no' })} placeholder="As printed" className="h-8 text-sm" />

@@ -187,7 +187,7 @@ export function NcProgramDialog({ op, itemCode, open, onOpenChange }: {
       size="xl"
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <FormField label="Program No. (MES)" required>
             <Input value={programRef} onChange={e => setProgramRef(e.target.value)} className="font-mono" />
           </FormField>

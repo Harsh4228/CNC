@@ -160,7 +160,7 @@ export default function PieceWiseInspection() {
               )}
             </div>
 
-            <div className="grid grid-cols-3 gap-2 text-sm">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 text-sm">
               <div><p className="text-muted-foreground text-xs">Inspection No</p><p className="font-mono font-bold">{viewItem.inspectionNo}</p></div>
               <div><p className="text-muted-foreground text-xs">Type</p><p>{viewItem.inspectionType}</p></div>
               <div><p className="text-muted-foreground text-xs">Inspected At</p><p>{viewItem.inspectedAt ? formatDateTime(viewItem.inspectedAt) : '-'}</p></div>

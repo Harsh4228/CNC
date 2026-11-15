@@ -21,8 +21,8 @@ interface FormPageProps {
 }
 
 /**
- * A full page for a create / edit form (instead of a popup): header with Cancel / Save, the fields, and the same
- * buttons again at the bottom. Same look as Machines → New (pages/master/MachineForm).
+ * A full page for a create / edit form (instead of a popup): header, the fields, and one Cancel / Save bar that stays
+ * at the bottom of the screen while the form scrolls (one button per action — CONSTITUTION, UI rules).
  */
 export function FormPage({ title, description, breadcrumbs, backTo, onSubmit, saving, submitLabel = 'Save', card = true, children }: FormPageProps) {
   const navigate = useNavigate()
@@ -33,16 +33,21 @@ export function FormPage({ title, description, breadcrumbs, backTo, onSubmit, sa
         title={title}
         description={description}
         breadcrumbs={breadcrumbs}
-        actions={<>
-          <Button type="button" variant="outline" onClick={() => navigate(backTo)}><ArrowLeft className="mr-2 h-4 w-4" />Cancel</Button>
-          <Button type="submit" disabled={saving}><Save className="mr-2 h-4 w-4" />{saving ? savingLabel : submitLabel}</Button>
-        </>}
       />
       {card ? <Card><CardContent className="pt-6">{children}</CardContent></Card> : children}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={() => navigate(backTo)}>Cancel</Button>
+      <FormActionBar>
+        <Button type="button" variant="outline" onClick={() => navigate(backTo)}><ArrowLeft className="mr-2 h-4 w-4" />Cancel</Button>
         <Button type="submit" disabled={saving}><Save className="mr-2 h-4 w-4" />{saving ? savingLabel : submitLabel}</Button>
-      </div>
+      </FormActionBar>
     </form>
+  )
+}
+
+/** Cancel / Save bar of a long form: stays in view at the bottom of the screen while the fields scroll. */
+export function FormActionBar({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap justify-end gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:-mx-6 md:px-6 print:hidden">
+      {children}
+    </div>
   )
 }

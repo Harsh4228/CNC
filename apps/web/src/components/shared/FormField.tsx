@@ -35,7 +35,7 @@ export function FormField({ label, error, required, children, className, hint, l
     : children
 
   return (
-    <div className={cn('space-y-1', className)}>
+    <div className={cn('min-w-0 space-y-1', className)}>
       <div className="flex items-baseline justify-between gap-2">
         <Label htmlFor={id} className="text-sm font-medium">
           {label}

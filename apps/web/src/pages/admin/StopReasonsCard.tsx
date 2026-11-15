@@ -41,21 +41,21 @@ export function StopReasonsCard() {
         <CardDescription>The buttons the operator sees when pressing Pause machine or Stop machine. The report column decides where the time counts on the downtime reports.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="hidden grid-cols-[1fr_14rem_10rem_2.5rem] gap-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground md:grid">
+        <div className="hidden grid-cols-[1fr_14rem_10rem_2.5rem] gap-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground lg:grid">
           <span>Reason (operator sees)</span><span>Report column</span><span>Shown on</span><span />
         </div>
         {rows.map((r, i) => (
-          <div key={i} className="grid grid-cols-[1fr_2.5rem] gap-2 rounded-lg border p-2 md:grid-cols-[1fr_14rem_10rem_2.5rem] md:border-0 md:p-0">
+          <div key={i} className="grid grid-cols-[1fr_2.5rem] gap-2 rounded-lg border p-2 lg:grid-cols-[1fr_14rem_10rem_2.5rem] lg:border-0 lg:p-0">
             <Input value={r.label} maxLength={60} placeholder="e.g. Tool broken" onChange={(e) => set(i, { label: e.target.value })} className="col-span-1" />
-            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-red-600 md:order-last" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} aria-label="Remove">
+            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-red-600 lg:order-last" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} aria-label="Remove">
               <Trash2 className="h-4 w-4" />
             </Button>
             <Select value={r.category} onValueChange={(v) => set(i, { category: v as DowntimeReason })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger className="col-span-2 lg:col-span-1" aria-label="Category"><SelectValue /></SelectTrigger>
               <SelectContent>{CATEGORIES.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
             </Select>
             <Select value={r.use} onValueChange={(v) => set(i, { use: v as StopReason['use'] })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger className="col-span-2 lg:col-span-1" aria-label="Used for"><SelectValue /></SelectTrigger>
               <SelectContent>{USES.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
             </Select>
           </div>

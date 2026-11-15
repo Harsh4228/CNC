@@ -150,11 +150,11 @@ export default function NCPrograms() {
         title={`Version History — ${historyProgram?.programNo ?? ''}`}
         description={`${historyProgram?.item?.name ?? ''} · ${historyProgram?.machineType ?? ''} — Draft → Mark Proven (first piece OK) → Release`}
       >
-        {historyLoading ? (
+        {!historyProgram ? null : historyLoading ? (
           <MachineLoader label="Loading programs..." />
         ) : (
-          <div className="max-h-96 overflow-y-auto">
-            <NcVersionList programId={historyProgram!.id} versions={(historyData as any)?.versions ?? []} />
+          <div>
+            <NcVersionList programId={historyProgram.id} versions={(historyData as any)?.versions ?? []} />
           </div>
         )}
       </Modal>

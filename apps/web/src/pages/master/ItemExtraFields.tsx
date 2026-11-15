@@ -229,7 +229,7 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
           </FormField>
         </div>
         {isBarStock(shape) && (
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <FormField label={sizeLabel}><Input {...reg('stockSizeMm')} type="number" step="0.01" min="0" /></FormField>
             {needsWidth
               ? <FormField label="Width (mm)"><Input {...reg('stockWidthMm')} type="number" step="0.01" min="0" /></FormField>

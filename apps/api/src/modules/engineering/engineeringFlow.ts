@@ -629,7 +629,7 @@ export const deleteDimension = async (id: string) => {
 // ─── 2. PROCESS PLAN ───────────────────────────────────────────────────────
 
 export const planProcessForRevision = async (revisionId: string) => {
-  if (!isAiConfigured()) throw new AppError('AI is not available for your company. Ask the MES support team to enable it.', 503)
+  if (!isAiConfigured()) throw new AppError('AI is not available for your company. Ask SpindleIQ support to switch it on.', 503)
   const rev = await loadRevision(revisionId)
   await assertPlanSource(rev, 'plan the process')
   const [extraction] = await db.select().from(drawingExtractions).where(eq(drawingExtractions.revisionId, revisionId)).limit(1)
@@ -701,7 +701,7 @@ export const planProcessForRevision = async (revisionId: string) => {
 // ─── 3. NC PROGRAMS ────────────────────────────────────────────────────────
 
 export const generateNcCodeForOperation = async (routingOperationId: string, opts: { machineId?: string | null; controller?: string | null; programRef?: string | null }) => {
-  if (!isAiConfigured()) throw new AppError('AI is not available for your company. Ask the MES support team to enable it.', 503)
+  if (!isAiConfigured()) throw new AppError('AI is not available for your company. Ask SpindleIQ support to switch it on.', 503)
 
   const [op] = await db
     .select({

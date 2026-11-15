@@ -338,7 +338,7 @@ export default function ItemForm() {
                   <p className="text-xs text-muted-foreground">
                     {aiReady
                       ? 'Upload the customer drawing (PDF or image). AI reads the title block and every dimension and fills this form.'
-                      : 'Upload the drawing PDF to attach it and read its text. Add ANTHROPIC_API_KEY on the server for full AI reading.'}
+                      : 'Upload the drawing PDF to attach it and read its text. AI drawing reading is not part of your plan — ask SpindleIQ support to switch it on.'}
                   </p>
                 </div>
                 {drawingFile && !analyzeMutation.isPending && (
@@ -399,7 +399,7 @@ export default function ItemForm() {
             <FileSlot label="Casting / forging drawing (optional)" hint={aiReady ? 'PDF or image is read by AI: weight, material, number…' : 'PDF, image, DXF or DWG'}
               accept={DRAWING_ACCEPT} file={castingFile} onChange={onPickCasting}>
               {castingFile && (
-                <div className="mt-2 grid grid-cols-3 gap-2">
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
                   <FormField label="Casting drawing no" required className="col-span-2">
                     <Input value={castingNo} onChange={e => setCastingNo(e.target.value)} placeholder="As printed on the drawing" />
                   </FormField>

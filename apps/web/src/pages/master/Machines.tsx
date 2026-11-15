@@ -57,7 +57,7 @@ export default function Machines() {
       cell: ({ row }) => (
         <span className={row.original.isActive === false ? 'text-muted-foreground' : undefined}>
           {row.original.name}
-          {row.original.isActive === false && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-2xs font-semibold uppercase text-muted-foreground">Inactive</span>}
+          {row.original.isActive === false && <span className="ml-2 inline-block whitespace-nowrap rounded bg-muted px-1.5 py-0.5 text-2xs font-semibold uppercase text-muted-foreground">Inactive</span>}
         </span>
       ),
     },

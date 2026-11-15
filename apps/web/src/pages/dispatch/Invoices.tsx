@@ -88,7 +88,7 @@ export default function Invoices() {
         actions={<Button onClick={() => navigate('/dispatch/invoices/new')}><Plus className="mr-2 h-4 w-4" />New Invoice</Button>}
       />
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <KPICard title="Pending Invoices" value={pending} icon={Receipt} color="blue" />
         <KPICard title="Overdue" value={overdue} icon={AlertTriangle} color="red" />
         <KPICard title="Outstanding" value={formatCurrency(totalOutstanding)} icon={IndianRupee} color="yellow" />

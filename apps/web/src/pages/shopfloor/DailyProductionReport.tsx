@@ -57,7 +57,7 @@ export default function DailyProductionReport() {
       </Card>
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <Card>
           <CardContent className="pt-6">
             <p className="text-muted-foreground text-sm">Good Pieces</p>
