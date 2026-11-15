@@ -50,7 +50,8 @@ docker compose logs --since 3m cnc-api 2>&1 | grep -iE "migrated|failed" | tail 
 '@
 # Windows PowerShell would put a byte-order mark before the first line (breaking `set -e`): pipe plain UTF-8
 $OutputEncoding = New-Object System.Text.UTF8Encoding $false
-($remote -replace "`r", '') | ssh -o BatchMode=yes $Server 'bash -s'
+# ...and Windows PowerShell 5.1 still adds one in some setups, so the server strips it before bash reads the script
+($remote -replace "`r", '') | ssh -o BatchMode=yes $Server 'sed "1s/^\xEF\xBB\xBF//" | bash -s'
 if ($LASTEXITCODE) { throw 'Server build / restart failed - check: ssh ' + $Server + ' "cd /opt/cnc/deploy && docker compose logs --tail 100 cnc-api"' }
 
 $health = Invoke-RestMethod "$Url/api/v1/health" -TimeoutSec 20
