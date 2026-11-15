@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { Edit, Trash2, MoreHorizontal } from 'lucide-react'
 import { DataTable } from '@/components/shared/DataTable'
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { PasswordConfirmDialog } from '@/components/shared/PasswordConfirmDialog'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -34,9 +34,9 @@ export const CostHeadsPanel = forwardRef<CostHeadsPanelHandle>(function CostHead
   })
 
   const deleteMutation = useMutation({
-    mutationFn: () => masterApi.deleteCostHead(deleting!),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['cost-heads'] }); toast({ title: 'Cost head deactivated' }); setDeleteOpen(false) },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    mutationFn: (password: string) => masterApi.deleteCostHead(deleting!, password),
+    // Errors (wrong password…) show in the dialog
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['cost-heads'] }); toast({ title: 'Cost head deactivated' }) },
   })
 
   // The "New Cost Head" button lives in the Machines page header
@@ -80,13 +80,13 @@ export const CostHeadsPanel = forwardRef<CostHeadsPanelHandle>(function CostHead
 
         searchPlaceholder="Search cost heads..."
       />
-      <ConfirmDialog
+      <PasswordConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title="Deactivate Cost Head"
+        title="Deactivate cost head"
         description="It will no longer be offered on machines. Existing machine cost lines are kept."
-        onConfirm={() => deleteMutation.mutate()}
-        isLoading={deleteMutation.isPending}
+        confirmLabel="Deactivate"
+        onConfirm={(password) => deleteMutation.mutateAsync(password)}
       />
     </div>
   )

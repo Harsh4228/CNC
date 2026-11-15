@@ -1,11 +1,14 @@
 import { TabletPinButton } from '@/components/shared/TabletPinButton'
 import { DataTable } from '@/components/shared/DataTable'
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Wrench, Calendar, BarChart2, Layers, IndianRupee } from 'lucide-react'
+import { Wrench, Calendar, BarChart2, Layers, IndianRupee, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { PasswordConfirmDialog } from '@/components/shared/PasswordConfirmDialog'
+import { toast } from '@/components/ui/use-toast'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -40,6 +43,8 @@ function MachineDetailPage() {
   const qc = useQueryClient()
   const { editing } = useEditMode()
   const [tab, setTab] = useState('details')
+  const navigate = useNavigate()
+  const [deleteOpen, setDeleteOpen] = useState(false)
 
   // Cost data reaches only roles with costing.view (the API strips it for everyone else)
   const { canEdit, can } = usePermissions()
@@ -170,10 +175,34 @@ function MachineDetailPage() {
               <MachineFields form={form} showCosts={withCosts} part="details" />
             </form>
           ) : <>
-          {canEdit('master/machines') && machine && (
-            <div className="mb-4 flex justify-end">
-              <TabletPinButton what={machine.code} save={(pin) => masterApi.setMachineTabletPin(machine.id, pin)} />
+          {(canEdit('master/machines') || can('machines.delete')) && machine && (
+            <div className="mb-4 flex flex-wrap justify-end gap-2">
+              {canEdit('master/machines') && <TabletPinButton what={machine.code} save={(pin) => masterApi.setMachineTabletPin(machine.id, pin)} />}
+              {can('machines.delete') && (
+                <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setDeleteOpen(true)}>
+                  <Trash2 className="mr-2 h-4 w-4" />Delete
+                </Button>
+              )}
             </div>
+          )}
+          {machine && (
+            <PasswordConfirmDialog
+              open={deleteOpen}
+              onOpenChange={setDeleteOpen}
+              title={`Delete ${machine.code}?`}
+              description={<>
+                <b>{machine.name}</b> is removed with its cost lines. If it already has production or maintenance history
+                it is <b>deactivated</b> instead, so those records stay correct.
+              </>}
+              onConfirm={async (password) => {
+                const r = await masterApi.deleteMachine(machine.id, password)
+                void qc.invalidateQueries({ queryKey: ['machines'] })
+                toast(r.deleted
+                  ? { title: `${machine.code} deleted` }
+                  : { title: `${machine.code} deactivated`, description: 'It has history, so it was kept (inactive) to keep those records right.' })
+                navigate('/master/machines', { replace: true })
+              }}
+            />
           )}
           <div className="grid gap-4 md:grid-cols-2">
             <Card>

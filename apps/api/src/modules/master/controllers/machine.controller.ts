@@ -15,6 +15,7 @@ import {
 } from '../master.types'
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n } from '../master.helpers'
 import { assertMachineSlot } from '@/platform/limits'
+import { auditSafely } from '@/modules/auth/audit'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
 const machineRules: RedactRules = {
@@ -131,10 +132,35 @@ export const machineController = {
     } catch (err) { next(err) }
   },
 
+  /**
+   * Delete (password confirmed by the route): a machine that was never used is removed with its cost lines;
+   * one that job cards, time logs, maintenance… point at is deactivated instead, so history and reports stay
+   * right. The answer says which happened.
+   */
   remove: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await db.update(machines).set({ isActive: false }).where(eq(machines.id, req.params.id))
-      success(res, null, 'Machine deactivated')
+      const id = req.params.id
+      const [m] = await db.select({ code: machines.code, name: machines.name }).from(machines).where(eq(machines.id, id)).limit(1)
+      if (!m) throw new AppError('Machine not found', 404)
+      let deleted = false
+      try {
+        await db.transaction(async (tx) => {
+          await tx.delete(machineCosts).where(eq(machineCosts.machineId, id))
+          await tx.delete(machines).where(eq(machines.id, id))
+        })
+        deleted = true
+      } catch (err) {
+        // 23503 = other records still point at it (its history)
+        if ((err as { code?: string; cause?: { code?: string } }).code !== '23503' && (err as { cause?: { code?: string } }).cause?.code !== '23503') throw err
+        await db.update(machines).set({ isActive: false }).where(eq(machines.id, id))
+      }
+      await auditSafely({
+        userId: req.user!.userId, action: deleted ? 'MACHINE_DELETED' : 'MACHINE_DEACTIVATED', entityType: 'machine',
+        entityId: id, ipAddress: req.ip ?? null, oldValues: { code: m.code, name: m.name },
+      })
+      success(res, { deleted }, deleted
+        ? `${m.code} deleted`
+        : `${m.code} has production / maintenance history, so it was deactivated instead of deleted — its records stay correct`)
     } catch (err) { next(err) }
   },
 

@@ -21,6 +21,15 @@ export interface MfaStatus { enabled: boolean; enabledAt: string | null; recover
 export interface MfaEnrolment { uri: string; qr: string; secret: string }
 export const isMfaChallenge = (r: unknown): r is MfaChallenge => !!(r as MfaChallenge)?.mfaRequired
 
+/**
+ * Deleting sensitive master data: the user's own password, checked by the server (X-Confirm-Password, URI-encoded
+ * because headers are Latin-1 only). Never retried.
+ */
+const confirmWith = (password: string) => ({
+  headers: { 'X-Confirm-Password': encodeURIComponent(password) },
+  'axios-retry': { retries: 0 },
+} as object)
+
 // ─── Axios Instance ───────────────────────────────────────────────────────────
 
 const api = axios.create({
@@ -299,8 +308,8 @@ export const masterApi = {
     api.post('/master/customers', data).then((r) => r.data),
   updateCustomer: (id: string, data: unknown) =>
     api.put(`/master/customers/${id}`, data).then((r) => r.data),
-  deleteCustomer: (id: string) =>
-    api.delete(`/master/customers/${id}`).then((r) => r.data),
+  deleteCustomer: (id: string, password: string) =>
+    api.delete(`/master/customers/${id}`, confirmWith(password)).then((r) => r.data),
   getCustomerOrders: (id: string) =>
     api.get(`/master/customers/${id}/orders`).then((r) => r.data),
   getCustomerComplaints: (id: string) =>
@@ -332,8 +341,8 @@ export const masterApi = {
     api.post('/master/vendors', data).then((r) => r.data),
   updateVendor: (id: string, data: unknown) =>
     api.put(`/master/vendors/${id}`, data).then((r) => r.data),
-  deleteVendor: (id: string) =>
-    api.delete(`/master/vendors/${id}`).then((r) => r.data),
+  deleteVendor: (id: string, password: string) =>
+    api.delete(`/master/vendors/${id}`, confirmWith(password)).then((r) => r.data),
   getVendorPOs: (id: string) =>
     api.get(`/master/vendors/${id}/purchase-orders`).then((r) => r.data),
   getVendorGRNs: (id: string) =>
@@ -367,6 +376,9 @@ export const masterApi = {
     api.get('/master/machine-type-rates').then((r) => r.data),
   setMachineTabletPin: (id: string, pin: string | null) =>
     api.post(`/master/machines/${id}/tablet-pin`, { pin }).then((r) => r.data),
+  /** Removes an unused machine, deactivates one with history; needs the user's password */
+  deleteMachine: (id: string, password: string): Promise<{ deleted: boolean }> =>
+    api.delete(`/master/machines/${id}`, confirmWith(password)).then((r) => r.data),
   setMachineTypeRate: (machineType: string, hourlyRate: number | null, setupHourlyRate: number | null) =>
     api.put(`/master/machine-type-rates/${machineType}`, { hourlyRate, setupHourlyRate }).then((r) => r.data),
 
@@ -379,8 +391,8 @@ export const masterApi = {
     api.post('/master/items', data).then((r) => r.data),
   updateItem: (id: string, data: unknown) =>
     api.put(`/master/items/${id}`, data).then((r) => r.data),
-  deleteItem: (id: string) =>
-    api.delete(`/master/items/${id}`).then((r) => r.data),
+  deleteItem: (id: string, password: string) =>
+    api.delete(`/master/items/${id}`, confirmWith(password)).then((r) => r.data),
   /** DRAFT → RELEASED (approved primary drawing + approved routing); only released items are quoted / made */
   releaseItem: (id: string) =>
     api.post(`/master/items/${id}/release`).then((r) => r.data),
@@ -403,8 +415,8 @@ export const masterApi = {
     api.post('/master/cost-heads', data).then((r) => r.data),
   updateCostHead: (id: string, data: unknown) =>
     api.put(`/master/cost-heads/${id}`, data).then((r) => r.data),
-  deleteCostHead: (id: string) =>
-    api.delete(`/master/cost-heads/${id}`).then((r) => r.data),
+  deleteCostHead: (id: string, password: string) =>
+    api.delete(`/master/cost-heads/${id}`, confirmWith(password)).then((r) => r.data),
 
   // Operations
   getOperations: (params?: Record<string, unknown>) =>
@@ -413,8 +425,8 @@ export const masterApi = {
     api.post('/master/operations', data).then((r) => r.data),
   updateOperation: (id: string, data: unknown) =>
     api.put(`/master/operations/${id}`, data).then((r) => r.data),
-  deleteOperation: (id: string) =>
-    api.delete(`/master/operations/${id}`).then((r) => r.data),
+  deleteOperation: (id: string, password: string) =>
+    api.delete(`/master/operations/${id}`, confirmWith(password)).then((r) => r.data),
 
   // Routings
   getRoutings: (params?: Record<string, unknown>) =>
@@ -448,8 +460,8 @@ export const masterApi = {
     api.post('/master/materials', data).then((r) => r.data),
   updateMaterial: (id: string, data: unknown) =>
     api.put(`/master/materials/${id}`, data).then((r) => r.data),
-  deleteMaterial: (id: string) =>
-    api.delete(`/master/materials/${id}`).then((r) => r.data),
+  deleteMaterial: (id: string, password: string) =>
+    api.delete(`/master/materials/${id}`, confirmWith(password)).then((r) => r.data),
 
   // Tools
   getTools: (params?: Record<string, unknown>) =>
@@ -458,8 +470,8 @@ export const masterApi = {
     api.post('/master/tools', data).then((r) => r.data),
   updateTool: (id: string, data: unknown) =>
     api.put(`/master/tools/${id}`, data).then((r) => r.data),
-  deleteTool: (id: string) =>
-    api.delete(`/master/tools/${id}`).then((r) => r.data),
+  deleteTool: (id: string, password: string) =>
+    api.delete(`/master/tools/${id}`, confirmWith(password)).then((r) => r.data),
   uploadToolPhoto: (id: string, file: File) => uploadPhoto(`/master/tools/${id}/photo`, file),
   removeToolPhoto: (id: string) => api.delete(`/master/tools/${id}/photo`).then((r) => r.data),
 
@@ -470,8 +482,8 @@ export const masterApi = {
     api.post('/master/gauges', data).then((r) => r.data),
   updateGauge: (id: string, data: unknown) =>
     api.put(`/master/gauges/${id}`, data).then((r) => r.data),
-  deleteGauge: (id: string) =>
-    api.delete(`/master/gauges/${id}`).then((r) => r.data),
+  deleteGauge: (id: string, password: string) =>
+    api.delete(`/master/gauges/${id}`, confirmWith(password)).then((r) => r.data),
 
   // Shifts
   getShifts: () => api.get('/master/shifts').then((r) => r.data),

@@ -157,6 +157,10 @@ The baseline is the OWASP Top 10 and OWASP ASVS level 2. Specific rules:
 - **MUST** check ownership in the service, not only in the route: a customer portal user sees only their own
   customer's records (`resolveCustomerId`), an operator acts only as themselves (`resolveActor`).
 - **MUST NOT** rely on the web app hiding a button. The API is the security boundary.
+- Deleting **sensitive master data** (machines, items, customers, vendors, materials, tools, gauges, operations,
+  cost heads — and any new master of that kind) **MUST** require the user's own password again:
+  `requirePasswordConfirmation` on the API route, `PasswordConfirmDialog` on the screen. A record other data
+  points at is deactivated instead of deleted, and the answer says which happened.
 
 ### 4.4 Input, output, files
 

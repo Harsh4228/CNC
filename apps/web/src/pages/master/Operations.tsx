@@ -6,7 +6,7 @@ import { ColumnDef } from '@tanstack/react-table'
 import { Plus, Edit, Trash2, MoreHorizontal } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { PasswordConfirmDialog } from '@/components/shared/PasswordConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
@@ -28,9 +28,9 @@ export default function Operations() {
   })
 
   const deleteMutation = useMutation({
-    mutationFn: () => masterApi.deleteOperation(deleting!),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['operations'] }); toast({ title: 'Operation deleted' }); setDeleteOpen(false) },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    mutationFn: (password: string) => masterApi.deleteOperation(deleting!, password),
+    // Errors (wrong password, used in a routing…) show in the dialog
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['operations'] }); toast({ title: 'Operation deleted' }) },
   })
 
   const columns: ColumnDef<Operation>[] = [
@@ -69,13 +69,12 @@ export default function Operations() {
         searchable
 
       />
-      <ConfirmDialog
+      <PasswordConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title="Delete Operation"
-        description="This operation will be permanently deleted."
-        onConfirm={() => deleteMutation.mutate()}
-        isLoading={deleteMutation.isPending}
+        title="Delete operation"
+        description="This operation will be deleted. Routings that use it keep their steps."
+        onConfirm={(password) => deleteMutation.mutateAsync(password)}
       />
     </div>
   )

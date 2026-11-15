@@ -25,6 +25,7 @@ import { upload } from '@/middleware/upload'
 import { toolPhoto, insertPhoto } from './masterPhoto'
 import { routingFilesController as routingFiles } from './routingFiles'
 import type { RequestHandler } from 'express'
+import { requirePasswordConfirmation } from '@/middleware/confirmPassword'
 
 const router = Router()
 
@@ -38,7 +39,7 @@ router.get('/customers', list, customer.list)
 router.get('/customers/:id', byId, customer.get)
 router.post('/customers', requirePermission('customers.edit'), validate({ body: v.createCustomerSchema }), customer.create)
 router.put('/customers/:id', requirePermission('customers.edit'), validate({ params: v.idParams, body: v.updateCustomerSchema }), customer.update)
-router.delete('/customers/:id', requirePermission('customers.delete'), byId, customer.remove)
+router.delete('/customers/:id', requirePermission('customers.delete'), requirePasswordConfirmation, byId, customer.remove)
 router.get('/customers/:id/summary', byId, customer.getSummary)
 router.get('/customers/:id/orders', byId, customer.getOrders)
 router.get('/customers/:id/complaints', byId, customer.getComplaints)
@@ -53,7 +54,7 @@ router.get('/vendors', list, vendor.list)
 router.get('/vendors/:id', byId, vendor.get)
 router.post('/vendors', requirePermission('vendors.edit'), validate({ body: v.createVendorSchema }), vendor.create)
 router.put('/vendors/:id', requirePermission('vendors.edit'), validate({ params: v.idParams, body: v.updateVendorSchema }), vendor.update)
-router.delete('/vendors/:id', requirePermission('vendors.delete'), byId, vendor.remove)
+router.delete('/vendors/:id', requirePermission('vendors.delete'), requirePasswordConfirmation, byId, vendor.remove)
 router.get('/vendors/:id/summary', byId, vendor.getSummary)
 router.get('/vendors/:id/purchase-orders', byId, vendor.getPurchaseOrders)
 router.get('/vendors/:id/grns', byId, vendor.getGRNs)
@@ -70,7 +71,7 @@ router.get('/machines/:id', byId, machine.get)
 router.post('/machines/:id/tablet-pin', requirePermission('machines.edit'), validate({ params: v.idParams, body: tabletPinSchema }), machine.setTabletPin)
 router.post('/machines', requirePermission('machines.edit'), validate({ body: v.createMachineSchema }), machine.create)
 router.put('/machines/:id', requirePermission('machines.edit'), validate({ params: v.idParams, body: v.updateMachineSchema }), machine.update)
-router.delete('/machines/:id', requirePermission('machines.delete'), byId, machine.remove)
+router.delete('/machines/:id', requirePermission('machines.delete'), requirePasswordConfirmation, byId, machine.remove)
 router.get('/machines/:id/pm-schedules', byId, machine.getPmSchedules)
 router.post('/machines/:id/pm-schedules', requirePermission('machines.edit'), validate({ params: v.idParams, body: v.createPmScheduleSchema }), machine.createPmSchedule)
 router.get('/machines/:id/history', byId, machine.getHistory)
@@ -83,7 +84,7 @@ router.get('/items/duplicates', validate({ query: v.itemDuplicatesQuery }), item
 router.get('/items/:id', byId, item.get)
 router.post('/items', requirePermission('items.edit'), validate({ body: v.createItemSchema }), item.create)
 router.put('/items/:id', requirePermission('items.edit'), validate({ params: v.idParams, body: v.updateItemSchema }), item.update)
-router.delete('/items/:id', requirePermission('items.delete'), byId, item.remove)
+router.delete('/items/:id', requirePermission('items.delete'), requirePasswordConfirmation, byId, item.remove)
 router.get('/items/:id/routing', byId, item.getRouting)
 // Other documents of the item (not drawings): name + file
 router.get('/items/:id/documents', byId, itemDocument.list)
@@ -106,13 +107,13 @@ router.put('/machine-type-rates/:machineType', requirePermission('costing.edit')
 router.get('/cost-heads', requirePermission('costing.view'), list, costHead.list)
 router.post('/cost-heads', requirePermission('costing.edit'), validate({ body: v.createCostHeadSchema }), costHead.create)
 router.put('/cost-heads/:id', requirePermission('costing.edit'), validate({ params: v.idParams, body: v.updateCostHeadSchema }), costHead.update)
-router.delete('/cost-heads/:id', requirePermission('costing.delete'), byId, costHead.remove)
+router.delete('/cost-heads/:id', requirePermission('costing.delete'), requirePasswordConfirmation, byId, costHead.remove)
 
 // OPERATIONS
 router.get('/operations', list, operation.list)
 router.post('/operations', requirePermission('operations.edit'), validate({ body: v.createOperationSchema }), operation.create)
 router.put('/operations/:id', requirePermission('operations.edit'), validate({ params: v.idParams, body: v.updateOperationSchema }), operation.update)
-router.delete('/operations/:id', requirePermission('operations.delete'), byId, operation.remove)
+router.delete('/operations/:id', requirePermission('operations.delete'), requirePasswordConfirmation, byId, operation.remove)
 
 // ROUTINGS
 router.get('/routings', validate({ query: v.routingListQuery }), routing.list)
@@ -130,13 +131,13 @@ router.get('/routings/:id/history', byId, routing.history)
 router.get('/materials', validate({ query: v.materialListQuery }), material.list)
 router.post('/materials', requirePermission('materials.edit'), validate({ body: v.createMaterialSchema }), material.create)
 router.put('/materials/:id', requirePermission('materials.edit'), validate({ params: v.idParams, body: v.updateMaterialSchema }), material.update)
-router.delete('/materials/:id', requirePermission('materials.delete'), byId, material.remove)
+router.delete('/materials/:id', requirePermission('materials.delete'), requirePasswordConfirmation, byId, material.remove)
 
 // TOOLS
 router.get('/tools', list, tool.list)
 router.post('/tools', requirePermission('tools.edit'), validate({ body: v.createToolSchema }), tool.create)
 router.put('/tools/:id', requirePermission('tools.edit'), validate({ params: v.idParams, body: v.updateToolSchema }), tool.update)
-router.delete('/tools/:id', requirePermission('tools.delete'), byId, tool.remove)
+router.delete('/tools/:id', requirePermission('tools.delete'), requirePasswordConfirmation, byId, tool.remove)
 router.post('/tools/:id/photo', requirePermission('tools.edit'), upload.single('file') as unknown as RequestHandler, validate({ params: v.idParams }), toolPhoto.upload)
 router.delete('/tools/:id/photo', requirePermission('tools.edit'), byId, toolPhoto.remove)
 
@@ -144,7 +145,7 @@ router.delete('/tools/:id/photo', requirePermission('tools.edit'), byId, toolPho
 router.get('/gauges', list, gauge.list)
 router.post('/gauges', requirePermission('gauges.edit'), validate({ body: v.createGaugeSchema }), gauge.create)
 router.put('/gauges/:id', requirePermission('gauges.edit'), validate({ params: v.idParams, body: v.updateGaugeSchema }), gauge.update)
-router.delete('/gauges/:id', requirePermission('gauges.delete'), byId, gauge.remove)
+router.delete('/gauges/:id', requirePermission('gauges.delete'), requirePasswordConfirmation, byId, gauge.remove)
 
 // SHIFTS
 router.get('/shifts', validate({ query: v.emptyObject }), shift.list)

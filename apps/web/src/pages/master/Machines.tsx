@@ -1,10 +1,10 @@
 import { MachineRatesPanel } from './MachineRatesPanel'
 import { useTableQuery } from '@/hooks/useTableQuery'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Eye, Edit, MoreHorizontal } from 'lucide-react'
+import { Plus, Eye, Edit, MoreHorizontal, Trash2 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -18,6 +18,8 @@ import { enumLabel } from '@/lib/machineCost'
 import { editUrl } from '@/components/shared/DetailPage'
 import { CostHeadsPanel, type CostHeadsPanelHandle } from './CostHeadsPanel'
 import type { Machine } from '@/types'
+import { PasswordConfirmDialog } from '@/components/shared/PasswordConfirmDialog'
+import { toast } from '@/components/ui/use-toast'
 
 type Tab = 'machines' | 'rates' | 'cost-heads'
 
@@ -26,7 +28,10 @@ export default function Machines() {
 
 
   const navigate = useNavigate()
-  const { canAccess } = usePermissions()
+  const { canAccess, can } = usePermissions()
+  const qc = useQueryClient()
+  /** The machine whose Delete was chosen (password asked first) */
+  const [deleting, setDeleting] = useState<Machine | null>(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const costHeadsRef = useRef<CostHeadsPanelHandle>(null)
 
@@ -46,7 +51,16 @@ export default function Machines() {
 
   const columns: ColumnDef<Machine>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
-    { accessorKey: 'name', header: 'Name' },
+    {
+      accessorKey: 'name', header: 'Name',
+      // Deactivated (deleted with history): kept for its records, clearly marked
+      cell: ({ row }) => (
+        <span className={row.original.isActive === false ? 'text-muted-foreground' : undefined}>
+          {row.original.name}
+          {row.original.isActive === false && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-2xs font-semibold uppercase text-muted-foreground">Inactive</span>}
+        </span>
+      ),
+    },
     { accessorKey: 'controlType', header: 'Control', cell: ({ getValue }) => enumLabel(getValue() as string) , meta: { filterType: 'select' }},
     { accessorKey: 'machineType', header: 'Type', cell: ({ getValue }) => enumLabel(getValue() as string) , meta: { filterType: 'select' }},
     { accessorKey: 'manufacturer', header: 'Manufacturer', cell: ({ getValue }) => (getValue() as string) || '-' },
@@ -64,11 +78,22 @@ export default function Machines() {
           <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
             <DropdownMenuItem onClick={() => navigate(`/master/machines/${row.original.id}`)}><Eye className="mr-2 h-4 w-4" />View</DropdownMenuItem>
             <DropdownMenuItem onClick={() => navigate(editUrl(`/master/machines/${row.original.id}`))}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
+            {can('machines.delete') && (
+              <DropdownMenuItem className="text-destructive" onClick={() => setDeleting(row.original)}><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       ),
     },
   ]
+
+  const removeMachine = async (m: Machine, password: string) => {
+    const r = await masterApi.deleteMachine(m.id, password)
+    void qc.invalidateQueries({ queryKey: ['machines'] })
+    toast(r.deleted
+      ? { title: `${m.code} deleted` }
+      : { title: `${m.code} deactivated`, description: 'It has production or maintenance history, so it was kept (inactive) to keep those records right.' })
+  }
 
   const machinesTable = (
     <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Machine>(params => masterApi.getMachines({ ...params }))}
@@ -108,6 +133,17 @@ export default function Machines() {
           <TabsContent value="cost-heads"><CostHeadsPanel ref={costHeadsRef} /></TabsContent>
         </Tabs>
       ) : machinesTable}
+
+      <PasswordConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => { if (!o) setDeleting(null) }}
+        title={`Delete ${deleting?.code ?? 'machine'}?`}
+        description={<>
+          <b>{deleting?.name}</b> is removed with its cost lines. If it already has production or maintenance history it
+          is <b>deactivated</b> instead, so those records stay correct.
+        </>}
+        onConfirm={async (password) => { if (deleting) await removeMachine(deleting, password) }}
+      />
     </div>
   )
 }
