@@ -6,6 +6,8 @@ import { users, machines } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import type { Db } from '@/modules/engineering/drawingLinks'
 import { currentTenant } from './context'
+import { platformDb } from './db'
+import { tenants } from './schema'
 
 export const LIMIT_REACHED = 'LIMIT_REACHED'
 
@@ -29,5 +31,40 @@ export const assertMachineSlot = async (tx: Db) => {
   const [{ n }] = await tx.select({ n: count() }).from(machines).where(eq(machines.isActive, true))
   if (Number(n) >= max) {
     throw new AppError(`Your plan allows ${max} machines and all are in use. Contact us to add more machines.`, 402, LIMIT_REACHED)
+  }
+}
+
+/**
+ * Would uploading `fileSizeBytes` more bytes exceed this company's storage quota?
+ * Throws 402 if it would. No-op when no limit is set.
+ */
+export const assertStorageQuota = (fileSizeBytes: number) => {
+  const t = currentTenant()
+  if (t.storageLimitGb == null) return
+  const limitBytes = t.storageLimitGb * 1024 * 1024 * 1024
+  if (t.storageUsedBytes + fileSizeBytes > limitBytes) {
+    const usedGb = (t.storageUsedBytes / (1024 * 1024 * 1024)).toFixed(2)
+    throw new AppError(
+      `Storage limit reached (${usedGb} GB used of ${t.storageLimitGb} GB). Delete files or contact us to upgrade.`,
+      402, LIMIT_REACHED,
+    )
+  }
+}
+
+/**
+ * Updates the company's running storage total in the platform database.
+ * Pass a positive delta when a file is added, negative when deleted.
+ * Fire-and-forget: a failed update is logged but never throws — the file operation already happened.
+ */
+export const trackStorageDelta = async (deltaBytes: number): Promise<void> => {
+  if (deltaBytes === 0) return
+  const tenantId = currentTenant().id
+  try {
+    await platformDb
+      .update(tenants)
+      .set({ storageUsedBytes: sql`greatest(0, storage_used_bytes + ${deltaBytes})` })
+      .where(eq(tenants.id, tenantId))
+  } catch (e) {
+    console.error('[storage] failed to update storage counter', e)
   }
 }

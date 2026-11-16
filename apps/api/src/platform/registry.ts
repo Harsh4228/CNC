@@ -33,7 +33,9 @@ export const normalizeSlug = (raw: unknown) => (typeof raw === 'string' ? raw.tr
 /** A company row as a context (whatever its status) — the platform uses it to look inside a company's database. */
 export const toContext = (t: typeof tenants.$inferSelect & { dbName: string }): TenantContext => ({
   id: t.id, slug: t.slug, name: t.name, dbName: t.dbName, plan: t.plan,
-  modules: effectiveModules(t.modules), disabledFeatures: effectiveDisabled(t.disabledFeatures), maxUsers: t.maxUsers, maxMachines: t.maxMachines,
+  modules: effectiveModules(t.modules), disabledFeatures: effectiveDisabled(t.disabledFeatures),
+  maxUsers: t.maxUsers, maxMachines: t.maxMachines,
+  storageLimitGb: t.storageLimitGb ?? null, storageUsedBytes: t.storageUsedBytes ?? 0,
   accessEndsAt: t.accessEndsAt, readOnly: false, legacyRootUploads: t.legacyRootUploads,
 })
 

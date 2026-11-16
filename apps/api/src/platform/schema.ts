@@ -2,7 +2,7 @@
 // and what was done to them. Company data never lives here — each company has its own database (tenants.db_name).
 // Migrations: drizzle-platform/ (drizzle.platform.config.ts), applied at start-up by platform/migrate.ts.
 import {
-  pgTable, uuid, varchar, timestamp, boolean, text, integer, jsonb, index,
+  pgTable, uuid, varchar, timestamp, boolean, text, integer, bigint, jsonb, index,
 } from 'drizzle-orm/pg-core'
 
 export const TENANT_STATUSES = ['PENDING', 'PROVISIONING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'FAILED'] as const
@@ -44,6 +44,10 @@ export const tenants = pgTable('tenants', {
 
   /** Its Postgres database (set at approval) */
   dbName: varchar('db_name', { length: 63 }).unique(),
+  /** Maximum storage this company may use in GB (null = no limit). */
+  storageLimitGb: integer('storage_limit_gb'),
+  /** Running total of uploaded file bytes; updated atomically on every upload and delete. */
+  storageUsedBytes: bigint('storage_used_bytes', { mode: 'number' }).notNull().default(0),
   legacyRootUploads: boolean('legacy_root_uploads').notNull().default(false),
   pendingAdmin: jsonb('pending_admin').$type<PendingAdmin | null>(),
 

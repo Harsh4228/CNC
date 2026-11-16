@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express'
-import fs from 'fs'
 import { and, desc, eq } from 'drizzle-orm'
+import { deleteTrackedFile } from '@/platform/uploads'
 import { db } from '@/config/database'
 import { itemDocuments, items } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -44,7 +44,7 @@ export const itemDocumentController = {
         .where(and(eq(itemDocuments.id, req.params.docId), eq(itemDocuments.itemId, req.params.id)))
         .returning({ filePath: itemDocuments.filePath })
       if (!doc) throw new AppError('Document not found', 404)
-      fs.promises.unlink(doc.filePath).catch(() => { /* the row is gone; a missing file is fine */ })
+      deleteTrackedFile(doc.filePath).catch(() => { /* already logged inside */ })
       success(res, null, 'Document removed')
     } catch (err) { next(err) }
   },

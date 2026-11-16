@@ -22,6 +22,10 @@ export interface TenantContext {
   maxUsers: number | null
   /** Most machines the company may have (pricing is per machine); null = no limit */
   maxMachines: number | null
+  /** Maximum storage in GB (null = no limit) */
+  storageLimitGb: number | null
+  /** Running total of uploaded bytes for this company */
+  storageUsedBytes: number
   /** Trial / paid period end (null = open-ended) */
   accessEndsAt: Date | null
   /** The period has ended: staff can still sign in and look, but nothing can be changed */
@@ -58,6 +62,8 @@ export const companyInfo = () => {
     hiddenPaths: FEATURES.filter(f => t.disabledFeatures.has(f.key)).flatMap(f => f.web),
     maxUsers: t.maxUsers,
     maxMachines: t.maxMachines,
+    storageLimitGb: t.storageLimitGb,
+    storageUsedBytes: t.storageUsedBytes,
     accessEndsAt: t.accessEndsAt?.toISOString() ?? null,
     readOnly: t.readOnly,
   }

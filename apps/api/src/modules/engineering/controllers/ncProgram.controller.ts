@@ -13,6 +13,8 @@ import { success } from '@/utils/response'
 import { startAiJob } from '@/services/aiJobs'
 import { writeAudit } from '@/services/auditLog'
 import { addNcVersion, findNcStep, proveNcVersion, releaseNcVersion, revertNcRelease } from '../ncProgramVersions'
+import { deleteTrackedFile } from '@/platform/uploads'
+import { trackStorageDelta, assertStorageQuota } from '@/platform/limits'
 import { generateNcCodeForOperation, generateSetupPlanForOperation, generateSetupSheetData, generateToolOffsetSheetData } from '../engineeringFlow'
 import {
   versionColumns,
@@ -171,7 +173,7 @@ export const ncProgramController = {
       if (!req.file) throw new AppError('Choose the NC program file to upload', 400)
       const ext = path.extname(req.file.originalname).toLowerCase()
       if (!NC_EXTENSIONS.includes(ext)) {
-        await fs.promises.unlink(req.file.path).catch(() => {})
+        await deleteTrackedFile(req.file.path)
         throw new AppError(`"${ext || 'no extension'}" is not an NC program file (${NC_EXTENSIONS.join(' ')})`, 400)
       }
       const { routingOperationId, programNo, machineId, controller, description, notes } = req.body
@@ -240,6 +242,8 @@ export const ncProgramController = {
       await findNcStep(db, routingOperationId)
       const ext = data.controller?.toUpperCase() === 'SIEMENS' ? '.mpf' : data.controller?.toUpperCase() === 'HEIDENHAIN' ? '.h' : '.nc'
       const filePath = path.join(tenantUploadDir(), `${randomUUID()}${ext}`)
+      const codeBytes = Buffer.byteLength(data.code.replace(/\r?\n/g, '\r\n'), 'utf8')
+      assertStorageQuota(codeBytes)
       await fs.promises.writeFile(filePath, data.code.replace(/\r?\n/g, '\r\n'), 'utf8')
 
       let program: Awaited<ReturnType<typeof addNcVersion>>
@@ -250,9 +254,10 @@ export const ncProgramController = {
           notes: data.notes ?? (data.source === 'MANUAL' ? 'Written in the editor — prove out before release' : 'AI-generated — prove out before release'),
         }))
       } catch (err) {
-        await fs.promises.unlink(filePath).catch(() => {})
+        await deleteTrackedFile(filePath)
         throw err
       }
+      await trackStorageDelta(codeBytes)
       success(res, program, 'NC program saved', 201)
     } catch (err) { next(err) }
   },
@@ -338,7 +343,10 @@ export const ncProgramController = {
       placeholderRe.lastIndex = 0
       const replaced = content.replace(placeholderRe, code.replace(/\r?\n/g, '\r\n'))
 
+      const oldSize = Buffer.byteLength(content, 'utf8')
+      const newSize = Buffer.byteLength(replaced, 'utf8')
       await fs.promises.writeFile(version.filePath, replaced, 'utf8')
+      await trackStorageDelta(newSize - oldSize)
 
       // Update setupPlan jsonb to mark this feature's placeholderFilled = true
       let newSetupPlan = version.setupPlan as SetupPlan | null

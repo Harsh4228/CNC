@@ -14,7 +14,7 @@ import { issueController as issue } from './controllers/issue.controller'
 import { materialRequestController as mreq } from './controllers/materialRequest.controller'
 import { itemStockController as itemStock } from './controllers/itemStock.controller'
 import { itemLotCertificate, materialLotCertificate } from './lotCertificates'
-import { upload } from '@/middleware/upload'
+import { uploadFile } from '@/middleware/upload'
 import { receiveItemsSchema, issueItemSchema, returnItemSchema, adjustItemLotSchema, itemLotListQuery, itemReceiptListQuery, itemLedgerQuery } from './itemStock.validation'
 
 const router = Router()
@@ -59,10 +59,9 @@ router.post('/material-requests/:id/reject', requestDeciders, validate({ params:
 router.post('/material-requests/:id/cancel', requesters, validate({ params: idParams, body: emptyBody }), mreq.cancel)
 
 // ─── ITEM INWARD (items that arrive to be machined: vendor challan = own stock, customer challan = job work) ───
-const certificateFile = upload.single('file') as unknown as RequestHandler
-router.post('/lots/:id/certificate', storeKeepers, certificateFile, validate({ params: idParams }), materialLotCertificate.upload)
+router.post('/lots/:id/certificate', storeKeepers, ...uploadFile, validate({ params: idParams }), materialLotCertificate.upload)
 router.delete('/lots/:id/certificate', storeKeepers, validate({ params: idParams }), materialLotCertificate.remove)
-router.post('/item-lots/:id/certificate', storeKeepers, certificateFile, validate({ params: idParams }), itemLotCertificate.upload)
+router.post('/item-lots/:id/certificate', storeKeepers, ...uploadFile, validate({ params: idParams }), itemLotCertificate.upload)
 router.delete('/item-lots/:id/certificate', storeKeepers, validate({ params: idParams }), itemLotCertificate.remove)
 router.get('/item-receipts', staff, validate({ query: itemReceiptListQuery }), itemStock.listReceipts)
 router.get('/item-receipts/:id', staff, validate({ params: idParams }), itemStock.getReceipt)

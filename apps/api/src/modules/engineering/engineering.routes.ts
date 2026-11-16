@@ -1,6 +1,6 @@
 import { Router, RequestHandler } from 'express'
 import { requirePermission, requireInternal } from '@/middleware/rbac'
-import { upload } from '@/middleware/upload'
+import { uploadFile } from '@/middleware/upload'
 import { requireModule } from '@/platform/tenantMiddleware'
 import { validate } from '@/middleware/validate'
 import { revertReasonSchema } from '@/utils/validation'
@@ -25,7 +25,6 @@ import { ncProgramController as ncProgram } from './controllers/ncProgram.contro
 import { ppapController as ppap } from './controllers/ppap.controller'
 
 const router = Router()
-const uploadFile = upload.single('file') as unknown as RequestHandler
 
 // Reads: any staff member (CUSTOMER logins may not see drawings / NC code). Changes need the engineering
 // permissions (Admin → Roles & Permissions).
@@ -41,7 +40,7 @@ const revert = requirePermission('engineering.revert')
 router.get('/drawings', requireInternal, validate({ query: listDrawingsQuery }), drawing.list)
 router.get('/drawings/:id', requireInternal, validate({ params: drawingIdParams, query: emptyQuery }), drawing.get)
 // One upload for both a new drawing and a new revision (multipart; file required)
-router.post('/drawings', edit, uploadFile, validate({ body: uploadDrawingSchema }), drawing.upload)
+router.post('/drawings', edit, ...uploadFile, validate({ body: uploadDrawingSchema }), drawing.upload)
 router.put('/drawings/:id', edit, validate({ params: drawingIdParams, body: updateDrawingSchema }), drawing.update)
 router.put('/drawings/revisions/:revId/set-current', edit, validate({ params: revisionIdParams, body: emptyBody }), drawing.setCurrentRevision)
 router.get('/drawings/revisions/:revId/routings', requireInternal, validate({ params: revisionIdParams, query: emptyQuery }), drawing.getRevisionRoutings)
@@ -57,10 +56,10 @@ router.get('/ai-jobs/:jobId', requireInternal, validate({ params: jobIdParams, q
 router.get('/items/:itemId/flow-status', requireInternal, validate({ params: itemIdParams, query: emptyQuery }), flow.getItemFlowStatus)
 
 // New item from drawing: 1) analyze the file (prefills the item form)  2) create item + drawing + extraction
-router.post('/drawings/analyze', ...ai, uploadFile, validate({ body: emptyBody }), extraction.analyze)
-router.post('/drawings/read-casting', ...ai, uploadFile, validate({ body: emptyBody }), extraction.readCasting)
+router.post('/drawings/analyze', ...ai, ...uploadFile, validate({ body: emptyBody }), extraction.analyze)
+router.post('/drawings/read-casting', ...ai, ...uploadFile, validate({ body: emptyBody }), extraction.readCasting)
 router.post('/drawings/revisions/:revId/read-casting', ...ai, validate({ params: revisionIdParams, body: emptyBody }), extraction.readCastingRevision)
-router.post('/drawings/revisions/:revId/model', edit, uploadFile, validate({ params: revisionIdParams, body: emptyBody }), drawing.uploadModel)
+router.post('/drawings/revisions/:revId/model', edit, ...uploadFile, validate({ params: revisionIdParams, body: emptyBody }), drawing.uploadModel)
 router.put('/drawings/revisions/:revId/casting', edit, validate({ params: revisionIdParams, body: revisionCastingSchema }), drawing.setRevisionCasting)
 router.post('/items-from-drawing', edit, validate({ body: createItemFromDrawingSchema }), extraction.createItemFromDrawing)
 
@@ -79,7 +78,7 @@ router.post('/drawings/revisions/:revId/dimensions/batch', edit, validate({ para
 router.post('/drawings/revisions/:revId/dimensions/verify', approve, validate({ params: revisionIdParams, body: verifyDimensionsSchema }), dimension.verify)
 router.post('/drawings/revisions/:revId/dimensions/unverify', approve, validate({ params: revisionIdParams, body: unverifyDimensionsSchema }), dimension.unverify)
 router.get('/drawings/revisions/:revId/dimensions/template.xlsx', requireInternal, validate({ params: revisionIdParams, query: dimensionTemplateQuery }), dimension.template)
-router.post('/drawings/revisions/:revId/dimensions/import', edit, uploadFile, validate({ params: revisionIdParams, body: importDimensionsSchema }), dimension.import)
+router.post('/drawings/revisions/:revId/dimensions/import', edit, ...uploadFile, validate({ params: revisionIdParams, body: importDimensionsSchema }), dimension.import)
 // Drawing vs Item: the primary drawing's reading compared with the item; the user picks what to take over
 router.get('/items/:itemId/drawing-conflicts', requireInternal, validate({ params: itemIdParams, query: emptyQuery }), drawingConflict.get)
 router.post('/items/:itemId/drawing-conflicts/apply', edit, validate({ params: itemIdParams, body: applyDrawingFieldsSchema }), drawingConflict.apply)
@@ -101,7 +100,7 @@ router.put('/routing-operations/:opId/dnc-program-no', edit, validate({ params: 
 router.get('/nc-programs', requireInternal, validate({ query: listNcProgramsQuery }), ncProgram.list)
 router.get('/nc-programs/:id', requireInternal, validate({ params: ncProgramIdParams, query: emptyQuery }), ncProgram.get)
 // create program + version (multipart)
-router.post('/nc-programs/upload', edit, uploadFile, validate({ body: uploadNcProgramSchema }), ncProgram.upload)
+router.post('/nc-programs/upload', edit, ...uploadFile, validate({ body: uploadNcProgramSchema }), ncProgram.upload)
 // Prove-out: DRAFT → PROVEN (first piece OK) → RELEASED (operators get it). set-current = release (older clients)
 router.put('/nc-programs/:id/versions/:vId/prove', approve, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.prove)
 router.put('/nc-programs/:id/versions/:vId/release', edit, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.release)
@@ -112,7 +111,7 @@ router.post('/nc-programs/:id/versions/:vId/approve-setup-plan', edit, validate(
 // Fill a NEEDS_CAM placeholder block
 router.post('/nc-programs/:id/versions/:vId/fill-placeholder', edit, validate({ params: ncVersionParams, body: fillPlaceholderSchema }), ncProgram.fillPlaceholder)
 // Simulation sign-off (file optional)
-router.post('/nc-programs/:id/versions/:vId/simulation', approve, uploadFile, validate({ params: ncVersionParams, body: recordSimulationSchema }), ncProgram.recordSimulation)
+router.post('/nc-programs/:id/versions/:vId/simulation', approve, ...uploadFile, validate({ params: ncVersionParams, body: recordSimulationSchema }), ncProgram.recordSimulation)
 // Setup sheet + tool offset sheet (read-only)
 router.get('/nc-programs/:id/versions/:vId/setup-sheet', requireInternal, validate({ params: ncVersionParams, query: emptyQuery }), ncProgram.getSetupSheet)
 router.get('/nc-programs/:id/versions/:vId/tool-offset-sheet', requireInternal, validate({ params: ncVersionParams, query: emptyQuery }), ncProgram.getToolOffsetSheet)
@@ -121,8 +120,8 @@ router.get('/nc-programs/:id/versions/:vId/tool-offset-sheet', requireInternal, 
 
 router.get('/ppap-documents', requireInternal, validate({ query: listPpapQuery }), ppap.list)
 // multipart, file optional
-router.post('/ppap-documents', approve, uploadFile, validate({ body: createPpapSchema }), ppap.create)
+router.post('/ppap-documents', approve, ...uploadFile, validate({ body: createPpapSchema }), ppap.create)
 // multipart (file re-upload) or JSON (status change)
-router.put('/ppap-documents/:id', approve, uploadFile, validate({ params: ppapIdParams, body: updatePpapSchema }), ppap.update)
+router.put('/ppap-documents/:id', approve, ...uploadFile, validate({ params: ppapIdParams, body: updatePpapSchema }), ppap.update)
 
 export default router

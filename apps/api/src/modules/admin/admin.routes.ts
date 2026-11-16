@@ -5,7 +5,7 @@ import { auditLogController as auditLog } from './controllers/auditLog.controlle
 import { tenantSettingsController as tenantSettings } from './controllers/tenantSettings.controller'
 import { moduleController as modules } from './controllers/module.controller'
 import { requirePermission, requireInternal } from '@/middleware/rbac'
-import { upload } from '@/middleware/upload'
+import { uploadFile } from '@/middleware/upload'
 import { operatorAvatarController as avatar } from './operatorAvatar'
 import { userPhoto } from '@/modules/auth/userPhoto'
 import { setupStatus } from './setupStatus'
@@ -40,7 +40,7 @@ router.post('/users/:id/mfa-reset', users, validate({ params: userIdParams, body
     success(res, null, 'Two-step sign-in reset — they can sign in with their password and set it up again')
   } catch (err) { next(err) }
 })
-router.post('/users/:id/photo', users, upload.single('file') as unknown as RequestHandler, validate({ params: userIdParams }), userPhoto.upload)
+router.post('/users/:id/photo', users, ...uploadFile, validate({ params: userIdParams }), userPhoto.upload)
 router.delete('/users/:id/photo', users, validate({ params: userIdParams }), userPhoto.remove)
 
 // Audit Logs
@@ -49,7 +49,7 @@ router.get('/audit-logs', requirePermission('admin.audit'), validate({ query: au
 // Tenant / System Settings
 // The profile picture on every operator's badge: any staff may read it, admins set it
 router.get('/operator-avatar', requireInternal, validate({ query: emptyQuery }), avatar.get)
-router.post('/operator-avatar', settings, upload.single('file') as unknown as RequestHandler, validate({ body: emptyBody }), avatar.upload)
+router.post('/operator-avatar', settings, ...uploadFile, validate({ body: emptyBody }), avatar.upload)
 router.delete('/operator-avatar', settings, validate({ query: emptyQuery }), avatar.remove)
 // New company's setup checklist (dashboard card for its admin)
 router.get('/setup-status', settings, validate({ query: emptyQuery }), async (_req, res, next) => {

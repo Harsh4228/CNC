@@ -1,11 +1,12 @@
 import multer from 'multer'
 import path from 'path'
 import fs from 'fs'
-import type { Request } from 'express'
+import type { Request, Response, NextFunction } from 'express'
 import { env } from '../config/env'
 import { v4 as uuidv4 } from 'uuid'
 import { AppError } from './errorHandler'
 import { tenantUploadDir } from '@/platform/uploads'
+import { assertStorageQuota, trackStorageDelta } from '@/platform/limits'
 
 /** NC program files from CAM software (Fanuc / Siemens / Heidenhain / generic G-code). */
 export const NC_EXTENSIONS = ['.nc', '.mpf', '.spf', '.h', '.tap', '.ngc', '.cnc', '.eia', '.iso', '.min', '.ptp', '.txt']
@@ -101,3 +102,35 @@ export const upload = multer({
   fileFilter,
   limits: { fileSize: 50 * 1024 * 1024 }, // 50MB
 })
+
+/**
+ * Run this middleware after `upload.single(...)` / `upload.fields(...)` on any route that permanently stores
+ * an uploaded file. It:
+ *   1. Checks the company's storage quota — throws 402 if adding this file would exceed it (multer's
+ *      removeOnError then deletes the file from disk automatically).
+ *   2. Increments `storageUsedBytes` in the platform DB when the response finishes successfully (status < 400).
+ *      If the handler throws, the file is deleted by removeOnError and the counter is left unchanged.
+ */
+export const enforceStorageLimit = (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const file = req.file
+    if (!file) return next()
+    // Check quota from the in-memory tenant context (updated within CACHE_MS of admin changes)
+    assertStorageQuota(file.size)
+    // Increment only when the response succeeds
+    res.once('finish', () => {
+      if (res.statusCode < 400) {
+        trackStorageDelta(file.size).catch(() => { /* already logged inside */ })
+      }
+    })
+    next()
+  } catch (err) {
+    next(err)
+  }
+}
+
+/**
+ * Drop-in replacement for `upload.single('file')` that also enforces the per-tenant storage quota.
+ * Use this on any route that permanently stores the uploaded file.
+ */
+export const uploadFile = [upload.single('file') as unknown as (req: Request, res: Response, next: NextFunction) => void, enforceStorageLimit]

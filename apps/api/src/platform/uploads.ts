@@ -5,6 +5,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { env } from '@/config/env'
 import { currentTenant } from './context'
+import { trackStorageDelta } from './limits'
 
 const made = new Set<string>()
 
@@ -16,6 +17,21 @@ export const tenantUploadDir = (): string => {
     made.add(dir)
   }
   return dir
+}
+
+/**
+ * Deletes a file and decrements the company's storage counter.
+ * Safe to call with a path that doesn't exist — missing files are silently ignored.
+ */
+export const deleteTrackedFile = async (filePath: string): Promise<void> => {
+  if (!filePath) return
+  try {
+    const stat = await fs.promises.stat(filePath)
+    await fs.promises.unlink(filePath)
+    await trackStorageDelta(-stat.size)
+  } catch {
+    // File already gone — no counter change needed
+  }
 }
 
 /** Removes a company's whole folder (company deleted). Only ever a direct child of UPLOAD_DIR. */

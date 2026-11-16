@@ -192,6 +192,7 @@ export interface PlanInput {
   disabledFeatures?: string[]
   maxUsers?: number | null
   maxMachines?: number | null
+  storageLimitGb?: number | null
   accessEndsAt?: Date | null
 }
 
@@ -212,6 +213,7 @@ export const approve = async (id: string, plan: PlanInput & { trialDays?: number
     disabledFeatures: plan.disabledFeatures ? cleanFeatures(plan.disabledFeatures) : t.disabledFeatures,
     maxUsers: plan.maxUsers !== undefined ? plan.maxUsers : t.maxUsers,
     maxMachines: plan.maxMachines !== undefined ? plan.maxMachines : t.maxMachines,
+    storageLimitGb: plan.storageLimitGb !== undefined ? plan.storageLimitGb : t.storageLimitGb,
     accessEndsAt,
     dbName: t.dbName ?? dbNameFor(t.slug),
     approvedAt: new Date(), approvedBy: actor.adminId,
@@ -314,7 +316,7 @@ export interface TenantEdit extends PlanInput {
 export const editTenant = async (id: string, input: TenantEdit, actor: { adminId: string; ip: string | null }) => {
   const before = await getRow(id)
   const set: Partial<typeof tenants.$inferInsert> = {}
-  for (const k of ['name', 'contactName', 'contactPhone', 'gstNumber', 'address', 'city', 'state', 'notes', 'plan', 'maxUsers', 'maxMachines', 'accessEndsAt'] as const) {
+  for (const k of ['name', 'contactName', 'contactPhone', 'gstNumber', 'address', 'city', 'state', 'notes', 'plan', 'maxUsers', 'maxMachines', 'storageLimitGb', 'accessEndsAt'] as const) {
     if (input[k] !== undefined) (set as Record<string, unknown>)[k] = input[k]
   }
   if (input.contactEmail !== undefined) set.contactEmail = input.contactEmail.trim().toLowerCase()
