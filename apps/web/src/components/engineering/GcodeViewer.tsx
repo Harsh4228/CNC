@@ -7,6 +7,7 @@ import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
+import { errorMessage } from '@/lib/platformApi'
 import { getFileUrl } from '@/lib/utils'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -89,7 +90,7 @@ function PlaceholderFillModal({
       setCode('')
       onClose()
     },
-    onError: (e: any) => toast({ title: 'Failed to fill placeholder', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Failed to fill placeholder', description: errorMessage(e), variant: 'destructive' }),
   })
 
   return (

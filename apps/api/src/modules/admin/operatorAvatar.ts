@@ -1,6 +1,5 @@
 // The one profile picture every operator's badge shows (Admin → Settings). Stored as an upload; its path is the
 // OPERATOR_AVATAR company setting. Staff read it; admins (admin.settings) upload or remove it.
-import fs from 'fs'
 import path from 'path'
 import { eq } from 'drizzle-orm'
 import type { Request, Response, NextFunction } from 'express'
@@ -10,6 +9,7 @@ import { systemConfigs } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { upsertConfig } from './admin.helpers'
+import { deleteTrackedFile } from '@/platform/uploads'
 
 const KEY = 'OPERATOR_AVATAR'
 const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp']
@@ -20,12 +20,15 @@ const current = async () => {
   return row?.v || null
 }
 
-/** Delete a stored picture file (only inside the upload folder; a missing file is fine) */
+/**
+ * Delete a stored picture file (only inside the upload folder; a missing file is fine) and take it off the
+ * company's storage total. Only for files that were kept — a refused new upload is removed by the upload middleware.
+ */
 export const removeFile = async (p: string | null) => {
   if (!p) return
   const abs = path.resolve(p)
   if (!abs.startsWith(path.resolve(env.UPLOAD_DIR))) return
-  await fs.promises.unlink(abs).catch(() => { /* already gone */ })
+  await deleteTrackedFile(abs)
 }
 
 export const operatorAvatarController = {
@@ -46,8 +49,7 @@ export const operatorAvatarController = {
       if (before && before !== stored) await removeFile(before)
       success(res, { path: stored }, 'Profile picture saved')
     } catch (err) {
-      // A refused file is not kept (the upload middleware also removes it on an error answer)
-      if (file) await removeFile(file.path)
+      // A refused file is not kept: the upload middleware deletes it on an error answer (it was never counted)
       next(err)
     }
   },

@@ -55,10 +55,11 @@ export const assertStorageQuota = (fileSizeBytes: number) => {
  * Updates the company's running storage total in the platform database.
  * Pass a positive delta when a file is added, negative when deleted.
  * Fire-and-forget: a failed update is logged but never throws — the file operation already happened.
+ * `tenantId` is passed by callers that run after the request (a response 'finish' listener), where the request's
+ * company context is not guaranteed.
  */
-export const trackStorageDelta = async (deltaBytes: number): Promise<void> => {
+export const trackStorageDelta = async (deltaBytes: number, tenantId: string = currentTenant().id): Promise<void> => {
   if (deltaBytes === 0) return
-  const tenantId = currentTenant().id
   try {
     await platformDb
       .update(tenants)

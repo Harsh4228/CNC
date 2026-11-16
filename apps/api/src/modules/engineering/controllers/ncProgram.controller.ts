@@ -13,7 +13,6 @@ import { success } from '@/utils/response'
 import { startAiJob } from '@/services/aiJobs'
 import { writeAudit } from '@/services/auditLog'
 import { addNcVersion, findNcStep, proveNcVersion, releaseNcVersion, revertNcRelease } from '../ncProgramVersions'
-import { deleteTrackedFile } from '@/platform/uploads'
 import { trackStorageDelta, assertStorageQuota } from '@/platform/limits'
 import { generateNcCodeForOperation, generateSetupPlanForOperation, generateSetupSheetData, generateToolOffsetSheetData } from '../engineeringFlow'
 import {
@@ -173,7 +172,7 @@ export const ncProgramController = {
       if (!req.file) throw new AppError('Choose the NC program file to upload', 400)
       const ext = path.extname(req.file.originalname).toLowerCase()
       if (!NC_EXTENSIONS.includes(ext)) {
-        await deleteTrackedFile(req.file.path)
+        await fs.promises.unlink(req.file.path).catch(() => {})
         throw new AppError(`"${ext || 'no extension'}" is not an NC program file (${NC_EXTENSIONS.join(' ')})`, 400)
       }
       const { routingOperationId, programNo, machineId, controller, description, notes } = req.body
@@ -187,7 +186,7 @@ export const ncProgramController = {
           routingOperationId: params.routingOperationId, programNo: params.programNo, filePath: params.filePath,
           machineId: params.machineId ?? null, controller: params.controller ?? null,
           description: params.description, notes: params.notes ?? 'Uploaded from CAM — prove out before release',
-          userId: params.createdBy,
+          userId: params.createdBy, source: 'UPLOAD',
         }))
         success(res, result, 'NC program uploaded as a draft — prove it out, then release', 201)
       } catch (err) {
@@ -249,12 +248,13 @@ export const ncProgramController = {
       let program: Awaited<ReturnType<typeof addNcVersion>>
       try {
         program = await db.transaction(tx => addNcVersion(tx, {
-          routingOperationId, programNo: data.programRef, filePath, userId,
+          routingOperationId, programNo: data.programRef, filePath, userId, source: data.source ?? 'AI',
           machineId: data.machineId ?? null, controller: data.controller ?? null, description: data.description,
           notes: data.notes ?? (data.source === 'MANUAL' ? 'Written in the editor — prove out before release' : 'AI-generated — prove out before release'),
         }))
       } catch (err) {
-        await deleteTrackedFile(filePath)
+        // Written but not yet counted: just remove it
+        await fs.promises.unlink(filePath).catch(() => {})
         throw err
       }
       await trackStorageDelta(codeBytes)
@@ -287,12 +287,21 @@ export const ncProgramController = {
         .where(and(eq(ncProgramVersions.id, vId), eq(ncProgramVersions.ncProgramId, req.params.id)))
         .limit(1)
       if (!version) throw new AppError('Version not found', 404)
+      // A proven / released program was run against this plan: it is changed through a new version, not edited
+      if (version.status !== 'DRAFT') throw new AppError('The setup plan can only be changed on a draft version — upload or save a new version to change it', 409)
 
-      const [updated] = await db
-        .update(ncProgramVersions)
-        .set({ setupPlan: setupPlan as unknown as Record<string, unknown> })
-        .where(eq(ncProgramVersions.id, vId))
-        .returning()
+      const updated = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(ncProgramVersions)
+          .set({ setupPlan: setupPlan as unknown as Record<string, unknown> })
+          .where(eq(ncProgramVersions.id, vId))
+          .returning()
+        await writeAudit(tx, {
+          userId: req.user!.userId, action: 'SETUP_PLAN_APPROVED', entityType: 'nc_program_version', entityId: vId,
+          newValues: { setups: setupPlan.operations.length },
+        })
+        return row
+      })
 
       success(res, updated, 'Setup plan approved and saved')
     } catch (err) { next(err) }
@@ -345,6 +354,7 @@ export const ncProgramController = {
 
       const oldSize = Buffer.byteLength(content, 'utf8')
       const newSize = Buffer.byteLength(replaced, 'utf8')
+      if (newSize > oldSize) assertStorageQuota(newSize - oldSize)
       await fs.promises.writeFile(version.filePath, replaced, 'utf8')
       await trackStorageDelta(newSize - oldSize)
 
@@ -367,6 +377,11 @@ export const ncProgramController = {
         .set({ setupPlan: newSetupPlan as unknown as Record<string, unknown> })
         .where(eq(ncProgramVersions.id, vId))
         .returning()
+
+      await writeAudit(db, {
+        userId: req.user!.userId, action: 'NC_PLACEHOLDER_FILLED', entityType: 'nc_program_version', entityId: vId,
+        newValues: { featureId, bytes: Buffer.byteLength(code, 'utf8') },
+      })
 
       success(res, updated, 'Placeholder filled')
     } catch (err) { next(err) }
@@ -429,7 +444,7 @@ export const ncProgramController = {
   /** Return setup sheet data as JSON for a NC program version. */
   getSetupSheet: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = await generateSetupSheetData(req.params.vId)
+      const data = await generateSetupSheetData(req.params.id, req.params.vId)
       success(res, data)
     } catch (err) { next(err) }
   },
@@ -437,7 +452,7 @@ export const ncProgramController = {
   /** Return tool offset sheet data as JSON for a NC program version. */
   getToolOffsetSheet: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = await generateToolOffsetSheetData(req.params.vId)
+      const data = await generateToolOffsetSheetData(req.params.id, req.params.vId)
       success(res, data)
     } catch (err) { next(err) }
   },

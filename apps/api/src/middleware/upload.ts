@@ -6,6 +6,7 @@ import { env } from '../config/env'
 import { v4 as uuidv4 } from 'uuid'
 import { AppError } from './errorHandler'
 import { tenantUploadDir } from '@/platform/uploads'
+import { currentTenant, maybeTenant, runInTenant } from '@/platform/context'
 import { assertStorageQuota, trackStorageDelta } from '@/platform/limits'
 
 /** NC program files from CAM software (Fanuc / Siemens / Heidenhain / generic G-code). */
@@ -72,14 +73,28 @@ const removeOnError = (req: Request, filePath: string) => {
   r.uploadedPaths.push(filePath)
 }
 
+/**
+ * The company's upload folder, taken while the request still runs in its company context. busboy calls the storage
+ * callbacks from stream events, and when the body arrives in later chunks those run outside the request's async
+ * context — `tenantUploadDir()` there throws "Company not selected". `uploadFile` sets it before multer starts.
+ */
+type UploadRequest = Request & { uploadDir?: string }
+const uploadDirOf = (req: Request) => (req as UploadRequest).uploadDir ?? tenantUploadDir()
+const pinUploadDir = (req: Request, _res: Response, next: NextFunction) => {
+  try {
+    (req as UploadRequest).uploadDir = tenantUploadDir()
+    next()
+  } catch (err) { next(err) }
+}
+
 const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, tenantUploadDir())
+  destination: (req, _file, cb) => {
+    cb(null, uploadDirOf(req as Request))
   },
   filename: (req, file, cb) => {
     // The extension passed the filter below, so the stored name can only end in an allowed one
     const name = `${uuidv4()}${extOf(file.originalname)}`
-    removeOnError(req as Request, path.join(tenantUploadDir(), name))
+    removeOnError(req as Request, path.join(uploadDirOf(req as Request), name))
     cb(null, name)
   },
 })
@@ -104,24 +119,26 @@ export const upload = multer({
 })
 
 /**
- * Run this middleware after `upload.single(...)` / `upload.fields(...)` on any route that permanently stores
- * an uploaded file. It:
- *   1. Checks the company's storage quota — throws 402 if adding this file would exceed it (multer's
- *      removeOnError then deletes the file from disk automatically).
- *   2. Increments `storageUsedBytes` in the platform DB when the response finishes successfully (status < 400).
- *      If the handler throws, the file is deleted by removeOnError and the counter is left unchanged.
+ * Runs after multer on every route that accepts a file. It:
+ *   1. Checks the company's storage quota — 402 if this file would go over it (removeOnError above then deletes
+ *      the file, because the answer is an error).
+ *   2. Adds the file to the company's `storageUsedBytes` once the answer has gone out — only when it succeeded
+ *      **and the file is still on disk**. Files a handler reads and deletes again (AI drawing reading, Excel
+ *      imports) are therefore never counted, so the total only holds files the company actually keeps.
+ * Files that are kept are later removed with `deleteTrackedFile` / `removeFile`, which subtract them again.
  */
 export const enforceStorageLimit = (req: Request, res: Response, next: NextFunction) => {
   try {
     const file = req.file
     if (!file) return next()
-    // Check quota from the in-memory tenant context (updated within CACHE_MS of admin changes)
+    // Quota from the cached company context (the counter reaches it within the registry's cache time)
     assertStorageQuota(file.size)
-    // Increment only when the response succeeds
+    const tenantId = currentTenant().id
     res.once('finish', () => {
-      if (res.statusCode < 400) {
-        trackStorageDelta(file.size).catch(() => { /* already logged inside */ })
-      }
+      if (res.statusCode >= 400) return
+      fs.promises.stat(file.path)
+        .then(() => trackStorageDelta(file.size, tenantId))
+        .catch(() => { /* deleted by the handler (a temporary file): not stored, not counted */ })
     })
     next()
   } catch (err) {
@@ -133,4 +150,10 @@ export const enforceStorageLimit = (req: Request, res: Response, next: NextFunct
  * Drop-in replacement for `upload.single('file')` that also enforces the per-tenant storage quota.
  * Use this on any route that permanently stores the uploaded file.
  */
-export const uploadFile = [upload.single('file') as unknown as (req: Request, res: Response, next: NextFunction) => void, enforceStorageLimit]
+const singleFile = upload.single('file') as unknown as (req: Request, res: Response, next: NextFunction) => void
+/** multer, with the rest of the request continued in the company context it started in (see `pinUploadDir`) */
+const singleFileInTenant = (req: Request, res: Response, next: NextFunction) => {
+  const tenant = maybeTenant()
+  singleFile(req, res, (err?: unknown) => (tenant ? runInTenant(tenant, () => next(err)) : next(err)))
+}
+export const uploadFile = [pinUploadDir, singleFileInTenant, enforceStorageLimit]

@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
+import { errorMessage } from '@/lib/platformApi'
 import { cn } from '@/lib/utils'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -72,7 +73,7 @@ export function SetupPlanPanel({ programId, versionId, setupPlan, approved = fal
       setEditing(false)
       onApproved?.()
     },
-    onError: (e: any) => toast({ title: 'Failed to approve', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Failed to approve', description: errorMessage(e), variant: 'destructive' }),
   })
 
   const updateFeatureStatus = (opIdx: number, featIdx: number, status: 'AI_GENERATED' | 'NEEDS_CAM') => {

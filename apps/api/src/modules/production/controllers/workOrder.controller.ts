@@ -546,15 +546,15 @@ export const workOrderController = {
             .orderBy(asc(routingOperations.sequence))
           if (!steps.length) throw new AppError('Active routing has no operations', 400)
 
-          // Pre-fetch the RELEASED NC version for each routing operation (snapshot)
-          const stepIds = steps.map(s => s.id)
-          const releasedVersions = stepIds.length
-            ? await tx
-              .select({ routingOperationId: ncPrograms.routingOperationId, versionId: ncProgramVersions.id })
-              .from(ncProgramVersions)
-              .innerJoin(ncPrograms, eq(ncProgramVersions.ncProgramId, ncPrograms.id))
-              .where(and(eq(ncProgramVersions.status, 'RELEASED'), eq(ncProgramVersions.isCurrent, true)))
-            : []
+          // The released NC version of each step at release time, kept on the job card (which program was run)
+          const releasedVersions = await tx
+            .select({ routingOperationId: ncPrograms.routingOperationId, versionId: ncProgramVersions.id })
+            .from(ncProgramVersions)
+            .innerJoin(ncPrograms, eq(ncProgramVersions.ncProgramId, ncPrograms.id))
+            .where(and(
+              inArray(ncPrograms.routingOperationId, steps.map(s => s.id)),
+              eq(ncProgramVersions.status, 'RELEASED'), eq(ncProgramVersions.isCurrent, true),
+            ))
           const releasedMap = new Map(releasedVersions.map(r => [r.routingOperationId, r.versionId]))
 
           for (const step of steps) {

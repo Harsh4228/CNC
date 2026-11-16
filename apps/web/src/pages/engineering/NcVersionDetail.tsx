@@ -25,7 +25,9 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/shared/FormField'
 import { toast } from '@/components/ui/use-toast'
-import { engineeringApi, masterApi, runAiJob } from '@/lib/api'
+import { engineeringApi, runAiJob } from '@/lib/api'
+import { errorMessage } from '@/lib/platformApi'
+import { MachineCombobox } from '@/components/shared/MachineCombobox'
 import { formatDateTime, cn } from '@/lib/utils'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -139,7 +141,7 @@ function SimulationForm({ programId, versionId }: { programId: string; versionId
       qc.invalidateQueries({ queryKey: ['nc-version-detail'] })
       toast({ title: `Simulation recorded as ${simStatus}`, description: simStatus === 'PASS' ? 'You can now mark this version as proven.' : 'Fix the issues and re-run simulation.' })
     },
-    onError: (e: any) => toast({ title: 'Failed to record simulation', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Failed to record simulation', description: errorMessage(e), variant: 'destructive' }),
   })
 
   return (
@@ -234,26 +236,13 @@ export default function NcVersionDetail() {
 
   const version = program?.versions.find(v => v.id === versionId)
 
-  // Machines for setup plan generation
-  const { data: machines = [] } = useQuery({
-    queryKey: ['machines-all'],
-    queryFn: () => masterApi.getMachines({ page: 1, limit: 500 }),
-    select: (d: any) => (Array.isArray(d) ? d : d?.items ?? []) as any[],
-    staleTime: 5 * 60_000,
-  })
-
-  // Sorted by this program's machine type first
-  const sortedMachines = [...machines].filter(m => m.isActive !== false).sort((a: any, b: any) =>
-    Number(b.machineType === (program?.machineType ?? '').toUpperCase()) - Number(a.machineType === (program?.machineType ?? '').toUpperCase()),
-  )
-
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['nc-version-detail', versionId, programId] })
     qc.invalidateQueries({ queryKey: ['nc-programs'] })
     qc.invalidateQueries({ queryKey: ['nc-program-detail'] })
   }
 
-  const err = (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' })
+  const err = (e: unknown) => toast({ title: 'Error', description: errorMessage(e), variant: 'destructive' })
 
   // Generate setup plan (AI job)
   const generateSetupPlan = useMutation({
@@ -270,7 +259,7 @@ export default function NcVersionDetail() {
       refresh()
       toast({ title: 'Setup plan ready', description: 'Review the plan and approve it to continue.' })
     },
-    onError: (e: any) => toast({ title: 'Setup plan generation failed', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Setup plan generation failed', description: errorMessage(e), variant: 'destructive' }),
   })
 
   // Prove and release
@@ -368,16 +357,12 @@ export default function NcVersionDetail() {
                   <p>Generate a structured setup plan from the linked drawing, dimensions, and routing. The AI produces clamping, work offset, and feature-by-feature breakdown.</p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <FormField label="Machine (optional)" hint="Defaults to any machine of the right type">
-                      <select
+                      <MachineCombobox
+                        addNew
                         value={machineId}
-                        onChange={e => setMachineId(e.target.value)}
-                        className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-                      >
-                        <option value="">Any {program.machineType ?? 'machine'}</option>
-                        {sortedMachines.map((m: any) => (
-                          <option key={m.id} value={m.id}>{m.code} — {m.name}</option>
-                        ))}
-                      </select>
+                        onChange={setMachineId}
+                        placeholder={`Any ${program.machineType ?? 'machine'}`}
+                      />
                     </FormField>
                   </div>
                   <Button
