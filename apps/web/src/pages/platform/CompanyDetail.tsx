@@ -24,6 +24,7 @@ interface PlanState {
   disabled: Set<string>
   maxUsers: string
   maxMachines: string
+  storageLimitGb: string
   /** yyyy-mm-dd, '' = no end */
   endsOn: string
   /** Approve only: trial length */
@@ -80,6 +81,10 @@ function PlanForm({ value, onChange, modules, features, approving }: {
         <div className="space-y-1.5">
           <Label htmlFor="mm">Max machines</Label>
           <Input id="mm" inputMode="numeric" value={value.maxMachines} onChange={(e) => set({ maxMachines: e.target.value.replace(/\D/g, '') })} placeholder="Unlimited" />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="sg">Storage limit (GB)</Label>
+          <Input id="sg" inputMode="numeric" value={value.storageLimitGb} onChange={(e) => set({ storageLimitGb: e.target.value.replace(/\D/g, '') })} placeholder="Unlimited" />
         </div>
       </div>
 
@@ -155,6 +160,7 @@ const stateFrom = (t: TenantDetail): PlanState => ({
   disabled: new Set(t.disabledFeatures ?? []),
   maxUsers: t.maxUsers?.toString() ?? '',
   maxMachines: t.maxMachines?.toString() ?? '',
+  storageLimitGb: t.storageLimitGb?.toString() ?? '',
   endsOn: toInput(t.accessEndsAt),
   trialDays: '15',
   notes: t.notes ?? '',
@@ -189,7 +195,7 @@ export default function CompanyDetail() {
   const dirty = useMemo(() => {
     if (!t || !plan) return false
     const base = stateFrom(t)
-    return base.plan !== plan.plan || base.maxUsers !== plan.maxUsers || base.maxMachines !== plan.maxMachines
+    return base.plan !== plan.plan || base.maxUsers !== plan.maxUsers || base.maxMachines !== plan.maxMachines || base.storageLimitGb !== plan.storageLimitGb
       || base.endsOn !== plan.endsOn || base.notes !== plan.notes
       || [...base.modules].sort().join() !== [...plan.modules].sort().join()
       || [...base.disabled].sort().join() !== [...plan.disabled].sort().join()
@@ -213,6 +219,7 @@ export default function CompanyDetail() {
     disabledFeatures: [...plan!.disabled],
     maxUsers: limitOf(plan!.maxUsers),
     maxMachines: limitOf(plan!.maxMachines),
+    storageLimitGb: limitOf(plan!.storageLimitGb),
   })
 
   const approve = useMutation({
@@ -347,7 +354,11 @@ export default function CompanyDetail() {
               {waiting
                 ? 'Approving creates the company\'s own database and its first Admin login, then e-mails them how to sign in.'
                 : live && t.usage
-                  ? `${t.usage.activeUsers} active user${t.usage.activeUsers === 1 ? '' : 's'}${t.maxUsers ? ` of ${t.maxUsers}` : ''} · ${t.usage.activeMachines} machine${t.usage.activeMachines === 1 ? '' : 's'}${t.maxMachines ? ` of ${t.maxMachines}` : ''} · ${periodText(t.accessEndsAt)} · last used ${fmtDate(t.usage.lastActivityAt, true)}`
+                  ? (() => {
+                      const usedGb = (t.storageUsedBytes / (1024 * 1024 * 1024)).toFixed(2)
+                      const storageStr = t.storageLimitGb ? `${usedGb} GB of ${t.storageLimitGb} GB` : `${usedGb} GB`
+                      return `${t.usage.activeUsers} active user${t.usage.activeUsers === 1 ? '' : 's'}${t.maxUsers ? ` of ${t.maxUsers}` : ''} · ${t.usage.activeMachines} machine${t.usage.activeMachines === 1 ? '' : 's'}${t.maxMachines ? ` of ${t.maxMachines}` : ''} · ${storageStr} storage · ${periodText(t.accessEndsAt)} · last used ${fmtDate(t.usage.lastActivityAt, true)}`
+                    })()
                   : 'Changes apply to the company within a few seconds.'}
             </CardDescription>
           </CardHeader>

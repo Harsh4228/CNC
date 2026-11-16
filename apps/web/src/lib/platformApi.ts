@@ -50,6 +50,8 @@ export interface Tenant {
   disabledFeatures: string[]
   maxUsers: number | null
   maxMachines: number | null
+  storageLimitGb: number | null
+  storageUsedBytes: number
   accessEndsAt: string | null
   dbName: string | null
   notes: string | null
@@ -85,6 +87,7 @@ export interface PlanInput {
   disabledFeatures?: string[]
   maxUsers?: number | null
   maxMachines?: number | null
+  storageLimitGb?: number | null
   accessEndsAt?: string | null
 }
 
