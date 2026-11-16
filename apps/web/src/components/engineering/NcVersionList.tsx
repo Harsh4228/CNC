@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Download, FlaskConical, Rocket } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Download, FlaskConical, Rocket, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
@@ -19,6 +20,11 @@ export interface NcVersion {
   provenAt?: string | null
   releasedAt?: string | null
   createdAt: string
+  simulationStatus?: 'PASS' | 'FAIL' | null
+  simulationTool?: string | null
+  simulationVerifiedAt?: string | null
+  setupPlan?: unknown | null
+  source?: string | null
 }
 
 const STATUS: Record<NcVersionStatus, { label: string; variant: 'secondary' | 'warning' | 'success' | 'outline' }> = {
@@ -38,6 +44,7 @@ export function NcVersionList({ programId, versions, canManage = true }: {
   canManage?: boolean
 }) {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   // On the item page actions follow View / Edit mode; elsewhere (no provider) they are always available
   const { editing } = useEditMode()
   const manage = canManage && editing
@@ -75,12 +82,29 @@ export function NcVersionList({ programId, versions, canManage = true }: {
         return (
           <div key={ver.id} className={`rounded-md border p-3 ${ver.status === 'RELEASED' ? 'border-green-300 bg-green-50/50' : ''}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <Badge variant="outline" className="font-mono">v{ver.version}</Badge>
                 <Badge variant={s.variant}>{s.label}</Badge>
                 {ver.status === 'RELEASED' && <span className="text-xs text-muted-foreground">used on the shop floor</span>}
+                {ver.simulationStatus === 'PASS' && (
+                  <Badge variant="success" className="text-xs">
+                    Sim PASS{ver.simulationTool ? ` (${ver.simulationTool})` : ''}
+                  </Badge>
+                )}
+                {ver.simulationStatus === 'FAIL' && (
+                  <Badge variant="destructive" className="text-xs">Sim FAIL</Badge>
+                )}
+                {!!ver.setupPlan && (
+                  <Badge variant="secondary" className="text-xs">Setup Plan</Badge>
+                )}
               </div>
               <div className="flex gap-1">
+                {ver.status === 'DRAFT' && (
+                  <Button variant="outline" size="sm"
+                    onClick={() => navigate(`/engineering/nc-programs/${programId}/versions/${ver.id}`)}>
+                    <ExternalLink className="mr-1 h-3.5 w-3.5" />View
+                  </Button>
+                )}
                 {url && (
                   <a href={url} target="_blank" rel="noreferrer">
                     <Button variant="ghost" size="sm" title="Download"><Download className="h-3.5 w-3.5" /></Button>

@@ -22,6 +22,7 @@ import { env } from '@/config/env'
 import {
   drawings, drawingRevisions, drawingExtractions, drawingExtractionRuns, drawingDimensions,
   items, machines, operations, itemRoutings, routingOperations, gauges, tools,
+  ncPrograms, ncProgramVersions, operationTools, operationGauges,
 } from '@/db/schema'
 import { keepTypedInstrument } from './dimensionInstrument'
 import { pipelineEnabled, runDrawingPipeline, saveRun, type PipelineRun } from '@/services/drawingPipeline/pipeline'
@@ -31,7 +32,7 @@ import { revisionChecks, assertDimensionsVerified } from './drawingQuality'
 import type { PdfExtractResult } from '@/services/pdfExtract.service'
 import {
   AI_MODEL, CONTROLLERS, isAiConfigured, isAiReadableDrawing,
-  extractDrawing, planProcess, generateNcCode,
+  extractDrawing, planProcess, generateNcCode, generateSetupPlan,
   type AiExtractResult,
 } from '@/services/ai.service'
 import { tenantUploadDir } from '@/platform/uploads'
@@ -788,5 +789,261 @@ export const generateNcCodeForOperation = async (routingOperationId: string, opt
     machineName: machine ? `${machine.code} — ${machine.name}` : null,
     operationId: routingOperationId,
     dimensionCount: dims.length,
+  }
+}
+
+// ─── 4. SETUP PLAN ─────────────────────────────────────────────────────────
+
+/**
+ * AI setup plan generation for a routing operation.
+ * Loads ALL data from the DB — the AI prompt is built entirely from DB rows.
+ * Never puts client-provided text into the prompt as instructions.
+ */
+export const generateSetupPlanForOperation = async (routingOperationId: string, opts: { machineId?: string | null } = {}) => {
+  if (!isAiConfigured()) throw new AppError('AI is not available for your company. Ask SpindleIQ support to switch it on.', 503)
+
+  const [op] = await db
+    .select({
+      id: routingOperations.id, routingId: routingOperations.routingId, sequence: routingOperations.sequence,
+      machineType: routingOperations.machineType, isExternal: routingOperations.isExternal,
+      cuttingSpeedMmin: routingOperations.cuttingSpeedMmin, feedMmRev: routingOperations.feedMmRev,
+      depthOfCutMm: routingOperations.depthOfCutMm, spindleRpm: routingOperations.spindleRpm,
+      coolantType: routingOperations.coolantType, fixtureCode: routingOperations.fixtureCode,
+      workInstructions: routingOperations.workInstructions, notes: routingOperations.notes,
+      operationName: operations.name,
+      itemId: itemRoutings.itemId, itemName: items.name, itemCode: items.code, material: items.materialSpec,
+    })
+    .from(routingOperations)
+    .innerJoin(itemRoutings, eq(routingOperations.routingId, itemRoutings.id))
+    .innerJoin(items, eq(itemRoutings.itemId, items.id))
+    .leftJoin(operations, eq(routingOperations.operationId, operations.id))
+    .where(eq(routingOperations.id, routingOperationId))
+    .limit(1)
+  if (!op) throw new AppError('Routing operation not found', 404)
+  if (op.isExternal) throw new AppError('This is an external (subcontracted) operation — it has no setup plan.', 400)
+
+  const [previous, dims, currentRev] = await Promise.all([
+    db.select({ sequence: routingOperations.sequence, name: operations.name, machineType: routingOperations.machineType })
+      .from(routingOperations).leftJoin(operations, eq(routingOperations.operationId, operations.id))
+      .where(and(eq(routingOperations.routingId, op.routingId), sql`${routingOperations.sequence} < ${op.sequence}`))
+      .orderBy(asc(routingOperations.sequence)),
+    db.select(dimensionColumns).from(drawingDimensions).where(eq(drawingDimensions.routingOperationId, routingOperationId)),
+    db.select({ id: drawingRevisions.id, filePath: drawingRevisions.filePath })
+      .from(drawingRevisions).innerJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
+      .where(and(eq(drawings.itemId, op.itemId), eq(drawingRevisions.isCurrent, true))).limit(1),
+  ])
+  const rev = currentRev[0]
+  const [extraction] = rev
+    ? await db.select({ stock: drawingExtractions.stockSuggestion, material: drawingExtractions.material, partType: drawingExtractions.partType })
+      .from(drawingExtractions).where(eq(drawingExtractions.revisionId, rev.id)).limit(1)
+    : []
+
+  // If a machineId is given, verify it exists in the DB (never trust client for prompt data)
+  if (opts.machineId) {
+    const [m] = await db.select({ id: machines.id }).from(machines).where(eq(machines.id, opts.machineId)).limit(1)
+    if (!m) throw new AppError('Machine not found', 404)
+  }
+
+  const setupPlan = await generateSetupPlan({
+    filePath: rev?.filePath && isAiReadableDrawing(rev.filePath) && fs.existsSync(rev.filePath) ? rev.filePath : null,
+    operation: {
+      sequence: op.sequence,
+      name: op.operationName ?? 'Operation',
+      machineType: op.machineType,
+      fixtureCode: op.fixtureCode,
+      workInstructions: op.workInstructions,
+      cuttingSpeedMmin: op.cuttingSpeedMmin,
+      feedMmRev: op.feedMmRev,
+      depthOfCutMm: op.depthOfCutMm,
+      spindleRpm: op.spindleRpm,
+      coolantType: op.coolantType,
+      notes: op.notes,
+    },
+    previousOperations: previous.map(p => ({ sequence: p.sequence, name: p.name ?? 'Operation', machineType: p.machineType })),
+    itemName: op.itemName,
+    itemCode: op.itemCode,
+    material: op.material ?? extraction?.material ?? null,
+    stock: extraction?.stock ?? null,
+    partType: extraction?.partType ?? null,
+    dimensions: dims.sort(balloonOrder),
+  })
+
+  return {
+    setupPlan,
+    operationId: routingOperationId,
+    opName: op.operationName ?? 'Operation',
+    itemId: op.itemId,
+  }
+}
+
+// ─── 5. SETUP SHEET DATA ───────────────────────────────────────────────────
+
+/**
+ * Assemble setup sheet data for a NC program version.
+ * No AI call — pure data assembly from routing tables.
+ */
+export const generateSetupSheetData = async (ncVersionId: string) => {
+  const [ver] = await db
+    .select({
+      id: ncProgramVersions.id, version: ncProgramVersions.version, status: ncProgramVersions.status,
+      setupPlan: ncProgramVersions.setupPlan, source: ncProgramVersions.source, notes: ncProgramVersions.notes,
+      ncProgramId: ncProgramVersions.ncProgramId,
+    })
+    .from(ncProgramVersions)
+    .where(eq(ncProgramVersions.id, ncVersionId))
+    .limit(1)
+  if (!ver) throw new AppError('NC program version not found', 404)
+
+  const [prog] = await db
+    .select({
+      id: ncPrograms.id, programNo: ncPrograms.programNo, machineType: ncPrograms.machineType,
+      controller: ncPrograms.controller, routingOperationId: ncPrograms.routingOperationId,
+      itemId: ncPrograms.itemId, machineId: ncPrograms.machineId,
+    })
+    .from(ncPrograms)
+    .where(eq(ncPrograms.id, ver.ncProgramId))
+    .limit(1)
+  if (!prog) throw new AppError('NC program not found', 404)
+
+  const [item] = await db
+    .select({ id: items.id, name: items.name, code: items.code, materialSpec: items.materialSpec, drawingNo: items.drawingNo })
+    .from(items)
+    .where(eq(items.id, prog.itemId))
+    .limit(1)
+
+  let operation: null | {
+    id: string; sequence: number; name: string | null; machineType: string | null;
+    fixtureCode: string | null; workInstructions: string | null; notes: string | null
+  } = null
+  let opTools: Array<{ toolId: string; toolName: string | null; toolType: string | null; specification: string | null; insertGrade: string | null; toolPosition: string | null; quantity: number }> = []
+  let opGauges: Array<{ gaugeId: string | null; gaugeName: string | null; gaugeCode: string | null; parameter: string; nominalMm: string | null; unit: string }> = []
+  let opDims: typeof dims = []
+
+  const dims = await (prog.routingOperationId
+    ? db.select(dimensionColumns).from(drawingDimensions)
+      .where(eq(drawingDimensions.routingOperationId, prog.routingOperationId))
+    : Promise.resolve([]))
+
+  if (prog.routingOperationId) {
+    const [op] = await db
+      .select({
+        id: routingOperations.id, sequence: routingOperations.sequence,
+        machineType: routingOperations.machineType, fixtureCode: routingOperations.fixtureCode,
+        workInstructions: routingOperations.workInstructions, notes: routingOperations.notes,
+        opName: operations.name,
+      })
+      .from(routingOperations)
+      .leftJoin(operations, eq(routingOperations.operationId, operations.id))
+      .where(eq(routingOperations.id, prog.routingOperationId))
+      .limit(1)
+    if (op) {
+      operation = { id: op.id, sequence: op.sequence, name: op.opName, machineType: op.machineType, fixtureCode: op.fixtureCode, workInstructions: op.workInstructions, notes: op.notes }
+      const [toolRows, gaugeRows] = await Promise.all([
+        db.select({
+          toolId: operationTools.toolId, toolName: tools.name, toolType: tools.toolType,
+          specification: tools.specification, insertGrade: operationTools.insertGrade,
+          toolPosition: operationTools.toolPosition, quantity: operationTools.quantity,
+        })
+          .from(operationTools)
+          .leftJoin(tools, eq(operationTools.toolId, tools.id))
+          .where(eq(operationTools.routingOperationId, prog.routingOperationId!)),
+        db.select({
+          gaugeId: operationGauges.gaugeId, gaugeName: gauges.name, gaugeCode: gauges.code,
+          parameter: operationGauges.parameter, nominalMm: operationGauges.nominalMm, unit: operationGauges.unit,
+        })
+          .from(operationGauges)
+          .leftJoin(gauges, eq(operationGauges.gaugeId, gauges.id))
+          .where(eq(operationGauges.routingOperationId, prog.routingOperationId!)),
+      ])
+      opTools = toolRows
+      opGauges = gaugeRows
+      opDims = dims
+    }
+  }
+
+  let machine: null | { id: string; name: string; code: string; machineType: string } = null
+  if (prog.machineId) {
+    const [m] = await db
+      .select({ id: machines.id, name: machines.name, code: machines.code, machineType: machines.machineType })
+      .from(machines)
+      .where(eq(machines.id, prog.machineId))
+      .limit(1)
+    machine = m ?? null
+  }
+
+  return {
+    version: { id: ver.id, version: ver.version, status: ver.status, source: ver.source, notes: ver.notes, setupPlan: ver.setupPlan },
+    program: { id: prog.id, programNo: prog.programNo, machineType: prog.machineType, controller: prog.controller },
+    item,
+    operation,
+    tools: opTools,
+    gauges: opGauges,
+    dimensions: opDims.sort(balloonOrder),
+    machine,
+  }
+}
+
+// ─── 6. TOOL OFFSET SHEET DATA ─────────────────────────────────────────────
+
+/**
+ * Assemble tool offset sheet data for a NC program version.
+ * Returns the tool list for a programmer/setter to fill in measured offsets.
+ */
+export const generateToolOffsetSheetData = async (ncVersionId: string) => {
+  const [ver] = await db
+    .select({ id: ncProgramVersions.id, version: ncProgramVersions.version, ncProgramId: ncProgramVersions.ncProgramId })
+    .from(ncProgramVersions)
+    .where(eq(ncProgramVersions.id, ncVersionId))
+    .limit(1)
+  if (!ver) throw new AppError('NC program version not found', 404)
+
+  const [prog] = await db
+    .select({ id: ncPrograms.id, programNo: ncPrograms.programNo, routingOperationId: ncPrograms.routingOperationId })
+    .from(ncPrograms)
+    .where(eq(ncPrograms.id, ver.ncProgramId))
+    .limit(1)
+  if (!prog) throw new AppError('NC program not found', 404)
+
+  let toolRows: Array<{
+    toolNo: string; description: string; holderType: string | null
+    expectedDiameterMm: string | null; expectedLengthMm: string | null
+    insertGrade: string | null; notes: string | null
+  }> = []
+
+  if (prog.routingOperationId) {
+    const rows = await db
+      .select({
+        toolPosition: operationTools.toolPosition, toolName: tools.name, toolType: tools.toolType,
+        specification: tools.specification, insertGrade: operationTools.insertGrade,
+      })
+      .from(operationTools)
+      .leftJoin(tools, eq(operationTools.toolId, tools.id))
+      .where(eq(operationTools.routingOperationId, prog.routingOperationId))
+      .orderBy(asc(operationTools.toolPosition))
+
+    toolRows = rows.map((r, i) => ({
+      toolNo: r.toolPosition ?? `T${String(i + 1).padStart(2, '0')}`,
+      description: r.toolName ?? 'Unknown tool',
+      holderType: r.toolType,
+      expectedDiameterMm: null,  // filled in from tool master spec if available
+      expectedLengthMm: null,
+      insertGrade: r.insertGrade,
+      notes: r.specification,
+    }))
+  }
+
+  const [op] = prog.routingOperationId
+    ? await db
+      .select({ opName: operations.name, sequence: routingOperations.sequence })
+      .from(routingOperations)
+      .leftJoin(operations, eq(routingOperations.operationId, operations.id))
+      .where(eq(routingOperations.id, prog.routingOperationId))
+      .limit(1)
+    : [undefined]
+
+  return {
+    programNo: prog.programNo,
+    operationName: op ? `Op ${op.sequence} — ${op.opName ?? 'Operation'}` : prog.programNo,
+    tools: toolRows,
   }
 }

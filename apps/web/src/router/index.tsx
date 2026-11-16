@@ -409,6 +409,7 @@ export const router = createBrowserRouter([
           { path: 'engineering/drawings/new',        element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/UploadDrawingPage'))}</ProtectedRoute> },
           { path: 'engineering/drawings/:id/edit',   element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/EditDrawingPage'))}</ProtectedRoute> },
           { path: 'engineering/nc-programs/new',     element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/NCProgramForm'))}</ProtectedRoute> },
+          { path: 'engineering/nc-programs/:programId/versions/:versionId', element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/NcVersionDetail'))}</ProtectedRoute> },
           { path: 'engineering/ppap/new',            element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/PPAPForm'))}</ProtectedRoute> },
           { path: 'engineering/drawings',        element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/Drawings'))}</ProtectedRoute> },
           { path: 'engineering/nc-programs', element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/NCPrograms'))}</ProtectedRoute> },

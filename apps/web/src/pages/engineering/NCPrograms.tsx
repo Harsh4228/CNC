@@ -3,7 +3,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ColumnDef } from '@tanstack/react-table'
-import { Upload, Download, History } from 'lucide-react'
+import { Upload, Download, History, ExternalLink } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { DataTable } from '@/components/shared/DataTable'
@@ -86,7 +86,20 @@ export default function NCPrograms() {
       header: 'Released',
       cell: ({ row: { original: r } }) => (
         r.currentVersion
-          ? <Badge variant="success" className="font-mono">v{r.currentVersion.version}</Badge>
+          ? (
+            <div className="flex items-center gap-1.5">
+              <Badge variant="success" className="font-mono">v{r.currentVersion.version}</Badge>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 px-1.5 text-xs"
+                title="Open version detail"
+                onClick={() => navigate(`/engineering/nc-programs/${r.id}/versions/${r.currentVersion!.id}`)}
+              >
+                <ExternalLink className="h-3 w-3" />
+              </Button>
+            </div>
+          )
           : <span className="text-xs text-amber-700">None released</span>
       ), accessorFn: (record) => [record?.currentVersion, record?.currentVersion?.version].filter(value => value !== null && value !== undefined).join(' ')},
     {

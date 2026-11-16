@@ -9,7 +9,7 @@ import { db } from '@/config/database'
 import {
   workOrders, jobCards, itemRoutings, routingOperations, machines, employees, items, salesOrders, soItems, operations, customers,
   productionLots, productionPieces, lotTasks, jobTimeLogs,
-  materialIssues,
+  materialIssues, ncPrograms, ncProgramVersions,
 } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { generateJobCardQR } from '@/utils/qrcode'
@@ -546,12 +546,25 @@ export const workOrderController = {
             .orderBy(asc(routingOperations.sequence))
           if (!steps.length) throw new AppError('Active routing has no operations', 400)
 
+          // Pre-fetch the RELEASED NC version for each routing operation (snapshot)
+          const stepIds = steps.map(s => s.id)
+          const releasedVersions = stepIds.length
+            ? await tx
+              .select({ routingOperationId: ncPrograms.routingOperationId, versionId: ncProgramVersions.id })
+              .from(ncProgramVersions)
+              .innerJoin(ncPrograms, eq(ncProgramVersions.ncProgramId, ncPrograms.id))
+              .where(and(eq(ncProgramVersions.status, 'RELEASED'), eq(ncProgramVersions.isCurrent, true)))
+            : []
+          const releasedMap = new Map(releasedVersions.map(r => [r.routingOperationId, r.versionId]))
+
           for (const step of steps) {
             const jcNo = await generateNumber('JOB_CARD', tx)
             const qrCode = await generateJobCardQR(jcNo)
+            const ncProgramVersionId = releasedMap.get(step.id) ?? null
             const [jc] = await tx.insert(jobCards).values({
               jcNo, woId: wo.id, operationId: step.operationId, routingOperationId: step.id, sequence: step.sequence,
               plannedQty: wo.qty, status: 'PENDING', workType: stepKind(step), isExternal: stepKind(step) === 'OUTSIDE', vendorId: step.vendorId ?? null, qrCode,
+              ncProgramVersionId,
             }).returning({ id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status })
             createdJobCards.push(jc)
             ops.push({ jobCardId: jc.id, sequence: step.sequence, workType: stepKind(step), isExternal: stepKind(step) === 'OUTSIDE', vendorId: step.vendorId ?? null, operationType: step.operationType, firstOffQty: step.firstOffQty, settingApprovalRequired: step.settingApprovalRequired })

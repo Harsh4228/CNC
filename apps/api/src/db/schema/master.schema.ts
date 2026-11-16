@@ -365,6 +365,7 @@ export const routingOperations = pgTable('routing_operations', {
   qualityCheckType: varchar('quality_check_type', { length: 50 }),
   inspectionFrequency: integer('inspection_frequency'),
   ncProgramRef: varchar('nc_program_ref', { length: 100 }),
+  dncProgramNo: varchar('dnc_program_no', { length: 100 }),
   /**
    * Setting approval on this step: the first pieces (trial batch) must be approved before the rest can be made.
    * Off for steps without a machine setup (inspection, deburring, assembly) and for outsourced steps.

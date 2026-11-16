@@ -13,6 +13,7 @@ import {
   opIdParams, jobIdParams, itemIdParams, confirmPlanSchema, generateNcSchema, saveNcSchema, createItemFromDrawingSchema, setVariantSchema, defaultToleranceSchema,
   verifyDimensionsSchema, unverifyDimensionsSchema, importDimensionsSchema, applyDrawingFieldsSchema, dimensionTemplateQuery,
   dimensionBatchSchema,
+  generateSetupPlanSchema, approveSetupPlanSchema, fillPlaceholderSchema, recordSimulationSchema, dncProgramNoSchema,
 } from './engineering.validation'
 import { drawingController as drawing } from './controllers/drawing.controller'
 import { flowController as flow } from './controllers/flow.controller'
@@ -90,6 +91,10 @@ router.post('/drawings/revisions/:revId/confirm-plan', edit, validate({ params: 
 // NC program per routing operation: AI draft → review → save as a versioned program
 router.post('/routing-operations/:opId/generate-nc-code', ...ai, validate({ params: opIdParams, body: generateNcSchema }), ncProgram.generateNcCode)
 router.post('/routing-operations/:opId/nc-program', edit, validate({ params: opIdParams, body: saveNcSchema }), ncProgram.saveNcProgram)
+// Setup plan (AI-assisted, programmer-approved)
+router.post('/routing-operations/:opId/generate-setup-plan', ...ai, validate({ params: opIdParams, body: generateSetupPlanSchema }), ncProgram.generateSetupPlan)
+// DNC program number on routing operation
+router.put('/routing-operations/:opId/dnc-program-no', edit, validate({ params: opIdParams, body: dncProgramNoSchema }), ncProgram.updateDncProgramNo)
 
 // ─── NC PROGRAMS ──────────────────────────────────────────────────────────────
 
@@ -102,6 +107,15 @@ router.put('/nc-programs/:id/versions/:vId/prove', approve, validate({ params: n
 router.put('/nc-programs/:id/versions/:vId/release', edit, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.release)
 router.post('/nc-programs/:id/versions/:vId/revert-release', revert, validate({ params: ncVersionParams, body: revertReasonSchema }), ncProgram.revertRelease)
 router.put('/nc-programs/:id/versions/:vId/set-current', edit, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.release)
+// Approve setup plan on a version
+router.post('/nc-programs/:id/versions/:vId/approve-setup-plan', edit, validate({ params: ncVersionParams, body: approveSetupPlanSchema }), ncProgram.approveSetupPlan)
+// Fill a NEEDS_CAM placeholder block
+router.post('/nc-programs/:id/versions/:vId/fill-placeholder', edit, validate({ params: ncVersionParams, body: fillPlaceholderSchema }), ncProgram.fillPlaceholder)
+// Simulation sign-off (file optional)
+router.post('/nc-programs/:id/versions/:vId/simulation', approve, uploadFile, validate({ params: ncVersionParams, body: recordSimulationSchema }), ncProgram.recordSimulation)
+// Setup sheet + tool offset sheet (read-only)
+router.get('/nc-programs/:id/versions/:vId/setup-sheet', requireInternal, validate({ params: ncVersionParams, query: emptyQuery }), ncProgram.getSetupSheet)
+router.get('/nc-programs/:id/versions/:vId/tool-offset-sheet', requireInternal, validate({ params: ncVersionParams, query: emptyQuery }), ncProgram.getToolOffsetSheet)
 
 // ─── PPAP ────────────────────────────────────────────────────────────────────
 

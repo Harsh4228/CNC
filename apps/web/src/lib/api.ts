@@ -730,6 +730,22 @@ export const engineeringApi = {
   revertNcRelease: (programId: string, versionId: string, reason: string) =>
     api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/revert-release`, { reason }).then((r) => r.data),
 
+  // Setup plan + programmer verification workflow
+  generateSetupPlan: (routingOpId: string, data: { machineId?: string | null }) =>
+    api.post(`/engineering/routing-operations/${routingOpId}/generate-setup-plan`, data, NO_RETRY).then((r) => r.data as AiJobStart),
+  approveSetupPlan: (programId: string, versionId: string, setupPlan: unknown) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/approve-setup-plan`, { setupPlan }, NO_RETRY).then((r) => r.data),
+  fillPlaceholder: (programId: string, versionId: string, data: { featureId: string; code: string }) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/fill-placeholder`, data, NO_RETRY).then((r) => r.data),
+  recordSimulation: (programId: string, versionId: string, data: FormData) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/simulation`, data, { ...NO_RETRY, headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data),
+  getSetupSheet: (programId: string, versionId: string) =>
+    api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/setup-sheet`).then((r) => r.data),
+  getToolOffsetSheet: (programId: string, versionId: string) =>
+    api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/tool-offset-sheet`).then((r) => r.data),
+  updateDncProgramNo: (opId: string, dncProgramNo: string | null) =>
+    api.put(`/engineering/routing-operations/${opId}/dnc-program-no`, { dncProgramNo }).then((r) => r.data),
+
   // PPAP Documents
   getPPAPDocuments: (params?: Record<string, unknown>) =>
     api.get('/engineering/ppap-documents', { params }).then((r) => r.data),

@@ -6,19 +6,21 @@ import { randomUUID } from 'crypto'
 import { eq, desc, and, ilike, or, count } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { env } from '@/config/env'
-import { ncPrograms, ncProgramVersions, items, machines } from '@/db/schema'
+import { ncPrograms, ncProgramVersions, routingOperations, items, machines } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { NC_EXTENSIONS } from '@/middleware/upload'
 import { success } from '@/utils/response'
 import { startAiJob } from '@/services/aiJobs'
+import { writeAudit } from '@/services/auditLog'
 import { addNcVersion, findNcStep, proveNcVersion, releaseNcVersion, revertNcRelease } from '../ncProgramVersions'
-import { generateNcCodeForOperation } from '../engineeringFlow'
+import { generateNcCodeForOperation, generateSetupPlanForOperation, generateSetupSheetData, generateToolOffsetSheetData } from '../engineeringFlow'
 import {
   versionColumns,
   type ListNcProgramsParams, type UploadNcProgramParams, type SaveNcProgramData,
 } from '../engineering.types'
 import { q } from '../engineering.helpers'
 import { tenantUploadDir } from '@/platform/uploads'
+import type { SetupPlan } from '@/services/ai.service'
 
 export const ncProgramController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
@@ -252,6 +254,207 @@ export const ncProgramController = {
         throw err
       }
       success(res, program, 'NC program saved', 201)
+    } catch (err) { next(err) }
+  },
+
+  // ─── NC Programmer workflow (Phase D) ──────────────────────────────────────
+
+  /** AI step: generate a setup plan for a routing operation. Returns { jobId }; poll GET /ai-jobs/:jobId. */
+  generateSetupPlan: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { opId } = req.params
+      const { machineId } = req.body as { machineId?: string | null }
+      const { userId } = req.user!
+      success(res, startAiJob('setup-plan', userId, () => generateSetupPlanForOperation(opId, { machineId })), 'Setup plan generation started', 202)
+    } catch (err) { next(err) }
+  },
+
+  /** Save the programmer-reviewed setup plan to the NC version's jsonb column. */
+  approveSetupPlan: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { vId } = req.params
+      const setupPlan = req.body.setupPlan as SetupPlan
+
+      // Load the version and confirm it exists and belongs to this program
+      const [version] = await db
+        .select({ id: ncProgramVersions.id, ncProgramId: ncProgramVersions.ncProgramId, status: ncProgramVersions.status })
+        .from(ncProgramVersions)
+        .where(and(eq(ncProgramVersions.id, vId), eq(ncProgramVersions.ncProgramId, req.params.id)))
+        .limit(1)
+      if (!version) throw new AppError('Version not found', 404)
+
+      const [updated] = await db
+        .update(ncProgramVersions)
+        .set({ setupPlan: setupPlan as unknown as Record<string, unknown> })
+        .where(eq(ncProgramVersions.id, vId))
+        .returning()
+
+      success(res, updated, 'Setup plan approved and saved')
+    } catch (err) { next(err) }
+  },
+
+  /**
+   * Fill a NEEDS_CAM placeholder block in the NC file for a DRAFT version.
+   * Reads the file, replaces the placeholder comment block with the provided G-code, writes back.
+   * Also marks the feature as placeholderFilled=true in the setupPlan jsonb.
+   */
+  fillPlaceholder: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { vId } = req.params
+      const { featureId, code } = req.body as { featureId: string; code: string }
+
+      const [version] = await db
+        .select({
+          id: ncProgramVersions.id, status: ncProgramVersions.status,
+          filePath: ncProgramVersions.filePath, setupPlan: ncProgramVersions.setupPlan,
+          ncProgramId: ncProgramVersions.ncProgramId,
+        })
+        .from(ncProgramVersions)
+        .where(and(eq(ncProgramVersions.id, vId), eq(ncProgramVersions.ncProgramId, req.params.id)))
+        .limit(1)
+      if (!version) throw new AppError('Version not found', 404)
+      if (version.status !== 'DRAFT') throw new AppError('Placeholders can only be filled on DRAFT versions', 400)
+      if (!version.filePath) throw new AppError('This version has no file attached', 400)
+
+      // Read the file
+      let content: string
+      try {
+        content = await fs.promises.readFile(version.filePath, 'utf8')
+      } catch {
+        throw new AppError('NC file not found on the server — upload a new version', 404)
+      }
+
+      // Find and replace the placeholder block using a regex
+      // Format: ; ===== NEEDS_CAM_PLACEHOLDER id=<featureId> =====\n...\n; ===== END_PLACEHOLDER id=<featureId> =====
+      const escapedId = featureId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const placeholderRe = new RegExp(
+        `; ===== NEEDS_CAM_PLACEHOLDER id=${escapedId} =====\r?\n[\\s\\S]*?; ===== END_PLACEHOLDER id=${escapedId} =====`,
+        'g',
+      )
+      if (!placeholderRe.test(content)) {
+        throw new AppError(`Placeholder for feature "${featureId}" not found in the NC file`, 404)
+      }
+      // Reset lastIndex after test()
+      placeholderRe.lastIndex = 0
+      const replaced = content.replace(placeholderRe, code.replace(/\r?\n/g, '\r\n'))
+
+      await fs.promises.writeFile(version.filePath, replaced, 'utf8')
+
+      // Update setupPlan jsonb to mark this feature's placeholderFilled = true
+      let newSetupPlan = version.setupPlan as SetupPlan | null
+      if (newSetupPlan) {
+        newSetupPlan = {
+          ...newSetupPlan,
+          operations: newSetupPlan.operations.map(op => ({
+            ...op,
+            features: op.features.map(f =>
+              f.id === featureId ? { ...f, placeholderFilled: true } : f,
+            ),
+          })),
+        }
+      }
+
+      const [updated] = await db
+        .update(ncProgramVersions)
+        .set({ setupPlan: newSetupPlan as unknown as Record<string, unknown> })
+        .where(eq(ncProgramVersions.id, vId))
+        .returning()
+
+      success(res, updated, 'Placeholder filled')
+    } catch (err) { next(err) }
+  },
+
+  /** Record a simulation sign-off on a DRAFT or PROVEN version. Requires engineering.approve. */
+  recordSimulation: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { vId } = req.params
+      const { status, tool, note } = req.body as { status: 'PASS' | 'FAIL'; tool: string; note?: string | null }
+      const userId = req.user!.userId
+
+      const [version] = await db
+        .select({ id: ncProgramVersions.id, status: ncProgramVersions.status, ncProgramId: ncProgramVersions.ncProgramId })
+        .from(ncProgramVersions)
+        .where(and(eq(ncProgramVersions.id, vId), eq(ncProgramVersions.ncProgramId, req.params.id)))
+        .limit(1)
+      if (!version) throw new AppError('Version not found', 404)
+      if (!['DRAFT', 'PROVEN'].includes(version.status)) {
+        throw new AppError('Simulation can only be recorded on DRAFT or PROVEN versions', 400)
+      }
+
+      // If a screenshot file was uploaded, store it at the tenant upload path
+      let screenshotPath: string | null = null
+      if (req.file) {
+        const ext = path.extname(req.file.originalname).toLowerCase()
+        const allowedImageExts = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf']
+        if (!allowedImageExts.includes(ext)) {
+          await fs.promises.unlink(req.file.path).catch(() => {})
+          throw new AppError(`"${ext}" is not an allowed screenshot format (jpg, png, pdf, gif, webp)`, 400)
+        }
+        screenshotPath = req.file.path
+      }
+
+      const [updated] = await db
+        .update(ncProgramVersions)
+        .set({
+          simulationStatus: status,
+          simulationTool: tool,
+          simulationNote: note ?? null,
+          simulationScreenshotPath: screenshotPath,
+          simulationVerifiedBy: userId,
+          simulationVerifiedAt: new Date(),
+        })
+        .where(eq(ncProgramVersions.id, vId))
+        .returning()
+
+      await writeAudit(db, {
+        userId,
+        action: 'SIMULATION_SIGN_OFF',
+        entityType: 'nc_program_version',
+        entityId: vId,
+        newValues: { status, tool, note },
+      })
+
+      success(res, updated, `Simulation ${status === 'PASS' ? 'passed' : 'failed'} — recorded`)
+    } catch (err) { next(err) }
+  },
+
+  /** Return setup sheet data as JSON for a NC program version. */
+  getSetupSheet: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await generateSetupSheetData(req.params.vId)
+      success(res, data)
+    } catch (err) { next(err) }
+  },
+
+  /** Return tool offset sheet data as JSON for a NC program version. */
+  getToolOffsetSheet: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await generateToolOffsetSheetData(req.params.vId)
+      success(res, data)
+    } catch (err) { next(err) }
+  },
+
+  /** Update the DNC program number on a routing operation (for DNC transmission reference). */
+  updateDncProgramNo: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { opId } = req.params
+      const { dncProgramNo } = req.body as { dncProgramNo: string | null }
+
+      // Verify the routing operation exists and belongs to this tenant's data
+      const [op] = await db
+        .select({ id: routingOperations.id })
+        .from(routingOperations)
+        .where(eq(routingOperations.id, opId))
+        .limit(1)
+      if (!op) throw new AppError('Routing operation not found', 404)
+
+      const [updated] = await db
+        .update(routingOperations)
+        .set({ dncProgramNo: dncProgramNo ?? null })
+        .where(eq(routingOperations.id, opId))
+        .returning({ id: routingOperations.id, dncProgramNo: routingOperations.dncProgramNo })
+
+      success(res, updated, 'DNC program number updated')
     } catch (err) { next(err) }
   },
 }

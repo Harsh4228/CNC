@@ -204,6 +204,17 @@ export const ncProgramVersions = pgTable('nc_program_versions', {
   releasedAt: timestamp('released_at'),
   releasedBy: uuid('released_by'),
   isCurrent: boolean('is_current').notNull().default(false),
+  // Setup plan (AI-generated, programmer-approved JSON)
+  setupPlan: jsonb('setup_plan'),
+  // Simulation sign-off
+  simulationStatus: varchar('simulation_status', { length: 10 }),   // 'PASS' | 'FAIL'
+  simulationTool: varchar('simulation_tool', { length: 20 }),        // 'NX' | 'VERICUT' | 'MASTERCAM' | 'FUSION360' | 'OTHER'
+  simulationNote: text('simulation_note'),
+  simulationScreenshotPath: varchar('simulation_screenshot_path', { length: 500 }),
+  simulationVerifiedBy: uuid('simulation_verified_by'),
+  simulationVerifiedAt: timestamp('simulation_verified_at'),
+  // Source of the NC code
+  source: varchar('source', { length: 20 }),  // 'UPLOAD' | 'AI' | 'MANUAL' | 'CAM_MERGED'
 })
 
 export const ppapRequirements = pgTable('ppap_requirements', {
@@ -260,4 +271,5 @@ export type DrawingRevision = typeof drawingRevisions.$inferSelect
 export type DrawingExtraction = typeof drawingExtractions.$inferSelect
 export type DrawingDimension = typeof drawingDimensions.$inferSelect
 export type NcProgram = typeof ncPrograms.$inferSelect
+export type NcProgramVersion = typeof ncProgramVersions.$inferSelect
 export type PpapDocument = typeof ppapDocuments.$inferSelect

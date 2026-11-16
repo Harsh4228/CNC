@@ -68,6 +68,8 @@ export const jobCards = pgTable('job_cards', {
   startedAt: timestamp('started_at'),
   completedAt: timestamp('completed_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
+  // Snapshot of which NC program version was current when this job card was released
+  ncProgramVersionId: uuid('nc_program_version_id'),
 }, (t) => ({
   // Operations of a work order in routing order; a machine's / operator's current job cards
   woSeqIdx: index('job_cards_wo_seq_idx').on(t.woId, t.sequence),

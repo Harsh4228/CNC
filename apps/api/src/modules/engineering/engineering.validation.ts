@@ -243,3 +243,60 @@ export const dimensionBatchSchema = z.object({
 
 /** Package link of a finish revision to its casting revision (null = none) */
 export const revisionCastingSchema = z.object({ castingRevisionId: uuid.nullable() })
+
+// ── NC Programmer workflow (Phase D) ─────────────────────────────────────────
+
+// Generate setup plan for a routing operation
+export const generateSetupPlanSchema = z.object({
+  machineId: z.string().uuid().optional().nullable(),
+})
+
+// Programmer-approved setup plan saved back to the NC version
+export const approveSetupPlanSchema = z.object({
+  setupPlan: z.object({
+    assumptions: z.array(z.string().max(500)).max(20),
+    operations: z.array(z.object({
+      opNo: z.string().max(20),
+      machineType: z.string().max(50),
+      clampingMethod: z.string().max(200),
+      jawSizeMm: z.number().nullable(),
+      workOffset: z.string().max(20),
+      workZeroDescription: z.string().max(300),
+      stockDimensions: z.string().max(100).nullable(),
+      features: z.array(z.object({
+        id: z.string().max(50),
+        type: z.enum(['face_mill', 'bore', 'drill', 'tap', 'pocket', 'contour', 'turn', 'chamfer', 'other']),
+        description: z.string().max(300),
+        status: z.enum(['AI_GENERATED', 'NEEDS_CAM']),
+        toolRecommendation: z.string().max(200).nullable(),
+        cuttingStrategy: z.string().max(200).nullable(),
+        placeholderFilled: z.boolean(),
+      })).max(50),
+      notes: z.string().max(1000).nullable(),
+    })).min(1).max(10),
+    programmingNotes: z.string().max(2000).nullable(),
+  }),
+})
+
+// Fill placeholder: G-code content only — printable ASCII + whitespace
+const GCODE_SAFE = /^[\x20-\x7E\t\r\n]*$/
+export const fillPlaceholderSchema = z.object({
+  featureId: z.string().max(50),
+  code: z.string()
+    .min(1, 'Code is required')
+    .max(512_000, 'Code block too large (max 500 KB)')
+    .refine(v => GCODE_SAFE.test(v), 'G-code must contain only printable ASCII characters'),
+})
+
+// Simulation sign-off
+const SIM_TOOLS = ['NX', 'VERICUT', 'MASTERCAM', 'FUSION360', 'OTHER'] as const
+export const recordSimulationSchema = z.object({
+  status: z.enum(['PASS', 'FAIL']),
+  tool: z.enum(SIM_TOOLS),
+  note: z.string().max(2000).optional().nullable(),
+})
+
+// DNC program number on routing operation
+export const dncProgramNoSchema = z.object({
+  dncProgramNo: z.string().max(100).nullable(),
+})
