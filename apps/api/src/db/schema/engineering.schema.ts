@@ -206,6 +206,9 @@ export const ncProgramVersions = pgTable('nc_program_versions', {
   isCurrent: boolean('is_current').notNull().default(false),
   // Setup plan (AI-generated, programmer-approved JSON)
   setupPlan: jsonb('setup_plan'),
+  /** Who checked the AI setup plan and when — until then it is only a suggestion (no code from it, no prove) */
+  setupPlanApprovedBy: uuid('setup_plan_approved_by'),
+  setupPlanApprovedAt: timestamp('setup_plan_approved_at'),
   // Simulation sign-off
   simulationStatus: varchar('simulation_status', { length: 10 }),   // 'PASS' | 'FAIL'
   simulationTool: varchar('simulation_tool', { length: 20 }),        // 'NX' | 'VERICUT' | 'MASTERCAM' | 'FUSION360' | 'OTHER'

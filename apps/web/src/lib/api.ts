@@ -707,7 +707,7 @@ export const engineeringApi = {
     api.post(`/engineering/drawings/revisions/${revId}/plan-process`, undefined, NO_RETRY).then((r) => r.data as AiJobStart),
   confirmPlan: (revId: string, data: unknown) =>
     api.post(`/engineering/drawings/revisions/${revId}/confirm-plan`, data, NO_RETRY).then((r) => r.data),
-  generateNcCode: (routingOpId: string, data: { machineId?: string | null; controller?: string | null; programRef?: string | null }) =>
+  generateNcCode: (routingOpId: string, data: { machineId?: string | null; controller?: string | null; programRef?: string | null; ncVersionId?: string | null }) =>
     api.post(`/engineering/routing-operations/${routingOpId}/generate-nc-code`, data, NO_RETRY).then((r) => r.data as AiJobStart),
   saveNcProgram: (routingOpId: string, data: unknown) =>
     api.post(`/engineering/routing-operations/${routingOpId}/nc-program`, data, NO_RETRY).then((r) => r.data),
@@ -731,10 +731,15 @@ export const engineeringApi = {
     api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/revert-release`, { reason }).then((r) => r.data),
 
   // Setup plan + programmer verification workflow
-  generateSetupPlan: (routingOpId: string, data: { machineId?: string | null }) =>
+  generateSetupPlan: (routingOpId: string, data: { machineId?: string | null; ncVersionId?: string | null }) =>
     api.post(`/engineering/routing-operations/${routingOpId}/generate-setup-plan`, data, NO_RETRY).then((r) => r.data as AiJobStart),
   approveSetupPlan: (programId: string, versionId: string, setupPlan: unknown) =>
     api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/approve-setup-plan`, { setupPlan }, NO_RETRY).then((r) => r.data),
+  /** Code into a draft version (kept with its setup plan): from the editor / AI, or the CAM system's posted file */
+  saveVersionCode: (programId: string, versionId: string, data: { code: string; source: 'AI' | 'MANUAL' }) =>
+    api.put(`/engineering/nc-programs/${programId}/versions/${versionId}/code`, data, NO_RETRY).then((r) => r.data),
+  uploadVersionFile: (programId: string, versionId: string, data: FormData) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/file`, data, { ...NO_RETRY, headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data),
   fillPlaceholder: (programId: string, versionId: string, data: { featureId: string; code: string }) =>
     api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/fill-placeholder`, data, NO_RETRY).then((r) => r.data),
   recordSimulation: (programId: string, versionId: string, data: FormData) =>

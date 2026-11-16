@@ -32,8 +32,8 @@ import { revisionChecks, assertDimensionsVerified } from './drawingQuality'
 import type { PdfExtractResult } from '@/services/pdfExtract.service'
 import {
   AI_MODEL, CONTROLLERS, isAiConfigured, isAiReadableDrawing,
-  extractDrawing, planProcess, generateNcCode, generateSetupPlan,
-  type AiExtractResult,
+  extractDrawing, planProcess, generateNcCode, generateSetupPlan, ensureNcPlaceholders,
+  type AiExtractResult, type SetupPlan,
 } from '@/services/ai.service'
 import { tenantUploadDir } from '@/platform/uploads'
 import { addNcVersion } from './ncProgramVersions'
@@ -707,7 +707,7 @@ export const planProcessForRevision = async (revisionId: string) => {
 
 // ─── 3. NC PROGRAMS ────────────────────────────────────────────────────────
 
-export const generateNcCodeForOperation = async (routingOperationId: string, opts: { machineId?: string | null; controller?: string | null; programRef?: string | null }) => {
+export const generateNcCodeForOperation = async (routingOperationId: string, opts: { machineId?: string | null; controller?: string | null; programRef?: string | null; ncVersionId?: string | null }) => {
   if (!isAiConfigured()) throw new AppError('AI is not available for your company. Ask SpindleIQ support to switch it on.', 503)
 
   const [op] = await db
@@ -761,6 +761,21 @@ export const generateNcCodeForOperation = async (routingOperationId: string, opt
   const controller = opts.controller || controllerFor(machine?.controllerMake)
   const programRef = opts.programRef || op.ncProgramRef || `${op.itemCode}-OP${op.sequence}`
 
+  // Programmer workflow: the code follows the version's setup plan — only once a person has approved that plan
+  let setupPlan: SetupPlan | null = null
+  if (opts.ncVersionId) {
+    const [ver] = await db
+      .select({ setupPlan: ncProgramVersions.setupPlan, approvedAt: ncProgramVersions.setupPlanApprovedAt, status: ncProgramVersions.status })
+      .from(ncProgramVersions)
+      .innerJoin(ncPrograms, eq(ncProgramVersions.ncProgramId, ncPrograms.id))
+      .where(and(eq(ncProgramVersions.id, opts.ncVersionId), eq(ncPrograms.routingOperationId, routingOperationId)))
+      .limit(1)
+    if (!ver) throw new AppError('NC program version not found for this operation', 404)
+    if (ver.status !== 'DRAFT') throw new AppError('Code can only be generated for a draft version', 409)
+    if (!ver.setupPlan || !ver.approvedAt) throw new AppError('Approve the setup plan first — the code is written from it', 409)
+    setupPlan = ver.setupPlan as SetupPlan
+  }
+
   const result = await generateNcCode({
     filePath: rev?.filePath && isAiReadableDrawing(rev.filePath) && fs.existsSync(rev.filePath) ? rev.filePath : null,
     programRef,
@@ -780,10 +795,13 @@ export const generateNcCodeForOperation = async (routingOperationId: string, opt
     stock: extraction?.stock ?? null,
     sizeVariant: extraction?.size ?? null,
     dimensions: dims.sort(balloonOrder),
+    setupPlan,
   })
 
   return {
     ...result,
+    // Every NEEDS_CAM feature keeps its placeholder, even when the AI left one out
+    code: setupPlan ? ensureNcPlaceholders(result.code, setupPlan) : result.code,
     programRef,
     controller,
     machineId: machine?.id ?? null,
@@ -800,7 +818,7 @@ export const generateNcCodeForOperation = async (routingOperationId: string, opt
  * Loads ALL data from the DB — the AI prompt is built entirely from DB rows.
  * Never puts client-provided text into the prompt as instructions.
  */
-export const generateSetupPlanForOperation = async (routingOperationId: string, opts: { machineId?: string | null; userId: string }) => {
+export const generateSetupPlanForOperation = async (routingOperationId: string, opts: { machineId?: string | null; userId: string; ncVersionId?: string | null }) => {
   if (!isAiConfigured()) throw new AppError('AI is not available for your company. Ask SpindleIQ support to switch it on.', 503)
 
   const [op] = await db
@@ -844,6 +862,19 @@ export const generateSetupPlanForOperation = async (routingOperationId: string, 
     const [m] = await db.select({ id: machines.id }).from(machines).where(eq(machines.id, opts.machineId)).limit(1)
     if (!m) throw new AppError('Machine not found', 404)
   }
+  // Planning for a version that is already open (the version page): checked before the paid AI call
+  let target: { id: string; ncProgramId: string } | null = null
+  if (opts.ncVersionId) {
+    const [ver] = await db
+      .select({ id: ncProgramVersions.id, ncProgramId: ncProgramVersions.ncProgramId, status: ncProgramVersions.status })
+      .from(ncProgramVersions)
+      .innerJoin(ncPrograms, eq(ncProgramVersions.ncProgramId, ncPrograms.id))
+      .where(and(eq(ncProgramVersions.id, opts.ncVersionId), eq(ncPrograms.routingOperationId, routingOperationId)))
+      .limit(1)
+    if (!ver) throw new AppError('NC program version not found for this operation', 404)
+    if (ver.status !== 'DRAFT') throw new AppError('A setup plan can only be made for a draft version', 409)
+    target = ver
+  }
 
   const setupPlan = await generateSetupPlan({
     filePath: rev?.filePath && isAiReadableDrawing(rev.filePath) && fs.existsSync(rev.filePath) ? rev.filePath : null,
@@ -869,17 +900,27 @@ export const generateSetupPlanForOperation = async (routingOperationId: string, 
     dimensions: dims.sort(balloonOrder),
   })
 
-  // Create a DRAFT NC version so the programmer has somewhere to navigate to
+  // The plan is a suggestion until the programmer approves it (approval cleared on a new plan)
+  if (target) {
+    await db.update(ncProgramVersions)
+      .set({ setupPlan: setupPlan as unknown as Record<string, unknown>, setupPlanApprovedBy: null, setupPlanApprovedAt: null })
+      .where(eq(ncProgramVersions.id, target.id))
+    return {
+      setupPlan, operationId: routingOperationId, opName: op.operationName ?? 'Operation', itemId: op.itemId,
+      programId: target.ncProgramId, versionId: target.id,
+    }
+  }
+
+  // Otherwise a new DRAFT version (no code yet) so the programmer has somewhere to work on it
   const programRef = `${op.itemCode}-OP${op.sequence}`
   const { programId, version } = await db.transaction(tx => addNcVersion(tx, {
     routingOperationId,
     programNo: programRef,
     filePath: null,
     machineId: opts.machineId ?? null,
-    notes: 'AI setup plan generated — review and generate NC code',
+    notes: 'AI setup plan generated — approve it, then put the code in',
     setupPlan: setupPlan as unknown as Record<string, unknown>,
     userId: opts.userId,
-    source: 'AI',
   }))
 
   return {

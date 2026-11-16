@@ -182,6 +182,8 @@ export const generateNcSchema = z.object({
   machineId: optUuid.optional(),
   controller: z.enum(CONTROLLERS).nullable().optional(),
   programRef: optText(100).optional(),
+  /** Programmer workflow: write the code for this version's approved setup plan (CAM placeholders included) */
+  ncVersionId: optUuid.optional(),
 })
 
 export const saveNcSchema = z.object({
@@ -249,6 +251,8 @@ export const revisionCastingSchema = z.object({ castingRevisionId: uuid.nullable
 // Generate setup plan for a routing operation
 export const generateSetupPlanSchema = z.object({
   machineId: z.string().uuid().optional().nullable(),
+  /** The draft version the plan is for (version page); without it a new draft version is made */
+  ncVersionId: z.string().uuid().optional().nullable(),
 })
 
 // Programmer-approved setup plan saved back to the NC version
@@ -294,6 +298,12 @@ export const recordSimulationSchema = z.object({
   status: z.enum(['PASS', 'FAIL']),
   tool: z.enum(SIM_TOOLS),
   note: z.string().max(2000).optional().nullable(),
+})
+
+// Code from the editor / AI into an existing draft version
+export const saveVersionCodeSchema = z.object({
+  code: z.string().min(1, 'Program is empty').max(2_000_000),
+  source: z.enum(['AI', 'MANUAL']),
 })
 
 // DNC program number on routing operation

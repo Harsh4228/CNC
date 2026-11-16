@@ -4,12 +4,14 @@
 //   PROVEN   — first piece made OK on the machine with it
 //   RELEASED — the version operators get (is_current); releasing another one makes the previous OBSOLETE
 // A program is written for a routing step's machine TYPE + controller; a specific machine is optional.
+import fs from 'fs'
 import { and, desc, eq } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { ncPrograms, ncProgramVersions, routingOperations, itemRoutings, operations, machines } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import type { Db } from './drawingLinks'
 import { writeAudit } from '@/services/auditLog'
+import { deleteTrackedFile } from '@/platform/uploads'
 
 export type NcVersionStatus = 'DRAFT' | 'PROVEN' | 'RELEASED' | 'OBSOLETE'
 
@@ -84,8 +86,13 @@ export const addNcVersion = async (tx: Db, v: NewNcVersion) => {
   return { programId, programNo: v.programNo, version }
 }
 
-const findVersion = async (ncProgramId: string, versionId: string) => {
-  const [version] = await db.select({ id: ncProgramVersions.id, status: ncProgramVersions.status, version: ncProgramVersions.version })
+export const findVersion = async (ncProgramId: string, versionId: string) => {
+  const [version] = await db.select({
+    id: ncProgramVersions.id, status: ncProgramVersions.status, version: ncProgramVersions.version,
+    filePath: ncProgramVersions.filePath, setupPlan: ncProgramVersions.setupPlan,
+    setupPlanApprovedAt: ncProgramVersions.setupPlanApprovedAt, simulationStatus: ncProgramVersions.simulationStatus,
+    simulationScreenshotPath: ncProgramVersions.simulationScreenshotPath,
+  })
     .from(ncProgramVersions)
     .where(and(eq(ncProgramVersions.id, versionId), eq(ncProgramVersions.ncProgramId, ncProgramId)))
     .limit(1)
@@ -93,10 +100,69 @@ const findVersion = async (ncProgramId: string, versionId: string) => {
   return version
 }
 
-/** First piece made OK with this version. */
+// ─── Programmer workflow: setup plan → code → CAM placeholders → simulation (NX, Vericut…) → prove → release ───
+
+/** Start line of a CAM placeholder block (ai.service buildNcPlaceholder); the feature id is captured. */
+const PLACEHOLDER_START = /NEEDS_CAM_PLACEHOLDER id=(\S+)/g
+
+/** Feature ids whose CAM placeholder is still in the version's NC file (empty when there is no file). */
+export const openPlaceholders = async (filePath: string | null): Promise<string[]> => {
+  if (!filePath) return []
+  const content = await fs.promises.readFile(filePath, 'utf8').catch(() => '')
+  return [...content.matchAll(PLACEHOLDER_START)].map(m => m[1])
+}
+
+/** A simulation was run on one exact program: any change to the code makes it void. */
+export const clearedSimulation = {
+  simulationStatus: null, simulationTool: null, simulationNote: null, simulationScreenshotPath: null,
+  simulationVerifiedBy: null, simulationVerifiedAt: null,
+} as const
+
+/**
+ * Puts new code into a DRAFT version (an uploaded CAM file or code saved from the editor / AI), so the code stays
+ * with the setup plan it was made for instead of starting another version. The old file and the simulation of the
+ * old code are dropped. `filePath` is already written by the caller (and counted in the storage total).
+ */
+export const replaceVersionCode = async (
+  ncProgramId: string, versionId: string, next: { filePath: string; source: 'UPLOAD' | 'AI' | 'MANUAL' }, userId: string,
+) => {
+  const version = await findVersion(ncProgramId, versionId)
+  if (version.status !== 'DRAFT') {
+    throw new AppError(`Version ${version.version} is ${version.status.toLowerCase()} — its code cannot change. Save the new code as a new version.`, 409)
+  }
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx.update(ncProgramVersions)
+      .set({ filePath: next.filePath, source: next.source, ...clearedSimulation })
+      .where(eq(ncProgramVersions.id, versionId)).returning()
+    await writeAudit(tx, {
+      userId, action: 'NC_CODE_REPLACED', entityType: 'nc_program_version', entityId: versionId,
+      oldValues: { hadCode: !!version.filePath, simulationStatus: version.simulationStatus },
+      newValues: { source: next.source },
+    })
+    return row
+  })
+  if (version.filePath && version.filePath !== next.filePath) await deleteTrackedFile(version.filePath)
+  if (version.simulationScreenshotPath) await deleteTrackedFile(version.simulationScreenshotPath)
+  return updated
+}
+
+/**
+ * First piece made OK with this version. Every version needs its code. A version made through the programmer
+ * workflow (it has a setup plan) also needs: the plan approved by a person, every CAM placeholder filled, and a
+ * passed simulation of exactly this code — the machine must never be the first place a program is tried.
+ */
 export const proveNcVersion = async (ncProgramId: string, versionId: string, userId: string) => {
   const version = await findVersion(ncProgramId, versionId)
   if (version.status !== 'DRAFT') throw new AppError(`Version ${version.version} is ${version.status}, not a draft`, 400)
+  if (!version.filePath) throw new AppError(`Version ${version.version} has no NC code yet — upload the CAM file or save the code first`, 409)
+  const open = await openPlaceholders(version.filePath)
+  if (open.length) throw new AppError(`Fill the ${open.length} CAM placeholder(s) (${open.join(', ')}) before proving this version`, 409)
+  if (version.setupPlan) {
+    if (!version.setupPlanApprovedAt) throw new AppError('Approve the setup plan before proving this version', 409)
+    if (version.simulationStatus !== 'PASS') {
+      throw new AppError('Simulate this code (NX, Vericut, Mastercam…) and record a PASS before proving it on the machine', 409)
+    }
+  }
   const [proven] = await db.update(ncProgramVersions)
     .set({ status: 'PROVEN', provenAt: new Date(), provenBy: userId })
     .where(eq(ncProgramVersions.id, versionId)).returning()

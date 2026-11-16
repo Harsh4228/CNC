@@ -12,7 +12,11 @@ import { NC_EXTENSIONS } from '@/middleware/upload'
 import { success } from '@/utils/response'
 import { startAiJob } from '@/services/aiJobs'
 import { writeAudit } from '@/services/auditLog'
-import { addNcVersion, findNcStep, proveNcVersion, releaseNcVersion, revertNcRelease } from '../ncProgramVersions'
+import {
+  addNcVersion, findNcStep, proveNcVersion, releaseNcVersion, revertNcRelease,
+  replaceVersionCode, openPlaceholders, clearedSimulation,
+} from '../ncProgramVersions'
+import { deleteTrackedFile } from '@/platform/uploads'
 import { trackStorageDelta, assertStorageQuota } from '@/platform/limits'
 import { generateNcCodeForOperation, generateSetupPlanForOperation, generateSetupSheetData, generateToolOffsetSheetData } from '../engineeringFlow'
 import {
@@ -22,6 +26,10 @@ import {
 import { q } from '../engineering.helpers'
 import { tenantUploadDir } from '@/platform/uploads'
 import type { SetupPlan } from '@/services/ai.service'
+
+/** File extension a controller expects for a program (Siemens .mpf, Heidenhain .h, the rest .nc). */
+const ncExtension = (controller: string | null | undefined) =>
+  controller?.toUpperCase() === 'SIEMENS' ? '.mpf' : controller?.toUpperCase() === 'HEIDENHAIN' ? '.h' : '.nc'
 
 export const ncProgramController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
@@ -222,7 +230,10 @@ export const ncProgramController = {
 
   // ─── NC program per routing operation: AI draft → review → save as a versioned program ─────────
 
-  /** AI step: runs as a background job — the response is { jobId }, poll GET /ai-jobs/:jobId. */
+  /**
+   * AI step: runs as a background job — the response is { jobId }, poll GET /ai-jobs/:jobId. With `ncVersionId`
+   * the code follows that version's approved setup plan and leaves a CAM placeholder for every NEEDS_CAM feature.
+   */
   generateNcCode: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const opId = req.params.opId
@@ -239,8 +250,7 @@ export const ncProgramController = {
       const data = req.body as SaveNcProgramData
       // Fails early (before writing the file) for an unknown / external step
       await findNcStep(db, routingOperationId)
-      const ext = data.controller?.toUpperCase() === 'SIEMENS' ? '.mpf' : data.controller?.toUpperCase() === 'HEIDENHAIN' ? '.h' : '.nc'
-      const filePath = path.join(tenantUploadDir(), `${randomUUID()}${ext}`)
+      const filePath = path.join(tenantUploadDir(), `${randomUUID()}${ncExtension(data.controller)}`)
       const codeBytes = Buffer.byteLength(data.code.replace(/\r?\n/g, '\r\n'), 'utf8')
       assertStorageQuota(codeBytes)
       await fs.promises.writeFile(filePath, data.code.replace(/\r?\n/g, '\r\n'), 'utf8')
@@ -268,13 +278,16 @@ export const ncProgramController = {
   generateSetupPlan: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { opId } = req.params
-      const { machineId } = req.body as { machineId?: string | null }
+      const { machineId, ncVersionId } = req.body as { machineId?: string | null; ncVersionId?: string | null }
       const { userId } = req.user!
-      success(res, startAiJob('setup-plan', userId, () => generateSetupPlanForOperation(opId, { machineId, userId })), 'Setup plan generation started', 202)
+      success(res, startAiJob('setup-plan', userId, () => generateSetupPlanForOperation(opId, { machineId, userId, ncVersionId })), 'Setup plan generation started', 202)
     } catch (err) { next(err) }
   },
 
-  /** Save the programmer-reviewed setup plan to the NC version's jsonb column. */
+  /**
+   * The programmer checked (and maybe corrected) the AI setup plan: it is saved and marked approved. Until then
+   * it is only a suggestion — no code is generated from it and the version cannot be proven.
+   */
   approveSetupPlan: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { vId } = req.params
@@ -293,7 +306,7 @@ export const ncProgramController = {
       const updated = await db.transaction(async (tx) => {
         const [row] = await tx
           .update(ncProgramVersions)
-          .set({ setupPlan: setupPlan as unknown as Record<string, unknown> })
+          .set({ setupPlan: setupPlan as unknown as Record<string, unknown>, setupPlanApprovedBy: req.user!.userId, setupPlanApprovedAt: new Date() })
           .where(eq(ncProgramVersions.id, vId))
           .returning()
         await writeAudit(tx, {
@@ -321,7 +334,7 @@ export const ncProgramController = {
         .select({
           id: ncProgramVersions.id, status: ncProgramVersions.status,
           filePath: ncProgramVersions.filePath, setupPlan: ncProgramVersions.setupPlan,
-          ncProgramId: ncProgramVersions.ncProgramId,
+          ncProgramId: ncProgramVersions.ncProgramId, simulationScreenshotPath: ncProgramVersions.simulationScreenshotPath,
         })
         .from(ncProgramVersions)
         .where(and(eq(ncProgramVersions.id, vId), eq(ncProgramVersions.ncProgramId, req.params.id)))
@@ -372,18 +385,22 @@ export const ncProgramController = {
         }
       }
 
-      const [updated] = await db
-        .update(ncProgramVersions)
-        .set({ setupPlan: newSetupPlan as unknown as Record<string, unknown> })
-        .where(eq(ncProgramVersions.id, vId))
-        .returning()
-
-      await writeAudit(db, {
-        userId: req.user!.userId, action: 'NC_PLACEHOLDER_FILLED', entityType: 'nc_program_version', entityId: vId,
-        newValues: { featureId, bytes: Buffer.byteLength(code, 'utf8') },
+      // The code changed: a simulation of the old code no longer counts
+      const updated = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(ncProgramVersions)
+          .set({ setupPlan: newSetupPlan as unknown as Record<string, unknown>, ...clearedSimulation })
+          .where(eq(ncProgramVersions.id, vId))
+          .returning()
+        await writeAudit(tx, {
+          userId: req.user!.userId, action: 'NC_PLACEHOLDER_FILLED', entityType: 'nc_program_version', entityId: vId,
+          newValues: { featureId, bytes: Buffer.byteLength(code, 'utf8') },
+        })
+        return row
       })
+      if (version.simulationScreenshotPath) await deleteTrackedFile(version.simulationScreenshotPath)
 
-      success(res, updated, 'Placeholder filled')
+      success(res, updated, 'Placeholder filled — simulate the program again')
     } catch (err) { next(err) }
   },
 
@@ -395,13 +412,21 @@ export const ncProgramController = {
       const userId = req.user!.userId
 
       const [version] = await db
-        .select({ id: ncProgramVersions.id, status: ncProgramVersions.status, ncProgramId: ncProgramVersions.ncProgramId })
+        .select({
+          id: ncProgramVersions.id, status: ncProgramVersions.status, ncProgramId: ncProgramVersions.ncProgramId,
+          filePath: ncProgramVersions.filePath, simulationScreenshotPath: ncProgramVersions.simulationScreenshotPath,
+        })
         .from(ncProgramVersions)
         .where(and(eq(ncProgramVersions.id, vId), eq(ncProgramVersions.ncProgramId, req.params.id)))
         .limit(1)
       if (!version) throw new AppError('Version not found', 404)
       if (!['DRAFT', 'PROVEN'].includes(version.status)) {
         throw new AppError('Simulation can only be recorded on DRAFT or PROVEN versions', 400)
+      }
+      if (!version.filePath) throw new AppError('This version has no NC code yet — put the code in before simulating it', 409)
+      if (status === 'PASS') {
+        const open = await openPlaceholders(version.filePath)
+        if (open.length) throw new AppError(`Fill the ${open.length} CAM placeholder(s) (${open.join(', ')}) first — a simulation of an incomplete program cannot pass`, 409)
       }
 
       // If a screenshot file was uploaded, store it at the tenant upload path
@@ -436,8 +461,50 @@ export const ncProgramController = {
         entityId: vId,
         newValues: { status, tool, note },
       })
+      // One sign-off per version: the picture of an earlier run goes with it
+      if (version.simulationScreenshotPath && version.simulationScreenshotPath !== screenshotPath) {
+        await deleteTrackedFile(version.simulationScreenshotPath)
+      }
 
       success(res, updated, `Simulation ${status === 'PASS' ? 'passed' : 'failed'} — recorded`)
+    } catch (err) { next(err) }
+  },
+
+  /** Code from the editor / AI into this DRAFT version (kept with its setup plan), replacing any earlier code. */
+  saveVersionCode: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { id, vId } = req.params
+      const { code, source } = req.body as { code: string; source: 'AI' | 'MANUAL' }
+      const [prog] = await db.select({ controller: ncPrograms.controller }).from(ncPrograms).where(eq(ncPrograms.id, id)).limit(1)
+      if (!prog) throw new AppError('NC program not found', 404)
+      const text = code.replace(/\r?\n/g, '\r\n')
+      const bytes = Buffer.byteLength(text, 'utf8')
+      assertStorageQuota(bytes)
+      const filePath = path.join(tenantUploadDir(), `${randomUUID()}${ncExtension(prog.controller)}`)
+      await fs.promises.writeFile(filePath, text, 'utf8')
+      let updated: Awaited<ReturnType<typeof replaceVersionCode>>
+      try {
+        updated = await replaceVersionCode(id, vId, { filePath, source }, req.user!.userId)
+      } catch (err) {
+        await fs.promises.unlink(filePath).catch(() => {}) // written but not yet counted
+        throw err
+      }
+      await trackStorageDelta(bytes)
+      success(res, updated, 'Code saved in this version — fill any CAM placeholders, then simulate it')
+    } catch (err) { next(err) }
+  },
+
+  /** The file posted from the CAM system (NX, Mastercam…) into this DRAFT version, replacing any earlier code. */
+  uploadVersionFile: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (!req.file) throw new AppError('Choose the NC program file to upload', 400)
+      const ext = path.extname(req.file.originalname).toLowerCase()
+      if (!NC_EXTENSIONS.includes(ext)) {
+        throw new AppError(`"${ext || 'no extension'}" is not an NC program file (${NC_EXTENSIONS.join(' ')})`, 400)
+      }
+      // A refused file is deleted by the upload middleware (error answer) and was never counted
+      const updated = await replaceVersionCode(req.params.id, req.params.vId, { filePath: req.file.path, source: 'UPLOAD' }, req.user!.userId)
+      success(res, updated, 'CAM file attached to this version — simulate it next')
     } catch (err) { next(err) }
   },
 

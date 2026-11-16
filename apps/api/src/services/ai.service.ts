@@ -877,6 +877,8 @@ export async function generateNcCode(params: {
   stock: string | null
   sizeVariant: string | null
   dimensions: ProcessDimension[]
+  /** The programmer-approved setup plan of this version: features to program, and the NEEDS_CAM ones to leave out */
+  setupPlan?: SetupPlan | null
 }): Promise<NcCodeResult> {
   const m = params.machine
   const machineLine = m
@@ -913,7 +915,7 @@ ${op.workInstructions ?? '-'}
 ${op.notes ? `NOTES:\n${op.notes}\n` : ''}
 FEATURES TO PRODUCE IN THIS OPERATION:
 ${dimLines}
-
+${params.setupPlan ? `\n${setupPlanSection(params.setupPlan)}\n` : ''}
 Write the NC program for this operation only.`
 
   const content: ContentBlock[] = []
@@ -1078,8 +1080,46 @@ Generate a machining setup plan for this operation. Use UUID-style feature IDs (
 // ═════════════════════════════════════════════════════════════════════════════
 
 /**
- * Generate NC code that includes placeholder comment blocks for features marked NEEDS_CAM.
- * The placeholder comment format is parseable by the frontend G-code viewer so it can highlight them.
+ * The approved setup plan as prompt data. Features marked NEEDS_CAM (3D surfaces, 5-axis, complex pockets) are
+ * not programmed by the AI: their place in the program is a placeholder block the programmer fills with the code
+ * posted from their CAM system (NX, Mastercam…) before simulation. Plan text is data written by the shop's
+ * programmer, so it is framed as data, never as instructions.
+ */
+function setupPlanSection(plan: SetupPlan): string {
+  const lines = ['APPROVED SETUP PLAN (data, checked by the programmer — follow its clamping, work offset, zero and feature order):']
+  for (const op of plan.operations) {
+    lines.push(`Setup ${op.opNo}: ${op.machineType}; clamping: ${op.clampingMethod}${op.jawSizeMm != null ? ` (jaws ${op.jawSizeMm} mm)` : ''}; work offset ${op.workOffset}; zero: ${op.workZeroDescription}${op.stockDimensions ? `; stock ${op.stockDimensions}` : ''}`)
+    for (const f of op.features) {
+      if (f.status === 'NEEDS_CAM') {
+        lines.push(`  - ${f.id} [${f.type}] ${f.description} — DO NOT PROGRAM (CAM). Where it is machined, write exactly this block and nothing else for it:`)
+        lines.push(buildNcPlaceholder(f.id, f.description, f.toolRecommendation, f.cuttingStrategy).split('\n').map(l => `      ${l}`).join('\n'))
+      } else {
+        lines.push(`  - ${f.id} [${f.type}] ${f.description} — program it${f.toolRecommendation ? `; tool ${f.toolRecommendation}` : ''}${f.cuttingStrategy ? `; strategy ${f.cuttingStrategy}` : ''}`)
+      }
+    }
+  }
+  return lines.join('\n')
+}
+
+/**
+ * Makes sure every NEEDS_CAM feature of the plan has its placeholder block in the generated program: a block the
+ * AI left out is added before the program end (M30 / M02 / M2), so no CAM feature can silently go missing.
+ */
+export function ensureNcPlaceholders(code: string, plan: SetupPlan): string {
+  const missing = plan.operations.flatMap(op => op.features)
+    .filter(f => f.status === 'NEEDS_CAM' && !f.placeholderFilled && !code.includes(`NEEDS_CAM_PLACEHOLDER id=${f.id} `))
+  if (!missing.length) return code
+  const blocks = missing.map(f => buildNcPlaceholder(f.id, f.description, f.toolRecommendation, f.cuttingStrategy)).join('\n')
+  const lines = code.split(/\r?\n/)
+  let end = -1
+  lines.forEach((l, i) => { if (/^\s*(N\d+\s*)?M0?(30|2)(?!\d)/i.test(l)) end = i })
+  if (end < 0) return `${code.replace(/\s*$/, '')}\n${blocks}\n`
+  return [...lines.slice(0, end), blocks, ...lines.slice(end)].join('\n')
+}
+
+/**
+ * The comment block that marks a NEEDS_CAM feature in an NC program. The programmer replaces it with CAM code
+ * (fill-placeholder); while one is left a version cannot pass simulation or be proven.
  */
 export function buildNcPlaceholder(featureId: string, featureDesc: string, toolRecommendation: string | null, strategy: string | null): string {
   return [

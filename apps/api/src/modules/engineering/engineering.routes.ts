@@ -14,6 +14,7 @@ import {
   verifyDimensionsSchema, unverifyDimensionsSchema, importDimensionsSchema, applyDrawingFieldsSchema, dimensionTemplateQuery,
   dimensionBatchSchema,
   generateSetupPlanSchema, approveSetupPlanSchema, fillPlaceholderSchema, recordSimulationSchema, dncProgramNoSchema,
+  saveVersionCodeSchema,
 } from './engineering.validation'
 import { drawingController as drawing } from './controllers/drawing.controller'
 import { flowController as flow } from './controllers/flow.controller'
@@ -108,6 +109,9 @@ router.post('/nc-programs/:id/versions/:vId/revert-release', revert, validate({ 
 router.put('/nc-programs/:id/versions/:vId/set-current', edit, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.release)
 // Approve setup plan on a version
 router.post('/nc-programs/:id/versions/:vId/approve-setup-plan', edit, validate({ params: ncVersionParams, body: approveSetupPlanSchema }), ncProgram.approveSetupPlan)
+// Put the code into a draft version (kept with its setup plan): from the editor / AI, or the CAM system's file
+router.put('/nc-programs/:id/versions/:vId/code', edit, validate({ params: ncVersionParams, body: saveVersionCodeSchema }), ncProgram.saveVersionCode)
+router.post('/nc-programs/:id/versions/:vId/file', edit, ...uploadFile, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.uploadVersionFile)
 // Fill a NEEDS_CAM placeholder block
 router.post('/nc-programs/:id/versions/:vId/fill-placeholder', edit, validate({ params: ncVersionParams, body: fillPlaceholderSchema }), ncProgram.fillPlaceholder)
 // Simulation sign-off (file optional)

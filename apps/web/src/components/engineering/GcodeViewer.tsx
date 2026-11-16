@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Download, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -9,6 +9,7 @@ import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import { errorMessage } from '@/lib/platformApi'
 import { getFileUrl } from '@/lib/utils'
+import { useNcFile } from './useNcFile'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -129,19 +130,7 @@ function PlaceholderFillModal({
 export function GcodeViewer({ programId, versionId, filePath, programNo, controller }: GcodeViewerProps) {
   const [fillFeatureId, setFillFeatureId] = useState<string | null>(null)
   const fileUrl = getFileUrl(filePath)
-
-  // Fetch the NC file content
-  const { data: fileContent, isLoading, error } = useQuery({
-    queryKey: ['gcode-file', versionId, filePath],
-    queryFn: async () => {
-      if (!fileUrl) return ''
-      const res = await fetch(fileUrl)
-      if (!res.ok) throw new Error(`Failed to load file: ${res.statusText}`)
-      return res.text()
-    },
-    enabled: !!fileUrl,
-    staleTime: 60_000,
-  })
+  const { data: fileContent, isLoading, error } = useNcFile(versionId, filePath)
 
   if (!filePath) {
     return (
@@ -180,7 +169,8 @@ export function GcodeViewer({ programId, versionId, filePath, programNo, control
     if (startMatch) {
       currentPlaceholder = { featureId: startMatch[1], startLine: idx }
     }
-    if (currentPlaceholder && /;\s*={3,}\s*END_PLACEHOLDER\s*={3,}/i.test(line)) {
+    // End marker carries the id too: ; ===== END_PLACEHOLDER id=<featureId> =====
+    if (currentPlaceholder && /;\s*={3,}\s*END_PLACEHOLDER\b.*={3,}/i.test(line)) {
       placeholders.push({ ...currentPlaceholder, endLine: idx })
       currentPlaceholder = null
     }

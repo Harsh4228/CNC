@@ -1,6 +1,13 @@
 /**
- * Programmer verification workflow for one NC program version.
- * Steps: (1) Setup Plan → (2) G-code Review → (3) Simulation Sign-off → (4) Release
+ * Programmer verification workflow for one NC program version, the way shops work:
+ *   (1) Setup plan — AI suggestion (clamping, work zero, features), checked and approved by the programmer
+ *   (2) Code — from the CAM file, from the approved plan (AI, with a placeholder block per "Needs CAM" feature)
+ *       or typed; CAM placeholders filled with code posted from NX / Mastercam…
+ *   (3) Simulation — the programmer downloads the program, simulates it in their own software (NX, Vericut,
+ *       Mastercam, Fusion 360…) and records PASS / FAIL with a screenshot
+ *   (4) Prove on the machine (first piece OK) and release to the shop floor
+ * The server enforces the order: no PASS while placeholders are open, no prove without code, and — for a version
+ * with a setup plan — no prove without an approved plan and a passed simulation of exactly this code.
  */
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
@@ -14,6 +21,8 @@ import { AiProgress } from '@/components/shared/AiProgress'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { SetupPlanPanel } from '@/components/engineering/SetupPlanPanel'
 import { GcodeViewer } from '@/components/engineering/GcodeViewer'
+import { useNcFile } from '@/components/engineering/useNcFile'
+import { NcCodeSource } from '@/components/engineering/NcCodeSource'
 import { SetupSheetView } from '@/components/engineering/SetupSheetView'
 import { ToolOffsetSheetView } from '@/components/engineering/ToolOffsetSheetView'
 import { RevertButton } from '@/components/shared/EditMode'
@@ -25,10 +34,9 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/shared/FormField'
 import { toast } from '@/components/ui/use-toast'
-import { engineeringApi, runAiJob } from '@/lib/api'
+import { engineeringApi, masterApi, runAiJob } from '@/lib/api'
 import { errorMessage } from '@/lib/platformApi'
-import { MachineCombobox } from '@/components/shared/MachineCombobox'
-import { formatDateTime, cn } from '@/lib/utils'
+import { formatDateTime, getFileUrl, cn } from '@/lib/utils'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -46,10 +54,12 @@ interface NcVersionDetail {
   createdAt: string
   simulationStatus?: 'PASS' | 'FAIL' | null
   simulationTool?: string | null
+  simulationNote?: string | null
+  simulationScreenshotPath?: string | null
   simulationVerifiedAt?: string | null
   setupPlan?: unknown | null
+  setupPlanApprovedAt?: string | null
   source?: string | null
-  routingOperationId?: string | null
 }
 
 interface NcProgramDetail {
@@ -64,8 +74,18 @@ interface NcProgramDetail {
   versions: NcVersionDetail[]
 }
 
+interface MachineOption { id: string; code: string; name: string; machineType: string | null; isActive?: boolean }
+
 type SimTool = 'NX' | 'VERICUT' | 'MASTERCAM' | 'FUSION360' | 'OTHER'
 type SimStatus = 'PASS' | 'FAIL'
+
+const SIM_TOOLS: Array<{ value: SimTool; label: string }> = [
+  { value: 'NX', label: 'Siemens NX' },
+  { value: 'VERICUT', label: 'Vericut' },
+  { value: 'MASTERCAM', label: 'Mastercam' },
+  { value: 'FUSION360', label: 'Fusion 360' },
+  { value: 'OTHER', label: 'Other' },
+]
 
 const STATUS_MAP: Record<NcVersionStatus, { label: string; variant: 'secondary' | 'warning' | 'success' | 'outline' }> = {
   DRAFT: { label: 'Draft', variant: 'secondary' },
@@ -74,13 +94,15 @@ const STATUS_MAP: Record<NcVersionStatus, { label: string; variant: 'secondary' 
   OBSOLETE: { label: 'Obsolete', variant: 'outline' },
 }
 
+const SOURCE_LABEL: Record<string, string> = { UPLOAD: 'CAM file', AI: 'AI', MANUAL: 'Editor' }
+
 // ─── Step progress bar ────────────────────────────────────────────────────────
 
 const STEPS = [
   { id: 1, label: 'Setup Plan', icon: ClipboardList },
-  { id: 2, label: 'G-code Review', icon: Code2 },
+  { id: 2, label: 'Code', icon: Code2 },
   { id: 3, label: 'Simulation', icon: MonitorPlay },
-  { id: 4, label: 'Release', icon: Flag },
+  { id: 4, label: 'Prove & Release', icon: Flag },
 ]
 
 function ProgressBar({ activeStep }: { activeStep: number }) {
@@ -121,12 +143,13 @@ function ProgressBar({ activeStep }: { activeStep: number }) {
 
 // ─── Simulation form ──────────────────────────────────────────────────────────
 
-function SimulationForm({ programId, versionId }: { programId: string; versionId: string }) {
+function SimulationForm({ programId, versionId, openPlaceholders }: { programId: string; versionId: string; openPlaceholders: string[] }) {
   const qc = useQueryClient()
   const [simStatus, setSimStatus] = useState<SimStatus>('PASS')
   const [simTool, setSimTool] = useState<SimTool>('NX')
   const [simNote, setSimNote] = useState('')
   const [screenshot, setScreenshot] = useState<File | null>(null)
+  const passBlocked = simStatus === 'PASS' && openPlaceholders.length > 0
 
   const recordMutation = useMutation({
     mutationFn: () => {
@@ -134,12 +157,18 @@ function SimulationForm({ programId, versionId }: { programId: string; versionId
       fd.append('status', simStatus)
       fd.append('tool', simTool)
       if (simNote) fd.append('note', simNote)
-      if (screenshot) fd.append('screenshot', screenshot)
+      // The upload middleware takes the file from the "file" field
+      if (screenshot) fd.append('file', screenshot)
       return engineeringApi.recordSimulation(programId, versionId, fd)
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['nc-version-detail'] })
-      toast({ title: `Simulation recorded as ${simStatus}`, description: simStatus === 'PASS' ? 'You can now mark this version as proven.' : 'Fix the issues and re-run simulation.' })
+      setScreenshot(null)
+      setSimNote('')
+      toast({
+        title: `Simulation recorded as ${simStatus}`,
+        description: simStatus === 'PASS' ? 'Make the first piece on the machine, then mark the version proven.' : 'Correct the program and simulate it again.',
+      })
     },
     onError: (e: unknown) => toast({ title: 'Failed to record simulation', description: errorMessage(e), variant: 'destructive' }),
   })
@@ -147,11 +176,14 @@ function SimulationForm({ programId, versionId }: { programId: string; versionId
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-sm">Record Simulation Result</CardTitle>
+        <CardTitle className="text-sm">Record the simulation result</CardTitle>
+        <p className="text-xs text-muted-foreground">
+          Download the program (G-code tab), run it in your simulation software with the machine, fixture and stock, then record what it showed.
+        </p>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FormField label="Simulation Result" required>
+          <FormField label="Simulation result" required>
             <div className="flex gap-3">
               {(['PASS', 'FAIL'] as SimStatus[]).map(s => (
                 <label key={s} className="flex items-center gap-2 cursor-pointer">
@@ -169,43 +201,47 @@ function SimulationForm({ programId, versionId }: { programId: string; versionId
             </div>
           </FormField>
 
-          <FormField label="Simulation Tool" required>
+          <FormField label="Simulated in" required>
             <select
               value={simTool}
               onChange={e => setSimTool(e.target.value as SimTool)}
               className="h-9 w-full rounded-md border bg-background px-2 text-sm"
             >
-              {(['NX', 'VERICUT', 'MASTERCAM', 'FUSION360', 'OTHER'] as SimTool[]).map(t => (
-                <option key={t} value={t}>{t}</option>
-              ))}
+              {SIM_TOOLS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
             </select>
           </FormField>
 
           <FormField label="Note" className="sm:col-span-2">
             <Textarea
               value={simNote}
-              onChange={e => setSimNote(e.target.value)}
+              onChange={e => setSimNote(e.target.value.slice(0, 2000))}
               rows={2}
-              placeholder="Any collision warnings, optimisation notes…"
+              placeholder="Collisions, gouges, near misses, cycle time, optimisation notes…"
             />
           </FormField>
 
-          <FormField label="Screenshot (optional)" hint="PNG or JPG of the simulation result">
+          <FormField label="Screenshot / report (optional)" hint="PNG, JPG or PDF from the simulation">
             <Input
               type="file"
-              accept="image/png,image/jpeg,image/jpg"
+              accept="image/png,image/jpeg,application/pdf"
               onChange={e => setScreenshot(e.target.files?.[0] ?? null)}
             />
           </FormField>
         </div>
 
+        {passBlocked && (
+          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            {openPlaceholders.length} CAM placeholder(s) are still in the program ({openPlaceholders.join(', ')}) — fill them in the G-code tab before recording a PASS.
+          </p>
+        )}
+
         <div className="flex justify-end">
           <Button
-            disabled={recordMutation.isPending}
+            disabled={recordMutation.isPending || passBlocked}
             onClick={() => recordMutation.mutate()}
             className={cn(simStatus === 'PASS' ? '' : 'bg-red-600 hover:bg-red-700')}
           >
-            {recordMutation.isPending ? 'Saving…' : `Record Simulation ${simStatus}`}
+            {recordMutation.isPending ? 'Saving…' : `Record simulation ${simStatus}`}
           </Button>
         </div>
       </CardContent>
@@ -225,16 +261,26 @@ export default function NcVersionDetail() {
   const [tab, setTab] = useState('plan')
 
   // Program + version detail
-  const { data: program, isLoading } = useQuery<NcProgramDetail>({
+  const { data: program, isLoading, isError, refetch } = useQuery<NcProgramDetail>({
     queryKey: ['nc-version-detail', versionId, programId],
-    queryFn: async () => {
-      const p = await engineeringApi.getNCProgram(programId!)
-      return p
-    },
+    queryFn: () => engineeringApi.getNCProgram(programId!),
     enabled: !!programId,
   })
 
   const version = program?.versions.find(v => v.id === versionId)
+  const { openPlaceholders } = useNcFile(versionId!, version?.filePath ?? null)
+
+  // Machines for the setup plan: this program's machine type first
+  const { data: machines = [] } = useQuery({
+    queryKey: ['machines-all'],
+    queryFn: () => masterApi.getMachines({ page: 1, limit: 500 }),
+    select: (d: unknown) => (Array.isArray(d) ? d : (d as { items?: MachineOption[] })?.items ?? []) as MachineOption[],
+    staleTime: 5 * 60_000,
+  })
+  const machineType = (program?.machineType ?? '').toUpperCase()
+  const sortedMachines = machines
+    .filter(m => m.isActive !== false)
+    .sort((a, b) => Number(b.machineType === machineType) - Number(a.machineType === machineType))
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['nc-version-detail', versionId, programId] })
@@ -244,25 +290,24 @@ export default function NcVersionDetail() {
 
   const err = (e: unknown) => toast({ title: 'Error', description: errorMessage(e), variant: 'destructive' })
 
-  // Generate setup plan (AI job)
+  // Setup plan for THIS version (AI job) — a suggestion until the programmer approves it
   const generateSetupPlan = useMutation({
     mutationFn: () => {
-      const routingOpId = version?.routingOperationId ?? program?.routingOperationId
-      if (!routingOpId) throw new Error('No routing operation linked to this version.')
+      const routingOpId = program?.routingOperationId
+      if (!routingOpId) throw new Error('No routing operation linked to this program.')
       setSetupElapsed(0)
       return runAiJob<unknown>(
-        () => engineeringApi.generateSetupPlan(routingOpId, { machineId: machineId || null }),
+        () => engineeringApi.generateSetupPlan(routingOpId, { machineId: machineId || null, ncVersionId: versionId }),
         setSetupElapsed,
       )
     },
     onSuccess: () => {
       refresh()
-      toast({ title: 'Setup plan ready', description: 'Review the plan and approve it to continue.' })
+      toast({ title: 'Setup plan ready', description: 'Check it, correct what is wrong and approve it.' })
     },
     onError: (e: unknown) => toast({ title: 'Setup plan generation failed', description: errorMessage(e), variant: 'destructive' }),
   })
 
-  // Prove and release
   const prove = useMutation({
     mutationFn: () => engineeringApi.proveNcVersion(programId!, versionId!),
     onSuccess: () => { refresh(); toast({ title: 'Marked as proven', description: 'Release it to hand it to the shop floor.' }) },
@@ -281,18 +326,17 @@ export default function NcVersionDetail() {
     onError: err,
   })
 
-  // Determine active workflow step
-  const activeStep = (() => {
-    if (!version?.setupPlan) return 1
-    // Count open placeholders — simple proxy: if file exists and plan is approved, go to step 2
-    if (version.status === 'RELEASED') return 4
-    if (version.simulationStatus === 'PASS') return 4
-    if (version.setupPlan) return 3
-    return 2
-  })()
-
   if (isLoading) {
     return <MachineLoader label="Loading version…" className="min-h-[calc(100dvh-10rem)]" />
+  }
+
+  if (isError) {
+    return (
+      <div className="p-8 text-center text-sm text-muted-foreground space-y-2">
+        <p>The version could not be loaded.</p>
+        <Button variant="outline" size="sm" onClick={() => refetch()}>Try again</Button>
+      </div>
+    )
   }
 
   if (!program || !version) {
@@ -305,9 +349,28 @@ export default function NcVersionDetail() {
   }
 
   const s = STATUS_MAP[version.status] ?? STATUS_MAP.DRAFT
+  const isDraft = version.status === 'DRAFT'
+  const hasPlan = !!version.setupPlan
+  const planApproved = !!version.setupPlanApprovedAt
+  const hasCode = !!version.filePath
+  const simPassed = version.simulationStatus === 'PASS'
 
-  const canProve = version.status === 'DRAFT' && version.simulationStatus === 'PASS'
+  // Same rules as the server (ncProgramVersions.proveNcVersion)
+  const proveBlocker = !hasCode ? 'Put the code in first'
+    : openPlaceholders.length ? `Fill the ${openPlaceholders.length} CAM placeholder(s) first`
+    : hasPlan && !planApproved ? 'Approve the setup plan first'
+    : hasPlan && !simPassed ? 'Record a passed simulation first'
+    : null
+  const canProve = isDraft && !proveBlocker
   const canRelease = version.status === 'PROVEN'
+
+  const activeStep = version.status === 'RELEASED' || version.status === 'OBSOLETE' ? 5
+    : version.status === 'PROVEN' ? 4
+    : hasPlan && !planApproved ? 1
+    : !hasCode && !hasPlan ? 1
+    : !hasCode || openPlaceholders.length ? 2
+    : !simPassed && hasPlan ? 3
+    : 4
 
   return (
     <div>
@@ -324,6 +387,7 @@ export default function NcVersionDetail() {
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             <Badge variant={s.variant}>{s.label}</Badge>
+            {version.source && <Badge variant="outline" className="text-xs">Code: {SOURCE_LABEL[version.source] ?? version.source}</Badge>}
             {version.simulationStatus === 'PASS' && (
               <Badge variant="success" className="text-xs">
                 Sim PASS{version.simulationTool ? ` (${version.simulationTool})` : ''}
@@ -336,10 +400,8 @@ export default function NcVersionDetail() {
         }
       />
 
-      {/* 4-step progress bar */}
       <ProgressBar activeStep={activeStep} />
 
-      {/* Main tabs */}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="mb-4">
           <TabsTrigger value="plan"><ClipboardList className="mr-1 h-3.5 w-3.5" />Setup Plan</TabsTrigger>
@@ -350,19 +412,26 @@ export default function NcVersionDetail() {
 
         {/* ── Step 1: Setup Plan ── */}
         <TabsContent value="plan" className="space-y-4">
-          {!version.setupPlan && !generateSetupPlan.isPending && (
+          {!hasPlan && !isDraft && (
+            <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">This version was made without a setup plan.</p>
+          )}
+          {!hasPlan && isDraft && !generateSetupPlan.isPending && (
             <Card>
               <CardContent className="pt-6 space-y-4">
                 <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground space-y-3">
-                  <p>Generate a structured setup plan from the linked drawing, dimensions, and routing. The AI produces clamping, work offset, and feature-by-feature breakdown.</p>
+                  <p>Generate a setup plan from the linked drawing, dimensions and routing: clamping, work offset and zero, and each feature marked as programmable here or needing CAM. It is a suggestion — you check and approve it. Without a plan you can still put the code in on the G-code tab.</p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <FormField label="Machine (optional)" hint="Defaults to any machine of the right type">
-                      <MachineCombobox
-                        addNew
+                      <select
                         value={machineId}
-                        onChange={setMachineId}
-                        placeholder={`Any ${program.machineType ?? 'machine'}`}
-                      />
+                        onChange={e => setMachineId(e.target.value)}
+                        className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                      >
+                        <option value="">Any {program.machineType ?? 'machine'}</option>
+                        {sortedMachines.map(m => (
+                          <option key={m.id} value={m.id}>{m.code} — {m.name}</option>
+                        ))}
+                      </select>
                     </FormField>
                   </div>
                   <Button
@@ -380,82 +449,82 @@ export default function NcVersionDetail() {
             <AiProgress label="Generating setup plan…" elapsedSec={setupElapsed} />
           )}
 
-          {!!version.setupPlan && (
+          {hasPlan && (
             <SetupPlanPanel
               programId={programId!}
               versionId={versionId!}
               setupPlan={version.setupPlan}
-              approved={true}
+              approved={planApproved}
+              readOnly={!isDraft}
               onApproved={refresh}
             />
           )}
         </TabsContent>
 
-        {/* ── Step 2: G-code Review ── */}
+        {/* ── Step 2: Code ── */}
         <TabsContent value="gcode" className="space-y-4">
-          {!version.setupPlan && (
-            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
-              Complete the setup plan first (Step 1) before reviewing the G-code.
-            </div>
+          {isDraft && (
+            <NcCodeSource
+              programId={programId!}
+              versionId={versionId!}
+              routingOperationId={program.routingOperationId ?? null}
+              programNo={program.programNo}
+              controller={program.controller ?? null}
+              hasCode={hasCode}
+              hasPlan={hasPlan}
+              planApproved={planApproved}
+            />
           )}
-          <GcodeViewer
-            programId={programId!}
-            versionId={versionId!}
-            filePath={version.filePath}
-            programNo={program.programNo}
-            controller={program.controller}
-          />
+          {hasCode && (
+            <GcodeViewer
+              programId={programId!}
+              versionId={versionId!}
+              filePath={version.filePath}
+              programNo={program.programNo}
+              controller={program.controller}
+            />
+          )}
         </TabsContent>
 
-        {/* ── Step 3: Simulation Sign-off ── */}
+        {/* ── Step 3: Simulation (in the programmer's own software) ── */}
         <TabsContent value="simulation" className="space-y-4">
-          {/* Current status */}
           {version.simulationStatus && (
             <div className={cn(
-              'rounded-md border px-3 py-2 text-sm flex items-center gap-3',
-              version.simulationStatus === 'PASS'
-                ? 'border-green-300 bg-green-50 text-green-800'
-                : 'border-red-300 bg-red-50 text-red-800',
+              'rounded-md border px-3 py-2 text-sm flex items-start gap-3',
+              simPassed ? 'border-green-300 bg-green-50 text-green-800' : 'border-red-300 bg-red-50 text-red-800',
             )}>
-              {version.simulationStatus === 'PASS'
-                ? <Check className="h-4 w-4 shrink-0" />
-                : <AlertTriangle className="h-4 w-4 shrink-0" />}
-              <div>
+              {simPassed ? <Check className="h-4 w-4 shrink-0 mt-0.5" /> : <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />}
+              <div className="space-y-0.5">
                 <p className="font-medium">
                   Simulation {version.simulationStatus}
-                  {version.simulationTool ? ` — ${version.simulationTool}` : ''}
+                  {version.simulationTool ? ` — ${SIM_TOOLS.find(t => t.value === version.simulationTool)?.label ?? version.simulationTool}` : ''}
                 </p>
-                {version.simulationVerifiedAt && (
-                  <p className="text-xs opacity-80">Recorded {formatDateTime(version.simulationVerifiedAt)}</p>
+                {version.simulationVerifiedAt && <p className="text-xs opacity-80">Recorded {formatDateTime(version.simulationVerifiedAt)}</p>}
+                {version.simulationNote && <p className="text-xs">{version.simulationNote}</p>}
+                {version.simulationScreenshotPath && (
+                  <a href={getFileUrl(version.simulationScreenshotPath) ?? undefined} target="_blank" rel="noreferrer" className="text-xs underline">
+                    Open screenshot / report
+                  </a>
                 )}
               </div>
             </div>
           )}
 
-          {/* Re-record or first time */}
-          <SimulationForm programId={programId!} versionId={versionId!} />
+          {!hasCode ? (
+            <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">Put the code in first (G-code tab) — then simulate it.</p>
+          ) : (isDraft || version.status === 'PROVEN') && (
+            <SimulationForm programId={programId!} versionId={versionId!} openPlaceholders={openPlaceholders} />
+          )}
 
-          {canProve && (
-            <div className="rounded-md border border-green-200 bg-green-50 p-3 text-sm flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Check className="h-4 w-4 text-green-600" />
-                <p className="text-green-800">Simulation passed — ready to mark as proven after first piece is OK on the machine.</p>
-              </div>
-              <Button
-                size="sm"
-                disabled={prove.isPending}
-                onClick={() => window.confirm(`Mark v${version.version} as proven? Do this after the first piece was made OK on the machine.`) && prove.mutate()}
-              >
-                <FlaskConical className="mr-1 h-3.5 w-3.5" />{prove.isPending ? 'Saving…' : 'Mark Proven'}
-              </Button>
-            </div>
+          {isDraft && simPassed && (
+            <p className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+              Simulation passed — make the first piece on the machine, then use <strong>Mark Proven</strong> on the Sheets & Release tab.
+            </p>
           )}
         </TabsContent>
 
-        {/* ── Step 4: Sheets & Release ── */}
+        {/* ── Step 4: Sheets, prove & release ── */}
         <TabsContent value="sheets" className="space-y-4">
-          {/* Status card */}
           <Card>
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -472,20 +541,21 @@ export default function NcVersionDetail() {
               <p>Created {formatDateTime(version.createdAt)}</p>
               {version.provenAt && <p>Proven {formatDateTime(version.provenAt)}</p>}
               {version.releasedAt && <p>Released {formatDateTime(version.releasedAt)}</p>}
+              {isDraft && proveBlocker && <p className="text-amber-700">{proveBlocker} — then it can be proven on the machine.</p>}
 
               <div className="flex flex-wrap gap-2 pt-3">
-                {version.status === 'DRAFT' && (
+                {isDraft && (
                   <Button
                     variant="outline"
                     size="sm"
                     disabled={prove.isPending || !canProve}
-                    title={!canProve ? 'Simulation must pass before proving' : undefined}
-                    onClick={() => window.confirm(`Mark v${version.version} as proven?`) && prove.mutate()}
+                    title={proveBlocker ?? undefined}
+                    onClick={() => window.confirm(`Mark v${version.version} as proven? Do this after the first piece was made OK on the machine.`) && prove.mutate()}
                   >
                     <FlaskConical className="mr-1 h-3.5 w-3.5" />{prove.isPending ? 'Saving…' : 'Mark Proven'}
                   </Button>
                 )}
-                {version.status === 'PROVEN' && canRelease && (
+                {canRelease && (
                   <Button
                     size="sm"
                     disabled={release.isPending}
@@ -507,13 +577,11 @@ export default function NcVersionDetail() {
             </CardContent>
           </Card>
 
-          {/* Setup sheet */}
           <div>
             <h3 className="text-sm font-semibold mb-3">Setup Sheet</h3>
             <SetupSheetView programId={programId!} versionId={versionId!} />
           </div>
 
-          {/* Tool offset sheet */}
           <div>
             <h3 className="text-sm font-semibold mb-3">Tool Offset Sheet</h3>
             <ToolOffsetSheetView programId={programId!} versionId={versionId!} />

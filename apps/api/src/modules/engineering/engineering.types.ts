@@ -61,6 +61,15 @@ export const versionColumns = {
   provenAt: ncProgramVersions.provenAt,
   releasedAt: ncProgramVersions.releasedAt,
   createdAt: ncProgramVersions.createdAt,
+  // Programmer workflow (setup plan → code → simulation): the version page shows and gates on these
+  source: ncProgramVersions.source,
+  setupPlan: ncProgramVersions.setupPlan,
+  setupPlanApprovedAt: ncProgramVersions.setupPlanApprovedAt,
+  simulationStatus: ncProgramVersions.simulationStatus,
+  simulationTool: ncProgramVersions.simulationTool,
+  simulationNote: ncProgramVersions.simulationNote,
+  simulationScreenshotPath: ncProgramVersions.simulationScreenshotPath,
+  simulationVerifiedAt: ncProgramVersions.simulationVerifiedAt,
 }
 
 export const ppapColumns = {

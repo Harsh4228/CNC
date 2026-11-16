@@ -372,6 +372,13 @@
       "when": 1794850000000,
       "tag": "0052_nc_phase_d",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1794855376331,
+      "tag": "0053_nc_setup_plan_approval",
+      "breakpoints": true
     }
   ]
 }
