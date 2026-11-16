@@ -36,6 +36,7 @@ import {
   type AiExtractResult,
 } from '@/services/ai.service'
 import { tenantUploadDir } from '@/platform/uploads'
+import { addNcVersion } from './ncProgramVersions'
 import {
   resolveDrawing, resolveDimension, pickVariant, normalizeTable, type DefaultTolerances, type GaugeRow, type ResolvedDimension, type SizeTable,
 } from '@/services/drawingNormalize'
@@ -799,7 +800,7 @@ export const generateNcCodeForOperation = async (routingOperationId: string, opt
  * Loads ALL data from the DB — the AI prompt is built entirely from DB rows.
  * Never puts client-provided text into the prompt as instructions.
  */
-export const generateSetupPlanForOperation = async (routingOperationId: string, opts: { machineId?: string | null } = {}) => {
+export const generateSetupPlanForOperation = async (routingOperationId: string, opts: { machineId?: string | null; userId?: string } = {}) => {
   if (!isAiConfigured()) throw new AppError('AI is not available for your company. Ask SpindleIQ support to switch it on.', 503)
 
   const [op] = await db
@@ -868,11 +869,25 @@ export const generateSetupPlanForOperation = async (routingOperationId: string, 
     dimensions: dims.sort(balloonOrder),
   })
 
+  // Create a DRAFT NC version so the programmer has somewhere to navigate to
+  const programRef = `${op.itemCode}-OP${op.sequence}`
+  const { programId, version } = await db.transaction(tx => addNcVersion(tx, {
+    routingOperationId,
+    programNo: programRef,
+    filePath: null,
+    machineId: opts.machineId ?? null,
+    notes: 'AI setup plan generated — review and generate NC code',
+    setupPlan: setupPlan as unknown as Record<string, unknown>,
+    userId: opts.userId ?? '',
+  }))
+
   return {
     setupPlan,
     operationId: routingOperationId,
     opName: op.operationName ?? 'Operation',
     itemId: op.itemId,
+    programId,
+    versionId: version.id,
   }
 }
 

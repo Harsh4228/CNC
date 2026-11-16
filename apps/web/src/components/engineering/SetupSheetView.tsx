@@ -56,9 +56,19 @@ export function SetupSheetView({ programId, versionId }: SetupSheetViewProps) {
 
   return (
     <div className="space-y-4">
+      <style>{`
+        @media print {
+          .no-print { display: none !important; }
+          body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; line-height: 1.4; color: #000; }
+          * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          table { border-collapse: collapse; width: 100%; }
+          th, td { border: 1px solid #ccc; padding: 4px 8px; }
+          thead { background: #f0f0f0 !important; }
+        }
+      `}</style>
       {/* Print button */}
-      <div className="flex justify-end print:hidden">
-        <Button variant="outline" size="sm" onClick={() => window.print()}>
+      <div className="flex justify-end print:hidden no-print">
+        <Button variant="outline" size="sm" className="no-print" onClick={() => window.print()}>
           <Printer className="mr-1 h-3.5 w-3.5" />Print Setup Sheet
         </Button>
       </div>

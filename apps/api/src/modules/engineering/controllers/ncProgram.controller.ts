@@ -270,7 +270,7 @@ export const ncProgramController = {
       const { opId } = req.params
       const { machineId } = req.body as { machineId?: string | null }
       const { userId } = req.user!
-      success(res, startAiJob('setup-plan', userId, () => generateSetupPlanForOperation(opId, { machineId })), 'Setup plan generation started', 202)
+      success(res, startAiJob('setup-plan', userId, () => generateSetupPlanForOperation(opId, { machineId, userId })), 'Setup plan generation started', 202)
     } catch (err) { next(err) }
   },
 

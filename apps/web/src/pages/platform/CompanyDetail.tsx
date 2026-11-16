@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Copy, KeyRound, Loader2, Lock, Pencil } from 'lucide-react'
@@ -35,6 +35,14 @@ interface PlanState {
 const toInput = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 10) : '')
 const limitOf = (v: string) => (v.trim() === '' ? null : Math.max(1, Math.floor(Number(v))))
 
+const PLAN_STORAGE_DEFAULTS: Record<string, number> = {
+  STARTER: 10, Starter: 10,
+  PROFESSIONAL: 50, Professional: 50,
+  ENTERPRISE: 200, Enterprise: 200,
+  TRIAL: 5, Trial: 5,
+  PILOT: 20, Pilot: 20,
+}
+
 function PlanForm({ value, onChange, modules, features, approving }: {
   value: PlanState
   onChange: (v: PlanState) => void
@@ -42,6 +50,21 @@ function PlanForm({ value, onChange, modules, features, approving }: {
   features: FeatureDef[]
   approving: boolean
 }) {
+  const prevPlan = useRef(value.plan)
+  const [storageAutoFilled, setStorageAutoFilled] = useState(false)
+
+  useEffect(() => {
+    if (value.plan === prevPlan.current) return
+    prevPlan.current = value.plan
+    const defaultGb = PLAN_STORAGE_DEFAULTS[value.plan.trim()]
+    if (defaultGb !== undefined && value.storageLimitGb.trim() === '') {
+      onChange({ ...value, storageLimitGb: String(defaultGb) })
+      setStorageAutoFilled(true)
+    } else {
+      setStorageAutoFilled(false)
+    }
+  }, [value.plan]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const toggleFeature = (key: string) => {
     const next = new Set(value.disabled)
     if (next.has(key)) next.delete(key)
@@ -84,7 +107,16 @@ function PlanForm({ value, onChange, modules, features, approving }: {
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="sg">Storage limit (GB)</Label>
-          <Input id="sg" inputMode="numeric" value={value.storageLimitGb} onChange={(e) => set({ storageLimitGb: e.target.value.replace(/\D/g, '') })} placeholder="Unlimited" />
+          <Input
+            id="sg"
+            inputMode="numeric"
+            value={value.storageLimitGb}
+            onChange={(e) => { set({ storageLimitGb: e.target.value.replace(/\D/g, '') }); setStorageAutoFilled(false) }}
+            placeholder="Unlimited"
+          />
+          {storageAutoFilled && (
+            <p className="text-xs text-muted-foreground">Auto-filled from plan name</p>
+          )}
         </div>
       </div>
 

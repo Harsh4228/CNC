@@ -16,11 +16,12 @@ export type NcVersionStatus = 'DRAFT' | 'PROVEN' | 'RELEASED' | 'OBSOLETE'
 export interface NewNcVersion {
   routingOperationId: string
   programNo: string
-  filePath: string
+  filePath: string | null
   machineId?: string | null
   controller?: string | null
   description?: string | null
   notes?: string | null
+  setupPlan?: Record<string, unknown> | null
   userId: string
 }
 
@@ -74,6 +75,7 @@ export const addNcVersion = async (tx: Db, v: NewNcVersion) => {
   const [version] = await tx.insert(ncProgramVersions).values({
     ncProgramId: programId, version: (latest?.version ?? 0) + 1, filePath: v.filePath,
     notes: v.notes ?? null, createdBy: v.userId, status: 'DRAFT', isCurrent: false,
+    ...(v.setupPlan !== undefined && { setupPlan: v.setupPlan }),
   }).returning()
   await tx.update(routingOperations).set({ ncProgramRef: v.programNo }).where(eq(routingOperations.id, v.routingOperationId))
   return { programId, programNo: v.programNo, version }

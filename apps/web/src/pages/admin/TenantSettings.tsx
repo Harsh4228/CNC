@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useEffect, useRef, useState } from 'react'
-import { Save, Building2, Upload, X } from 'lucide-react'
+import { Save, Building2, Upload, X, HardDrive } from 'lucide-react'
 import { LogoCropper } from '@/components/shared/LogoCropper'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { FormField } from '@/components/shared/FormField'
@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Separator } from '@/components/ui/separator'
 import { toast } from '@/components/ui/use-toast'
@@ -257,6 +258,37 @@ export default function TenantSettings() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Storage usage card */}
+      {(settings as any)?.storageUsedBytes != null && (() => {
+        const usedBytes: number = (settings as any).storageUsedBytes
+        const limitGb: number | null = (settings as any).storageLimitGb ?? null
+        const usedGb = usedBytes / (1024 * 1024 * 1024)
+        const pct = limitGb ? Math.min(100, (usedGb / limitGb) * 100) : null
+        const color = pct == null ? '' : pct >= 95 ? 'bg-destructive' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'
+        return (
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center gap-2">
+                <HardDrive className="h-5 w-5" />
+                <CardTitle>Storage</CardTitle>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <p className="text-sm text-muted-foreground">
+                {limitGb
+                  ? <><span className="font-semibold text-foreground">{usedGb.toFixed(2)} GB</span> used of {limitGb} GB</>
+                  : <><span className="font-semibold text-foreground">{usedGb.toFixed(2)} GB</span> used</>}
+              </p>
+              {pct != null && (
+                <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div className={`h-full rounded-full transition-all ${color}`} style={{ width: `${pct}%` }} />
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )
+      })()}
 
       <OperatorAvatarCard />
 

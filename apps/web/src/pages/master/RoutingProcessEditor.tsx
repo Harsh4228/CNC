@@ -183,6 +183,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
         settingApprovalRequired: kind === 'MACHINE' && op.settingApprovalRequired !== false,
         firstOffQty: null,
         ncProgramRef: mc(op.ncProgramRef),
+        dncProgramNo: mc(op.dncProgramNo || null),
         sequence: i + 1,
         tools: kind !== 'MACHINE' ? [] : op.tools.filter(t => t.toolId).map(t => ({
           toolId: t.toolId,
@@ -651,6 +652,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   <TabsContent value="process" className="mt-3 space-y-3">
                     {kind === 'MACHINE' && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                       {field('NC program ref', <Input className={`h-9 font-mono text-sm ${ed}`} value={op.ncProgramRef ?? ''} onChange={e => updateOp(opIndex, 'ncProgramRef', e.target.value)} placeholder="O1234" disabled={readOnly} />)}
+                      {field('DNC Program No.', <Input className={`h-9 font-mono text-sm ${ed}`} value={op.dncProgramNo ?? ''} onChange={e => updateOp(opIndex, 'dncProgramNo', e.target.value)} placeholder="e.g. O1234 or PRG001" maxLength={100} disabled={readOnly} />)}
                       {field('Fixture / jig code', <Input className={`h-9 text-sm ${ed}`} value={op.fixtureCode ?? ''} onChange={e => updateOp(opIndex, 'fixtureCode', e.target.value)} placeholder="JIG-001" disabled={readOnly} />)}
                       {field('Cutting speed (m/min)', <Input className={`h-9 text-sm ${ed}`} type="number" value={op.cuttingSpeedMmin ?? ''} onChange={e => updateOp(opIndex, 'cuttingSpeedMmin', e.target.value)} disabled={readOnly} />)}
                       {field('Spindle RPM', <Input className={`h-9 text-sm ${ed}`} type="number" value={op.spindleRpm ?? ''} onChange={e => updateOp(opIndex, 'spindleRpm', e.target.value)} disabled={readOnly} />)}

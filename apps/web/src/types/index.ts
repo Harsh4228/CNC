@@ -554,6 +554,8 @@ export interface RoutingOperation {
   /** Pieces in the trial batch (blank = shop default, 5) */
   firstOffQty?: number | null
   ncProgramRef?: string
+  /** DNC machine program number (MACHINE steps only) */
+  dncProgramNo?: string | null
   tools?: OperationTool[]
   gauges?: OperationGauge[]
 }

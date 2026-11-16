@@ -9,7 +9,13 @@ import { currentTenant } from '@/platform/context'
 export const tenantSettingsController = {
   get: async (_req: Request, res: Response, next: NextFunction) => {
     try {
-      success(res, await getTenantSettings())
+      const settings = await getTenantSettings()
+      const t = currentTenant()
+      success(res, {
+        ...settings,
+        storageLimitGb: t.storageLimitGb,
+        storageUsedBytes: t.storageUsedBytes,
+      })
     } catch (err) { next(err) }
   },
 
