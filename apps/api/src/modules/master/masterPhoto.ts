@@ -30,8 +30,7 @@ const photoController = (table: typeof tools | typeof cuttingInserts, what: stri
         if (before && before !== stored) await removeFile(before)
         success(res, { imageUrl: stored }, 'Photo saved')
       } catch (err) {
-        // A refused file is not kept (the upload middleware also removes it on an error answer)
-        if (file) await removeFile(file.path)
+        // A refused file is not kept: the upload middleware deletes it on an error answer (it was never counted)
         next(err)
       }
     },

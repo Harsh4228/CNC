@@ -37,8 +37,7 @@ export const userPhoto = {
       await auditSafely({ userId: req.user!.userId, action: 'USER_PHOTO_SET', entityType: 'user', entityId: req.params.id, ipAddress: req.ip ?? null })
       success(res, { photoUrl: stored }, 'Photo saved')
     } catch (err) {
-      // A refused file is not kept
-      if (file) await removeFile(file.path)
+      // A refused file is not kept: the upload middleware deletes it on an error answer (it was never counted)
       next(err)
     }
   },

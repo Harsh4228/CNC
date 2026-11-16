@@ -22,6 +22,8 @@ export interface NewNcVersion {
   description?: string | null
   notes?: string | null
   setupPlan?: Record<string, unknown> | null
+  /** Where the code came from: UPLOAD (CAM file), AI, MANUAL (typed in the editor) */
+  source?: 'UPLOAD' | 'AI' | 'MANUAL' | null
   userId: string
 }
 
@@ -76,6 +78,7 @@ export const addNcVersion = async (tx: Db, v: NewNcVersion) => {
     ncProgramId: programId, version: (latest?.version ?? 0) + 1, filePath: v.filePath,
     notes: v.notes ?? null, createdBy: v.userId, status: 'DRAFT', isCurrent: false,
     ...(v.setupPlan !== undefined && { setupPlan: v.setupPlan }),
+    source: v.source ?? null,
   }).returning()
   await tx.update(routingOperations).set({ ncProgramRef: v.programNo }).where(eq(routingOperations.id, v.routingOperationId))
   return { programId, programNo: v.programNo, version }

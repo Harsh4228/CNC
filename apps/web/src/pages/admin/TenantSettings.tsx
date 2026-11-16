@@ -63,6 +63,8 @@ export default function TenantSettings() {
     queryKey: ['tenant-settings'],
     queryFn: adminApi.getTenantSettings,
   })
+  // Storage the company uses (sent with the settings; set by the plan, not editable here)
+  const storage = settings as { storageUsedBytes?: number; storageLimitGb?: number | null } | undefined
 
   const { data: modules, isLoading: modulesLoading } = useQuery({
     queryKey: ['module-toggles'],
@@ -260,9 +262,9 @@ export default function TenantSettings() {
       </div>
 
       {/* Storage usage card */}
-      {(settings as any)?.storageUsedBytes != null && (() => {
-        const usedBytes: number = (settings as any).storageUsedBytes
-        const limitGb: number | null = (settings as any).storageLimitGb ?? null
+      {storage?.storageUsedBytes != null && (() => {
+        const usedBytes = storage.storageUsedBytes
+        const limitGb = storage.storageLimitGb ?? null
         const usedGb = usedBytes / (1024 * 1024 * 1024)
         const pct = limitGb ? Math.min(100, (usedGb / limitGb) * 100) : null
         const color = pct == null ? '' : pct >= 95 ? 'bg-destructive' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'
