@@ -2,6 +2,7 @@
 // Wire with validate() / validateQuery() / validateParams() from @/middleware/validate
 // Upload routes are multipart: every body field arrives as a string, so run validate() after multer.
 import { z } from 'zod'
+import { SIM_CHECKS, type SimCheckKey } from './ncVerification'
 import { ppapStatusEnum, drawingTypeEnum } from '@/db/schema'
 import { uuid, optUuid, reqText, optText, optDate, bool, idParams, uuidParams, listQueryWith, emptyObject } from '@/utils/validation'
 import { createItemSchema } from '@/modules/master/master.validation'
@@ -277,10 +278,29 @@ export const approveSetupPlanSchema = z.object({
         placeholderFilled: z.boolean(),
       })).max(50),
       notes: z.string().max(1000).nullable(),
+      // How the part is held and zeroed (older plans may not have these)
+      locatingSurfaces: z.string().max(500).optional(),
+      clampPoints: z.string().max(1000).optional(),
+      zeroMeasuringMethod: z.enum(['PROBE', 'EDGE_FINDER', 'TOUCH_OFF', 'DIAL_INDICATOR', 'OTHER']).optional(),
+      fixtureSuggestion: z.string().max(200).nullable().optional(),
+      fixtureId: z.string().uuid().nullable().optional(),
+      fixtureCode: z.string().max(50).nullable().optional(),
+      fixtureName: z.string().max(255).nullable().optional(),
+      tools: z.array(z.object({
+        toolNo: z.string().max(20),
+        description: z.string().max(300),
+        holder: z.string().max(200).nullable(),
+        stickOutMm: z.number().min(0).max(2000).nullable(),
+        notes: z.string().max(500).nullable(),
+        toolId: z.string().uuid().nullable().optional(),
+      })).max(60).optional(),
     })).min(1).max(10),
     programmingNotes: z.string().max(2000).nullable(),
   }),
 })
+
+// Fixtures for the setup plan picker (tool room fixtures in service)
+export const fixtureOptionsQuery = z.object({ search: z.string().trim().max(100).optional() })
 
 // Fill placeholder: G-code content only — printable ASCII + whitespace
 const GCODE_SAFE = /^[\x20-\x7E\t\r\n]*$/
@@ -294,10 +314,22 @@ export const fillPlaceholderSchema = z.object({
 
 // Simulation sign-off
 const SIM_TOOLS = ['NX', 'VERICUT', 'MASTERCAM', 'FUSION360', 'OTHER'] as const
+// Multipart form: the checklist arrives as JSON text ({"postedCode": true, …}); the handler checks it is complete
+const emptyField = z.literal('').transform(() => undefined)
+const simChecklist = z.union([
+  emptyField,
+  z.preprocess(
+    v => (typeof v === 'string' ? (() => { try { return JSON.parse(v) } catch { return v } })() : v),
+    z.object(Object.fromEntries(SIM_CHECKS.map(c => [c.key, z.boolean().optional()])) as Record<SimCheckKey, z.ZodOptional<z.ZodBoolean>>).strip(),
+  ),
+]).optional().nullable()
 export const recordSimulationSchema = z.object({
   status: z.enum(['PASS', 'FAIL']),
   tool: z.enum(SIM_TOOLS),
   note: z.string().max(2000).optional().nullable(),
+  /** The machine whose model the program was simulated on (required for a PASS) */
+  machineId: z.union([emptyField, z.string().uuid()]).optional().nullable(),
+  checklist: simChecklist,
 })
 
 // Code from the editor / AI into an existing draft version

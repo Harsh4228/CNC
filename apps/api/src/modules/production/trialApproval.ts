@@ -5,6 +5,7 @@
 //
 // Called from the production task controller (send) and from the setting approval controller (decide).
 import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { proveFromFirstOff } from '@/modules/engineering/ncProgramVersions'
 import { syncSettingObservations } from './taskMeasurements'
 import { db } from '@/config/database'
 import {
@@ -110,6 +111,8 @@ export const applySettingDecision = async (
     jobCardId: task.jobCardId, approvedBy: await employeeOfUser(tx, userId), approvedAt: now,
     status, rejectionReason: decision.approved ? null : decision.reason ?? null,
   })
+  // The run of an NC program sent for prove-out: this approval proves the program
+  if (decision.approved) await proveFromFirstOff(tx, task.id, userId)
   let rejected: { count: number; ncrNo: string | null; lowTools: { code: string; life: number }[] } = { count: 0, ncrNo: null, lowTools: [] }
   if (!decision.approved) {
     // A rejected setting means those pieces are rejected: they stop here and never move to the next operation

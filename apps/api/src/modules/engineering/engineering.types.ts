@@ -70,6 +70,12 @@ export const versionColumns = {
   simulationNote: ncProgramVersions.simulationNote,
   simulationScreenshotPath: ncProgramVersions.simulationScreenshotPath,
   simulationVerifiedAt: ncProgramVersions.simulationVerifiedAt,
+  simulationChecklist: ncProgramVersions.simulationChecklist,
+  simulationMachineId: ncProgramVersions.simulationMachineId,
+  codeUpdatedBy: ncProgramVersions.codeUpdatedBy,
+  createdBy: ncProgramVersions.createdBy,
+  trialRequestedAt: ncProgramVersions.trialRequestedAt,
+  provenByTaskId: ncProgramVersions.provenByTaskId,
 }
 
 export const ppapColumns = {

@@ -281,6 +281,9 @@ export interface TaskDetail {
     cycleTimeMin: string | null
     workInstructions: string | null
     ncProgramRef: string | null
+    /** NC program version this job card runs; DRAFT = prove-out run */
+    ncVersion?: number | null
+    ncVersionStatus?: string | null
     fixtureCode: string | null
     spindleRpm: number | null
     cuttingSpeedMmin: string | null

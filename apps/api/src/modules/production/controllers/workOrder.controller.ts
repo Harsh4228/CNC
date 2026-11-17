@@ -1,4 +1,5 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
+import { versionsForSteps } from '@/modules/engineering/ncProgramVersions'
 import { workTypeOf } from '@/modules/master/stepWork'
 // Work orders: list (with KPI summary), detail, create (optionally from a Sales Order line), update, release
 // (operations + 1 lot + 1 task per operation, one transaction), hold, cancel, job cards and time analysis.
@@ -9,7 +10,7 @@ import { db } from '@/config/database'
 import {
   workOrders, jobCards, itemRoutings, routingOperations, machines, employees, items, salesOrders, soItems, operations, customers,
   productionLots, productionPieces, lotTasks, jobTimeLogs,
-  materialIssues, ncPrograms, ncProgramVersions,
+  materialIssues,
 } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { generateJobCardQR } from '@/utils/qrcode'
@@ -546,21 +547,13 @@ export const workOrderController = {
             .orderBy(asc(routingOperations.sequence))
           if (!steps.length) throw new AppError('Active routing has no operations', 400)
 
-          // The released NC version of each step at release time, kept on the job card (which program was run)
-          const releasedVersions = await tx
-            .select({ routingOperationId: ncPrograms.routingOperationId, versionId: ncProgramVersions.id })
-            .from(ncProgramVersions)
-            .innerJoin(ncPrograms, eq(ncProgramVersions.ncProgramId, ncPrograms.id))
-            .where(and(
-              inArray(ncPrograms.routingOperationId, steps.map(s => s.id)),
-              eq(ncProgramVersions.status, 'RELEASED'), eq(ncProgramVersions.isCurrent, true),
-            ))
-          const releasedMap = new Map(releasedVersions.map(r => [r.routingOperationId, r.versionId]))
+          // The NC version each step runs (a draft sent for prove-out before the released one), kept on the job card
+          const stepPrograms = await versionsForSteps(tx, steps.map(s => s.id))
 
           for (const step of steps) {
             const jcNo = await generateNumber('JOB_CARD', tx)
             const qrCode = await generateJobCardQR(jcNo)
-            const ncProgramVersionId = releasedMap.get(step.id) ?? null
+            const ncProgramVersionId = stepPrograms.get(step.id)?.versionId ?? null
             const [jc] = await tx.insert(jobCards).values({
               jcNo, woId: wo.id, operationId: step.operationId, routingOperationId: step.id, sequence: step.sequence,
               plannedQty: wo.qty, status: 'PENDING', workType: stepKind(step), isExternal: stepKind(step) === 'OUTSIDE', vendorId: step.vendorId ?? null, qrCode,

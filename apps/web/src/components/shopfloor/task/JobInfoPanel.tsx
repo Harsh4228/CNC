@@ -12,7 +12,7 @@ const num = (v: string | number | null | undefined) => (v === null || v === unde
 const factsOf = (o: Operation, drawingNo: string | null) => {
   const facts: [string, string | null][] = [
     ['Drawing no.', drawingNo ?? o.drawingNo],
-    ['NC program', o.ncProgramRef],
+    ['NC program', o.ncProgramRef ? `${o.ncProgramRef}${o.ncVersion ? ` v${o.ncVersion}` : ''}` : null],
     ['Fixture', o.fixtureCode],
     ['Setup time', num(o.setupTimeMin) !== null ? `${num(o.setupTimeMin)} min` : null],
     ['Cycle time', num(o.cycleTimeMin) ? `${formatStepTime(o.cycleTimeMin)} / pc` : null],
@@ -46,9 +46,17 @@ export function JobFacts({ operation, drawingNo, compact }: { operation: Operati
     .map(([label, path]) => [label, getFileUrl(path)] as const)
     .filter((f): f is readonly [typeof f[0], string] => !!f[1])
   if (!shown.length && !files.length) return null
+  // A new NC program on its first run: the setter proves it out (dry run, single block) and the first-off proves it
+  const proveOut = o.ncVersionStatus === 'DRAFT' && (
+    <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+      Prove-out run — NC program{o.ncVersion ? ` v${o.ncVersion}` : ''} runs on the machine for the first time: dry run, then single block with reduced rapid and feed. The first-off approval proves the program.
+    </p>
+  )
   // Task screen: one row of small chips (the main facts + files), so the screen fits without scrolling
   if (compact) {
     return (
+      <div className="space-y-1.5">
+      {proveOut}
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         {shown.slice(0, 4).map(([label, value]) => (
           <span key={label} className={cn('inline-flex items-baseline gap-1 rounded-md border px-2 py-1', label === 'Drawing no.' ? 'border-blue-200 bg-blue-50' : 'bg-muted/50')}>
@@ -61,10 +69,12 @@ export function JobFacts({ operation, drawingNo, compact }: { operation: Operati
           </a>
         ))}
       </div>
+      </div>
     )
   }
   return (
     <div className="space-y-3 rounded-xl border bg-card p-3 shadow-sm sm:p-4">
+      {proveOut}
       {files.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {files.map(([label, url]) => (

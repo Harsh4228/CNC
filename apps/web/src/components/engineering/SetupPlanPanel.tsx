@@ -9,6 +9,7 @@ import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import { errorMessage } from '@/lib/platformApi'
 import { cn } from '@/lib/utils'
+import { SetupDecisions, type SetupDecisionFields } from './SetupDecisions'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -23,14 +24,7 @@ interface SetupFeature {
   placeholderFilled: boolean
 }
 
-interface SetupOperation {
-  opNo: string
-  machineType: string
-  clampingMethod: string
-  jawSizeMm: number | null
-  workOffset: string
-  workZeroDescription: string
-  stockDimensions: string | null
+interface SetupOperation extends SetupDecisionFields {
   features: SetupFeature[]
   notes: string | null
 }
@@ -83,6 +77,19 @@ export function SetupPlanPanel({ programId, versionId, setupPlan, approved = fal
     },
     onError: (e: unknown) => toast({ title: 'Failed to approve', description: errorMessage(e), variant: 'destructive' }),
   })
+
+  const updateOp = (opIdx: number, patch: Partial<SetupDecisionFields>) => {
+    setLocalPlan(prev => ({ ...prev, operations: prev.operations.map((op, oi) => (oi === opIdx ? { ...op, ...patch } : op)) }))
+  }
+
+  // What a setter needs that the plan does not say yet (approval is still allowed — the programmer decides)
+  const gaps = localPlan.operations.flatMap(op => [
+    !op.locatingSurfaces && `Setup ${op.opNo}: locating surfaces`,
+    !op.clampPoints && `Setup ${op.opNo}: clamp points`,
+    !op.zeroMeasuringMethod && `Setup ${op.opNo}: how the zero is measured`,
+    !(op.tools ?? []).length && `Setup ${op.opNo}: tool list`,
+    (op.tools ?? []).some(t => t.stickOutMm == null) && `Setup ${op.opNo}: tool stick-out`,
+  ]).filter((g): g is string => !!g)
 
   const updateFeatureStatus = (opIdx: number, featIdx: number, status: 'AI_GENERATED' | 'NEEDS_CAM') => {
     setLocalPlan(prev => {
@@ -178,37 +185,17 @@ export function SetupPlanPanel({ programId, versionId, setupPlan, approved = fal
           </div>
         )}
 
+        {gaps.length > 0 && !readOnly && (
+          <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 space-y-1">
+            <p className="font-semibold">Not decided yet — the setter will need it</p>
+            <p>{gaps.join(' · ')}</p>
+          </div>
+        )}
+
         {/* Operations */}
         {localPlan.operations.map((op, opIdx) => (
           <div key={opIdx} className="rounded-md border p-3 space-y-3">
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
-              <div>
-                <span className="font-semibold text-muted-foreground uppercase tracking-wide">Op</span>
-                <p className="font-mono">{op.opNo}</p>
-              </div>
-              <div>
-                <span className="font-semibold text-muted-foreground uppercase tracking-wide">Machine</span>
-                <p>{op.machineType}</p>
-              </div>
-              <div>
-                <span className="font-semibold text-muted-foreground uppercase tracking-wide">Work Offset</span>
-                <p className="font-mono">{op.workOffset}</p>
-              </div>
-              <div className="sm:col-span-2">
-                <span className="font-semibold text-muted-foreground uppercase tracking-wide">Clamping</span>
-                <p>{op.clampingMethod}{op.jawSizeMm != null ? ` (jaws ${op.jawSizeMm} mm)` : ''}</p>
-              </div>
-              <div>
-                <span className="font-semibold text-muted-foreground uppercase tracking-wide">Work Zero</span>
-                <p>{op.workZeroDescription}</p>
-              </div>
-              {op.stockDimensions && (
-                <div className="sm:col-span-3">
-                  <span className="font-semibold text-muted-foreground uppercase tracking-wide">Stock</span>
-                  <p>{op.stockDimensions}</p>
-                </div>
-              )}
-            </div>
+            <SetupDecisions op={op} editing={editing} onChange={patch => updateOp(opIdx, patch)} />
 
             {/* Features */}
             {op.features.length > 0 && (

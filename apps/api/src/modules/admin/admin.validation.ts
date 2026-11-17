@@ -35,6 +35,8 @@ export const TENANT_SETTING_KEYS = {
   currency: 'CURRENCY',
   date_format: 'DATE_FORMAT',
   timezone: 'TIMEZONE',
+  /** 'true' = an NC simulation PASS must be signed by someone other than the code's author (engineering/ncVerification) */
+  nc_sim_second_person: 'NC_SIM_SECOND_PERSON',
 } as const
 
 export type TenantSettingField = keyof typeof TENANT_SETTING_KEYS
@@ -51,6 +53,7 @@ export const updateTenantSettingsSchema = z.object({
   currency: z.enum(['INR', 'USD', 'EUR', 'GBP']).optional(),
   date_format: z.enum(['DD MMM YYYY', 'DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD']).optional(),
   timezone: setting(64),
+  nc_sim_second_person: z.enum(['true', 'false']).optional(),
 })
 
 // ── Module toggles ────────────────────────────────────────────────────────────

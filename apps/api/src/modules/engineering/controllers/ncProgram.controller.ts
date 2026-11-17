@@ -3,10 +3,10 @@ import { Request, Response, NextFunction } from 'express'
 import * as fs from 'fs'
 import * as path from 'path'
 import { randomUUID } from 'crypto'
-import { eq, desc, and, ilike, or, count } from 'drizzle-orm'
+import { eq, desc, and, ilike, or, count, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { env } from '@/config/env'
-import { ncPrograms, ncProgramVersions, routingOperations, items, machines } from '@/db/schema'
+import { ncPrograms, ncProgramVersions, routingOperations, items, machines, fixtureAssets } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { NC_EXTENSIONS } from '@/middleware/upload'
 import { success } from '@/utils/response'
@@ -14,8 +14,12 @@ import { startAiJob } from '@/services/aiJobs'
 import { writeAudit } from '@/services/auditLog'
 import {
   addNcVersion, findNcStep, proveNcVersion, releaseNcVersion, revertNcRelease,
-  replaceVersionCode, openPlaceholders, clearedSimulation,
+  replaceVersionCode, openPlaceholders, clearedSimulation, findVersion, sendForProveOut, withdrawProveOut,
 } from '../ncProgramVersions'
+import { SIM_CHECKS, missingSimChecks, ncFileHash, secondPersonRequired, type SimChecklist } from '../ncVerification'
+
+/** Proof of a simulation: screenshots or the report as PDF */
+const SIM_EVIDENCE_EXTS = ['.png', '.jpg', '.jpeg', '.webp', '.pdf']
 import { deleteTrackedFile } from '@/platform/uploads'
 import { trackStorageDelta, assertStorageQuota } from '@/platform/limits'
 import { generateNcCodeForOperation, generateSetupPlanForOperation, generateSetupSheetData, generateToolOffsetSheetData } from '../engineeringFlow'
@@ -157,6 +161,8 @@ export const ncProgramController = {
         .orderBy(desc(ncProgramVersions.version))
 
       success(res, {
+        // The company's verification rule, so the version page can say who may sign a simulation PASS
+        secondPersonSignOff: await secondPersonRequired(),
         id: prog.id,
         itemId: prog.itemId,
         machineId: prog.machineId,
@@ -303,6 +309,17 @@ export const ncProgramController = {
       // A proven / released program was run against this plan: it is changed through a new version, not edited
       if (version.status !== 'DRAFT') throw new AppError('The setup plan can only be changed on a draft version — upload or save a new version to change it', 409)
 
+      // Fixtures picked in the plan: code and name come from the tool room, not from the browser
+      const fixtureIds = [...new Set(setupPlan.operations.map(o => o.fixtureId).filter((f): f is string => !!f))]
+      const fixtures = fixtureIds.length
+        ? await db.select({ id: fixtureAssets.id, code: fixtureAssets.code, name: fixtureAssets.name }).from(fixtureAssets).where(inArray(fixtureAssets.id, fixtureIds))
+        : []
+      if (fixtures.length !== fixtureIds.length) throw new AppError('A fixture in the plan was not found in the tool room', 404)
+      setupPlan.operations = setupPlan.operations.map(o => {
+        const f = fixtures.find(x => x.id === o.fixtureId)
+        return { ...o, fixtureId: f?.id ?? null, fixtureCode: f?.code ?? null, fixtureName: f?.name ?? null }
+      })
+
       const updated = await db.transaction(async (tx) => {
         const [row] = await tx
           .update(ncProgramVersions)
@@ -389,7 +406,7 @@ export const ncProgramController = {
       const updated = await db.transaction(async (tx) => {
         const [row] = await tx
           .update(ncProgramVersions)
-          .set({ setupPlan: newSetupPlan as unknown as Record<string, unknown>, ...clearedSimulation })
+          .set({ setupPlan: newSetupPlan as unknown as Record<string, unknown>, codeUpdatedBy: req.user!.userId, ...clearedSimulation })
           .where(eq(ncProgramVersions.id, vId))
           .returning()
         await writeAudit(tx, {
@@ -404,69 +421,96 @@ export const ncProgramController = {
     } catch (err) { next(err) }
   },
 
-  /** Record a simulation sign-off on a DRAFT or PROVEN version. Requires engineering.approve. */
+  /**
+   * The programmer (engineering.approve) signs the result of simulating this draft in their own software (NX,
+   * Vericut, Mastercam…). The MES cannot run the simulation, so a PASS must carry its proof: the report or
+   * screenshot, every check of SIM_CHECKS declared, the machine whose model was used — and, when the company asks
+   * for it, a different person than the one who wrote the code. The sign-off is tied to the file (sha256).
+   */
   recordSimulation: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { vId } = req.params
-      const { status, tool, note } = req.body as { status: 'PASS' | 'FAIL'; tool: string; note?: string | null }
+      const { status, tool, note, machineId, checklist } = req.body as {
+        status: 'PASS' | 'FAIL'; tool: string; note?: string | null; machineId?: string | null; checklist?: SimChecklist | null
+      }
       const userId = req.user!.userId
 
-      const [version] = await db
-        .select({
-          id: ncProgramVersions.id, status: ncProgramVersions.status, ncProgramId: ncProgramVersions.ncProgramId,
-          filePath: ncProgramVersions.filePath, simulationScreenshotPath: ncProgramVersions.simulationScreenshotPath,
-        })
-        .from(ncProgramVersions)
-        .where(and(eq(ncProgramVersions.id, vId), eq(ncProgramVersions.ncProgramId, req.params.id)))
-        .limit(1)
-      if (!version) throw new AppError('Version not found', 404)
-      if (!['DRAFT', 'PROVEN'].includes(version.status)) {
-        throw new AppError('Simulation can only be recorded on DRAFT or PROVEN versions', 400)
+      const version = await findVersion(req.params.id, vId)
+      if (version.status !== 'DRAFT') {
+        throw new AppError(`Version ${version.version} is ${version.status.toLowerCase()} — a simulation is recorded on a draft, before the machine`, 409)
       }
       if (!version.filePath) throw new AppError('This version has no NC code yet — put the code in before simulating it', 409)
+
+      // Evidence: the report / screenshot of the simulation (images or PDF)
+      let evidencePath: string | null = null
+      if (req.file) {
+        const ext = path.extname(req.file.originalname).toLowerCase()
+        if (!SIM_EVIDENCE_EXTS.includes(ext)) {
+          throw new AppError(`"${ext || 'no extension'}" is not a simulation report or screenshot (${SIM_EVIDENCE_EXTS.join(' ')})`, 400)
+        }
+        evidencePath = req.file.path
+      }
+
       if (status === 'PASS') {
         const open = await openPlaceholders(version.filePath)
         if (open.length) throw new AppError(`Fill the ${open.length} CAM placeholder(s) (${open.join(', ')}) first — a simulation of an incomplete program cannot pass`, 409)
-      }
-
-      // If a screenshot file was uploaded, store it at the tenant upload path
-      let screenshotPath: string | null = null
-      if (req.file) {
-        const ext = path.extname(req.file.originalname).toLowerCase()
-        const allowedImageExts = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf']
-        if (!allowedImageExts.includes(ext)) {
-          await fs.promises.unlink(req.file.path).catch(() => {})
-          throw new AppError(`"${ext}" is not an allowed screenshot format (jpg, png, pdf, gif, webp)`, 400)
+        if (!evidencePath) throw new AppError('Attach the simulation report or a screenshot — a PASS needs its proof', 422)
+        const missing = missingSimChecks(checklist)
+        if (missing.length) throw new AppError(`Confirm every check before recording a PASS — not confirmed: ${missing.map(c => c.label.toLowerCase()).join('; ')}`, 422)
+        if (!machineId) throw new AppError('Choose the machine whose model the program was simulated on', 422)
+        const [m] = await db.select({ id: machines.id }).from(machines).where(eq(machines.id, machineId)).limit(1)
+        if (!m) throw new AppError('Machine not found', 404)
+        const author = version.codeUpdatedBy ?? version.createdBy
+        if (author === userId && await secondPersonRequired()) {
+          throw new AppError('You put this code in — a simulation PASS must be checked and signed by another programmer (company setting)', 403)
         }
-        screenshotPath = req.file.path
       }
 
-      const [updated] = await db
-        .update(ncProgramVersions)
-        .set({
-          simulationStatus: status,
-          simulationTool: tool,
-          simulationNote: note ?? null,
-          simulationScreenshotPath: screenshotPath,
-          simulationVerifiedBy: userId,
-          simulationVerifiedAt: new Date(),
+      const updated = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(ncProgramVersions)
+          .set({
+            simulationStatus: status,
+            simulationTool: tool,
+            simulationNote: note ?? null,
+            simulationScreenshotPath: evidencePath,
+            simulationVerifiedBy: userId,
+            simulationVerifiedAt: new Date(),
+            simulationChecklist: status === 'PASS' ? checklist ?? null : null,
+            simulationMachineId: machineId ?? null,
+            simulationCodeHash: status === 'PASS' ? await ncFileHash(version.filePath) : null,
+            // A new sign-off replaces the old one: a prove-out request rested on the old one
+            trialRequestedAt: null, trialRequestedBy: null,
+          })
+          .where(eq(ncProgramVersions.id, vId))
+          .returning()
+        await writeAudit(tx, {
+          userId, action: 'SIMULATION_SIGN_OFF', entityType: 'nc_program_version', entityId: vId,
+          newValues: { status, tool, note, machineId: machineId ?? null, evidence: !!evidencePath, checks: status === 'PASS' ? SIM_CHECKS.length : 0 },
         })
-        .where(eq(ncProgramVersions.id, vId))
-        .returning()
-
-      await writeAudit(db, {
-        userId,
-        action: 'SIMULATION_SIGN_OFF',
-        entityType: 'nc_program_version',
-        entityId: vId,
-        newValues: { status, tool, note },
+        return row
       })
-      // One sign-off per version: the picture of an earlier run goes with it
-      if (version.simulationScreenshotPath && version.simulationScreenshotPath !== screenshotPath) {
+      // One sign-off per version: the proof of an earlier run goes with it
+      if (version.simulationScreenshotPath && version.simulationScreenshotPath !== evidencePath) {
         await deleteTrackedFile(version.simulationScreenshotPath)
       }
 
-      success(res, updated, `Simulation ${status === 'PASS' ? 'passed' : 'failed'} — recorded`)
+      success(res, updated, status === 'PASS'
+        ? 'Simulation PASS recorded — send the version for prove-out on the machine'
+        : 'Simulation FAIL recorded — correct the program and simulate it again')
+    } catch (err) { next(err) }
+  },
+
+  /** Hand the verified draft to the shop: the next work order runs it, its first-off approval proves it. */
+  sendForProveOut: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await sendForProveOut(req.params.id, req.params.vId, req.user!.userId), 'Sent for prove-out — the next work order of this item runs this version; its first-off approval proves it')
+    } catch (err) { next(err) }
+  },
+
+  withdrawProveOut: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await withdrawProveOut(req.params.id, req.params.vId, req.user!.userId), 'Taken back from prove-out')
     } catch (err) { next(err) }
   },
 
@@ -505,6 +549,21 @@ export const ncProgramController = {
       // A refused file is deleted by the upload middleware (error answer) and was never counted
       const updated = await replaceVersionCode(req.params.id, req.params.vId, { filePath: req.file.path, source: 'UPLOAD' }, req.user!.userId)
       success(res, updated, 'CAM file attached to this version — simulate it next')
+    } catch (err) { next(err) }
+  },
+
+  /** Tool room fixtures in service, for the setup plan's fixture picker */
+  fixtureOptions: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const search = (req.query.search as string | undefined)?.trim()
+      const rows = await db.select({ id: fixtureAssets.id, code: fixtureAssets.code, name: fixtureAssets.name, assetType: fixtureAssets.assetType, status: fixtureAssets.status })
+        .from(fixtureAssets)
+        .where(and(
+          inArray(fixtureAssets.status, ['AVAILABLE', 'IN_USE', 'MAINTENANCE']),
+          search ? or(ilike(fixtureAssets.code, `%${search}%`), ilike(fixtureAssets.name, `%${search}%`)) : undefined,
+        ))
+        .orderBy(fixtureAssets.code).limit(30)
+      success(res, rows)
     } catch (err) { next(err) }
   },
 

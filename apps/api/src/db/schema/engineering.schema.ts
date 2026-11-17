@@ -216,8 +216,24 @@ export const ncProgramVersions = pgTable('nc_program_versions', {
   simulationScreenshotPath: varchar('simulation_screenshot_path', { length: 500 }),
   simulationVerifiedBy: uuid('simulation_verified_by'),
   simulationVerifiedAt: timestamp('simulation_verified_at'),
+  /** The programmer's declarations for a PASS (posted code simulated, machine model, fixture, no collision…) */
+  simulationChecklist: jsonb('simulation_checklist'),
+  /** The machine whose model the program was simulated on */
+  simulationMachineId: uuid('simulation_machine_id'),
+  /** sha256 of the NC file that was simulated — any other code is not covered by this sign-off */
+  simulationCodeHash: varchar('simulation_code_hash', { length: 64 }),
   // Source of the NC code
   source: varchar('source', { length: 20 }),  // 'UPLOAD' | 'AI' | 'MANUAL' | 'CAM_MERGED'
+  /** Who last put code into this version (upload, editor, AI, CAM placeholder) — the checker must be someone else */
+  codeUpdatedBy: uuid('code_updated_by'),
+  /**
+   * Sent for prove-out: the next work order runs this draft on the machine, and the first-off approval of that
+   * run proves it (PROVEN). Cleared when the code changes.
+   */
+  trialRequestedAt: timestamp('trial_requested_at'),
+  trialRequestedBy: uuid('trial_requested_by'),
+  /** The production task whose first-off approval proved this version */
+  provenByTaskId: uuid('proven_by_task_id'),
 })
 
 export const ppapRequirements = pgTable('ppap_requirements', {

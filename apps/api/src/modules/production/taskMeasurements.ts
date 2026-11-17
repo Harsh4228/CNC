@@ -3,6 +3,7 @@
 // (piece_measurements, at this operation). The setting pieces — the trial batch, or the first-off piece — fill the
 // observations of the task's setting approval report (F-QA-11), so QC sees the operator's readings there.
 import { and, desc, eq, inArray } from 'drizzle-orm'
+import { proveFromFirstOff } from '@/modules/engineering/ncProgramVersions'
 import { db } from '@/config/database'
 import { drawingDimensions, employees, jobCards, lotTasks, pieceMeasurements, pieceOperations, productionPieces, settingApprovals, settingProductParams, users, workOrders } from '@/db/schema'
 import { writeAudit } from '@/services/auditLog'
@@ -229,6 +230,8 @@ export async function selfApproveSetup(taskId: string, userId: string, pieceId?:
       }).where(and(eq(settingApprovals.id, task.settingApprovalId), inArray(settingApprovals.status, ['PENDING', 'INSPECTOR_APPROVED'])))
       await syncSettingObservations(tx, task.id)
     }
+    // The run of an NC program sent for prove-out: this approval (all trial pieces measured in limits) proves it
+    await proveFromFirstOff(tx, task.id, userId)
     await writeAudit(tx, {
       userId, action: 'SETUP_SELF_APPROVED', entityType: 'lot_task', entityId: task.id,
       oldValues: { taskNo: task.taskNo, firstOffStatus: task.firstOffStatus }, newValues: { firstOffStatus: 'APPROVED', note },

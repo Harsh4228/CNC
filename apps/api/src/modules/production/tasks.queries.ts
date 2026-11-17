@@ -7,7 +7,7 @@ import { db } from '@/config/database'
 import {
   workOrders, jobCards, routingOperations, operations, machines, employees, vendors, users, items, salesOrders, customers,
   productionLots, productionPieces, pieceOperations, lotTasks, jobTimeLogs, jobCardLogs, employeeCertifications,
-  operationTools, operationGauges, tools, gauges, settingApprovals, cuttingInserts,
+  operationTools, operationGauges, tools, gauges, settingApprovals, cuttingInserts, ncProgramVersions,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { listLots } from '@/modules/shopfloor/pieceTracking'
@@ -385,10 +385,13 @@ export const taskDetail = async (taskId: string) => {
       depthOfCutMm: routingOperations.depthOfCutMm, coolantType: routingOperations.coolantType,
       surfaceFinishRa: routingOperations.surfaceFinishRa, qualityCheckType: routingOperations.qualityCheckType,
       inspectionFrequency: routingOperations.inspectionFrequency, notes: routingOperations.notes,
+      // The NC program version this job card runs; a DRAFT is a prove-out run (dry run, single block, first-off proves it)
+      ncVersion: ncProgramVersions.version, ncVersionStatus: ncProgramVersions.status,
     })
       .from(jobCards)
       .leftJoin(operations, eq(jobCards.operationId, operations.id))
       .leftJoin(routingOperations, eq(jobCards.routingOperationId, routingOperations.id))
+      .leftJoin(ncProgramVersions, eq(jobCards.ncProgramVersionId, ncProgramVersions.id))
       .where(eq(jobCards.id, task.jobCardId))
       .limit(1)
       .then((r) => r)   // a real promise: the query runs once though it is awaited twice

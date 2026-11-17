@@ -10,6 +10,7 @@
 // (operators are themselves, supervisors may pass operatorId). Every write runs in ONE transaction that locks the
 // work order and then the task(s) — the locks, piece states, timers and totals are in ../taskEngine.ts.
 import { Request, Response, NextFunction, RequestHandler } from 'express'
+import { proveFromFirstOff } from '@/modules/engineering/ncProgramVersions'
 import { assertPiecesFree, releasePieces } from '@/modules/shopfloor/pieceClaims'
 import { and, asc, count, eq, inArray, isNotNull, isNull, notInArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -493,6 +494,8 @@ export const taskController = {
         jobCardId: task.jobCardId, approvedBy: await employeeOfUser(tx, userId), approvedAt: now,
         status: approved ? 'APPROVED' : 'REJECTED', rejectionReason: approved ? null : note ?? null,
       }).returning({ id: firstPieceApprovals.id })
+      // The run of an NC program sent for prove-out: this approval proves the program
+      if (approved) await proveFromFirstOff(tx, task.id, userId)
       return { id: task.id, taskNo: task.taskNo, firstOffStatus: status, firstPieceApprovalId: fpa.id, woId: task.woId, machineId: task.machineId }
     })
     announce('first-off-decided', { taskId, woId: result.woId, machineId: result.machineId, status: result.firstOffStatus })

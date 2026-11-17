@@ -14,7 +14,7 @@ import {
   verifyDimensionsSchema, unverifyDimensionsSchema, importDimensionsSchema, applyDrawingFieldsSchema, dimensionTemplateQuery,
   dimensionBatchSchema,
   generateSetupPlanSchema, approveSetupPlanSchema, fillPlaceholderSchema, recordSimulationSchema, dncProgramNoSchema,
-  saveVersionCodeSchema,
+  saveVersionCodeSchema, fixtureOptionsQuery,
 } from './engineering.validation'
 import { drawingController as drawing } from './controllers/drawing.controller'
 import { flowController as flow } from './controllers/flow.controller'
@@ -93,6 +93,8 @@ router.post('/routing-operations/:opId/generate-nc-code', ...ai, validate({ para
 router.post('/routing-operations/:opId/nc-program', edit, validate({ params: opIdParams, body: saveNcSchema }), ncProgram.saveNcProgram)
 // Setup plan (AI-assisted, programmer-approved)
 router.post('/routing-operations/:opId/generate-setup-plan', ...ai, validate({ params: opIdParams, body: generateSetupPlanSchema }), ncProgram.generateSetupPlan)
+// The shop's fixtures, for picking one in a setup plan (a harmless lookup: code, name, type, status)
+router.get('/fixture-options', requireInternal, validate({ query: fixtureOptionsQuery }), ncProgram.fixtureOptions)
 // DNC program number on routing operation
 router.put('/routing-operations/:opId/dnc-program-no', edit, validate({ params: opIdParams, body: dncProgramNoSchema }), ncProgram.updateDncProgramNo)
 
@@ -116,6 +118,9 @@ router.post('/nc-programs/:id/versions/:vId/file', edit, ...uploadFile, validate
 router.post('/nc-programs/:id/versions/:vId/fill-placeholder', edit, validate({ params: ncVersionParams, body: fillPlaceholderSchema }), ncProgram.fillPlaceholder)
 // Simulation sign-off (file optional)
 router.post('/nc-programs/:id/versions/:vId/simulation', approve, ...uploadFile, validate({ params: ncVersionParams, body: recordSimulationSchema }), ncProgram.recordSimulation)
+// Prove-out: the next work order runs the verified draft; the first-off approval of that run proves it
+router.post('/nc-programs/:id/versions/:vId/send-for-prove-out', edit, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.sendForProveOut)
+router.post('/nc-programs/:id/versions/:vId/withdraw-prove-out', edit, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.withdrawProveOut)
 // Setup sheet + tool offset sheet (read-only)
 router.get('/nc-programs/:id/versions/:vId/setup-sheet', requireInternal, validate({ params: ncVersionParams, query: emptyQuery }), ncProgram.getSetupSheet)
 router.get('/nc-programs/:id/versions/:vId/tool-offset-sheet', requireInternal, validate({ params: ncVersionParams, query: emptyQuery }), ncProgram.getToolOffsetSheet)

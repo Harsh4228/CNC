@@ -16,13 +16,13 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
-import { and, asc, desc, eq, lte, ne, notInArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, lte, ne, notInArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { env } from '@/config/env'
 import {
   drawings, drawingRevisions, drawingExtractions, drawingExtractionRuns, drawingDimensions,
   items, machines, operations, itemRoutings, routingOperations, gauges, tools,
-  ncPrograms, ncProgramVersions, operationTools, operationGauges,
+  ncPrograms, ncProgramVersions, operationTools, operationGauges, fixtureAssets,
 } from '@/db/schema'
 import { keepTypedInstrument } from './dimensionInstrument'
 import { pipelineEnabled, runDrawingPipeline, saveRun, type PipelineRun } from '@/services/drawingPipeline/pipeline'
@@ -876,7 +876,17 @@ export const generateSetupPlanForOperation = async (routingOperationId: string, 
     target = ver
   }
 
-  const setupPlan = await generateSetupPlan({
+  // The step's tools and the shop's fixtures, as data for the plan (fixtures: what the tool room has in service)
+  const [stepTools, shopFixtures] = await Promise.all([
+    db.select({ toolId: tools.id, position: operationTools.toolPosition, name: tools.name, type: tools.toolType, spec: tools.specification, insertGrade: operationTools.insertGrade })
+      .from(operationTools).innerJoin(tools, eq(operationTools.toolId, tools.id))
+      .where(eq(operationTools.routingOperationId, routingOperationId)).orderBy(asc(operationTools.toolPosition)),
+    db.select({ id: fixtureAssets.id, code: fixtureAssets.code, name: fixtureAssets.name, type: fixtureAssets.assetType })
+      .from(fixtureAssets).where(inArray(fixtureAssets.status, ['AVAILABLE', 'IN_USE']))
+      .orderBy(asc(fixtureAssets.code)).limit(60),
+  ])
+
+  const aiPlan = await generateSetupPlan({
     filePath: rev?.filePath && isAiReadableDrawing(rev.filePath) && fs.existsSync(rev.filePath) ? rev.filePath : null,
     operation: {
       sequence: op.sequence,
@@ -898,7 +908,21 @@ export const generateSetupPlanForOperation = async (routingOperationId: string, 
     stock: extraction?.stock ?? null,
     partType: extraction?.partType ?? null,
     dimensions: dims.sort(balloonOrder),
+    stepTools,
+    fixtures: shopFixtures,
   })
+  // A suggested fixture that is one of the shop's is linked to it; tools named like the step's tools keep their id
+  const setupPlan: SetupPlan = {
+    ...aiPlan,
+    operations: aiPlan.operations.map(o => {
+      const fixture = o.fixtureSuggestion ? shopFixtures.find(f => f.code.toUpperCase() === o.fixtureSuggestion!.trim().toUpperCase()) : undefined
+      return {
+        ...o,
+        fixtureId: fixture?.id ?? null, fixtureCode: fixture?.code ?? null, fixtureName: fixture?.name ?? null,
+        tools: (o.tools ?? []).map(t => ({ ...t, toolId: stepTools.find(st => st.name.toLowerCase() === t.description.toLowerCase())?.toolId ?? null })),
+      }
+    }),
+  }
 
   // The plan is a suggestion until the programmer approves it (approval cleared on a new plan)
   if (target) {
@@ -971,6 +995,7 @@ export const generateSetupSheetData = async (ncProgramId: string, ncVersionId: s
   let operation: null | {
     id: string; sequence: number; name: string | null; machineType: string | null;
     fixtureCode: string | null; workInstructions: string | null; notes: string | null
+    fixturePhotoFile: string | null; dncProgramNo: string | null
   } = null
   let opTools: Array<{ toolId: string; toolName: string | null; toolType: string | null; specification: string | null; insertGrade: string | null; toolPosition: string | null; quantity: number }> = []
   let opGauges: Array<{ gaugeId: string | null; gaugeName: string | null; gaugeCode: string | null; parameter: string; nominalMm: string | null; unit: string }> = []
@@ -987,14 +1012,17 @@ export const generateSetupSheetData = async (ncProgramId: string, ncVersionId: s
         id: routingOperations.id, sequence: routingOperations.sequence,
         machineType: routingOperations.machineType, fixtureCode: routingOperations.fixtureCode,
         workInstructions: routingOperations.workInstructions, notes: routingOperations.notes,
-        opName: operations.name,
+        opName: operations.name, fixturePhotoFile: routingOperations.fixturePhotoFile, dncProgramNo: routingOperations.dncProgramNo,
       })
       .from(routingOperations)
       .leftJoin(operations, eq(routingOperations.operationId, operations.id))
       .where(eq(routingOperations.id, prog.routingOperationId))
       .limit(1)
     if (op) {
-      operation = { id: op.id, sequence: op.sequence, name: op.opName, machineType: op.machineType, fixtureCode: op.fixtureCode, workInstructions: op.workInstructions, notes: op.notes }
+      operation = {
+        id: op.id, sequence: op.sequence, name: op.opName, machineType: op.machineType, fixtureCode: op.fixtureCode,
+        workInstructions: op.workInstructions, notes: op.notes, fixturePhotoFile: op.fixturePhotoFile, dncProgramNo: op.dncProgramNo,
+      }
       const [toolRows, gaugeRows] = await Promise.all([
         db.select({
           toolId: operationTools.toolId, toolName: tools.name, toolType: tools.toolType,
@@ -1048,7 +1076,7 @@ export const generateSetupSheetData = async (ncProgramId: string, ncVersionId: s
  */
 export const generateToolOffsetSheetData = async (ncProgramId: string, ncVersionId: string) => {
   const [ver] = await db
-    .select({ id: ncProgramVersions.id, version: ncProgramVersions.version, ncProgramId: ncProgramVersions.ncProgramId })
+    .select({ id: ncProgramVersions.id, version: ncProgramVersions.version, ncProgramId: ncProgramVersions.ncProgramId, setupPlan: ncProgramVersions.setupPlan })
     .from(ncProgramVersions)
     .where(and(eq(ncProgramVersions.id, ncVersionId), eq(ncProgramVersions.ncProgramId, ncProgramId)))
     .limit(1)
@@ -1062,12 +1090,19 @@ export const generateToolOffsetSheetData = async (ncProgramId: string, ncVersion
   if (!prog) throw new AppError('NC program not found', 404)
 
   let toolRows: Array<{
-    toolNo: string; description: string; holderType: string | null
-    expectedDiameterMm: string | null; expectedLengthMm: string | null
+    toolNo: string; description: string; holder: string | null
+    expectedDiameterMm: number | null; expectedLengthMm: number | null
     insertGrade: string | null; notes: string | null
   }> = []
 
-  if (prog.routingOperationId) {
+  // The approved setup plan's tool list wins: it has the holders and stick-outs the program was simulated with
+  const planTools = ((ver.setupPlan as SetupPlan | null)?.operations ?? []).flatMap(o => o.tools ?? [])
+  if (planTools.length) {
+    toolRows = planTools.map(t => ({
+      toolNo: t.toolNo, description: t.description, holder: t.holder, expectedDiameterMm: null,
+      expectedLengthMm: t.stickOutMm, insertGrade: null, notes: t.notes,
+    }))
+  } else if (prog.routingOperationId) {
     const rows = await db
       .select({
         toolPosition: operationTools.toolPosition, toolName: tools.name, toolType: tools.toolType,
@@ -1081,8 +1116,8 @@ export const generateToolOffsetSheetData = async (ncProgramId: string, ncVersion
     toolRows = rows.map((r, i) => ({
       toolNo: r.toolPosition ?? `T${String(i + 1).padStart(2, '0')}`,
       description: r.toolName ?? 'Unknown tool',
-      holderType: r.toolType,
-      expectedDiameterMm: null,  // filled in from tool master spec if available
+      holder: r.toolType,
+      expectedDiameterMm: null,  // the setter measures it on the presetter
       expectedLengthMm: null,
       insertGrade: r.insertGrade,
       notes: r.specification,

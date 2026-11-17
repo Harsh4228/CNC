@@ -1,5 +1,5 @@
 {
-  "id": "8bd92294-7649-42d8-a878-41d11cc0afd9",
+  "id": "f314c296-8074-4dc8-bda8-eb7344eaf687",
   "prevId": "e6924795-25f0-42dc-b5e2-f049e65f39a6",
   "version": "7",
   "dialect": "postgresql",
@@ -8383,9 +8383,51 @@
           "primaryKey": false,
           "notNull": false
         },
+        "simulation_checklist": {
+          "name": "simulation_checklist",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "simulation_machine_id": {
+          "name": "simulation_machine_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "simulation_code_hash": {
+          "name": "simulation_code_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "source": {
           "name": "source",
           "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "code_updated_by": {
+          "name": "code_updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trial_requested_at": {
+          "name": "trial_requested_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trial_requested_by": {
+          "name": "trial_requested_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "proven_by_task_id": {
+          "name": "proven_by_task_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         }

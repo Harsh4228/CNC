@@ -5,15 +5,17 @@
  *       or typed; CAM placeholders filled with code posted from NX / Mastercam…
  *   (3) Simulation — the programmer downloads the program, simulates it in their own software (NX, Vericut,
  *       Mastercam, Fusion 360…) and records PASS / FAIL with a screenshot
- *   (4) Prove on the machine (first piece OK) and release to the shop floor
- * The server enforces the order: no PASS while placeholders are open, no prove without code, and — for a version
- * with a setup plan — no prove without an approved plan and a passed simulation of exactly this code.
+ *   (4) Prove-out: sent to the shop, the next work order runs it (dry run, single block); the first-off approval
+ *       of that run (QC / setting approval) makes it PROVEN — then engineering releases it to the shop floor
+ * The server enforces the order: a PASS needs its proof (report, checklist, machine, maybe a second person) and is
+ * tied to the exact file; no prove-out while placeholders are open or the code changed after the simulation.
+ * Versions without a setup plan (the older upload / editor flow) are still proven by hand.
  */
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle, Check, FlaskConical, Rocket, Sparkles,
+  AlertTriangle, Check, FlaskConical, Rocket, Sparkles, Send, Undo2,
   ClipboardList, Code2, MonitorPlay, Flag,
 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -37,6 +39,10 @@ import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, masterApi, runAiJob } from '@/lib/api'
 import { errorMessage } from '@/lib/platformApi'
 import { formatDateTime, getFileUrl, cn } from '@/lib/utils'
+import { Checkbox } from '@/components/ui/checkbox'
+import { MachineCombobox } from '@/components/shared/MachineCombobox'
+import { SIM_CHECKS, type SimCheckKey } from '@/lib/ncVerification'
+import { useAuth } from '@/hooks/useAuth'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -60,6 +66,12 @@ interface NcVersionDetail {
   setupPlan?: unknown | null
   setupPlanApprovedAt?: string | null
   source?: string | null
+  simulationChecklist?: Partial<Record<SimCheckKey, boolean>> | null
+  simulationMachineId?: string | null
+  codeUpdatedBy?: string | null
+  createdBy?: string | null
+  trialRequestedAt?: string | null
+  provenByTaskId?: string | null
 }
 
 interface NcProgramDetail {
@@ -72,6 +84,8 @@ interface NcProgramDetail {
   routingOperationId?: string | null
   item?: { name?: string | null; code?: string | null } | null
   versions: NcVersionDetail[]
+  /** Company setting: a simulation PASS must be signed by someone other than the code's author */
+  secondPersonSignOff?: boolean
 }
 
 interface MachineOption { id: string; code: string; name: string; machineType: string | null; isActive?: boolean }
@@ -102,7 +116,7 @@ const STEPS = [
   { id: 1, label: 'Setup Plan', icon: ClipboardList },
   { id: 2, label: 'Code', icon: Code2 },
   { id: 3, label: 'Simulation', icon: MonitorPlay },
-  { id: 4, label: 'Prove & Release', icon: Flag },
+  { id: 4, label: 'Prove-out & Release', icon: Flag },
 ]
 
 function ProgressBar({ activeStep }: { activeStep: number }) {
@@ -143,31 +157,53 @@ function ProgressBar({ activeStep }: { activeStep: number }) {
 
 // ─── Simulation form ──────────────────────────────────────────────────────────
 
-function SimulationForm({ programId, versionId, openPlaceholders }: { programId: string; versionId: string; openPlaceholders: string[] }) {
+function SimulationForm({ programId, versionId, openPlaceholders, authorIsMe, secondPerson }: {
+  programId: string
+  versionId: string
+  openPlaceholders: string[]
+  /** The signed-in person put this code in */
+  authorIsMe: boolean
+  /** Company setting: a PASS must be signed by someone other than the code's author */
+  secondPerson: boolean
+}) {
   const qc = useQueryClient()
   const [simStatus, setSimStatus] = useState<SimStatus>('PASS')
   const [simTool, setSimTool] = useState<SimTool>('NX')
+  const [machineId, setMachineId] = useState('')
+  const [checks, setChecks] = useState<Partial<Record<SimCheckKey, boolean>>>({})
   const [simNote, setSimNote] = useState('')
-  const [screenshot, setScreenshot] = useState<File | null>(null)
-  const passBlocked = simStatus === 'PASS' && openPlaceholders.length > 0
+  const [evidence, setEvidence] = useState<File | null>(null)
+  const isPass = simStatus === 'PASS'
+  const allChecked = SIM_CHECKS.every(c => checks[c.key])
+  // Same rules as the server (ncProgram.controller recordSimulation) — said here so nobody fills the form in vain
+  const blocker = !isPass ? null
+    : openPlaceholders.length ? `${openPlaceholders.length} CAM placeholder(s) are still in the program (${openPlaceholders.join(', ')}) — fill them in the G-code tab first.`
+    : secondPerson && authorIsMe ? 'You put this code in — another programmer has to check the simulation and sign the PASS (company setting).'
+    : !evidence ? 'Attach the simulation report or a screenshot — a PASS needs its proof.'
+    : !machineId ? 'Choose the machine whose model you simulated on.'
+    : !allChecked ? 'Confirm every check — tick only what you actually checked in the simulation.'
+    : null
 
   const recordMutation = useMutation({
     mutationFn: () => {
       const fd = new FormData()
       fd.append('status', simStatus)
       fd.append('tool', simTool)
+      if (machineId) fd.append('machineId', machineId)
+      if (isPass) fd.append('checklist', JSON.stringify(checks))
       if (simNote) fd.append('note', simNote)
       // The upload middleware takes the file from the "file" field
-      if (screenshot) fd.append('file', screenshot)
+      if (evidence) fd.append('file', evidence)
       return engineeringApi.recordSimulation(programId, versionId, fd)
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['nc-version-detail'] })
-      setScreenshot(null)
+      setEvidence(null)
       setSimNote('')
+      setChecks({})
       toast({
         title: `Simulation recorded as ${simStatus}`,
-        description: simStatus === 'PASS' ? 'Make the first piece on the machine, then mark the version proven.' : 'Correct the program and simulate it again.',
+        description: isPass ? 'Send the version for prove-out on the machine.' : 'Correct the program and simulate it again.',
       })
     },
     onError: (e: unknown) => toast({ title: 'Failed to record simulation', description: errorMessage(e), variant: 'destructive' }),
@@ -178,7 +214,7 @@ function SimulationForm({ programId, versionId, openPlaceholders }: { programId:
       <CardHeader className="pb-3">
         <CardTitle className="text-sm">Record the simulation result</CardTitle>
         <p className="text-xs text-muted-foreground">
-          Download the program (G-code tab), run it in your simulation software with the machine, fixture and stock, then record what it showed.
+          The MES does not simulate — you do, in your own software. Download the program (G-code tab), simulate the posted code with the machine, fixture, clamps, holders and stock, then record what it showed with its report or screenshot.
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -211,35 +247,53 @@ function SimulationForm({ programId, versionId, openPlaceholders }: { programId:
             </select>
           </FormField>
 
-          <FormField label="Note" className="sm:col-span-2">
-            <Textarea
-              value={simNote}
-              onChange={e => setSimNote(e.target.value.slice(0, 2000))}
-              rows={2}
-              placeholder="Collisions, gouges, near misses, cycle time, optimisation notes…"
-            />
+          <FormField label="Machine model used" required={isPass} hint="The machine whose kinematics and travels were simulated">
+            <MachineCombobox value={machineId} onChange={setMachineId} placeholder="Select machine…" />
           </FormField>
 
-          <FormField label="Screenshot / report (optional)" hint="PNG, JPG or PDF from the simulation">
+          <FormField label="Simulation report / screenshot" required={isPass} hint="PDF report or PNG / JPG screenshot from the simulation">
             <Input
               type="file"
-              accept="image/png,image/jpeg,application/pdf"
-              onChange={e => setScreenshot(e.target.files?.[0] ?? null)}
+              accept="image/png,image/jpeg,image/webp,application/pdf"
+              onChange={e => setEvidence(e.target.files?.[0] ?? null)}
             />
           </FormField>
         </div>
 
-        {passBlocked && (
-          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            {openPlaceholders.length} CAM placeholder(s) are still in the program ({openPlaceholders.join(', ')}) — fill them in the G-code tab before recording a PASS.
-          </p>
+        {isPass && (
+          <fieldset className="rounded-md border p-3 space-y-2">
+            <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">What you checked in the simulation</legend>
+            {SIM_CHECKS.map(c => (
+              <label key={c.key} className="flex items-start gap-2 text-sm cursor-pointer">
+                <Checkbox
+                  checked={!!checks[c.key]}
+                  onCheckedChange={v => setChecks(prev => ({ ...prev, [c.key]: v === true }))}
+                  className="mt-0.5"
+                />
+                <span>{c.label}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+
+        <FormField label="Note">
+          <Textarea
+            value={simNote}
+            onChange={e => setSimNote(e.target.value.slice(0, 2000))}
+            rows={2}
+            placeholder={isPass ? 'Cycle time, near misses, optimisation notes…' : 'What failed: collision, gouge, overtravel, wrong zero…'}
+          />
+        </FormField>
+
+        {blocker && (
+          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">{blocker}</p>
         )}
 
         <div className="flex justify-end">
           <Button
-            disabled={recordMutation.isPending || passBlocked}
+            disabled={recordMutation.isPending || !!blocker}
             onClick={() => recordMutation.mutate()}
-            className={cn(simStatus === 'PASS' ? '' : 'bg-red-600 hover:bg-red-700')}
+            className={cn(isPass ? '' : 'bg-red-600 hover:bg-red-700')}
           >
             {recordMutation.isPending ? 'Saving…' : `Record simulation ${simStatus}`}
           </Button>
@@ -259,6 +313,7 @@ export default function NcVersionDetail() {
   const [machineId, setMachineId] = useState('')
   const [setupElapsed, setSetupElapsed] = useState(0)
   const [tab, setTab] = useState('plan')
+  const { user } = useAuth()
 
   // Program + version detail
   const { data: program, isLoading, isError, refetch } = useQuery<NcProgramDetail>({
@@ -320,6 +375,18 @@ export default function NcVersionDetail() {
     onError: err,
   })
 
+  const sendProveOut = useMutation({
+    mutationFn: () => engineeringApi.sendForProveOut(programId!, versionId!),
+    onSuccess: () => { refresh(); toast({ title: 'Sent for prove-out', description: 'The next work order of this item runs this version. Its first-off approval proves it.' }) },
+    onError: err,
+  })
+
+  const withdrawProveOut = useMutation({
+    mutationFn: () => engineeringApi.withdrawProveOut(programId!, versionId!),
+    onSuccess: () => { refresh(); toast({ title: 'Taken back from prove-out' }) },
+    onError: err,
+  })
+
   const revert = useMutation({
     mutationFn: (reason: string) => engineeringApi.revertNcRelease(programId!, versionId!, reason),
     onSuccess: () => { refresh(); toast({ title: 'Release reverted' }) },
@@ -356,6 +423,7 @@ export default function NcVersionDetail() {
   const simPassed = version.simulationStatus === 'PASS'
 
   // Same rules as the server (ncProgramVersions.proveNcVersion)
+  // Same rules as the server (ncProgramVersions.machineBlocker)
   const proveBlocker = !hasCode ? 'Put the code in first'
     : openPlaceholders.length ? `Fill the ${openPlaceholders.length} CAM placeholder(s) first`
     : hasPlan && !planApproved ? 'Approve the setup plan first'
@@ -363,6 +431,10 @@ export default function NcVersionDetail() {
     : null
   const canProve = isDraft && !proveBlocker
   const canRelease = version.status === 'PROVEN'
+  const waitingProveOut = isDraft && !!version.trialRequestedAt
+  const authorIsMe = (version.codeUpdatedBy ?? version.createdBy) === user?.id
+  const simMachine = sortedMachines.find(m => m.id === version.simulationMachineId)
+  const checksDone = SIM_CHECKS.filter(c => version.simulationChecklist?.[c.key]).length
 
   const activeStep = version.status === 'RELEASED' || version.status === 'OBSOLETE' ? 5
     : version.status === 'PROVEN' ? 4
@@ -500,6 +572,11 @@ export default function NcVersionDetail() {
                   {version.simulationTool ? ` — ${SIM_TOOLS.find(t => t.value === version.simulationTool)?.label ?? version.simulationTool}` : ''}
                 </p>
                 {version.simulationVerifiedAt && <p className="text-xs opacity-80">Recorded {formatDateTime(version.simulationVerifiedAt)}</p>}
+                {simPassed && (
+                  <p className="text-xs">
+                    {simMachine ? `Machine model: ${simMachine.code} — ${simMachine.name} · ` : ''}{checksDone} of {SIM_CHECKS.length} checks confirmed
+                  </p>
+                )}
                 {version.simulationNote && <p className="text-xs">{version.simulationNote}</p>}
                 {version.simulationScreenshotPath && (
                   <a href={getFileUrl(version.simulationScreenshotPath) ?? undefined} target="_blank" rel="noreferrer" className="text-xs underline">
@@ -512,13 +589,19 @@ export default function NcVersionDetail() {
 
           {!hasCode ? (
             <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">Put the code in first (G-code tab) — then simulate it.</p>
-          ) : (isDraft || version.status === 'PROVEN') && (
-            <SimulationForm programId={programId!} versionId={versionId!} openPlaceholders={openPlaceholders} />
+          ) : isDraft && (
+            <SimulationForm
+              programId={programId!}
+              versionId={versionId!}
+              openPlaceholders={openPlaceholders}
+              authorIsMe={authorIsMe}
+              secondPerson={!!program.secondPersonSignOff}
+            />
           )}
 
-          {isDraft && simPassed && (
+          {isDraft && simPassed && !waitingProveOut && (
             <p className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">
-              Simulation passed — make the first piece on the machine, then use <strong>Mark Proven</strong> on the Sheets & Release tab.
+              Simulation passed — next, <strong>{hasPlan ? 'Send for prove-out' : 'Mark Proven'}</strong> on the Sheets & Release tab.
             </p>
           )}
         </TabsContent>
@@ -541,10 +624,31 @@ export default function NcVersionDetail() {
               <p>Created {formatDateTime(version.createdAt)}</p>
               {version.provenAt && <p>Proven {formatDateTime(version.provenAt)}</p>}
               {version.releasedAt && <p>Released {formatDateTime(version.releasedAt)}</p>}
-              {isDraft && proveBlocker && <p className="text-amber-700">{proveBlocker} — then it can be proven on the machine.</p>}
+              {isDraft && proveBlocker && <p className="text-amber-700">{proveBlocker} — then it can go to the machine.</p>}
+              {waitingProveOut && (
+                <p className="text-blue-700">
+                  Waiting for prove-out since {formatDateTime(version.trialRequestedAt!)}: the next work order of this item runs this version, and its first-off approval proves it.
+                </p>
+              )}
+              {version.provenByTaskId && <p className="text-green-700">Proven by the first-off approval of its prove-out run.</p>}
 
               <div className="flex flex-wrap gap-2 pt-3">
-                {isDraft && (
+                {isDraft && hasPlan && !waitingProveOut && (
+                  <Button
+                    size="sm"
+                    disabled={sendProveOut.isPending || !canProve}
+                    title={proveBlocker ?? undefined}
+                    onClick={() => sendProveOut.mutate()}
+                  >
+                    <Send className="mr-1 h-3.5 w-3.5" />{sendProveOut.isPending ? 'Sending…' : 'Send for prove-out'}
+                  </Button>
+                )}
+                {waitingProveOut && (
+                  <Button variant="outline" size="sm" disabled={withdrawProveOut.isPending} onClick={() => withdrawProveOut.mutate()}>
+                    <Undo2 className="mr-1 h-3.5 w-3.5" />{withdrawProveOut.isPending ? 'Taking back…' : 'Take back from prove-out'}
+                  </Button>
+                )}
+                {isDraft && !hasPlan && (
                   <Button
                     variant="outline"
                     size="sm"

@@ -735,6 +735,14 @@ export const engineeringApi = {
     api.post(`/engineering/routing-operations/${routingOpId}/generate-setup-plan`, data, NO_RETRY).then((r) => r.data as AiJobStart),
   approveSetupPlan: (programId: string, versionId: string, setupPlan: unknown) =>
     api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/approve-setup-plan`, { setupPlan }, NO_RETRY).then((r) => r.data),
+  /** Prove-out: the next work order runs the verified draft; the first-off approval of that run proves it */
+  sendForProveOut: (programId: string, versionId: string) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/send-for-prove-out`, {}, NO_RETRY).then((r) => r.data),
+  withdrawProveOut: (programId: string, versionId: string) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/withdraw-prove-out`, {}, NO_RETRY).then((r) => r.data),
+  /** Tool room fixtures in service, for the setup plan */
+  getFixtureOptions: (search?: string) =>
+    api.get('/engineering/fixture-options', { params: { search: search || undefined } }).then((r) => r.data),
   /** Code into a draft version (kept with its setup plan): from the editor / AI, or the CAM system's posted file */
   saveVersionCode: (programId: string, versionId: string, data: { code: string; source: 'AI' | 'MANUAL' }) =>
     api.put(`/engineering/nc-programs/${programId}/versions/${versionId}/code`, data, NO_RETRY).then((r) => r.data),

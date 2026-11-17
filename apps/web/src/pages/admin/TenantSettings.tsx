@@ -21,6 +21,7 @@ import { adminApi } from '@/lib/api'
 import { StopReasonsCard } from './StopReasonsCard'
 import { WorkTimersCard } from './WorkTimersCard'
 import { OperatorAvatarCard } from './OperatorAvatarCard'
+import { NcVerificationCard } from './NcVerificationCard'
 
 const ALL_MODULES = [
   { key: 'sales', label: 'Sales & CRM' },
@@ -293,6 +294,8 @@ export default function TenantSettings() {
       })()}
 
       <OperatorAvatarCard />
+
+      <NcVerificationCard />
 
       <Card>
         <CardHeader>

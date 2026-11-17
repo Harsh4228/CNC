@@ -110,7 +110,8 @@ export function NcVersionList({ programId, versions, canManage = true }: {
                     <Button variant="ghost" size="sm" title="Download"><Download className="h-3.5 w-3.5" /></Button>
                   </a>
                 )}
-                {manage && ver.status === 'DRAFT' && (
+                {/* A version with a setup plan is proven by its prove-out run's first-off approval (version page) */}
+                {manage && ver.status === 'DRAFT' && !ver.setupPlan && (
                   <Button variant="outline" size="sm" disabled={prove.isPending}
                     onClick={() => window.confirm(`Mark v${ver.version} as proven? Do this after the first piece was made OK on the machine.`) && prove.mutate(ver.id)}>
                     <FlaskConical className="mr-1 h-3.5 w-3.5" />Mark Proven

@@ -5,13 +5,14 @@
 //   RELEASED — the version operators get (is_current); releasing another one makes the previous OBSOLETE
 // A program is written for a routing step's machine TYPE + controller; a specific machine is optional.
 import fs from 'fs'
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { ncPrograms, ncProgramVersions, routingOperations, itemRoutings, operations, machines } from '@/db/schema'
+import { ncPrograms, ncProgramVersions, routingOperations, itemRoutings, operations, machines, lotTasks, jobCards } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import type { Db } from './drawingLinks'
 import { writeAudit } from '@/services/auditLog'
 import { deleteTrackedFile } from '@/platform/uploads'
+import { ncFileHash } from './ncVerification'
 
 export type NcVersionStatus = 'DRAFT' | 'PROVEN' | 'RELEASED' | 'OBSOLETE'
 
@@ -81,6 +82,7 @@ export const addNcVersion = async (tx: Db, v: NewNcVersion) => {
     notes: v.notes ?? null, createdBy: v.userId, status: 'DRAFT', isCurrent: false,
     ...(v.setupPlan !== undefined && { setupPlan: v.setupPlan }),
     source: v.source ?? null,
+    codeUpdatedBy: v.filePath ? v.userId : null,
   }).returning()
   await tx.update(routingOperations).set({ ncProgramRef: v.programNo }).where(eq(routingOperations.id, v.routingOperationId))
   return { programId, programNo: v.programNo, version }
@@ -91,7 +93,9 @@ export const findVersion = async (ncProgramId: string, versionId: string) => {
     id: ncProgramVersions.id, status: ncProgramVersions.status, version: ncProgramVersions.version,
     filePath: ncProgramVersions.filePath, setupPlan: ncProgramVersions.setupPlan,
     setupPlanApprovedAt: ncProgramVersions.setupPlanApprovedAt, simulationStatus: ncProgramVersions.simulationStatus,
-    simulationScreenshotPath: ncProgramVersions.simulationScreenshotPath,
+    simulationScreenshotPath: ncProgramVersions.simulationScreenshotPath, simulationCodeHash: ncProgramVersions.simulationCodeHash,
+    trialRequestedAt: ncProgramVersions.trialRequestedAt, createdBy: ncProgramVersions.createdBy,
+    codeUpdatedBy: ncProgramVersions.codeUpdatedBy,
   })
     .from(ncProgramVersions)
     .where(and(eq(ncProgramVersions.id, versionId), eq(ncProgramVersions.ncProgramId, ncProgramId)))
@@ -100,7 +104,7 @@ export const findVersion = async (ncProgramId: string, versionId: string) => {
   return version
 }
 
-// ─── Programmer workflow: setup plan → code → CAM placeholders → simulation (NX, Vericut…) → prove → release ───
+// ─── Programmer workflow: setup plan → code → CAM placeholders → simulation (NX, Vericut…) → prove-out → release ─
 
 /** Start line of a CAM placeholder block (ai.service buildNcPlaceholder); the feature id is captured. */
 const PLACEHOLDER_START = /NEEDS_CAM_PLACEHOLDER id=(\S+)/g
@@ -112,10 +116,11 @@ export const openPlaceholders = async (filePath: string | null): Promise<string[
   return [...content.matchAll(PLACEHOLDER_START)].map(m => m[1])
 }
 
-/** A simulation was run on one exact program: any change to the code makes it void. */
+/** A simulation was run on one exact program: any change to the code makes it — and a prove-out request — void. */
 export const clearedSimulation = {
   simulationStatus: null, simulationTool: null, simulationNote: null, simulationScreenshotPath: null,
-  simulationVerifiedBy: null, simulationVerifiedAt: null,
+  simulationVerifiedBy: null, simulationVerifiedAt: null, simulationChecklist: null, simulationMachineId: null,
+  simulationCodeHash: null, trialRequestedAt: null, trialRequestedBy: null,
 } as const
 
 /**
@@ -132,11 +137,11 @@ export const replaceVersionCode = async (
   }
   const updated = await db.transaction(async (tx) => {
     const [row] = await tx.update(ncProgramVersions)
-      .set({ filePath: next.filePath, source: next.source, ...clearedSimulation })
+      .set({ filePath: next.filePath, source: next.source, codeUpdatedBy: userId, ...clearedSimulation })
       .where(eq(ncProgramVersions.id, versionId)).returning()
     await writeAudit(tx, {
       userId, action: 'NC_CODE_REPLACED', entityType: 'nc_program_version', entityId: versionId,
-      oldValues: { hadCode: !!version.filePath, simulationStatus: version.simulationStatus },
+      oldValues: { hadCode: !!version.filePath, simulationStatus: version.simulationStatus, sentForProveOut: !!version.trialRequestedAt },
       newValues: { source: next.source },
     })
     return row
@@ -146,27 +151,139 @@ export const replaceVersionCode = async (
   return updated
 }
 
+type VersionRow = Awaited<ReturnType<typeof findVersion>>
+
 /**
- * First piece made OK with this version. Every version needs its code. A version made through the programmer
- * workflow (it has a setup plan) also needs: the plan approved by a person, every CAM placeholder filled, and a
- * passed simulation of exactly this code — the machine must never be the first place a program is tried.
+ * Why this draft cannot go to the machine yet (null = it can). Every version needs its code with no CAM placeholder
+ * left. A version made through the programmer workflow (it has a setup plan) also needs the plan approved by a
+ * person and a passed simulation of exactly this file — the machine must never be the first place a program runs.
+ */
+export const machineBlocker = async (version: VersionRow): Promise<string | null> => {
+  if (!version.filePath) return `Version ${version.version} has no NC code yet — upload the CAM file or save the code first`
+  const open = await openPlaceholders(version.filePath)
+  if (open.length) return `Fill the ${open.length} CAM placeholder(s) (${open.join(', ')}) first`
+  if (version.setupPlan) {
+    if (!version.setupPlanApprovedAt) return 'Approve the setup plan first'
+    if (version.simulationStatus !== 'PASS') return 'Simulate this code (NX, Vericut, Mastercam…) and record a PASS first'
+    if (version.simulationCodeHash !== await ncFileHash(version.filePath)) {
+      return 'The code changed after the simulation — simulate this code and record the result again'
+    }
+  }
+  return null
+}
+
+/**
+ * Proven by hand ("first piece was OK"): only for versions outside the programmer workflow (no setup plan). A
+ * workflow version is proven by the first-off approval of its prove-out run (proveFromFirstOff).
  */
 export const proveNcVersion = async (ncProgramId: string, versionId: string, userId: string) => {
   const version = await findVersion(ncProgramId, versionId)
   if (version.status !== 'DRAFT') throw new AppError(`Version ${version.version} is ${version.status}, not a draft`, 400)
-  if (!version.filePath) throw new AppError(`Version ${version.version} has no NC code yet — upload the CAM file or save the code first`, 409)
-  const open = await openPlaceholders(version.filePath)
-  if (open.length) throw new AppError(`Fill the ${open.length} CAM placeholder(s) (${open.join(', ')}) before proving this version`, 409)
   if (version.setupPlan) {
-    if (!version.setupPlanApprovedAt) throw new AppError('Approve the setup plan before proving this version', 409)
-    if (version.simulationStatus !== 'PASS') {
-      throw new AppError('Simulate this code (NX, Vericut, Mastercam…) and record a PASS before proving it on the machine', 409)
-    }
+    throw new AppError('This version is proven by the first-off approval of its prove-out run — send it for prove-out', 409)
   }
+  const blocker = await machineBlocker(version)
+  if (blocker) throw new AppError(blocker, 409)
   const [proven] = await db.update(ncProgramVersions)
     .set({ status: 'PROVEN', provenAt: new Date(), provenBy: userId })
     .where(eq(ncProgramVersions.id, versionId)).returning()
   return proven
+}
+
+/**
+ * The programmer hands a verified draft to the shop for prove-out: the next work order of this item runs it on
+ * the machine (setter: dry run, single block, reduced rapid) and the first-off approval of that run proves it.
+ * The routing step must ask for setting approval — that approval is the proof.
+ */
+export const sendForProveOut = async (ncProgramId: string, versionId: string, userId: string) => {
+  const version = await findVersion(ncProgramId, versionId)
+  if (version.status !== 'DRAFT') throw new AppError(`Version ${version.version} is ${version.status.toLowerCase()}, not a draft`, 409)
+  const blocker = await machineBlocker(version)
+  if (blocker) throw new AppError(blocker, 409)
+  const [step] = await db.select({ settingApprovalRequired: routingOperations.settingApprovalRequired })
+    .from(ncPrograms).innerJoin(routingOperations, eq(ncPrograms.routingOperationId, routingOperations.id))
+    .where(eq(ncPrograms.id, ncProgramId)).limit(1)
+  if (!step?.settingApprovalRequired) {
+    throw new AppError('Turn on setting approval for this routing step — the first-off approval of the prove-out run is what proves the program', 409)
+  }
+  return db.transaction(async (tx) => {
+    const [row] = await tx.update(ncProgramVersions)
+      .set({ trialRequestedAt: new Date(), trialRequestedBy: userId })
+      .where(eq(ncProgramVersions.id, versionId)).returning()
+    await writeAudit(tx, { userId, action: 'NC_SENT_FOR_PROVE_OUT', entityType: 'nc_program_version', entityId: versionId, newValues: { version: version.version } })
+    return row
+  })
+}
+
+/** Takes a draft back from prove-out (not yet run, or the programmer wants to change it). */
+export const withdrawProveOut = async (ncProgramId: string, versionId: string, userId: string) => {
+  const version = await findVersion(ncProgramId, versionId)
+  if (version.status !== 'DRAFT' || !version.trialRequestedAt) throw new AppError(`Version ${version.version} is not waiting for prove-out`, 409)
+  return db.transaction(async (tx) => {
+    const [row] = await tx.update(ncProgramVersions).set({ trialRequestedAt: null, trialRequestedBy: null })
+      .where(eq(ncProgramVersions.id, versionId)).returning()
+    await writeAudit(tx, { userId, action: 'NC_PROVE_OUT_WITHDRAWN', entityType: 'nc_program_version', entityId: versionId })
+    return row
+  })
+}
+
+/**
+ * The NC version each routing step's job card runs: a draft sent for prove-out (the prove-out run) before the
+ * released one. Kept on the job card, so the first-off approval knows which program it proved.
+ */
+export const versionsForSteps = async (tx: Db, stepIds: string[]) => {
+  const byStep = new Map<string, { versionId: string; proveOut: boolean }>()
+  if (!stepIds.length) return byStep
+  const rows = await tx
+    .select({ stepId: ncPrograms.routingOperationId, versionId: ncProgramVersions.id, status: ncProgramVersions.status, isCurrent: ncProgramVersions.isCurrent, trialAt: ncProgramVersions.trialRequestedAt })
+    .from(ncProgramVersions)
+    .innerJoin(ncPrograms, eq(ncProgramVersions.ncProgramId, ncPrograms.id))
+    .where(and(
+      inArray(ncPrograms.routingOperationId, stepIds),
+      or(and(eq(ncProgramVersions.status, 'RELEASED'), eq(ncProgramVersions.isCurrent, true)), and(eq(ncProgramVersions.status, 'DRAFT'), isNotNull(ncProgramVersions.trialRequestedAt))),
+    ))
+  for (const r of rows) {
+    if (!r.stepId) continue
+    const proveOut = r.status === 'DRAFT'
+    const had = byStep.get(r.stepId)
+    // A prove-out run wins over the released program; among prove-outs the latest request
+    if (!had || (proveOut && !had.proveOut)) byStep.set(r.stepId, { versionId: r.versionId, proveOut })
+  }
+  return byStep
+}
+
+/**
+ * QC (or the setter, where allowed) approved the first-off of a production task: when that task's job card ran a
+ * draft sent for prove-out — and its code is still the code that was simulated — the version is PROVEN by it.
+ * Called inside the approval's transaction. Returns the proven version, if any.
+ */
+export const proveFromFirstOff = async (tx: Db, taskId: string, userId: string | null) => {
+  const [row] = await tx
+    .select({
+      versionId: ncProgramVersions.id, version: ncProgramVersions.version, status: ncProgramVersions.status,
+      trialAt: ncProgramVersions.trialRequestedAt, filePath: ncProgramVersions.filePath,
+      setupPlan: ncProgramVersions.setupPlan, hash: ncProgramVersions.simulationCodeHash,
+    })
+    .from(lotTasks)
+    .innerJoin(jobCards, eq(lotTasks.jobCardId, jobCards.id))
+    .innerJoin(ncProgramVersions, eq(jobCards.ncProgramVersionId, ncProgramVersions.id))
+    .where(eq(lotTasks.id, taskId)).limit(1)
+  if (!row || row.status !== 'DRAFT' || !row.trialAt) return null
+  if (row.setupPlan && row.hash !== await ncFileHash(row.filePath)) {
+    console.warn(`[nc] first-off of task ${taskId} approved, but version ${row.versionId} changed after its simulation — not proven`)
+    return null
+  }
+  const [proven] = await tx.update(ncProgramVersions)
+    .set({ status: 'PROVEN', provenAt: new Date(), provenBy: userId, provenByTaskId: taskId })
+    .where(and(eq(ncProgramVersions.id, row.versionId), eq(ncProgramVersions.status, 'DRAFT')))
+    .returning({ id: ncProgramVersions.id, version: ncProgramVersions.version })
+  if (proven) {
+    await writeAudit(tx, {
+      userId, action: 'NC_PROVEN_BY_FIRST_OFF', entityType: 'nc_program_version', entityId: proven.id,
+      newValues: { version: proven.version, taskId },
+    })
+  }
+  return proven ?? null
 }
 
 /** Hands a PROVEN version to the shop floor; the previously released one becomes OBSOLETE. */
