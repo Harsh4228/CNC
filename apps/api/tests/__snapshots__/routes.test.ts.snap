@@ -153,6 +153,7 @@ exports[`routes of every module stay the same 1`] = `
     "POST /nc-programs/:id/versions/:vId/simulation  handlers=6",
     "POST /nc-programs/:id/versions/:vId/send-for-prove-out  handlers=3",
     "POST /nc-programs/:id/versions/:vId/withdraw-prove-out  handlers=3",
+    "POST /nc-programs/:id/versions/:vId/new-draft  handlers=3",
     "GET /nc-programs/:id/versions/:vId/setup-sheet  handlers=3",
     "GET /nc-programs/:id/versions/:vId/tool-offset-sheet  handlers=3",
     "GET /nc-programs/:id/versions/:vId/nx-package  handlers=3",

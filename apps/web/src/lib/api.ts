@@ -773,6 +773,10 @@ export const engineeringApi = {
     api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/setup-sheet`).then((r) => r.data),
   getToolOffsetSheet: (programId: string, versionId: string) =>
     api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/tool-offset-sheet`).then((r) => r.data),
+  /** Edit as new version: a proven / released version's code + setup plan → a new DRAFT (or the open draft) */
+  newDraftFromVersion: (programId: string, versionId: string) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/new-draft`, {}, NO_RETRY)
+      .then((r) => r.data as { programId: string; versionId: string; version: number; reused: boolean }),
   /** "Download for NX": zip with the part model, program, setup plan, tools and the NX setup journal */
   downloadNxPackage: (programId: string, versionId: string) =>
     api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/nx-package`, { responseType: 'blob' })

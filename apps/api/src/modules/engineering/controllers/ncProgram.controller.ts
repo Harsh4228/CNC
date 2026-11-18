@@ -576,6 +576,64 @@ export const ncProgramController = {
     } catch (err) { next(err) }
   },
 
+  /**
+   * "Edit as new version": a proven / released version is never changed — its code and setup plan are copied into
+   * a new DRAFT, which is edited, simulated and proven again (the old one keeps running until the new one is
+   * released). An open draft of the same program is reused instead of making a second one.
+   */
+  newDraftFrom: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { id, vId } = req.params
+      const [src] = await db.select({
+        id: ncProgramVersions.id, version: ncProgramVersions.version, status: ncProgramVersions.status,
+        filePath: ncProgramVersions.filePath, setupPlan: ncProgramVersions.setupPlan, source: ncProgramVersions.source,
+      }).from(ncProgramVersions).where(and(eq(ncProgramVersions.id, vId), eq(ncProgramVersions.ncProgramId, id))).limit(1)
+      if (!src) throw new AppError('NC program version not found', 404)
+      const [prog] = await db.select({ programNo: ncPrograms.programNo, routingOperationId: ncPrograms.routingOperationId, controller: ncPrograms.controller, machineId: ncPrograms.machineId })
+        .from(ncPrograms).where(eq(ncPrograms.id, id)).limit(1)
+      if (!prog?.routingOperationId) throw new AppError('This program is not linked to a routing step', 409)
+
+      const [openDraft] = await db.select({ id: ncProgramVersions.id, version: ncProgramVersions.version }).from(ncProgramVersions)
+        .where(and(eq(ncProgramVersions.ncProgramId, id), eq(ncProgramVersions.status, 'DRAFT'))).orderBy(desc(ncProgramVersions.version)).limit(1)
+      if (openDraft) {
+        success(res, { programId: id, versionId: openDraft.id, version: openDraft.version, reused: true }, `v${openDraft.version} is already an open draft — edit that one`)
+        return
+      }
+
+      // A copy of the code file, so the draft's edits never touch the proven file
+      let filePath: string | null = null
+      let bytes = 0
+      if (src.filePath && fs.existsSync(src.filePath)) {
+        bytes = (await fs.promises.stat(src.filePath)).size
+        assertStorageQuota(bytes)
+        filePath = path.join(tenantUploadDir(), `${randomUUID()}${path.extname(src.filePath) || ncExtension(prog.controller)}`)
+        await fs.promises.copyFile(src.filePath, filePath)
+      }
+      try {
+        const created = await db.transaction(async (tx) => {
+          // The plan is copied unapproved: the programmer checks it again for the new version
+          const r = await addNcVersion(tx, {
+            routingOperationId: prog.routingOperationId!, programNo: prog.programNo, filePath,
+            notes: `Edited from v${src.version}`, userId: req.user!.userId,
+            source: (src.source as 'UPLOAD' | 'AI' | 'MANUAL' | null) ?? null,
+            setupPlan: (src.setupPlan as Record<string, unknown> | null) ?? null,
+          })
+          await writeAudit(tx, {
+            userId: req.user!.userId, action: 'NC_VERSION_COPIED', entityType: 'nc_program_version', entityId: r.version.id,
+            newValues: { from: src.id, fromVersion: src.version },
+          })
+          return r
+        })
+        if (bytes) await trackStorageDelta(bytes)
+        success(res, { programId: created.programId, versionId: created.version.id, version: created.version.version, reused: false },
+          `v${created.version.version} made from v${src.version} — edit the setup plan and code, then simulate and prove it again`)
+      } catch (err) {
+        if (filePath) await fs.promises.unlink(filePath).catch(() => {})
+        throw err
+      }
+    } catch (err) { next(err) }
+  },
+
   /** "Download for NX": one zip with the part model, program, setup plan, tools and the NX setup journal. */
   nxPackage: async (req: Request, res: Response, next: NextFunction) => {
     try {

@@ -16,7 +16,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle, Check, FlaskConical, Rocket, Sparkles, Send, Undo2,
-  ClipboardList, Code2, MonitorPlay, Flag, Download,
+  ClipboardList, Code2, MonitorPlay, Flag, Download, PenLine,
 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { AiProgress } from '@/components/shared/AiProgress'
@@ -323,7 +323,7 @@ export default function NcVersionDetail() {
   })
 
   const version = program?.versions.find(v => v.id === versionId)
-  const { openPlaceholders } = useNcFile(versionId!, version?.filePath ?? null)
+  const { openPlaceholders, data: currentCode } = useNcFile(versionId!, version?.filePath ?? null)
 
   // Machines for the setup plan: this program's machine type first
   const { data: machines = [] } = useQuery({
@@ -361,6 +361,20 @@ export default function NcVersionDetail() {
       toast({ title: 'Setup plan ready', description: 'Check it, correct what is wrong and approve it.' })
     },
     onError: (e: unknown) => toast({ title: 'Setup plan generation failed', description: errorMessage(e), variant: 'destructive' }),
+  })
+
+  // A proven / released version is never edited: its code and setup plan go into a new draft
+  const newDraft = useMutation({
+    mutationFn: () => engineeringApi.newDraftFromVersion(programId!, versionId!),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['nc-programs'] })
+      toast({
+        title: r.reused ? `v${r.version} is already an open draft` : `v${r.version} made — edit it here`,
+        description: 'Change the setup plan or the code, then simulate and prove it again. The shop floor keeps the released version until you release this one.',
+      })
+      navigate(`/engineering/nc-programs/${r.programId}/versions/${r.versionId}`)
+    },
+    onError: (e: unknown) => toast({ title: 'Could not make a new version', description: errorMessage(e), variant: 'destructive' }),
   })
 
   const nxDownload = useMutation({
@@ -486,6 +500,12 @@ export default function NcVersionDetail() {
             {version.simulationStatus === 'FAIL' && (
               <Badge variant="destructive" className="text-xs">Sim FAIL</Badge>
             )}
+            {!isDraft && (
+              <Button size="sm" disabled={newDraft.isPending} onClick={() => newDraft.mutate()}
+                title="Copies this version's setup plan and code into a new draft to change — this version stays as it is">
+                <PenLine className="mr-1.5 h-4 w-4" />{newDraft.isPending ? 'Making…' : 'Edit as new version'}
+              </Button>
+            )}
             {/* Everything the NX programmer needs, with a journal that builds the CAM setup in NX */}
             <Button variant="outline" size="sm" disabled={!version.setupPlan || nxDownload.isPending}
               title={version.setupPlan ? 'Part model, program, setup plan, tools and an NX journal that creates the setups — see README.txt in the zip' : 'Make the setup plan first (tab 1)'}
@@ -569,6 +589,7 @@ export default function NcVersionDetail() {
               hasCode={hasCode}
               hasPlan={hasPlan}
               planApproved={planApproved}
+              currentCode={currentCode}
             />
           )}
           {hasCode && (

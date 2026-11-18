@@ -6,7 +6,7 @@
  *   - Editor: typed or pasted by the programmer
  * New code replaces the version's earlier code and voids its simulation (the server enforces both).
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, FileUp, PenLine, Sparkles } from 'lucide-react'
 import { AiProgress } from '@/components/shared/AiProgress'
@@ -27,7 +27,7 @@ interface NcCodeDraft {
   setupNotes: string[]
 }
 
-export function NcCodeSource({ programId, versionId, routingOperationId, programNo, controller, hasCode, hasPlan, planApproved }: {
+export function NcCodeSource({ programId, versionId, routingOperationId, programNo, controller, hasCode, hasPlan, planApproved, currentCode }: {
   programId: string
   versionId: string
   routingOperationId: string | null
@@ -37,14 +37,20 @@ export function NcCodeSource({ programId, versionId, routingOperationId, program
   hasCode: boolean
   hasPlan: boolean
   planApproved: boolean
+  /** The version's code now: the editor opens with it, so an error is fixed in place */
+  currentCode?: string
 }) {
   const qc = useQueryClient()
-  const [tab, setTab] = useState(hasPlan ? 'ai' : 'file')
+  const [tab, setTab] = useState(hasCode ? 'manual' : hasPlan ? 'ai' : 'file')
   const [file, setFile] = useState<File | null>(null)
   const [aiDraft, setAiDraft] = useState<NcCodeDraft | null>(null)
   const [aiCode, setAiCode] = useState('')
   const [manualCode, setManualCode] = useState('')
   const [elapsed, setElapsed] = useState(0)
+  // The editor holds the current code until the programmer changes it (and again after each save)
+  const [edited, setEdited] = useState(false)
+  useEffect(() => { if (!edited) setManualCode(currentCode ?? '') }, [currentCode, edited])
+  const changed = manualCode.trim() !== (currentCode ?? '').trim()
 
   const done = (message: string) => {
     qc.invalidateQueries({ queryKey: ['nc-version-detail'] })
@@ -54,7 +60,7 @@ export function NcCodeSource({ programId, versionId, routingOperationId, program
     setFile(null)
     setAiDraft(null)
     setAiCode('')
-    setManualCode('')
+    setEdited(false)
   }
   const failed = (title: string) => (e: unknown) => toast({ title, description: errorMessage(e), variant: 'destructive' })
 
@@ -91,9 +97,9 @@ export function NcCodeSource({ programId, versionId, routingOperationId, program
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm">{hasCode ? 'Replace the code of this version' : 'Put the code in this version'}</CardTitle>
+        <CardTitle className="text-sm">{hasCode ? 'Change the code of this version' : 'Put the code in this version'}</CardTitle>
         {hasCode && (
-          <p className="text-xs text-muted-foreground">The new code replaces the current one; its simulation result is cleared and has to be recorded again.</p>
+          <p className="text-xs text-muted-foreground">Edit it here, or replace it with a new CAM file or AI code. Any change clears the simulation result: simulate it again.</p>
         )}
       </CardHeader>
       <CardContent>
@@ -101,7 +107,7 @@ export function NcCodeSource({ programId, versionId, routingOperationId, program
           <TabsList className="mb-3">
             <TabsTrigger value="file"><FileUp className="mr-1 h-3.5 w-3.5" />CAM file</TabsTrigger>
             {hasPlan && <TabsTrigger value="ai"><Sparkles className="mr-1 h-3.5 w-3.5" />From setup plan (AI)</TabsTrigger>}
-            <TabsTrigger value="manual"><PenLine className="mr-1 h-3.5 w-3.5" />Write / paste</TabsTrigger>
+            <TabsTrigger value="manual"><PenLine className="mr-1 h-3.5 w-3.5" />{hasCode ? 'Edit code' : 'Write / paste'}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="file" className="space-y-3">
@@ -154,13 +160,16 @@ export function NcCodeSource({ programId, versionId, routingOperationId, program
           )}
 
           <TabsContent value="manual" className="space-y-3">
-            <FormField label="Program" hint="Type or paste the full program">
-              <Textarea value={manualCode} onChange={e => setManualCode(e.target.value)} rows={14} spellCheck={false}
+            <FormField label="Program" hint={hasCode ? 'The current code of this version — correct it and save' : 'Type or paste the full program'}>
+              <Textarea value={manualCode} onChange={e => { setEdited(true); setManualCode(e.target.value) }} rows={18} spellCheck={false}
                 placeholder={'%\nO1000 (PART OP10)\nG21 G90 G17 G40 G80\n…\nM30\n%'} className="font-mono text-xs" />
             </FormField>
-            <div className="flex justify-end">
-              <Button size="sm" disabled={!manualCode.trim() || save.isPending} onClick={() => save.mutate({ code: manualCode, source: 'MANUAL' })}>
-                {save.isPending ? 'Saving…' : 'Save in this version'}
+            <div className="flex items-center justify-end gap-2">
+              {hasCode && edited && changed && (
+                <Button variant="outline" size="sm" onClick={() => setEdited(false)}>Undo my changes</Button>
+              )}
+              <Button size="sm" disabled={!manualCode.trim() || !changed || save.isPending} onClick={() => save.mutate({ code: manualCode, source: 'MANUAL' })}>
+                {save.isPending ? 'Saving…' : hasCode ? 'Save changes' : 'Save in this version'}
               </Button>
             </div>
           </TabsContent>

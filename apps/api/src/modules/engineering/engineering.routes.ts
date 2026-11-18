@@ -123,6 +123,8 @@ router.post('/nc-programs/:id/versions/:vId/simulation', approve, ...uploadFile,
 // Prove-out: the next work order runs the verified draft; the first-off approval of that run proves it
 router.post('/nc-programs/:id/versions/:vId/send-for-prove-out', edit, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.sendForProveOut)
 router.post('/nc-programs/:id/versions/:vId/withdraw-prove-out', edit, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.withdrawProveOut)
+// Edit as new version: a proven / released version's code + setup plan → a new DRAFT (or the open draft)
+router.post('/nc-programs/:id/versions/:vId/new-draft', edit, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.newDraftFrom)
 // Setup sheet + tool offset sheet (read-only)
 router.get('/nc-programs/:id/versions/:vId/setup-sheet', requireInternal, validate({ params: ncVersionParams, query: emptyQuery }), ncProgram.getSetupSheet)
 router.get('/nc-programs/:id/versions/:vId/tool-offset-sheet', requireInternal, validate({ params: ncVersionParams, query: emptyQuery }), ncProgram.getToolOffsetSheet)
