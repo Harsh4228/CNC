@@ -456,6 +456,14 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
+                  {/* The step's setups and NC program: always reachable, also once the routing is approved */}
+                  {kind === 'MACHINE' && (
+                    <Button type="button" variant="outline" size="sm" className="h-8" disabled={!op.id}
+                      title={op.id ? 'Setup plan, NC code, simulation and prove-out of this step' : 'Save the routing first'}
+                      onClick={() => setNcOp((routing.operations ?? []).find((o: any) => o.id === op.id) ?? op)}>
+                      <FileCode className="mr-1.5 h-4 w-4" />{op.id ? 'Setup & NC program' : 'NC program (save first)'}
+                    </Button>
+                  )}
                   <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Previous operation" disabled={opIndex === 0} onClick={() => setSelected(opIndex - 1)}><ChevronLeft className="h-4 w-4" /></Button>
                   <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Next operation" disabled={opIndex >= ops.length - 1} onClick={() => setSelected(opIndex + 1)}><ChevronRight className="h-4 w-4" /></Button>
                   {!readOnly && (
@@ -466,11 +474,6 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem disabled={opIndex === 0} onClick={() => moveOp(opIndex, opIndex - 1)}><ArrowUp className="mr-2 h-4 w-4" />Move up</DropdownMenuItem>
                         <DropdownMenuItem disabled={opIndex >= ops.length - 1} onClick={() => moveOp(opIndex, opIndex + 1)}><ArrowDown className="mr-2 h-4 w-4" />Move down</DropdownMenuItem>
-                        {kind === 'MACHINE' && (
-                          <DropdownMenuItem disabled={!op.id} onClick={() => setNcOp((routing.operations ?? []).find((o: any) => o.id === op.id) ?? op)}>
-                            <FileCode className="mr-2 h-4 w-4" />{op.id ? 'NC program' : 'NC program (save first)'}
-                          </DropdownMenuItem>
-                        )}
                         <DropdownMenuItem className="text-destructive" onClick={() => window.confirm(`Remove operation ${opIndex + 1}${opTitle ? ` (${opTitle})` : ''}?`) && removeOp(opIndex)}>
                           <Trash2 className="mr-2 h-4 w-4" />Remove operation
                         </DropdownMenuItem>
