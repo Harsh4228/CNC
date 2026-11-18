@@ -329,7 +329,7 @@ export function DataTable<TData, TValue = unknown>({
           {(query.search || query.filters.length > 0 || query.sorting.length > 0) && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>Clear all</Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm"><Settings2 className="mr-1.5 h-4 w-4" />Columns</Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-h-96 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto">
+            <DropdownMenuContent align="end" className="max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto">
               <DropdownMenuLabel>Show, hide and reorder columns</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {leafColumns.map((column, index) => <div key={column.id} className="flex items-center gap-2 px-2 py-1">

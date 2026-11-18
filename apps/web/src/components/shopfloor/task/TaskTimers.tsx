@@ -154,6 +154,8 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
     perPiece && !piece ? `Select a piece first — ${ACTIVITY_LABEL[key].toLowerCase()} is booked on a piece`
       : (key === 'SETUP' || key === 'FIRST_PIECE') && !hasMachine ? `Pick a machine first — ${ACTIVITY_LABEL[key].toLowerCase()} is booked on a machine`
       : null
+  /** A tablet has no hover: a tap on a timer that cannot start yet says why instead of doing nothing */
+  const explain = (why: string) => toast({ title: 'Not yet', description: why })
   const tap = (activity: ActivityType | null, onPiece: TaskPiece | null, label?: string | null) => timerMutation.mutate({
     activity, label: label ?? null, pieceId: onPiece?.id ?? null, serialNo: onPiece?.serialNo ?? null, clientAt: new Date(serverNow()).toISOString(),
   })
@@ -165,7 +167,9 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
   useHotkeys(Object.fromEntries(stripButtons.slice(0, 9).map((x, i) => [String(i + 1), () => {
     const runningNow = !!current && (current.label ? current.label === x.label : current.activity === x.category)
     if (runningNow) { if (canStop) tap(null, null); return }
-    if (!started || !canAct || blockOf(x.category, x.perPiece)) return
+    if (!canAct) return
+    const why = !started ? 'Start the task first' : blockOf(x.category, x.perPiece)
+    if (why) { explain(why); return }
     tap(x.category, x.perPiece ? piece : null, x.label)
   }])), variant === 'strip', { skipWhenDialog: true })
 
@@ -190,15 +194,16 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
         <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] lg:min-h-0 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto [&::-webkit-scrollbar]:hidden">
           {buttons.map((x) => {
             const running = isRunning(x)
-            const block = running ? null : blockOf(x.category, x.perPiece)
+            const block = running ? null : !started ? 'Start the task first' : blockOf(x.category, x.perPiece)
             const Icon = ICON_OF[x.category] ?? Timer
-            const off = running ? !canStop : (!started || !canAct || !!block)
+            // Not allowed at all → disabled; allowed but waiting for something (a piece, a machine) → greyed, a tap says why
+            const off = running ? !canStop : !canAct
             return (
-              <button key={x.label} type="button" disabled={off} title={block ?? (running ? `Stop ${x.label}` : x.label)}
-                onClick={() => (running ? tap(null, null) : tap(x.category, x.perPiece ? piece : null, x.label))}
+              <button key={x.label} type="button" disabled={off} aria-disabled={off || !!block} title={block ?? (running ? `Stop ${x.label}` : x.label)}
+                onClick={() => (running ? tap(null, null) : block ? explain(block) : tap(x.category, x.perPiece ? piece : null, x.label))}
                 className={cn('relative flex h-14 min-w-[4.25rem] shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border px-1 py-1.5 text-xs font-semibold leading-tight transition-colors disabled:cursor-not-allowed lg:h-auto lg:min-h-[3.5rem] lg:min-w-0 lg:flex-1 lg:basis-0',
                   running ? `${TIMER_TONE[x.color]} border-transparent text-white shadow-md` : 'border-border bg-card text-foreground hover:bg-muted',
-                  off && !running && 'opacity-40')}>
+                  (off || block) && !running && 'opacity-40')}>
                 <Icon className="h-4 w-4 shrink-0" /><span className="w-full truncate text-center">{x.label}</span>
                 {/* Keyboard key: a small corner badge, never over the name */}
                 {buttons.indexOf(x) < 9 && (
@@ -251,9 +256,10 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
                 key={a.key}
                 type="button"
                 // Off (greyed, with the reason on hover) until the rule is met; the server checks the same rule
-                disabled={!canAct || running || !!block}
+                disabled={!canAct || running}
+                aria-disabled={!canAct || running || !!block}
                 title={block ?? undefined}
-                onClick={() => tap(a.key, a.perPiece ? piece : null)}
+                onClick={() => (block ? explain(block) : tap(a.key, a.perPiece ? piece : null))}
                 className={cn(
                   'flex min-h-[3.5rem] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-1 py-1.5 text-center text-xs font-semibold leading-tight sm:min-h-[4.5rem] sm:gap-1 sm:text-sm transition-colors disabled:cursor-not-allowed',
                   running ? `${TONE[a.key]} border-transparent text-white` : 'border-border bg-card text-foreground hover:border-border/80',
