@@ -773,6 +773,10 @@ export const engineeringApi = {
     api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/setup-sheet`).then((r) => r.data),
   getToolOffsetSheet: (programId: string, versionId: string) =>
     api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/tool-offset-sheet`).then((r) => r.data),
+  /** "Download for NX": zip with the part model, program, setup plan, tools and the NX setup journal */
+  downloadNxPackage: (programId: string, versionId: string) =>
+    api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/nx-package`, { responseType: 'blob' })
+      .then((r) => ({ blob: r.data as Blob, fileName: /filename="([^"]+)"/.exec(String(r.headers?.['content-disposition'] ?? ''))?.[1] ?? 'spindleiq_nx_package.zip' })),
   updateDncProgramNo: (opId: string, dncProgramNo: string | null) =>
     api.put(`/engineering/routing-operations/${opId}/dnc-program-no`, { dncProgramNo }).then((r) => r.data),
 

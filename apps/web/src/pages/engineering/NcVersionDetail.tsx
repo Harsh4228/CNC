@@ -16,7 +16,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle, Check, FlaskConical, Rocket, Sparkles, Send, Undo2,
-  ClipboardList, Code2, MonitorPlay, Flag,
+  ClipboardList, Code2, MonitorPlay, Flag, Download,
 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { AiProgress } from '@/components/shared/AiProgress'
@@ -363,6 +363,24 @@ export default function NcVersionDetail() {
     onError: (e: unknown) => toast({ title: 'Setup plan generation failed', description: errorMessage(e), variant: 'destructive' }),
   })
 
+  const nxDownload = useMutation({
+    mutationFn: () => engineeringApi.downloadNxPackage(programId!, versionId!),
+    onSuccess: ({ blob, fileName }) => {
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = fileName
+      document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      toast({ title: 'NX package downloaded', description: 'Unzip it, open part.stp in NX, then Tools > Journal > Play > create_setups.py. README.txt has the steps.' })
+    },
+    // An error comes back as a JSON blob
+    onError: async (e: any) => {
+      let message = errorMessage(e)
+      try { const t = await e?.response?.data?.text?.(); if (t) message = JSON.parse(t).message ?? message } catch { /* keep the generic message */ }
+      toast({ title: 'Could not make the NX package', description: message, variant: 'destructive' })
+    },
+  })
+
   const prove = useMutation({
     mutationFn: () => engineeringApi.proveNcVersion(programId!, versionId!),
     onSuccess: () => { refresh(); toast({ title: 'Marked as proven', description: 'Release it to hand it to the shop floor.' }) },
@@ -468,6 +486,12 @@ export default function NcVersionDetail() {
             {version.simulationStatus === 'FAIL' && (
               <Badge variant="destructive" className="text-xs">Sim FAIL</Badge>
             )}
+            {/* Everything the NX programmer needs, with a journal that builds the CAM setup in NX */}
+            <Button variant="outline" size="sm" disabled={!version.setupPlan || nxDownload.isPending}
+              title={version.setupPlan ? 'Part model, program, setup plan, tools and an NX journal that creates the setups — see README.txt in the zip' : 'Make the setup plan first (tab 1)'}
+              onClick={() => nxDownload.mutate()}>
+              <Download className="mr-1.5 h-4 w-4" />{nxDownload.isPending ? 'Preparing…' : 'Download for NX'}
+            </Button>
           </div>
         }
       />

@@ -155,6 +155,7 @@ exports[`routes of every module stay the same 1`] = `
     "POST /nc-programs/:id/versions/:vId/withdraw-prove-out  handlers=3",
     "GET /nc-programs/:id/versions/:vId/setup-sheet  handlers=3",
     "GET /nc-programs/:id/versions/:vId/tool-offset-sheet  handlers=3",
+    "GET /nc-programs/:id/versions/:vId/nx-package  handlers=3",
     "GET /ppap-documents  handlers=3",
     "POST /ppap-documents  handlers=6",
     "PUT /ppap-documents/:id  handlers=6",

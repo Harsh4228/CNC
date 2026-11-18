@@ -30,6 +30,7 @@ import {
 import { q } from '../engineering.helpers'
 import { tenantUploadDir } from '@/platform/uploads'
 import type { SetupPlan } from '@/services/ai.service'
+import { buildNxPackage } from '../nxPackage'
 
 /** File extension a controller expects for a program (Siemens .mpf, Heidenhain .h, the rest .nc). */
 const ncExtension = (controller: string | null | undefined) =>
@@ -572,6 +573,17 @@ export const ncProgramController = {
     try {
       const data = await generateSetupSheetData(req.params.id, req.params.vId)
       success(res, data)
+    } catch (err) { next(err) }
+  },
+
+  /** "Download for NX": one zip with the part model, program, setup plan, tools and the NX setup journal. */
+  nxPackage: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { fileName, zip } = await buildNxPackage(req.params.id, req.params.vId)
+      res.setHeader('Content-Type', 'application/zip')
+      res.setHeader('Content-Disposition', `attachment; filename="${fileName.replace(/[^A-Za-z0-9._-]/g, '_')}"`)
+      res.setHeader('Content-Length', String(zip.length))
+      res.end(zip)
     } catch (err) { next(err) }
   },
 

@@ -126,6 +126,8 @@ router.post('/nc-programs/:id/versions/:vId/withdraw-prove-out', edit, validate(
 // Setup sheet + tool offset sheet (read-only)
 router.get('/nc-programs/:id/versions/:vId/setup-sheet', requireInternal, validate({ params: ncVersionParams, query: emptyQuery }), ncProgram.getSetupSheet)
 router.get('/nc-programs/:id/versions/:vId/tool-offset-sheet', requireInternal, validate({ params: ncVersionParams, query: emptyQuery }), ncProgram.getToolOffsetSheet)
+// Download for NX: part model, program, setup plan + tools, and an NX Open journal that builds the CAM setup
+router.get('/nc-programs/:id/versions/:vId/nx-package', requireInternal, validate({ params: ncVersionParams, query: emptyQuery }), ncProgram.nxPackage)
 
 // ─── PPAP ────────────────────────────────────────────────────────────────────
 
