@@ -1,0 +1,738 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<meta charset="utf-8">
+<title>SpindleIQ From Day One</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+/* Copied from the app: index.css tokens + AppLayout / Sidebar / Topbar / PageHeader / Card / Table / Badge / StatusBadge classes */
+:root {
+  --background: #ffffff; --foreground: hsl(216 64% 16%); --card: hsl(0 0% 99%);
+  --primary: hsl(216 75% 29%); --primary-fg: #ffffff; --primary-5: hsl(216 75% 29% / .05); --primary-10: hsl(216 75% 29% / .1);
+  --muted: hsl(215 25% 95%); --muted-fg: hsl(215 15% 48%); --head-fg: hsl(216 64% 16% / .55);
+  --border: hsl(215 20% 88%); --sidebar: hsl(216 72% 24%);
+  /* StatusBadge palette (Tailwind 100 / 200 / 800) */
+  --green-bg: #dcfce7; --green-bd: #bbf7d0; --green-fg: #166534; --green-50: #f0fdf4;
+  --blue-bg: #dbeafe;  --blue-bd: #bfdbfe;  --blue-fg: #1e40af;
+  --amber-bg: #fffbeb; --amber-bd: #fde68a; --amber-fg: #92400e;
+  --red-bg: #fee2e2;   --red-bd: #fecaca;   --red-fg: #991b1b;
+  --f-sans: 'Inter', system-ui, sans-serif; --f-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+/* The app has one light theme only, so the guide does too */
+:root { color-scheme: light }
+
+* { box-sizing: border-box }
+body { margin: 0; background: var(--background); color: var(--foreground); font: 400 14px/1.6 var(--f-sans);
+  -webkit-font-smoothing: antialiased; font-feature-settings: 'cv11', 'ss01' }
+h1, h2, h3 { letter-spacing: -0.015em }
+a { color: var(--primary); font-weight: 500; text-underline-offset: 2px }
+b, strong { font-weight: 600 }
+
+/* Sidebar: fixed, w-64, bg-sidebar, white/60 items, white/20 active */
+nav.index { position: fixed; inset: 0 auto 0 0; width: 256px; background: var(--sidebar); border-right: 1px solid hsl(0 0% 100% / .1);
+  display: flex; flex-direction: column; z-index: 20 }
+.brand { height: 64px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-bottom: 1px solid hsl(0 0% 100% / .1) }
+.brand .mark { width: 36px; height: 36px; border-radius: 8px; background: #fff; color: hsl(216 72% 24%); display: grid; place-items: center; font: 700 15px/1 var(--f-sans) }
+.brand p { margin: 0; line-height: 1.25 }
+.brand .name { color: #fff; font-weight: 600; font-size: 14px }
+.brand .sub { color: hsl(0 0% 100% / .45); font-size: 11px; letter-spacing: .1em; text-transform: uppercase }
+nav.index ol { list-style: none; margin: 0; padding: 12px 8px; display: grid; gap: 2px; overflow-y: auto; flex: 1 }
+nav.index a { display: flex; gap: 10px; align-items: baseline; padding: 7px 10px; border-radius: 8px; color: hsl(0 0% 100% / .6);
+  font-size: 13px; font-weight: 500; text-decoration: none; line-height: 1.35 }
+nav.index a:hover, nav.index a:focus-visible { color: #fff; background: hsl(0 0% 100% / .1); outline: none }
+nav.index a.active { color: #fff; background: hsl(0 0% 100% / .2) }
+nav.index .n { flex: none; width: 28px; font: 600 11px/1.5 var(--f-mono); opacity: .7 }
+nav.index .part { font: 600 11px/1 var(--f-sans); letter-spacing: .1em; text-transform: uppercase; color: hsl(0 0% 100% / .3); padding: 16px 12px 6px }
+nav.index .part:first-child { padding-top: 4px }
+
+/* Topbar: fixed h-16, background/95 + blur, border-b, shadow-sm */
+.topbar { position: fixed; top: 0; right: 0; left: 256px; height: 64px; z-index: 10; display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 0 24px; background: color-mix(in srgb, var(--background) 95%, transparent); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border); box-shadow: 0 1px 2px hsl(216 64% 16% / .05) }
+.topbar .crumb { font-size: 13px; color: var(--muted-fg) } .topbar .crumb b { color: var(--foreground); font-weight: 500 }
+
+.wrap { margin-left: 256px; padding: 88px 24px 64px; min-width: 0 }
+.wrap > * { max-width: 1040px }
+@media (max-width: 860px) {
+  nav.index { position: static; width: auto; } nav.index ol { max-height: 50vh }
+  .topbar { position: static; left: 0; padding: 0 16px; height: auto; min-height: 56px }
+  .wrap { margin-left: 0; padding: 20px 16px 48px }
+}
+
+/* PageHeader: border-b pb-5 mb-6, h1 text-xl semibold */
+header.top { display: grid; gap: 12px; padding-bottom: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--border) }
+.eyebrow { font-size: 12px; color: var(--muted-fg) }
+h1 { font: 600 20px/1.3 var(--f-sans); margin: 0 }
+.lede { max-width: 80ch; color: var(--muted-fg); margin: 0; font-size: 14px }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--muted-fg) }
+.example { max-width: 86ch; background: var(--primary-5); border: 1px solid var(--primary-10); border-radius: 8px; padding: 12px 16px; font-size: 13px }
+
+/* Badges: rounded-md border px-2 py-0.5 text-2xs font-medium, StatusBadge colours */
+.tag { display: inline-flex; align-items: center; white-space: nowrap; border: 1px solid transparent; border-radius: 6px; padding: 2px 8px; font: 500 11px/1.5 var(--f-sans) }
+.tag.sa { background: var(--primary); color: var(--primary-fg) }
+.tag.ca { background: var(--blue-bg); color: var(--blue-fg); border-color: var(--blue-bd) }
+.tag.sf { background: var(--green-bg); color: var(--green-fg); border-color: var(--green-bd) }
+.tag.sys { background: var(--muted); color: var(--muted-fg); border-color: var(--border) }
+
+main { min-width: 0; display: grid; gap: 20px }
+.part-head { display: grid; gap: 4px; padding-top: 12px }
+.part-head .eyebrow { color: var(--primary); font-weight: 600 }
+.part-head h2 { font: 600 18px/1.3 var(--f-sans); margin: 0 }
+.part-head p { margin: 0; color: var(--muted-fg); max-width: 80ch }
+
+/* Card: rounded-lg border bg-card, header p-5 */
+article.step { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 20px; display: grid; gap: 14px; scroll-margin-top: 80px }
+.step-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-bottom: 14px; border-bottom: 1px solid var(--border) }
+.step-head .n { font: 600 11px/1 var(--f-mono); color: var(--primary-fg); background: var(--primary); padding: 5px 7px; border-radius: 6px }
+.step-head h3 { font: 600 16px/1.3 var(--f-sans); margin: 0; flex: 1 1 260px; min-width: 0 }
+.meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; font-size: 13px }
+.meta dt { font: 500 11px/1.9 var(--f-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--muted-fg) }
+.meta dd { margin: 0 }
+.label { font: 600 11px/1 var(--f-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--muted-fg); margin: 4px 0 -4px }
+article.step p, article.step ul, article.step ol { margin: 0; max-width: 80ch }
+article.step ul, article.step ol { padding-left: 20px; display: grid; gap: 4px }
+code, kbd { font: 500 12px var(--f-mono); background: var(--muted); border: 1px solid var(--border); padding: 0 5px; border-radius: 4px; white-space: nowrap; font-variant-numeric: tabular-nums slashed-zero }
+.menu { font-weight: 500; color: var(--primary) }
+
+/* Table: rounded-lg border; head bg-muted/60 xs semibold uppercase tracking-wider foreground/55; rows striped, hover primary/5 */
+.tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px }
+table { border-collapse: collapse; width: 100%; font-size: 13px; min-width: 620px }
+thead, tr:first-child:has(th) { background: color-mix(in srgb, var(--muted) 60%, transparent) }
+th { height: 40px; padding: 0 16px; text-align: left; vertical-align: middle; font: 600 11px/1.3 var(--f-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--head-fg); border-bottom: 1px solid var(--border) }
+td { padding: 10px 16px; text-align: left; vertical-align: top; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent) }
+tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--muted) 25%, transparent) }
+tbody tr:hover td { background: var(--primary-5) }
+tr:last-child td { border-bottom: 0 }
+td:first-child { font-weight: 500; white-space: nowrap }
+td.ex { font-family: var(--f-mono); font-size: 12px; color: var(--muted-fg); font-variant-numeric: tabular-nums slashed-zero }
+.req { color: var(--red-fg); font: 600 11px/1 var(--f-sans); margin-left: 4px }
+
+.after { background: var(--green-50); border: 1px solid var(--green-bd); border-radius: 8px; padding: 12px 16px; display: grid; gap: 6px }
+.after .label { color: var(--green-fg) }
+.next { background: var(--primary-5); border: 1px solid var(--primary-10); border-radius: 8px; padding: 10px 16px; display: grid; gap: 6px }
+.next .label { color: var(--primary) }
+.warnbox { background: var(--amber-bg); border: 1px solid var(--amber-bd); color: var(--amber-fg); border-radius: 8px; padding: 12px 16px }
+.warnbox strong { color: var(--amber-fg) }
+
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 500 12px/1 var(--f-sans) }
+.strip span.s { padding: 4px 8px; border: 1px solid var(--blue-bd); border-radius: 6px; background: var(--blue-bg); color: var(--blue-fg) }
+.strip span.a { color: var(--muted-fg) }
+footer { color: var(--muted-fg); font-size: 12px; border-top: 1px solid var(--border); padding-top: 16px }
+@media (prefers-reduced-motion: no-preference) { nav.index a { transition: background .15s, color .15s } }
+</style>
+
+<nav class="index" aria-label="Steps">
+    <div class="brand"><span class="mark" aria-hidden="true">S</span><div><p class="name">SpindleIQ</p><p class="sub">User guide</p></div></div>
+    <ol>
+      <li class="part">Part B · Setting up the shop</li>
+      <li><a href="#b1"><span class="n">B1</span>First sign-in</a></li>
+      <li><a href="#b2"><span class="n">B2</span>Company settings</a></li>
+      <li><a href="#b3"><span class="n">B3</span>Shifts</a></li>
+      <li><a href="#b4"><span class="n">B4</span>Machines</a></li>
+      <li><a href="#b5"><span class="n">B5</span>Shop costs</a></li>
+      <li><a href="#b6"><span class="n">B6</span>Employees and logins</a></li>
+      <li><a href="#b7"><span class="n">B7</span>Customers and vendors</a></li>
+      <li><a href="#b8"><span class="n">B8</span>Operations</a></li>
+      <li><a href="#b9"><span class="n">B9</span>Materials</a></li>
+      <li><a href="#b10"><span class="n">B10</span>Tools, inserts, gauges</a></li>
+      <li class="part">Part C · Making a part ready</li>
+      <li><a href="#c1"><span class="n">C1</span>Create the item from its drawing</a></li>
+      <li><a href="#c2"><span class="n">C2</span>Item details: material and weight</a></li>
+      <li><a href="#c3"><span class="n">C3</span>Dimensions: check and verify</a></li>
+      <li><a href="#c4"><span class="n">C4</span>Approve the drawing</a></li>
+      <li><a href="#c5"><span class="n">C5</span>Build the routing</a></li>
+      <li><a href="#c6"><span class="n">C6</span>Approve routing, release item</a></li>
+      <li><a href="#c7"><span class="n">C7</span>NC program for a machine step</a></li>
+      <li class="part">Part D · An order, start to cash</li>
+      <li><a href="#d1"><span class="n">D1</span>Enquiry (RFQ)</a></li>
+      <li><a href="#d2"><span class="n">D2</span>Quotation</a></li>
+      <li><a href="#d3"><span class="n">D3</span>Sales order</a></li>
+      <li><a href="#d4"><span class="n">D4</span>Receive the castings</a></li>
+      <li><a href="#d5"><span class="n">D5</span>Work order</a></li>
+      <li><a href="#d6"><span class="n">D6</span>Issue material and release</a></li>
+      <li><a href="#d7"><span class="n">D7</span>Plan the machines</a></li>
+      <li><a href="#d8"><span class="n">D8</span>Operator: sign in on the tablet</a></li>
+      <li><a href="#d9"><span class="n">D9</span>Operator: trial pieces</a></li>
+      <li><a href="#d10"><span class="n">D10</span>Quality: setting approval</a></li>
+      <li><a href="#d11"><span class="n">D11</span>Operator: run the batch</a></li>
+      <li><a href="#d12"><span class="n">D12</span>Dispatch note</a></li>
+      <li><a href="#d13"><span class="n">D13</span>Invoice and payment</a></li>
+      <li><a href="#d14"><span class="n">D14</span>Close and review</a></li>
+    </ol>
+  </nav>
+<div class="topbar"><span class="crumb">Help &rsaquo; <b>Step-by-step manual</b></span><a href="/">← Back to the app</a></div>
+<div class="wrap">
+  <header class="top">
+    <span class="eyebrow">CNC MES · Step-by-step manual</span>
+    <h1>SpindleIQ, one step at a time</h1>
+    <p class="lede">Follow the steps in order. Each step tells you who does it, which screen to open, what must already exist, every field on the screen and what to type in it, what the software does when you save, and which step comes next.</p>
+    <div class="legend">
+
+      <span><span class="tag ca">Company admin</span> the customer's first login</span>
+      <span><span class="tag sf">Department</span> sales, engineering, stores, operator, QC…</span>
+      <span><span class="tag sys">System</span> happens by itself</span>
+    </div>
+    <div class="example"><b>Example used all the way through:</b> a machine shop called <b>Sharma Precision Pvt Ltd</b> (company code <code>sharma-precision</code>) machines a cast iron <b>valve body VB-40</b> for its customer <b>Apex Pumps Ltd</b> on a Fanuc VMC. Every example value in the tables comes from this story; type your own values instead.</div>
+  </header>
+
+
+  <main>
+
+<!-- ═════════════ PART B ═════════════ -->
+<div class="part-head" id="part-b">
+  <span class="eyebrow">Part B</span>
+  <h2>Setting up the shop — the company admin's first days</h2>
+  <p>Do B1 to B10 in this order: each step uses what the earlier ones created. The dashboard shows a set-up card that ticks off company details, shifts, machines, team, operations, items and routings as they are done.</p>
+</div>
+
+<article class="step" id="b1">
+  <div class="step-head"><span class="n">B1</span><h3>First sign-in</h3><span class="tag ca">Company admin</span></div>
+  <dl class="meta"><dt>Where</dt><dd>The link in the “workspace is ready” e-mail → sign-in page</dd><dt>Before</dt><dd>Your workspace is approved — you received the “workspace is ready” e-mail</dd></dl>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Company code</td><td>From the e-mail. The page then shows “Signing in to Sharma Precision Pvt Ltd”</td><td class="ex">sharma-precision</td></tr>
+      <tr><td>Username</td><td>The e-mail from sign-up, or the user ID in the e-mail</td><td class="ex">rakesh@sharmaprecision.in</td></tr>
+      <tr><td>Password</td><td>The one chosen at sign-up</td><td class="ex">—</td></tr>
+      <tr><td>Shared device</td><td>Tick only on a shop-floor PC used by many people: it signs out by itself when nobody uses it</td><td class="ex">off</td></tr>
+    </tbody></table></div>
+  <div class="after"><p class="label">After sign-in</p><p>The dashboard opens with the set-up checklist. Turn on two-step sign-in for this admin login (your profile).</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#b2">B2 Company settings</a></p></div>
+</article>
+
+<article class="step" id="b2">
+  <div class="step-head"><span class="n">B2</span><h3>Company settings</h3><span class="tag ca">Company admin</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Admin → Settings</span></dd><dt>Before</dt><dd>B1</dd></dl>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Company Name<span class="req">required</span></td><td>Printed on quotes, invoices, sheets</td><td class="ex">Sharma Precision Pvt Ltd</td></tr>
+      <tr><td>Logo</td><td>Upload and crop; shows in the menu and on prints</td><td class="ex">logo.png</td></tr>
+      <tr><td>GST Number</td><td>15-character GSTIN</td><td class="ex">24ABCDE1234F1Z5</td></tr>
+      <tr><td>Address · Phone · Email</td><td>As printed on invoices</td><td class="ex">Plot 12, GIDC, Rajkot</td></tr>
+      <tr><td>Currency</td><td>INR, USD, EUR or GBP</td><td class="ex">INR</td></tr>
+      <tr><td>Date Format</td><td>How dates show everywhere</td><td class="ex">DD MMM YYYY</td></tr>
+      <tr><td>Timezone</td><td>Your local time zone</td><td class="ex">Asia/Kolkata</td></tr>
+    </tbody></table></div>
+  <p>Also on this page: <b>Operator profile picture</b> (badge on tablets), <b>Storage</b> (used of your plan), <b>NC program verification</b> (switch on if a second programmer must sign every simulation), stop reasons and work timers, and <b>Module access</b>.</p>
+  <div class="after"><p class="label">When you press Save</p><p>The name and logo change at once on the sign-in page and every screen. The checklist ticks “Company details” once name, GST and address are filled.</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#b3">B3 Shifts</a></p></div>
+</article>
+
+<article class="step" id="b3">
+  <div class="step-head"><span class="n">B3</span><h3>Shifts</h3><span class="tag ca">Company admin</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Master Data → Shifts → Add</span></dd><dt>Before</dt><dd>—</dd></dl>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example (two shifts)</th></tr></thead>
+    <tbody>
+      <tr><td>Name</td><td>Shift name</td><td class="ex">Day · Night</td></tr>
+      <tr><td>Starts · Ends</td><td>Clock time. An end before the start means the next day</td><td class="ex">08:00–20:00 · 20:00–08:00</td></tr>
+      <tr><td>Break starts · ends</td><td>The main break</td><td class="ex">13:00–13:30 · 01:00–01:30</td></tr>
+    </tbody></table></div>
+  <div class="after"><p class="label">Used for</p><p>Each employee's shift, planning, the operator shift report and OEE (planned time).</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#b4">B4 Machines</a></p></div>
+</article>
+
+<article class="step" id="b4">
+  <div class="step-head"><span class="n">B4</span><h3>Machines</h3><span class="tag ca">Company admin</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Master Data → Machines → New</span></dd><dt>Before</dt><dd>Shifts (B3). Your plan's machine limit applies.</dd></dl>
+  <p class="label">Identity</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Code<span class="req">required</span></td><td>Short unique code painted on the machine</td><td class="ex">VMC-01</td></tr>
+      <tr><td>Name<span class="req">required</span></td><td>Make and model as people say it</td><td class="ex">Makino V56i</td></tr>
+      <tr><td>Control Type<span class="req">required</span></td><td>CNC, Conventional, Semi-automatic or Manual</td><td class="ex">CNC</td></tr>
+      <tr><td>Machine Type<span class="req">required</span></td><td>VMC, HMC, VTL, Lathe, Turning Center, Turn-Mill, Milling, Boring, Drilling, Tapping, Grinding, EDM, Wire Cut, Sawing, Welding, Inspection, Other. Routings ask for a type, so any machine of that type can run the job</td><td class="ex">VMC</td></tr>
+      <tr><td>Controller Make</td><td>Decides the NC program dialect</td><td class="ex">Fanuc 0i-MF</td></tr>
+      <tr><td>Manufacturer · Model · Serial No. · Year</td><td>From the machine's plate</td><td class="ex">Makino · V56i · 12345 · 2019</td></tr>
+      <tr><td>Location · Status</td><td>Bay and whether it is in use</td><td class="ex">Bay A · Active</td></tr>
+    </tbody></table></div>
+  <p class="label">Capacity — the planner and programmer use these</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>No. of Axes · Spindle Max RPM · Spindle Power (kW)</td><td>From the catalogue</td><td class="ex">3 · 14000 · 22</td></tr>
+      <tr><td>Connected Load (kW)</td><td>Total rated power — used for electricity cost</td><td class="ex">30</td></tr>
+      <tr><td>Tool pockets</td><td>Magazine / turret size. A routing that needs more pockets cannot be put on this machine</td><td class="ex">30</td></tr>
+      <tr><td>X · Y · Z Travel (mm) · Table Size · Max Job Weight (kg)</td><td>Work envelope</td><td class="ex">900 · 500 · 450 · 1000×500 · 500</td></tr>
+      <tr><td>Max Turning Dia (mm)</td><td>Lathes and turning centres only</td><td class="ex">—</td></tr>
+      <tr><td>Hours per Shift · Shifts per Day · Working Days / Month</td><td>How much this machine runs</td><td class="ex">11 · 2 · 26</td></tr>
+    </tbody></table></div>
+  <p class="label">Cost — gives the machine hour rate used in quotes</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Purchase · Installation Cost (₹) · Salvage Value (₹)</td><td>What the machine cost to buy and install, and its resale value at end of life</td><td class="ex">45,00,000 · 2,00,000 · 5,00,000</td></tr>
+      <tr><td>Useful Life (years) or Depreciation Rate (%/yr)</td><td>Straight-line depreciation; the rate is used only if life is blank</td><td class="ex">10</td></tr>
+      <tr><td>Purchase · Installation · Warranty · AMC dates</td><td>For records and maintenance</td><td class="ex">—</td></tr>
+      <tr><td>Fixed Hourly Rate (₹)</td><td>Optional. Overrides the computed rate in quotes</td><td class="ex">(blank)</td></tr>
+    </tbody></table></div>
+  <div class="after"><p class="label">After saving — on the machine's page</p>
+    <ul>
+      <li><b>Cost heads</b>: add running costs to this machine (power ₹/kWh, maintenance, lubrication, consumables, operator labour ₹/hour…). Cost heads are defined once in Master data and pre-filled here.</li>
+      <li><b>Rates</b>: the computed run rate and setup rate per hour appear; quotes use them.</li>
+      <li><b>Tablet PIN</b>: press it and give the machine a PIN. The operator types this PIN on the tablet at that machine. Without it nobody can sign in at this machine.</li>
+    </ul></div>
+  <div class="next"><p class="label">Next</p><p>Repeat for every machine, then <a href="#b5">B5 Shop costs</a>.</p></div>
+</article>
+
+<article class="step" id="b5">
+  <div class="step-head"><span class="n">B5</span><h3>Shop costs (overhead in ₹)</h3><span class="tag ca">Company admin</span> <span class="tag sf">Finance</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Finance → Shop Costs → Add cost</span></dd><dt>Before</dt><dd>Machines (B4) — the overhead is shared over their productive hours</dd></dl>
+  <p>Every cost of running the shop that is <b>not</b> already in a machine's cost heads. One line per cost.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example lines</th></tr></thead>
+    <tbody>
+      <tr><td>Name</td><td>What the cost is</td><td class="ex">Supervisor &amp; QC salaries · Factory rent · Office power</td></tr>
+      <tr><td>Category</td><td>Salary, Rent, Electricity, Interest, Insurance, Maintenance, Admin, Transport, Other</td><td class="ex">Salary · Rent · Electricity</td></tr>
+      <tr><td>Amount (₹)</td><td>The amount for the frequency below</td><td class="ex">1,20,000 · 60,000 · 15,000</td></tr>
+      <tr><td>Frequency</td><td>Daily, Monthly or Yearly</td><td class="ex">Monthly</td></tr>
+      <tr><td>Notes</td><td>Anything to remember</td><td class="ex">—</td></tr>
+      <tr><td>Working days a month · Hours a working day</td><td>For the whole shop, at the top of the page</td><td class="ex">26 · 22</td></tr>
+    </tbody></table></div>
+  <div class="after"><p class="label">What you get</p><p>Tiles show the shop's cost per year, month, day, hour, minute and <b>per machine hour</b>. Quotes add this overhead in ₹ per piece from each part's machine minutes. Do not enter wages or power here that are already in a machine's cost heads — they would be counted twice.</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#b6">B6 Employees</a></p></div>
+</article>
+
+<article class="step" id="b6">
+  <div class="step-head"><span class="n">B6</span><h3>Employees and their logins</h3><span class="tag ca">Company admin</span> <span class="tag sf">HR</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">HR → Employees → New employee</span></dd><dt>Before</dt><dd>Shifts (B3). Your plan's user limit applies.</dd></dl>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Full Name<span class="req">required</span></td><td>As on the ID</td><td class="ex">Mahesh Patel</td></tr>
+      <tr><td>Mobile No.<span class="req">required</span></td><td>10-digit mobile</td><td class="ex">98765 43210</td></tr>
+      <tr><td>Role<span class="req">required</span></td><td>Admin, Manager, Operator, Quality, Store Keeper, Finance, HR, Safety, or a custom role. The login ID is made from it: role prefix + 6 random digits</td><td class="ex">Operator → <code>OPI482913</code></td></tr>
+      <tr><td>Tablet PIN<span class="req">operators</span></td><td>4–6 digits. Operators sign in on the tablet with it; they never use a password</td><td class="ex">4821</td></tr>
+      <tr><td>Initial Password<span class="req">others</span></td><td>At least 8 characters. They must change it at first sign-in</td><td class="ex">(tell them privately)</td></tr>
+      <tr><td>Department · Designation</td><td>Where they work, their title</td><td class="ex">Production · CNC Operator</td></tr>
+      <tr><td>Shift</td><td>From B3</td><td class="ex">Day</td></tr>
+      <tr><td>Date of Joining · Email</td><td>Optional</td><td class="ex">01 Dec 2026</td></tr>
+      <tr><td>Aadhaar No. · Bank Account · IFSC</td><td>For HR and payroll; optional</td><td class="ex">—</td></tr>
+    </tbody></table></div>
+  <div class="after"><p class="label">After saving</p><p>The employee and their login exist. Give each person their login ID and initial password (or PIN). Change what each role may see in <span class="menu">Admin → Roles &amp; Permissions</span> — tick or untick permissions per role, or create your own role. Every sign-in and every permission change is in <span class="menu">Admin → Audit Logs</span>.</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#b7">B7 Customers and vendors</a></p></div>
+</article>
+
+<article class="step" id="b7">
+  <div class="step-head"><span class="n">B7</span><h3>Customers and vendors</h3><span class="tag ca">Company admin</span> <span class="tag sf">Sales · Purchase</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Master Data → Customers → New</span> and <span class="menu">Master Data → Vendors → New</span></dd><dt>Tip</dt><dd>Any picker for a customer, vendor, item, material, machine or tool has “Add new”: type <kbd>/new</kbd> in its search or press <kbd>+</kbd> and create it without leaving the form you are on.</dd></dl>
+  <p class="label">Customer</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Code<span class="req">required</span></td><td>Your short code</td><td class="ex">CUST-001</td></tr>
+      <tr><td>Customer Name<span class="req">required</span></td><td>Legal name, as on their PO</td><td class="ex">Apex Pumps Ltd</td></tr>
+      <tr><td>Contact Person · Phone<span class="req">required</span></td><td>Purchase contact</td><td class="ex">Nikhil Rao · 99099 11223</td></tr>
+      <tr><td>Email · GST Number</td><td>For quotes and tax invoices</td><td class="ex">purchase@apexpumps.in · 27AAACA1111A1Z2</td></tr>
+      <tr><td>City · State · Address</td><td>Billing / delivery address</td><td class="ex">Pune · Maharashtra</td></tr>
+      <tr><td>Credit Terms (days)</td><td>Days they get to pay. Invoice due dates come from it</td><td class="ex">45</td></tr>
+    </tbody></table></div>
+  <p class="label">Vendor</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Code · Name<span class="req">required</span></td><td>Supplier</td><td class="ex">VEND-001 · Shree Castings</td></tr>
+      <tr><td>Vendor Type<span class="req">required</span></td><td>Material (you buy from them), Service (job work like plating, heat treatment) or Both</td><td class="ex">Material</td></tr>
+      <tr><td>Contact · Phone · Email · GST · Address</td><td>Their details</td><td class="ex">—</td></tr>
+      <tr><td>Payment Terms · Lead Time (days) · Rating (1–5)</td><td>For purchase planning</td><td class="ex">Net 30 · 15 · 4</td></tr>
+    </tbody></table></div>
+  <div class="next"><p class="label">Next</p><p><a href="#b8">B8 Operations</a></p></div>
+</article>
+
+<article class="step" id="b8">
+  <div class="step-head"><span class="n">B8</span><h3>Operations</h3><span class="tag ca">Company admin</span> <span class="tag sf">Engineering</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Master Data → Operations → New</span></dd><dt>Before</dt><dd>—</dd></dl>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Code<span class="req">required</span></td><td>Short code</td><td class="ex">OP-010</td></tr>
+      <tr><td>Name<span class="req">required</span></td><td>The operation as your shop names it</td><td class="ex">VMC Milling · Drilling &amp; Tapping · Final Inspection</td></tr>
+      <tr><td>Operation Type<span class="req">required</span></td><td><b>Machining</b> (needs a machine), <b>Inspection</b>, <b>Quality check</b>, <b>Deburring</b>, <b>Assembly</b> (hand work, no machine, no setting approval), <b>External</b> (done by a vendor)</td><td class="ex">Machining</td></tr>
+      <tr><td>Description</td><td>What it includes</td><td class="ex">Face, bore Ø40H7, drill 4×M10</td></tr>
+    </tbody></table></div>
+  <div class="next"><p class="label">Next</p><p><a href="#b9">B9 Materials</a></p></div>
+</article>
+
+<article class="step" id="b9">
+  <div class="step-head"><span class="n">B9</span><h3>Materials</h3><span class="tag ca">Company admin</span> <span class="tag sf">Stores · Purchase</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Master Data → Materials → New</span></dd><dt>Before</dt><dd>Scrap types (<span class="menu">Scrap → Scrap Types</span>) if you sell chips by grade</dd></dl>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Material Code</td><td>Your code (blank = generated)</td><td class="ex">RM-EN8-50</td></tr>
+      <tr><td>Material Name<span class="req">required</span></td><td>Grade and size</td><td class="ex">EN8 round bar Ø50</td></tr>
+      <tr><td>Type<span class="req">required</span></td><td>Raw material, Consumable or Spare part</td><td class="ex">Raw material</td></tr>
+      <tr><td>Unit<span class="req">required</span></td><td>How you buy and stock it</td><td class="ex">kg</td></tr>
+      <tr><td>Weight per Piece (kg)</td><td>Only when every piece weighs the same (a different weight is a different material)</td><td class="ex">—</td></tr>
+      <tr><td>Price</td><td>What you pay — quotes charge material from it</td><td class="ex">₹ 78 / kg</td></tr>
+      <tr><td>Scrap type</td><td>The chips' scrap grade and rate (scrap is income, shown on internal cost screens only)</td><td class="ex">Steel turnings</td></tr>
+    </tbody></table></div>
+  <div class="next"><p class="label">Next</p><p><a href="#b10">B10 Tools, inserts, gauges</a></p></div>
+</article>
+
+<article class="step" id="b10">
+  <div class="step-head"><span class="n">B10</span><h3>Tools, inserts, gauges</h3><span class="tag sf">Tool room</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Master Data → Tools · Cutting Inserts · Gauges</span> (and fixtures in <span class="menu">Tool Room → Fixture Assets</span>)</dd><dt>Why now</dt><dd>Routings pick tools and gauges; setup plans pick fixtures; tool cost per piece goes into quotes</dd></dl>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Record</th><th>Fields</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Tool</td><td>Tool code, Tool name, Type, Description, Make / Brand, Cost (₹ per tool), Life (pieces). A holder or boring bar is not charged per piece</td><td class="ex">EM-10 · End mill Ø10 · Sandvik · ₹3,200 · 800 pcs</td></tr>
+      <tr><td>Cutting insert</td><td>Insert code, name, Grade, Nose radius (mm), Make, Insert cost (₹), Edges per insert, Min stock. Cost per piece = price ÷ edges ÷ pieces per edge</td><td class="ex">CNMG-120408 · GC4325 · 0.8 · ₹520 · 4 edges</td></tr>
+      <tr><td>Gauge</td><td>Code, Name, Type, Calibration frequency (days), Next calibration due, Storage location</td><td class="ex">PG-40H7 · Plug gauge Ø40H7 · 180 days</td></tr>
+      <tr><td>Fixture</td><td>Code, Name, Type (fixture, jig, die, mould, template), Ownership (yours or the customer's), Location</td><td class="ex">FX-101 · VB-40 milling fixture</td></tr>
+    </tbody></table></div>
+  <div class="next"><p class="label">Next</p><p>The shop is set up. Now make your first part ready → <a href="#c1">C1</a>.</p></div>
+</article>
+
+<!-- ═════════════ PART C ═════════════ -->
+<div class="part-head" id="part-c">
+  <span class="eyebrow">Part C</span>
+  <h2>Making a part ready to quote and produce</h2>
+  <p>Every part you make goes through these steps once. An item starts as <b>Draft</b> and becomes <b>Released</b> when its drawing and its routing are both approved. Only a released item can be quoted or put into a work order.</p>
+  <div class="strip"><span class="s">Item DRAFT</span><span class="a">→ drawing approved (C4) + routing approved (C6) →</span><span class="s">Item RELEASED</span></div>
+</div>
+
+<article class="step" id="c1">
+  <div class="step-head"><span class="n">C1</span><h3>Create the item from its drawing</h3><span class="tag sf">Engineering</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Master Data → Items → New item</span></dd><dt>Before</dt><dd>The customer (B7) — for job work the item belongs to a customer</dd></dl>
+  <p class="label">Do this</p>
+  <ol>
+    <li>Pick the <b>Customer</b>.</li>
+    <li>Upload the customer's <b>drawing</b> (PDF or image). With the AI module the drawing is read and the form below is filled from the title block: drawing number, revision, name, material. Check every value. Without AI, type them.</li>
+    <li>Optional: a <b>3D model</b> and a <b>casting / forging drawing</b> (its own number and revision; AI can read the casting weight from it).</li>
+  </ol>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Customer<span class="req">required</span></td><td>From B7</td><td class="ex">Apex Pumps Ltd</td></tr>
+      <tr><td>Item type<span class="req">required</span></td><td><b>In-house</b> (you buy the material) or <b>Job work</b> (customer supplies it)</td><td class="ex">In-house</td></tr>
+      <tr><td>Name<span class="req">required</span></td><td>Part name</td><td class="ex">Valve body VB-40</td></tr>
+      <tr><td>Drawing No · Drawing Revision</td><td>Exactly as printed on the drawing</td><td class="ex">APX-VB-040 · C</td></tr>
+      <tr><td>Material Spec</td><td>As on the drawing</td><td class="ex">FG260 cast iron</td></tr>
+      <tr><td>Category · Unit · Description</td><td>Grouping and unit</td><td class="ex">MACHINED_PART · pcs</td></tr>
+    </tbody></table></div>
+  <div class="after"><p class="label">When you press Create</p><p>The item is created as <b>Draft</b> with its drawing as revision C, and opens on its <b>Drawings</b> tab. The item page has tabs: Details, Drawings, Dimensions, BOM, Routing, Piece Cost, NC Programs, PPAP, Production History.</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#c2">C2 Item details</a></p></div>
+</article>
+
+<article class="step" id="c2">
+  <div class="step-head"><span class="n">C2</span><h3>Item details: material, weight, tax code</h3><span class="tag sf">Engineering</span></div>
+  <dl class="meta"><dt>Where</dt><dd>Item → <b>Details</b> tab → Edit</dd><dt>Why</dt><dd>Quotes charge material on the full input weight; release of a work order needs to know what the part starts from</dd></dl>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Customer Part No.</td><td>The customer's own number for the part</td><td class="ex">40-112-77</td></tr>
+      <tr><td>HSN code</td><td>4–8 digits; printed on the tax invoice</td><td class="ex">8481</td></tr>
+      <tr><td>Starts from</td><td><b>Bar (cut in-house)</b> or <b>Casting / bought part</b></td><td class="ex">Casting / bought part</td></tr>
+      <tr><td>Purchase price (₹ / pc)</td><td>Casting or blank: what one costs. Without it, quotes warn that material is not costed</td><td class="ex">410</td></tr>
+      <tr><td>Handling charge (₹ / pc)</td><td>Fettling, transport, etc.</td><td class="ex">15</td></tr>
+      <tr><td>Raw material / Casting material</td><td>Bar: the bar material (charged on quotes). Casting: only decides the scrap type of the chips</td><td class="ex">FG260</td></tr>
+      <tr><td>Form · size · Width · Cut length (mm)</td><td>Bar only: round, hex, square, flat bar, plate, tube. The input weight is worked out from size × length</td><td class="ex">—</td></tr>
+      <tr><td>Input / casting weight (kg)</td><td>Weight going into the first operation</td><td class="ex">3.2</td></tr>
+      <tr><td>Finish weight (kg/pc)</td><td>Weight of the finished part; input − finish = scrap</td><td class="ex">2.6</td></tr>
+    </tbody></table></div>
+  <div class="next"><p class="label">Next</p><p><a href="#c3">C3 Dimensions</a></p></div>
+</article>
+
+<article class="step" id="c3">
+  <div class="step-head"><span class="n">C3</span><h3>Dimensions: get them in, check, verify</h3><span class="tag sf">Engineering · Quality</span></div>
+  <dl class="meta"><dt>Where</dt><dd>Item → <b>Dimensions</b> tab (or <span class="menu">Engineering → Drawings</span> → the revision)</dd><dt>Before</dt><dd>The drawing (C1)</dd></dl>
+  <p class="label">Three ways to get the dimensions in</p>
+  <ul>
+    <li><b>AI reading</b> (AI module): reads every dimension, tolerance, GD&amp;T symbol, datum and surface finish from the drawing.</li>
+    <li><b>Excel</b>: download the template, fill it, import it.</li>
+    <li><b>By hand</b>: add each dimension.</li>
+  </ul>
+  <p class="label">Each dimension holds</p>
+  <p>Balloon no., name / feature, nominal value, tolerance (+/− or fit class like H7), upper and lower limit (worked out), unit, GD&amp;T symbol and datum, surface finish Ra, <b>critical</b> flag, measuring instrument and gauge, and the <b>routing step</b> that makes it.</p>
+  <p class="label">Then</p>
+  <ol>
+    <li>Compare every row with the drawing. Correct anything wrong.</li>
+    <li>Select the rows and press <b>Verify</b>. AI values are only suggestions until a person verifies them.</li>
+  </ol>
+  <div class="after"><p class="label">Result</p><p>Each verified dimension becomes a check: it prints on the setup sheet, appears on the operator's measurement screen, and is what QC approves the first pieces against.</p></div>
+  <div class="next"><p class="label">Next</p><p>When <b>all</b> dimensions are verified → <a href="#c4">C4</a>.</p></div>
+</article>
+
+<article class="step" id="c4">
+  <div class="step-head"><span class="n">C4</span><h3>Approve the drawing revision</h3><span class="tag sf">Engineering manager</span></div>
+  <dl class="meta"><dt>Where</dt><dd>Item → <b>Drawings</b> tab (or Engineering → Drawings) → the revision → <b>Approve</b></dd><dt>Before</dt><dd>Every dimension verified (C3) — otherwise: “Verify all dimensions before you approve this drawing revision (3 of 41 not verified)”</dd></dl>
+  <div class="after"><p class="label">After approval</p><p>Revision C is locked as the approved drawing. When the customer sends revision D, upload it as a new revision: the routing is then marked “needs review” until engineering updates it.</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#c5">C5 Routing</a></p></div>
+</article>
+
+<article class="step" id="c5">
+  <div class="step-head"><span class="n">C5</span><h3>Build the routing — how the part is made</h3><span class="tag sf">Engineering</span></div>
+  <dl class="meta"><dt>Where</dt><dd>Item → <b>Routing</b> tab (or Master Data → Routings)</dd><dt>Before</dt><dd>Operations (B8), machines (B4), tools and gauges (B10). With AI: “Plan the process” suggests the steps from the drawing — check and confirm them.</dd></dl>
+  <p class="label">Add each operation in order</p>
+  <p>Press <b>Add operation</b>, pick the operation, then say <b>how it is done</b>: <b>Machine</b> (CNC or conventional machine), <b>In-house hand work</b> (deburring, inspection, assembly — no machine), or <b>Outside</b> (a vendor does it). Drag to reorder. You can also copy all steps from a similar part.</p>
+  <p class="label">Tabs of each operation</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Tab</th><th>Fields and what to enter</th><th>Example (Op 10 VMC)</th></tr></thead>
+    <tbody>
+      <tr><td>Process</td><td>Machine type it runs on (or a specific machine), fixture code, NC program number and DNC number, cutting speed, feed, depth of cut, spindle rpm, coolant, surface finish, work instructions. <b>Setting approval</b> switch and how many first pieces QC approves (blank = 5)</td><td class="ex">VMC · FX-101 · O1234 · 180 m/min · flood · 5 pcs</td></tr>
+      <tr><td>Timing</td><td>Setup time, cycle time per piece (or parts / hour), usual batch, how often the tablet asks for a quantity check, material yield</td><td class="ex">45 min · 6.5 min · 100 · every 10</td></tr>
+      <tr><td>Tools &amp; inserts</td><td>Each tool with its pocket / position, insert, quantity, pieces per edge, cutting data. Tool cost per piece goes into the quote</td><td class="ex">T01 face mill · T02 EM-10 · T03 drill Ø8.5</td></tr>
+      <tr><td>Quality</td><td>Checks for this step: parameter / dimension, nominal, tolerance, unit, gauge, frequency</td><td class="ex">Bore Ø40 · +0.025/0 · PG-40H7 · 1st + every 10</td></tr>
+      <tr><td>Files</td><td>Drawing, setup sheet, fixture / clamping photo — the operator opens these on the tablet</td><td class="ex">clamping.jpg</td></tr>
+      <tr><td>Vendor (outside only)</td><td>Vendor, days to come back, process, price per piece (prices the quote)</td><td class="ex">Zinc plating 8–12 µm · 4 days · ₹12</td></tr>
+    </tbody></table></div>
+  <p>Example routing for VB-40: <b>Op 10</b> VMC milling (face, bore, drill) → <b>Op 20</b> VMC second side → <b>Op 30</b> deburring (hand work) → <b>Op 40</b> final inspection.</p>
+  <div class="next"><p class="label">Next</p><p><a href="#c6">C6 Approve and release</a></p></div>
+</article>
+
+<article class="step" id="c6">
+  <div class="step-head"><span class="n">C6</span><h3>Approve the routing, then release the item</h3><span class="tag sf">Engineering manager</span></div>
+  <dl class="meta"><dt>Where</dt><dd>Item → Routing → <b>Approve</b>; then Item → Details → <b>Release</b></dd><dt>Before</dt><dd>Drawing approved (C4), at least one step (C5)</dd></dl>
+  <p>The routing approval is refused with a clear reason when: there are no steps, the drawing has a newer revision (“Update the steps or click Mark reviewed”), or the drawing revision is not approved yet. The item page lists anything still blocking release: “Add the primary drawing”, “Approve drawing … Rev C”, “Add the routing steps”, “Approve the routing”.</p>
+  <div class="after"><p class="label">After release</p><p>The item is <b>Released</b>: it can be quoted and made. Its <b>Piece Cost</b> tab now shows the full cost per piece: material, machine time × rate, tooling, outsourcing, overhead — and the scrap value as income.</p></div>
+  <div class="next"><p class="label">Next</p><p>For each CNC step, make its NC program → <a href="#c7">C7</a>. Then you are ready for orders → <a href="#d1">D1</a>.</p></div>
+</article>
+
+<article class="step" id="c7">
+  <div class="step-head"><span class="n">C7</span><h3>NC program for a machine step</h3><span class="tag sf">Programmer</span> <span class="tag sf">Quality</span></div>
+  <dl class="meta"><dt>Where</dt><dd>Item → Routing → the CNC step → NC program, or <span class="menu">Engineering → NC Programs</span> → the version page</dd><dt>Before</dt><dd>Released routing (C6); the step has setting approval on</dd></dl>
+  <ol>
+    <li><b>Setup plan</b> (tab 1). AI can draft it. Check and correct for every setup: surfaces it locates on (datums), workholding and jaw size, the <b>fixture</b> from the tool room, <b>clamp points</b>, work offset (G54) and work zero, how the zero is measured (probe, edge finder…), stock size, and the tools with holder and <b>stick-out</b>. Press <b>Approve setup plan</b>.</li>
+    <li><b>Code</b> (tab 2). Upload the file posted from your CAM software (NX, Mastercam, Fusion 360), or let AI write it from the approved plan, or type it. AI leaves a marked block for each 3D / “needs CAM” feature — press <b>Fill with CAM</b> on each and paste the CAM code.</li>
+    <li><b>Simulation</b> (tab 3). Download the program, simulate it in your own software with machine, fixture, clamps, holders and stock. Then record: result PASS / FAIL, software used, machine model used, the report or screenshot (<b>required for PASS</b>), and tick all 8 checks you actually made (posted code, machine model, fixture, holders, no collision, no gouge, within travel, compared with the 3D model). If the company asked for it, another programmer signs.</li>
+    <li><b>Sheets &amp; Release</b> (tab 4). Print the setup sheet and tool offset sheet for the setter. Press <b>Send for prove-out</b>.</li>
+  </ol>
+  <div class="after"><p class="label">What happens next by itself</p><p>The next work order of this item runs the new program (the operator sees “Prove-out run: dry run, then single block”). When QC approves the first pieces of that run (D10), the program becomes <b>Proven</b>. Engineering then presses <b>Release to shop floor</b> — from then on every work order runs this version. Changing the code after the simulation cancels the PASS.</p></div>
+</article>
+
+<!-- ═════════════ PART D ═════════════ -->
+<div class="part-head" id="part-d">
+  <span class="eyebrow">Part D</span>
+  <h2>An order from enquiry to payment</h2>
+  <p>Apex Pumps asks for 200 valve bodies VB-40. Follow it through every department.</p>
+</div>
+
+<article class="step" id="d1">
+  <div class="step-head"><span class="n">D1</span><h3>Record the enquiry (RFQ)</h3><span class="tag sf">Sales</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Sales → RFQ → New RFQ</span></dd><dt>Before</dt><dd>Customer (B7). A new part can be added as an item from the RFQ.</dd></dl>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Customer<span class="req">required</span></td><td>Who asked</td><td class="ex">Apex Pumps Ltd</td></tr>
+      <tr><td>Received Date<span class="req">required</span></td><td>Date of their enquiry</td><td class="ex">02 Dec 2026</td></tr>
+      <tr><td>Required By</td><td>When they want the quote</td><td class="ex">06 Dec 2026</td></tr>
+      <tr><td>Notes</td><td>Special requirements</td><td class="ex">Test certificate needed</td></tr>
+      <tr><td>Lines: Part / Item · Qty (pcs) · Lot size (pcs / setup)</td><td>Each part asked for. Lot size = pieces made per setup (blank = the quantity). Smaller lots spread setup cost over fewer pieces</td><td class="ex">VB-40 · 200 · 100</td></tr>
+    </tbody></table></div>
+  <div class="after"><p class="label">Then</p><p>Press <b>Create Quotation from RFQ</b>. The quotation is created with every line already costed from the routing; any warning (e.g. “material not costed”) is shown. The RFQ becomes Quoted.</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#d2">D2 Quotation</a></p></div>
+</article>
+
+<article class="step" id="d2">
+  <div class="step-head"><span class="n">D2</span><h3>Quotation — check the price and send it</h3><span class="tag sf">Sales</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Sales → Quotations</span> → the quotation</dd><dt>Before</dt><dd>Released items (C6); shop costs (B5) for overhead</dd></dl>
+  <p class="label">Each line can be adjusted</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What it does</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Quantity · Lot size</td><td>Pieces and pieces per setup</td><td class="ex">200 · 100</td></tr>
+      <tr><td>Rejection</td><td>Expected rejection, as N in every 100 pieces — material and time for them is added</td><td class="ex">2 in 100</td></tr>
+      <tr><td>Overhead (₹/pc)</td><td>From shop costs × machine minutes. “Overhead %” only as a fallback</td><td class="ex">Auto</td></tr>
+      <tr><td>Margin %</td><td>Your profit on cost</td><td class="ex">18</td></tr>
+      <tr><td>Freight (₹/pc) · Packing &amp; forwarding %</td><td>Delivery costs</td><td class="ex">8 · 1.5</td></tr>
+      <tr><td>NRE — one-time (₹)</td><td>Fixture, CAM programming, first-article work, charged once</td><td class="ex">25,000</td></tr>
+      <tr><td>Override Unit Price (₹)</td><td>Type a price yourself; blank = the computed price</td><td class="ex">(blank)</td></tr>
+      <tr><td>Valid Until · Notes</td><td>On the quotation header</td><td class="ex">31 Dec 2026</td></tr>
+    </tbody></table></div>
+  <p>Material is charged on the <b>full casting weight</b> × price; the chips' scrap value is never subtracted from the customer's price (it shows only on internal cost screens). <b>Recost</b> recalculates after you change a routing or rate.</p>
+  <p class="label">Status</p>
+  <div class="strip"><span class="s">DRAFT</span><span class="a">→ Send →</span><span class="s">SENT</span><span class="a">→ Accept →</span><span class="s">ACCEPTED</span><span class="a">· or ·</span><span class="s">REJECTED (lost, with reason)</span><span class="a">· Revise →</span><span class="s">SUPERSEDED + new revision</span></div>
+  <div class="after"><p class="label">When you press Accept (customer said yes)</p><p>A <b>sales order is created automatically</b> with the quoted lines and prices.</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#d3">D3 Sales order</a></p></div>
+</article>
+
+<article class="step" id="d3">
+  <div class="step-head"><span class="n">D3</span><h3>Sales order</h3><span class="tag sf">Sales</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Sales → Sales Orders</span> (created by Accept, or New sales order for a direct PO)</dd></dl>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Customer<span class="req">required</span></td><td>—</td><td class="ex">Apex Pumps Ltd</td></tr>
+      <tr><td>Customer PO Number</td><td>Their purchase order — printed on dispatch notes and invoices</td><td class="ex">APX/PO/2026/884</td></tr>
+      <tr><td>SO Date<span class="req">required</span> · Delivery Date</td><td>Order date and promised date</td><td class="ex">08 Dec · 10 Jan 2027</td></tr>
+      <tr><td>Lines</td><td>Item, quantity, price</td><td class="ex">VB-40 · 200 · ₹1,940</td></tr>
+    </tbody></table></div>
+  <div class="strip"><span class="s">OPEN</span><span class="a">→</span><span class="s">IN PROGRESS</span><span class="a">→</span><span class="s">DISPATCHED</span><span class="a">→</span><span class="s">INVOICED</span><span class="a">→</span><span class="s">CLOSED</span></div>
+  <div class="next"><p class="label">Next</p><p>Get the material in → <a href="#d4">D4</a>, then plan production → <a href="#d5">D5</a>.</p></div>
+</article>
+
+<article class="step" id="d4">
+  <div class="step-head"><span class="n">D4</span><h3>Receive the castings</h3><span class="tag sf">Purchase · Stores</span></div>
+  <dl class="meta"><dt>Where</dt><dd>Buying bar or consumables: <span class="menu">Procurement → Purchase Orders → New</span> (vendor, PO type, expected delivery, lines), then <span class="menu">Goods Receipt</span> when it arrives. Castings and parts to be machined: <span class="menu">Stores → Item Inward → New</span></dd></dl>
+  <p class="label">Item inward</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Received from<span class="req">required</span></td><td><b>Vendor</b> (your own stock) or <b>Customer</b> (job work — their material on their challan)</td><td class="ex">Vendor</td></tr>
+      <tr><td>Vendor / Customer<span class="req">required</span></td><td>Who sent it</td><td class="ex">Shree Castings</td></tr>
+      <tr><td>Challan No. · Challan Date<span class="req">required</span></td><td>From their delivery challan</td><td class="ex">SC/1123 · 12 Dec 2026</td></tr>
+      <tr><td>Vehicle No. · Notes</td><td>Optional</td><td class="ex">GJ-03-AB-4411</td></tr>
+      <tr><td>Lines: Item · received · rejected (reason) · Heat / Supplier Lot No. · Storage Location</td><td>Each item counted; rejects with a reason. Heat number gives traceability; add the material certificate later under Stock</td><td class="ex">VB-40 · 210 · 0 · H-7781 · Rack C2</td></tr>
+    </tbody></table></div>
+  <div class="after"><p class="label">After saving</p><p>A <b>lot</b> is created in stock with its own lot number, visible in <span class="menu">Stores → Stock</span>. Every movement from now on is in the ledger.</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#d5">D5 Work order</a></p></div>
+</article>
+
+<article class="step" id="d5">
+  <div class="step-head"><span class="n">D5</span><h3>Work order</h3><span class="tag sf">Planner</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Production → Work Orders → New</span></dd><dt>Before</dt><dd>Released item (C6), approved routing</dd></dl>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Against Sales Order · Sales Order line</td><td>Optional. Pick the SO line to fill item, quantity and due date</td><td class="ex">SO-26-0012 · VB-40</td></tr>
+      <tr><td>Item / part</td><td>When making for stock</td><td class="ex">—</td></tr>
+      <tr><td>Quantity (pcs)<span class="req">required</span></td><td>Pieces to make (include spares for rejection if you want)</td><td class="ex">100 (first lot)</td></tr>
+      <tr><td>Priority</td><td>Low, Normal, High, Urgent — orders the queues</td><td class="ex">Normal</td></tr>
+      <tr><td>Start date · Due date<span class="req">required</span></td><td>Planned window</td><td class="ex">15 Dec · 24 Dec</td></tr>
+      <tr><td>Production lot no.</td><td>Unique lot number; leave empty and one is given at release</td><td class="ex">(blank)</td></tr>
+      <tr><td>Operations</td><td>Loaded from the routing; you can remove or add for this order only</td><td class="ex">Op 10–40</td></tr>
+    </tbody></table></div>
+  <div class="after"><p class="label">After saving</p><p>The work order is <b>PLANNED</b>. Nothing is on the shop floor yet.</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#d6">D6 Issue material and release</a></p></div>
+</article>
+
+<article class="step" id="d6">
+  <div class="step-head"><span class="n">D6</span><h3>Issue material, then release the work order</h3><span class="tag sf">Stores · Planner</span></div>
+  <dl class="meta"><dt>Where</dt><dd>Castings: <span class="menu">Stores → Stock → Items → Issue</span> (pick the lot, the work order, the quantity). Bar: work order → Issued vs made. Then work order → <b>Release</b></dd></dl>
+  <p>Release is refused, with the reason, when: the item or routing is not approved, the bar has no material or weight set, or the material issued is less than the quantity (“Issue the item to WO-26-00001 before releasing it: 0 of 100 issued”).</p>
+  <div class="after"><p class="label">When you press Release</p>
+    <ul>
+      <li>A <b>production lot</b> is created with numbered pieces — each piece is traceable from casting heat to dispatch.</li>
+      <li>One <b>job card per operation</b>, each with a QR code, and a <b>task</b> per operation for the floor.</li>
+      <li>Each job card records which NC program version it runs (a program sent for prove-out runs before the released one).</li>
+      <li>Tasks of steps with setting approval start with their <b>trial batch</b> locked open (first 5 pieces), the rest padlocked.</li>
+    </ul></div>
+  <div class="next"><p class="label">Next</p><p><a href="#d7">D7 Plan the machines</a></p></div>
+</article>
+
+<article class="step" id="d7">
+  <div class="step-head"><span class="n">D7</span><h3>Plan the machines</h3><span class="tag sf">Planner · Supervisor</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Production → Machine Queues · Scheduling · Live Board</span></dd></dl>
+  <ul>
+    <li><b>Machine Queues</b>: put each task on a machine of the right type and drag it into order. Each operator sees their machine's queue.</li>
+    <li><b>Scheduling</b>: the calendar view of what runs when.</li>
+    <li><b>Live Board</b>: every machine — running, idle, down — and each job's progress, updating live (also as a TV display).</li>
+  </ul>
+  <div class="next"><p class="label">Next</p><p><a href="#d8">D8 Operator signs in</a></p></div>
+</article>
+
+<article class="step" id="d8">
+  <div class="step-head"><span class="n">D8</span><h3>Operator: sign in on the machine tablet</h3><span class="tag sf">Operator</span></div>
+  <dl class="meta"><dt>Where</dt><dd>The tablet at the machine, page <code>/t/login</code></dd><dt>Before</dt><dd>The machine has a tablet PIN (B4) and the operator a personal PIN (B6)</dd></dl>
+  <ol>
+    <li><b>Tap the machine</b> you are working on.</li>
+    <li>Type the <b>machine PIN</b>.</li>
+    <li><b>Select your name</b> from the list.</li>
+    <li>Type <b>your PIN</b>.</li>
+  </ol>
+  <div class="after"><p class="label">Then</p><p>The Jobs screen shows this machine's queue. Scan a job card QR or tap <b>Take a job</b>. The task screen shows the drawing, setup sheet, clamping photo, NC program and version, tools, cutting data and checks. Operators can only act as themselves.</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#d9">D9 Trial pieces</a></p></div>
+</article>
+
+<article class="step" id="d9">
+  <div class="step-head"><span class="n">D9</span><h3>Operator: setup and trial pieces</h3><span class="tag sf">Operator · Setter</span></div>
+  <dl class="meta"><dt>Where</dt><dd>Tablet → the task</dd></dl>
+  <ol>
+    <li>Start the <b>setup</b> timer, set the fixture and tools as the setup sheet says, set offsets and zero. (New program? The screen says <b>Prove-out run</b>: dry run first, then single block with reduced rapid and feed.)</li>
+    <li>Start the <b>run</b> timer and make the trial pieces (here 5). Only those pieces can be made — the others show a padlock.</li>
+    <li>Measure each trial piece and enter the readings for every check.</li>
+    <li>Press <b>Send for approval</b>.</li>
+  </ol>
+  <div class="after"><p class="label">What happens</p><p>A <b>Setting Approval Report</b> is created for the task, filled from the routing step and the readings, and appears in Quality's list. The task waits.</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#d10">D10 Quality approves</a></p></div>
+</article>
+
+<article class="step" id="d10">
+  <div class="step-head"><span class="n">D10</span><h3>Quality: approve or reject the setting</h3><span class="tag sf">Inspector · Quality</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Quality → Setting Approval</span> (or First-off)</dd></dl>
+  <ol>
+    <li>The <b>inspector</b> checks the trial pieces against the readings → <b>Inspector approve</b>.</li>
+    <li><b>Quality</b> → <b>Quality approve</b>.</li>
+  </ol>
+  <div class="after"><p class="label">Approved</p><p>The task opens for all pieces. If this run was the prove-out of a new NC program, the program becomes <b>Proven</b> at the same moment.</p></div>
+  <div class="warnbox"><p><strong>Rejected</strong> (with a reason): the trial pieces are rejected and stop at this operation, an NCR is raised, the operator corrects the setup and makes the next 5 pieces, which go in a new report. A supervisor can override the gate with a recorded reason.</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#d11">D11 Run the batch</a></p></div>
+</article>
+
+<article class="step" id="d11">
+  <div class="step-head"><span class="n">D11</span><h3>Operator: run the batch, operation after operation</h3><span class="tag sf">Operator</span></div>
+  <dl class="meta"><dt>Where</dt><dd>Tablet → the task</dd></dl>
+  <ul>
+    <li><b>+1</b> for each good piece; <b>Reject</b> a piece with a reason (it stops there).</li>
+    <li><b>Pause / resume</b> with a stop reason (no material, tool change, breakdown…). A breakdown opens a maintenance ticket.</li>
+    <li><b>Quantity check</b>: every N pieces the tablet asks to measure the checks.</li>
+    <li>Material, quality and issue screens from the bottom bar.</li>
+  </ul>
+  <div class="after"><p class="label">What happens</p><p>Each good piece moves to the next operation's task (Op 20 starts with its own trial batch). Times and counts feed OEE, the operator's productivity and the cost of the order. After the last operation (final inspection) the pieces arrive in <span class="menu">Dispatch → Finished Goods</span>.</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#d12">D12 Dispatch note</a></p></div>
+</article>
+
+<article class="step" id="d12">
+  <div class="step-head"><span class="n">D12</span><h3>Dispatch note</h3><span class="tag sf">Dispatch</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Dispatch → Dispatch Notes → New</span></dd><dt>Before</dt><dd>Finished goods of the sales order</dd></dl>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Sales Order<span class="req">required</span></td><td>Open orders only — the lines and ready quantities load</td><td class="ex">SO-26-0012</td></tr>
+      <tr><td>Dispatch Date<span class="req">required</span></td><td>Day it leaves</td><td class="ex">24 Dec 2026</td></tr>
+      <tr><td>Quantity per line</td><td>Pieces sent now (part dispatch allowed)</td><td class="ex">100</td></tr>
+      <tr><td>Transporter · Vehicle Number · LR Number · E-way Bill No.</td><td>Transport details printed on the note</td><td class="ex">VRL · GJ-01-AA-1234 · LR 55812</td></tr>
+      <tr><td>Notes</td><td>Packing remarks</td><td class="ex">10 boxes × 10</td></tr>
+    </tbody></table></div>
+  <div class="next"><p class="label">Next</p><p><a href="#d13">D13 Invoice</a></p></div>
+</article>
+
+<article class="step" id="d13">
+  <div class="step-head"><span class="n">D13</span><h3>Invoice and payment</h3><span class="tag sf">Finance</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Dispatch → Invoices → New</span>, then <span class="menu">Finance → Accounts Receivable</span></dd></dl>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>Dispatch Note<span class="req">required</span></td><td>The goods being billed — lines and prices load from the sales order</td><td class="ex">DN-26-0031</td></tr>
+      <tr><td>Invoice Date<span class="req">required</span></td><td>—</td><td class="ex">24 Dec 2026</td></tr>
+      <tr><td>Due Date</td><td>Blank = the customer's credit terms (B7)</td><td class="ex">(blank → 07 Feb 2027)</td></tr>
+      <tr><td>Tax Rate (%) · Discount (₹)</td><td>GST rate; any discount</td><td class="ex">18 · 0</td></tr>
+      <tr><td>Notes</td><td>Printed on the invoice</td><td class="ex">—</td></tr>
+    </tbody></table></div>
+  <div class="after"><p class="label">After saving</p><p>A tax invoice with your GST, logo, the HSN code (C2) and the customer PO number (D3). It appears in <b>Accounts Receivable</b> until paid; record the payment there. Export to Tally from Finance. With the customer portal, Apex Pumps can follow its orders and dispatches itself.</p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#d14">D14 Close and review</a></p></div>
+</article>
+
+<article class="step" id="d14">
+  <div class="step-head"><span class="n">D14</span><h3>Close the order and review</h3><span class="tag sf">Manager · Owner</span></div>
+  <dl class="meta"><dt>Where</dt><dd><span class="menu">Sales Orders → Close</span>; <span class="menu">Reports</span>; <span class="menu">Finance → Cost Analysis</span></dd></dl>
+  <ul>
+    <li>When everything is dispatched and invoiced, <b>close</b> the sales order.</li>
+    <li><b>Cost Analysis / Reports → Cost</b>: actual cost against the quoted price.</li>
+    <li><b>OEE, Daily Production, Downtime, Operator Shift, Machine Hourly</b>: how the machines and people did.</li>
+    <li><b>Quality, Traceability</b>: rejections and the full history of any piece by its number.</li>
+    <li><b>Scrap → Sell Scrap</b>: sell the chips collected — this is shop income.</li>
+  </ul>
+  <div class="after"><p class="label">The next order</p><p>A repeat order for VB-40 starts at D1 (or straight at D3): the item, drawing, routing and released NC program are already done.</p></div>
+</article>
+
+    <footer>Written from the SpindleIQ application screens and rules as of 17 Nov 2026. Field names match the screens; the example values are the made-up Sharma Precision / Apex Pumps story — type your own.</footer>
+  </main>
+</div>
+<script>
+(() => {
+  const links = [...document.querySelectorAll('nav.index a')]
+  const byId = new Map(links.map(a => [a.getAttribute('href').slice(1), a]))
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return
+    links.forEach(a => a.classList.remove('active'))
+    const a = byId.get(e.target.id); if (a) a.classList.add('active')
+  }), { rootMargin: '-80px 0px -70% 0px' })
+  document.querySelectorAll('article.step[id]').forEach(el => io.observe(el))
+})()
+</script>
+
+</body></html>

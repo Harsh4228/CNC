@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, User, LogOut, Lock, Menu, Check } from 'lucide-react'
+import { Bell, User, LogOut, Lock, Menu, Check, BookOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -137,6 +137,11 @@ export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps
             <DropdownMenuItem onClick={() => navigate('/profile#password')}>
               <Lock className="mr-2 h-4 w-4" />
               Change Password
+            </DropdownMenuItem>
+            {/* The step-by-step user guide bundled with the app (public/guide) — always one click away */}
+            <DropdownMenuItem onClick={() => window.open('/guide/index.html', '_blank', 'noopener')}>
+              <BookOpen className="mr-2 h-4 w-4" />
+              User guide
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-destructive" onClick={handleLogout}>
