@@ -190,6 +190,15 @@ const NO_RETRY = { 'axios-retry': { retries: 0 } }
 const AI_UPLOAD = { ...NO_RETRY, headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120_000 }
 
 export type AiJobStart = { jobId: string; kind: string; status: string }
+/** What a STEP / STL model measures (apps/api services/model3d) */
+export interface ModelGeometry {
+  format: 'STEP' | 'STL'
+  partName: string | null
+  sizeMm: { x: number; y: number; z: number }
+  volumeCm3: number | null
+  diameters: Array<{ mm: number; faces: number }>
+  notes: string[]
+}
 type AiJobState = { jobId: string; status: 'running' | 'done' | 'failed'; elapsedSec: number; result?: unknown; error?: string }
 
 /** The client stops waiting for an AI job after this long */
@@ -638,10 +647,18 @@ export const engineeringApi = {
   getItemFlowStatus: (itemId: string) =>
     api.get(`/engineering/items/${itemId}/flow-status`).then((r) => r.data),
 
-  analyzeDrawing: (file: File) => {
+  /** Reads the drawing (AI job); `support` = what the casting drawing and the 3D model said, for a more accurate reading */
+  analyzeDrawing: (file: File, support?: { casting?: Record<string, unknown> | null; model?: ModelGeometry | null }) => {
     const fd = new FormData()
     fd.append('file', file)
+    if (support && (support.casting || support.model)) fd.append('support', JSON.stringify(support))
     return api.post('/engineering/drawings/analyze', fd, AI_UPLOAD).then((r) => r.data as AiJobStart)
+  },
+  /** A STEP / STL model → overall size, volume, round faces (no AI; the server does not keep this copy) */
+  readModel: (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post('/engineering/drawings/read-model', fd, AI_UPLOAD).then((r) => r.data as ModelGeometry)
   },
   createItemFromDrawing: (data: unknown) =>
     api.post('/engineering/items-from-drawing', data, NO_RETRY).then((r) => r.data),

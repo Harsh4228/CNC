@@ -14,7 +14,7 @@ import {
   verifyDimensionsSchema, unverifyDimensionsSchema, importDimensionsSchema, applyDrawingFieldsSchema, dimensionTemplateQuery,
   dimensionBatchSchema,
   generateSetupPlanSchema, approveSetupPlanSchema, fillPlaceholderSchema, recordSimulationSchema, dncProgramNoSchema,
-  saveVersionCodeSchema, fixtureOptionsQuery,
+  saveVersionCodeSchema, fixtureOptionsQuery, analyzeDrawingSchema,
 } from './engineering.validation'
 import { drawingController as drawing } from './controllers/drawing.controller'
 import { flowController as flow } from './controllers/flow.controller'
@@ -57,7 +57,9 @@ router.get('/ai-jobs/:jobId', requireInternal, validate({ params: jobIdParams, q
 router.get('/items/:itemId/flow-status', requireInternal, validate({ params: itemIdParams, query: emptyQuery }), flow.getItemFlowStatus)
 
 // New item from drawing: 1) analyze the file (prefills the item form)  2) create item + drawing + extraction
-router.post('/drawings/analyze', ...ai, ...uploadFile, validate({ body: emptyBody }), extraction.analyze)
+router.post('/drawings/analyze', ...ai, ...uploadFile, validate({ body: analyzeDrawingSchema }), extraction.analyze)
+// A 3D model (STEP / STL) → overall size, volume, round faces. No AI; the file is not kept
+router.post('/drawings/read-model', edit, ...uploadFile, validate({ body: emptyBody }), extraction.readModel)
 router.post('/drawings/read-casting', ...ai, ...uploadFile, validate({ body: emptyBody }), extraction.readCasting)
 router.post('/drawings/revisions/:revId/read-casting', ...ai, validate({ params: revisionIdParams, body: emptyBody }), extraction.readCastingRevision)
 router.post('/drawings/revisions/:revId/model', edit, ...uploadFile, validate({ params: revisionIdParams, body: emptyBody }), drawing.uploadModel)

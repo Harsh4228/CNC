@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
-import { masterApi, engineeringApi, runAiJob } from '@/lib/api'
+import { masterApi, engineeringApi, runAiJob, type ModelGeometry } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { ItemExtraFields, DuplicateItemWarning, extraPayload } from './ItemExtraFields'
 import { MODEL_3D_ACCEPT, DRAWING_ACCEPT } from '@/components/shared/UploadDrawingDialog'
@@ -61,6 +61,8 @@ type DrawingAnalysis = {
   }
 }
 
+const errText = (e: any): string => e?.response?.data?.message ?? e?.message ?? 'Unknown error'
+
 const PART_TYPE_LABEL: Record<string, string> = {
   TURNED: 'Turned part', PRISMATIC: 'Milled / prismatic part', TURN_MILL: 'Turn-mill part', CASTING: 'Machined casting', FORGING: 'Machined forging', SHEET_METAL: 'Sheet metal part', OTHER: 'Part',
 }
@@ -82,7 +84,8 @@ export default function ItemForm() {
   const [castingNo, setCastingNo] = useState('')
   const [castingRev, setCastingRev] = useState('A')
   const [casting, setCasting] = useState<CastingReading | null>(null)
-  const [castingElapsed, setCastingElapsed] = useState(0)
+  // What the 3D model measures (read together with the drawing)
+  const [modelGeom, setModelGeom] = useState<ModelGeometry | null>(null)
   // Raw material matched from the drawing's material callout (shown in the picker)
   const [matchedMaterial, setMatchedMaterial] = useState<{ id: string; name: string; code: string; unit?: string; scrapRate?: string | null } | null>(null)
 
@@ -108,10 +111,34 @@ export default function ItemForm() {
     </FormField>
   )
 
+  /**
+   * "Read with AI": first what the supporting files say (casting drawing by AI, 3D model measured — side by side),
+   * then the drawing, read with that as supporting data. Nothing is read until the user asks.
+   */
   const analyzeMutation = useMutation({
-    mutationFn: (file: File) => {
+    mutationFn: async (file: File) => {
       setElapsed(0)
-      return runAiJob<DrawingAnalysis>(() => engineeringApi.analyzeDrawing(file), setElapsed)
+      const castingReadable = !!castingFile && /\.(pdf|png|jpe?g|gif|webp)$/i.test(castingFile.name)
+      const modelReadable = !!modelFile && /\.(step|stp|stl)$/i.test(modelFile.name)
+      const [castingRes, modelRes] = await Promise.allSettled([
+        castingReadable ? runAiJob<{ fileName: string; reading: CastingReading }>(() => engineeringApi.readCastingDrawing(castingFile!), () => {}) : Promise.resolve(null),
+        modelReadable ? engineeringApi.readModel(modelFile!) : Promise.resolve(null),
+      ])
+      const reading = castingRes.status === 'fulfilled' ? castingRes.value?.reading ?? null : null
+      const geom = modelRes.status === 'fulfilled' ? modelRes.value : null
+      if (castingRes.status === 'rejected') toast({ title: 'Casting drawing not read', description: errText(castingRes.reason), variant: 'destructive' })
+      if (modelRes.status === 'rejected') toast({ title: '3D model not read', description: errText(modelRes.reason), variant: 'destructive' })
+      if (reading) applyCasting(reading)
+      setModelGeom(geom)
+      const support = {
+        casting: reading && reading.kind !== 'OTHER' ? {
+          kind: reading.kind, drawingNo: reading.drawingNo, material: reading.material, materialStandard: reading.materialStandard,
+          castingWeightKg: reading.castingWeightKg, overallLengthMm: reading.overallLengthMm, overallWidthMm: reading.overallWidthMm,
+          overallHeightMm: reading.overallHeightMm, machiningAllowanceMm: reading.machiningAllowanceMm, heatTreatment: reading.heatTreatment,
+        } : null,
+        model: geom,
+      }
+      return runAiJob<DrawingAnalysis>(() => engineeringApi.analyzeDrawing(file, support), setElapsed)
     },
     onSuccess: (result) => {
       setAnalysis(result)
@@ -134,31 +161,23 @@ export default function ItemForm() {
       toast({ title: 'Drawing read', description: `${result.extraction.dimensions.length} dimensions found — check the prefilled fields.` })
     },
     onError: (e: any) => {
-      setDrawingFile(null)
-      toast({ title: 'Could not read the drawing', description: e?.response?.data?.message ?? e?.message, variant: 'destructive' })
+      // The drawing stays attached: read it again, or fill the form by hand and save
+      toast({ title: 'Could not read the drawing', description: `${errText(e)} — the drawing stays attached; try again or fill the fields yourself.`, variant: 'destructive' })
     },
   })
 
-  const castingMutation = useMutation({
-    mutationFn: (file: File) => {
-      setCastingElapsed(0)
-      return runAiJob<{ fileName: string; reading: CastingReading }>(() => engineeringApi.readCastingDrawing(file), setCastingElapsed)
-    },
-    onSuccess: ({ reading }) => {
-      setCasting(reading)
-      if (reading.drawingNo && !castingNo) setCastingNo(reading.drawingNo)
-      if (reading.revision) setCastingRev(reading.revision)
-      if (reading.kind === 'OTHER') toast({ title: 'This does not look like a casting / forging drawing', description: 'Check the file.', variant: 'destructive' })
-      else toast({ title: `${reading.kind === 'FORGING' ? 'Forging' : 'Casting'} drawing read`, description: 'Use the values you want below.' })
-    },
-    onError: (e: any) => toast({ title: 'Could not read the casting drawing', description: e?.response?.data?.message ?? e?.message, variant: 'destructive' }),
-  })
+  /** What the AI read from the casting / forging drawing: its number and revision; the values are offered below */
+  function applyCasting(reading: CastingReading) {
+    setCasting(reading)
+    if (reading.drawingNo && !castingNo) setCastingNo(reading.drawingNo)
+    if (reading.revision) setCastingRev(reading.revision)
+    if (reading.kind === 'OTHER') toast({ title: 'The casting file does not look like a casting / forging drawing', description: 'Check the file.', variant: 'destructive' })
+  }
 
   function onPickCasting(file: File | null) {
     setCastingFile(file)
     setCasting(null)
-    if (!file) { setCastingNo(''); setCastingRev('A'); return }
-    if (aiReady && /\.(pdf|png|jpe?g|gif|webp)$/i.test(file.name)) castingMutation.mutate(file)
+    if (!file) { setCastingNo(''); setCastingRev('A') }
   }
 
   /** Copies the casting's heat treatment / tests / notes into the item description. */
@@ -197,10 +216,15 @@ export default function ItemForm() {
     onSuccess: async (res: any) => {
       qc.invalidateQueries({ queryKey: ['items'] })
       const created = res?.item ?? res
-      if (created?.id) await attachFiles(created.id, res?.revisionId, created.code)
+      // Drawing not read by AI: it is still the item's primary drawing (dimensions are then entered by hand)
+      const revisionId = !analysis && drawingFile && created?.id ? await attachDrawing(created.id, created.code) : res?.revisionId
+      if (created?.id) await attachFiles(created.id, revisionId, created.code)
       if (analysis && res?.item?.id) {
         toast({ title: 'Item created from drawing', description: 'Review the dimensions, then plan the process.' })
         navigate(`/master/items/${res.item.id}?tab=drawings`)
+      } else if (drawingFile && revisionId && created?.id) {
+        toast({ title: 'Item saved with its drawing', description: 'Add the dimensions here — by hand or from Excel.' })
+        navigate(`/master/items/${created.id}?tab=dimensions`)
       } else {
         toast({ title: 'Item saved' })
         navigate(res?.id ? `/master/items/${res.id}` : '/master/items')
@@ -224,6 +248,25 @@ export default function ItemForm() {
    * Supporting files of the new item: the 3D model goes with the main drawing's revision (same number and
    * revision letter); the casting / forging drawing is its own drawing with its own number and revision.
    */
+  /** The drawing as the item's primary drawing (no AI reading) → its revision id, or undefined if it failed. */
+  async function attachDrawing(itemId: string, itemCode?: string): Promise<string | undefined> {
+    const fd = new FormData()
+    fd.append('file', drawingFile!)
+    fd.append('itemId', itemId)
+    fd.append('drawingNo', (getValues('drawingNo')?.trim() || getValues('customerPartNo')?.trim() || itemCode || 'DRAWING').slice(0, 100))
+    fd.append('title', (getValues('name') || 'Drawing').slice(0, 300))
+    fd.append('drawingType', 'PART')
+    fd.append('revision', getValues('revision')?.trim() || 'A')
+    fd.append('isPrimary', 'true')
+    try {
+      const d = await engineeringApi.uploadDrawing(fd)
+      return (d.revisions ?? []).find((r: any) => r.isCurrent)?.id
+    } catch (e: any) {
+      toast({ title: 'Drawing not attached', description: `${errText(e)} — add it in the Drawings tab`, variant: 'destructive' })
+      return undefined
+    }
+  }
+
   async function attachFiles(itemId: string, revisionId: string | undefined, itemCode?: string) {
     if (modelFile) {
       try {
@@ -302,10 +345,12 @@ export default function ItemForm() {
 
   function onPickFile(file: File | undefined) {
     if (!file) return
+    // Only attached: reading starts when the user presses "Read with AI"
     setDrawingFile(file)
     setAnalysis(null)
-    analyzeMutation.mutate(file)
   }
+  const readSources = ['drawing', castingFile && 'casting drawing', modelFile && '3D model'].filter(Boolean) as string[]
+  const sourcesText = readSources.length > 1 ? `${readSources.slice(0, -1).join(', ')} and ${readSources.at(-1)}` : readSources[0]
 
   const x = analysis?.extraction
   const criticalCount = x?.dimensions.filter(d => d.markedSpecial).length ?? 0
@@ -319,7 +364,7 @@ export default function ItemForm() {
       breadcrumbs={[{ label: 'Master Data' }, { label: 'Items', href: '/master/items' }, { label: 'New' }]}
       backTo="/master/items"
       onSubmit={handleSubmit((d) => {
-        if (needsSize || analyzeMutation.isPending || castingMutation.isPending) return
+        if (needsSize || analyzeMutation.isPending) return
         if (castingFile && !castingNo.trim()) { toast({ title: 'Enter the casting drawing number', description: 'A drawing keeps its own number — revisions change, the number never does.', variant: 'destructive' }); return }
         mutation.mutate(d)
       })}
@@ -333,20 +378,22 @@ export default function ItemForm() {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-medium flex items-center gap-1.5">
-                    <Sparkles className="h-4 w-4 text-purple-600" /> Start from the drawing
+                    <FileUp className="h-4 w-4 text-primary" /> Customer drawing
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {aiReady
-                      ? 'Upload the customer drawing (PDF or image). AI reads the title block and every dimension and fills this form.'
-                      : 'Upload the drawing PDF to attach it and read its text. AI drawing reading is not part of your plan — ask SpindleIQ support to switch it on.'}
+                      ? 'Attach the drawing (PDF or image), and the 3D model and casting drawing below if you have them. Then choose: read them with AI, or fill the fields yourself.'
+                      : 'Attach the drawing — it is saved with the item. AI drawing reading is not part of your plan; ask SpindleIQ support to switch it on.'}
                   </p>
                 </div>
                 {drawingFile && !analyzeMutation.isPending && (
-                  <Button variant="ghost" size="sm" onClick={() => { setDrawingFile(null); setAnalysis(null) }}>
+                  <Button variant="ghost" size="sm" onClick={() => { setDrawingFile(null); setAnalysis(null); setModelGeom(null) }}>
                     <X className="h-3.5 w-3.5 mr-1" />Remove
                   </Button>
                 )}
               </div>
+
+              {drawingFile && <p className="text-sm font-medium">{drawingFile.name}</p>}
 
               {!drawingFile && (
                 <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md bg-muted/40 py-4 text-sm text-muted-foreground hover:bg-muted/70">
@@ -354,10 +401,6 @@ export default function ItemForm() {
                   <input type="file" className="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp"
                     onChange={e => onPickFile(e.target.files?.[0])} />
                 </label>
-              )}
-
-              {analyzeMutation.isPending && (
-                <AiProgress label={`Reading ${drawingFile?.name ?? 'drawing'}…`} elapsedSec={elapsed} />
               )}
 
               {x && (
@@ -370,6 +413,13 @@ export default function ItemForm() {
                   {x.part.description && <p className="text-xs text-muted-foreground">{x.part.description}</p>}
                   {x.part.stockSuggestion && <p className="text-xs"><span className="text-muted-foreground">Suggested stock:</span> {x.part.stockSuggestion}</p>}
                   {x.titleBlock.customer && <p className="text-xs"><span className="text-muted-foreground">Customer on drawing:</span> {x.titleBlock.customer}</p>}
+                  {modelGeom && (
+                    <p className="text-xs">
+                      <span className="text-muted-foreground">3D model:</span> {modelGeom.sizeMm.x} × {modelGeom.sizeMm.y} × {modelGeom.sizeMm.z} mm
+                      {modelGeom.volumeCm3 ? ` · volume ${modelGeom.volumeCm3} cm³` : ''}
+                      {modelGeom.diameters.length ? ` · round faces ${modelGeom.diameters.slice(0, 8).map(d => `Ø${d.mm}`).join(', ')}${modelGeom.diameters.length > 8 ? '…' : ''}` : ''}
+                    </p>
+                  )}
                   {sizeRows.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2 rounded border border-primary/30 bg-background px-2 py-1.5">
                       <span className="text-xs font-medium">Size-table drawing ({sizeRows.length} sizes) — this item is size</span>
@@ -392,11 +442,11 @@ export default function ItemForm() {
 
           {/* ── Supporting files (optional): 3D model and casting / forging drawing ── */}
           <div className="grid gap-3 md:grid-cols-2">
-            <FileSlot label="3D model (optional)" accept={MODEL_3D_ACCEPT} file={modelFile} onChange={setModelFile}
-              hint={drawingFile
-                ? `Kept with the drawing's revision (same number, Rev ${watch('revision') || 'A'}) — STEP, IGES, STL, Parasolid, SolidWorks…`
-                : 'STEP, IGES, STL, Parasolid, SolidWorks… — kept with the drawing once you upload it, else as the item\'s 3D model'} />
-            <FileSlot label="Casting / forging drawing (optional)" hint={aiReady ? 'PDF or image is read by AI: weight, material, number…' : 'PDF, image, DXF or DWG'}
+            <FileSlot label="3D model (optional)" accept={MODEL_3D_ACCEPT} file={modelFile} onChange={(f) => { setModelFile(f); setModelGeom(null) }}
+              hint={aiReady
+                ? 'STEP or STL is measured (size, volume, round faces) when you read with AI, and helps plan the setups. Other formats are kept as files.'
+                : 'STEP, IGES, STL, Parasolid, SolidWorks… — kept with the drawing'} />
+            <FileSlot label="Casting / forging drawing (optional)" hint={aiReady ? 'PDF or image: read with the drawing — weight, material, number…' : 'PDF, image, DXF or DWG'}
               accept={DRAWING_ACCEPT} file={castingFile} onChange={onPickCasting}>
               {castingFile && (
                 <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -406,7 +456,6 @@ export default function ItemForm() {
                   <FormField label="Revision"><Input value={castingRev} onChange={e => setCastingRev(e.target.value)} /></FormField>
                 </div>
               )}
-              {castingMutation.isPending && <div className="mt-2"><AiProgress label="Reading the casting drawing…" elapsedSec={castingElapsed} /></div>}
               {casting && casting.kind !== 'OTHER' && (
                 <CastingReadingPanel r={casting}
                   onUseWeight={() => {
@@ -418,6 +467,34 @@ export default function ItemForm() {
               )}
             </FileSlot>
           </div>
+
+          {/* ── The choice: read the files with AI, or fill the form by hand (the drawing is saved either way) ── */}
+          {drawingFile && !analysis && (
+            analyzeMutation.isPending ? (
+              <AiProgress label={`Reading the ${sourcesText}…`} elapsedSec={elapsed} />
+            ) : (
+              <div className="flex flex-col gap-3 rounded-md border border-primary/30 bg-primary/5 p-3 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1">
+                  {aiReady ? (
+                    <>
+                      <p className="text-sm font-medium">How do you want to fill this item?</p>
+                      <p className="text-xs text-muted-foreground">
+                        <b>Read with AI</b> uses the {sourcesText} together, for more accurate values. Or fill the fields yourself and press Save —
+                        the drawing is kept, and you add its dimensions on the item's Dimensions tab.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">The drawing is saved with the item. After saving, add its dimensions on the item's Dimensions tab.</p>
+                  )}
+                </div>
+                {aiReady && (
+                  <Button type="button" className="shrink-0" onClick={() => analyzeMutation.mutate(drawingFile)}>
+                    <Sparkles className="mr-1.5 h-4 w-4" />Read with AI
+                  </Button>
+                )}
+              </div>
+            )
+          )}
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* Type (small, left) and Name share one row */}
@@ -444,11 +521,11 @@ export default function ItemForm() {
             {jobWork && customerField}
             <FormField label="Category" error={errors.category?.message}><Input {...register('category')} placeholder="MACHINED_PART" /></FormField>
             <FormField label="Unit" error={errors.unit?.message}><Input {...register('unit')} defaultValue="PCS" /></FormField>
-            {analysis && (
+            {drawingFile && (
               <FormField label="Drawing No" error={errors.drawingNo?.message}><Input {...register('drawingNo')} /></FormField>
             )}
             <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>
-            {analysis && (
+            {drawingFile && (
               <FormField label="Drawing Revision" error={errors.revision?.message}><Input {...register('revision')} placeholder="A" /></FormField>
             )}
             <ItemExtraFields register={register} watch={watch} setValue={setValue} showCost={canSeeCosts} jobWork={itemType === 'JOB_WORK'}

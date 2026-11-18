@@ -17,6 +17,27 @@ const ppapStatus = z.enum(ppapStatusEnum.enumValues)
 export const emptyQuery = emptyObject
 export const emptyBody = emptyObject
 
+// ── New item from drawing: supporting data read beforehand (casting drawing reading, 3D model measurement) ──
+const sNum = z.number().finite().nullable().optional()
+const sStr = z.string().trim().max(200).nullable().optional()
+/** JSON in the multipart field `support` of POST /drawings/analyze — data for the drawing reading, never instructions */
+export const drawingSupportZ = z.object({
+  casting: z.object({
+    kind: sStr, drawingNo: sStr, material: sStr, materialStandard: sStr, castingWeightKg: sNum,
+    overallLengthMm: sNum, overallWidthMm: sNum, overallHeightMm: sNum, machiningAllowanceMm: sNum, heatTreatment: sStr,
+  }).strict().nullable().optional(),
+  model: z.object({
+    format: z.enum(['STEP', 'STL']),
+    partName: z.string().trim().max(120).nullable(),
+    sizeMm: z.object({ x: z.number().finite(), y: z.number().finite(), z: z.number().finite() }).strict(),
+    volumeCm3: z.number().finite().nullable(),
+    diameters: z.array(z.object({ mm: z.number().finite(), faces: z.number().int() }).strict()).max(40),
+    notes: z.array(z.string().max(200)).max(6),
+  }).strict().nullable().optional(),
+}).strict()
+export type DrawingSupport = z.infer<typeof drawingSupportZ>
+export const analyzeDrawingSchema = z.object({ support: z.string().max(20_000).optional() }).strict()
+
 // ── Drawings ──────────────────────────────────────────────────────────────────
 const optQueryBool = z.preprocess(blankToUndef, bool.optional())
 export const listDrawingsQuery = listQueryWith({ itemId: optQueryUuid, unassigned: optQueryBool })

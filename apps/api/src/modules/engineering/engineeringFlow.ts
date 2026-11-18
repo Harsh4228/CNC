@@ -33,8 +33,9 @@ import type { PdfExtractResult } from '@/services/pdfExtract.service'
 import {
   AI_MODEL, CONTROLLERS, isAiConfigured, isAiReadableDrawing,
   extractDrawing, planProcess, generateNcCode, generateSetupPlan, ensureNcPlaceholders,
-  type AiExtractResult, type SetupPlan,
+  type AiExtractResult, type SetupPlan, supportBlock,
 } from '@/services/ai.service'
+import { readModelGeometry, modelSummaryText, isReadableModel } from '@/services/model3d'
 import { tenantUploadDir } from '@/platform/uploads'
 import { addNcVersion } from './ncProgramVersions'
 import {
@@ -215,7 +216,7 @@ function fromTextParser(r: PdfExtractResult): AiExtractResult {
  * EXTRACTION_PIPELINE=v2 → the provider-neutral pipeline (drawingPipeline/); its run (providers, prompt versions,
  * review flags) is returned for saving with the extraction.
  */
-async function readDrawing(filePath: string): Promise<{ result: AiExtractResult; method: 'AI' | 'TEXT'; run?: PipelineRun }> {
+async function readDrawing(filePath: string, support?: string | null): Promise<{ result: AiExtractResult; method: 'AI' | 'TEXT'; run?: PipelineRun }> {
   const isPdf = path.extname(filePath).toLowerCase() === '.pdf'
   const v2 = pipelineEnabled()
 
@@ -231,10 +232,11 @@ async function readDrawing(filePath: string): Promise<{ result: AiExtractResult;
       })
       : null
     if (v2) {
-      const run = await runDrawingPipeline({ filePath, textLayer })
+      // The v2 prompts take one hint block: the casting / 3D model data rides after the text layer
+      const run = await runDrawingPipeline({ filePath, textLayer: [textLayer, supportBlock(support).trim()].filter(Boolean).join('\n\n') || null })
       return { result: run.legacy, method: 'AI', run }
     }
-    const result = await extractDrawing({ filePath, textLayer: textLayer?.slice(0, 40_000) })
+    const result = await extractDrawing({ filePath, textLayer: textLayer?.slice(0, 40_000), support })
     return { result, method: 'AI' }
   }
 
@@ -395,6 +397,26 @@ export async function saveExtraction(tx: Tx, revisionId: string, itemId: string 
   return extraction
 }
 
+/**
+ * What the item's 3D model measures (overall size, volume, round faces) as prompt lines, or null: the model kept
+ * with a current drawing revision, else an item document of type 3D model. STEP / STL only.
+ */
+export async function itemModelSummary(itemId: string | null | undefined): Promise<string | null> {
+  if (!itemId) return null
+  const revs = await db.select({ model: drawingRevisions.modelFilePath, file: drawingRevisions.filePath, type: drawings.drawingType, primary: drawings.isPrimary })
+    .from(drawingRevisions).innerJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
+    .where(and(eq(drawings.itemId, itemId), eq(drawingRevisions.isCurrent, true)))
+  const candidates = [
+    ...revs.filter(r => r.primary).map(r => r.model), ...revs.map(r => r.model),
+    ...revs.filter(r => r.type === 'MODEL_3D').map(r => r.file),
+  ].filter((p): p is string => !!p && isReadableModel(p) && fs.existsSync(p))
+  for (const p of candidates) {
+    const g = await readModelGeometry(p)
+    if (g) return modelSummaryText(g)
+  }
+  return null
+}
+
 export async function loadRevision(revisionId: string) {
   const [rev] = await db
     .select({
@@ -503,9 +525,9 @@ export const extractRevision = async (revisionId: string) => {
 }
 
 /** Step 1 of "new item from drawing": read the drawing before the item exists, to prefill the form. */
-export const analyzeUpload = async (filePath: string) => {
+export const analyzeUpload = async (filePath: string, support?: string | null) => {
   try {
-    const { result, method, run } = await readDrawing(filePath)
+    const { result, method, run } = await readDrawing(filePath, support)
     // v2: the run is stored now and linked to the revision when the item is created
     const runId = run ? await saveRun(db, run, { fileName: path.basename(filePath) }) : null
     return { fileName: path.basename(filePath), method, extraction: result, runId }
@@ -670,6 +692,7 @@ export const planProcessForRevision = async (revisionId: string) => {
     operationMaster: opMaster,
     toolMaster,
     machines: shopMachines.map(machineForAi),
+    modelSummary: await itemModelSummary(rev.itemId),
   })
 
   const assigned = new Set<string>()
@@ -910,6 +933,7 @@ export const generateSetupPlanForOperation = async (routingOperationId: string, 
     dimensions: dims.sort(balloonOrder),
     stepTools,
     fixtures: shopFixtures,
+    modelSummary: await itemModelSummary(op.itemId),
   })
   // A suggested fixture that is one of the shop's is linked to it; tools named like the step's tools keep their id
   const setupPlan: SetupPlan = {

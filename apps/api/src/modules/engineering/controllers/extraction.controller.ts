@@ -15,6 +15,34 @@ import {
   extractRevision, analyzeUpload, reresolve, getRevisionExtraction, saveExtraction, resolveUploadedFile, cut,
 } from '../engineeringFlow'
 import type { CreateItemFromDrawingData } from '../engineering.types'
+import { drawingSupportZ } from '../engineering.validation'
+import { readModelGeometry, modelSummaryText, isReadableModel } from '@/services/model3d'
+import fs from 'fs'
+
+/** The `support` field (JSON) → prompt lines, checked field by field; bad JSON is refused, nothing is passed raw. */
+function parseSupport(raw: string | undefined): string | null {
+  if (!raw?.trim()) return null
+  let json: unknown
+  try { json = JSON.parse(raw) } catch { throw new AppError('Supporting data is not valid JSON', 400) }
+  const parsed = drawingSupportZ.safeParse(json)
+  if (!parsed.success) throw new AppError('Supporting data has the wrong shape', 400)
+  const { casting: c, model } = parsed.data
+  const lines: string[] = []
+  if (c) {
+    const size = [c.overallLengthMm, c.overallWidthMm, c.overallHeightMm].filter(v => v != null)
+    lines.push(`${c.kind === 'FORGING' ? 'Forging' : 'Casting'} drawing:`,
+      ...[
+        c.drawingNo && `- Drawing no: ${c.drawingNo}`,
+        (c.material || c.materialStandard) && `- Material: ${[c.material, c.materialStandard].filter(Boolean).join(' ')}`,
+        c.castingWeightKg != null && `- Weight: ${c.castingWeightKg} kg`,
+        size.length && `- Overall size: ${size.join(' × ')} mm`,
+        c.machiningAllowanceMm != null && `- Machining allowance: ${c.machiningAllowanceMm} mm`,
+        c.heatTreatment && `- Heat treatment: ${c.heatTreatment}`,
+      ].filter((l): l is string => typeof l === 'string'))
+  }
+  if (model) lines.push('3D model (measured from the file):', modelSummaryText(model))
+  return lines.length ? lines.join('\n') : null
+}
 
 export const extractionController = {
   /** Extraction for an existing revision (re-runs; manually added dimensions are kept). */
@@ -50,12 +78,28 @@ export const extractionController = {
     } catch (err) { next(err) }
   },
 
+  /** The drawing, read with what is known from its casting drawing and 3D model (multipart field `support`, JSON). */
   analyze: async (req: Request, res: Response, next: NextFunction) => {
     try {
       if (!req.file) throw new AppError('Attach the drawing file', 400)
       const filePath = req.file.path
-      success(res, startAiJob('analyze', req.user!.userId, () => analyzeUpload(filePath)), 'Analysis started', 202)
+      const support = parseSupport((req.body as { support?: string }).support)
+      success(res, startAiJob('analyze', req.user!.userId, () => analyzeUpload(filePath, support)), 'Analysis started', 202)
     } catch (err) { next(err) }
+  },
+
+  /** A 3D model → overall size, volume, round faces (no AI). The upload is a temporary copy: removed again. */
+  readModel: async (req: Request, res: Response, next: NextFunction) => {
+    const filePath = req.file?.path
+    try {
+      if (!filePath) throw new AppError('Attach the 3D model file', 400)
+      if (!isReadableModel(filePath)) throw new AppError('Only STEP (.step / .stp) and STL models can be read — the file is still kept with the item', 415)
+      const geometry = await readModelGeometry(filePath)
+      if (!geometry) throw new AppError('Nothing could be read from this model file — is it a complete STEP or STL file?', 422)
+      success(res, geometry)
+    } catch (err) { next(err) } finally {
+      if (filePath) await fs.promises.unlink(filePath).catch(() => { /* already gone */ })
+    }
   },
 
   /** Step 2: item + drawing + revision + extraction in one transaction, reusing the analysis (no second AI call). */
