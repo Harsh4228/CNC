@@ -23,7 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
 import { EDITABLE, useEditMode, useEditSection } from '@/components/shared/editModeContext'
 import { toast } from '@/components/ui/use-toast'
-import { NcProgramDialog } from './NcProgramDialog'
+import { StepNcPanel } from '@/components/engineering/StepNcPanel'
 import { CopyStepsDialog } from './routing/CopyStepsDialog'
 import { StepFilesTab } from './routing/StepFilesTab'
 import { StepTimingTab } from './routing/StepTimingTab'
@@ -119,8 +119,6 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const [tab, setTab] = useState('timing')
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [copyOpen, setCopyOpen] = useState(false)
-  /** Saved step whose NC program dialog is open */
-  const [ncOp, setNcOp] = useState<any>(null)
 
   // Fresh copy when the saved routing changes (not while there are unsaved edits)
   useEffect(() => { if (!dirty) setOps(fromRouting(routing)) }, [routing]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -309,7 +307,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const kind: WorkType = op ? kindOf(op) : 'MACHINE'
   // Tabs by kind: outside opens on Vendor; in-house has no Tools; machine has no Vendor
   const tabsOf: Record<WorkType, string[]> = {
-    MACHINE: ['timing', 'tools', 'quality', 'files', 'process'],
+    MACHINE: ['timing', 'tools', 'quality', 'files', 'process', 'nc'],
     MANUAL: ['timing', 'quality', 'files', 'process'],
     OUTSIDE: ['vendor', 'quality', 'files'],
   }
@@ -456,14 +454,6 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  {/* The step's setups and NC program: always reachable, also once the routing is approved */}
-                  {kind === 'MACHINE' && (
-                    <Button type="button" variant="outline" size="sm" className="h-8" disabled={!op.id}
-                      title={op.id ? 'Setup plan, NC code, simulation and prove-out of this step' : 'Save the routing first'}
-                      onClick={() => setNcOp((routing.operations ?? []).find((o: any) => o.id === op.id) ?? op)}>
-                      <FileCode className="mr-1.5 h-4 w-4" />{op.id ? 'Setup & NC program' : 'NC program (save first)'}
-                    </Button>
-                  )}
                   <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Previous operation" disabled={opIndex === 0} onClick={() => setSelected(opIndex - 1)}><ChevronLeft className="h-4 w-4" /></Button>
                   <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Next operation" disabled={opIndex >= ops.length - 1} onClick={() => setSelected(opIndex + 1)}><ChevronRight className="h-4 w-4" /></Button>
                   {!readOnly && (
@@ -523,7 +513,17 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   <TabsTrigger value="quality">Quality{op.gauges.length ? ` (${op.gauges.length})` : ''}</TabsTrigger>
                   <TabsTrigger value="files">Files{fileCount ? ` (${fileCount})` : ''}</TabsTrigger>
                   {kind !== 'OUTSIDE' && <TabsTrigger value="process">{kind === 'MANUAL' ? 'Instructions' : 'Process'}</TabsTrigger>}
+                  {kind === 'MACHINE' && <TabsTrigger value="nc"><FileCode className="mr-1 h-3.5 w-3.5" />Setup &amp; NC program</TabsTrigger>}
                 </TabsList>
+
+                {/* SETUP & NC PROGRAM: the step's whole NC workflow, here in the routing */}
+                {kind === 'MACHINE' && (
+                  <TabsContent value="nc" className="mt-3">
+                    {op.id
+                      ? <StepNcPanel op={{ id: op.id, sequence: op.sequence, ncProgramRef: op.ncProgramRef }} itemCode={itemCode ?? routing.item?.code ?? 'ITEM'} />
+                      : <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">Save the routing first — then this step gets its setup plan and NC program here.</p>}
+                  </TabsContent>
+                )}
 
                 {/* VENDOR */}
                 {kind === 'OUTSIDE' && (
@@ -689,9 +689,6 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
           )}
         </div>
 
-        {ncOp && (
-          <NcProgramDialog op={ncOp} itemCode={itemCode ?? routing.item?.code ?? ''} open={!!ncOp} onOpenChange={v => { if (!v) setNcOp(null) }} />
-        )}
         <CopyStepsDialog open={copyOpen} currentItemId={routing.itemId} onOpenChange={setCopyOpen} onCopy={copySteps} />
 
         {dirty && !readOnly && !scoped && (

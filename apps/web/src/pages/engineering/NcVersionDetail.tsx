@@ -305,8 +305,23 @@ function SimulationForm({ programId, versionId, openPlaceholders, authorIsMe, se
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 
+/** The page (Engineering → NC Programs → a version): the same workflow with the page header */
 export default function NcVersionDetail() {
   const { programId, versionId } = useParams<{ programId: string; versionId: string }>()
+  return <NcVersionWorkflow programId={programId!} versionId={versionId!} />
+}
+
+/**
+ * The whole NC workflow of one version — setup plan → code → simulation → prove-out & release, Download for NX,
+ * Edit as new version. Shown on its own page, and embedded in the item's routing step (embedded: no page header;
+ * onOpenVersion switches to another version in place instead of navigating).
+ */
+export function NcVersionWorkflow({ programId, versionId, embedded = false, onOpenVersion }: {
+  programId: string
+  versionId: string
+  embedded?: boolean
+  onOpenVersion?: (programId: string, versionId: string) => void
+}) {
   const navigate = useNavigate()
   const qc = useQueryClient()
 
@@ -341,6 +356,7 @@ export default function NcVersionDetail() {
     qc.invalidateQueries({ queryKey: ['nc-version-detail', versionId, programId] })
     qc.invalidateQueries({ queryKey: ['nc-programs'] })
     qc.invalidateQueries({ queryKey: ['nc-program-detail'] })
+    qc.invalidateQueries({ queryKey: ['op-nc-program'] })   // the version chips in the item's routing step
   }
 
   const err = (e: unknown) => toast({ title: 'Error', description: errorMessage(e), variant: 'destructive' })
@@ -372,7 +388,8 @@ export default function NcVersionDetail() {
         title: r.reused ? `v${r.version} is already an open draft` : `v${r.version} made — edit it here`,
         description: 'Change the setup plan or the code, then simulate and prove it again. The shop floor keeps the released version until you release this one.',
       })
-      navigate(`/engineering/nc-programs/${r.programId}/versions/${r.versionId}`)
+      if (onOpenVersion) onOpenVersion(r.programId, r.versionId)
+      else navigate(`/engineering/nc-programs/${r.programId}/versions/${r.versionId}`)
     },
     onError: (e: unknown) => toast({ title: 'Could not make a new version', description: errorMessage(e), variant: 'destructive' }),
   })
@@ -426,7 +443,7 @@ export default function NcVersionDetail() {
   })
 
   if (isLoading) {
-    return <MachineLoader label="Loading version…" className="min-h-[calc(100dvh-10rem)]" />
+    return <MachineLoader label="Loading version…" className={embedded ? 'min-h-[12rem]' : 'min-h-[calc(100dvh-10rem)]'} />
   }
 
   if (isError) {
@@ -476,19 +493,7 @@ export default function NcVersionDetail() {
     : !simPassed && hasPlan ? 3
     : 4
 
-  return (
-    <div>
-      <PageHeader
-        title={`NC Program v${version.version} — ${program.programNo}`}
-        description={program.description ?? undefined}
-        backHref="/engineering/nc-programs"
-        breadcrumbs={[
-          { label: 'Engineering' },
-          { label: 'NC Programs', href: '/engineering/nc-programs' },
-          { label: program.programNo },
-          { label: `v${version.version}` },
-        ]}
-        actions={
+  const headerActions = (
           <div className="flex items-center gap-2 flex-wrap">
             <Badge variant={s.variant}>{s.label}</Badge>
             {version.source && <Badge variant="outline" className="text-xs">Code: {SOURCE_LABEL[version.source] ?? version.source}</Badge>}
@@ -513,8 +518,29 @@ export default function NcVersionDetail() {
               <Download className="mr-1.5 h-4 w-4" />{nxDownload.isPending ? 'Preparing…' : 'Download for NX'}
             </Button>
           </div>
-        }
+  )
+
+  return (
+    <div>
+      {embedded ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="font-semibold">Program <span className="font-mono">{program.programNo}</span> · v{version.version}</p>
+          {headerActions}
+        </div>
+      ) : (
+      <PageHeader
+        title={`NC Program v${version.version} — ${program.programNo}`}
+        description={program.description ?? undefined}
+        backHref="/engineering/nc-programs"
+        breadcrumbs={[
+          { label: 'Engineering' },
+          { label: 'NC Programs', href: '/engineering/nc-programs' },
+          { label: program.programNo },
+          { label: `v${version.version}` },
+        ]}
+        actions={headerActions}
       />
+      )}
 
       <ProgressBar activeStep={activeStep} />
 

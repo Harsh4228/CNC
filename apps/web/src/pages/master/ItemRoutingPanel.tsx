@@ -34,7 +34,7 @@ import { masterApi, qualityApi } from '@/lib/api'
 import { printInNewWindow, qualityDocument, settingApprovalPart, type PrintContext, type SettingApprovalDoc } from '@/lib/qualityDocs'
 import { useAuth } from '@/hooks/useAuth'
 import { useTenantSettings } from '@/hooks/useTenantSettings'
-import { NcProgramDialog } from './NcProgramDialog'
+import { StepNcPanel } from '@/components/engineering/StepNcPanel'
 import { RoutingHistoryDialog } from './RoutingHistoryDialog'
 import { PlanWithAiButton, DimensionLinksCard } from './RoutingPlanAndLinks'
 import { RevertButton, useEditMode } from '@/components/shared/EditMode'
@@ -159,11 +159,12 @@ function OperationCard({
               role="button"
               tabIndex={0}
               className="inline-flex h-6 items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 text-xs text-purple-700 hover:bg-purple-100"
-              onClick={(e) => { e.stopPropagation(); setNcOpen(true) }}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setNcOpen(true) } }}
+              aria-expanded={ncOpen}
+              onClick={(e) => { e.stopPropagation(); setNcOpen(v => !v) }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setNcOpen(v => !v) } }}
             >
               <Sparkles className="h-3 w-3" />
-              {op.ncProgramRef ? 'New NC Version' : 'NC Program'}
+              {ncOpen ? 'Hide NC program' : 'Setup & NC program'}
             </span>
           )}
           {kind === 'MACHINE' && op.settingApprovalRequired !== false && (
@@ -452,7 +453,12 @@ function OperationCard({
         </div>
       )}
 
-      <NcProgramDialog op={op} itemCode={itemCode} open={ncOpen} onOpenChange={setNcOpen} />
+      {/* The step's NC program, right here: setup plan → code → simulation → prove-out & release */}
+      {ncOpen && (
+        <div className="border-t bg-muted/20 px-4 py-4">
+          <StepNcPanel op={op} itemCode={itemCode} />
+        </div>
+      )}
     </div>
   )
 }
