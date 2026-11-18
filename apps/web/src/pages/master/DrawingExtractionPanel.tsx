@@ -53,7 +53,7 @@ function limitsOf(d: any): { ul: string | null; ll: string | null } {
   }
 }
 
-const SOURCE_LABEL: Record<string, string> = { ISO286: 'ISO 286 fit', ISO2768: 'general tol.', DEFAULT: 'drawing default', STANDARD: 'no tolerance — set default or enter' }
+const SOURCE_LABEL: Record<string, string> = { ISO286: 'ISO 286 fit', ISO2768: 'general tol. (ISO 2768 / IS 2102)', TITLE_BLOCK: 'title-block tol.', DEFAULT: 'drawing default', STANDARD: 'no tolerance — set default or enter' }
 
 const GDT_SYMBOLS = ['POSITION', 'CONCENTRICITY', 'RUNOUT', 'TOTAL_RUNOUT', 'PARALLELISM', 'PERPENDICULARITY', 'FLATNESS', 'STRAIGHTNESS', 'CIRCULARITY', 'CYLINDRICITY', 'PROFILE', 'SYMMETRY', 'ANGULARITY']
 

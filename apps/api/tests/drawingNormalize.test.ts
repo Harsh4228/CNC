@@ -1,6 +1,6 @@
 // Run: bun test   (from apps/api) — checks the tolerance / limit arithmetic the AI never does itself
 import { test, expect } from 'bun:test'
-import { isoFit, iso2768, parseTolerance, resolveDrawing, pickVariant, machiningTarget } from '../src/services/drawingNormalize'
+import { isoFit, iso2768, iso2768Class, iso2768Angle, titleBlockTolerance, parseTolerance, resolveDrawing, pickVariant, machiningTarget } from '../src/services/drawingNormalize'
 
 const r3 = (f: { upper: number; lower: number } | null) => f && { upper: +f.upper.toFixed(3), lower: +f.lower.toFixed(3) }
 
@@ -12,7 +12,7 @@ test('ISO 286 fits', () => {
   expect(r3(isoFit('k6', 12))).toEqual({ upper: 0.012, lower: 0.001 })
   expect(r3(isoFit('p6', 20))).toEqual({ upper: 0.035, lower: 0.022 })
   expect(r3(isoFit('F8', 30))).toEqual({ upper: 0.053, lower: 0.02 })
-  expect(isoFit('K7', 30)).toBeNull()                       // not auto-computed → engineer enters limits
+  expect(r3(isoFit('K7', 30))).toEqual({ upper: 0.006, lower: -0.015 })   // hole Δ rule (ISO 286-1)
 })
 
 test('ISO 2768 general tolerances', () => {
@@ -95,4 +95,65 @@ test('default tolerance, holes, notes, PCD, size from item name', () => {
   expect(pickVariant(table, { itemName: 'Equal Tee 12 inch' })?.size).toBe('12"')
   expect(pickVariant(table, { itemName: 'Tee 1/2in' })?.size).toBe('1/2"')
   expect(pickVariant(table, { itemName: 'tt' })).toBeNull()
+})
+
+// Values from the ISO 286-1 / ISO 2768-1 tables (Ø40 = the 30–50 mm step)
+test('ISO 286: holes with the Δ rule, r / s shafts, coarse grades', () => {
+  expect(r3(isoFit('K6', 40))).toEqual({ upper: 0.003, lower: -0.013 })
+  expect(r3(isoFit('K8', 40))).toEqual({ upper: 0.012, lower: -0.027 })
+  expect(r3(isoFit('M7', 40))).toEqual({ upper: 0, lower: -0.025 })
+  expect(r3(isoFit('M8', 40))).toEqual({ upper: 0.005, lower: -0.034 })
+  expect(r3(isoFit('N7', 40))).toEqual({ upper: -0.008, lower: -0.033 })
+  expect(r3(isoFit('N8', 40))).toEqual({ upper: -0.003, lower: -0.042 })
+  expect(r3(isoFit('P7', 40))).toEqual({ upper: -0.017, lower: -0.042 })
+  expect(r3(isoFit('P8', 40))).toEqual({ upper: -0.026, lower: -0.065 })
+  expect(r3(isoFit('R7', 40))).toEqual({ upper: -0.025, lower: -0.05 })
+  expect(r3(isoFit('S7', 40))).toEqual({ upper: -0.034, lower: -0.059 })
+  expect(r3(isoFit('r6', 40))).toEqual({ upper: 0.05, lower: 0.034 })
+  expect(r3(isoFit('s6', 40))).toEqual({ upper: 0.059, lower: 0.043 })
+  expect(r3(isoFit('s6', 70))).toEqual({ upper: 0.078, lower: 0.059 })     // 65–80 step of s
+  expect(r3(isoFit('h12', 40))).toEqual({ upper: 0, lower: -0.25 })
+  expect(r3(isoFit('H14', 40))).toEqual({ upper: 0.62, lower: 0 })
+  expect(isoFit('js4', 40)).toEqual({ upper: 0.0035, lower: -0.0035 })        // IT4 = 7 µm → ±3.5 µm
+  expect(isoFit('K9', 40)).toBeNull()
+})
+
+test('general tolerance notes: ISO 2768, IS 2102, DIN 7168', () => {
+  expect(iso2768Class('ISO 2768-mK')).toBe('m')
+  expect(iso2768Class('GENERAL TOLERANCES AS PER ISO 2768-fH')).toBe('f')
+  expect(iso2768Class('ISO 2768-1 m')).toBe('m')
+  expect(iso2768Class('IS:2102 (m)')).toBe('m')
+  expect(iso2768Class('IS 2102 medium')).toBe('m')
+  expect(iso2768Class('ISO 2768 COARSE')).toBe('c')
+  expect(iso2768Class('DIN 7168-g')).toBe('c')
+  expect(iso2768Class('As per ANSI B16.5')).toBeNull()
+  expect(iso2768Angle('m', null)).toBe(0.5)
+  expect(iso2768Angle('c', 5)).toBe(1.5)
+})
+
+test('title-block tolerances by decimal places', () => {
+  const note = 'UNLESS OTHERWISE SPECIFIED: X ±0.5  X.X ±0.2  X.XX ±0.05  ANGLES ±0.5°'
+  expect(titleBlockTolerance(note, 'LENGTH', 0)).toBe(0.5)
+  expect(titleBlockTolerance(note, 'LENGTH', 1)).toBe(0.2)
+  expect(titleBlockTolerance(note, 'DIAMETER', 2)).toBe(0.05)
+  expect(titleBlockTolerance(note, 'ANGLE', 0)).toBe(0.5)
+  expect(titleBlockTolerance('.X ±0.2 .XX ±0.05 .XXX ±0.010', 'LENGTH', 3)).toBe(0.01)
+  expect(titleBlockTolerance('0 DEC ±0.5, 1 DEC ±0.1', 'LENGTH', 1)).toBe(0.1)
+  expect(titleBlockTolerance('GENERAL TOLERANCE ±0.1', 'LENGTH', 2)).toBe(0.1)
+  expect(titleBlockTolerance('ISO 2768-m', 'LENGTH', 0)).toBeNull()
+  expect(titleBlockTolerance('MAX ±0.1 RUNOUT', 'LENGTH', 0)).toBeNull()
+})
+
+test('a drawing with a title-block tolerance table and an angle', () => {
+  const base = { featureDescription: null, tableColumn: null, toleranceText: null, limitType: null, appliesToSizes: [] as string[], quantity: 1, featureKind: null, unit: 'mm', gdtSymbol: null, datumReference: null, surfaceFinishRa: null, markedSpecial: false, measuringInstrument: null, notes: null }
+  const dims = [
+    { ...base, balloonNo: '1', dimensionName: '120', dimensionType: 'LENGTH', nominalValue: '120' },
+    { ...base, balloonNo: '2', dimensionName: '45.50', dimensionType: 'LENGTH', nominalValue: '45.50' },
+    { ...base, balloonNo: '3', dimensionName: '30°', dimensionType: 'ANGLE', nominalValue: '30' },
+  ]
+  const res = resolveDrawing({ sizeTable: { isParametric: false, columns: [], rows: [] }, dimensions: dims as any, generalTolerance: 'X ±0.5 X.XX ±0.05 ANGLES ±1°' }, { variant: null, gauges: [] })
+  const by = (b: string) => res.dimensions.find(d => d.balloonNo === b)!
+  expect([by('1').toleranceSource, by('1').upperLimit, by('1').lowerLimit]).toEqual(['TITLE_BLOCK', '120.5', '119.5'])
+  expect([by('2').upperLimit, by('2').lowerLimit]).toEqual(['45.55', '45.45'])
+  expect([by('3').upperLimit, by('3').lowerLimit]).toEqual(['31.00', '29.00'])
 })
