@@ -102,7 +102,7 @@ export function NcVersionList({ programId, versions, canManage = true }: {
                 {ver.status !== 'OBSOLETE' && (
                   <Button variant="outline" size="sm"
                     onClick={() => navigate(`/engineering/nc-programs/${programId}/versions/${ver.id}`)}>
-                    <ExternalLink className="mr-1 h-3.5 w-3.5" />View
+                    <ExternalLink className="mr-1 h-3.5 w-3.5" />Open
                   </Button>
                 )}
                 {url && (

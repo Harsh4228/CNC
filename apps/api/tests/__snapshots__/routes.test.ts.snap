@@ -136,6 +136,7 @@ exports[`routes of every module stay the same 1`] = `
     "POST /drawings/revisions/:revId/confirm-plan  handlers=3",
     "POST /routing-operations/:opId/generate-nc-code  handlers=4",
     "POST /routing-operations/:opId/nc-program  handlers=3",
+    "POST /routing-operations/:opId/nc-workflow  handlers=3",
     "POST /routing-operations/:opId/generate-setup-plan  handlers=4",
     "GET /fixture-options  handlers=3",
     "PUT /routing-operations/:opId/dnc-program-no  handlers=3",

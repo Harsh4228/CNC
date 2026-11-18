@@ -14,7 +14,7 @@ import {
   verifyDimensionsSchema, unverifyDimensionsSchema, importDimensionsSchema, applyDrawingFieldsSchema, dimensionTemplateQuery,
   dimensionBatchSchema,
   generateSetupPlanSchema, approveSetupPlanSchema, fillPlaceholderSchema, recordSimulationSchema, dncProgramNoSchema,
-  saveVersionCodeSchema, fixtureOptionsQuery, analyzeDrawingSchema,
+  saveVersionCodeSchema, fixtureOptionsQuery, analyzeDrawingSchema, startNcWorkflowSchema,
 } from './engineering.validation'
 import { drawingController as drawing } from './controllers/drawing.controller'
 import { flowController as flow } from './controllers/flow.controller'
@@ -93,6 +93,8 @@ router.post('/drawings/revisions/:revId/confirm-plan', edit, validate({ params: 
 // NC program per routing operation: AI draft → review → save as a versioned program
 router.post('/routing-operations/:opId/generate-nc-code', ...ai, validate({ params: opIdParams, body: generateNcSchema }), ncProgram.generateNcCode)
 router.post('/routing-operations/:opId/nc-program', edit, validate({ params: opIdParams, body: saveNcSchema }), ncProgram.saveNcProgram)
+// The full NC workflow of a step: its open draft, else a new empty draft (setup plan first)
+router.post('/routing-operations/:opId/nc-workflow', edit, validate({ params: opIdParams, body: startNcWorkflowSchema }), ncProgram.startWorkflow)
 // Setup plan (AI-assisted, programmer-approved)
 router.post('/routing-operations/:opId/generate-setup-plan', ...ai, validate({ params: opIdParams, body: generateSetupPlanSchema }), ncProgram.generateSetupPlan)
 // The shop's fixtures, for picking one in a setup plan (a harmless lookup: code, name, type, status)

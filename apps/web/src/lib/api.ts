@@ -773,6 +773,10 @@ export const engineeringApi = {
     api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/setup-sheet`).then((r) => r.data),
   getToolOffsetSheet: (programId: string, versionId: string) =>
     api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/tool-offset-sheet`).then((r) => r.data),
+  /** The full NC workflow of a routing step: its open draft, else a new empty draft (setup plan first) */
+  startNcWorkflow: (opId: string, data: { programNo: string; controller?: string | null; machineId?: string | null }) =>
+    api.post(`/engineering/routing-operations/${opId}/nc-workflow`, data, NO_RETRY)
+      .then((r) => r.data as { programId: string; versionId: string; version: number; reused: boolean }),
   /** Edit as new version: a proven / released version's code + setup plan → a new DRAFT (or the open draft) */
   newDraftFromVersion: (programId: string, versionId: string) =>
     api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/new-draft`, {}, NO_RETRY)

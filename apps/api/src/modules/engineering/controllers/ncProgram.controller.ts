@@ -577,6 +577,38 @@ export const ncProgramController = {
   },
 
   /**
+   * Start the NC workflow of a routing step: an empty DRAFT version (setup plan first, code later), or the step's
+   * open draft when there is one. The version page then leads through plan → code → simulation → prove-out.
+   */
+  startWorkflow: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { opId } = req.params
+      const { programNo, controller, machineId } = req.body as { programNo: string; controller?: string | null; machineId?: string | null }
+      const [prog] = await db.select({ id: ncPrograms.id }).from(ncPrograms).where(eq(ncPrograms.routingOperationId, opId)).limit(1)
+      if (prog) {
+        const [draft] = await db.select({ id: ncProgramVersions.id, version: ncProgramVersions.version }).from(ncProgramVersions)
+          .where(and(eq(ncProgramVersions.ncProgramId, prog.id), eq(ncProgramVersions.status, 'DRAFT'))).orderBy(desc(ncProgramVersions.version)).limit(1)
+        if (draft) {
+          success(res, { programId: prog.id, versionId: draft.id, version: draft.version, reused: true }, `v${draft.version} is the open draft`)
+          return
+        }
+      }
+      const created = await db.transaction(async (tx) => {
+        const r = await addNcVersion(tx, {
+          routingOperationId: opId, programNo: programNo.trim(), filePath: null, userId: req.user!.userId,
+          ...(controller !== undefined && { controller: (controller as string | null) ?? null }),
+          ...(machineId !== undefined && { machineId: machineId ?? null }),
+          notes: 'Started in the NC workflow: setup plan first',
+        })
+        await writeAudit(tx, { userId: req.user!.userId, action: 'NC_WORKFLOW_STARTED', entityType: 'nc_program_version', entityId: r.version.id, newValues: { programNo: r.programNo } })
+        return r
+      })
+      success(res, { programId: created.programId, versionId: created.version.id, version: created.version.version, reused: false },
+        `${created.programNo} v${created.version.version} started — make the setup plan first`)
+    } catch (err) { next(err) }
+  },
+
+  /**
    * "Edit as new version": a proven / released version is never changed — its code and setup plan are copied into
    * a new DRAFT, which is edited, simulated and proven again (the old one keeps running until the new one is
    * released). An open draft of the same program is reused instead of making a second one.

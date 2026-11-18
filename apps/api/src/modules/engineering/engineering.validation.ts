@@ -363,3 +363,10 @@ export const saveVersionCodeSchema = z.object({
 export const dncProgramNoSchema = z.object({
   dncProgramNo: z.string().max(100).nullable(),
 })
+
+/** Start the NC workflow of a routing step (empty draft version: setup plan first) */
+export const startNcWorkflowSchema = z.object({
+  programNo: reqText(100),
+  machineId: optUuid.optional(),
+  controller: z.preprocess(v => (v === '' ? null : v), z.enum(CONTROLLERS).nullable().optional()),
+}).strict()

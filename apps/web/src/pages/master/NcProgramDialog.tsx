@@ -9,7 +9,9 @@ import { DataTable } from '@/components/shared/DataTable'
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Check, Copy, Download, Save, Sparkles, Upload, PenLine, History } from 'lucide-react'
+import { AlertTriangle, Check, Copy, Download, ExternalLink, Save, Sparkles, Upload, PenLine, History } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { usePermissions } from '@/hooks/usePermissions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -178,6 +180,27 @@ export function NcProgramDialog({ op, itemCode, open, onOpenChange }: {
   const ready = !!programRef.trim()
   const released = versions.find(v => v.status === 'RELEASED')
 
+  // The full workflow page (setup plan → code → simulation → prove-out, Download for NX, Edit as new version):
+  // the open draft, else the released / latest version, else a new draft is started
+  const navigate = useNavigate()
+  const canEdit = usePermissions().can('engineering.edit')
+  const live = versions.filter(v => v.status !== 'OBSOLETE').sort((a, b) => b.version - a.version)
+  const target = live.find(v => v.status === 'DRAFT') ?? released ?? live[0] ?? null
+  const openVersion = (programId: string, versionId: string) => {
+    onOpenChange(false)
+    navigate(`/engineering/nc-programs/${programId}/versions/${versionId}`)
+  }
+  const startWorkflow = useMutation({
+    mutationFn: () => engineeringApi.startNcWorkflow(op.id, { programNo: programRef.trim(), controller, machineId: machineId || null }),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['op-nc-program', op.id] })
+      qc.invalidateQueries({ queryKey: ['nc-programs'] })
+      qc.invalidateQueries({ queryKey: ['routing-full-bulk'] })
+      openVersion(r.programId, r.versionId)
+    },
+    onError: (e: any) => toast({ title: 'Could not start the NC workflow', description: errMsg(e), variant: 'destructive' }),
+  })
+
   return (
     <Modal
       open={open}
@@ -215,6 +238,36 @@ export function NcProgramDialog({ op, itemCode, open, onOpenChange }: {
           </FormField>
         </div>
 
+        {/* The way to work: the full workflow page for this step */}
+        <div className="flex flex-col gap-3 rounded-lg border-2 border-primary/40 bg-primary/5 p-3 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1 text-sm">
+            <p className="font-semibold">NC workflow for this step</p>
+            <p className="text-xs text-muted-foreground">
+              Setup plan → code (CAM file from NX, AI or editor) → simulation → prove-out → release.
+              The page also has <b>Download for NX</b>, <b>Edit code</b> and <b>Edit as new version</b>.
+            </p>
+            {target && (
+              <p className="mt-1 text-xs">
+                {target.status === 'DRAFT' ? `Open draft: v${target.version}` : `Current: v${target.version} (${target.status.toLowerCase()})`}
+              </p>
+            )}
+          </div>
+          {target && program ? (
+            <Button className="shrink-0" onClick={() => openVersion(program.id, target.id)}>
+              <ExternalLink className="mr-1.5 h-4 w-4" />Open NC workflow
+            </Button>
+          ) : (
+            <Button className="shrink-0" disabled={!canEdit || !ready || startWorkflow.isPending}
+              title={!canEdit ? 'Needs the engineering edit permission' : !ready ? 'Enter the program number above' : undefined}
+              onClick={() => startWorkflow.mutate()}>
+              <ExternalLink className="mr-1.5 h-4 w-4" />{startWorkflow.isPending ? 'Starting…' : 'Start NC workflow'}
+            </Button>
+          )}
+        </div>
+
+        {editing && (
+          <p className="text-xs text-muted-foreground">Or put code in quickly, without a setup plan:</p>
+        )}
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
             {/* View mode (item page): only the versions; creating a version needs Edit */}
@@ -361,7 +414,7 @@ export function NcProgramDialog({ op, itemCode, open, onOpenChange }: {
             {program
               ? <NcVersionList programId={program.id} versions={versions} />
               : <p className="py-4 text-center text-sm text-muted-foreground">
-                  No program yet for this operation — {editing ? 'create one with AI, Write or Upload.' : 'click "Edit" at the top of the item page to create one with AI, Write or Upload.'}
+                  No program yet for this step — press <b>Start NC workflow</b> above.
                 </p>}
           </TabsContent>
         </Tabs>
