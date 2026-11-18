@@ -23,6 +23,7 @@ import { AiProgress } from '@/components/shared/AiProgress'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { SetupPlanPanel } from '@/components/engineering/SetupPlanPanel'
 import { GcodeViewer } from '@/components/engineering/GcodeViewer'
+import { CycleTimeCard } from '@/components/engineering/CycleTimeCard'
 import { useNcFile } from '@/components/engineering/useNcFile'
 import { NcCodeSource } from '@/components/engineering/NcCodeSource'
 import { SetupSheetView } from '@/components/engineering/SetupSheetView'
@@ -627,6 +628,8 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
               controller={program.controller}
             />
           )}
+          {/* Cycle time worked out from this code (cuts, rapids, tool changes) */}
+          {hasCode && currentCode && <CycleTimeCard code={currentCode} machineType={program.machineType} />}
         </TabsContent>
 
         {/* ── Step 3: Simulation (in the programmer's own software) ── */}
