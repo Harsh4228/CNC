@@ -9,12 +9,14 @@
 //                                                 install) as an active company with every module; its old
 //                                                 files stay directly in UPLOAD_DIR
 //   bun run platform admin-mfa-reset <email>     super admin lost their phone: two-step sign-in off
+//   bun run platform admin-password-reset <email>  super admin locked out: new password printed once
+//   bun run platform admins                      super admin e-mails
 //   bun run platform run <code> <script.ts>       run a script (seed, demo data…) against that company's database
 //   bun run platform recalc-storage              recount every company's upload folder and update storageUsedBytes
 import crypto from 'crypto'
 import { spawnSync } from 'child_process'
 import * as fs from 'fs/promises'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { platformDb, closeAllPools, databaseUrl, maintenanceConnection } from './db'
 import { tenants, platformAdmins, platformAudit } from './schema'
 import { MODULES } from './modules'
@@ -117,6 +119,25 @@ const main = async () => {
       console.log(`✔ Two-step sign-in of ${email} switched off — they sign in with the password and set it up again.`)
       return
     }
+    case 'admin-password-reset': {
+      // A super admin is locked out and no e-mail arrives: new password printed once, every browser signed out
+      const email = args[0]?.trim().toLowerCase()
+      if (!email) fail('Usage: bun run platform admin-password-reset <email>')
+      const [a] = await platformDb.select({ id: platformAdmins.id }).from(platformAdmins).where(eq(platformAdmins.email, email!)).limit(1)
+      if (!a) fail(`No super admin ${email} — see the e-mails with: bun run platform admins`)
+      const password = `${crypto.randomBytes(9).toString('base64url')}7a`
+      await platformDb.update(platformAdmins)
+        .set({ passwordHash: await hashPassword(password), tokenVersion: sql`${platformAdmins.tokenVersion} + 1`, isActive: true })
+        .where(eq(platformAdmins.id, a!.id))
+      await platformDb.insert(platformAudit).values({ action: 'ADMIN_PASSWORD_RESET_BY_CLI', adminId: a!.id })
+      console.log(`✔ New password for ${email} (shown once — change it after signing in): ${password}`)
+      return
+    }
+    case 'admins': {
+      const rows = await platformDb.select({ email: platformAdmins.email, name: platformAdmins.name, isActive: platformAdmins.isActive }).from(platformAdmins)
+      for (const r of rows) console.log(`${r.email.padEnd(40)} ${r.isActive ? 'active' : 'DISABLED'}  ${r.name}`)
+      return
+    }
     case 'run': {
       const [rawCode, script] = args
       const slug = normalizeSlug(rawCode)
@@ -165,7 +186,7 @@ const main = async () => {
     }
     // eslint-disable-next-line no-fallthrough
     default:
-      fail('Commands: setup | migrate | list | admin <email> "<name>" | admin-mfa-reset <email> | adopt <code> <database> "<name>" <email> | run <code> <script.ts> | recalc-storage')
+      fail('Commands: setup | migrate | list | admin <email> "<name>" | admin-mfa-reset <email> | admin-password-reset <email> | admins | adopt <code> <database> "<name>" <email> | run <code> <script.ts> | recalc-storage')
   }
 }
 
