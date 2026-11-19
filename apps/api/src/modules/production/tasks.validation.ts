@@ -108,6 +108,8 @@ export const completePiecesBody = z.object({
   result: z.enum(['OK', 'REJECTED', 'REWORK']),
   /** Pieces not started yet are started and recorded in the same step (one tap, one request) */
   startFirst: z.boolean().optional(),
+  /** When the operator tapped (server-corrected tablet clock) — used for a result replayed from the offline outbox */
+  clientAt: z.coerce.date().optional(),
   // Reject reason master id / code / category (required for REJECTED)
   reason: z.string().trim().max(100).optional().nullable(),
   notes: optText(1000).optional(),

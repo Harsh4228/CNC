@@ -7,6 +7,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { shopfloorApi } from '@/lib/api'
+import { isQueued, type Queued } from '@/lib/outbox'
 import { LIVE_CLIENT_ID } from '@/lib/live'
 import { serverNow, useElapsedSec } from '@/lib/serverClock'
 import { cn } from '@/lib/utils'
@@ -113,7 +114,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
     mutationKey: timerMutationKey(taskId),
     // Sent one after another in tap order: a quick Loading → Cycle reaches the server as Loading, then Cycle
     scope: timerScope(taskId),
-    mutationFn: (t: Tap): Promise<TimerAnswer> => {
+    mutationFn: (t: Tap): Promise<TimerAnswer | Queued> => {
       const tap = { clientAt: t.clientAt, clientId: LIVE_CLIENT_ID }
       return t.activity
         ? shopfloorApi.startTaskActivity(taskId, { ...tap, activity: t.activity, label: t.label ?? null, pieceId: t.pieceId })
@@ -129,7 +130,10 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
         current: t.activity ? { id: 'pending', activity: t.activity, label: t.label ?? null, startedAt: t.clientAt, pieceId: t.pieceId, serialNo: t.serialNo } : null,
       }))
     },
-    onSuccess: (r) => {
+    onSuccess: (answer) => {
+      // Saved on the tablet (no network): the clock keeps running from the tap; it is sent by itself later
+      if (isQueued(answer)) return
+      const r = answer
       if (r.taskChanged) reload.current = true
       confirmed.current = r.timeline
       if (inFlight.current === 1) setTimeline(() => r.timeline)

@@ -74,3 +74,21 @@ export const shopCosts = pgTable('shop_costs', {
 export type Notification = typeof notifications.$inferSelect
 export type NumberSequence = typeof numberSequences.$inferSelect
 export type SystemConfig = typeof systemConfigs.$inferSelect
+
+/**
+ * Operator actions sent with an Idempotency-Key (the tablet's offline outbox): the first answer is kept, so an
+ * action sent again — a reply lost on a bad network, a replay after the tablet was offline — is never done twice.
+ * Rows are removed after a few days (middleware/idempotency.ts).
+ */
+export const idempotencyKeys = pgTable('idempotency_keys', {
+  key: varchar('key', { length: 80 }).primaryKey(),
+  userId: uuid('user_id').notNull(),
+  method: varchar('method', { length: 10 }).notNull(),
+  path: varchar('path', { length: 300 }).notNull(),
+  /** null while the first request is still running */
+  statusCode: integer('status_code'),
+  response: json('response'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  createdIdx: index('idempotency_keys_created_idx').on(t.createdAt),
+}))

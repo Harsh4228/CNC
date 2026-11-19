@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/shared/Modal'
 import { toast } from '@/components/ui/use-toast'
 import { shopfloorApi } from '@/lib/api'
+import { isQueued } from '@/lib/outbox'
 import { LIVE_CLIENT_ID, useLiveEvents } from '@/lib/live'
 import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -239,8 +240,11 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const pauseMutation = useMutation({
     scope: timerScope(id ?? ''),
     mutationFn: (v: { reason: DowntimeReason; notes: string }) => shopfloorApi.pauseTask(id!, { reason: v.reason, notes: v.notes || undefined }),
-    onSuccess: (r: { status: TaskStatus; maintenanceTicketId?: string | null }, v) => {
+    onSuccess: (answer, v) => {
       setPauseOpen(false)
+      // Saved on the tablet (no network): it is sent by itself later
+      if (isQueued(answer)) { toast({ title: t('task.paused'), description: t('outbox.saved') }); return }
+      const r = answer as { status: TaskStatus; maintenanceTicketId?: string | null }
       toast({ title: t('task.paused'), description: v.reason === 'BREAKDOWN' || r?.maintenanceTicketId ? t('task.ticketRaised') : undefined })
       return confirmStatus(r.status)
     },
@@ -249,14 +253,19 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const resumeMutation = useMutation({
     scope: timerScope(id ?? ''),
     mutationFn: () => shopfloorApi.resumeTask(id!),
-    onSuccess: (r: { status: TaskStatus }) => { toast({ title: t('task.resumed') }); return confirmStatus(r.status) },
+    onSuccess: (answer) => {
+      if (isQueued(answer)) { toast({ title: t('task.resumed'), description: t('outbox.saved') }); return }
+      toast({ title: t('task.resumed') }); return confirmStatus((answer as { status: TaskStatus }).status)
+    },
     onError: (e) => { toast({ title: t('task.cannotResume'), description: errMsg(e), variant: 'destructive' }); refresh() },
   })
 
   // ── Piece actions ──
   const startPiecesMutation = useMutation({
-    mutationFn: (ids: string[]) => shopfloorApi.startTaskPieces(id!, ids) as Promise<{ started: number; skipped: number }>,
-    onSuccess: (r) => {
+    mutationFn: (ids: string[]) => shopfloorApi.startTaskPieces(id!, ids),
+    onSuccess: (answer) => {
+      if (isQueued(answer)) { toast({ title: t('outbox.saved') }); return }
+      const r = answer
       const text = `${t.p('task.piecesStarted', r.started)}${r.skipped ? ` · ${t('task.skippedInProcess', { n: r.skipped })}` : ''}`
       toast({ title: text })
       setLastResult(text)
@@ -288,10 +297,13 @@ function TaskScreen({ id }: { id: string | undefined }) {
       }
       return { before }
     },
-    onSuccess: (r: PieceResultResponse) => {
+    onSuccess: (answer) => {
       setRejectOpen(false)
       setConfirmOk(false)
       setSelected([])
+      // Saved on the tablet: the screen already shows the result; the server gets it when the network is back
+      if (isQueued(answer)) { setLastResult(t('outbox.saved')); return }
+      const r: PieceResultResponse = answer
       const parts = [
         r.skipped ? t('task.skippedRecorded', { n: r.skipped }) : null,
         r.ncrNo ? t('task.ncrRaised', { ncr: r.ncrNo }) : null,

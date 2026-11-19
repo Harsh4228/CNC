@@ -3,7 +3,8 @@ import type { MeasureSheet, WorkTimer } from '@/types/production'
 import axiosRetry from 'axios-retry'
 import { useAuthStore } from '@/stores/auth.store'
 import { getAccessToken, renewSession, signOut, setOffline, isBusyError, SessionEndedError, type SessionResponse } from '@/lib/session'
-import { noteServerTime } from '@/lib/serverClock'
+import { noteServerTime, serverNow } from '@/lib/serverClock'
+import { sendOperatorAction, type Queued } from '@/lib/outbox'
 import { getCompanyCode } from '@/lib/company'
 import type {
   UserSession, PermissionGroup, RoleInfo, PieceCost, QuotationDocument, QuoteTerms,
@@ -1101,10 +1102,11 @@ export const shopfloorApi = {
     api.post(`/shopfloor/tasks/${taskId}/take`, data).then((r) => r.data),
   startTask: (taskId: string, data: { machineId?: string | null; operatorId?: string } = {}) =>
     api.post(`/shopfloor/tasks/${taskId}/start`, data).then((r) => r.data),
+  // Operator actions go through the tablet's outbox (lib/outbox): saved on the device, sent in order, kept while offline
   pauseTask: (taskId: string, data: { reason: DowntimeReason; notes?: string; operatorId?: string }) =>
-    api.post(`/shopfloor/tasks/${taskId}/pause`, data).then((r) => r.data),
+    sendOperatorAction<unknown>(`/shopfloor/tasks/${taskId}/pause`, data, { label: 'Pause', taskId }),
   resumeTask: (taskId: string, data: { operatorId?: string } = {}) =>
-    api.post(`/shopfloor/tasks/${taskId}/resume`, data).then((r) => r.data),
+    sendOperatorAction<unknown>(`/shopfloor/tasks/${taskId}/resume`, data, { label: 'Resume', taskId }),
   // ── Shift floor: breaks, handover, urgent stop, P1 pre-empt (api: shiftFloor.controller.ts) ──
   getCurrentBreak: (operatorId?: string): Promise<OperatorBreak | null> =>
     api.get('/shopfloor/breaks/current', { params: operatorId ? { operatorId } : undefined }).then((r) => r.data),
@@ -1132,21 +1134,21 @@ export const shopfloorApi = {
   selfApproveSetup: (taskId: string, pieceId?: string | null) =>
     api.post(`/shopfloor/tasks/${taskId}/first-off/self-approve`, { pieceId: pieceId ?? null }).then((r) => r.data),
   startTaskPieces: (taskId: string, pieceIds: string[], operatorId?: string) =>
-    api.post(`/shopfloor/tasks/${taskId}/pieces/start`, { pieceIds, operatorId }).then((r) => r.data),
+    sendOperatorAction<{ started: number; skipped: number }>(`/shopfloor/tasks/${taskId}/pieces/start`, { pieceIds, operatorId }, { label: 'Start pieces', taskId }),
   /** Bulk result; reason required for REJECTED; OK needs the first-off cleared */
   /** startFirst: pieces not started yet are started and recorded in the same request */
-  completeTaskPieces: (taskId: string, data: { pieceIds: string[]; result: PieceResult; reason?: string | null; notes?: string; operatorId?: string; startFirst?: boolean }): Promise<PieceResultResponse> =>
-    api.post(`/shopfloor/tasks/${taskId}/pieces/complete`, data).then((r) => r.data),
+  completeTaskPieces: (taskId: string, data: { pieceIds: string[]; result: PieceResult; reason?: string | null; notes?: string; operatorId?: string; startFirst?: boolean }): Promise<PieceResultResponse | Queued> =>
+    sendOperatorAction<PieceResultResponse>(`/shopfloor/tasks/${taskId}/pieces/complete`, { ...data, clientAt: new Date(serverNow()).toISOString() }, { label: `${data.pieceIds.length} piece${data.pieceIds.length === 1 ? '' : 's'} ${data.result}`, taskId }),
   /** The first N pieces (trial batch) are made: send them for setting approval */
   sendTrial: (taskId: string, operatorId?: string): Promise<{ id: string; taskNo: string; settingApprovalId: string; approvalNo: string; qty: number }> =>
     api.post(`/shopfloor/tasks/${taskId}/trial/send`, { operatorId }).then((r) => r.data),
   requestFirstOff: (taskId: string, pieceId: string, operatorId?: string) =>
     api.post(`/shopfloor/tasks/${taskId}/first-off/request`, { pieceId, operatorId }).then((r) => r.data),
   /** clientAt: the tap on the server clock (lib/serverClock); the answer has the task's new timeline */
-  startTaskActivity: (taskId: string, data: TimerTap & { activity: ActivityType; label?: string | null; pieceId?: string | null; notes?: string; operatorId?: string }): Promise<TimerAnswer> =>
-    api.post(`/shopfloor/tasks/${taskId}/activity`, data).then((r) => r.data),
-  stopTaskActivity: (taskId: string, data: TimerTap & { operatorId?: string } = {}): Promise<TimerAnswer> =>
-    api.post(`/shopfloor/tasks/${taskId}/activity/stop`, data).then((r) => r.data),
+  startTaskActivity: (taskId: string, data: TimerTap & { activity: ActivityType; label?: string | null; pieceId?: string | null; notes?: string; operatorId?: string }): Promise<TimerAnswer | Queued> =>
+    sendOperatorAction<TimerAnswer>(`/shopfloor/tasks/${taskId}/activity`, { clientAt: new Date(serverNow()).toISOString(), ...data }, { label: `Timer: ${data.label ?? data.activity}`, taskId }),
+  stopTaskActivity: (taskId: string, data: TimerTap & { operatorId?: string } = {}): Promise<TimerAnswer | Queued> =>
+    sendOperatorAction<TimerAnswer>(`/shopfloor/tasks/${taskId}/activity/stop`, { clientAt: new Date(serverNow()).toISOString(), ...data }, { label: 'Timer stop', taskId }),
   getDailyProductionReport: (params?: Record<string, unknown>) =>
     api.get('/shopfloor/reports/daily-production', { params }).then((r) => r.data),
   getDowntimeReport: (params?: Record<string, unknown>) =>

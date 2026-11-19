@@ -9,6 +9,7 @@
 // Planner handlers act as the logged-in user; shop-floor handlers resolve the operator like the job-card flow
 // (operators are themselves, supervisors may pass operatorId). Every write runs in ONE transaction that locks the
 // work order and then the task(s) — the locks, piece states, timers and totals are in ../taskEngine.ts.
+import { isOutboxRequest } from '@/middleware/idempotency'
 import { Request, Response, NextFunction, RequestHandler } from 'express'
 import { proveFromFirstOff } from '@/modules/engineering/ncProgramVersions'
 import { assertPiecesFree, releasePieces } from '@/modules/shopfloor/pieceClaims'
@@ -882,7 +883,8 @@ export const taskController = {
       const { todo, skipped } = pickPieces(task, rows, input.pieceIds, allowed, verb, skip)
       if (!todo.length) return { changed: 0, skipped, result: input.result, ncrNo: null, woId: task.woId, machineId: task.machineId }
 
-      const now = new Date()
+      // When the operator tapped (a result replayed from the offline outbox keeps its time)
+      const now = tapTime(body.clientAt, isOutboxRequest(req))
       const opIds = todo.map(p => p.opId)
       const pieceIds = todo.map(p => p.pieceId)
       const notStarted = todo.filter(p => p.opStatus === 'QUEUED').map(p => p.opId)
@@ -1005,7 +1007,7 @@ export const taskController = {
     const taskId = req.params.id
     const actor = await resolveActor(req, body.operatorId)
     const input: TaskActivityInput = body
-    const tapped = tapTime(input.clientAt)
+    const tapped = tapTime(input.clientAt, isOutboxRequest(req))
     /** The tablet's own tap time was used (not the server's arrival time) */
     const fromTablet = !!input.clientAt && tapped.getTime() === input.clientAt.getTime()
     const shift = shiftOrNull(actor.operatorId)   // looked up while the task is being locked
@@ -1069,7 +1071,7 @@ export const taskController = {
     const result = await db.transaction(async (tx) => {
       const { task } = await lockTask(tx, taskId, 'timed', { anyWoStatus: true, anyTaskStatus: true })
       await assertTaskOwner(tx, task, actor)
-      await closeTaskActivity(tx, task.id, 'STOP', await clampTap(tx, task.id, tapTime(input.clientAt)))
+      await closeTaskActivity(tx, task.id, 'STOP', await clampTap(tx, task.id, tapTime(input.clientAt, isOutboxRequest(req))))
       return { woId: task.woId, machineId: task.machineId }
     })
     announce('task-activity', { taskId, woId: result.woId, machineId: result.machineId, activity: null, pieceId: null, clientId: input.clientId ?? null })

@@ -7,6 +7,7 @@ import { reportController } from './controllers/report.controller'
 import { shiftFloorController } from './controllers/shiftFloor.controller'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
+import { idempotent } from '@/middleware/idempotency'
 import {
   jobCardParams, machineParams, qrParams, scanBody, jobActionBody, pauseBody, logPiecesBody,
   logDowntimeBody, operatorQuery, dailyProductionQuery, downtimeReportQuery,
@@ -44,7 +45,8 @@ const report = requirePermission('reports.view')
 const jobAction = validate({ params: jobCardParams, body: jobActionBody })
 const pause = validate({ params: jobCardParams, body: pauseBody })
 const logPieces = validate({ params: jobCardParams, body: logPiecesBody })
-const task = <T extends ZodTypeAny>(body: T) => validate({ params: taskParams, body })
+// Operator actions on a task: validated, and done once per Idempotency-Key (the tablet's offline outbox replays them)
+const task = <T extends ZodTypeAny>(body: T) => [validate({ params: taskParams, body }), idempotent]
 
 // Tasks (docs/production-tasks.md): the operator's queue and task screen
 router.get('/my-queue', operate, validate({ query: operatorQuery }), taskController.myQueue)

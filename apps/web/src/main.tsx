@@ -9,9 +9,23 @@ import { toast } from '@/components/ui/use-toast'
 import { reloadOnceForNewVersion } from '@/lib/chunkReload'
 import { keepFocusedFieldVisible } from '@/lib/touchKeyboard'
 import { useAuthStore } from '@/stores/auth.store'
+import { startOutbox, onOutboxDelivered } from '@/lib/outbox'
 import '@/index.css'
 
 keepFocusedFieldVisible()
+
+// The operator tablet's outbox: actions saved while offline are sent when the network is back (lib/outbox);
+// the screens then reload what the server now has
+startOutbox()
+
+// Keep the app on the device (public/sw.js) so a tablet that reloads without network still opens — production only
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => { /* not available (plain http on a LAN): the app works online as before */ }) })
+}
+onOutboxDelivered((taskId) => {
+  if (taskId) void queryClient.invalidateQueries({ queryKey: ['task', taskId] })
+  void queryClient.invalidateQueries({ queryKey: ['my-queue'] })
+})
 
 // Global event handlers for security events fired from axios interceptors
 window.addEventListener('app:forbidden', () => {

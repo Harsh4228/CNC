@@ -4,6 +4,7 @@ import { LogOut, LayoutDashboard, Package, ShieldCheck, Wrench, Cpu } from 'luci
 import { cn } from '@/lib/utils'
 import { PlanBanner } from '@/components/shared/PlanBanner'
 import { LanguageSwitch } from '@/components/shopfloor/LanguageSwitch'
+import { OutboxBanner } from '@/components/shopfloor/OutboxBanner'
 import { useT, type MessageKey } from '@/lib/i18n'
 
 const navItems: { to: string; label: MessageKey; icon: typeof Wrench; end: boolean }[] = [
@@ -68,6 +69,8 @@ export function OperatorLayout() {
 
       <main className="min-h-0 flex-1 overflow-y-auto">
         <PlanBanner className="m-3 mb-0" />
+        {/* Actions saved on this tablet while the network is down (lib/outbox) */}
+        <OutboxBanner />
         <Outlet />
       </main>
 

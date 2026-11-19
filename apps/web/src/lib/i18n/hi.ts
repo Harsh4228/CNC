@@ -302,4 +302,14 @@ export const hi: Dictionary = {
   'fluid.more': 'एक ज़्यादा',
   'fluid.notesPlaceholder': 'जैसे कूलेंट का प्रकार बदला',
   'fluid.log': 'कूलेंट / ऑयल दर्ज करें',
+
+  // Offline outbox (lib/outbox)
+  'outbox.saved': 'इस टैबलेट पर सेव हुआ — नेटवर्क आने पर भेजा जाएगा',
+  'outbox.waiting.one': '1 काम भेजना बाकी',
+  'outbox.waiting.other': '{n} काम भेजने बाकी',
+  'outbox.sending': 'भेजा जा रहा है…',
+  'outbox.offlineHint': 'नेटवर्क नहीं है। काम जारी रखें — सब कुछ इस टैबलेट पर सेव हो रहा है।',
+  'outbox.failedTitle': 'सेव नहीं हुआ',
+  'outbox.failed': '{label}: {message}',
+  'outbox.ok': 'OK',
 }

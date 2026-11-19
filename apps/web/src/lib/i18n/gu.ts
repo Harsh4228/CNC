@@ -302,4 +302,14 @@ export const gu: Dictionary = {
   'fluid.more': 'એક વધારે',
   'fluid.notesPlaceholder': 'દા.ત. કૂલન્ટનો પ્રકાર બદલ્યો',
   'fluid.log': 'કૂલન્ટ / ઓઇલ નોંધો',
+
+  // Offline outbox (lib/outbox)
+  'outbox.saved': 'આ ટેબ્લેટ પર સેવ થયું — નેટવર્ક આવે ત્યારે મોકલાશે',
+  'outbox.waiting.one': '1 કામ મોકલવાનું બાકી',
+  'outbox.waiting.other': '{n} કામ મોકલવાના બાકી',
+  'outbox.sending': 'મોકલાય છે…',
+  'outbox.offlineHint': 'નેટવર્ક નથી. કામ ચાલુ રાખો — બધું આ ટેબ્લેટ પર સેવ થાય છે.',
+  'outbox.failedTitle': 'સેવ ન થયું',
+  'outbox.failed': '{label}: {message}',
+  'outbox.ok': 'OK',
 }

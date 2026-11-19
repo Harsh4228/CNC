@@ -304,4 +304,14 @@ export const en = {
   'fluid.more': 'One more',
   'fluid.notesPlaceholder': 'e.g. Changed coolant type',
   'fluid.log': 'Log Fluid / Oil',
+
+  // Offline outbox (lib/outbox)
+  'outbox.saved': 'Saved on this tablet — it is sent when the network is back',
+  'outbox.waiting.one': '1 action waiting to send',
+  'outbox.waiting.other': '{n} actions waiting to send',
+  'outbox.sending': 'Sending…',
+  'outbox.offlineHint': 'No network. Keep working — everything is saved on this tablet.',
+  'outbox.failedTitle': 'Not saved',
+  'outbox.failed': '{label}: {message}',
+  'outbox.ok': 'OK',
 } as const

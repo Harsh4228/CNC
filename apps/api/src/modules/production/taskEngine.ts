@@ -317,11 +317,18 @@ export const closeTaskActivity = async (tx: Db, taskId: string, reason: string, 
 
 /** How far a tablet's tap time may be from the server's clock and still be used (slow network, clock drift) */
 const TAP_TOLERANCE_MS = 2 * 60_000
-/** When the operator tapped a timer: the tablet's time when plausible, else now */
-export const tapTime = (clientAt?: Date | null) => {
+/** How old a tap replayed from the tablet's offline outbox may be (a shift without network) */
+const OFFLINE_REPLAY_MS = 12 * 3_600_000
+/**
+ * When the operator tapped a timer: the tablet's time when plausible, else now. A tap replayed from the offline
+ * outbox (replay = the request has an Idempotency-Key) keeps its time up to 12 hours back — never in the future.
+ */
+export const tapTime = (clientAt?: Date | null, replay = false) => {
   const now = Date.now()
   const t = clientAt?.getTime()
-  return t !== undefined && !Number.isNaN(t) && Math.abs(now - t) <= TAP_TOLERANCE_MS ? new Date(t) : new Date(now)
+  if (t === undefined || Number.isNaN(t)) return new Date(now)
+  const ok = replay ? t <= now + TAP_TOLERANCE_MS && now - t <= OFFLINE_REPLAY_MS : Math.abs(now - t) <= TAP_TOLERANCE_MS
+  return ok ? new Date(Math.min(t, now)) : new Date(now)
 }
 
 /**
