@@ -16,6 +16,7 @@ import {
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import type { Customer } from '@/types'
+import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
 export default function Customers() {
   const tableQuery = useTableQuery('pages-master-customers')
@@ -111,9 +112,10 @@ export default function Customers() {
         description="Manage customer master data"
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Customers' }]}
         actions={
+          <div className="flex flex-wrap gap-2"><MasterImportButton master="customers" />
           <Button onClick={() => navigate('/master/customers/new')}>
             <Plus className="mr-2 h-4 w-4" /> New Customer
-          </Button>
+          </Button></div>
         }
       />
 

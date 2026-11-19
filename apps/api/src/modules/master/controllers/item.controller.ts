@@ -13,9 +13,7 @@ import { listParams, role, sendPage, paginate, whereAll, searchOn, n, pct, money
 import { findRouting } from './routing.controller'
 import { setItemDrawings, syncItemPrimary, flagRoutingForReview } from '@/modules/engineering/drawingLinks'
 import { ensureItemRouting } from '../itemRouting'
-import { nextItemCode } from '../itemCode'
-import { normaliseHandling, prepareNewItem } from '../itemRules'
-import { normaliseStartFrom } from '../itemStart'
+import { insertItem, itemUpdateValues } from '../masterWrites'
 import { releaseItem, unreleaseItem, releaseBlockers, findDuplicateItems } from '../itemRelease'
 import { itemScrap, bomRawMaterial } from '../itemScrap'
 
@@ -176,11 +174,9 @@ export const itemController = {
       const { bom, drawingIds, primaryDrawingId, ...fields } = req.body as NewItemBody
       const materialIds = [...(bom ?? []).map(b => b.materialId), ...(fields.rawMaterialId ? [fields.rawMaterialId] : [])]
       await assertMaterialsExist(materialIds)
-      const { handlingCharge, startFrom, boughtPricePerPiece } = await prepareNewItem(fields)
       const itemId = await db.transaction(async (tx) => {
-        // The code is generated here, in the insert transaction — the client never sends one
-        const code = await nextItemCode(fields.itemType, tx)
-        const [item] = await tx.insert(items).values({ ...fields, code, handlingCharge, startFrom, boughtPricePerPiece }).returning({ id: items.id })
+        // The code is generated in the insert transaction — the client never sends one
+        const item = await insertItem(tx, fields)
         await replaceItemLinks(tx, item.id, bom, drawingIds, primaryDrawingId)
         return item.id
       })
@@ -193,21 +189,12 @@ export const itemController = {
     try {
       const id = req.params.id
       const { bom, drawingIds, primaryDrawingId, ...rest } = req.body as Partial<ItemWithLinks>
-      // Neither the code nor the type can be changed after creation
-      const { code: _code, itemType: _type, ...fields } = rest as typeof rest & { code?: string; itemType?: string }
       const [current] = await db.select({ itemType: items.itemType, rawMaterialId: items.rawMaterialId, startFrom: items.startFrom, boughtPricePerPiece: items.boughtPricePerPiece }).from(items).where(eq(items.id, id)).limit(1)
       if (!current) throw new AppError('Item not found', 404)
-      const materialIds = [...(bom ?? []).map(b => b.materialId), ...(fields.rawMaterialId ? [fields.rawMaterialId] : [])]
+      const materialIds = [...(bom ?? []).map(b => b.materialId), ...(rest.rawMaterialId ? [rest.rawMaterialId] : [])]
       await assertMaterialsExist(materialIds)
-      if (current.itemType === 'JOB_WORK' && fields.customerId === null) throw new AppError('A job-work item needs its customer', 422)
-      if (fields.handlingCharge !== undefined) fields.handlingCharge = normaliseHandling(current.itemType, fields.handlingCharge)
-      if (fields.startFrom !== undefined || fields.boughtPricePerPiece !== undefined) {
-        Object.assign(fields, normaliseStartFrom(
-          current.itemType,
-          fields.startFrom !== undefined ? fields.startFrom : current.startFrom,
-          fields.boughtPricePerPiece !== undefined ? fields.boughtPricePerPiece : current.boughtPricePerPiece,
-        ))
-      }
+      // Neither the code nor the type can be changed after creation
+      const fields = itemUpdateValues(current, rest)
       await db.transaction(async (tx) => {
         const [item] = Object.keys(fields).length
           ? await tx.update(items).set(fields).where(eq(items.id, id)).returning({ id: items.id })

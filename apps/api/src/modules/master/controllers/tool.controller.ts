@@ -8,6 +8,7 @@ import { success } from '@/utils/response'
 import { redact, type RedactRules } from '@/utils/visibility'
 import { toolCols, type ToolInsert } from '../master.types'
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n } from '../master.helpers'
+import { newToolValues } from '../masterWrites'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
 const toolRules: RedactRules = { cost: ['costPerUnit'] }
@@ -37,9 +38,7 @@ export const toolController = {
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = req.body as ToolInsert
-      // A new tool starts with its full life remaining
-      const values = { ...data, currentLifeRemaining: data.currentLifeRemaining ?? data.totalLife ?? null }
-      const [tool] = await db.insert(tools).values(values).returning(toolCols)
+      const [tool] = await db.insert(tools).values(newToolValues(data)).returning(toolCols)
       success(res, redact(role(req), tool, toolRules), 'Tool created', 201)
     } catch (err) { next(err) }
   },

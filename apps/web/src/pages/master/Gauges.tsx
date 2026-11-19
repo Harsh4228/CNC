@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import type { Gauge } from '@/types'
+import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
 export default function Gauges() {
   const tableQuery = useTableQuery('pages-master-gauges')
@@ -48,7 +49,7 @@ export default function Gauges() {
         title="Gauges"
         description="Manage measuring instruments and calibration schedule"
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Gauges' }]}
-        actions={<Button onClick={() => navigate('/master/gauges/new')}><Plus className="mr-2 h-4 w-4" />New Gauge</Button>}
+        actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="gauges" /><Button onClick={() => navigate('/master/gauges/new')}><Plus className="mr-2 h-4 w-4" />New Gauge</Button></div>}
       />
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Gauge>(params => masterApi.getGauges({ ...params }))}
         columns={columns}

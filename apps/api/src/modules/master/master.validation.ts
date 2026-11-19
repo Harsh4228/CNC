@@ -455,3 +455,11 @@ export const setMachineTypeRateSchema = z.object({
 // ── Item documents (not drawings) ────────────────────────────────────────────
 export const itemDocumentSchema = z.object({ name: reqText(255), refNo: optText(100), notes: optText(2000) })
 export const itemDocParams = z.object({ id: uuid, docId: uuid })
+
+// ── Excel import of master data (masterImport.ts) ────────────────────────────
+/** dryRun (default true) only checks; mode=upsert updates existing codes; onlyValid saves the rows without errors */
+export const masterImportQuery = z.object({
+  dryRun: bool.default(true),
+  mode: z.enum(['create', 'upsert']).default('create'),
+  onlyValid: bool.default(false),
+})

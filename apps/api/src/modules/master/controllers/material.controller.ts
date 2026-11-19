@@ -8,8 +8,7 @@ import { success } from '@/utils/response'
 import { redact, type RedactRules } from '@/utils/visibility'
 import { materialCols, type MaterialInsert, type StockStatus } from '../master.types'
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n } from '../master.helpers'
-import { isPieceUnit } from '@/utils/units'
-import { nextMaterialCode } from '../materialCode'
+import { insertMaterial, materialUpdateValues } from '../masterWrites'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
 const materialRules: RedactRules = { cost: ['unitCost', 'scrapRate'] }
@@ -60,10 +59,8 @@ export const materialController = {
     try {
       const data = req.body as Omit<MaterialInsert, 'code' | 'ownerType'>
       const [mat] = await db.transaction(async (tx) => {
-        const code = await nextMaterialCode('OWN', tx)
-        return tx.insert(materials)
-          .values({ ...data, code, ownerType: 'OWN', weightPerPieceKg: isPieceUnit(data.unit) ? data.weightPerPieceKg : null })
-          .returning(materialCols)
+        const { id } = await insertMaterial(tx, data)
+        return tx.select(materialCols).from(materials).where(eq(materials.id, id))
       })
       success(res, redact(role(req), mat, materialRules), `Material ${mat.code} – ${mat.name} created`, 201)
     } catch (err) { next(err) }
@@ -74,8 +71,7 @@ export const materialController = {
       const data = req.body as Partial<MaterialInsert>
       const [current] = await db.select({ unit: materials.unit }).from(materials).where(eq(materials.id, req.params.id)).limit(1)
       if (!current) throw new AppError('Material not found', 404)
-      // Weight per piece only makes sense for piece units — clear it when the unit is not one
-      const set = isPieceUnit(data.unit ?? current.unit) ? data : { ...data, weightPerPieceKg: null }
+      const set = materialUpdateValues(data, current.unit)
       const [mat] = await db.update(materials).set(set).where(eq(materials.id, req.params.id)).returning(materialCols)
       success(res, redact(role(req), mat, materialRules), `Material ${mat.code} – ${mat.name} updated`)
     } catch (err) { next(err) }

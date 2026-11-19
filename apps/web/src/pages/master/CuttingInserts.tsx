@@ -9,6 +9,7 @@ import { masterApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { InsertForm } from './InsertForm'
 import type { CuttingInsert } from '@/types'
+import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
 const CHIPS: CatalogChip[] = [
   { key: 'low-stock', label: 'Low stock', group: 'stock', icon: AlertTriangle },
@@ -47,7 +48,7 @@ export default function CuttingInserts() {
       title="Cutting Inserts"
       description="Your insert catalog and stock"
       breadcrumbs={[{ label: 'Master Data' }, { label: 'Cutting Inserts' }]}
-      action={editable ? <Button onClick={() => navigate('/master/cutting-inserts/new')}><Plus className="mr-2 h-4 w-4" />New Insert</Button> : undefined}
+      action={editable ? <div className="flex flex-wrap gap-2"><MasterImportButton master="cutting-inserts" /><Button onClick={() => navigate('/master/cutting-inserts/new')}><Plus className="mr-2 h-4 w-4" />New Insert</Button></div> : undefined}
       noun="insert"
       basePath="/master/cutting-inserts"
       entries={entries}

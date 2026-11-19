@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import type { Operation } from '@/types'
+import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
 export default function Operations() {
   const tableQuery = useTableQuery('pages-master-operations')
@@ -58,7 +59,7 @@ export default function Operations() {
         title="Operations"
         description="Manage manufacturing operations"
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Operations' }]}
-        actions={<Button onClick={() => navigate('/master/operations/new')}><Plus className="mr-2 h-4 w-4" />New Operation</Button>}
+        actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="operations" /><Button onClick={() => navigate('/master/operations/new')}><Plus className="mr-2 h-4 w-4" />New Operation</Button></div>}
       />
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Operation>(params => masterApi.getOperations({ ...params }))}
         columns={columns}

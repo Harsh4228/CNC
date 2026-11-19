@@ -25,6 +25,8 @@ import { uploadFile } from '@/middleware/upload'
 import { toolPhoto, insertPhoto } from './masterPhoto'
 import { routingFilesController as routingFiles } from './routingFiles'
 import { requirePasswordConfirmation } from '@/middleware/confirmPassword'
+import { masterImportController } from './controllers/masterImport.controller'
+import { MASTER_KEYS, MASTER_SPECS } from './masterImportSpecs'
 
 const router = Router()
 
@@ -32,6 +34,14 @@ const router = Router()
 const byId = validate({ params: v.idParams })
 const list = validate({ query: v.listQuery })
 const noBody = validate({ params: v.idParams, body: v.emptyObject })
+
+// EXCEL IMPORT of every master (before the /:id routes): template + check / import, with the master's create permission
+for (const key of MASTER_KEYS) {
+  const perm = requirePermission(MASTER_SPECS[key].permission)
+  const ctl = masterImportController(key)
+  router.get(`/${key}/import-template.xlsx`, perm, validate({ query: v.emptyObject }), ctl.template)
+  router.post(`/${key}/import`, perm, ...uploadFile, validate({ query: v.masterImportQuery, body: v.emptyObject }), ctl.import)
+}
 
 // CUSTOMERS
 router.get('/customers', list, customer.list)

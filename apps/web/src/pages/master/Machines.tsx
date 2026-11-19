@@ -20,6 +20,7 @@ import { CostHeadsPanel, type CostHeadsPanelHandle } from './CostHeadsPanel'
 import type { Machine } from '@/types'
 import { PasswordConfirmDialog } from '@/components/shared/PasswordConfirmDialog'
 import { toast } from '@/components/ui/use-toast'
+import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
 type Tab = 'machines' | 'rates' | 'cost-heads'
 
@@ -111,7 +112,7 @@ export default function Machines() {
 
   const headerAction = tab === 'rates' ? undefined : tab === 'cost-heads'
     ? <Button onClick={() => costHeadsRef.current?.openCreate()}><Plus className="mr-2 h-4 w-4" />New Cost Head</Button>
-    : <Button onClick={() => navigate('/master/machines/new')}><Plus className="mr-2 h-4 w-4" />New Machine</Button>
+    : <div className="flex flex-wrap gap-2"><MasterImportButton master="machines" /><Button onClick={() => navigate('/master/machines/new')}><Plus className="mr-2 h-4 w-4" />New Machine</Button></div>
 
   return (
     <div>

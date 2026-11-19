@@ -9,6 +9,7 @@ import { masterApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { CUSTOM_TYPE_ICON, findToolType, ToolForm, toolTypeLabel } from './ToolForm'
 import type { Tool } from '@/types'
+import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
 /** All three tool routes: the list alone (/master/tools), a new tool (/new) or one tool (/:id/edit). */
 export default function Tools() {
@@ -51,7 +52,7 @@ export default function Tools() {
       title="Tools"
       description="Cutting tools, holders and what each one costs"
       breadcrumbs={[{ label: 'Master Data' }, { label: 'Tools' }]}
-      action={editable ? <Button onClick={() => navigate('/master/tools/new')}><Plus className="mr-2 h-4 w-4" />New Tool</Button> : undefined}
+      action={editable ? <div className="flex flex-wrap gap-2"><MasterImportButton master="tools" /><Button onClick={() => navigate('/master/tools/new')}><Plus className="mr-2 h-4 w-4" />New Tool</Button></div> : undefined}
       noun="tool"
       basePath="/master/tools"
       entries={entries}

@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { masterApi } from '@/lib/api'
 import type { Item } from '@/types'
+import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
 export default function Items() {
   const tableQuery = useTableQuery('pages-master-items')
@@ -59,7 +60,7 @@ export default function Items() {
         title="Items"
         description="Manage parts and items master data"
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Items' }]}
-        actions={<Button onClick={() => navigate('/master/items/new')}><Plus className="mr-2 h-4 w-4" />New Item</Button>}
+        actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="items" /><Button onClick={() => navigate('/master/items/new')}><Plus className="mr-2 h-4 w-4" />New Item</Button></div>}
       />
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Item>(params => masterApi.getItems({ ...params }))}
         columns={columns}

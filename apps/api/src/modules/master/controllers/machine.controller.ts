@@ -14,7 +14,7 @@ import {
   type MachineWithCosts, type PmScheduleInsert, type CalculateRateInput,
 } from '../master.types'
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n } from '../master.helpers'
-import { assertMachineSlot } from '@/platform/limits'
+import { insertMachine, updateMachineFields } from '../masterWrites'
 import { auditSafely } from '@/modules/auth/audit'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
@@ -86,12 +86,7 @@ export const machineController = {
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { costs, ...fields } = req.body as MachineWithCosts
-      const machineId = await db.transaction(async (tx) => {
-        if (fields.isActive !== false) await assertMachineSlot(tx)
-        const [machine] = await tx.insert(machines).values(fields).returning({ id: machines.id })
-        if (costs?.length) await tx.insert(machineCosts).values(costs.map(c => ({ ...c, machineId: machine.id })))
-        return machine.id
-      })
+      const machineId = await db.transaction(tx => insertMachine(tx, fields, costs))
       const machine = await findMachine(machineId)
       success(res, redact(role(req), machine, machineRules), 'Machine created', 201)
     } catch (err) { next(err) }
@@ -113,15 +108,7 @@ export const machineController = {
       const id = req.params.id
       const { costs, ...fields } = req.body as Partial<MachineWithCosts>
       await db.transaction(async (tx) => {
-        // Switching a machine back on takes a place of the plan's machine limit
-        if (fields.isActive === true) {
-          const [was] = await tx.select({ isActive: machines.isActive }).from(machines).where(eq(machines.id, id)).limit(1)
-          if (was && !was.isActive) await assertMachineSlot(tx)
-        }
-        const [machine] = Object.keys(fields).length
-          ? await tx.update(machines).set(fields).where(eq(machines.id, id)).returning({ id: machines.id })
-          : await tx.select({ id: machines.id }).from(machines).where(eq(machines.id, id)).limit(1)
-        if (!machine) throw new AppError('Machine not found', 404)
+        if (!await updateMachineFields(tx, id, fields)) throw new AppError('Machine not found', 404)
         if (costs) {
           await tx.delete(machineCosts).where(eq(machineCosts.machineId, id))
           if (costs.length) await tx.insert(machineCosts).values(costs.map(c => ({ ...c, machineId: id })))

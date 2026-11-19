@@ -11,6 +11,7 @@ import { masterApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import { formatQty } from '@/lib/utils'
+import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
 type MaterialRow = {
   id: string
@@ -117,7 +118,7 @@ export default function Materials() {
         title="Materials"
         description="Manage raw materials, consumables, and spare parts"
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Materials' }]}
-        actions={<Button onClick={() => navigate('/master/materials/new')}><Plus className="mr-2 h-4 w-4" />New Material</Button>}
+        actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="materials" /><Button onClick={() => navigate('/master/materials/new')}><Plus className="mr-2 h-4 w-4" />New Material</Button></div>}
       />
 
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<MaterialRow>(params => masterApi.getMaterials({ ...params }))}

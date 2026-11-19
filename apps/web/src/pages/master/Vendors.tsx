@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { editUrl } from '@/components/shared/DetailPage'
 import type { Vendor } from '@/types'
+import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
 
 export default function Vendors() {
@@ -110,7 +111,7 @@ export default function Vendors() {
         title="Vendors"
         description="Manage vendor master data"
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Vendors' }]}
-        actions={<Button onClick={() => navigate('/master/vendors/new')}><Plus className="mr-2 h-4 w-4" />New Vendor</Button>}
+        actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="vendors" /><Button onClick={() => navigate('/master/vendors/new')}><Plus className="mr-2 h-4 w-4" />New Vendor</Button></div>}
       />
 
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Vendor>(params => masterApi.getVendors({ ...params }))}
