@@ -17,6 +17,7 @@ import type { MyQueue, QueueMachine, TaskSummary } from '@/types/production'
 import { QRScanner } from '@/components/shared/QRScanner'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { workTypeOf } from '@/lib/workType'
+import { useT } from '@/lib/i18n'
 import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDialog'
 import { TASK_LIVE_EVENTS, errMsg, type TaskLivePayload } from '@/components/shopfloor/task/taskUi'
 
@@ -25,6 +26,7 @@ const QUEUE_RELOAD_MS = 150
 export default function OperatorHome() {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const t = useT()
   const qc = useQueryClient()
 
   const { data: queue, isLoading: loadingQueue, isError: queueFailed, error: queueError, refetch: refetchQueue } = useQuery<MyQueue>({
@@ -89,16 +91,18 @@ export default function OperatorHome() {
     mutationFn: (v: { task: TaskSummary; machineId: string }) => shopfloorApi.takeTask(v.task.id, v.machineId ? { machineId: v.machineId } : {}),
     onSuccess: (r: { machineId?: string | null }, v) => {
       const m = myMachines.find((x) => x.id === (r?.machineId ?? v.machineId))
-      toast({ title: `Task ${v.task.taskNo} is yours`, description: m ? `Queued on ${m.code}.` : undefined })
+      toast({ title: t('home.taskYours', { task: v.task.taskNo }), description: m ? t('home.queuedOn', { machine: m.code }) : undefined })
       setTakeTarget(null)
       void qc.invalidateQueries({ queryKey: ['my-queue'] })
       navigate(`/shopfloor/task/${v.task.id}`)
     },
-    onError: (e) => { toast({ title: 'Cannot take the task', description: errMsg(e), variant: 'destructive' }); void refetchQueue() },
+    onError: (e) => { toast({ title: t('home.cannotTake'), description: errMsg(e), variant: 'destructive' }); void refetchQueue() },
   })
   const takeWaiting = takeMutation.isPaused
   useEffect(() => {
-    if (takeWaiting) toast({ title: 'Waiting for connection', description: 'The take will be sent when the connection is back.' })
+    if (takeWaiting) toast({ title: t('common.waitingConnection'), description: t('home.takeWhenBack') })
+    // t only changes the words of the toast
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [takeWaiting])
 
   const myEmployeeId = user?.employeeId ?? null
@@ -185,7 +189,7 @@ export default function OperatorHome() {
     const unique = [...new Map(hits.map((t) => [t.id, t])).values()]
     if (unique.length === 1) { openTask(unique[0]); return }
     setSearch(text.trim())
-    if (!unique.length && ![...allTasks, ...canTake].some((t) => matchTask(t))) toast({ title: `Nothing found for "${text.trim()}"` })
+    if (!unique.length && ![...allTasks, ...canTake].some((t) => matchTask(t))) toast({ title: t('home.nothingFound', { text: text.trim() }) })
   }
 
   const isLoading = loadingQueue || loadingMy
@@ -197,7 +201,7 @@ export default function OperatorHome() {
       <div className="flex min-h-full items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-border border-t-primary" />
-          <p className="text-muted-foreground">Loading your work…</p>
+          <p className="text-muted-foreground">{t('home.loading')}</p>
         </div>
       </div>
     )
@@ -209,15 +213,15 @@ export default function OperatorHome() {
       <div className="min-h-full bg-background">
         <div className="flex items-center gap-3 border-b border-border bg-background px-4 py-3">
           <button onClick={() => setShowDone(false)} className="flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground">
-            <ChevronRight className="h-4 w-4 rotate-180" /> Back
+            <ChevronRight className="h-4 w-4 rotate-180" /> {t('common.back')}
           </button>
-          <h1 className="text-base font-bold text-foreground">Done today</h1>
+          <h1 className="text-base font-bold text-foreground">{t('home.doneToday')}</h1>
         </div>
         <div className="p-4 space-y-3">
           {historyShown.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <CheckCircle2 className="h-12 w-12 text-muted-foreground/20" />
-              <p className="font-semibold text-muted-foreground">Nothing finished yet today</p>
+              <p className="font-semibold text-muted-foreground">{t('home.nothingDoneToday')}</p>
             </div>
           ) : (
             historyShown.map((job: any) => {
@@ -236,7 +240,7 @@ export default function OperatorHome() {
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="text-xl font-bold tabular-nums text-emerald-600">{good}<span className="text-sm font-normal text-muted-foreground"> / {Number(job.plannedQty || 0)}</span></p>
-                    {reject > 0 && <p className="text-xs font-semibold text-red-600">{reject} rejected</p>}
+                    {reject > 0 && <p className="text-xs font-semibold text-red-600">{t('home.rejectedCount', { n: reject })}</p>}
                   </div>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/50" />
                 </button>
@@ -250,16 +254,17 @@ export default function OperatorHome() {
 
   const greeting = (
     <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-      Hi, <span className="font-semibold text-primary">{user?.name ?? user?.email ?? 'Operator'}</span>
-      {view === 'choose' ? ' — continue, or start new work?' : view === 'continue' ? ' — pick the job to continue.' : ' — what are you working on?'}
+      {t('home.hi')} <span className="font-semibold text-primary">{user?.name ?? user?.email ?? t('home.operator')}</span>
+      {' — '}{view === 'choose' ? t('home.askChoose') : view === 'continue' ? t('home.askContinue') : t('home.askNew')}
     </p>
   )
   const backButton = (
     <button type="button" onClick={backToChoice}
       className="flex h-10 shrink-0 items-center gap-2 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted active:scale-95">
-      <ArrowLeft className="h-4 w-4" /> Back
+      <ArrowLeft className="h-4 w-4" /> {t('common.back')}
     </button>
   )
+  const tr = t
   const progress = (t: TaskSummary, bar: string) => {
     const pct = t.plannedQty > 0 ? Math.min(100, Math.round((t.qtyOk / t.plannedQty) * 100)) : 0
     return (
@@ -267,7 +272,7 @@ export default function OperatorHome() {
         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
           <div className={cn('h-full transition-all', bar)} style={{ width: `${pct}%` }} />
         </div>
-        <span className="text-xs tabular-nums text-muted-foreground">{t.qtyOk} / {t.plannedQty} pcs</span>
+        <span className="text-xs tabular-nums text-muted-foreground">{t.qtyOk} / {t.plannedQty} {tr('common.pcs')}</span>
       </div>
     )
   }
@@ -275,13 +280,13 @@ export default function OperatorHome() {
     <div className="min-w-0 flex-1">
       <p className="text-xl font-bold text-foreground">{t.itemName ?? t.itemCode ?? t.woNo}</p>
       <p className="mt-0.5 text-sm text-muted-foreground">
-        Op {t.sequence}{t.operationName ? ` · ${t.operationName}` : ''}
+        {tr('common.op')} {t.sequence}{t.operationName ? ` · ${t.operationName}` : ''}
         {t.machineType && !t.machine && ` · ${t.machineType.replace(/_/g, ' ')}`}
       </p>
       <p className="mt-0.5 font-mono text-xs text-muted-foreground">{t.woNo}{t.machine?.code && ` · ${t.machine.code}`}</p>
       {t.heldAt && (
         <p className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-yellow-300 bg-yellow-50 px-2 py-0.5 text-xs font-semibold text-yellow-800">
-          On hold{t.holdReason ? ` — ${t.holdReason}` : ''} · cannot start now
+          {tr('home.onHold')}{t.holdReason ? ` — ${t.holdReason}` : ''} · {tr('home.cannotStartNow')}
         </p>
       )}
     </div>
@@ -297,7 +302,7 @@ export default function OperatorHome() {
         <button
           onClick={() => { void refetchQueue(); void refetchMy() }}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          aria-label="Refresh">
+          aria-label={t('common.refresh')}>
           <RefreshCw className="h-4 w-4" />
         </button>
       </div>
@@ -307,10 +312,10 @@ export default function OperatorHome() {
         <div className="mx-4 mt-4 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm">
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-700" />
           <div className="flex-1">
-            <p className="font-semibold text-red-700">Could not load your work</p>
+            <p className="font-semibold text-red-700">{t('home.loadFailed')}</p>
             <p className="text-red-700">{errMsg(queueError)}</p>
           </div>
-          <Button variant="outline" className="h-9 shrink-0 border-red-200 text-xs text-red-700 hover:bg-red-50" onClick={() => refetchQueue()}>Retry</Button>
+          <Button variant="outline" className="h-9 shrink-0 border-red-200 text-xs text-red-700 hover:bg-red-50" onClick={() => refetchQueue()}>{t('common.retry')}</Button>
         </div>
       )}
 
@@ -319,8 +324,8 @@ export default function OperatorHome() {
         <div className="mx-4 mt-4 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-800" />
           <div>
-            <p className="font-semibold text-amber-800">Account not linked</p>
-            <p className="mt-0.5 text-sm text-amber-800">Ask the admin to link your account to an employee — jobs cannot be tracked until then.</p>
+            <p className="font-semibold text-amber-800">{t('home.notLinked')}</p>
+            <p className="mt-0.5 text-sm text-amber-800">{t('home.notLinkedHint')}</p>
           </div>
         </div>
       )}
@@ -335,17 +340,17 @@ export default function OperatorHome() {
             <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-white/10 md:h-24 md:w-24">
               <RefreshCw className="h-10 w-10 md:h-12 md:w-12" />
             </div>
-            <p className="mt-auto pt-8 text-4xl font-bold tracking-tight md:text-5xl">Continue Job <kbd className="ml-1 hidden rounded border border-white/30 px-1.5 align-middle text-sm font-semibold opacity-70 md:inline">C</kbd></p>
-            <p className="mt-2 text-lg text-primary-foreground/70">Resume what's already running on this machine.</p>
+            <p className="mt-auto pt-8 text-4xl font-bold tracking-tight md:text-5xl">{t('home.continueJob')} <kbd className="ml-1 hidden rounded border border-white/30 px-1.5 align-middle text-sm font-semibold opacity-70 md:inline">C</kbd></p>
+            <p className="mt-2 text-lg text-primary-foreground/70">{t('home.continueJobHint')}</p>
             <div className="mt-8 flex items-center gap-3 border-t border-white/15 pt-5">
               <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', firstRunning.status === 'IN_PROGRESS' ? 'animate-pulse bg-emerald-400' : 'bg-amber-400')} />
               <span className="min-w-0 flex-1 truncate text-sm text-primary-foreground/80">
                 {runningHere.length > 1
-                  ? `${runningHere.length} jobs in progress`
-                  : `${firstRunning.itemName ?? firstRunning.itemCode ?? firstRunning.woNo} · Op ${firstRunning.sequence} · ${firstRunning.qtyOk}/${firstRunning.plannedQty} pcs`}
+                  ? t('home.jobsInProgress', { n: runningHere.length })
+                  : `${firstRunning.itemName ?? firstRunning.itemCode ?? firstRunning.woNo} · ${t('common.op')} ${firstRunning.sequence} · ${firstRunning.qtyOk}/${firstRunning.plannedQty} ${t('common.pcs')}`}
               </span>
               <span className="shrink-0 text-xs font-bold uppercase tracking-wide text-primary-foreground/80">
-                {runningHere.length > 1 ? '' : firstRunning.status === 'IN_PROGRESS' ? 'Running' : 'Paused'}
+                {runningHere.length > 1 ? '' : firstRunning.status === 'IN_PROGRESS' ? t('status.running') : t('status.paused')}
               </span>
             </div>
           </button>
@@ -357,13 +362,13 @@ export default function OperatorHome() {
             <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary/10 md:h-24 md:w-24">
               <Plus className="h-10 w-10 text-primary md:h-12 md:w-12" />
             </div>
-            <p className="mt-auto pt-8 text-4xl font-bold tracking-tight md:text-5xl">New Work <kbd className="ml-1 hidden rounded border px-1.5 align-middle text-sm font-semibold text-muted-foreground md:inline">N</kbd></p>
+            <p className="mt-auto pt-8 text-4xl font-bold tracking-tight md:text-5xl">{t('home.newWork')} <kbd className="ml-1 hidden rounded border px-1.5 align-middle text-sm font-semibold text-muted-foreground md:inline">N</kbd></p>
             <p className="mt-2 text-lg text-muted-foreground">
-              Pick the next job card{machineLabel ? ` for ${machineLabel}` : ''} and start it.
+              {machineLabel ? t('home.newWorkHintFor', { machine: machineLabel }) : t('home.newWorkHint')}
             </p>
             <div className="mt-8 flex items-center gap-3 border-t border-border pt-5">
               <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-                {newWorkCount > 0 ? `${newWorkCount} job card${newWorkCount === 1 ? '' : 's'} ready` : 'No job cards waiting right now'}
+                {newWorkCount > 0 ? t.p('home.cardsReady', newWorkCount) : t('home.noCardsWaiting')}
               </span>
               <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1" />
             </div>
@@ -383,7 +388,7 @@ export default function OperatorHome() {
                   {jobTitle(t)}
                   <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-bold uppercase',
                     isRunning ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800')}>
-                    {isRunning ? '● Running' : '⏸ Paused'}
+                    {isRunning ? `● ${tr('status.running')}` : `⏸ ${tr('status.paused')}`}
                   </span>
                 </div>
                 {progress(t, isRunning ? 'bg-emerald-500' : 'bg-amber-500')}
@@ -398,9 +403,9 @@ export default function OperatorHome() {
         <div className="flex-1 space-y-3 p-4">
           <div className="flex items-baseline justify-between gap-3">
             <h1 className="text-2xl font-bold text-foreground">
-              New work{machineLabel && <span className="font-mono text-primary"> · {machineLabel}</span>}
+              {t('home.newWorkTitle')}{machineLabel && <span className="font-mono text-primary"> · {machineLabel}</span>}
             </h1>
-            <span className="shrink-0 text-sm text-muted-foreground">{queuedShown.length + takeShown.length} job cards</span>
+            <span className="shrink-0 text-sm text-muted-foreground">{t.p('home.cards', queuedShown.length + takeShown.length)}</span>
           </div>
 
           <div className="flex gap-2">
@@ -410,7 +415,7 @@ export default function OperatorHome() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') openSingleMatch(search) }}
-                placeholder="Search or scan WO, item, lot…"
+                placeholder={t('home.searchPlaceholder')}
                 enterKeyHint="search"
                 autoCapitalize="characters"
                 autoCorrect="off"
@@ -418,7 +423,7 @@ export default function OperatorHome() {
                 className="h-11 w-full rounded-xl border border-border bg-card pl-9 pr-9 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary"
               />
               {search && (
-                <button type="button" aria-label="Clear" onClick={() => setSearch('')}
+                <button type="button" aria-label={t('common.clear')} onClick={() => setSearch('')}
                   className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
                   <X className="h-4 w-4" />
                 </button>
@@ -427,14 +432,14 @@ export default function OperatorHome() {
             <button
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               onClick={() => setScanOpen(true)}
-              aria-label="Scan QR">
+              aria-label={t('home.scanQr')}>
               <ScanLine className="h-4 w-4" />
             </button>
           </div>
 
           {takeWaiting && (
             <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
-              Waiting for connection — the job will be taken when the network is back
+              {t('home.takeWaiting')}
             </p>
           )}
 
@@ -444,13 +449,13 @@ export default function OperatorHome() {
               <div className="mb-3 flex items-start justify-between gap-3">
                 {jobTitle(t)}
                 <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-bold uppercase', isManual(t) ? 'bg-emerald-100 text-emerald-800' : 'bg-primary/10 text-primary')}>
-                  {t.status === 'PAUSED' ? 'Paused' : isManual(t) ? 'In-house' : 'Queued'}
+                  {t.status === 'PAUSED' ? tr('status.paused') : isManual(t) ? tr('home.inHouse') : tr('home.queued')}
                 </span>
               </div>
               <div className="mb-4 mt-auto">{progress(t, 'bg-primary')}</div>
               <button type="button" onClick={() => openTask(t)}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90">
-                <PlayCircle className="h-5 w-5" /> {t.status === 'PAUSED' ? 'Resume' : 'Start'}
+                <PlayCircle className="h-5 w-5" /> {t.status === 'PAUSED' ? tr('common.resume') : tr('common.start')}
               </button>
             </div>
           ))}
@@ -459,12 +464,12 @@ export default function OperatorHome() {
             <div key={t.id} className="flex flex-col rounded-2xl border border-border bg-card p-4 shadow-sm">
               <div className="mb-3 flex items-start justify-between gap-3">
                 {jobTitle(t)}
-                <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-bold uppercase', isManual(t) ? 'bg-emerald-100 text-emerald-800' : 'bg-muted text-muted-foreground')}>{isManual(t) ? 'In-house · no machine' : 'Open'}</span>
+                <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-bold uppercase', isManual(t) ? 'bg-emerald-100 text-emerald-800' : 'bg-muted text-muted-foreground')}>{isManual(t) ? tr('home.inHouseNoMachine') : tr('home.open')}</span>
               </div>
               <div className="mb-4 mt-auto">{progress(t, 'bg-primary')}</div>
               <button type="button" disabled={takeMutation.isPending} onClick={() => take(t)}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50">
-                <PlayCircle className="h-5 w-5" /> Take this job
+                <PlayCircle className="h-5 w-5" /> {tr('home.takeJob')}
               </button>
             </div>
           ))}
@@ -476,10 +481,10 @@ export default function OperatorHome() {
                 {q ? <Search className="h-8 w-8 text-muted-foreground" /> : <Wrench className="h-8 w-8 text-muted-foreground" />}
               </div>
               <p className="text-lg font-semibold text-foreground">
-                {q ? `Nothing matches "${search.trim()}"` : `No job cards${machineLabel ? ` for ${machineLabel}` : ''} right now`}
+                {q ? t('home.nothingMatches', { text: search.trim() }) : machineLabel ? t('home.noCardsFor', { machine: machineLabel }) : t('home.noCards')}
               </p>
               <p className="text-sm text-muted-foreground">
-                {q ? 'Try another WO, item or lot no.' : 'New job cards appear here when the planner releases them.'}
+                {q ? t('home.tryAnother') : t('home.cardsAppear')}
               </p>
             </div>
           )}
@@ -493,7 +498,7 @@ export default function OperatorHome() {
           onClick={() => setShowDone(true)}
           className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold text-foreground transition-colors hover:bg-muted">
           <Clock className="h-4 w-4" />
-          Done today
+          {t('home.doneToday')}
           {history.length > 0 && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-bold text-foreground">{history.length}</span>}
         </button>
       </div>
@@ -501,7 +506,7 @@ export default function OperatorHome() {
       {/* QR Scanner dialog */}
       <Dialog open={scanOpen} onOpenChange={setScanOpen}>
         <DialogContent className="max-w-md">
-          <DialogHeader><DialogTitle>Scan job, item or lot</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('home.scanTitle')}</DialogTitle></DialogHeader>
           {scanOpen && <QRScanner onScan={(text) => { setScanOpen(false); openSingleMatch(text) }} />}
         </DialogContent>
       </Dialog>
@@ -511,8 +516,8 @@ export default function OperatorHome() {
         onOpenChange={(o) => { if (!o) setTakeTarget(null) }}
         machineType={takeTarget?.machineType ?? null}
         preferredIds={myMachines.map((m) => m.id)}
-        title={takeTarget ? `Take ${takeTarget.itemName ?? takeTarget.woNo} · Op ${takeTarget.sequence} — on which machine?` : 'Which machine?'}
-        confirmLabel="Take job"
+        title={takeTarget ? t('home.takeOnWhich', { item: takeTarget.itemName ?? takeTarget.woNo, op: takeTarget.sequence }) : t('machinePicker.title')}
+        confirmLabel={t('home.takeJobShort')}
         pending={takeMutation.isPending}
         onPick={(machineId) => takeTarget && takeMutation.mutate({ task: takeTarget, machineId })}
       />

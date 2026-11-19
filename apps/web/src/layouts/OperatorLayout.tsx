@@ -3,16 +3,19 @@ import { useAuth } from '@/hooks/useAuth'
 import { LogOut, LayoutDashboard, Package, ShieldCheck, Wrench, Cpu } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { PlanBanner } from '@/components/shared/PlanBanner'
+import { LanguageSwitch } from '@/components/shopfloor/LanguageSwitch'
+import { useT, type MessageKey } from '@/lib/i18n'
 
-const navItems = [
-  { to: '/shopfloor',          label: 'Jobs',     icon: LayoutDashboard, end: true },
-  { to: '/shopfloor/material', label: 'Material', icon: Package,         end: false },
-  { to: '/shopfloor/quality',  label: 'Quality',  icon: ShieldCheck,     end: false },
-  { to: '/shopfloor/issues',   label: 'Issues',   icon: Wrench,          end: false },
+const navItems: { to: string; label: MessageKey; icon: typeof Wrench; end: boolean }[] = [
+  { to: '/shopfloor',          label: 'nav.jobs',     icon: LayoutDashboard, end: true },
+  { to: '/shopfloor/material', label: 'nav.material', icon: Package,         end: false },
+  { to: '/shopfloor/quality',  label: 'nav.quality',  icon: ShieldCheck,     end: false },
+  { to: '/shopfloor/issues',   label: 'nav.issues',   icon: Wrench,          end: false },
 ]
 
 export function OperatorLayout() {
   const { isAuthenticated, user, logout } = useAuth()
+  const t = useT()
 
   if (!isAuthenticated) return <Navigate to="/t/login" replace />
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />
@@ -26,7 +29,7 @@ export function OperatorLayout() {
   }
 
   return (
-    <div className="operator-layout flex h-dvh flex-col overflow-hidden bg-background">
+    <div lang={t.lang} className="operator-layout flex h-dvh flex-col overflow-hidden bg-background">
       {/* Machine code and operator name stay prominent. */}
       <header className="flex shrink-0 items-center justify-between gap-2 border-b bg-card px-3 py-1.5 sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -40,11 +43,12 @@ export function OperatorLayout() {
                 {machineName && <p className="truncate text-2xs text-muted-foreground sm:text-xs">{machineName}</p>}
               </>
             ) : (
-              <p className="text-base font-bold text-foreground sm:text-lg">Shop Floor</p>
+              <p className="text-base font-bold text-foreground sm:text-lg">{t('nav.shopFloor')}</p>
             )}
           </div>
         </div>
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <LanguageSwitch />
           {user?.name && (
             <div className="hidden min-w-0 text-right sm:block">
               <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
@@ -53,11 +57,11 @@ export function OperatorLayout() {
           )}
           <button
             onClick={handleLogout}
-            className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-muted px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent active:scale-95"
-            aria-label="Logout"
+            className="flex h-12 items-center gap-1.5 rounded-lg border border-border bg-muted px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent active:scale-95"
+            aria-label={t('nav.logout')}
           >
             <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">Logout</span>
+            <span className="hidden sm:inline">{t('nav.logout')}</span>
           </button>
         </div>
       </header>
@@ -86,7 +90,7 @@ export function OperatorLayout() {
             {({ isActive }) => (
               <>
                 <Icon className={cn('h-5 w-5', isActive ? 'text-primary' : 'text-muted-foreground')} />
-                {label}
+                {t(label)}
               </>
             )}
           </NavLink>

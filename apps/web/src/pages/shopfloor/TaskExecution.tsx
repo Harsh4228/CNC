@@ -23,6 +23,7 @@ import { FirstOffBanner } from '@/components/shopfloor/task/FirstOffBanner'
 import { TrialBanner } from '@/components/shopfloor/task/TrialBanner'
 import { RejectReasonDialog } from '@/components/shopfloor/task/RejectReasonDialog'
 import { workTypeOf } from '@/lib/workType'
+import { hasKey, useT, type MessageKey } from '@/lib/i18n'
 import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDialog'
 import { MeasureDialog } from '@/components/shopfloor/task/MeasureDialog'
 import { PiecesDoneDialog } from '@/components/shopfloor/task/PiecesDoneDialog'
@@ -40,9 +41,13 @@ import {
 
 /** OK above this many pieces asks for a confirmation */
 const CONFIRM_OK_OVER = 20
-const WO_BLOCKED: Record<string, string> = {
-  PLANNED: 'is not released yet', ON_HOLD: 'is on hold', CANCELLED: 'is cancelled', CLOSED: 'is closed', COMPLETED: 'is completed',
+const WO_BLOCKED: Record<string, MessageKey> = {
+  PLANNED: 'task.wo.PLANNED', ON_HOLD: 'task.wo.ON_HOLD', CANCELLED: 'task.wo.CANCELLED', CLOSED: 'task.wo.CLOSED', COMPLETED: 'task.wo.COMPLETED',
 }
+/** Insert change reasons: the English text is what is saved in the pause note */
+const INSERT_REASONS: [string, MessageKey][] = [
+  ['Tool worn', 'insert.toolWorn'], ['Bad finish', 'insert.badFinish'], ['Bad pieces', 'insert.badPieces'], ['Plan reached', 'insert.planReached'], ['Other', 'insert.other'],
+]
 
 export default function TaskExecution() {
   const { id } = useParams<{ id: string }>()
@@ -66,6 +71,7 @@ function arcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: nu
 }
 
 function ArcGauge({ pct, running, paused }: { pct: number; running: boolean; paused: boolean }) {
+  const t = useT()
   const cx = 150, cy = 150, r = 110
   const START = 135
   const TOTAL = 270
@@ -86,7 +92,7 @@ function ArcGauge({ pct, running, paused }: { pct: number; running: boolean; pau
       {/* Center text */}
       <text x={cx} y={cy - 10} textAnchor="middle" fill="hsl(var(--muted-foreground))" fontSize={13} fontWeight={600} letterSpacing={2}
         style={{ fontFamily: 'inherit', textTransform: 'uppercase' }}>
-        {running ? 'RUNNING' : paused ? 'PAUSED' : 'READY'}
+        {running ? t('status.running') : paused ? t('status.paused') : t('status.ready')}
       </text>
       <text x={cx} y={cy + 18} textAnchor="middle" fill="hsl(var(--foreground))" fontSize={36} fontWeight={700}
         style={{ fontFamily: 'inherit' }}>
@@ -121,6 +127,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const qc = useQueryClient()
   const { user, logout } = useAuth()
   const { can } = usePermissions()
+  const t = useT()
 
   const timerBusy = useIsMutating({ mutationKey: timerMutationKey(id ?? '') }) > 0
   const { data, isLoading, isError, error } = useQuery<TaskDetail>({
@@ -192,8 +199,8 @@ function TaskScreen({ id }: { id: string | undefined }) {
   // Setter / programmer: approves his own first piece (measured, all in limits)
   const selfApproveMutation = useMutation({
     mutationFn: (pieceId: string) => shopfloorApi.selfApproveSetup(id!, pieceId),
-    onSuccess: () => { toast({ title: 'Setting approved', description: 'Pieces can be recorded OK now.' }); void qc.invalidateQueries({ queryKey: ['task', id] }) },
-    onError: (e) => toast({ title: 'Cannot approve', description: errMsg(e), variant: 'destructive' }),
+    onSuccess: () => { toast({ title: t('task.settingApproved'), description: t('task.piecesCanBeOk') }); void qc.invalidateQueries({ queryKey: ['task', id] }) },
+    onError: (e) => toast({ title: t('task.cannotApprove'), description: errMsg(e), variant: 'destructive' }),
   })
   // The work timer buttons (Admin → Settings → Work timers)
   const { data: workTimers } = useQuery({ queryKey: ['work-timers'], queryFn: shopfloorApi.getWorkTimers, staleTime: 5 * 60_000 })
@@ -208,10 +215,10 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const endBreakMutation = useMutation({
     mutationFn: () => shopfloorApi.endBreak(),
     onSuccess: (r: { taskResumed?: boolean }) => {
-      toast({ title: 'Break ended', description: r?.taskResumed ? 'The task is running again.' : undefined })
+      toast({ title: t('task.breakEnded'), description: r?.taskResumed ? t('task.runningAgain') : undefined })
       void breakQuery.refetch(); refresh()
     },
-    onError: (e) => { toast({ title: 'Cannot end the break', description: errMsg(e), variant: 'destructive' }); void breakQuery.refetch() },
+    onError: (e) => { toast({ title: t('task.cannotEndBreak'), description: errMsg(e), variant: 'destructive' }); void breakQuery.refetch() },
   })
 
   // ── Task actions ──
@@ -219,43 +226,43 @@ function TaskScreen({ id }: { id: string | undefined }) {
     mutationFn: (machineId?: string) => shopfloorApi.startTask(id!, machineId ? { machineId } : {}),
     onSuccess: (r: { status: TaskStatus; firstOffStatus?: string }) => {
       setMachineOpen(false)
-      toast({ title: 'Task started', description: r?.firstOffStatus === 'REUSED' ? 'Same setup as the last task on this machine — no new first-off needed.' : undefined })
+      toast({ title: t('task.started'), description: r?.firstOffStatus === 'REUSED' ? t('task.sameSetupReused') : undefined })
       return confirmStatus(r.status)
     },
-    onError: (e) => { toast({ title: 'Cannot start the task', description: errMsg(e), variant: 'destructive' }); refresh() },
+    onError: (e) => { toast({ title: t('task.cannotStart'), description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const takeOverMutation = useMutation({
     mutationFn: () => shopfloorApi.takeTask(id!, { machineId: data?.task.machine?.id ?? null }),
-    onSuccess: () => { toast({ title: 'Task taken over', description: 'It is yours now — resume it to carry on.' }); refresh() },
-    onError: (e) => { toast({ title: 'Cannot take over the task', description: errMsg(e), variant: 'destructive' }); refresh() },
+    onSuccess: () => { toast({ title: t('task.takenOver'), description: t('task.takenOverHint') }); refresh() },
+    onError: (e) => { toast({ title: t('task.cannotTakeOver'), description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const pauseMutation = useMutation({
     scope: timerScope(id ?? ''),
     mutationFn: (v: { reason: DowntimeReason; notes: string }) => shopfloorApi.pauseTask(id!, { reason: v.reason, notes: v.notes || undefined }),
     onSuccess: (r: { status: TaskStatus; maintenanceTicketId?: string | null }, v) => {
       setPauseOpen(false)
-      toast({ title: 'Task paused', description: v.reason === 'BREAKDOWN' || r?.maintenanceTicketId ? 'Maintenance ticket raised — the maintenance team is notified.' : undefined })
+      toast({ title: t('task.paused'), description: v.reason === 'BREAKDOWN' || r?.maintenanceTicketId ? t('task.ticketRaised') : undefined })
       return confirmStatus(r.status)
     },
-    onError: (e) => { toast({ title: 'Cannot pause the task', description: errMsg(e), variant: 'destructive' }); refresh() },
+    onError: (e) => { toast({ title: t('task.cannotPause'), description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const resumeMutation = useMutation({
     scope: timerScope(id ?? ''),
     mutationFn: () => shopfloorApi.resumeTask(id!),
-    onSuccess: (r: { status: TaskStatus }) => { toast({ title: 'Task resumed' }); return confirmStatus(r.status) },
-    onError: (e) => { toast({ title: 'Cannot resume the task', description: errMsg(e), variant: 'destructive' }); refresh() },
+    onSuccess: (r: { status: TaskStatus }) => { toast({ title: t('task.resumed') }); return confirmStatus(r.status) },
+    onError: (e) => { toast({ title: t('task.cannotResume'), description: errMsg(e), variant: 'destructive' }); refresh() },
   })
 
   // ── Piece actions ──
   const startPiecesMutation = useMutation({
     mutationFn: (ids: string[]) => shopfloorApi.startTaskPieces(id!, ids) as Promise<{ started: number; skipped: number }>,
     onSuccess: (r) => {
-      const text = `${r.started} piece${r.started === 1 ? '' : 's'} started${r.skipped ? ` · ${r.skipped} already in process (skipped)` : ''}`
+      const text = `${t.p('task.piecesStarted', r.started)}${r.skipped ? ` · ${t('task.skippedInProcess', { n: r.skipped })}` : ''}`
       toast({ title: text })
       setLastResult(text)
       void refresh()
     },
-    onError: (e) => { toast({ title: 'Cannot start the pieces', description: errMsg(e), variant: 'destructive' }); refresh() },
+    onError: (e) => { toast({ title: t('task.cannotStartPieces'), description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const resultMutation = useMutation({
     // One request: pieces not started yet are started and recorded together
@@ -285,35 +292,34 @@ function TaskScreen({ id }: { id: string | undefined }) {
       setRejectOpen(false)
       setConfirmOk(false)
       setSelected([])
-      const verb = r.result === 'OK' ? 'OK' : r.result === 'REJECTED' ? 'rejected' : 'sent to rework'
       const parts = [
-        r.skipped ? `${r.skipped} already recorded — skipped` : null,
-        r.ncrNo ? `NCR ${r.ncrNo} raised` : null,
-        r.woStatus === 'COMPLETED' ? 'Work order complete' : null,
+        r.skipped ? t('task.skippedRecorded', { n: r.skipped }) : null,
+        r.ncrNo ? t('task.ncrRaised', { ncr: r.ncrNo }) : null,
+        r.woStatus === 'COMPLETED' ? t('task.woComplete') : null,
       ].filter(Boolean)
-      const title = `${r.changed} piece${r.changed === 1 ? '' : 's'} ${verb}`
+      const title = t.p(r.result === 'OK' ? 'task.piecesOk' : r.result === 'REJECTED' ? 'task.piecesRejected' : 'task.piecesRework', r.changed)
       toast({ title, description: parts.join(' · ') || undefined })
       setLastResult([title, ...parts].join(' · '))
       void refresh()
     },
     onError: (e, _v, ctx) => {
       if (ctx?.before) qc.setQueryData(['task', id], ctx.before)   // back to what the server has
-      toast({ title: 'Cannot record the pieces', description: errMsg(e), variant: 'destructive' })
+      toast({ title: t('task.cannotRecord'), description: errMsg(e), variant: 'destructive' })
       void refresh()
     },
   })
   const sendTrialMutation = useMutation({
     mutationFn: () => shopfloorApi.sendTrial(id!),
     onSuccess: (r) => {
-      toast({ title: 'Sent for setting approval', description: `Report ${r.approvalNo}. The other pieces stay locked until it is approved.` })
+      toast({ title: t('task.sentForApproval'), description: t('task.sentForApprovalHint', { report: r.approvalNo }) })
       refresh()
     },
-    onError: (e) => { toast({ title: 'Cannot send the first pieces', description: errMsg(e), variant: 'destructive' }); refresh() },
+    onError: (e) => { toast({ title: t('task.cannotSendFirst'), description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const firstOffMutation = useMutation({
     mutationFn: (pieceId: string) => shopfloorApi.requestFirstOff(id!, pieceId),
-    onSuccess: () => { toast({ title: 'First-off requested', description: 'QC is notified. OK unlocks when they approve.' }); setSelected([]); refresh() },
-    onError: (e) => toast({ title: 'Cannot request the first-off', description: errMsg(e), variant: 'destructive' }),
+    onSuccess: () => { toast({ title: t('task.firstOffRequested'), description: t('task.firstOffRequestedHint') }); setSelected([]); refresh() },
+    onError: (e) => toast({ title: t('task.cannotRequestFirstOff'), description: errMsg(e), variant: 'destructive' }),
   })
 
   // ── Loading / error ──
@@ -327,7 +333,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
       <div className="flex min-h-full items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-700 border-t-primary" />
-          <p className="text-muted-foreground">Loading task…</p>
+          <p className="text-muted-foreground">{t('task.loading')}</p>
         </div>
       </div>
     )
@@ -337,10 +343,10 @@ function TaskScreen({ id }: { id: string | undefined }) {
     return (
       <div className="flex min-h-full flex-col items-center justify-center gap-4 bg-background p-6 text-center">
         <AlertCircle className="h-10 w-10 text-red-700" />
-        <p className="text-lg font-semibold text-foreground">{notFound ? 'Task not found' : 'Could not load the task'}</p>
+        <p className="text-lg font-semibold text-foreground">{notFound ? t('task.notFound') : t('task.loadFailed')}</p>
         <p className="text-sm text-muted-foreground">{errMsg(error)}</p>
         <Button size="lg" className="h-12 bg-muted text-foreground hover:bg-slate-600" onClick={() => navigate('/shopfloor')}>
-          <ArrowLeft className="mr-2 h-5 w-5" />Back to my work
+          <ArrowLeft className="mr-2 h-5 w-5" />{t('task.backToWork')}
         </Button>
       </div>
     )
@@ -384,7 +390,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const quickPlusOne = () => {
     if (anyBusy) return
     if (doable.length) { setDoneOpen(true); return }
-    toast({ title: 'No pieces to record', description: 'No ready or in-process pieces are left on this job.' })
+    toast({ title: t('task.noPiecesToRecord'), description: t('task.noPiecesToRecordHint') })
   }
   const recordDone = (ids: string[]) => {
     const chosen = pieces.filter((p) => ids.includes(p.id))
@@ -395,13 +401,13 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
   const staleStrip = isError && (
     <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-sm text-amber-800">
-      <AlertCircle className="h-4 w-4 shrink-0" />Connection problem — showing the last data, retrying…
+      <AlertCircle className="h-4 w-4 shrink-0" />{t('task.connectionProblem')}
     </div>
   )
 
   // In-house work (deburring, inspection…) runs without a machine
   const manual = workTypeOf(task) === 'MANUAL'
-  const machineText = task.machine ? `${task.machine.code ?? ''} ${task.machine.name ?? ''}`.trim() : task.isExternal ? 'Outsourced' : manual ? 'In-house · no machine' : 'No machine yet'
+  const machineText = task.machine ? `${task.machine.code ?? ''} ${task.machine.name ?? ''}`.trim() : task.isExternal ? t('task.outsourced') : manual ? t('home.inHouseNoMachine') : t('task.noMachineYet')
 
   // ── Outsourced ──
   if (task.isExternal) {
@@ -414,7 +420,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
           </button>
           <div className="min-w-0 flex-1">
             <p className="truncate font-bold text-foreground">{task.itemName ?? data.item.name}</p>
-            <p className="truncate text-xs text-muted-foreground">Op {task.sequence} {task.operationName ?? ''} · {machineText}</p>
+            <p className="truncate text-xs text-muted-foreground">{t('common.op')} {task.sequence} {task.operationName ?? ''} · {machineText}</p>
           </div>
           <TaskStatusBadge status={task.status} />
         </div>
@@ -423,12 +429,12 @@ function TaskScreen({ id }: { id: string | undefined }) {
           <div className="flex items-start gap-3 rounded-2xl border border-violet-200 bg-violet-50 p-5 text-violet-200">
             <Truck className="h-8 w-8 shrink-0 text-violet-700" />
             <div>
-              <p className="text-xl font-bold">Outsourced to {task.vendor?.name ?? 'a vendor'} — handled by the planner</p>
+              <p className="text-xl font-bold">{t('task.outsourcedTo', { vendor: task.vendor?.name ?? t('task.aVendor') })}</p>
               <p className="mt-1 text-sm text-violet-700">
-                Nothing to do on the machine for this step.
-                {task.challanNo ? ` Challan ${task.challanNo}.` : ''}
-                {task.sentAt ? ` Sent ${format(new Date(task.sentAt), 'dd MMM')}${task.sentQty ? ` (${task.sentQty} pcs)` : ''}.` : ''}
-                {task.expectedReturn ? ` Expected back ${format(new Date(task.expectedReturn), 'dd MMM')}.` : ''}
+                {t('task.nothingOnMachine')}
+                {task.challanNo ? ` ${t('task.challan', { no: task.challanNo })}` : ''}
+                {task.sentAt ? ` ${t('task.sentOn', { date: format(new Date(task.sentAt), 'dd MMM') })}${task.sentQty ? ` (${task.sentQty} ${t('common.pcs')})` : ''}.` : ''}
+                {task.expectedReturn ? ` ${t('task.expectedBack', { date: format(new Date(task.expectedReturn), 'dd MMM') })}` : ''}
               </p>
             </div>
           </div>
@@ -446,7 +452,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
         return {
           primary: (
             <Button key="take" className="h-12 flex-1 px-6 text-base font-bold" disabled={takeOverMutation.isPending} onClick={() => takeOverMutation.mutate()}>
-              <UserCheck className="mr-2 h-5 w-5" />{takeOverMutation.isPending ? 'Taking over…' : 'Take over'}
+              <UserCheck className="mr-2 h-5 w-5" />{takeOverMutation.isPending ? t('task.takingOver') : t('task.takeOver')}
             </Button>
           ),
           more,
@@ -456,20 +462,20 @@ function TaskScreen({ id }: { id: string | undefined }) {
     }
     if (!myEmployeeId) return { primary: null, more }
     if (!onBreak) {
-      more.push({ key: 'break', label: 'Take a break', hint: 'Lunch, tea or washroom — you choose if the machine keeps running', icon: Coffee, tone: 'sky', onClick: () => setBreakOpen(true) })
+      more.push({ key: 'break', label: t('more.break'), hint: t('more.breakHint'), icon: Coffee, tone: 'sky', onClick: () => setBreakOpen(true) })
     }
     if (task.machine && (started || task.status === 'ASSIGNED')) {
-      more.push({ key: 'handover', label: 'Hand over the machine', hint: 'Another operator or the next shift takes over', icon: ArrowRightLeft, onClick: () => setHandoverOpen(true) })
+      more.push({ key: 'handover', label: t('more.handover'), hint: t('more.handoverHint'), icon: ArrowRightLeft, onClick: () => setHandoverOpen(true) })
     }
     if (task.status === 'IN_PROGRESS') {
-      more.push({ key: 'breakdown', label: 'Machine breakdown', hint: 'Pauses the job and calls maintenance', icon: AlertOctagon, tone: 'red', disabled: pauseMutation.isPending, onClick: () => { setPauseReason('BREAKDOWN'); setPauseOpen(true) } })
-      more.push({ key: 'urgent', label: 'Urgent stop', hint: 'Stop the machine now and decide about the piece', icon: OctagonX, tone: 'red', disabled: pauseMutation.isPending, onClick: () => setUrgentOpen(true) })
+      more.push({ key: 'breakdown', label: t('more.breakdown'), hint: t('more.breakdownHint'), icon: AlertOctagon, tone: 'red', disabled: pauseMutation.isPending, onClick: () => { setPauseReason('BREAKDOWN'); setPauseOpen(true) } })
+      more.push({ key: 'urgent', label: t('more.urgent'), hint: t('more.urgentHint'), icon: OctagonX, tone: 'red', disabled: pauseMutation.isPending, onClick: () => setUrgentOpen(true) })
       if (supervisor && task.machine) {
-        more.push({ key: 'p1', label: 'Run a P1 lot first', hint: 'Pause this job and put the P1 job on the machine', icon: Zap, tone: 'red', onClick: () => setPreemptOpen(true) })
+        more.push({ key: 'p1', label: t('more.p1'), hint: t('more.p1Hint'), icon: Zap, tone: 'red', onClick: () => setPreemptOpen(true) })
       }
     }
     if ((task.status === 'OPEN' || task.status === 'ASSIGNED') && task.machine) {
-      more.push({ key: 'machine', label: 'Use another machine', hint: 'Start this job on a different machine', icon: Cpu, disabled: !!woBlock || startMutation.isPending, onClick: () => setMachineOpen(true) })
+      more.push({ key: 'machine', label: t('more.machine'), hint: t('more.machineHint'), icon: Cpu, disabled: !!woBlock || startMutation.isPending, onClick: () => setMachineOpen(true) })
     }
     return { primary: null, more }
   }
@@ -483,8 +489,8 @@ function TaskScreen({ id }: { id: string | undefined }) {
       <div className="min-h-full bg-background">
         {/* Header */}
         <div className="border-b border-border px-4 py-4">
-          <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">CONTINUE WORK</p>
-          <h1 className="mt-1 text-2xl font-bold text-foreground">Pick up where you left off</h1>
+          <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{t('count.continueWork')}</p>
+          <h1 className="mt-1 text-2xl font-bold text-foreground">{t('count.pickUp')}</h1>
         </div>
 
         <div className="space-y-4 p-4">
@@ -492,25 +498,25 @@ function TaskScreen({ id }: { id: string | undefined }) {
           <div className="rounded-2xl border-2 border-border bg-card p-4 shadow-sm">
             <div className="mb-2 flex items-center gap-2">
               <span className="font-mono text-xs font-semibold text-muted-foreground">{task.taskNo}</span>
-              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">RUNNING</span>
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-700">{t('status.running')}</span>
             </div>
             <p className="text-xl font-bold text-foreground">{task.itemName ?? data.item.name}</p>
-            <p className="mt-1 text-sm text-muted-foreground">Op {task.sequence}{task.operationName ? ` · ${task.operationName}` : ''}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{t('common.op')} {task.sequence}{task.operationName ? ` · ${task.operationName}` : ''}</p>
           </div>
 
           {/* 3 stat boxes */}
           <div className="grid grid-cols-3 gap-3">
             <div className="rounded-2xl bg-emerald-50 p-4 text-center">
               <p className="text-3xl font-bold tabular-nums text-emerald-600">{counts.ok}</p>
-              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-emerald-600">Done</p>
+              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-emerald-600">{t('count.done')}</p>
             </div>
             <div className="rounded-2xl bg-indigo-50 p-4 text-center">
               <p className="text-3xl font-bold tabular-nums text-indigo-600">{left}</p>
-              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-indigo-600">Left</p>
+              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-indigo-600">{t('count.left')}</p>
             </div>
             <div className="rounded-2xl bg-muted p-4 text-center">
               <p className="text-3xl font-bold tabular-nums text-foreground">{counts.rejected}</p>
-              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Broken</p>
+              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('count.rejected')}</p>
             </div>
           </div>
 
@@ -520,7 +526,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               <div className="h-3 flex-1 overflow-hidden rounded-full bg-muted">
                 <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
               </div>
-              <span className="ml-3 shrink-0 font-semibold text-muted-foreground">{pct}% of {counts.planned}</span>
+              <span className="ml-3 shrink-0 font-semibold text-muted-foreground">{t('count.pctOf', { pct, n: counts.planned })}</span>
             </div>
           </div>
 
@@ -528,8 +534,8 @@ function TaskScreen({ id }: { id: string | undefined }) {
           <div className="flex items-start gap-3 rounded-2xl border-2 border-amber-200 bg-amber-50 p-4">
             <span className="text-xl">⚠️</span>
             <div>
-              <p className="font-bold text-amber-900">Check the count first</p>
-              <p className="mt-1 text-sm text-amber-700">System shows {counts.ok} pieces. Check your machine — if it doesn't match, tell your supervisor.</p>
+              <p className="font-bold text-amber-900">{t('count.checkFirst')}</p>
+              <p className="mt-1 text-sm text-amber-700">{t('count.systemShows', { n: counts.ok })}</p>
             </div>
           </div>
 
@@ -541,7 +547,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               onChange={(e) => setCountChecked(e.target.checked)}
               className="h-5 w-5 rounded accent-emerald-600"
             />
-            <span className="font-medium text-foreground">Count matches the machine</span>
+            <span className="font-medium text-foreground">{t('count.matches')}</span>
           </label>
 
           {/* Continue button */}
@@ -551,14 +557,14 @@ function TaskScreen({ id }: { id: string | undefined }) {
             onClick={() => setCountVerified(true)}
             className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-base font-bold text-white transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground">
             <Clipboard className="h-5 w-5" />
-            {countChecked ? 'Continue — count is correct' : 'Confirm the count first'}
+            {countChecked ? t('count.continue') : t('count.confirmFirst')}
           </button>
 
           <button
             type="button"
             onClick={() => navigate('/shopfloor')}
             className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-medium text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-4 w-4" /> Back to my work
+            <ArrowLeft className="h-4 w-4" /> {t('task.backToWork')}
           </button>
         </div>
 
@@ -570,7 +576,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
   // ── JOB DONE SCREEN ──
   if ((task.status as string) === 'DONE' || (task.status as string) === 'COMPLETED') {
-    const firstName = user?.name?.split(' ')[0] ?? 'Operator'
+    const firstName = user?.name?.split(' ')[0] ?? t('home.operator')
     const machineInitials = task.machine?.code?.slice(0, 2).toUpperCase() ?? (manual ? 'IH' : 'M')
     return (
       <div className="fixed inset-0 flex flex-col bg-background overflow-hidden">
@@ -579,13 +585,13 @@ function TaskScreen({ id }: { id: string | undefined }) {
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-background text-sm font-black text-foreground">{machineInitials}</div>
             <div className="leading-tight">
-              <p className="text-sm font-bold text-foreground">{task.machine?.name ?? (manual ? 'In-house work' : 'Machine')}</p>
+              <p className="text-sm font-bold text-foreground">{task.machine?.name ?? (manual ? t('done.inHouseWork') : t('done.machine'))}</p>
               {task.machine?.code && <p className="text-xs text-muted-foreground">{task.machine.code}</p>}
             </div>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" strokeWidth={2.5} />
-            <span className="text-xs font-semibold text-emerald-700">{task.taskNo} complete</span>
+            <span className="text-xs font-semibold text-emerald-700">{t('done.complete', { task: task.taskNo })}</span>
           </div>
           <div className="w-20" />
         </div>
@@ -596,8 +602,8 @@ function TaskScreen({ id }: { id: string | undefined }) {
             <CheckCircle2 className="h-10 w-10 text-emerald-500" strokeWidth={1.5} />
           </div>
           <div className="text-center">
-            <p className="text-3xl font-bold text-foreground">Job Done</p>
-            <p className="mt-1 text-lg text-muted-foreground">Nice work, {firstName}.</p>
+            <p className="text-3xl font-bold text-foreground">{t('done.title')}</p>
+            <p className="mt-1 text-lg text-muted-foreground">{t('done.niceWork', { name: firstName })}</p>
           </div>
 
           {/* Stats */}
@@ -605,7 +611,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
             <div className="grid grid-cols-3 gap-4 text-center">
               <div>
                 <p className="text-2xl font-bold text-foreground">{counts.ok}</p>
-                <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pieces made</p>
+                <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('done.piecesMade')}</p>
               </div>
               <div className="border-x border-border">
                 <p className="text-2xl font-bold text-foreground">{(() => {
@@ -615,11 +621,11 @@ function TaskScreen({ id }: { id: string | undefined }) {
                   const avgSec = Math.round(totalSec / counts.ok)
                   return `${avgSec}s`
                 })()}</p>
-                <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Avg cycle</p>
+                <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('done.avgCycle')}</p>
               </div>
               <div>
                 <p className="text-2xl font-bold text-foreground">{counts.planned}</p>
-                <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Total plan</p>
+                <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('done.totalPlan')}</p>
               </div>
             </div>
           </div>
@@ -631,14 +637,14 @@ function TaskScreen({ id }: { id: string | undefined }) {
               onClick={() => navigate('/shopfloor')}
               className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-background text-base font-bold text-foreground hover:bg-card transition-colors">
               <Play className="h-5 w-5" />
-              Start Next Job
+              {t('done.startNext')}
             </button>
             <button
               type="button"
               onClick={() => void logout?.()}
               className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-border text-sm font-semibold text-muted-foreground hover:bg-accent/50 transition-colors">
               <LogOut className="h-4 w-4" />
-              Clock Out
+              {t('done.clockOut')}
             </button>
           </div>
         </div>
@@ -658,7 +664,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
             <ArrowLeft className="h-4 w-4" />
           </button>
           <span className="hidden min-w-0 truncate font-mono text-sm font-semibold text-foreground sm:inline">{machineText}</span>
-          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">⏸ Paused</span>
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">⏸ {t('status.paused')}</span>
         </div>
 
         {/* Body */}
@@ -667,9 +673,9 @@ function TaskScreen({ id }: { id: string | undefined }) {
             <Pause className="h-10 w-10 text-amber-800" />
           </div>
           <div>
-            <p className="text-3xl font-bold text-foreground">Machine paused</p>
+            <p className="text-3xl font-bold text-foreground">{t('paused.title')}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Stopped {stoppedAt ? `at ${format(new Date(stoppedAt), 'HH:mm')}` : 'a moment ago'}
+              {stoppedAt ? t('paused.stoppedAt', { time: format(new Date(stoppedAt), 'HH:mm') }) : t('paused.stoppedNow')}
             </p>
           </div>
 
@@ -680,7 +686,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
             onClick={() => resumeMutation.mutate()}
             className="flex h-16 w-full max-w-sm items-center justify-center gap-3 rounded-2xl bg-emerald-600 text-lg font-bold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors">
             <Play className="h-6 w-6" />
-            {resumeMutation.isPending ? 'Resuming…' : 'Resume'}
+            {resumeMutation.isPending ? t('common.resuming') : t('common.resume')}
           </button>
 
           {/* Secondary actions */}
@@ -691,7 +697,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
                 onClick={() => setFinishOpen(true)}
                 className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold text-foreground hover:bg-muted transition-colors">
                 <Square className="h-4 w-4" />
-                Finish the job
+                {t('task.finishJob')}
               </button>
             )}
             <button
@@ -699,7 +705,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               onClick={() => setMoreOpen(true)}
               className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold text-muted-foreground hover:bg-muted transition-colors">
               <MoreHorizontal className="h-4 w-4" />
-              More options
+              {t('task.moreOptions')}
             </button>
           </div>
         </div>
@@ -727,14 +733,14 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const breakStrip = onBreak && (
     <div className="flex items-center justify-between gap-3 border-b border-sky-300/30 bg-sky-50 px-4 py-3">
       <div>
-        <p className="flex items-center gap-2 font-bold text-sky-700"><Coffee className="h-5 w-5" />On a {onBreak.breakType.toLowerCase()} break</p>
-        <p className="text-xs text-sky-700">Since {format(new Date(onBreak.startedAt), 'HH:mm')} · machine {onBreak.machineRunning ? 'keeps running' : 'is stopped'}</p>
+        <p className="flex items-center gap-2 font-bold text-sky-700"><Coffee className="h-5 w-5" />{t('break.onBreak', { kind: hasKey(`break.type.${onBreak.breakType}`) ? t(`break.type.${onBreak.breakType}` as MessageKey) : onBreak.breakType.toLowerCase() })}</p>
+        <p className="text-xs text-sky-700">{t('break.since', { time: format(new Date(onBreak.startedAt), 'HH:mm') })} · {onBreak.machineRunning ? t('break.machineKeepsRunning') : t('break.machineStopped')}</p>
       </div>
       <button
         className="flex h-11 shrink-0 items-center gap-2 rounded-xl bg-sky-700 px-4 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50"
         disabled={endBreakMutation.isPending}
         onClick={() => endBreakMutation.mutate()}>
-        {endBreakMutation.isPending ? 'Ending…' : 'End break'}
+        {endBreakMutation.isPending ? t('break.ending') : t('break.end')}
       </button>
     </div>
   )
@@ -762,7 +768,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
       {/* ── Thin top header strip ── */}
       <div className="flex shrink-0 items-center gap-2 border-b border-border bg-card px-3 py-2">
         <button className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-          onClick={() => navigate('/shopfloor')}>
+          aria-label={t('task.backToWork')} onClick={() => navigate('/shopfloor')}>
           <ArrowLeft className="h-4 w-4" />
         </button>
         <span className="font-mono text-sm font-semibold text-foreground">{machineText}</span>
@@ -770,7 +776,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
           'rounded-full px-2 py-0.5 text-xs font-bold',
           running ? 'bg-emerald-100 text-emerald-700' : task.status === 'PAUSED' ? 'bg-amber-100 text-amber-800' : 'bg-muted text-muted-foreground',
         )}>
-          {running ? '● Running' : task.status === 'PAUSED' ? '⏸ Paused' : task.status}
+          {running ? `● ${t('status.running')}` : task.status === 'PAUSED' ? `⏸ ${t('status.paused')}` : t(`taskStatus.${task.status}`)}
         </span>
         {/* Progress dots */}
         <div className="ml-1 hidden items-center gap-1 md:flex">
@@ -784,20 +790,20 @@ function TaskScreen({ id }: { id: string | undefined }) {
           <button type="button" disabled={!!woBlock} onClick={() => setFinishOpen(true)}
             className={cn('flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-bold transition-colors disabled:opacity-50',
               remaining === 0 ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border border-emerald-600 text-emerald-700 hover:bg-emerald-50')}>
-            <CheckCircle2 className="h-4 w-4" />Finish job
+            <CheckCircle2 className="h-4 w-4" />{t('task.finishJobShort')}
           </button>
         )}
         {/* Right side icons */}
-        <button type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={() => setKeysOpen(true)}
+        <button type="button" title={`${t('keys.title')} (?)`} aria-label={t('keys.title')} onClick={() => setKeysOpen(true)}
           className="hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground md:flex">
           <Keyboard className="h-4 w-4" />
         </button>
         <button className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-          onClick={() => void qc.invalidateQueries({ queryKey: ['task', id] })}>
+          aria-label={t('common.refresh')} title={t('common.refresh')} onClick={() => void qc.invalidateQueries({ queryKey: ['task', id] })}>
           <RotateCcw className="h-4 w-4" />
         </button>
         <button className="hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:flex"
-          onClick={() => { try { void document.documentElement.requestFullscreen() } catch { /* ignore */ } }}>
+          aria-label={t('task.fullScreen')} title={t('task.fullScreen')} onClick={() => { try { void document.documentElement.requestFullscreen() } catch { /* ignore */ } }}>
           <Maximize2 className="h-4 w-4" />
         </button>
         <span className="font-mono text-xs text-muted-foreground">{format(new Date(), 'HH:mm')}</span>
@@ -815,8 +821,8 @@ function TaskScreen({ id }: { id: string | undefined }) {
         <div className="order-3 flex w-full flex-col gap-2 bg-background px-3 py-3 lg:order-1 lg:w-[55%] lg:shrink-0 lg:overflow-y-auto lg:py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
           {/* Job label */}
           <p className="truncate text-sm font-semibold text-foreground">
-            <span className="mr-1.5 text-2xs font-bold uppercase tracking-widest text-muted-foreground">Job</span>
-            {task.taskNo} · {task.itemName ?? data.item.name}{task.lotNo ? ` · Rev ${task.lotNo}` : ''}
+            <span className="mr-1.5 text-2xs font-bold uppercase tracking-widest text-muted-foreground">{t('task.job')}</span>
+            {task.taskNo} · {task.itemName ?? data.item.name}{task.lotNo ? ` · ${t('task.lot', { lot: task.lotNo })}` : ''}
           </p>
 
           {/* Gauge (grows / shrinks with the screen) + timer under it */}
@@ -827,9 +833,9 @@ function TaskScreen({ id }: { id: string | undefined }) {
             <div className="flex items-center gap-2">
               <span className={cn('h-2 w-2 rounded-full', running ? 'animate-pulse bg-emerald-400' : 'bg-slate-500')} />
               <ElapsedDisplay />
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">My day</span>
+              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">{t('task.myDay')}</span>
             </div>
-            {counts.ok === 0 && <p className="text-xs font-semibold text-muted-foreground">Log pieces to see efficiency</p>}
+            {counts.ok === 0 && <p className="text-xs font-semibold text-muted-foreground">{t('task.logPieces')}</p>}
           </div>
 
           {/* Stats — 2 column (JOB | STANDARD) matching OpeEye */}
@@ -842,11 +848,11 @@ function TaskScreen({ id }: { id: string | undefined }) {
               <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border">
                 {/* LEFT: JOB */}
                 <div className="border-r border-border bg-card px-3 py-2">
-                  <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">JOB</p>
+                  <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">{t('task.job')}</p>
                   <p className="mt-0.5 text-2xl font-bold tabular-nums leading-none text-foreground">
                     {counts.ok}<span className="text-base font-normal text-muted-foreground"> / {counts.planned}</span>
                   </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{remaining} to go</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{t('task.toGo', { n: remaining })}</p>
                   <div className="mt-1 flex items-center gap-2">
                     <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
                       <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
@@ -856,10 +862,10 @@ function TaskScreen({ id }: { id: string | undefined }) {
                 </div>
                 {/* RIGHT: STANDARD */}
                 <div className="bg-card px-3 py-2">
-                  <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">STANDARD</p>
+                  <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">{t('task.standard')}</p>
                   {pcHr !== null ? (
                     <p className="mt-0.5 text-2xl font-bold tabular-nums leading-none text-foreground">
-                      {pcHr}<span className="text-sm font-normal text-muted-foreground"> pc/hr</span>
+                      {pcHr}<span className="text-sm font-normal text-muted-foreground"> {t('task.pcPerHr')}</span>
                     </p>
                   ) : (
                     <p className="mt-1 text-sm text-muted-foreground">—</p>
@@ -867,11 +873,11 @@ function TaskScreen({ id }: { id: string | undefined }) {
                   <div className="mt-1 grid grid-cols-2 gap-1.5">
                     <div className="rounded-lg bg-background px-2 py-1 text-center">
                       <p className="text-sm font-bold tabular-nums text-foreground">{cycSec ? fmtSec(cycSec) : '—'}</p>
-                      <p className="text-2xs text-muted-foreground">cyc</p>
+                      <p className="text-2xs text-muted-foreground">{t('task.cyc')}</p>
                     </div>
                     <div className="rounded-lg bg-background px-2 py-1 text-center">
                       <p className="text-sm font-bold tabular-nums text-foreground">—</p>
-                      <p className="text-2xs text-muted-foreground">load</p>
+                      <p className="text-2xs text-muted-foreground">{t('task.load')}</p>
                     </div>
                   </div>
                 </div>
@@ -883,18 +889,18 @@ function TaskScreen({ id }: { id: string | undefined }) {
           {!myEmployeeId && (
             <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <p>Account not linked to an employee — ask the admin to link it.</p>
+              <p>{t('task.notLinked')}</p>
             </div>
           )}
           {woBlock && (
             <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <p>Work order {task.woNo} {woBlock}.</p>
+              <p>{t(woBlock, { wo: task.woNo })}</p>
             </div>
           )}
           {waitingForConnection && (
             <div className="rounded-xl bg-amber-50 p-3 text-xs font-medium text-amber-800 border border-amber-200">
-              Waiting for connection — will send when back
+              {t('task.waitingConnection')}
             </div>
           )}
 
@@ -944,8 +950,8 @@ function TaskScreen({ id }: { id: string | undefined }) {
           {started && remaining === 0 ? (
             <div className="flex h-24 flex-col items-center justify-center bg-emerald-600 px-4 py-1 text-center text-white lg:h-[clamp(4.5rem,18dvh,9rem)]">
               <CheckCircle2 className="h-[clamp(1.75rem,5dvh,2.5rem)] w-[clamp(1.75rem,5dvh,2.5rem)]" />
-              <p className="mt-1 text-lg font-black">All {counts.planned} pieces done</p>
-              <p className="text-xs font-semibold opacity-90">Tap Finish job at the top</p>
+              <p className="mt-1 text-lg font-black">{t('task.allDone', { n: counts.planned })}</p>
+              <p className="text-xs font-semibold opacity-90">{t('task.tapFinish')}</p>
             </div>
           ) : (
           <button
@@ -955,8 +961,8 @@ function TaskScreen({ id }: { id: string | undefined }) {
             onClick={quickPlusOne}
             className="flex h-24 flex-col items-center justify-center bg-primary px-4 py-1 lg:h-[clamp(4.5rem,18dvh,9rem)] text-center transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.99]">
             <p className="text-[clamp(2rem,6dvh,3rem)] font-black text-primary-foreground leading-none">+1</p>
-            <p aria-live="polite" className="mt-1 text-base font-semibold text-primary-foreground">{resultMutation.isPending ? 'Saving…' : 'Piece done'}</p>
-            {okLocked && <p className="mt-1 flex items-center gap-1 text-xs text-primary-foreground"><Lock className="h-3 w-3" />First-off pending</p>}
+            <p aria-live="polite" className="mt-1 text-base font-semibold text-primary-foreground">{resultMutation.isPending ? t('common.saving') : t('task.pieceDone')}</p>
+            {okLocked && <p className="mt-1 flex items-center gap-1 text-xs text-primary-foreground"><Lock className="h-3 w-3" />{t('task.firstOffPending')}</p>}
           </button>
           )}
 
@@ -969,8 +975,8 @@ function TaskScreen({ id }: { id: string | undefined }) {
               <Ruler className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <p className="font-semibold text-foreground">Measure / check a piece</p>
-              <p className="text-xs text-muted-foreground">enter dimensions · OK, rework or reject</p>
+              <p className="font-semibold text-foreground">{t('task.measure')}</p>
+              <p className="text-xs text-muted-foreground">{t('task.measureHint')}</p>
             </div>
           </button>
 
@@ -979,14 +985,14 @@ function TaskScreen({ id }: { id: string | undefined }) {
             <div className="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-3 py-2">
               <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
               <div className="flex-1 min-w-0">
-                <p className="font-semibold text-amber-900">QC check due</p>
-                {firstOff.at && <p className="text-xs text-amber-700">Last: OK at {format(new Date(firstOff.at), 'hh:mm aa')}</p>}
+                <p className="font-semibold text-amber-900">{t('task.qcDue')}</p>
+                {firstOff.at && <p className="text-xs text-amber-700">{t('task.lastOkAt', { time: format(new Date(firstOff.at), 'hh:mm aa') })}</p>}
               </div>
               <button
                 type="button"
                 className="shrink-0 rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-amber-700"
                 onClick={() => setMeasureOpen(true)}>
-                Measure &gt;
+                {t('task.measureBtn')} &gt;
               </button>
             </div>
           )}
@@ -1000,7 +1006,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               onClick={() => { setPauseReason(''); setPauseOpen(true) }}
               className="flex min-h-0 items-center justify-center gap-2 overflow-hidden border-b border-r border-border px-2 py-1 text-amber-600 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-40 transition-colors">
               <Pause className="h-5 w-5 shrink-0" />
-              <span className="text-sm font-bold">Pause</span>
+              <span className="text-sm font-bold">{t('task.pause')}</span>
             </button>
 
             {/* Insert change */}
@@ -1009,7 +1015,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               onClick={() => setInsertChangeOpen(true)}
               className="flex min-h-0 items-center justify-center gap-2 overflow-hidden border-b border-border px-2 py-1 text-muted-foreground hover:bg-accent/50 transition-colors">
               <Wrench className="h-5 w-5 shrink-0" />
-              <span className="text-sm font-bold">Insert change</span>
+              <span className="text-sm font-bold">{t('task.insertChange')}</span>
             </button>
 
             {/* Fluid / Oil */}
@@ -1018,7 +1024,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               onClick={() => setFluidOilOpen(true)}
               className="flex min-h-0 items-center justify-center gap-2 overflow-hidden border-r border-border px-2 py-1 text-muted-foreground hover:bg-accent/50 transition-colors">
               <Droplets className="h-5 w-5 shrink-0" />
-              <span className="text-sm font-bold">Fluid / Oil</span>
+              <span className="text-sm font-bold">{t('task.fluidOil')}</span>
             </button>
 
             {/* Breakdown */}
@@ -1028,7 +1034,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               onClick={() => { setPauseReason('BREAKDOWN'); setPauseOpen(true) }}
               className="flex min-h-0 items-center justify-center gap-2 overflow-hidden px-2 py-1 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 transition-colors">
               <AlertOctagon className="h-5 w-5 shrink-0" />
-              <span className="text-sm font-bold">Breakdown</span>
+              <span className="text-sm font-bold">{t('task.breakdown')}</span>
             </button>
           </div>
 
@@ -1038,7 +1044,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               type="button"
               onClick={() => setMoreOpen(true)}
               className="flex h-10 items-center justify-center gap-2 border-t border-border text-sm font-semibold text-muted-foreground hover:bg-accent/50 transition-colors">
-              <MoreHorizontal className="h-5 w-5" /> More options
+              <MoreHorizontal className="h-5 w-5" /> {t('task.moreOptions')}
             </button>
           )}
 
@@ -1050,19 +1056,19 @@ function TaskScreen({ id }: { id: string | undefined }) {
               onClick={() => (task.machine || manual ? startMutation.mutate(undefined) : setMachineOpen(true))}
               className="flex h-12 items-center justify-center gap-2 bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors border-t border-emerald-700">
               <Play className="h-5 w-5" />
-              {startMutation.isPending ? 'Starting…' : task.heldAt ? `On hold${task.holdReason ? ` — ${task.holdReason}` : ''}` : 'Start task'}
+              {startMutation.isPending ? t('common.starting') : task.heldAt ? `${t('home.onHold')}${task.holdReason ? ` — ${task.holdReason}` : ''}` : t('task.startTask')}
             </button>
           )}
         </div>
       </div>
 
 
-      <Modal open={keysOpen} onOpenChange={setKeysOpen} size="sm" title="Keyboard shortcuts">
+      <Modal open={keysOpen} onOpenChange={setKeysOpen} size="sm" title={t('keys.title')}>
         <div className="space-y-3 text-sm">
           {([
-            ['Job screen', [['+  or  Space', 'Pieces done'], ['M', 'Measure / check a piece'], ['S', 'Start the job'], ['P', 'Pause'], ['R', 'Resume'], ['F', 'Finish the job'], ['1 – 9', 'Work timer buttons (tap the lit one again: stop)'], ['?', 'This list']]],
-            ['Pieces done', [['type a number', 'Pick that piece'], ['A', 'All pieces left'], ['Enter', 'Done'], ['Esc', 'Close']]],
-            ['Measure', [['0–9  .  −', 'Type the reading'], ['Backspace', 'Delete'], ['Enter  or  →', 'Next dimension (on the last one: save)'], ['←', 'Previous dimension'], ['[  ]  or  PgUp PgDn', 'Previous / next piece'], ['N', 'Nominal value'], ['O', 'Piece OK (after saving, all in limits)'], ['Esc', 'Close']]],
+            [t('keys.jobScreen'), [['+  /  Space', t('keys.piecesDone')], ['M', t('task.measure')], ['S', t('keys.startJob')], ['P', t('task.pause')], ['R', t('common.resume')], ['F', t('task.finishJob')], ['1 – 9', t('keys.timers')], ['?', t('keys.thisList')]]],
+            [t('keys.piecesDone'), [['0 – 9', t('keys.pickPiece')], ['A', t('keys.allLeft')], ['Enter', t('common.done')], ['Esc', t('common.close')]]],
+            [t('keys.measure'), [['0–9  .  −', t('keys.typeReading')], ['Backspace', t('common.delete')], ['Enter  /  →', t('keys.nextDim')], ['←', t('keys.prevDim')], ['[  ]  /  PgUp PgDn', t('keys.prevNextPiece')], ['N', t('keys.nominal')], ['O', t('keys.pieceOk')], ['Esc', t('common.close')]]],
           ] as [string, [string, string][]][]).map(([group, rows]) => (
             <div key={group}>
               <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">{group}</p>
@@ -1105,8 +1111,8 @@ function TaskScreen({ id }: { id: string | undefined }) {
           onOpenChange={setMachineOpen}
           machineType={task.machineType}
           preferredIds={myMachineIds}
-          title={`Start ${task.taskNo} on which machine?`}
-          confirmLabel="Start task"
+          title={t('task.startOnWhich', { task: task.taskNo })}
+          confirmLabel={t('task.startTask')}
           pending={startMutation.isPending}
           onPick={(machineId) => startMutation.mutate(machineId)}
         />
@@ -1117,7 +1123,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
           pending={pauseMutation.isPending}
           onConfirm={(reason, notes) => pauseMutation.mutate({ reason, notes })}
         />
-        <Modal open={moreOpen} onOpenChange={setMoreOpen} size="md" title="What do you want to do?">
+        <Modal open={moreOpen} onOpenChange={setMoreOpen} size="md" title={t('more.title')}>
           <div className="space-y-2">
             {more.map((a) => {
               const Icon = a.icon
@@ -1165,17 +1171,17 @@ function TaskScreen({ id }: { id: string | undefined }) {
         />
         <InsertChangeDialog open={insertChangeOpen} onClose={() => setInsertChangeOpen(false)} />
         <FluidOilDialog open={fluidOilOpen} onClose={() => setFluidOilOpen(false)} />
-        <Modal open={confirmOk} onOpenChange={setConfirmOk} size="sm" title={`Record ${selPieces.length} pieces OK?`}
+        <Modal open={confirmOk} onOpenChange={setConfirmOk} size="sm" title={t('task.confirmOkTitle', { n: selPieces.length })}
           footer={<>
-            <Button variant="outline" className="h-12 px-6" onClick={() => setConfirmOk(false)} disabled={resultMutation.isPending}>Cancel</Button>
+            <Button variant="outline" className="h-12 px-6" onClick={() => setConfirmOk(false)} disabled={resultMutation.isPending}>{t('common.cancel')}</Button>
             <Button className="h-12 bg-emerald-600 px-6 text-base text-white hover:bg-emerald-700" disabled={resultMutation.isPending}
               onClick={() => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'OK' })}>
-              <Check className="mr-2 h-5 w-5" />{resultMutation.isPending ? 'Saving…' : `${selPieces.length} pieces OK`}
+              <Check className="mr-2 h-5 w-5" />{resultMutation.isPending ? t('common.saving') : t('task.confirmOkBtn', { n: selPieces.length })}
             </Button>
           </>}>
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
-            <p className="font-semibold">Pieces {compactNos(selNos, 20)}</p>
-            <p className="mt-1">Recorded OK at Op {task.sequence} — they become ready for the next operation.</p>
+            <p className="font-semibold">{t('common.pieces', { nos: compactNos(selNos, 20) })}</p>
+            <p className="mt-1">{t('task.confirmOkHint', { op: task.sequence })}</p>
           </div>
         </Modal>
       </>
@@ -1184,25 +1190,24 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
   function InsertChangeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
     const [reason, setReason] = useState('')
-    const reasons = ['Tool worn', 'Bad finish', 'Bad pieces', 'Plan reached', 'Other']
 
     const mutation = useMutation({
       mutationFn: (r: string) => shopfloorApi.pauseTask(id!, { reason: 'CHANGEOVER' as DowntimeReason, notes: `Insert change: ${r}` }),
       onSuccess: () => { onClose(); setReason(''); refresh() },
-      onError: (e) => toast({ title: 'Cannot log insert change', description: errMsg(e), variant: 'destructive' }),
+      onError: (e) => toast({ title: t('insert.cannotLog'), description: errMsg(e), variant: 'destructive' }),
     })
 
     return (
-      <Modal open={open} onOpenChange={(o) => { if (!o) { onClose(); setReason('') } }} title="Insert Change" size="sm">
+      <Modal open={open} onOpenChange={(o) => { if (!o) { onClose(); setReason('') } }} title={t('task.insertChange')} size="sm">
         <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">Why are you changing the insert?</p>
+          <p className="text-sm text-muted-foreground">{t('insert.why')}</p>
           <div className="grid grid-cols-2 gap-2">
-            {reasons.map((r) => (
+            {INSERT_REASONS.map(([r, label]) => (
               <button key={r} type="button"
                 onClick={() => setReason(r)}
                 className={cn('rounded-xl border py-3 text-sm font-semibold transition-colors',
                   reason === r ? 'border-foreground bg-foreground text-background' : 'border-border text-foreground hover:border-muted-foreground')}>
-                {r}
+                {t(label)}
               </button>
             ))}
           </div>
@@ -1211,7 +1216,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
               onClick={() => mutation.mutate(reason)}
               className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-foreground text-base font-bold text-background hover:bg-foreground/90 disabled:opacity-50 transition-colors">
               <Wrench className="h-5 w-5" />
-              {mutation.isPending ? 'Logging…' : 'Log Insert Change'}
+              {mutation.isPending ? t('common.saving') : t('insert.log')}
             </button>
           )}
         </div>
@@ -1230,37 +1235,37 @@ function TaskScreen({ id }: { id: string | undefined }) {
         await shopfloorApi.stopTaskActivity(id!, {})
       },
       onSuccess: () => {
-        toast({ title: 'Fluid / Oil logged', description: `${bottles} bottle${bottles > 1 ? 's' : ''} recorded.` })
+        toast({ title: t('fluid.logged'), description: t.p('fluid.bottles', bottles) })
         onClose(); setBottles(1); setNotes('')
         refresh()
       },
-      onError: (e) => toast({ title: 'Cannot log fluid/oil', description: errMsg(e), variant: 'destructive' }),
+      onError: (e) => toast({ title: t('fluid.cannotLog'), description: errMsg(e), variant: 'destructive' }),
     })
 
     return (
-      <Modal open={open} onOpenChange={(o) => { if (!o) { onClose(); setBottles(1); setNotes('') } }} title="Fluid / Oil" size="sm">
+      <Modal open={open} onOpenChange={(o) => { if (!o) { onClose(); setBottles(1); setNotes('') } }} title={t('task.fluidOil')} size="sm">
         <div className="space-y-4">
           <div>
-            <p className="mb-2 text-sm font-semibold text-foreground">How many bottles / refills?</p>
+            <p className="mb-2 text-sm font-semibold text-foreground">{t('fluid.howMany')}</p>
             <div className="flex items-center gap-4">
-              <button type="button" onClick={() => setBottles(Math.max(1, bottles - 1))}
+              <button type="button" aria-label={t('fluid.less')} onClick={() => setBottles(Math.max(1, bottles - 1))}
                 className="flex h-11 w-11 items-center justify-center rounded-xl border border-border text-lg font-bold text-foreground hover:bg-accent/50">−</button>
               <span className="text-2xl font-bold text-foreground tabular-nums w-8 text-center">{bottles}</span>
-              <button type="button" onClick={() => setBottles(bottles + 1)}
+              <button type="button" aria-label={t('fluid.more')} onClick={() => setBottles(bottles + 1)}
                 className="flex h-11 w-11 items-center justify-center rounded-xl border border-border text-lg font-bold text-foreground hover:bg-accent/50">+</button>
             </div>
           </div>
           <div>
-            <label className="mb-1.5 block text-sm font-semibold text-foreground">Notes (optional)</label>
+            <label className="mb-1.5 block text-sm font-semibold text-foreground">{t('common.notesOptional')}</label>
             <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Changed coolant type"
+              placeholder={t('fluid.notesPlaceholder')}
               className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-muted-foreground" />
           </div>
           <button type="button" disabled={mutation.isPending}
             onClick={() => mutation.mutate()}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-foreground text-base font-bold text-background hover:bg-foreground/90 disabled:opacity-50 transition-colors">
             <Droplets className="h-5 w-5" />
-            {mutation.isPending ? 'Logging…' : 'Log Fluid / Oil'}
+            {mutation.isPending ? t('common.saving') : t('fluid.log')}
           </button>
         </div>
       </Modal>

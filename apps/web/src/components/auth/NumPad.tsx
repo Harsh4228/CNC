@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Delete, Eye, EyeOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useT } from '@/lib/i18n'
 
 interface NumPadProps {
   onComplete: (pin: string) => void
@@ -16,7 +17,9 @@ const LENGTH = 4
  * PIN pad of the shop-floor tablet: big keys (64 px), digits hidden as dots with a show / hide button, a
  * physical keyboard works too (digits, Backspace), and screen readers hear how many digits are entered.
  */
-export function NumPad({ onComplete, loading, error, label = 'PIN' }: NumPadProps) {
+export function NumPad({ onComplete, loading, error, label }: NumPadProps) {
+  const t = useT()
+  const what = label ?? t('numpad.pin')
   const [pin, setPin] = useState('')
   const [visible, setVisible] = useState(false)
   const pinRef = useRef(pin)
@@ -75,27 +78,27 @@ export function NumPad({ onComplete, loading, error, label = 'PIN' }: NumPadProp
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          aria-label={visible ? `Hide ${label}` : `Show ${label}`}
+          aria-label={visible ? t('numpad.hide', { what }) : t('numpad.show', { what })}
           aria-pressed={visible}
           className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           {visible ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
         </button>
       </div>
-      <p className="sr-only" aria-live="polite">{pin.length} of {LENGTH} digits entered</p>
+      <p className="sr-only" aria-live="polite">{t('numpad.entered', { n: pin.length, total: LENGTH })}</p>
 
       {error && (
         <p role="alert" className="text-center text-sm font-medium text-destructive">{error}</p>
       )}
 
       {/* Keypad */}
-      <div className="grid grid-cols-3 gap-3" role="group" aria-label={`${label} keypad`}>
+      <div className="grid grid-cols-3 gap-3" role="group" aria-label={t('numpad.keypad', { what })}>
         {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
           <button key={d} type="button" onClick={() => press(d)} disabled={loading} className={key}>{d}</button>
         ))}
         <div />
         <button type="button" onClick={() => press('0')} disabled={loading} className={key}>0</button>
-        <button type="button" onClick={del} aria-label="Delete last PIN digit" disabled={loading || pin.length === 0} className={key}>
+        <button type="button" onClick={del} aria-label={t('numpad.delete')} disabled={loading || pin.length === 0} className={key}>
           <Delete className="h-5 w-5" />
         </button>
       </div>
