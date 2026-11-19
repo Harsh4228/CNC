@@ -1,5 +1,6 @@
 // Engineering flow (drawing → dimensions → routing → NC): AI availability, AI job polling, an item's progress.
 import { Request, Response, NextFunction } from 'express'
+import { itemReadiness } from '../itemReadiness'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { drawings, drawingRevisions, drawingExtractions, drawingDimensions, ncPrograms, itemRoutings, routingOperations } from '@/db/schema'
@@ -22,6 +23,11 @@ export const flowController = {
     try {
       success(res, getAiJob(req.params.jobId, req.user!.userId))
     } catch (err) { next(err) }
+  },
+
+  /** Make this part ready: the steps from drawing to release (engineering/itemReadiness). */
+  getItemReadiness: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await itemReadiness(req.params.itemId)) } catch (err) { next(err) }
   },
 
   /** Item progress through the flow. */

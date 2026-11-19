@@ -55,6 +55,8 @@ router.post('/drawings/revisions/:revId/revert-approval', revert, validate({ par
 router.get('/ai-status', requireInternal, flow.getAiStatus)
 router.get('/ai-jobs/:jobId', requireInternal, validate({ params: jobIdParams, query: emptyQuery }), flow.getAiJob)
 router.get('/items/:itemId/flow-status', requireInternal, validate({ params: itemIdParams, query: emptyQuery }), flow.getItemFlowStatus)
+// Make this part ready: the item's steps from drawing to release, each done when its data exists
+router.get('/items/:itemId/readiness', requireInternal, validate({ params: itemIdParams, query: emptyQuery }), flow.getItemReadiness)
 
 // New item from drawing: 1) analyze the file (prefills the item form)  2) create item + drawing + extraction
 router.post('/drawings/analyze', ...ai, ...uploadFile, validate({ body: analyzeDrawingSchema }), extraction.analyze)

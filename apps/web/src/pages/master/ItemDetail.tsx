@@ -22,6 +22,7 @@ import { toast } from '@/components/ui/use-toast'
 import { masterApi, engineeringApi, productionApi } from '@/lib/api'
 import { formatDate, getFileUrl } from '@/lib/utils'
 import { ItemRoutingPanel } from './ItemRoutingPanel'
+import { ItemReadiness } from '@/components/engineering/ItemReadiness'
 import { ItemDrawingFiles } from './ItemDrawingFiles'
 import { ItemDimensionsPanel } from './ItemDimensionsPanel'
 import { ItemBomPanel } from './ItemBomPanel'
@@ -197,6 +198,8 @@ function ItemDetailPage() {
 
   return (
     <div className="space-y-4">
+      {/* Make this part ready: drawing → details → dimensions → approvals → routing → NC → released */}
+      {id && <ItemReadiness itemId={id} onOpenTab={setTab} />}
       <Tabs value={tab} onValueChange={setTab}>
         <DetailHeader
           breadcrumbs={[{ label: 'Master Data' }, { label: 'Items', href: '/master/items' }, { label: (item as any)?.name ?? '' }]}

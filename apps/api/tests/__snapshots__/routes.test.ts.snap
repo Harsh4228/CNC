@@ -111,6 +111,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /ai-status  handlers=2",
     "GET /ai-jobs/:jobId  handlers=3",
     "GET /items/:itemId/flow-status  handlers=3",
+    "GET /items/:itemId/readiness  handlers=3",
     "POST /drawings/analyze  handlers=7",
     "POST /drawings/read-model  handlers=6",
     "POST /drawings/read-casting  handlers=7",
