@@ -50,3 +50,6 @@ export * from './traceability.schema'
 
 // Material requests from the shop floor (stores issues / rejects them)
 export * from './materialRequests.schema'
+
+// Machine connection: connector keys, latest machine state, state history
+export * from './machineConnect.schema'

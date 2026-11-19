@@ -27,6 +27,7 @@ import adminRoutes from './admin/admin.routes'
 import accessRoutes from './access/access.routes'
 import reportsRoutes from './reports/reports.routes'
 import platformRoutes from '@/platform/platform.routes'
+import { connectorRoutes, machineConnectRoutes } from './machineConnect/machineConnect.routes'
 import { tenantContext, requireModule } from '@/platform/tenantMiddleware'
 
 const router = Router()
@@ -45,6 +46,9 @@ router.use(tenantContext)
 // Auth (no authenticate middleware on auth itself)
 router.use('/auth', authRoutes)
 
+// The SpindleIQ Connector on a shop PC: no user login — it proves its machine with that machine's key
+router.use('/connector', connectorRoutes)
+
 // Staff-only modules: authenticated AND not a CUSTOMER login. Customers only ever reach /portal.
 const staff = [authenticate, requireInternal, tableQueryRouteGuard]
 
@@ -58,6 +62,8 @@ router.use('/stores', ...staff, storesRoutes)
 router.use('/scrap', ...staff, scrapRoutes)
 router.use('/production', ...staff, productionRoutes)
 router.use('/shopfloor', ...staff, shopfloorRoutes)
+// Machine connection: connector keys per machine, live machine state (modules/machineConnect)
+router.use('/machine-connect', ...staff, machineConnectRoutes)
 router.use('/quality', ...staff, qualityRoutes)
 router.use('/quality', ...staff, pieceInspectionRoutes)
 router.use('/toolroom', ...staff, toolroomRoutes)

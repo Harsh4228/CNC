@@ -213,6 +213,16 @@ exports[`routes of every module stay the same 1`] = `
     "DELETE /training/:id  handlers=3",
     "GET /certifications-expiring  handlers=3",
   ],
+  "machineConnect/connector.routes.ts": [
+    "GET /ping  handlers=3",
+    "POST /report  handlers=4",
+  ],
+  "machineConnect/machineConnect.routes.ts": [
+    "GET /live  handlers=3",
+    "GET /machines/:machineId  handlers=3",
+    "POST /machines/:machineId  handlers=3",
+    "PATCH /machines/:machineId  handlers=3",
+  ],
   "maintenance/maintenance.routes.ts": [
     "GET /tickets  handlers=3",
     "POST /tickets  handlers=3",

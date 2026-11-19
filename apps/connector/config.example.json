@@ -1,0 +1,10 @@
+{
+  "server": "https://mes.cellbe.in",
+  "company": "your-company-code",
+  "pollSeconds": 5,
+  "machines": [
+    { "name": "VMC-01 (Fanuc)", "key": "mc_paste_the_key_from_SpindleIQ", "source": "fanuc", "address": "192.168.1.50", "port": 8193 },
+    { "name": "HAAS-02 (MTConnect)", "key": "mc_paste_the_key_from_SpindleIQ", "source": "mtconnect", "address": "http://192.168.1.60:8082" },
+    { "name": "Test machine", "key": "mc_paste_the_key_from_SpindleIQ", "source": "simulator" }
+  ]
+}

@@ -1,4 +1,5 @@
 import { TabletPinButton } from '@/components/shared/TabletPinButton'
+import { MachineConnectionPanel } from '@/components/master/MachineConnectionPanel'
 import { DataTable } from '@/components/shared/DataTable'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -163,6 +164,7 @@ function MachineDetailPage() {
             { value: 'maintenance', label: 'Maintenance History' },
             { value: 'oee', label: 'OEE Analytics' },
             { value: 'current', label: 'Current Job' },
+            { value: 'connection', label: 'Machine connection' },
           ]}
         />
 
@@ -644,6 +646,11 @@ function MachineDetailPage() {
         </TabsContent>
 
         {/* ── Current Job ─────────────────────────────────────── */}
+        {/* The SpindleIQ Connector: live state, program and part count from the machine itself */}
+        <TabsContent value="connection" className="mt-4">
+          {machine && <MachineConnectionPanel machineId={machine.id} machineCode={machine.code} />}
+        </TabsContent>
+
         <TabsContent value="current" className="mt-4">
           <Card>
             <CardHeader>
