@@ -8,7 +8,7 @@ import {
   Receipt, DollarSign, BarChart3, UserCog, Shield, ChevronDown,
   Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu,
   Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet, Monitor,
-  PanelLeftClose, PanelLeftOpen, ClipboardList, X, CalendarCheck, Undo2,
+  PanelLeftClose, PanelLeftOpen, ClipboardList, X, CalendarCheck, Undo2, Download,
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
@@ -180,6 +180,7 @@ const navGroups: NavGroup[] = [
           { label: 'Accounts Receivable', href: '/finance/ar',            icon: DollarSign, module: 'finance' },
           { label: 'Cost Analysis',       href: '/finance/cost-analysis', icon: BarChart3,  module: 'finance' },
           { label: 'Shop Costs',          href: '/finance/shop-costs',    icon: Wallet,     module: 'finance' },
+          { label: 'Tally Export',        href: '/finance/tally',         icon: Download,   module: 'finance' },
         ],
       },
       {

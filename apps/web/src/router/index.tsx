@@ -522,6 +522,7 @@ export const router = createBrowserRouter([
           // ── Finance ────────────────────────────────────────────────────
           { path: 'finance/ar',            element: <ProtectedRoute module="finance">{lp(() => import('@/pages/finance/AccountsReceivable'))}</ProtectedRoute> },
           { path: 'finance/cost-analysis', element: <ProtectedRoute module="finance">{lp(() => import('@/pages/finance/CostAnalysis'))}</ProtectedRoute> },
+          { path: 'finance/tally',         element: <ProtectedRoute module="finance">{lp(() => import('@/pages/finance/TallyExport'))}</ProtectedRoute> },
           { path: 'finance/shop-costs',    element: <ProtectedRoute module="finance">{lp(() => import('@/pages/finance/ShopCosts'))}</ProtectedRoute> },
 
           // ── HR ─────────────────────────────────────────────────────────

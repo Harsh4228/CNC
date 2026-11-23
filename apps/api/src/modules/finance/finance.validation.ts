@@ -34,8 +34,19 @@ export const costReportQuery = z.object({
   customerId: uuid.optional(),
 })
 
+const ledgerName = z.string().trim().min(1).max(100)
 export const tallyExportSchema = z
-  .object({ fromDate: reqDate, toDate: reqDate })
+  .object({
+    fromDate: reqDate,
+    toDate: reqDate,
+    /** Which vouchers go in the file (left out: sales only, as the first version of this export did) */
+    include: z.object({ sales: z.boolean(), creditNotes: z.boolean(), receipts: z.boolean(), debitNotes: z.boolean(), parties: z.boolean() }).optional(),
+    /** The ledger names used in the company's Tally (remembered for next time) */
+    ledgers: z.object({
+      sales: ledgerName, outputCgst: ledgerName, outputSgst: ledgerName, outputIgst: ledgerName,
+      purchase: ledgerName, inputCgst: ledgerName, inputSgst: ledgerName, inputIgst: ledgerName, bank: ledgerName, cash: ledgerName,
+    }).optional(),
+  })
   .refine(v => v.fromDate <= v.toDate, { path: ['toDate'], message: '"toDate" must be after "fromDate"' })
 
 export const noQuery = emptyObject
@@ -64,3 +75,5 @@ export type RecordPaymentInput = z.infer<typeof recordPaymentSchema>
 export type CostReportQuery = z.infer<typeof costReportQuery>
 export type ShopCostInput = z.infer<typeof createShopCostSchema>
 export type ShopCalendarInput = z.infer<typeof shopCalendarSchema>
+
+export type TallyExportInput = z.infer<typeof tallyExportSchema>

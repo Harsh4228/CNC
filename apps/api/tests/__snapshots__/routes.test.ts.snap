@@ -190,6 +190,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /cost-analysis/order/:soId  handlers=3",
     "GET /cost-analysis/report  handlers=3",
     "POST /export/tally  handlers=3",
+    "GET /export/tally/ledgers  handlers=3",
     "GET /shop-costs  handlers=3",
     "GET /shop-costs/summary  handlers=3",
     "POST /shop-costs  handlers=3",

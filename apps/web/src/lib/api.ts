@@ -1457,6 +1457,11 @@ export const dispatchApi = {
 // ─── Finance ──────────────────────────────────────────────────────────────────
 
 export const financeApi = {
+  /** Tally import file (XML) for a period; the server remembers the ledger names */
+  exportTally: (data: unknown) =>
+    api.post('/finance/export/tally', data, { responseType: 'blob' }).then((r) => ({ blob: r.data as Blob, vouchers: Number(r.headers['x-voucher-count'] ?? 0) })),
+  getTallyLedgers: () =>
+    api.get('/finance/export/tally/ledgers').then((r) => r.data),
   getReceivables: (params?: Record<string, unknown>) =>
     api.get('/finance/ar', { params }).then((r) => r.data),
   getARSummary: () =>

@@ -25,6 +25,7 @@ router.get('/cost-analysis', financeStaff, validate({ query: noQuery }), costAna
 router.get('/cost-analysis/order/:soId', financeStaff, validate({ params: soIdParams }), costAnalysis.getForOrder)
 router.get('/cost-analysis/report', financeStaff, validate({ query: costReportQuery }), costAnalysis.getReport)
 router.post('/export/tally', requirePermission('finance.export'), validate({ body: tallyExportSchema }), tallyExport.exportXml)
+router.get('/export/tally/ledgers', requirePermission('finance.export'), validate({ query: noQuery }), tallyExport.ledgers)
 
 // Shop costs (salaries, rent, power…) → overhead per day / hour / minute and per machine hour.
 // The summary is also read by the dashboard card and quotes (costing.view).

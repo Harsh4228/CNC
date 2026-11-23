@@ -104,7 +104,7 @@ export const FEATURES: FeatureDef[] = [
   f('finance', 'ar', 'Accounts receivable', ['/finance/ar']),
   f('finance', 'cost-analysis', 'Cost analysis', ['/finance/cost-analysis']),
   f('finance', 'shop-costs', 'Shop costs', ['/finance/shop-costs']),
-  f('finance', 'tally', 'Tally export', [], ['/finance/export']),
+  f('finance', 'tally', 'Tally export', ['/finance/tally'], ['/finance/export']),
 
   // HR
   f('hr', 'attendance', 'Attendance', ['/hr/attendance']),
