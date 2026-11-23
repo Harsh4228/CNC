@@ -76,8 +76,10 @@ export const overrideFirstOffBody = z.object({
 export const sendTaskBody = z.object({
   pieceIds: optPieceIds.optional(),
   vendorId: optUuid.optional(),
-  challanNo: z.string().trim().min(1, 'Enter the challan no.').max(100),
+  /** Blank = the next job-work challan number (JW-…) */
+  challanNo: z.preprocess(v => (v === '' ? undefined : v), z.string().trim().max(100).optional()),
   expectedReturn: optDate.optional(),
+  vehicleNo: z.preprocess(v => (v === '' ? undefined : v), z.string().trim().max(50).optional()),
 })
 
 export const receiveTaskBody = z

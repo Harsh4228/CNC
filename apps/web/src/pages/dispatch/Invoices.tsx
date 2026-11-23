@@ -69,6 +69,11 @@ export default function Invoices() {
           <Button variant="outline" size="sm" onClick={() => navigate(`/dispatch/invoices/${row.original.id}/print`)}>
             <FileText className="mr-1 h-3 w-3" />Print
           </Button>
+          {['SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE'].includes(row.original.status) && (
+            <Button variant="ghost" size="sm" onClick={() => navigate(`/dispatch/credit-notes/new?invoiceId=${row.original.id}`)}>
+              Credit note
+            </Button>
+          )}
           {row.original.status === 'DRAFT' && (
             <Button size="sm" onClick={() => setSendId(row.original.id)}>
               <Send className="mr-1 h-3 w-3" />Send

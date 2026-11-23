@@ -4,10 +4,12 @@ import { validate } from '@/middleware/validate'
 import {
   idParams, poItemParams, poListQuery, createPoSchema, updatePoSchema, poItemSchema,
   receivePoSchema, receiveDirectSchema, grnListQuery, emptyBody,
+  debitNoteListQuery, debitNoteGrnQuery, createDebitNoteSchema, cancelDebitNoteSchema,
 } from './procurement.validation'
 import { purchaseOrderController as po } from './controllers/purchaseOrder.controller'
 import { grnController as grn } from './controllers/grn.controller'
 import { vendorAnalyticsController as vendorAnalytics } from './controllers/vendorAnalytics.controller'
+import { debitNoteController as debitNote } from './controllers/debitNote.controller'
 
 const router = Router()
 
@@ -44,5 +46,13 @@ router.get('/grn/:id', readers, validate({ params: idParams }), grn.get)
 
 router.get('/vendors/:id/po-history', readers, validate({ params: idParams }), vendorAnalytics.poHistory)
 router.get('/vendors/:id/performance', readers, validate({ params: idParams }), vendorAnalytics.performance)
+
+// ─── DEBIT NOTES (to vendors) ────────────────────────────────────────────────
+router.get('/debit-notes', readers, validate({ query: debitNoteListQuery }), debitNote.list)
+router.get('/debit-notes/grn-lines', readers, validate({ query: debitNoteGrnQuery }), debitNote.grnLines)
+router.post('/debit-notes', editors, validate({ body: createDebitNoteSchema }), debitNote.create)
+router.get('/debit-notes/:id', readers, validate({ params: idParams }), debitNote.get)
+router.post('/debit-notes/:id/issue', approvers, validate({ params: idParams, body: emptyBody }), debitNote.issue)
+router.post('/debit-notes/:id/cancel', approvers, validate({ params: idParams, body: cancelDebitNoteSchema }), debitNote.cancel)
 
 export default router

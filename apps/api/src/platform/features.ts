@@ -49,6 +49,7 @@ export const FEATURES: FeatureDef[] = [
   f('procurement', 'purchase-orders', 'Purchase orders', ['/procurement/purchase-orders']),
   f('procurement', 'grn', 'Goods receipt (GRN)', ['/procurement/grn']),
   f('procurement', 'vendors', 'Vendor follow-up', ['/procurement/vendors']),
+  f('procurement', 'debit-notes', 'Debit notes', ['/procurement/debit-notes']),
 
   // Production
   f('production', 'live', 'Live board', ['/production/live', '/live'], ['/production/live']),
@@ -56,6 +57,7 @@ export const FEATURES: FeatureDef[] = [
   f('production', 'job-cards', 'Job cards', ['/production/job-cards']),
   f('production', 'machine-queues', 'Machine queues', ['/production/machine-queues']),
   f('production', 'scheduling', 'Scheduling & capacity', ['/production/scheduling'], ['/production/scheduling', '/production/capacity']),
+  f('production', 'job-work', 'Job work challans & ITC-04', ['/production/job-work']),
 
   // Stores
   f('stores', 'inward', 'Item inward', ['/stores/item-inward'], ['/stores/item-receipts']),
@@ -95,6 +97,8 @@ export const FEATURES: FeatureDef[] = [
   f('dispatch', 'finished-goods', 'Finished goods', ['/dispatch/finished-goods']),
   f('dispatch', 'notes', 'Dispatch notes', ['/dispatch/notes']),
   f('dispatch', 'invoices', 'Invoices', ['/dispatch/invoices']),
+  f('dispatch', 'credit-notes', 'Credit notes', ['/dispatch/credit-notes']),
+  f('dispatch', 'customer-returns', 'Customer returns', ['/dispatch/customer-returns']),
 
   // Finance
   f('finance', 'ar', 'Accounts receivable', ['/finance/ar']),
@@ -103,6 +107,7 @@ export const FEATURES: FeatureDef[] = [
   f('finance', 'tally', 'Tally export', [], ['/finance/export']),
 
   // HR
+  f('hr', 'attendance', 'Attendance', ['/hr/attendance']),
   f('hr', 'productivity', 'Productivity', ['/hr/productivity']),
   f('hr', 'incentives', 'Incentives', ['/hr/incentives']),
   f('hr', 'training', 'Training', ['/hr/training'], ['/hr/training', '/hr/training-records']),

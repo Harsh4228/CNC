@@ -53,3 +53,9 @@ export * from './materialRequests.schema'
 
 // Machine connection: connector keys, latest machine state, state history
 export * from './machineConnect.schema'
+
+// GST credit notes (customers) and debit notes (vendors)
+export * from './gstNotes.schema'
+
+// Job work: delivery challans for outsourced steps and what came back (ITC-04)
+export * from './jobWork.schema'

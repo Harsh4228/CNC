@@ -35,11 +35,11 @@ export const machineStatusCounts = async () => {
   }
 }
 
-/** Sum of (total − paid) over unpaid invoices matching `extra`. */
+/** Sum of (total − paid − credited) over unpaid invoices matching `extra`. */
 export const outstandingAmount = async (...extra: SQL[]) => {
   const [row] = await db
     .select({
-      amount: sql<string>`coalesce(sum(${invoices.totalAmount} - ${invoices.paidAmount}), 0)`,
+      amount: sql<string>`coalesce(sum(${invoices.totalAmount} - ${invoices.paidAmount} - ${invoices.creditedAmount}), 0)`,
       total: count(),
     })
     .from(invoices)

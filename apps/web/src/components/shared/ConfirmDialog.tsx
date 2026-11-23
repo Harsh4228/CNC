@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { AlertTriangle } from 'lucide-react'
+import type { ReactNode } from 'react'
 
 interface ConfirmDialogProps {
   open: boolean
@@ -20,6 +21,8 @@ interface ConfirmDialogProps {
   cancelLabel?: string
   isLoading?: boolean
   variant?: 'default' | 'destructive'
+  /** Extra fields under the description (e.g. a reason box) */
+  children?: ReactNode
 }
 
 export function ConfirmDialog({
@@ -33,6 +36,7 @@ export function ConfirmDialog({
   cancelLabel = 'Cancel',
   isLoading = false,
   variant = 'destructive',
+  children,
 }: ConfirmDialogProps) {
   const handleCancel = () => {
     onCancel?.()
@@ -51,6 +55,7 @@ export function ConfirmDialog({
           </div>
           <DialogDescription className="mt-2 whitespace-pre-line">{description}</DialogDescription>
         </DialogHeader>
+        {children}
         <DialogFooter>
           <Button variant="outline" onClick={handleCancel} disabled={isLoading}>
             {cancelLabel}

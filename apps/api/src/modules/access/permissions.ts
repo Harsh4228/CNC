@@ -174,8 +174,8 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
   {
     module: 'hr', label: 'HR',
     permissions: [
-      { key: 'hr.view', label: 'Employees, productivity, incentives & training', defaults: [M, HR] },
-      { key: 'hr.edit', label: 'Certifications, training records, calculate incentives', defaults: [M, HR] },
+      { key: 'hr.view', label: 'Employees, attendance, productivity, incentives & training', defaults: [M, HR] },
+      { key: 'hr.edit', label: 'Mark attendance, certifications, training records, calculate incentives', defaults: [M, HR] },
       { key: 'hr.employees', label: 'Add / edit employees, their logins & passwords', defaults: [HR] },
       { key: 'hr.approve', label: 'Approve & pay incentives', defaults: [M] },
       { key: 'hr.pii', label: 'See personal data (Aadhaar, bank details, incentive amounts)', defaults: [HR] },

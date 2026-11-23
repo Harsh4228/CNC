@@ -870,6 +870,20 @@ export const procurementApi = {
     api.get(`/procurement/vendors/${vendorId}/po-history`).then((r) => r.data),
   getVendorPerformance: (vendorId: string) =>
     api.get(`/procurement/vendors/${vendorId}/performance`).then((r) => r.data),
+
+  // Debit notes (to vendors)
+  getDebitNotes: (params?: Record<string, unknown>) =>
+    api.get('/procurement/debit-notes', { params }).then((r) => r.data),
+  getDebitNote: (id: string) =>
+    api.get(`/procurement/debit-notes/${id}`).then((r) => r.data),
+  getDebitableGrnLines: (grId: string) =>
+    api.get('/procurement/debit-notes/grn-lines', { params: { grId } }).then((r) => r.data),
+  createDebitNote: (data: unknown) =>
+    api.post('/procurement/debit-notes', data).then((r) => r.data),
+  issueDebitNote: (id: string) =>
+    api.post(`/procurement/debit-notes/${id}/issue`, {}).then((r) => r.data),
+  cancelDebitNote: (id: string, reason?: string) =>
+    api.post(`/procurement/debit-notes/${id}/cancel`, { reason: reason || null }).then((r) => r.data),
 }
 
 // ─── Stores ───────────────────────────────────────────────────────────────────
@@ -1049,8 +1063,18 @@ export const productionApi = {
   overrideFirstOff: (taskId: string, reason: string) =>
     api.post(`/production/tasks/${taskId}/first-off/override`, { reason }).then((r) => r.data),
   /** Outsourced step: pieceIds omitted = all ready pieces */
-  sendTaskToVendor: (taskId: string, data: { pieceIds?: string[]; vendorId?: string | null; challanNo: string; expectedReturn?: string | null }) =>
+  sendTaskToVendor: (taskId: string, data: { pieceIds?: string[]; vendorId?: string | null; challanNo?: string; expectedReturn?: string | null; vehicleNo?: string }) =>
     api.post(`/production/tasks/${taskId}/send`, data).then((r) => r.data),
+
+  // Job work: challans of outsourced steps, ITC-04
+  getJobWorkChallans: (params?: Record<string, unknown>) =>
+    api.get('/production/job-work/challans', { params }).then((r) => r.data),
+  getJobWorkChallan: (id: string) =>
+    api.get(`/production/job-work/challans/${id}`).then((r) => r.data),
+  updateJobWorkChallan: (id: string, data: unknown) =>
+    api.put(`/production/job-work/challans/${id}`, data).then((r) => r.data),
+  getItc04: (from: string, to: string) =>
+    api.get('/production/job-work/itc04', { params: { from, to } }).then((r) => r.data),
   receiveTaskFromVendor: (taskId: string, data: { okPieceIds: string[]; rejectedPieceIds: string[]; reason?: string }) =>
     api.post(`/production/tasks/${taskId}/receive`, data).then((r) => r.data),
 
@@ -1392,6 +1416,32 @@ export const dispatchApi = {
     api.post(`/dispatch/invoices/${id}/cancel`, { reason }).then((r) => r.data),
   recordPayment: (data: unknown) =>
     api.post('/dispatch/invoices/payments', data).then((r) => r.data),
+
+  // Credit notes (to customers, against an invoice)
+  getCreditNotes: (params?: Record<string, unknown>) =>
+    api.get('/dispatch/credit-notes', { params }).then((r) => r.data),
+  getCreditNote: (id: string) =>
+    api.get(`/dispatch/credit-notes/${id}`).then((r) => r.data),
+  getCreditableLines: (invoiceId: string) =>
+    api.get('/dispatch/credit-notes/invoice-lines', { params: { invoiceId } }).then((r) => r.data),
+  createCreditNote: (data: unknown) =>
+    api.post('/dispatch/credit-notes', data).then((r) => r.data),
+  issueCreditNote: (id: string) =>
+    api.post(`/dispatch/credit-notes/${id}/issue`, {}).then((r) => r.data),
+  cancelCreditNote: (id: string, reason?: string) =>
+    api.post(`/dispatch/credit-notes/${id}/cancel`, { reason: reason || null }).then((r) => r.data),
+
+  // Customer returns (goods sent back against a dispatch note)
+  getCustomerReturns: (params?: Record<string, unknown>) =>
+    api.get('/dispatch/customer-returns', { params }).then((r) => r.data),
+  getCustomerReturn: (id: string) =>
+    api.get(`/dispatch/customer-returns/${id}`).then((r) => r.data),
+  getReturnableLines: (dnId: string) =>
+    api.get('/dispatch/customer-returns/dispatch-lines', { params: { dnId } }).then((r) => r.data),
+  createCustomerReturn: (data: unknown) =>
+    api.post('/dispatch/customer-returns', data).then((r) => r.data),
+  decideCustomerReturn: (id: string, lines: { id: string; okQty: number; reworkQty: number; scrapQty: number; replaceQty: number }[]) =>
+    api.post(`/dispatch/customer-returns/${id}/decide`, { lines }).then((r) => r.data),
 }
 
 // ─── Finance ──────────────────────────────────────────────────────────────────
@@ -1477,6 +1527,26 @@ export const hrApi = {
     api.delete(`/hr/training/${id}`).then((r) => r.data),
   getExpiringTraining: () =>
     api.get('/hr/training/expiring').then((r) => r.data),
+
+  /** Attendance register of one plant day (marks + first / last tablet activity) */
+  getAttendanceDay: (date: string) =>
+    api.get('/hr/attendance', { params: { date } }).then((r) => r.data),
+  /** Saves the changed rows of one day; status null removes a mark */
+  saveAttendance: (data: { date: string; entries: AttendanceEntryInput[] }) =>
+    api.put('/hr/attendance', data).then((r) => r.data),
+  getAttendanceSummary: (month: number, year: number) =>
+    api.get('/hr/attendance/summary', { params: { month, year } }).then((r) => r.data),
+}
+
+export type AttendanceStatus = 'PRESENT' | 'HALF_DAY' | 'ABSENT' | 'LEAVE' | 'WEEK_OFF' | 'HOLIDAY'
+export interface AttendanceEntryInput {
+  employeeId: string
+  status: AttendanceStatus | null
+  inTime?: string | null
+  outTime?: string | null
+  overtimeMin?: number
+  notes?: string | null
+  source?: 'MANUAL' | 'TABLET'
 }
 
 // ─── Safety ───────────────────────────────────────────────────────────────────

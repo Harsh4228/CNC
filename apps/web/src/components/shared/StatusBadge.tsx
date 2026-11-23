@@ -35,6 +35,8 @@ const statusConfig: Record<string, { label: string; className: string }> = {
   DUE_SOON: { label: 'Due Soon', className: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
   EXPIRING_SOON: { label: 'Expiring Soon', className: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
   DRAFT: { label: 'Draft', className: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
+  ISSUED: { label: 'Issued', className: 'bg-blue-100 text-blue-800 border-blue-200' },
+  AWAITING_DECISION: { label: 'Waiting for decision', className: 'bg-amber-100 text-amber-900 border-amber-200' },
   CALCULATED: { label: 'Calculated', className: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
   PARTIAL: { label: 'Partial', className: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
 

@@ -109,3 +109,60 @@ export type InvoiceListQuery = z.infer<typeof invoiceListQuery>
 export type CreateInvoice = z.infer<typeof createInvoiceSchema>
 export type UpdateInvoice = z.infer<typeof updateInvoiceSchema>
 export type RecordPayment = z.infer<typeof recordPaymentSchema>
+
+// ── CREDIT NOTES ─────────────────────────────────────────────────────────────
+export const creditNoteListQuery = listQueryWith({
+  status: z.enum(['DRAFT', 'ISSUED', 'CANCELLED']).optional(),
+  invoiceId: uuid.optional(),
+  customerId: uuid.optional(),
+})
+export const creditNoteInvoiceQuery = z.object({ invoiceId: uuid })
+
+export const createCreditNoteSchema = z.object({
+  invoiceId: uuid,
+  customerReturnId: optUuid.optional(),
+  noteDate: optDate,
+  reason: z.enum(['GOODS_RETURNED', 'QUALITY_REJECTION', 'RATE_DIFFERENCE', 'DISCOUNT', 'SHORT_SUPPLY', 'OTHER']),
+  notes: optText(2000),
+  lines: z.array(z.object({
+    invoiceItemId: uuid,
+    qty: z.coerce.number().positive('Quantity must be more than 0').max(1e9),
+    /** Credit per unit (₹): the invoice rate for goods, the reduction for a rate difference */
+    unitPrice: z.coerce.number().positive('Credit per piece must be more than 0').max(1e9),
+  })).min(1, 'Pick at least one invoice line').max(200)
+    .refine(l => new Set(l.map(x => x.invoiceItemId)).size === l.length, 'An invoice line appears twice'),
+})
+export const cancelNoteSchema = z.object({ reason: optText(1000) })
+
+export type CreditNoteListQuery = z.infer<typeof creditNoteListQuery>
+export type CreateCreditNote = z.infer<typeof createCreditNoteSchema>
+
+// ── CUSTOMER RETURNS ─────────────────────────────────────────────────────────
+export const customerReturnListQuery = listQueryWith({
+  status: z.enum(['OPEN', 'CLOSED']).optional(),
+  customerId: uuid.optional(),
+})
+export const returnDispatchQuery = z.object({ dnId: uuid })
+const pieces = z.coerce.number().min(0, 'Cannot be negative').max(1e9)
+export const createCustomerReturnSchema = z.object({
+  dnId: uuid,
+  complaintId: optUuid.optional(),
+  receivedAt: optDate,
+  customerRef: optText(100),
+  vehicleNo: optText(50),
+  notes: optText(2000),
+  lines: z.array(z.object({
+    dispatchItemId: uuid,
+    qty: z.coerce.number().positive('Quantity must be more than 0').max(1e9),
+    reason: optText(1000),
+  })).min(1, 'Enter what came back').max(200)
+    .refine(l => new Set(l.map(x => x.dispatchItemId)).size === l.length, 'A line appears twice'),
+})
+export const decideCustomerReturnSchema = z.object({
+  lines: z.array(z.object({ id: uuid, okQty: pieces, reworkQty: pieces, scrapQty: pieces, replaceQty: pieces }))
+    .min(1, 'Decide at least one line').max(200)
+    .refine(l => new Set(l.map(x => x.id)).size === l.length, 'A line appears twice'),
+})
+export type CustomerReturnListQuery = z.infer<typeof customerReturnListQuery>
+export type CreateCustomerReturn = z.infer<typeof createCustomerReturnSchema>
+export type DecideCustomerReturn = z.infer<typeof decideCustomerReturnSchema>

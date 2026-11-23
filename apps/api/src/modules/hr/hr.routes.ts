@@ -5,7 +5,7 @@ import {
   idParams, employeeIdParams, productivityQuery, incentiveListQuery, calculateIncentivesSchema, emptyBody,
   trainingListQuery, createTrainingSchema, updateTrainingSchema,
   employeeListQuery, createEmployeeSchema, updateEmployeeSchema, createEmployeeLoginSchema, setEmployeePasswordSchema,
-  createCertificationSchema, certParams,
+  createCertificationSchema, certParams, attendanceDayQuery, attendanceMonthQuery, saveAttendanceSchema,
 } from './hr.validation'
 import { employeeController as employee } from './controllers/employee.controller'
 import { tabletPinSchema } from '@/utils/validation'
@@ -13,6 +13,7 @@ import { productivityController as productivity } from './controllers/productivi
 import { incentiveController as incentive } from './controllers/incentive.controller'
 import { trainingController as training } from './controllers/training.controller'
 import { certificationController as certification } from './controllers/certification.controller'
+import { attendanceController as attendanceCtl } from './controllers/attendance.controller'
 
 const router = Router()
 
@@ -58,6 +59,11 @@ router.post('/training', hrWrite, validate({ body: createTrainingSchema }), trai
 router.get('/training/:id', hrStaff, validate({ params: idParams }), training.get)
 router.put('/training/:id', hrWrite, validate({ params: idParams, body: updateTrainingSchema }), training.update)
 router.delete('/training/:id', hrWrite, validate({ params: idParams }), training.remove)
+
+// Daily attendance register + month summary (HR → Attendance)
+router.get('/attendance', hrStaff, validate({ query: attendanceDayQuery }), attendanceCtl.day)
+router.put('/attendance', hrWrite, validate({ body: saveAttendanceSchema }), attendanceCtl.save)
+router.get('/attendance/summary', hrStaff, validate({ query: attendanceMonthQuery }), attendanceCtl.summary)
 
 router.get('/certifications-expiring', hrStaff, validate({ query: emptyBody }), certification.expiring)
 

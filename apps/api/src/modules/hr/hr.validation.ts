@@ -146,3 +146,35 @@ export const createCertificationSchema = z.object({
 export type CreateEmployee = z.infer<typeof createEmployeeSchema>
 export type UpdateEmployee = z.infer<typeof updateEmployeeSchema>
 export type CreateEmployeeLogin = z.infer<typeof createEmployeeLoginSchema>
+
+// ── Attendance ───────────────────────────────────────────────────────────────
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-11-23')
+  .refine(v => !Number.isNaN(Date.parse(v)), 'Not a real date')
+const clockTime = z.preprocess(
+  v => (v === '' || v === undefined ? null : v),
+  z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 08:30').nullable(),
+)
+
+export const attendanceDayQuery = z.object({ date: isoDay })
+export const attendanceMonthQuery = z.object({ month, year })
+
+/** One row of the day register. status null = remove the mark. */
+const attendanceEntry = z.object({
+  employeeId: uuid,
+  status: z.enum(['PRESENT', 'HALF_DAY', 'ABSENT', 'LEAVE', 'WEEK_OFF', 'HOLIDAY']).nullable(),
+  inTime: clockTime.optional(),
+  outTime: clockTime.optional(),
+  overtimeMin: z.coerce.number().int().min(0, 'Overtime cannot be negative').max(1440, 'Overtime is at most 24 hours').default(0),
+  notes: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(255).nullable()).optional(),
+  /** TABLET when the row was filled from the operator's tablet activity and saved unchanged */
+  source: z.enum(['MANUAL', 'TABLET']).default('MANUAL'),
+})
+
+export const saveAttendanceSchema = z.object({
+  date: isoDay,
+  entries: z.array(attendanceEntry).min(1, 'Nothing to save').max(2000)
+    .refine(list => new Set(list.map(e => e.employeeId)).size === list.length, 'An employee appears twice'),
+})
+
+export type AttendanceEntry = z.infer<typeof attendanceEntry>
+export type SaveAttendanceInput = z.infer<typeof saveAttendanceSchema>

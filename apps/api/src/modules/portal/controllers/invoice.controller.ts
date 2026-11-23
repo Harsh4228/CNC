@@ -22,13 +22,14 @@ export const invoiceController = {
           taxAmount: invoices.taxAmount,
           totalAmount: invoices.totalAmount,
           paidAmount: invoices.paidAmount,
+          creditedAmount: invoices.creditedAmount,
           status: invoices.status,
         })
         .from(invoices)
         .leftJoin(salesOrders, eq(invoices.soId, salesOrders.id))
         .where(and(eq(invoices.customerId, customerId), notInArray(invoices.status, ['DRAFT', 'CANCELLED'])))
         .orderBy(desc(invoices.invoiceDate))
-      success(res, rows.map(r => ({ ...r, balanceDue: round(num(r.totalAmount) - num(r.paidAmount)) })))
+      success(res, rows.map(r => ({ ...r, balanceDue: round(num(r.totalAmount) - num(r.paidAmount) - num(r.creditedAmount)) })))
     } catch (err) { next(err) }
   },
 }

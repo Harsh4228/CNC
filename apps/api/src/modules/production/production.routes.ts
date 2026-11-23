@@ -5,6 +5,7 @@ import { z } from 'zod'
 import {
   workOrderParams, jobCardParams, inspectionSheetQuery, jobCardParams2, skipOperationsBody, finishAfterBody, addOperationBody, holdOperationBody, createWorkOrderBody, updateWorkOrderBody, cancelWorkOrderBody,
   listWorkOrdersQuery, stockToPlanQuery, listJobCardsQuery, assignJobCardBody, updateJobCardBody, schedulingQuery, createLotBody,
+  jobWorkListQuery, updateChallanBody, itc04Query,
 } from './production.validation'
 import {
   taskParams, assignTaskBody, splitTaskBody, distributeTaskBody, planMachinesBody, movePiecesBody, mergeTaskBody, machineQueuesQuery, reorderQueueBody,
@@ -16,6 +17,7 @@ import { lotController as lot } from './controllers/lot.controller'
 import { schedulingController as scheduling } from './controllers/scheduling.controller'
 import { taskController } from './controllers/task.controller'
 import { liveController } from './controllers/live.controller'
+import { jobWorkController as jobWork } from './controllers/jobWork.controller'
 
 const router = Router()
 
@@ -27,6 +29,12 @@ const viewer = requirePermission('production.view')
 const woId = validate({ params: workOrderParams })
 const jcId = validate({ params: jobCardParams })
 const task = <T extends z.ZodTypeAny>(body: T) => validate({ params: taskParams, body })
+
+// ── Job work: challans of outsourced steps, ITC-04 ───────────────────────────
+router.get('/job-work/challans', viewer, validate({ query: jobWorkListQuery }), jobWork.list)
+router.get('/job-work/itc04', viewer, validate({ query: itc04Query }), jobWork.itc04)
+router.get('/job-work/challans/:id', viewer, validate({ params: z.object({ id: z.string().uuid() }) }), jobWork.get)
+router.put('/job-work/challans/:id', planner, validate({ params: z.object({ id: z.string().uuid() }), body: updateChallanBody }), jobWork.update)
 
 // ── Live machine board ───────────────────────────────────────────────────────
 // Also on the management dashboard (Machines now): readable with the dashboard right too

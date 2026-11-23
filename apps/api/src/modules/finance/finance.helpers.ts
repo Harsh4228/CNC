@@ -9,4 +9,5 @@ export const whereOf = (conditions: (SQL | undefined)[]) => {
   return c.length ? and(...c) : undefined
 }
 
-export const balanceSql = sql`(${invoices.totalAmount} - ${invoices.paidAmount})`
+/** What the customer still owes: issued credit notes lower it like payments do */
+export const balanceSql = sql`(${invoices.totalAmount} - ${invoices.paidAmount} - ${invoices.creditedAmount})`

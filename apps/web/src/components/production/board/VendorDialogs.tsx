@@ -40,10 +40,10 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
 
   const send = useMutation({
     mutationFn: () => productionApi.sendTaskToVendor(task!.id, {
-      pieceIds: [...picked], vendorId: vendorId || null, challanNo: challanNo.trim(), expectedReturn: expectedReturn || null,
+      pieceIds: [...picked], vendorId: vendorId || null, challanNo: challanNo.trim() || undefined, expectedReturn: expectedReturn || null,
     }),
-    onSuccess: (r: { sent?: number; vendor?: { name?: string } }) => {
-      toast({ title: `${r?.sent ?? picked.size} pcs sent${r?.vendor?.name ? ` to ${r.vendor.name}` : ''}`, description: `Challan ${challanNo.trim()}` })
+    onSuccess: (r: { sent?: number; vendor?: { name?: string }; challanNo?: string }) => {
+      toast({ title: `${r?.sent ?? picked.size} pcs sent${r?.vendor?.name ? ` to ${r.vendor.name}` : ''}`, description: `Job-work challan ${r?.challanNo ?? challanNo.trim()} — print it from Production → Job work` })
       refresh()
       onClose()
     },
@@ -55,7 +55,7 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
       description={task ? `Op ${task.sequence}${task.operationName ? ` · ${task.operationName}` : ''}. Pieces must be OK at the previous operation to be sent.` : undefined}
       footer={<>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button onClick={() => send.mutate()} disabled={send.isPending || !picked.size || !challanNo.trim() || !vendorId}>
+        <Button onClick={() => send.mutate()} disabled={send.isPending || !picked.size || !vendorId}>
           {send.isPending ? 'Sending…' : `Send ${picked.size || ''} pcs`}
         </Button>
       </>}>
@@ -64,8 +64,8 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
           <FormField label="Vendor" required className="sm:col-span-3">
             <VendorCombobox value={vendorId} onChange={setVendorId} addNew />
           </FormField>
-          <FormField label="Challan no." required>
-            <Input value={challanNo} onChange={(e) => setChallanNo(e.target.value)} placeholder="DC-…" />
+          <FormField label="Challan no." hint="Blank = next number (JW-…)">
+            <Input value={challanNo} maxLength={100} onChange={(e) => setChallanNo(e.target.value)} placeholder="Automatic" />
           </FormField>
           <FormField label="Expected return">
             <Input type="date" value={expectedReturn} onChange={(e) => setExpectedReturn(e.target.value)} />

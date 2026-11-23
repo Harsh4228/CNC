@@ -142,3 +142,22 @@ export const createLotBody = z.object({
   /** More pieces than the work order (planners only) */
   allowExcess: z.boolean().optional(),
 })
+
+// ── Job work (challans of outsourced steps, ITC-04) ──────────────────────────
+export const jobWorkListQuery = listQueryWith({
+  status: z.enum(['OPEN', 'CLOSED']).optional(),
+  vendorId: uuid.optional(),
+})
+export const updateChallanBody = z.object({
+  valuePerPiece: z.coerce.number().min(0, 'Value cannot be negative').max(1e9).optional(),
+  taxPct: z.coerce.number().min(0).max(100).optional(),
+  hsnCode: z.preprocess(v => (v === '' ? null : v), z.string().trim().regex(/^\d{4,8}$/, 'HSN is 4 to 8 digits').nullable()).optional(),
+  vehicleNo: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(50).nullable()).optional(),
+  notes: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(2000).nullable()).optional(),
+})
+export const itc04Query = z.object({ from: z.coerce.date(), to: z.coerce.date() })
+  .refine(v => v.from <= v.to, { path: ['to'], message: 'The end date is before the start date' })
+  .refine(v => v.to.getTime() - v.from.getTime() <= 366 * 86_400_000, { path: ['to'], message: 'Choose at most one year' })
+export type JobWorkListQuery = z.infer<typeof jobWorkListQuery>
+export type UpdateChallan = z.infer<typeof updateChallanBody>
+export type Itc04Query = z.infer<typeof itc04Query>

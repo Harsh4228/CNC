@@ -53,8 +53,8 @@ const shapeReceivables = (a?: ReceivableAgg) => ({
 })
 
 /** Per-invoice computed fields the AR pages display. */
-const withBalance = <T extends { totalAmount: string; paidAmount: string; dueDate: Date | null; status: string }>(inv: T, now = new Date()) => {
-  const balanceDue = round2(Number(inv.totalAmount) - Number(inv.paidAmount))
+const withBalance = <T extends { totalAmount: string; paidAmount: string; creditedAmount?: string; dueDate: Date | null; status: string }>(inv: T, now = new Date()) => {
+  const balanceDue = round2(Number(inv.totalAmount) - Number(inv.paidAmount) - Number(inv.creditedAmount ?? 0))
   const open = inv.status !== 'PAID' && inv.status !== 'CANCELLED'
   const isOverdue = open && !!inv.dueDate && inv.dueDate < now
   const daysOverdue = isOverdue ? Math.floor((now.getTime() - inv.dueDate!.getTime()) / DAY_MS) : 0
@@ -88,6 +88,7 @@ export const receivableController = {
           dueDate: invoices.dueDate,
           totalAmount: invoices.totalAmount,
           paidAmount: invoices.paidAmount,
+          creditedAmount: invoices.creditedAmount,
           status: invoices.status,
           customerName: customers.name,
         })
@@ -129,7 +130,7 @@ export const receivableController = {
       const data: RecordPaymentInput & { createdBy?: string } = { ...req.body, createdBy: req.user?.userId }
       const result = await db.transaction(async (tx) => {
         const [inv] = await tx
-          .select({ id: invoices.id, status: invoices.status, totalAmount: invoices.totalAmount, paidAmount: invoices.paidAmount })
+          .select({ id: invoices.id, status: invoices.status, totalAmount: invoices.totalAmount, paidAmount: invoices.paidAmount, creditedAmount: invoices.creditedAmount })
           .from(invoices)
           .where(eq(invoices.id, data.invoiceId))
           .for('update')
@@ -141,7 +142,7 @@ export const receivableController = {
         // Work in paise to avoid floating-point drift
         const toPaise = (v: string | number) => Math.round(Number(v) * 100)
         const amountP = toPaise(data.amount)
-        const balanceP = toPaise(inv.totalAmount) - toPaise(inv.paidAmount)
+        const balanceP = toPaise(inv.totalAmount) - toPaise(inv.paidAmount) - toPaise(inv.creditedAmount)
         if (amountP <= 0) throw new AppError('Payment amount must be greater than zero', 400)
         if (amountP > balanceP) {
           throw new AppError(`Payment amount (${(amountP / 100).toFixed(2)}) exceeds balance due (${(balanceP / 100).toFixed(2)})`, 400)
@@ -165,7 +166,7 @@ export const receivableController = {
         })
 
         const newPaidP = toPaise(inv.paidAmount) + amountP
-        const invoiceStatus = newPaidP >= toPaise(inv.totalAmount) ? 'PAID' as const : 'PARTIALLY_PAID' as const
+        const invoiceStatus = newPaidP + toPaise(inv.creditedAmount) >= toPaise(inv.totalAmount) ? 'PAID' as const : 'PARTIALLY_PAID' as const
         await tx.update(invoices)
           .set({ paidAmount: (newPaidP / 100).toFixed(2), status: invoiceStatus })
           .where(eq(invoices.id, data.invoiceId))
@@ -174,7 +175,7 @@ export const receivableController = {
           payment,
           invoiceStatus,
           paidAmount: newPaidP / 100,
-          balanceDue: (toPaise(inv.totalAmount) - newPaidP) / 100,
+          balanceDue: (toPaise(inv.totalAmount) - newPaidP - toPaise(inv.creditedAmount)) / 100,
         }
       })
       success(res, result, 'Payment recorded')
@@ -199,6 +200,7 @@ export const receivableController = {
           dueDate: invoices.dueDate,
           totalAmount: invoices.totalAmount,
           paidAmount: invoices.paidAmount,
+          creditedAmount: invoices.creditedAmount,
           status: invoices.status,
         })
         .from(invoices)

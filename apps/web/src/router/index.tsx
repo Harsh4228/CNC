@@ -118,6 +118,14 @@ export const router = createBrowserRouter([
         element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/InvoicePrint'))}</ProtectedRoute>,
       },
       {
+        path: '/dispatch/credit-notes/:id/print',
+        element: <ProtectedRoute module="finance">{lp(() => import('@/pages/dispatch/CreditNotePrint'))}</ProtectedRoute>,
+      },
+      {
+        path: '/procurement/debit-notes/:id/print',
+        element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/DebitNotePrint'))}</ProtectedRoute>,
+      },
+      {
         path: '/sales/quotations/:id/print',
         element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/QuotationPrint'))}</ProtectedRoute>,
       },
@@ -421,6 +429,8 @@ export const router = createBrowserRouter([
           { path: 'procurement/purchase-orders/:id', element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/PurchaseOrderDetail'))}</ProtectedRoute> },
           { path: 'procurement/grn',                 element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/GoodsReceipt'))}</ProtectedRoute> },
           { path: 'procurement/grn/new',             element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/DirectReceiptForm'))}</ProtectedRoute> },
+          { path: 'procurement/debit-notes',         element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/DebitNotes'))}</ProtectedRoute> },
+          { path: 'procurement/debit-notes/new',     element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/DebitNoteForm'))}</ProtectedRoute> },
           { path: 'procurement/vendors',             element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/Vendors'))}</ProtectedRoute> },
           { path: 'procurement/vendors/new',         element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/VendorForm'))}</ProtectedRoute> },
           { path: 'procurement/vendors/:id/edit',    element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/VendorForm'))}</ProtectedRoute> },
@@ -497,6 +507,11 @@ export const router = createBrowserRouter([
           { path: 'dispatch/notes/new', element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/DispatchNoteForm'))}</ProtectedRoute> },
           { path: 'dispatch/notes',          element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/DispatchNotes'))}</ProtectedRoute> },
           { path: 'dispatch/invoices/new', element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/InvoiceForm'))}</ProtectedRoute> },
+          { path: 'dispatch/customer-returns',     element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/CustomerReturns'))}</ProtectedRoute> },
+          { path: 'dispatch/customer-returns/new', element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/CustomerReturnForm'))}</ProtectedRoute> },
+          { path: 'dispatch/customer-returns/:id', element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/CustomerReturnDetail'))}</ProtectedRoute> },
+          { path: 'dispatch/credit-notes/new', element: <ProtectedRoute module="finance">{lp(() => import('@/pages/dispatch/CreditNoteForm'))}</ProtectedRoute> },
+          { path: 'dispatch/credit-notes',   element: <ProtectedRoute module="finance">{lp(() => import('@/pages/dispatch/CreditNotes'))}</ProtectedRoute> },
           { path: 'dispatch/invoices',       element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/Invoices'))}</ProtectedRoute> },
 
           // ── Finance ────────────────────────────────────────────────────
@@ -506,6 +521,7 @@ export const router = createBrowserRouter([
 
           // ── HR ─────────────────────────────────────────────────────────
           { path: 'hr/employees',    element: <ProtectedRoute module="hr/employees">{lp(() => import('@/pages/hr/Employees'))}</ProtectedRoute> },
+          { path: 'hr/attendance',   element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/Attendance'))}</ProtectedRoute> },
           { path: 'hr/productivity', element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/EmployeeProductivity'))}</ProtectedRoute> },
           { path: 'hr/incentives',   element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/IncentiveCalculation'))}</ProtectedRoute> },
           { path: 'hr/training/new', element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/TrainingRecordForm'))}</ProtectedRoute> },

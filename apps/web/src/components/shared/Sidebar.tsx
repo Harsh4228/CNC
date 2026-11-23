@@ -8,7 +8,7 @@ import {
   Receipt, DollarSign, BarChart3, UserCog, Shield, ChevronDown,
   Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu,
   Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet, Monitor,
-  PanelLeftClose, PanelLeftOpen, ClipboardList, X,
+  PanelLeftClose, PanelLeftOpen, ClipboardList, X, CalendarCheck, Undo2,
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
@@ -85,6 +85,7 @@ const navGroups: NavGroup[] = [
         children: [
           { label: 'Purchase Orders', href: '/procurement/purchase-orders', icon: ReceiptText, module: 'procurement' },
           { label: 'Goods Receipt',   href: '/procurement/grn',             icon: Truck,       module: 'procurement' },
+          { label: 'Debit Notes',     href: '/procurement/debit-notes',     icon: FileText,    module: 'procurement' },
           { label: 'Vendors',         href: '/procurement/vendors',         icon: Users,       module: 'procurement' },
         ],
       },
@@ -168,6 +169,8 @@ const navGroups: NavGroup[] = [
           { label: 'Finished Goods', href: '/dispatch/finished-goods', icon: Box,      module: 'dispatch' },
           { label: 'Dispatch Notes', href: '/dispatch/notes',          icon: FileText, module: 'dispatch' },
           { label: 'Invoices',       href: '/dispatch/invoices',       icon: Receipt,  module: 'dispatch' },
+          { label: 'Customer Returns', href: '/dispatch/customer-returns', icon: Undo2,  module: 'dispatch' },
+          { label: 'Credit Notes',   href: '/dispatch/credit-notes',   icon: ReceiptText, module: 'finance' },
         ],
       },
       {
@@ -182,6 +185,7 @@ const navGroups: NavGroup[] = [
         label: 'HR', icon: UserCog, module: 'hr/employees',
         children: [
           { label: 'Employees',   href: '/hr/employees',   icon: UserCheck,  module: 'hr/employees' },
+          { label: 'Attendance',  href: '/hr/attendance',  icon: CalendarCheck, module: 'hr' },
           { label: 'Productivity',href: '/hr/productivity', icon: TrendingUp, module: 'hr' },
           { label: 'Incentives',  href: '/hr/incentives',  icon: DollarSign, module: 'hr' },
           { label: 'Training',    href: '/hr/training',    icon: BookOpen,   module: 'hr' },

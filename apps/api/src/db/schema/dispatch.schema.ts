@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, timestamp, pgEnum,
-  numeric, integer, text, boolean
+  numeric, integer, text, boolean, index
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { items, customers } from './master.schema'
@@ -70,6 +70,8 @@ export const invoices = pgTable('invoices', {
   discountAmount: numeric('discount_amount', { precision: 14, scale: 2 }).notNull().default('0'),
   totalAmount: numeric('total_amount', { precision: 14, scale: 2 }).notNull(),
   paidAmount: numeric('paid_amount', { precision: 14, scale: 2 }).notNull().default('0'),
+  /** Total of the ISSUED credit notes against this invoice: balance due = total − paid − credited */
+  creditedAmount: numeric('credited_amount', { precision: 14, scale: 2 }).notNull().default('0'),
   status: invoiceStatusEnum('status').notNull().default('DRAFT'),
   notes: text('notes'),
   createdBy: uuid('created_by'),
@@ -117,3 +119,59 @@ export type FinishedGood = typeof finishedGoods.$inferSelect
 export type DispatchNote = typeof dispatchNotes.$inferSelect
 export type Invoice = typeof invoices.$inferSelect
 export type Payment = typeof payments.$inferSelect
+
+/**
+ * Goods a customer sent back (Dispatch → Customer returns). Each line is one dispatched line; once inspected it is
+ * decided: how many go back to stock as good, how many are held for rework, how many are scrapped — and,
+ * commercially, how many will be replaced (the sales order line is re-opened for them) and the rest credited
+ * through a credit note that points at this return.
+ */
+export const customerReturnStatusEnum = pgEnum('customer_return_status', ['OPEN', 'CLOSED'])
+
+export const customerReturns = pgTable('customer_returns', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  returnNo: varchar('return_no', { length: 50 }).notNull().unique(),
+  customerId: uuid('customer_id').notNull().references(() => customers.id),
+  dnId: uuid('dn_id').notNull().references(() => dispatchNotes.id),
+  complaintId: uuid('complaint_id'),
+  receivedAt: timestamp('received_at').notNull(),
+  /** The customer's rejection note / return challan number */
+  customerRef: varchar('customer_ref', { length: 100 }),
+  vehicleNo: varchar('vehicle_no', { length: 50 }),
+  status: customerReturnStatusEnum('status').notNull().default('OPEN'),
+  notes: text('notes'),
+  createdBy: uuid('created_by'),
+  closedAt: timestamp('closed_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  customerIdx: index('customer_returns_customer_idx').on(t.customerId),
+  dnIdx: index('customer_returns_dn_idx').on(t.dnId),
+  complaintIdx: index('customer_returns_complaint_idx').on(t.complaintId),
+}))
+
+export const customerReturnItems = pgTable('customer_return_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  returnId: uuid('return_id').notNull().references(() => customerReturns.id, { onDelete: 'cascade' }),
+  dispatchItemId: uuid('dispatch_item_id').notNull().references(() => dispatchItems.id),
+  itemId: uuid('item_id').notNull().references(() => items.id),
+  qtyReceived: numeric('qty_received', { precision: 12, scale: 3 }).notNull(),
+  reason: text('reason'),
+  /** Set when inspected and decided; the three add up to qty_received */
+  okQty: numeric('ok_qty', { precision: 12, scale: 3 }),
+  reworkQty: numeric('rework_qty', { precision: 12, scale: 3 }),
+  scrapQty: numeric('scrap_qty', { precision: 12, scale: 3 }),
+  /** Of the received pieces, how many the customer gets again (the order line re-opens for them) */
+  replaceQty: numeric('replace_qty', { precision: 12, scale: 3 }),
+  /** Stock rows made by the decision: good pieces (available) and rework pieces (on hold) */
+  okStockId: uuid('ok_stock_id').references(() => finishedGoods.id),
+  reworkStockId: uuid('rework_stock_id').references(() => finishedGoods.id),
+  /** Scrap ledger row of the scrapped pieces (null when the item has no weight / scrap type) */
+  scrapLedgerId: uuid('scrap_ledger_id'),
+  decidedBy: uuid('decided_by'),
+  decidedAt: timestamp('decided_at'),
+}, (t) => ({
+  returnIdx: index('customer_return_items_return_idx').on(t.returnId),
+  dispatchItemIdx: index('customer_return_items_dispatch_item_idx').on(t.dispatchItemId),
+}))
+
+export type CustomerReturn = typeof customerReturns.$inferSelect

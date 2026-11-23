@@ -6,10 +6,14 @@ import {
   dispatchNoteListQuery, createDispatchNoteSchema, updateDispatchNoteSchema,
   invoiceListQuery, createInvoiceSchema, updateInvoiceSchema, cancelInvoiceSchema,
   recordPaymentSchema, recordPaymentWithInvoiceSchema,
+  creditNoteListQuery, creditNoteInvoiceQuery, createCreditNoteSchema, cancelNoteSchema,
+  customerReturnListQuery, returnDispatchQuery, createCustomerReturnSchema, decideCustomerReturnSchema,
 } from './dispatch.validation'
 import { finishedGoodsController as fg } from './controllers/finishedGoods.controller'
 import { dispatchNoteController as dispatchNote } from './controllers/dispatchNote.controller'
 import { invoiceController as invoice } from './controllers/invoice.controller'
+import { creditNoteController as creditNote } from './controllers/creditNote.controller'
+import { customerReturnController as customerReturn } from './controllers/customerReturn.controller'
 
 const router = Router()
 
@@ -49,5 +53,20 @@ router.put('/invoices/:id', FINANCE_WRITE, validate({ params: idParams, body: up
 router.post('/invoices/:id/send', FINANCE_WRITE, validate({ params: idParams, body: emptyObject }), invoice.send)
 router.post('/invoices/:id/cancel', FINANCE_WRITE, validate({ params: idParams, body: cancelInvoiceSchema }), invoice.cancel)
 router.post('/invoices/:id/record-payment', FINANCE_WRITE, validate({ params: idParams, body: recordPaymentSchema }), invoice.recordPayment)
+
+// CREDIT NOTES (to customers, against an invoice) — money documents: finance permissions like invoices
+router.get('/credit-notes', FINANCE, validate({ query: creditNoteListQuery }), creditNote.list)
+router.get('/credit-notes/invoice-lines', FINANCE, validate({ query: creditNoteInvoiceQuery }), creditNote.invoiceLines)
+router.post('/credit-notes', FINANCE_WRITE, validate({ body: createCreditNoteSchema }), creditNote.create)
+router.get('/credit-notes/:id', FINANCE, validate({ params: idParams }), creditNote.get)
+router.post('/credit-notes/:id/issue', FINANCE_WRITE, validate({ params: idParams, body: emptyObject }), creditNote.issue)
+router.post('/credit-notes/:id/cancel', FINANCE_WRITE, validate({ params: idParams, body: cancelNoteSchema }), creditNote.cancel)
+
+// CUSTOMER RETURNS — goods back from a customer; stock and scrap move, so dispatch permissions
+router.get('/customer-returns', DISPATCH_READ, validate({ query: customerReturnListQuery }), customerReturn.list)
+router.get('/customer-returns/dispatch-lines', DISPATCH_READ, validate({ query: returnDispatchQuery }), customerReturn.dispatchLines)
+router.post('/customer-returns', DISPATCH_WRITE, validate({ body: createCustomerReturnSchema }), customerReturn.create)
+router.get('/customer-returns/:id', DISPATCH_READ, validate({ params: idParams }), customerReturn.get)
+router.post('/customer-returns/:id/decide', DISPATCH_WRITE, validate({ params: idParams, body: decideCustomerReturnSchema }), customerReturn.decide)
 
 export default router

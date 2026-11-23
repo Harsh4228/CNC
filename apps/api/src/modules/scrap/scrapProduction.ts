@@ -61,4 +61,29 @@ export const bookScrapForCompletedWorkOrder = async (tx: Tx, woId: string, userI
   return { booked: true, machiningKg, rejectionKg, scrapTypeId: mat.scrapTypeId }
 }
 
+/**
+ * Finished pieces scrapped after they came back from a customer: they weigh their FINISH weight (they were machined),
+ * booked as rejection scrap of the item's raw-material scrap type. No work order is linked: the work order's own
+ * scrap was booked when it completed (one PRODUCED row per work order and source).
+ */
+export const bookReturnedScrap = async (tx: Tx, r: { itemId: string; soId: string | null; pieces: number; userId: string | null; notes: string }):
+  Promise<{ booked: true; ledgerId: string; kg: number } | { booked: false; reason: string }> => {
+  const [item] = await tx.select({ code: items.code, finishKg: items.weightKg, rawMaterialId: items.rawMaterialId })
+    .from(items).where(eq(items.id, r.itemId)).limit(1)
+  if (!item) return { booked: false, reason: 'item not found' }
+  const finishKg = Number(item.finishKg)
+  if (!(finishKg > 0)) return { booked: false, reason: `${item.code} has no finish weight` }
+  const materialId = await rawMaterialOf(tx, r.itemId, item.rawMaterialId)
+  if (!materialId) return { booked: false, reason: `${item.code} has no raw material` }
+  const [mat] = await tx.select({ code: materials.code, scrapTypeId: materials.scrapTypeId }).from(materials).where(eq(materials.id, materialId)).limit(1)
+  if (!mat?.scrapTypeId) return { booked: false, reason: `${mat?.code ?? 'the material'} has no scrap type` }
+  const kg = Math.round(finishKg * r.pieces * 1000) / 1000
+  await scrapOnHand(tx, mat.scrapTypeId, true)
+  const row = await recordScrap(tx, {
+    scrapTypeId: mat.scrapTypeId, txnType: 'PRODUCED', source: 'REJECTION', qtyKg: kg, soId: r.soId, itemId: r.itemId,
+    pieces: r.pieces, notes: r.notes, userId: r.userId,
+  })
+  return { booked: true, ledgerId: row.id, kg }
+}
+
 export { scrapTypes }

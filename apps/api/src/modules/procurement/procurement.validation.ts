@@ -124,3 +124,33 @@ export type UpdatePoInput = z.infer<typeof updatePoSchema>
 export type ReceivePoInput = z.infer<typeof receivePoSchema>
 export type ReceiveDirectInput = z.infer<typeof receiveDirectSchema>
 export type GrnListQuery = z.infer<typeof grnListQuery>
+
+// ── Debit notes (to vendors) ─────────────────────────────────────────────────
+export const debitNoteListQuery = listQueryWith({
+  status: z.enum(['DRAFT', 'ISSUED', 'CANCELLED']).optional(),
+  vendorId: uuid.optional(),
+})
+export const debitNoteGrnQuery = z.object({ grId: uuid })
+export const createDebitNoteSchema = z.object({
+  vendorId: uuid,
+  grId: optUuid.optional(),
+  vendorBillNo: optText(100),
+  noteDate: optDate,
+  reason: z.enum(['GOODS_RETURNED', 'QUALITY_REJECTION', 'RATE_DIFFERENCE', 'SHORT_SUPPLY', 'OTHER']),
+  notes: optText(2000),
+  lines: z.array(z.object({
+    grItemId: optUuid.optional(),
+    materialId: optUuid.optional(),
+    itemId: optUuid.optional(),
+    description: z.string().trim().min(1, 'Describe the line').max(500),
+    hsnCode: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().regex(/^\d{4,8}$/, 'HSN is 4 to 8 digits').nullable()).optional(),
+    unit: optText(20),
+    qty: z.coerce.number().positive('Quantity must be more than 0').max(1e9),
+    unitPrice: z.coerce.number().positive('Rate must be more than 0').max(1e9),
+    taxPct: z.coerce.number().min(0).max(100).default(18),
+  })).min(1, 'Add at least one line').max(200),
+})
+export const cancelDebitNoteSchema = z.object({ reason: optText(1000) })
+
+export type DebitNoteListQuery = z.infer<typeof debitNoteListQuery>
+export type CreateDebitNote = z.infer<typeof createDebitNoteSchema>

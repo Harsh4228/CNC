@@ -22,14 +22,14 @@ const summaryRules: RedactRules = { cost: ['totalRevenue', 'totalPaid', 'totalOu
 const findInvoices = async (customerId: string) => {
   const rows = await db.select({
     id: invoices.id, invNo: invoices.invNo, invoiceDate: invoices.invoiceDate, dueDate: invoices.dueDate,
-    totalAmount: invoices.totalAmount, paidAmount: invoices.paidAmount, status: invoices.status,
+    totalAmount: invoices.totalAmount, paidAmount: invoices.paidAmount, creditedAmount: invoices.creditedAmount, status: invoices.status,
   })
     .from(invoices)
     .where(eq(invoices.customerId, customerId))
     .orderBy(desc(invoices.invoiceDate))
   const now = new Date()
   const invoicesWithBalance = rows.map(inv => {
-    const balance = money(n(inv.totalAmount) - n(inv.paidAmount))
+    const balance = money(n(inv.totalAmount) - n(inv.paidAmount) - n(inv.creditedAmount))
     const open = inv.status !== 'PAID' && inv.status !== 'CANCELLED'
     return { ...inv, balance, isOpen: open, isOverdue: open && !!inv.dueDate && inv.dueDate < now }
   })

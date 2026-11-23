@@ -17,7 +17,7 @@ import { and, asc, count, eq, inArray, isNotNull, isNull, notInArray, sql } from
 import { db } from '@/config/database'
 import {
   workOrders, jobCards, machines, vendors, productionPieces, pieceOperations, lotTasks, jobTimeLogs, firstPieceApprovals,
-  finishedGoods, ncr, pieceMeasurements, type ActivityType,
+  finishedGoods, ncr, pieceMeasurements, jobWorkChallans, type ActivityType,
 } from '@/db/schema'
 import { success } from '@/utils/response'
 import { AppError } from '@/middleware/errorHandler'
@@ -44,6 +44,7 @@ import {
 } from '../taskEngine'
 import * as views from '../tasks.queries'
 import { sendTrialForApproval } from '../trialApproval'
+import { createChallanOnSend, bookReceiptOnChallans } from '../jobWork'
 import type {
   AssignTaskBody, SplitTaskBody, DistributeTaskBody, PlanMachinesBody, SendTaskBody, ReceiveTaskBody, CompletePiecesBody, TaskActivityBody, TaskStopActivityBody, PauseTaskBody,
 } from '../tasks.validation'
@@ -71,7 +72,7 @@ export interface PieceResultInput { pieceIds: string[]; result: 'OK' | 'REJECTED
 export interface TimerTap { clientAt?: Date | null; clientId?: string | null }
 export interface TaskActivityInput extends TimerTap { activity: ActivityType; label?: string | null; pieceId?: string | null; notes?: string | null }
 
-export interface SendInput { pieceIds?: string[]; vendorId?: string | null; challanNo: string; expectedReturn?: Date | null }
+export interface SendInput { pieceIds?: string[]; vendorId?: string | null; challanNo?: string; expectedReturn?: Date | null; vehicleNo?: string }
 
 export interface ReceiveInput { okPieceIds: string[]; rejectedPieceIds: string[]; reason?: string | null }
 
@@ -555,14 +556,20 @@ export const taskController = {
         ?? (op.vendorDays ? new Date(now.getTime() + op.vendorDays * 86_400_000) : null)
       await tx.update(pieceOperations).set({ status: 'AT_VENDOR', startedAt: now, completedAt: null })
         .where(inArray(pieceOperations.id, chosen.map(p => p.opId)))
+      // The GST delivery challan of this send (numbered when none was typed)
+      const challanNo = await createChallanOnSend(tx, {
+        taskId: task.id, woId: task.woId, jobCardId: task.jobCardId, vendorId, process: op.operationName ?? null,
+        qty: chosen.length, challanNo: input.challanNo, expectedReturn, userId: userIdOf(req), at: now,
+      })
+      if (input.vehicleNo) await tx.update(jobWorkChallans).set({ vehicleNo: input.vehicleNo }).where(eq(jobWorkChallans.challanNo, challanNo))
       await tx.update(lotTasks).set({
-        status: 'IN_PROGRESS', startedAt: task.startedAt ?? now, vendorId, challanNo: input.challanNo, sentAt: now,
+        status: 'IN_PROGRESS', startedAt: task.startedAt ?? now, vendorId, challanNo, sentAt: now,
         sentQty: task.sentQty + chosen.length, expectedReturn, updatedAt: now,
       }).where(eq(lotTasks.id, task.id))
       // The operation's subcontracting fields, as before
       await tx.update(jobCards).set({ vendorId, sendDate: now, expectedReturn: expectedReturn ?? undefined }).where(eq(jobCards.id, task.jobCardId))
       await recomputeWorkOrder(tx, task.woId)
-      return { id: task.id, taskNo: task.taskNo, sent: chosen.length, vendor, challanNo: input.challanNo, woId: task.woId }
+      return { id: task.id, taskNo: task.taskNo, sent: chosen.length, vendor, challanNo, woId: task.woId }
     })
     announce('task-updated', { taskId, woId: result.woId })
     const { woId: _w, ...rest } = result
@@ -603,6 +610,8 @@ export const taskController = {
         })
       }
       await tx.update(lotTasks).set({ receivedAt: now, updatedAt: now }).where(eq(lotTasks.id, task.id))
+      // The pieces come off the job-work challans they went out on (ITC-04)
+      await bookReceiptOnChallans(tx, { taskId: task.id, ok: ok.length, rejected: rej.length, at: now, userId })
       // Nothing left at the vendor or to send: the outsourced task is done
       const left = (await taskPieces(tx, task)).filter(r => [...OPEN_STATES, ...BUSY_STATES].includes(r.state))
       if (!left.length) await tx.update(lotTasks).set({ status: 'DONE', completedAt: now }).where(eq(lotTasks.id, task.id))
