@@ -57,6 +57,7 @@ export default function Customers() {
     {
       accessorKey: 'email',
       header: 'Email',
+      size: 240,
       cell: ({ getValue }) => <EmailLink email={getValue() as string} />,
     },
     { accessorKey: 'city', header: 'City' },
