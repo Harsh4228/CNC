@@ -421,6 +421,13 @@
       "when": 1795462418318,
       "tag": "0059_add_job_work_challans",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795464149012,
+      "tag": "0060_add_einvoice_and_eway_fields",
+      "breakpoints": true
     }
   ]
 }

@@ -22,7 +22,7 @@ export default function DispatchNoteForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [soId, setSoId] = useState('')
-  const [header, setHeader] = useState({ dispatchDate: today(), vehicleNo: '', transporter: '', lrNo: '', ewayBillNo: '', notes: '' })
+  const [header, setHeader] = useState({ dispatchDate: today(), vehicleNo: '', transporter: '', transporterId: '', distanceKm: '', lrNo: '', ewayBillNo: '', notes: '' })
   /** finished goods row id → quantity typed */
   const [qtys, setQtys] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
@@ -88,7 +88,9 @@ export default function DispatchNoteForm() {
           <FormField label="Vehicle Number"><Input value={header.vehicleNo} onChange={set('vehicleNo')} placeholder="e.g. GJ-01-AA-1234" /></FormField>
           <FormField label="Transporter"><Input value={header.transporter} onChange={set('transporter')} placeholder="Transporter / courier" /></FormField>
           <FormField label="LR Number"><Input value={header.lrNo} onChange={set('lrNo')} placeholder="Lorry receipt number" /></FormField>
-          <FormField label="E-way Bill No."><Input value={header.ewayBillNo} onChange={set('ewayBillNo')} /></FormField>
+          <FormField label="E-way Bill No." hint="Or make it later from the invoice (E-invoice / e-way bill)"><Input value={header.ewayBillNo} onChange={set('ewayBillNo')} /></FormField>
+          <FormField label="Transporter ID" hint="Transporter's GSTIN / TRANSIN (15 characters)"><Input value={header.transporterId} maxLength={15} onChange={set('transporterId')} className="font-mono uppercase" /></FormField>
+          <FormField label="Distance (km)" hint="Road distance to the customer, for the e-way bill"><Input type="number" min={0} max={4000} value={header.distanceKm} onChange={set('distanceKm')} /></FormField>
           <FormField label="Notes"><Input value={header.notes} onChange={set('notes')} /></FormField>
         </div>
 

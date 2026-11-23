@@ -42,6 +42,7 @@ const schema = z.object({
   address:         z.string().optional(),
   city:            z.string().optional(),
   state:           z.string().optional(),
+  pincode:         z.string().regex(/^([1-9]\d{5})?$/, 'PIN code is 6 digits').optional(),
   gstNumber:       z.string().optional(),
   creditTermsDays: z.coerce.number().min(0).default(30),
   notes:           z.string().optional(),
@@ -51,7 +52,7 @@ type FormData = z.infer<typeof schema>
 const customerValues = (c: any): FormData => ({
   code: c.code ?? '', name: c.name ?? '', contactPerson: c.contactPerson ?? '',
   phone: c.phone ?? '', email: c.email ?? '', address: c.address ?? '',
-  city: c.city ?? '', state: c.state ?? '', gstNumber: c.gstNumber ?? '',
+  city: c.city ?? '', state: c.state ?? '', pincode: c.pincode ?? '', gstNumber: c.gstNumber ?? '',
   creditTermsDays: c.creditTermsDays ?? 30, notes: c.notes ?? '',
 })
 
@@ -464,6 +465,7 @@ function CustomerDetailPage() {
                   <FormField label="GST Number" error={errors.gstNumber?.message}><Input {...register('gstNumber')} placeholder="29AAAAA0000A1Z5" className={EDITABLE} /></FormField>
                   <FormField label="City" error={errors.city?.message}><Input {...register('city')} className={EDITABLE} /></FormField>
                   <FormField label="State" error={errors.state?.message}><Input {...register('state')} className={EDITABLE} /></FormField>
+                  <FormField label="PIN code" error={errors.pincode?.message} hint="Needed on e-invoices and e-way bills"><Input {...register('pincode')} inputMode="numeric" maxLength={6} className={EDITABLE} /></FormField>
                   <FormField label="Credit Terms (days)" error={errors.creditTermsDays?.message}><Input {...register('creditTermsDays')} type="number" min={0} className={EDITABLE} /></FormField>
                   <FormField label="Address" error={errors.address?.message} className="col-span-2"><Textarea {...register('address')} rows={2} className={EDITABLE} /></FormField>
                   <FormField label="Notes" error={errors.notes?.message} className="col-span-2"><Textarea {...register('notes')} rows={2} className={EDITABLE} /></FormField>
@@ -496,7 +498,7 @@ function CustomerDetailPage() {
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">Location</p>
-                  <p className="font-medium mt-0.5">{[customer?.city, customer?.state].filter(Boolean).join(', ') || '—'}</p>
+                  <p className="font-medium mt-0.5">{[customer?.city, customer?.state, customer?.pincode].filter(Boolean).join(', ') || '—'}</p>
                 </div>
                 {customer?.address && (
                   <div>

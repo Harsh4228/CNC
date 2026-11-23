@@ -9,6 +9,8 @@ export interface TenantSettings {
   timezone?: string
   gst_number?: string
   address?: string
+  city?: string
+  pincode?: string
   phone?: string
   email?: string
 }

@@ -18,6 +18,7 @@ import { creditLineProblem, invoiceStatusAfter, isGoodsReason, lineAmount, noteT
 import { money, num, pageOf, round, whereOf } from '../dispatch.helpers'
 import type { CreateCreditNote, CreditNoteListQuery } from '../dispatch.validation'
 import { creditRoomOfReturn } from './customerReturn.controller'
+import { qrImageOf } from './einvoice.controller'
 
 /** Per invoice line: what was invoiced and what notes that are not cancelled already credit */
 const invoiceLinesWithRoom = async (tx: Db, invoiceId: string, exceptNoteId?: string) => {
@@ -67,6 +68,7 @@ const noteHeader = {
   sgstAmount: creditNotes.sgstAmount, igstAmount: creditNotes.igstAmount, totalAmount: creditNotes.totalAmount,
   placeOfSupply: creditNotes.placeOfSupply, status: creditNotes.status, notes: creditNotes.notes,
   issuedAt: creditNotes.issuedAt, cancelledAt: creditNotes.cancelledAt, createdAt: creditNotes.createdAt,
+  irn: creditNotes.irn, ackNo: creditNotes.ackNo, ackDate: creditNotes.ackDate,
   invNo: invoices.invNo, invoiceDate: invoices.invoiceDate, customerName: customers.name,
 }
 
@@ -143,7 +145,8 @@ export const creditNoteController = {
         itemCode: items.code, itemName: items.name, unit: items.unit,
       }).from(creditNoteItems).leftJoin(items, eq(creditNoteItems.itemId, items.id))
         .where(eq(creditNoteItems.creditNoteId, note.id))
-      success(res, { ...note, company: await companyDetails(), items: lines })
+      const [qr] = await db.select({ signedQrCode: creditNotes.signedQrCode }).from(creditNotes).where(eq(creditNotes.id, note.id)).limit(1)
+      success(res, { ...note, company: await companyDetails(), items: lines, qrImage: await qrImageOf(qr?.signedQrCode ?? null) })
     } catch (err) { next(err) }
   },
 

@@ -36,6 +36,12 @@ export const dispatchNotes = pgTable('dispatch_notes', {
   vehicleNo: varchar('vehicle_no', { length: 50 }),
   lrNo: varchar('lr_no', { length: 100 }),
   ewayBillNo: varchar('eway_bill_no', { length: 100 }),
+  ewayBillDate: timestamp('eway_bill_date'),
+  ewayBillValidUntil: timestamp('eway_bill_valid_until'),
+  /** Road distance to the customer (km): the e-way bill needs it */
+  distanceKm: integer('distance_km'),
+  /** Transporter's GSTIN or TRANSIN (e-way bill part A) */
+  transporterId: varchar('transporter_id', { length: 15 }),
   status: dnStatusEnum('status').notNull().default('DRAFT'),
   totalQty: numeric('total_qty', { precision: 12, scale: 3 }),
   notes: text('notes'),
@@ -72,6 +78,12 @@ export const invoices = pgTable('invoices', {
   paidAmount: numeric('paid_amount', { precision: 14, scale: 2 }).notNull().default('0'),
   /** Total of the ISSUED credit notes against this invoice: balance due = total − paid − credited */
   creditedAmount: numeric('credited_amount', { precision: 14, scale: 2 }).notNull().default('0'),
+  /** E-invoice: what the government portal (IRP) returned for this invoice */
+  irn: varchar('irn', { length: 64 }),
+  ackNo: varchar('ack_no', { length: 20 }),
+  ackDate: timestamp('ack_date'),
+  signedQrCode: text('signed_qr_code'),
+  irnCancelledAt: timestamp('irn_cancelled_at'),
   status: invoiceStatusEnum('status').notNull().default('DRAFT'),
   notes: text('notes'),
   createdBy: uuid('created_by'),

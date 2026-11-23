@@ -39,6 +39,11 @@ export const creditNotes = pgTable('credit_notes', {
   createdBy: uuid('created_by'),
   issuedAt: timestamp('issued_at'),
   cancelledAt: timestamp('cancelled_at'),
+  /** E-invoice of the credit note (document type CRN) */
+  irn: varchar('irn', { length: 64 }),
+  ackNo: varchar('ack_no', { length: 20 }),
+  ackDate: timestamp('ack_date'),
+  signedQrCode: text('signed_qr_code'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 }, (t) => ({
   invoiceIdx: index('credit_notes_invoice_idx').on(t.invoiceId),

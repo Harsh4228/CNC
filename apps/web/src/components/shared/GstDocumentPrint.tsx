@@ -33,6 +33,22 @@ interface Props {
   backTo: string
   /** Second signature box (e.g. "Received by the job worker") */
   receiverSignature?: string
+  /** E-invoice details printed with the QR (credit notes with an IRN) */
+  einvoice?: { irn: string; ackNo: string | null; ackDate: string | null; qrImage: string | null } | null
+}
+
+/** IRN, acknowledgement and the signed QR, as the GST rules want them on the printed document */
+export function EinvoiceBlock({ irn, ackNo, ackDate, qrImage }: { irn: string; ackNo: string | null; ackDate: string | null; qrImage: string | null }) {
+  return (
+    <section className="flex items-start justify-between gap-4 border-b py-3 text-xs">
+      <div className="min-w-0 space-y-0.5">
+        <p><b>IRN:</b> <span className="break-all font-mono">{irn}</span></p>
+        {ackNo && <p><b>Ack. no.:</b> {ackNo}{ackDate ? ` · ${printDate(ackDate)}` : ''}</p>}
+        <p className="text-slate-500">E-invoice registered on the GST invoice registration portal</p>
+      </div>
+      {qrImage && <img src={qrImage} alt={`E-invoice QR code for IRN ${irn}`} className="h-28 w-28 shrink-0" />}
+    </section>
+  )
 }
 
 export function GstDocumentPrint(p: Props) {
@@ -68,6 +84,7 @@ export function GstDocumentPrint(p: Props) {
           </div>
         </header>
 
+        {p.einvoice && <EinvoiceBlock {...p.einvoice} />}
         <section className="grid grid-cols-1 gap-4 border-b py-3 sm:grid-cols-2 print:grid-cols-2">
           <div>
             <p className="text-xs font-semibold uppercase text-slate-500">{p.party.label}</p>

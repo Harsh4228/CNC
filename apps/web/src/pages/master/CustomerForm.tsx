@@ -19,6 +19,7 @@ const schema = z.object({
   address:         z.string().optional(),
   city:            z.string().optional(),
   state:           z.string().optional(),
+  pincode:         z.string().regex(/^([1-9]\d{5})?$/, 'PIN code is 6 digits').optional(),
   gstNumber:       z.string().optional(),
   creditTermsDays: z.coerce.number().min(0).default(30),
   notes:           z.string().optional(),
@@ -82,6 +83,9 @@ export default function CustomerForm() {
         </FormField>
         <FormField label="State" error={errors.state?.message}>
           <Input {...register('state')} placeholder="Gujarat" />
+        </FormField>
+        <FormField label="PIN code" error={errors.pincode?.message} hint="Needed on e-invoices and e-way bills">
+          <Input {...register('pincode')} inputMode="numeric" maxLength={6} placeholder="382445" />
         </FormField>
         <FormField label="Credit Terms (days)" error={errors.creditTermsDays?.message}>
           <Input {...register('creditTermsDays')} type="number" min={0} placeholder="30" />

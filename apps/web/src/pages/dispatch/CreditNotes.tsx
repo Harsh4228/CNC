@@ -17,10 +17,11 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { dispatchApi } from '@/lib/api'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { CREDIT_REASONS, serverMessage, type CreditReason } from '@/lib/gstNotes'
+import { EinvoiceDialog, type EinvoiceTarget } from '@/components/dispatch/EinvoiceDialog'
 
 interface Row {
   id: string; noteNo: string; noteDate: string; reason: CreditReason; totalAmount: string; status: string
-  invNo: string; customerName: string
+  invNo: string; customerName: string; irn: string | null
 }
 
 export default function CreditNotes() {
@@ -32,6 +33,7 @@ export default function CreditNotes() {
   const [issueRow, setIssueRow] = useState<Row | null>(null)
   const [cancelRow, setCancelRow] = useState<Row | null>(null)
   const [cancelReason, setCancelReason] = useState('')
+  const [einvoice, setEinvoice] = useState<EinvoiceTarget | null>(null)
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['credit-notes', ...tableQuery.queryKey],
@@ -69,6 +71,11 @@ export default function CreditNotes() {
             <FileText className="mr-1 h-3 w-3" />Print
           </Button>
           {editable && row.original.status === 'DRAFT' && <Button size="sm" onClick={() => setIssueRow(row.original)}>Issue</Button>}
+          {editable && row.original.status === 'ISSUED' && (
+            <Button size="sm" variant="ghost" onClick={() => setEinvoice({ kind: 'credit-notes', id: row.original.id, number: row.original.noteNo, irn: row.original.irn })}>
+              {row.original.irn ? 'IRN ✓' : 'E-invoice'}
+            </Button>
+          )}
           {editable && row.original.status !== 'CANCELLED' && (
             <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setCancelRow(row.original)}>Cancel</Button>
           )}
@@ -99,6 +106,7 @@ export default function CreditNotes() {
         searchPlaceholder="Search note, invoice or customer…"
         emptyMessage={editable ? 'No credit notes yet. Press "New credit note" at the top.' : 'No credit notes yet.'}
       />
+      <EinvoiceDialog target={einvoice} onClose={() => setEinvoice(null)} />
       <ConfirmDialog
         open={!!issueRow}
         onOpenChange={(o) => !o && setIssueRow(null)}

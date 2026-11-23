@@ -93,6 +93,7 @@ const SPECS: MasterSpec[] = [
       { key: 'address', header: 'Address', help: '', example: 'Plot 12, GIDC' },
       { key: 'city', header: 'City', help: '', example: 'Rajkot' },
       { key: 'state', header: 'State', help: '', example: 'Gujarat' },
+      { key: 'pincode', header: 'PIN code', help: '6 digits: needed on e-invoices and e-way bills', example: '360003' },
       { key: 'gstNumber', header: 'GST number', help: 'GSTIN: 15 characters, checked for typos', example: '24ABCDE1234F1Z6' },
       { key: 'creditTermsDays', header: 'Credit days', help: 'Days to pay, 0 to 365', example: '30', type: 'number' },
       { key: 'notes', header: 'Notes', help: '', example: '' },

@@ -7,13 +7,14 @@ import {
   invoiceListQuery, createInvoiceSchema, updateInvoiceSchema, cancelInvoiceSchema,
   recordPaymentSchema, recordPaymentWithInvoiceSchema,
   creditNoteListQuery, creditNoteInvoiceQuery, createCreditNoteSchema, cancelNoteSchema,
-  customerReturnListQuery, returnDispatchQuery, createCustomerReturnSchema, decideCustomerReturnSchema,
+  customerReturnListQuery, returnDispatchQuery, createCustomerReturnSchema, decideCustomerReturnSchema, saveIrnSchema,
 } from './dispatch.validation'
 import { finishedGoodsController as fg } from './controllers/finishedGoods.controller'
 import { dispatchNoteController as dispatchNote } from './controllers/dispatchNote.controller'
 import { invoiceController as invoice } from './controllers/invoice.controller'
 import { creditNoteController as creditNote } from './controllers/creditNote.controller'
 import { customerReturnController as customerReturn } from './controllers/customerReturn.controller'
+import { einvoiceController as einvoice } from './controllers/einvoice.controller'
 
 const router = Router()
 
@@ -61,6 +62,14 @@ router.post('/credit-notes', FINANCE_WRITE, validate({ body: createCreditNoteSch
 router.get('/credit-notes/:id', FINANCE, validate({ params: idParams }), creditNote.get)
 router.post('/credit-notes/:id/issue', FINANCE_WRITE, validate({ params: idParams, body: emptyObject }), creditNote.issue)
 router.post('/credit-notes/:id/cancel', FINANCE_WRITE, validate({ params: idParams, body: cancelNoteSchema }), creditNote.cancel)
+
+// E-INVOICE / E-WAY BILL (government JSON files out, the portal's answer back in)
+router.get('/invoices/:id/einvoice', FINANCE, validate({ params: idParams }), einvoice.invoiceJson)
+router.get('/invoices/:id/eway-bill', FINANCE, validate({ params: idParams }), einvoice.invoiceEwayJson)
+router.post('/invoices/:id/irn', FINANCE_WRITE, validate({ params: idParams, body: saveIrnSchema }), einvoice.saveInvoiceIrn)
+router.post('/invoices/:id/irn/cancel', FINANCE_WRITE, validate({ params: idParams, body: cancelNoteSchema }), einvoice.cancelInvoiceIrn)
+router.get('/credit-notes/:id/einvoice', FINANCE, validate({ params: idParams }), einvoice.creditNoteJson)
+router.post('/credit-notes/:id/irn', FINANCE_WRITE, validate({ params: idParams, body: saveIrnSchema }), einvoice.saveCreditNoteIrn)
 
 // CUSTOMER RETURNS — goods back from a customer; stock and scrap move, so dispatch permissions
 router.get('/customer-returns', DISPATCH_READ, validate({ query: customerReturnListQuery }), customerReturn.list)

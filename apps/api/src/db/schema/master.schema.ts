@@ -34,6 +34,8 @@ export const customers = pgTable('customers', {
   address: text('address'),
   city: varchar('city', { length: 100 }),
   state: varchar('state', { length: 100 }),
+  /** 6-digit PIN code: needed on e-invoices and e-way bills */
+  pincode: varchar('pincode', { length: 6 }),
   gstNumber: varchar('gst_number', { length: 20 }),
   creditTermsDays: integer('credit_terms_days').notNull().default(30),
   isActive: boolean('is_active').notNull().default(true),

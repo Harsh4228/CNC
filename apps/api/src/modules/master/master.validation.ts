@@ -40,6 +40,7 @@ const customerFields = {
   address: optText(2000),
   city: optText(100),
   state: optText(100),
+  pincode: z.preprocess(v => (isBlank(v) ? null : typeof v === 'string' ? v.trim() : v), z.string().regex(/^[1-9]\d{5}$/, 'PIN code is 6 digits').nullable()).optional(),
   gstNumber: optGstin,
   creditTermsDays: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(0).max(365).optional()),
   notes: optText(5000),

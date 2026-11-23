@@ -92,7 +92,7 @@ export type CalculateRateInput = MachineRateInput & { costs: { costHeadId: strin
 export const customerCols = {
   id: customers.id, code: customers.code, name: customers.name, contactPerson: customers.contactPerson,
   phone: customers.phone, email: customers.email, address: customers.address, city: customers.city,
-  state: customers.state, gstNumber: customers.gstNumber, creditTermsDays: customers.creditTermsDays,
+  state: customers.state, pincode: customers.pincode, gstNumber: customers.gstNumber, creditTermsDays: customers.creditTermsDays,
   notes: customers.notes, isActive: customers.isActive,
 }
 

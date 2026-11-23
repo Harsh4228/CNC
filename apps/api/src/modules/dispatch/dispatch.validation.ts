@@ -51,6 +51,10 @@ const dispatchNoteFields = {
   vehicleNo: optText(50),
   lrNo: optText(100),
   ewayBillNo: optText(100),
+  ewayBillDate: optDate,
+  ewayBillValidUntil: optDate,
+  distanceKm: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().int().min(0).max(4000).nullable()).optional(),
+  transporterId: z.preprocess(v => (isBlank(v) ? null : typeof v === 'string' ? v.trim().toUpperCase() : v), z.string().regex(/^[0-9A-Z]{15}$/, 'Transporter ID is the 15-character GSTIN / TRANSIN').nullable()).optional(),
   notes: optText(5000),
 }
 
@@ -166,3 +170,17 @@ export const decideCustomerReturnSchema = z.object({
 export type CustomerReturnListQuery = z.infer<typeof customerReturnListQuery>
 export type CreateCustomerReturn = z.infer<typeof createCustomerReturnSchema>
 export type DecideCustomerReturn = z.infer<typeof decideCustomerReturnSchema>
+
+// ── E-INVOICE / E-WAY BILL ───────────────────────────────────────────────────
+/** The portal's answer pasted whole (preferred), or the IRN and the rest typed in */
+export const saveIrnSchema = z.object({
+  response: z.string().trim().max(50_000).optional(),
+  irn: z.string().trim().regex(/^[0-9a-fA-F]{64}$/, 'The IRN is 64 letters and digits').optional(),
+  ackNo: optText(20),
+  ackDate: optDate,
+  signedQrCode: z.string().trim().max(10_000).optional(),
+  ewbNo: optText(20),
+  ewbDate: optDate,
+  ewbValidUntil: optDate,
+}).refine(v => !!v.response || !!v.irn, { message: 'Paste the portal answer or enter the IRN', path: ['response'] })
+export type SaveIrn = z.infer<typeof saveIrnSchema>

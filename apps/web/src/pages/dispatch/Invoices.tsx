@@ -16,6 +16,9 @@ import { formatDate, formatCurrency, isOverdue } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import { Receipt, Clock, IndianRupee } from 'lucide-react'
 import type { Invoice } from '@/types'
+import { EinvoiceDialog, type EinvoiceTarget } from '@/components/dispatch/EinvoiceDialog'
+
+type WithIrn = { irn?: string | null; irnCancelledAt?: string | null }
 
 export default function Invoices() {
   const tableQuery = useTableQuery('pages-dispatch-invoices')
@@ -24,6 +27,7 @@ export default function Invoices() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [sendId, setSendId] = useState<string | null>(null)
+  const [einvoice, setEinvoice] = useState<EinvoiceTarget | null>(null)
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
     queryKey: ['invoices', ...tableQuery.queryKey],
@@ -69,11 +73,20 @@ export default function Invoices() {
           <Button variant="outline" size="sm" onClick={() => navigate(`/dispatch/invoices/${row.original.id}/print`)}>
             <FileText className="mr-1 h-3 w-3" />Print
           </Button>
-          {['SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE'].includes(row.original.status) && (
-            <Button variant="ghost" size="sm" onClick={() => navigate(`/dispatch/credit-notes/new?invoiceId=${row.original.id}`)}>
-              Credit note
-            </Button>
-          )}
+          {['SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE'].includes(row.original.status) && (() => {
+            const e = row.original as WithIrn
+            const live = !!e.irn && !e.irnCancelledAt
+            return (
+              <>
+                <Button variant="ghost" size="sm" onClick={() => setEinvoice({ kind: 'invoices', id: row.original.id, number: row.original.invNo, irn: e.irn ?? null, irnCancelled: !!e.irnCancelledAt })}>
+                  {live ? 'IRN ✓' : 'E-invoice'}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => navigate(`/dispatch/credit-notes/new?invoiceId=${row.original.id}`)}>
+                  Credit note
+                </Button>
+              </>
+            )
+          })()}
           {row.original.status === 'DRAFT' && (
             <Button size="sm" onClick={() => setSendId(row.original.id)}>
               <Send className="mr-1 h-3 w-3" />Send
@@ -110,6 +123,7 @@ export default function Invoices() {
         searchPlaceholder="Search invoices..."
       />
 
+      <EinvoiceDialog target={einvoice} onClose={() => setEinvoice(null)} />
       <ConfirmDialog
         open={!!sendId}
         onOpenChange={(o) => !o && setSendId(null)}

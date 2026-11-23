@@ -16,6 +16,7 @@ import { invoiceRef, type InvoiceStatus } from '../dispatch.types'
 import { round, num, money, pageOf, whereOf, nonEmpty } from '../dispatch.helpers'
 import { computeInvoiceTotals } from '../invoiceTotals'
 import { issuedCreditNotesOn } from './creditNote.controller'
+import { qrImageOf } from './einvoice.controller'
 
 // Invoice routes are limited to roles with finance.view / finance.edit, so prices and totals
 // need no further redaction here.
@@ -131,6 +132,8 @@ export const invoiceController = {
           totalAmount: invoices.totalAmount,
           paidAmount: invoices.paidAmount,
           creditedAmount: invoices.creditedAmount,
+          irn: invoices.irn,
+          irnCancelledAt: invoices.irnCancelledAt,
           status: invoices.status,
           createdAt: invoices.createdAt,
           customerName: customers.name,
@@ -190,6 +193,8 @@ export const invoiceController = {
           totalAmount: invoices.totalAmount,
           paidAmount: invoices.paidAmount,
           creditedAmount: invoices.creditedAmount,
+          irn: invoices.irn, ackNo: invoices.ackNo, ackDate: invoices.ackDate, signedQrCode: invoices.signedQrCode, irnCancelledAt: invoices.irnCancelledAt,
+          ewayBillDate: dispatchNotes.ewayBillDate, ewayBillValidUntil: dispatchNotes.ewayBillValidUntil,
           status: invoices.status,
           notes: invoices.notes,
           createdAt: invoices.createdAt,
@@ -239,9 +244,11 @@ export const invoiceController = {
         .where(eq(payments.invoiceId, id))
         .orderBy(desc(payments.paymentDate))
 
-      const { customerName, customerGstNumber, dnNo, soNo, ...rest } = invoice
+      const { customerName, customerGstNumber, dnNo, soNo, signedQrCode, ...rest } = invoice
       success(res, {
         ...rest,
+        // The signed QR as an image for the print (a live IRN only)
+        qrImage: invoice.irnCancelledAt ? null : await qrImageOf(signedQrCode),
         ...invoiceComputed(invoice),
         company: await companyDetails(),
         customer: { id: invoice.customerId, name: customerName, gstNumber: customerGstNumber },
@@ -297,6 +304,8 @@ export const invoiceController = {
       if (current.status === 'CANCELLED') throw new AppError('Invoice is already cancelled', 400)
       if (num(current.paidAmount) > 0) throw new AppError('Cannot cancel an invoice with recorded payments', 400)
       if (await issuedCreditNotesOn(db, id)) throw new AppError('This invoice has issued credit notes: cancel them first', 400)
+      const [e] = await db.select({ irn: invoices.irn, irnCancelledAt: invoices.irnCancelledAt }).from(invoices).where(eq(invoices.id, id)).limit(1)
+      if (e?.irn && !e.irnCancelledAt) throw new AppError('This invoice has an IRN. Cancel it on the e-invoice portal (within 24 hours), mark it cancelled here, then cancel the invoice.', 400)
       const notes = reason ? [current.notes, `Cancelled: ${reason}`].filter(Boolean).join('\n') : current.notes
       const [invoice] = await db.update(invoices).set({ status: 'CANCELLED', notes }).where(eq(invoices.id, id)).returning(invoiceRef)
       const [billed] = await db.select({ soId: invoices.soId }).from(invoices).where(eq(invoices.id, id)).limit(1)

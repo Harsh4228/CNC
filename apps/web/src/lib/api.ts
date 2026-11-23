@@ -1442,6 +1442,16 @@ export const dispatchApi = {
     api.post('/dispatch/customer-returns', data).then((r) => r.data),
   decideCustomerReturn: (id: string, lines: { id: string; okQty: number; reworkQty: number; scrapQty: number; replaceQty: number }[]) =>
     api.post(`/dispatch/customer-returns/${id}/decide`, { lines }).then((r) => r.data),
+
+  // E-invoice / e-way bill: government JSON out, the portal's answer back in
+  getEinvoiceJson: (kind: 'invoices' | 'credit-notes', id: string) =>
+    api.get(`/dispatch/${kind}/${id}/einvoice`).then((r) => r.data),
+  getEwayBillJson: (id: string) =>
+    api.get(`/dispatch/invoices/${id}/eway-bill`).then((r) => r.data),
+  saveIrn: (kind: 'invoices' | 'credit-notes', id: string, data: { response?: string; irn?: string; ackNo?: string; ackDate?: string }) =>
+    api.post(`/dispatch/${kind}/${id}/irn`, data).then((r) => r.data),
+  markIrnCancelled: (id: string, reason?: string) =>
+    api.post(`/dispatch/invoices/${id}/irn/cancel`, { reason: reason || null }).then((r) => r.data),
 }
 
 // ─── Finance ──────────────────────────────────────────────────────────────────

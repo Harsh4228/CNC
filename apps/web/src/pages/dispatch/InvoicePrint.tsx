@@ -6,6 +6,7 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Button } from '@/components/ui/button'
 import { inWords } from '@/lib/amountInWords'
 import { dispatchApi } from '@/lib/api'
+import { EinvoiceBlock } from '@/components/shared/GstDocumentPrint'
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 })
 const num = (v: unknown) => Number(v) || 0
@@ -22,6 +23,8 @@ interface PrintInvoice {
   dispatchNote: { dnNo: string } | null
   customerAddress: string | null; customerCity: string | null; customerState: string | null
   vehicleNo: string | null; transporter: string | null; lrNo: string | null; ewayBillNo: string | null
+  ewayBillDate: string | null; ewayBillValidUntil: string | null
+  irn: string | null; ackNo: string | null; ackDate: string | null; irnCancelledAt: string | null; qrImage: string | null
   items?: { id: string; item: { code: string; name: string } | null; description: string | null; hsnCode: string | null; qty: string; unit: string | null; unitPrice: string; taxPct: string; amount: string }[]
 }
 
@@ -76,6 +79,7 @@ export default function InvoicePrint() {
           </div>
         </header>
 
+        {inv.irn && !inv.irnCancelledAt && <EinvoiceBlock irn={inv.irn} ackNo={inv.ackNo} ackDate={inv.ackDate} qrImage={inv.qrImage} />}
         <section className="grid grid-cols-1 gap-4 border-b py-3 sm:grid-cols-2 print:grid-cols-2">
           <div>
             <p className="text-xs font-semibold uppercase text-slate-500">Bill to</p>
@@ -91,7 +95,7 @@ export default function InvoicePrint() {
             {inv.vehicleNo && <p><b>Vehicle:</b> {inv.vehicleNo}</p>}
             {inv.transporter && <p><b>Transporter:</b> {inv.transporter}</p>}
             {inv.lrNo && <p><b>LR no.:</b> {inv.lrNo}</p>}
-            {inv.ewayBillNo && <p><b>E-way bill:</b> {inv.ewayBillNo}</p>}
+            {inv.ewayBillNo && <p><b>E-way bill:</b> {inv.ewayBillNo}{inv.ewayBillDate ? ` · ${dateFmt(inv.ewayBillDate)}` : ''}{inv.ewayBillValidUntil ? ` (valid till ${dateFmt(inv.ewayBillValidUntil)})` : ''}</p>}
           </div>
         </section>
 

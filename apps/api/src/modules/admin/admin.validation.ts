@@ -30,6 +30,9 @@ export const TENANT_SETTING_KEYS = {
   company_name: 'COMPANY_NAME',
   gst_number: 'COMPANY_GST',
   address: 'COMPANY_ADDRESS',
+  /** City / town and PIN code: the seller's location on e-invoices and e-way bills */
+  city: 'COMPANY_CITY',
+  pincode: 'COMPANY_PINCODE',
   phone: 'COMPANY_PHONE',
   email: 'COMPANY_EMAIL',
   logo_url: 'COMPANY_LOGO_URL',
@@ -52,6 +55,8 @@ export const updateTenantSettingsSchema = z.object({
     if (problem) ctx.addIssue({ code: 'custom', message: problem })
   })).optional(),
   address: setting(1000),
+  city: setting(100),
+  pincode: z.union([z.literal(''), z.string().trim().regex(/^[1-9]\d{5}$/, 'PIN code is 6 digits')]).optional(),
   phone: setting(30),
   email: z.union([z.literal(''), z.string().trim().email('Invalid email').max(255)]).optional(),
   logo_url: z.union([z.literal(''), z.string().trim().max(2_000_000)]).optional(),

@@ -48,6 +48,8 @@ const schema = z.object({
   logo_url: z.string().optional(),
   gst_number: z.string().optional(),
   address: z.string().optional(),
+  city: z.string().optional(),
+  pincode: z.string().regex(/^([1-9]\d{5})?$/, 'PIN code is 6 digits').optional(),
   phone: z.string().optional(),
   email: z.string().email('Invalid email').optional().or(z.literal('')),
 })
@@ -88,6 +90,8 @@ export default function TenantSettings() {
         logo_url: settings.logo_url || '',
         gst_number: settings.gst_number || '',
         address: settings.address || '',
+        city: settings.city || '',
+        pincode: settings.pincode || '',
         phone: settings.phone || '',
         email: settings.email || '',
       })
@@ -178,6 +182,12 @@ export default function TenantSettings() {
               </FormField>
               <FormField label="GST Number" error={errors.gst_number?.message}>
                 <Input {...register('gst_number')} placeholder="e.g. 24AAAAA0000A1Z5" />
+              </FormField>
+              <FormField label="City / town" error={errors.city?.message} hint="Printed on e-invoices and e-way bills">
+                <Input {...register('city')} placeholder="Ahmedabad" />
+              </FormField>
+              <FormField label="PIN code" error={errors.pincode?.message}>
+                <Input {...register('pincode')} inputMode="numeric" maxLength={6} placeholder="382445" />
               </FormField>
               <FormField label="Address" error={errors.address?.message}>
                 <Input {...register('address')} />
