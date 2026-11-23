@@ -392,8 +392,8 @@ function VendorDetailPage() {
                   <span className="text-sm text-muted-foreground">Phone</span>
                   <PhoneLink phone={v?.phone} />
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">Email</span>
+                <div className="flex justify-between items-center gap-3">
+                  <span className="shrink-0 text-sm text-muted-foreground">Email</span>
                   <EmailLink email={v?.email} />
                 </div>
                 <div className="flex justify-between items-center">
