@@ -19,6 +19,8 @@ package-lock.json
 
 # Local-only test runs (throwaway database scripts, reports) - never committed
 /local-test/
+# Browser-check snapshots and console logs from the Playwright tool
+/.playwright-mcp/
 
 # Server deploy: web build output
 deploy/web-dist/
