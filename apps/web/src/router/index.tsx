@@ -126,6 +126,10 @@ export const router = createBrowserRouter([
         element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/DebitNotePrint'))}</ProtectedRoute>,
       },
       {
+        path: '/production/job-work/:id/print',
+        element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/JobWorkChallanPrint'))}</ProtectedRoute>,
+      },
+      {
         path: '/sales/quotations/:id/print',
         element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/QuotationPrint'))}</ProtectedRoute>,
       },
@@ -468,6 +472,7 @@ export const router = createBrowserRouter([
           { path: 'production/job-cards/:id',   element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/JobCardDetail'))}</ProtectedRoute> },
           { path: 'production/machine-queues', element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/MachineQueues'))}</ProtectedRoute> },
           { path: 'production/scheduling',      element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/Scheduling'))}</ProtectedRoute> },
+          { path: 'production/job-work',        element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/JobWork'))}</ProtectedRoute> },
           { path: 'production/live',            element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/LiveBoard'))}</ProtectedRoute> },
 
           // ── Quality ────────────────────────────────────────────────────

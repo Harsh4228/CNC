@@ -102,6 +102,7 @@ const navGroups: NavGroup[] = [
           { label: 'Job Cards',       href: '/production/job-cards',      icon: FileText,     module: 'production' },
           { label: 'Machine Queues',  href: '/production/machine-queues', icon: ListOrdered,  module: 'production' },
           { label: 'Scheduling',      href: '/production/scheduling',     icon: CalendarDays, module: 'production' },
+          { label: 'Job Work',        href: '/production/job-work',       icon: Truck,        module: 'production' },
         ],
       },
       {
