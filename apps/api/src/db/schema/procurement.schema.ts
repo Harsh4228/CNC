@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, boolean, timestamp, pgEnum,
-  numeric, text, uniqueIndex
+  numeric, text, uniqueIndex, index, integer
 } from 'drizzle-orm/pg-core'
 import { relations, sql } from 'drizzle-orm'
 import { vendors, materials, items } from './master.schema'
@@ -92,3 +92,66 @@ export const goodsReceiptsRelations = relations(goodsReceipts, ({ one, many }) =
 
 export type PurchaseOrder = typeof purchaseOrders.$inferSelect
 export type GoodsReceipt = typeof goodsReceipts.$inferSelect
+
+/**
+ * Purchase RFQ (Procurement → Purchase RFQs): what we want to buy, sent to several vendors; each vendor's rate and
+ * lead time per line is entered as it comes in, compared side by side, and the chosen vendor per line becomes a
+ * draft purchase order.
+ */
+export const purchaseRfqStatusEnum = pgEnum('purchase_rfq_status', ['OPEN', 'AWARDED', 'CANCELLED'])
+
+export const purchaseRfqs = pgTable('purchase_rfqs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  rfqNo: varchar('rfq_no', { length: 50 }).notNull().unique(),
+  title: varchar('title', { length: 255 }).notNull(),
+  /** Answers wanted by */
+  replyBy: timestamp('reply_by'),
+  status: purchaseRfqStatusEnum('status').notNull().default('OPEN'),
+  notes: text('notes'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const purchaseRfqLines = pgTable('purchase_rfq_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  rfqId: uuid('rfq_id').notNull().references(() => purchaseRfqs.id, { onDelete: 'cascade' }),
+  materialId: uuid('material_id').references(() => materials.id),
+  itemId: uuid('item_id').references(() => items.id),
+  description: text('description'),
+  qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
+  unit: varchar('unit', { length: 20 }),
+  neededBy: timestamp('needed_by'),
+  /** Set when awarded: the vendor chosen and the PO line made */
+  awardedVendorId: uuid('awarded_vendor_id').references(() => vendors.id),
+  poItemId: uuid('po_item_id').references(() => poItems.id),
+}, (t) => ({
+  rfqIdx: index('purchase_rfq_lines_rfq_idx').on(t.rfqId),
+}))
+
+export const purchaseRfqVendors = pgTable('purchase_rfq_vendors', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  rfqId: uuid('rfq_id').notNull().references(() => purchaseRfqs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id),
+  /** The vendor's quotation reference, when they gave one */
+  quoteRef: varchar('quote_ref', { length: 100 }),
+  repliedAt: timestamp('replied_at'),
+}, (t) => ({
+  rfqVendorUq: uniqueIndex('purchase_rfq_vendors_uq').on(t.rfqId, t.vendorId),
+  vendorIdx: index('purchase_rfq_vendors_vendor_idx').on(t.vendorId),
+}))
+
+export const purchaseRfqQuotes = pgTable('purchase_rfq_quotes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  rfqLineId: uuid('rfq_line_id').notNull().references(() => purchaseRfqLines.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id),
+  unitPrice: numeric('unit_price', { precision: 12, scale: 4 }).notNull(),
+  taxPct: numeric('tax_pct', { precision: 5, scale: 2 }).notNull().default('18'),
+  leadDays: integer('lead_days'),
+  notes: varchar('notes', { length: 255 }),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, (t) => ({
+  lineVendorUq: uniqueIndex('purchase_rfq_quotes_line_vendor_uq').on(t.rfqLineId, t.vendorId),
+  vendorIdx: index('purchase_rfq_quotes_vendor_idx').on(t.vendorId),
+}))
+
+export type PurchaseRfq = typeof purchaseRfqs.$inferSelect

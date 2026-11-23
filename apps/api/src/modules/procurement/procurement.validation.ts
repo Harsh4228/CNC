@@ -154,3 +154,43 @@ export const cancelDebitNoteSchema = z.object({ reason: optText(1000) })
 
 export type DebitNoteListQuery = z.infer<typeof debitNoteListQuery>
 export type CreateDebitNote = z.infer<typeof createDebitNoteSchema>
+
+// ── Purchase RFQs ────────────────────────────────────────────────────────────
+export const purchaseRfqListQuery = listQueryWith({ status: z.enum(['OPEN', 'AWARDED', 'CANCELLED']).optional() })
+export const createPurchaseRfqSchema = z.object({
+  title: z.string().trim().min(1, 'Give the RFQ a title').max(255),
+  replyBy: optDate,
+  notes: optText(2000),
+  lines: z.array(z.object({
+    materialId: optUuid.optional(),
+    itemId: optUuid.optional(),
+    description: optText(2000),
+    qty: z.coerce.number().positive('Quantity must be more than 0').max(1e9),
+    unit: optText(20),
+    neededBy: optDate,
+  }).refine(v => !!v.materialId || !!v.itemId || !!v.description, { path: ['description'], message: 'Pick a material or an item, or describe the line' })
+    .refine(v => !(v.materialId && v.itemId), { path: ['itemId'], message: 'A line is either a material or an item' }))
+    .min(1, 'Add at least one line').max(200),
+  vendorIds: z.array(uuid).min(1, 'Pick at least one vendor').max(50).refine(v => new Set(v).size === v.length, 'A vendor appears twice'),
+})
+export const addRfqVendorSchema = z.object({ vendorId: uuid })
+export const saveRfqQuotesSchema = z.object({
+  vendorId: uuid,
+  quoteRef: optText(100),
+  lines: z.array(z.object({
+    rfqLineId: uuid,
+    unitPrice: z.coerce.number().positive('Rate must be more than 0').max(1e9),
+    taxPct: z.coerce.number().min(0).max(100).default(18),
+    leadDays: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().int().min(0).max(365).nullable()).optional(),
+    notes: optText(255),
+  })).max(200).refine(l => new Set(l.map(x => x.rfqLineId)).size === l.length, 'A line appears twice'),
+})
+export const awardRfqSchema = z.object({
+  poType: z.enum(poTypeEnum.enumValues).default('MATERIAL'),
+  awards: z.array(z.object({ rfqLineId: uuid, vendorId: uuid })).min(1, 'Choose a vendor for at least one line').max(200)
+    .refine(a => new Set(a.map(x => x.rfqLineId)).size === a.length, 'A line is given twice'),
+})
+export type PurchaseRfqListQuery = z.infer<typeof purchaseRfqListQuery>
+export type CreatePurchaseRfq = z.infer<typeof createPurchaseRfqSchema>
+export type SaveRfqQuotes = z.infer<typeof saveRfqQuotesSchema>
+export type AwardRfq = z.infer<typeof awardRfqSchema>

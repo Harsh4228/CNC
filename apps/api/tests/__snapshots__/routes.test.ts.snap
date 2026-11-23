@@ -425,6 +425,13 @@ exports[`routes of every module stay the same 1`] = `
     "GET /debit-notes/:id  handlers=3",
     "POST /debit-notes/:id/issue  handlers=3",
     "POST /debit-notes/:id/cancel  handlers=3",
+    "GET /rfqs  handlers=3",
+    "POST /rfqs  handlers=3",
+    "GET /rfqs/:id  handlers=3",
+    "POST /rfqs/:id/vendors  handlers=3",
+    "PUT /rfqs/:id/quotes  handlers=3",
+    "POST /rfqs/:id/award  handlers=3",
+    "POST /rfqs/:id/cancel  handlers=3",
   ],
   "production/production.routes.ts": [
     "GET /job-work/challans  handlers=3",

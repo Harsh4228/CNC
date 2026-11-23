@@ -84,6 +84,7 @@ const navGroups: NavGroup[] = [
       {
         label: 'Procurement', icon: ShoppingBag, module: 'procurement',
         children: [
+          { label: 'Purchase RFQs',   href: '/procurement/rfqs',            icon: ClipboardList, module: 'procurement' },
           { label: 'Purchase Orders', href: '/procurement/purchase-orders', icon: ReceiptText, module: 'procurement' },
           { label: 'Goods Receipt',   href: '/procurement/grn',             icon: Truck,       module: 'procurement' },
           { label: 'Debit Notes',     href: '/procurement/debit-notes',     icon: FileText,    module: 'procurement' },

@@ -51,6 +51,7 @@ export const FEATURES: FeatureDef[] = [
   f('procurement', 'grn', 'Goods receipt (GRN)', ['/procurement/grn']),
   f('procurement', 'vendors', 'Vendor follow-up', ['/procurement/vendors']),
   f('procurement', 'debit-notes', 'Debit notes', ['/procurement/debit-notes']),
+  f('procurement', 'rfqs', 'Purchase RFQs', ['/procurement/rfqs']),
 
   // Production
   f('production', 'live', 'Live board', ['/production/live', '/live'], ['/production/live']),

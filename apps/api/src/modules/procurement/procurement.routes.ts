@@ -5,11 +5,13 @@ import {
   idParams, poItemParams, poListQuery, createPoSchema, updatePoSchema, poItemSchema,
   receivePoSchema, receiveDirectSchema, grnListQuery, emptyBody,
   debitNoteListQuery, debitNoteGrnQuery, createDebitNoteSchema, cancelDebitNoteSchema,
+  purchaseRfqListQuery, createPurchaseRfqSchema, addRfqVendorSchema, saveRfqQuotesSchema, awardRfqSchema,
 } from './procurement.validation'
 import { purchaseOrderController as po } from './controllers/purchaseOrder.controller'
 import { grnController as grn } from './controllers/grn.controller'
 import { vendorAnalyticsController as vendorAnalytics } from './controllers/vendorAnalytics.controller'
 import { debitNoteController as debitNote } from './controllers/debitNote.controller'
+import { purchaseRfqController as purchaseRfq } from './controllers/purchaseRfq.controller'
 
 const router = Router()
 
@@ -54,5 +56,14 @@ router.post('/debit-notes', editors, validate({ body: createDebitNoteSchema }), 
 router.get('/debit-notes/:id', readers, validate({ params: idParams }), debitNote.get)
 router.post('/debit-notes/:id/issue', approvers, validate({ params: idParams, body: emptyBody }), debitNote.issue)
 router.post('/debit-notes/:id/cancel', approvers, validate({ params: idParams, body: cancelDebitNoteSchema }), debitNote.cancel)
+
+// ─── PURCHASE RFQs (ask vendors, compare, award → draft POs) ─────────────────
+router.get('/rfqs', readers, validate({ query: purchaseRfqListQuery }), purchaseRfq.list)
+router.post('/rfqs', editors, validate({ body: createPurchaseRfqSchema }), purchaseRfq.create)
+router.get('/rfqs/:id', readers, validate({ params: idParams }), purchaseRfq.get)
+router.post('/rfqs/:id/vendors', editors, validate({ params: idParams, body: addRfqVendorSchema }), purchaseRfq.addVendor)
+router.put('/rfqs/:id/quotes', editors, validate({ params: idParams, body: saveRfqQuotesSchema }), purchaseRfq.saveQuotes)
+router.post('/rfqs/:id/award', editors, validate({ params: idParams, body: awardRfqSchema }), purchaseRfq.award)
+router.post('/rfqs/:id/cancel', editors, validate({ params: idParams, body: emptyBody }), purchaseRfq.cancel)
 
 export default router

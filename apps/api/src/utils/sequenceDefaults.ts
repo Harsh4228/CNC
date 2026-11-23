@@ -17,6 +17,7 @@ export const DEFAULT_SEQUENCES: Record<string, { prefix: string; padLength: numb
   DEBIT_NOTE: { prefix: 'DBN', padLength: 5 },
   CUSTOMER_RETURN: { prefix: 'RET', padLength: 5 },
   JOB_WORK_CHALLAN: { prefix: 'JW', padLength: 5 },
+  PURCHASE_RFQ: { prefix: 'PRQ', padLength: 4 },
   NCR: { prefix: 'NCR', padLength: 5 },
   CAPA: { prefix: 'CAPA', padLength: 4 },
   INSPECTION: { prefix: 'INS', padLength: 5 },

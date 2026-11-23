@@ -130,6 +130,10 @@ export const router = createBrowserRouter([
         element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/JobWorkChallanPrint'))}</ProtectedRoute>,
       },
       {
+        path: '/procurement/rfqs/:id/print',
+        element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/PurchaseRfqPrint'))}</ProtectedRoute>,
+      },
+      {
         path: '/sales/quotations/:id/print',
         element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/QuotationPrint'))}</ProtectedRoute>,
       },
@@ -434,6 +438,9 @@ export const router = createBrowserRouter([
           { path: 'procurement/purchase-orders/:id', element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/PurchaseOrderDetail'))}</ProtectedRoute> },
           { path: 'procurement/grn',                 element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/GoodsReceipt'))}</ProtectedRoute> },
           { path: 'procurement/grn/new',             element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/DirectReceiptForm'))}</ProtectedRoute> },
+          { path: 'procurement/rfqs',                element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/PurchaseRfqs'))}</ProtectedRoute> },
+          { path: 'procurement/rfqs/new',            element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/PurchaseRfqForm'))}</ProtectedRoute> },
+          { path: 'procurement/rfqs/:id',            element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/PurchaseRfqDetail'))}</ProtectedRoute> },
           { path: 'procurement/debit-notes',         element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/DebitNotes'))}</ProtectedRoute> },
           { path: 'procurement/debit-notes/new',     element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/DebitNoteForm'))}</ProtectedRoute> },
           { path: 'procurement/vendors',             element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/Vendors'))}</ProtectedRoute> },

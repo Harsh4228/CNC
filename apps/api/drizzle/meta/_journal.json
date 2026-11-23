@@ -435,6 +435,13 @@
       "when": 1795465199631,
       "tag": "0061_add_delivery_schedules",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1795466318284,
+      "tag": "0062_add_purchase_rfqs",
+      "breakpoints": true
     }
   ]
 }

@@ -840,6 +840,22 @@ export const engineeringApi = {
 // ─── Procurement ──────────────────────────────────────────────────────────────
 
 export const procurementApi = {
+  // Purchase RFQs: ask vendors, compare rates, award → draft POs
+  getPurchaseRfqs: (params?: Record<string, unknown>) =>
+    api.get('/procurement/rfqs', { params }).then((r) => r.data),
+  getPurchaseRfq: (id: string) =>
+    api.get(`/procurement/rfqs/${id}`).then((r) => r.data),
+  createPurchaseRfq: (data: unknown) =>
+    api.post('/procurement/rfqs', data).then((r) => r.data),
+  addRfqVendor: (id: string, vendorId: string) =>
+    api.post(`/procurement/rfqs/${id}/vendors`, { vendorId }).then((r) => r.data),
+  saveRfqQuotes: (id: string, data: unknown) =>
+    api.put(`/procurement/rfqs/${id}/quotes`, data).then((r) => r.data),
+  awardRfq: (id: string, data: unknown) =>
+    api.post(`/procurement/rfqs/${id}/award`, data).then((r) => r.data),
+  cancelRfq: (id: string) =>
+    api.post(`/procurement/rfqs/${id}/cancel`, {}).then((r) => r.data),
+
   // Purchase Orders
   getPurchaseOrders: (params?: Record<string, unknown>) =>
     api.get('/procurement/purchase-orders', { params }).then((r) => r.data),
