@@ -233,3 +233,19 @@ export const estimateQuerySchema = z.object({
   qty: z.preprocess(v => (isBlank(v) ? 1 : v), z.coerce.number().positive()),
   lotSize: optLotSize,
 })
+
+// ── Delivery schedules ───────────────────────────────────────────────────────
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-15').refine(v => !Number.isNaN(Date.parse(v)), 'Not a real date')
+export const saveScheduleSchema = z.object({
+  lines: z.array(z.object({
+    dueDate: isoDay,
+    qty: z.coerce.number().positive('Quantity must be more than 0').max(1e9),
+    notes: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(255).nullable()).optional(),
+  })).max(366),
+})
+export const scheduleReportQuery = z.object({
+  to: isoDay.optional(),
+  state: z.enum(['SHORT', 'OVERDUE', 'DUE']).optional(),
+})
+export type SaveSchedule = z.infer<typeof saveScheduleSchema>
+export type ScheduleReportQuery = z.infer<typeof scheduleReportQuery>

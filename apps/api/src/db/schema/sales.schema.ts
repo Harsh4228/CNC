@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, boolean, timestamp, pgEnum,
-  integer, numeric, text, jsonb
+  integer, numeric, text, jsonb, date, index
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { customers, items } from './master.schema'
@@ -169,3 +169,21 @@ export type Quotation = typeof quotations.$inferSelect
 export type SalesOrder = typeof salesOrders.$inferSelect
 export type SoItem = typeof soItems.$inferSelect
 export type CustomerComplaint = typeof customerComplaints.$inferSelect
+
+/**
+ * Customer delivery schedule of one order line: dated quantities (the monthly schedules auto OEMs send). Dispatched
+ * pieces of the line cover the earliest dates first; a date not covered by then is short / overdue.
+ */
+export const soDeliverySchedules = pgTable('so_delivery_schedules', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  soItemId: uuid('so_item_id').notNull().references(() => soItems.id, { onDelete: 'cascade' }),
+  dueDate: date('due_date', { mode: 'string' }).notNull(),
+  qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
+  notes: varchar('notes', { length: 255 }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  soItemDateIdx: index('so_delivery_schedules_item_date_idx').on(t.soItemId, t.dueDate),
+  dateIdx: index('so_delivery_schedules_date_idx').on(t.dueDate),
+}))
+
+export type SoDeliverySchedule = typeof soDeliverySchedules.$inferSelect

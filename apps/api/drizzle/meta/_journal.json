@@ -428,6 +428,13 @@
       "when": 1795464149012,
       "tag": "0060_add_einvoice_and_eway_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795465199631,
+      "tag": "0061_add_delivery_schedules",
+      "breakpoints": true
     }
   ]
 }

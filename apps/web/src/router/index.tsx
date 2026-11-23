@@ -411,6 +411,7 @@ export const router = createBrowserRouter([
           { path: 'sales/quotations',        element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/QuotationList'))}</ProtectedRoute> },
           { path: 'sales/quotations/new',    element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/QuotationForm'))}</ProtectedRoute> },
           { path: 'sales/quotations/:id',    element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/QuotationDetail'))}</ProtectedRoute> },
+          { path: 'sales/delivery-schedule', element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/DeliverySchedule'))}</ProtectedRoute> },
           { path: 'sales/orders',            element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/SalesOrderList'))}</ProtectedRoute> },
           { path: 'sales/orders/new',        element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/SalesOrderForm'))}</ProtectedRoute> },
           { path: 'sales/orders/:id',        element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/SalesOrderDetail'))}</ProtectedRoute> },

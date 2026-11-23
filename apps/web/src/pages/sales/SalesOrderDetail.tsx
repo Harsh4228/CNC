@@ -15,6 +15,7 @@ import { Modal } from '@/components/shared/Modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { DeliverySchedulePanel } from '@/components/sales/DeliverySchedulePanel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Progress } from '@/components/ui/progress'
 import { Badge } from '@/components/ui/badge'
@@ -44,7 +45,7 @@ export default function SalesOrderDetail() {
   })
 
   // Work orders raised against this SO, grouped per line
-  const { can } = usePermissions()
+  const { can, canEdit } = usePermissions()
   const canPlan = can('production.edit')
   const { data: soWos = [] } = useQuery<LineWo[]>({
     queryKey: ['so-work-orders', id],
@@ -54,6 +55,8 @@ export default function SalesOrderDetail() {
   const mayRaiseWo = canPlan && !!so?.status && !['CANCELLED', 'CLOSED'].includes(so.status)
 
   const isOpen = so?.status === 'OPEN'
+  // A schedule can still change while goods are going out; not on a closed or cancelled order
+  const canEditSchedule = canEdit('sales') && !!so && !['CANCELLED', 'CLOSED'].includes(so.status)
   const canCancel = so?.status && ['OPEN', 'IN_PROGRESS'].includes(so.status)
   const canClose = so?.status && ['DISPATCHED', 'INVOICED'].includes(so.status)
   const items: any[] = so?.items ?? []
@@ -175,8 +178,13 @@ export default function SalesOrderDetail() {
       <Tabs defaultValue="items">
         <TabsList>
           <TabsTrigger value="items">Items ({items.length})</TabsTrigger>
+          <TabsTrigger value="schedule">Delivery schedule</TabsTrigger>
           <TabsTrigger value="details">Order Details</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="schedule" className="mt-4">
+          {id && <DeliverySchedulePanel soId={id} editable={canEditSchedule} />}
+        </TabsContent>
 
         {/* Items Tab */}
         <TabsContent value="items" className="mt-4">

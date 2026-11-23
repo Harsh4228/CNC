@@ -539,6 +539,14 @@ export const masterApi = {
 // ─── Sales ────────────────────────────────────────────────────────────────────
 
 export const salesApi = {
+  // Delivery schedules: dated quantities per order line
+  getOrderSchedules: (soId: string) =>
+    api.get(`/sales/orders/${soId}/schedules`).then((r) => r.data),
+  saveOrderSchedule: (soId: string, soItemId: string, lines: { dueDate: string; qty: number; notes: string | null }[]) =>
+    api.put(`/sales/orders/${soId}/items/${soItemId}/schedule`, { lines }).then((r) => r.data),
+  getDeliverySchedule: (params: { to?: string; state?: string }) =>
+    api.get('/sales/delivery-schedule', { params }).then((r) => r.data),
+
   // RFQs
   getRFQs: (params?: Record<string, unknown>) =>
     api.get('/sales/rfq', { params }).then((r) => r.data),

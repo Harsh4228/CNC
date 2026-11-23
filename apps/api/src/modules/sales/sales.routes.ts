@@ -8,7 +8,7 @@ import {
   calculateQuotationItemSchema, createQuotationItemSchema, updateQuotationItemSchema,
   rejectQuotationSchema, estimateQuerySchema, updateCostingSettingsSchema, quoteTermsSchema,
   salesOrderListQuery, createSalesOrderSchema, updateSalesOrderSchema, addSoItemSchema,
-  complaintListQuery, createComplaintSchema, updateComplaintSchema,
+  complaintListQuery, createComplaintSchema, updateComplaintSchema, saveScheduleSchema, scheduleReportQuery,
 } from './sales.validation'
 import { rfqController as rfq } from './controllers/rfq.controller'
 import { quotationController as quotation } from './controllers/quotation.controller'
@@ -16,6 +16,7 @@ import { quotationItemController as quotationItem } from './controllers/quotatio
 import { costingSettingsController as costing } from './controllers/costingSettings.controller'
 import { salesOrderController as salesOrder } from './controllers/salesOrder.controller'
 import { complaintController as complaint } from './controllers/complaint.controller'
+import { deliveryScheduleController as schedule } from './controllers/deliverySchedule.controller'
 
 const router = Router()
 
@@ -70,6 +71,11 @@ router.post('/orders/:id/cancel', SALES_WRITE, validate({ params: idParams, body
 router.post('/orders/:id/close', SALES_WRITE, validate({ params: idParams, body: emptyObject }), salesOrder.close)
 router.post('/orders/:id/items', SALES_WRITE, validate({ params: idParams, body: addSoItemSchema }), salesOrder.addItem)
 router.delete('/orders/:id/items/:itemId', SALES_WRITE, validate({ params: soItemParams }), salesOrder.removeItem)
+
+// DELIVERY SCHEDULES (dated quantities per order line; dispatches cover the earliest first)
+router.get('/orders/:id/schedules', SALES_READ, validate({ params: idParams }), schedule.ofOrder)
+router.put('/orders/:id/items/:itemId/schedule', SALES_WRITE, validate({ params: soItemParams, body: saveScheduleSchema }), schedule.save)
+router.get('/delivery-schedule', SALES_READ, validate({ query: scheduleReportQuery }), schedule.report)
 
 // COMPLAINTS
 router.get('/complaints', COMPLAINT_READ, validate({ query: complaintListQuery }), complaint.list)

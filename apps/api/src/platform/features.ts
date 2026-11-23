@@ -38,6 +38,7 @@ export const FEATURES: FeatureDef[] = [
   f('sales', 'rfq', 'RFQs', ['/sales/rfq']),
   f('sales', 'quotations', 'Quotations', ['/sales/quotations'], ['/sales/quotations', '/sales/quote-terms', '/sales/costing-settings']),
   f('sales', 'orders', 'Sales orders', ['/sales/orders']),
+  f('sales', 'delivery-schedule', 'Delivery schedules', ['/sales/delivery-schedule']),
   f('sales', 'complaints', 'Customer complaints', ['/sales/complaints']),
 
   // Engineering

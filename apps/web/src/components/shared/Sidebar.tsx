@@ -69,6 +69,7 @@ const navGroups: NavGroup[] = [
           { label: 'RFQ',          href: '/sales/rfq',         icon: FileText,      module: 'sales' },
           { label: 'Quotations',   href: '/sales/quotations',  icon: Receipt,       module: 'sales' },
           { label: 'Sales Orders', href: '/sales/orders',      icon: ShoppingCart,  module: 'sales' },
+          { label: 'Delivery Schedule', href: '/sales/delivery-schedule', icon: CalendarDays, module: 'sales' },
           { label: 'Complaints',   href: '/sales/complaints',  icon: AlertTriangle, module: 'sales/complaints' },
         ],
       },
