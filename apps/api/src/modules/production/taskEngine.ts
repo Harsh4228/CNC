@@ -12,7 +12,7 @@ import { db } from '@/config/database'
 import {
   workOrders, jobCards, routingOperations, operations, machines, employees, users,
   productionLots, productionPieces, pieceOperations, lotTasks, jobTimeLogs, jobCardLogs,
-  finishedGoods, systemConfigs, type ActivityType,
+  finishedGoods, systemConfigs, ncProgramVersions, type ActivityType,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { bookScrapForCompletedWorkOrder } from '@/modules/scrap/scrapProduction'
@@ -535,19 +535,31 @@ export interface TaskOp {
 export const createLotTasks = async (tx: Db, woId: string, lotId: string, pieceIds: string[], ops: TaskOp[]) => {
   const created: { id: string; taskNo: string; jobCardId: string }[] = []
   const shopQty = await shopTrialQty(tx)
+  const proveOut = await proveOutJobCards(tx, ops.map(o => o.jobCardId))
   for (const op of ops) {
-    const firstOff = initialFirstOff(op)
+    // A prove-out run (the job card runs an NC draft sent for prove-out) always waits for its first-off approval:
+    // that approval is what proves the program, whatever the shop's setting approval switch says
+    const firstOff = proveOut.has(op.jobCardId) ? 'PENDING' : initialFirstOff(op)
     const taskNo = await generateNumber('LOT_TASK', tx)
     const [task] = await tx.insert(lotTasks).values({
       taskNo, woId, jobCardId: op.jobCardId, lotId, sequence: op.sequence, status: 'OPEN',
       plannedQty: pieceIds.length, firstOffStatus: firstOff, isExternal: op.isExternal, vendorId: op.vendorId,
-      trialQty: trialQtyFor({ required: op.settingApprovalRequired, stepQty: op.firstOffQty, shopQty, noSetup: firstOff === 'NOT_REQUIRED', pieces: pieceIds.length }),
+      trialQty: trialQtyFor({ required: proveOut.has(op.jobCardId) || op.settingApprovalRequired, stepQty: op.firstOffQty, shopQty, noSetup: firstOff === 'NOT_REQUIRED', pieces: pieceIds.length }),
     }).returning({ id: lotTasks.id, taskNo: lotTasks.taskNo, jobCardId: lotTasks.jobCardId })
     const rows = pieceIds.map(pieceId => ({ pieceId, jobCardId: op.jobCardId, taskId: task.id, status: 'QUEUED' as const }))
     for (let i = 0; i < rows.length; i += 1000) await tx.insert(pieceOperations).values(rows.slice(i, i + 1000))
     created.push(task)
   }
   return created
+}
+
+/** Job cards (of these) that run an NC draft sent for prove-out — see ncProgramVersions.sendForProveOut */
+const proveOutJobCards = async (tx: Db, jobCardIds: string[]) => {
+  if (!jobCardIds.length) return new Set<string>()
+  const rows = await tx.select({ id: jobCards.id }).from(jobCards)
+    .innerJoin(ncProgramVersions, eq(jobCards.ncProgramVersionId, ncProgramVersions.id))
+    .where(and(inArray(jobCards.id, jobCardIds), eq(ncProgramVersions.status, 'DRAFT'), isNotNull(ncProgramVersions.trialRequestedAt)))
+  return new Set(rows.map(r => r.id))
 }
 
 /** The operations of a work order, as needed to create tasks for a lot. */

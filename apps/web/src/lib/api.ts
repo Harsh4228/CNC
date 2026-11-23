@@ -66,6 +66,25 @@ type TimedConfig = InternalAxiosRequestConfig & { _sentAt?: number }
 /** Endpoints that work without an access token */
 const PUBLIC_PATH = /\/(auth\/(login|login\/mfa|refresh|logout|forgot-password|reset-password)|portal\/auth|health)\/?$/
 
+const FIELD_LABELS: Record<string, string> = { gstNumber: 'GST number', gst_number: 'GST number', hsnCode: 'HSN code', ifsc: 'IFSC', aadharNo: 'Aadhaar' }
+/** "items.0.qtyReceived" → "Line 1 · Qty received" */
+export const fieldLabel = (path: string) => {
+  const parts = path.split('.')
+  const name = [...parts].reverse().find((p) => !/^\d+$/.test(p)) ?? path
+  const index = parts.find((p) => /^\d+$/.test(p))
+  const label = FIELD_LABELS[name] ?? name.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, (c) => c.toUpperCase())
+  return index !== undefined ? `Line ${Number(index) + 1} · ${label}` : label
+}
+/**
+ * The server refused a form ("Validation failed" + the field problems): screens show `message` in their toast, so it
+ * is replaced by which fields are wrong and why — every form then says e.g. "GST number: … has a typo".
+ */
+export const explainValidation = (status: number | undefined, data: unknown) => {
+  const d = data as { message?: string; errors?: { field?: string; message?: string }[] } | undefined
+  if (status !== 422 || d?.message !== 'Validation failed' || !Array.isArray(d.errors) || !d.errors.length) return
+  d.message = d.errors.slice(0, 3).map((e) => (e.field ? `${fieldLabel(e.field)}: ${e.message}` : e.message)).join(' · ')
+}
+
 api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   // A valid access token for every signed-in request — renewed first when it is about to run out, so requests
   // normally never meet an expired token (lib/session.ts)
@@ -114,6 +133,7 @@ api.interceptors.response.use(
   },
   async (error: AxiosError<{ message?: string; code?: string }>) => {
     if (error instanceof SessionEndedError) return Promise.reject(error)
+    explainValidation(error.response?.status, error.response?.data)
     const originalRequest = error.config as RetryConfig | undefined
     const status = error.response?.status
     const code = error.response?.data?.code

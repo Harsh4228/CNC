@@ -28,8 +28,8 @@ const invoiceComputed = (inv: { totalAmount: string; paidAmount: string; dueDate
 })
 
 /** The invoice's tax columns; they always add up to the tax. */
-const gstColumns = (tax: number, seller: string | null | undefined, buyer: string | null | undefined) => {
-  const s = splitGst(tax, seller, buyer)
+const gstColumns = (tax: number, seller: string | null | undefined, buyer: string | null | undefined, buyerState?: string | null) => {
+  const s = splitGst(tax, seller, buyer, buyerState)
   return { cgstAmount: s.cgst.toFixed(2), sgstAmount: s.sgst.toFixed(2), igstAmount: s.igst.toFixed(2) }
 }
 
@@ -75,7 +75,7 @@ export const invoiceController = {
         dueDate,
         subtotal: money(totals.subtotal),
         taxAmount: money(totals.taxAmount),
-        ...gstColumns(totals.taxAmount, (await companyDetails()).gstNumber, customer?.gstNumber),
+        ...gstColumns(totals.taxAmount, (await companyDetails()).gstNumber, customer?.gstNumber, customer?.state),
         placeOfSupply: customer?.state ?? null,
         discountAmount: money(totals.discountAmount),
         totalAmount: money(totals.totalAmount),
@@ -264,8 +264,8 @@ export const invoiceController = {
         const lines = await db.select({ amount: invoiceItems.amount, taxPct: invoiceItems.taxPct })
           .from(invoiceItems).where(eq(invoiceItems.invoiceId, id))
         const t = computeInvoiceTotals(lines.map(l => ({ amount: num(l.amount), taxPct: l.taxPct == null ? DEFAULT_TAX_PCT : num(l.taxPct) })), discountAmount)
-        const [buyer] = await db.select({ gstNumber: customers.gstNumber }).from(invoices).innerJoin(customers, eq(invoices.customerId, customers.id)).where(eq(invoices.id, id)).limit(1)
-        totals = { ...gstColumns(t.taxAmount, (await companyDetails()).gstNumber, buyer?.gstNumber), subtotal: money(t.subtotal), taxAmount: money(t.taxAmount), discountAmount: money(t.discountAmount), totalAmount: money(t.totalAmount) }
+        const [buyer] = await db.select({ gstNumber: customers.gstNumber, state: customers.state }).from(invoices).innerJoin(customers, eq(invoices.customerId, customers.id)).where(eq(invoices.id, id)).limit(1)
+        totals = { ...gstColumns(t.taxAmount, (await companyDetails()).gstNumber, buyer?.gstNumber, buyer?.state), subtotal: money(t.subtotal), taxAmount: money(t.taxAmount), discountAmount: money(t.discountAmount), totalAmount: money(t.totalAmount) }
       }
 
       const [invoice] = await db.update(invoices).set(nonEmpty({ ...rest, ...totals })).where(eq(invoices.id, id)).returning(invoiceRef)

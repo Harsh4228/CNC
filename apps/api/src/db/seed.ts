@@ -769,7 +769,7 @@ async function seedAll() {
   if (existingConfigs.length === 0) {
     await db.insert(schema.systemConfigs).values([
       { configKey: 'COMPANY_NAME', configValue: 'Precision CNC Works Pvt Ltd', category: 'COMPANY' },
-      { configKey: 'COMPANY_GST', configValue: '24ABCDE1234F1Z5', category: 'COMPANY' },
+      { configKey: 'COMPANY_GST', configValue: '24ABCDE1234F1Z6', category: 'COMPANY' },
       { configKey: 'COMPANY_ADDRESS', configValue: 'Plot No. 12, GIDC Industrial Estate, Rajkot, Gujarat - 360003', category: 'COMPANY' },
       { configKey: 'MACHINE_HOUR_RATE_VMC', configValue: '450', category: 'COSTING' },
       { configKey: 'MACHINE_HOUR_RATE_VTL', configValue: '400', category: 'COSTING' },

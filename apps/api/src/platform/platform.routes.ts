@@ -5,6 +5,7 @@
 import { Router, type Request, type Response } from 'express'
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
 import { z } from 'zod'
+import { optGstin } from '@/utils/gstin'
 import { desc, eq, sql } from 'drizzle-orm'
 import { validate } from '@/middleware/validate'
 import { success } from '@/utils/response'
@@ -61,7 +62,7 @@ const signupSchema = z.object({
   email: z.string().trim().toLowerCase().email('Enter a valid e-mail').max(200),
   phone: text(30).min(6, 'Enter a phone number'),
   password,
-  gstNumber: optText(20), address: optText(1000), city: optText(100), state: optText(100), country: optText(100),
+  gstNumber: optGstin, address: optText(1000), city: optText(100), state: optText(100), country: optText(100),
   message: optText(2000),
   /** Modules they want (the super admin sees them preselected at approval and decides) */
   modules: z.array(z.string().max(40)).max(50).optional(),
@@ -310,7 +311,7 @@ router.patch('/tenants/:id', validate({
     ...planFields,
     name: text(200).min(2).optional(), contactName: text(150).min(2).optional(),
     contactEmail: z.string().trim().email().max(200).optional(), contactPhone: optText(30).optional(),
-    gstNumber: optText(20).optional(), address: optText(1000).optional(), city: optText(100).optional(),
+    gstNumber: optGstin.optional(), address: optText(1000).optional(), city: optText(100).optional(),
     state: optText(100).optional(), notes: optText(5000).optional(),
   }),
 }), async (req, res, next) => {

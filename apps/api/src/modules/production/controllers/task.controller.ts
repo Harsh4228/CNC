@@ -17,7 +17,7 @@ import { and, asc, count, eq, inArray, isNotNull, isNull, notInArray, sql } from
 import { db } from '@/config/database'
 import {
   workOrders, jobCards, machines, vendors, productionPieces, pieceOperations, lotTasks, jobTimeLogs, firstPieceApprovals,
-  finishedGoods, ncr, type ActivityType,
+  finishedGoods, ncr, pieceMeasurements, type ActivityType,
 } from '@/db/schema'
 import { success } from '@/utils/response'
 import { AppError } from '@/middleware/errorHandler'
@@ -882,6 +882,17 @@ export const taskController = {
       const allowed = input.startFirst ? [...new Set([...RESULT_FROM[input.result], ...STARTABLE])] : RESULT_FROM[input.result]
       const { todo, skipped } = pickPieces(task, rows, input.pieceIds, allowed, verb, skip)
       if (!todo.length) return { changed: 0, skipped, result: input.result, ncrNo: null, woId: task.woId, machineId: task.machineId }
+      // A piece measured out of limits at this operation is not OK: reject it, send it to rework, or measure it again
+      if (input.result === 'OK') {
+        const ng = await tx.selectDistinct({ pieceId: pieceMeasurements.pieceId }).from(pieceMeasurements).where(and(
+          eq(pieceMeasurements.jobCardId, task.jobCardId), inArray(pieceMeasurements.pieceId, todo.map(p => p.pieceId)), eq(pieceMeasurements.result, 'NG'),
+        ))
+        if (ng.length) {
+          const ngIds = new Set(ng.map(r => r.pieceId))
+          const nos = todo.filter(p => ngIds.has(p.pieceId)).map(p => p.pieceNo)
+          throw new AppError(`${nos.length === 1 ? 'Piece' : 'Pieces'} ${listNos(nos)} measured out of limits — reject, send to rework, or measure again`, 409)
+        }
+      }
 
       // When the operator tapped (a result replayed from the offline outbox keeps its time)
       const now = tapTime(body.clientAt, isOutboxRequest(req))

@@ -1,6 +1,7 @@
 // master request validation schemas — wired in master.routes.ts via validate({ params, query, body }).
 // Numerics go to the DB as strings (Drizzle numeric); blanks become null (or "0" for money).
 import { z } from 'zod'
+import { optGstin } from '@/utils/gstin'
 import {
   vendorTypeEnum, machineTypeEnum, machineControlTypeEnum, machineStatusEnum, costHeadCategoryEnum,
   costBasisEnum, operationTypeEnum, materialTypeEnum, materialOwnerEnum, itemTypeEnum, toolLifeUnitEnum, calibrationStatusEnum,
@@ -39,7 +40,7 @@ const customerFields = {
   address: optText(2000),
   city: optText(100),
   state: optText(100),
-  gstNumber: optText(20),
+  gstNumber: optGstin,
   creditTermsDays: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(0).max(365).optional()),
   notes: optText(5000),
   isActive: bool.optional(),
@@ -55,7 +56,7 @@ const vendorFields = {
   phone: optText(20),
   email: optEmail,
   address: optText(2000),
-  gstNumber: optText(20),
+  gstNumber: optGstin,
   vendorType: z.enum(vendorTypeEnum.enumValues),
   rating: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().int().min(1).max(5).nullable()),
   leadTimeDays: optPosInt,

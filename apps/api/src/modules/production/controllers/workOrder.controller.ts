@@ -500,6 +500,7 @@ export const workOrderController = {
           .select({
             id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status,
             isExternal: jobCards.isExternal, vendorId: jobCards.vendorId,
+            routingOperationId: jobCards.routingOperationId, ncProgramVersionId: jobCards.ncProgramVersionId,
             operationType: operations.operationType,
             firstOffQty: routingOperations.firstOffQty,
             settingApprovalRequired: routingOperations.settingApprovalRequired,
@@ -514,7 +515,15 @@ export const workOrderController = {
         const ops: TaskOp[] = []
 
         if (existingJcs.length > 0) {
-          // Manager already defined the operations at creation — use them as-is
+          // Manager already defined the operations at creation — use them as-is. The NC version each routing step
+          // runs is fixed now, at release (a draft sent for prove-out before the released one), as on the classic path.
+          const stepPrograms = await versionsForSteps(tx, existingJcs.flatMap(j => (j.routingOperationId ? [j.routingOperationId] : [])))
+          for (const jc of existingJcs) {
+            const program = jc.routingOperationId ? stepPrograms.get(jc.routingOperationId) : undefined
+            if (program && !jc.ncProgramVersionId) {
+              await tx.update(jobCards).set({ ncProgramVersionId: program.versionId }).where(eq(jobCards.id, jc.id))
+            }
+          }
           for (const jc of existingJcs) {
             createdJobCards.push({ id: jc.id, jcNo: jc.jcNo, sequence: jc.sequence, status: jc.status })
             ops.push({

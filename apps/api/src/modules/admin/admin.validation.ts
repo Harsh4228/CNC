@@ -2,6 +2,7 @@
 // Wire with validate() / validateQuery() / validateParams() from @/middleware/validate
 import { z } from 'zod'
 import { listQueryWith, idParams, emptyObject } from '@/utils/validation'
+import { gstinProblem } from '@/utils/gstin'
 
 export { createUserSchema, updateUserSchema, listUsersQuery } from '@/modules/auth/auth.validation'
 
@@ -45,7 +46,11 @@ const setting = (max = 500) => z.preprocess(v => (v === null ? '' : v), z.string
 
 export const updateTenantSettingsSchema = z.object({
   company_name: z.string().trim().min(1, 'Company name is required').max(255).optional(),
-  gst_number: setting(20),
+  // Blank allowed (not filled in yet); otherwise a valid GSTIN — its state code decides IGST or CGST + SGST on invoices
+  gst_number: z.preprocess(v => (v === null ? '' : typeof v === 'string' ? v.replace(/\s+/g, '').toUpperCase() : v), z.string().max(15).superRefine((v, ctx) => {
+    const problem = v ? gstinProblem(v) : null
+    if (problem) ctx.addIssue({ code: 'custom', message: problem })
+  })).optional(),
   address: setting(1000),
   phone: setting(30),
   email: z.union([z.literal(''), z.string().trim().email('Invalid email').max(255)]).optional(),
