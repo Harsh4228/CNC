@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, timestamp, boolean,
-  text, json, integer, index, numeric,
+  text, json, jsonb, integer, index, numeric,
 } from 'drizzle-orm/pg-core'
 
 export const notifications = pgTable('notifications', {
@@ -91,4 +91,25 @@ export const idempotencyKeys = pgTable('idempotency_keys', {
   createdAt: timestamp('created_at').notNull().defaultNow(),
 }, (t) => ({
   createdIdx: index('idempotency_keys_created_idx').on(t.createdAt),
+}))
+
+/**
+ * Every WhatsApp message the company sent or tried to send (Admin → Settings → WhatsApp). `dedupeKey` makes each alert
+ * go once: the same breakdown, dispatch, weekly reminder or daily summary is never sent twice to the same number.
+ */
+export const whatsappMessages = pgTable('whatsapp_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  event: varchar('event', { length: 40 }).notNull(),
+  toPhone: varchar('to_phone', { length: 20 }).notNull(),
+  template: varchar('template', { length: 100 }).notNull(),
+  params: jsonb('params'),
+  /** QUEUED → SENT | FAILED; SKIPPED = not sent (WhatsApp not set up on the server) */
+  status: varchar('status', { length: 10 }).notNull().default('QUEUED'),
+  providerMessageId: varchar('provider_message_id', { length: 120 }),
+  error: varchar('error', { length: 500 }),
+  dedupeKey: varchar('dedupe_key', { length: 200 }).notNull().unique(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  sentAt: timestamp('sent_at'),
+}, (t) => ({
+  createdIdx: index('whatsapp_messages_created_idx').on(t.createdAt),
 }))

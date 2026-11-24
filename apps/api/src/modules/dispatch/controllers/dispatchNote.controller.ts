@@ -13,6 +13,7 @@ import { success, paginated } from '@/utils/response'
 import type { DispatchNoteListQuery, CreateDispatchNote, UpdateDispatchNote } from '../dispatch.validation'
 import { dnRef, type DnStatus } from '../dispatch.types'
 import { num, pageOf, whereOf, nonEmpty } from '../dispatch.helpers'
+import { alertDispatch } from '@/services/whatsappAlerts'
 
 // Dispatch notes carry no money fields.
 
@@ -236,6 +237,8 @@ export const dispatchNoteController = {
       await syncSalesOrderStatus(tx, dn.soId)
       return row
       })
+      // The customer hears about it on WhatsApp (module "whatsapp"), after the dispatch is saved
+      void alertDispatch(id).catch(err => console.error('[whatsapp] dispatch alert:', err))
       success(res, updated, 'Goods dispatched')
     } catch (err) { next(err) }
   },

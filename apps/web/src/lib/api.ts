@@ -1709,6 +1709,11 @@ export const portalApi = {
 // ─── Admin / SaaS Management ──────────────────────────────────────────────────
 
 export const adminApi = {
+  // WhatsApp alerts (module "whatsapp")
+  getWhatsApp: () => api.get('/admin/whatsapp').then((r) => r.data),
+  saveWhatsApp: (data: unknown) => api.put('/admin/whatsapp', data).then((r) => r.data),
+  testWhatsApp: (phone: string) => api.post('/admin/whatsapp/test', { phone }).then((r) => r.data),
+  getWhatsAppMessages: () => api.get('/admin/whatsapp/messages').then((r) => r.data),
   getUsers: (params?: Record<string, unknown>) =>
     api.get('/admin/users', { params }).then((r) => r.data),
   getUser: (id: string) =>

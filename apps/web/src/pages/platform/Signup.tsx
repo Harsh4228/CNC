@@ -53,7 +53,7 @@ export default function Signup() {
   // Everything but the paid AI module is ticked to start with; core modules are always included
   const [wanted, setWanted] = useState<Set<string> | null>(null)
   useEffect(() => {
-    if (modules.data && !wanted) setWanted(new Set(modules.data.filter((m) => !m.core && m.key !== 'ai').map((m) => m.key)))
+    if (modules.data && !wanted) setWanted(new Set(modules.data.filter((m) => !m.core && m.key !== 'ai' && m.key !== 'whatsapp').map((m) => m.key)))
   }, [modules.data, wanted])
 
   const { register, handleSubmit, watch, setValue, formState: { errors, isSubmitting } } = useForm<FormData>({

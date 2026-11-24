@@ -20,6 +20,7 @@ import { toast } from '@/components/ui/use-toast'
 import { adminApi } from '@/lib/api'
 import { StopReasonsCard } from './StopReasonsCard'
 import { WorkTimersCard } from './WorkTimersCard'
+import { WhatsAppCard } from './WhatsAppCard'
 import { OperatorAvatarCard } from './OperatorAvatarCard'
 import { NcVerificationCard } from './NcVerificationCard'
 
@@ -336,6 +337,7 @@ export default function TenantSettings() {
 
       <StopReasonsCard />
       <WorkTimersCard />
+      <WhatsAppCard />
     </div>
 
     {cropSrc && (

@@ -17,6 +17,7 @@ import { createNotification } from '@/modules/notifications/notify'
 import { updatePiecesFromLog } from '@/modules/stores/stockBooking'
 import type { Db } from '@/modules/engineering/drawingLinks'
 import { withProgress } from './shopfloor.helpers'
+import { alertBreakdown } from '@/services/whatsappAlerts'
 
 export type DowntimeReason = typeof downtimeLogs.$inferSelect['reasonCategory']
 type JcStatus = typeof jobCards.$inferSelect['status']
@@ -174,6 +175,8 @@ export const announceDowntime = async (d: { machineId: string; reason: DowntimeR
     emitToRoom('maintenance', 'breakdown-reported', { machineId: d.machineId, ticketId: d.maintenanceTicketId })
     emitToRoom('dashboard', 'breakdown-reported', { machineId: d.machineId, jcNo: d.refNo })
     await createNotification(null, 'BREAKDOWN', 'Machine Breakdown', `Machine breakdown reported for Job Card ${d.refNo}`)
+    // WhatsApp to maintenance (module "whatsapp"); never holds up or fails the breakdown itself
+    await alertBreakdown({ machineId: d.machineId, refNo: d.refNo, ticketId: d.maintenanceTicketId }).catch(err => console.error('[whatsapp] breakdown alert:', err))
   }
   emitToRoom('shopfloor', 'machine-status-changed', { machineId: d.machineId, status: breakdown ? 'BREAKDOWN' : 'IDLE' })
 }

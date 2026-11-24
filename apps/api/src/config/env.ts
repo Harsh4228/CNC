@@ -58,6 +58,12 @@ const envSchema = z.object({
   COMPANY_GST: z.string().default(''),
   COMPANY_ADDRESS: z.string().default(''),
   // Optional: AI features are disabled (with a clear message) when the key is missing
+  // WhatsApp Cloud API (Meta) for the "whatsapp" module: one sender for the whole installation. Unset = messages are
+  // logged as SKIPPED. Templates must be approved in Meta Business Manager (docs/whatsapp.md).
+  WHATSAPP_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WHATSAPP_API_VERSION: z.string().default('v21.0'),
+  WHATSAPP_TEMPLATE_LANGUAGE: z.string().default('en'),
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_MODEL: z.string().optional(),
   // Temporary Azure gpt-4o test provider (AI_PROVIDER=azure)

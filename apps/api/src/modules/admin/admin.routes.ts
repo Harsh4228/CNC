@@ -3,6 +3,8 @@ import { getWorkTimers, saveWorkTimers, saveWorkTimersSchema } from '@/modules/s
 import { userController } from '@/modules/auth/controllers/user.controller'
 import { auditLogController as auditLog } from './controllers/auditLog.controller'
 import { tenantSettingsController as tenantSettings } from './controllers/tenantSettings.controller'
+import { whatsappSettingsController as whatsapp, saveWhatsAppSchema, testWhatsAppSchema } from './whatsappSettings'
+import { requireModule } from '@/platform/tenantMiddleware'
 import { moduleController as modules } from './controllers/module.controller'
 import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { uploadFile } from '@/middleware/upload'
@@ -55,6 +57,11 @@ router.delete('/operator-avatar', settings, validate({ query: emptyQuery }), ava
 router.get('/setup-status', settings, validate({ query: emptyQuery }), async (_req, res, next) => {
   try { success(res, await setupStatus()) } catch (err) { next(err) }
 })
+// WhatsApp alerts (module "whatsapp"): settings, test message, message log
+router.get('/whatsapp', settings, requireModule('whatsapp'), validate({ query: emptyQuery }), whatsapp.get)
+router.put('/whatsapp', settings, requireModule('whatsapp'), validate({ body: saveWhatsAppSchema }), whatsapp.save)
+router.post('/whatsapp/test', settings, requireModule('whatsapp'), validate({ body: testWhatsAppSchema }), whatsapp.test)
+router.get('/whatsapp/messages', settings, requireModule('whatsapp'), validate({ query: emptyQuery }), whatsapp.messages)
 router.get('/tenant/settings', settings, validate({ query: emptyQuery }), tenantSettings.get)
 router.put('/tenant/settings', settings, validate({ body: updateTenantSettingsSchema }), tenantSettings.update)
 
