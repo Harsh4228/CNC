@@ -1,0 +1,113 @@
+// API calls: Dispatch, invoices and finance. Import from '@/lib/api', not from this file.
+import api from './client'
+
+// ─── Dispatch ─────────────────────────────────────────────────────────────────
+
+export const dispatchApi = {
+  // Finished Goods
+  getFinishedGoods: (params?: Record<string, unknown>) =>
+    api.get('/dispatch/finished-goods', { params }).then((r) => r.data),
+  getFinishedGood: (id: string) =>
+    api.get(`/dispatch/finished-goods/${id}`).then((r) => r.data),
+  holdFinishedGood: (id: string, reason: string) =>
+    api.post(`/dispatch/finished-goods/${id}/hold`, { reason }).then((r) => r.data),
+  releaseFinishedGood: (id: string) =>
+    api.post(`/dispatch/finished-goods/${id}/release`).then((r) => r.data),
+
+  // Dispatch Notes
+  getDispatchNotes: (params?: Record<string, unknown>) =>
+    api.get('/dispatch/notes', { params }).then((r) => r.data),
+  getDispatchNote: (id: string) =>
+    api.get(`/dispatch/notes/${id}`).then((r) => r.data),
+  createDispatchNote: (data: unknown) =>
+    api.post('/dispatch/notes', data).then((r) => r.data),
+  updateDispatchNote: (id: string, data: unknown) =>
+    api.put(`/dispatch/notes/${id}`, data).then((r) => r.data),
+  markDispatched: (id: string) =>
+    api.post(`/dispatch/notes/${id}/dispatch`).then((r) => r.data),
+  markDelivered: (id: string) =>
+    api.post(`/dispatch/notes/${id}/deliver`).then((r) => r.data),
+
+  // Invoices
+  getInvoices: (params?: Record<string, unknown>) =>
+    api.get('/dispatch/invoices', { params }).then((r) => r.data),
+  getInvoice: (id: string) =>
+    api.get(`/dispatch/invoices/${id}`).then((r) => r.data),
+  createInvoice: (data: unknown) =>
+    api.post('/dispatch/invoices', data).then((r) => r.data),
+  updateInvoice: (id: string, data: unknown) =>
+    api.put(`/dispatch/invoices/${id}`, data).then((r) => r.data),
+  sendInvoice: (id: string) =>
+    api.post(`/dispatch/invoices/${id}/send`).then((r) => r.data),
+  cancelInvoice: (id: string, reason: string) =>
+    api.post(`/dispatch/invoices/${id}/cancel`, { reason }).then((r) => r.data),
+  recordPayment: (data: unknown) =>
+    api.post('/dispatch/invoices/payments', data).then((r) => r.data),
+
+  // Credit notes (to customers, against an invoice)
+  getCreditNotes: (params?: Record<string, unknown>) =>
+    api.get('/dispatch/credit-notes', { params }).then((r) => r.data),
+  getCreditNote: (id: string) =>
+    api.get(`/dispatch/credit-notes/${id}`).then((r) => r.data),
+  getCreditableLines: (invoiceId: string) =>
+    api.get('/dispatch/credit-notes/invoice-lines', { params: { invoiceId } }).then((r) => r.data),
+  createCreditNote: (data: unknown) =>
+    api.post('/dispatch/credit-notes', data).then((r) => r.data),
+  issueCreditNote: (id: string) =>
+    api.post(`/dispatch/credit-notes/${id}/issue`, {}).then((r) => r.data),
+  cancelCreditNote: (id: string, reason?: string) =>
+    api.post(`/dispatch/credit-notes/${id}/cancel`, { reason: reason || null }).then((r) => r.data),
+
+  // Customer returns (goods sent back against a dispatch note)
+  getCustomerReturns: (params?: Record<string, unknown>) =>
+    api.get('/dispatch/customer-returns', { params }).then((r) => r.data),
+  getCustomerReturn: (id: string) =>
+    api.get(`/dispatch/customer-returns/${id}`).then((r) => r.data),
+  getReturnableLines: (dnId: string) =>
+    api.get('/dispatch/customer-returns/dispatch-lines', { params: { dnId } }).then((r) => r.data),
+  createCustomerReturn: (data: unknown) =>
+    api.post('/dispatch/customer-returns', data).then((r) => r.data),
+  decideCustomerReturn: (id: string, lines: { id: string; okQty: number; reworkQty: number; scrapQty: number; replaceQty: number }[]) =>
+    api.post(`/dispatch/customer-returns/${id}/decide`, { lines }).then((r) => r.data),
+
+  // E-invoice / e-way bill: government JSON out, the portal's answer back in
+  getEinvoiceJson: (kind: 'invoices' | 'credit-notes', id: string) =>
+    api.get(`/dispatch/${kind}/${id}/einvoice`).then((r) => r.data),
+  getEwayBillJson: (id: string) =>
+    api.get(`/dispatch/invoices/${id}/eway-bill`).then((r) => r.data),
+  saveIrn: (kind: 'invoices' | 'credit-notes', id: string, data: { response?: string; irn?: string; ackNo?: string; ackDate?: string }) =>
+    api.post(`/dispatch/${kind}/${id}/irn`, data).then((r) => r.data),
+  markIrnCancelled: (id: string, reason?: string) =>
+    api.post(`/dispatch/invoices/${id}/irn/cancel`, { reason: reason || null }).then((r) => r.data),
+}
+
+// ─── Finance ──────────────────────────────────────────────────────────────────
+
+export const financeApi = {
+  /** Tally import file (XML) for a period; the server remembers the ledger names */
+  exportTally: (data: unknown) =>
+    api.post('/finance/export/tally', data, { responseType: 'blob' }).then((r) => ({ blob: r.data as Blob, vouchers: Number(r.headers['x-voucher-count'] ?? 0) })),
+  getTallyLedgers: () =>
+    api.get('/finance/export/tally/ledgers').then((r) => r.data),
+  getReceivables: (params?: Record<string, unknown>) =>
+    api.get('/finance/ar', { params }).then((r) => r.data),
+  getARSummary: () =>
+    api.get('/finance/ar/summary').then((r) => r.data),
+  getARAgeing: () =>
+    api.get('/finance/ar/ageing').then((r) => r.data),
+  recordPayment: (data: unknown) =>
+    api.post('/finance/ar/payments', data).then((r) => r.data),
+  getCostAnalysis: (params?: Record<string, unknown>) =>
+    api.get('/finance/cost-analysis', { params }).then((r) => r.data),
+  getCostReport: (params?: Record<string, unknown>) =>
+    api.get('/finance/cost-analysis/report', { params }).then((r) => r.data),
+  exportReport: (type: string, params?: Record<string, unknown>) =>
+    api.get(`/finance/export/${type}`, { params, responseType: 'blob' }).then((r) => r.data),
+  // Shop costs (salaries, rent, power…) → overhead per day / hour / minute / machine hour
+  getShopCosts: () => api.get('/finance/shop-costs').then((r) => r.data),
+  getShopOverhead: () => api.get('/finance/shop-costs/summary').then((r) => r.data),
+  createShopCost: (data: unknown) => api.post('/finance/shop-costs', data).then((r) => r.data),
+  updateShopCost: (id: string, data: unknown) => api.put(`/finance/shop-costs/${id}`, data).then((r) => r.data),
+  deleteShopCost: (id: string) => api.delete(`/finance/shop-costs/${id}`).then((r) => r.data),
+  updateShopCalendar: (data: unknown) => api.put('/finance/shop-costs/calendar', data).then((r) => r.data),
+}

@@ -1,0 +1,198 @@
+// API calls: Engineering (drawings, NC programs, PPAP, AI extraction). Import from '@/lib/api', not from this file.
+import api, { NO_RETRY, AI_UPLOAD, type AiJobStart, type ModelGeometry } from './client'
+
+// ─── Engineering ──────────────────────────────────────────────────────────────
+
+export const engineeringApi = {
+  // Drawings
+  getDrawings: (params?: Record<string, unknown>) =>
+    api.get('/engineering/drawings', { params }).then((r) => r.data),
+  getDrawing: (id: string) =>
+    api.get(`/engineering/drawings/${id}`).then((r) => r.data),
+  /** Edit drawing details / item link (itemId null = Unassigned); isPrimary makes it the item's primary drawing. */
+  updateDrawing: (id: string, data: { drawingNo?: string; title?: string | null; drawingType?: string; itemId?: string | null; isPrimary?: boolean }) =>
+    api.put(`/engineering/drawings/${id}`, data).then((r) => r.data),
+  /**
+   * The one drawing upload (multipart, file required). New drawing: drawingNo, title?, drawingType?, itemId?, isPrimary?.
+   * Revision: isRevision=true + drawingId (+ itemId). Both: revision, changeNotes?, receivedDate?, customerRef?, file.
+   */
+  uploadDrawing: (data: FormData) =>
+    api.post('/engineering/drawings', data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }).then((r) => r.data),
+  approveDrawingRevision: (revId: string) =>
+    api.put(`/engineering/drawings/revisions/${revId}/approve`).then((r) => r.data),
+  /** Admin only: approved → pending approval, reason kept in the audit log */
+  revertDrawingApproval: (revId: string, reason: string) =>
+    api.post(`/engineering/drawings/revisions/${revId}/revert-approval`, { reason }).then((r) => r.data),
+  /** Dimensions tab Save: every pending edit / new row / deleted row / verify tick of a revision */
+  saveDimensionBatch: (revId: string, batch: { updates: { id: string; data: Record<string, unknown> }[]; creates: Record<string, unknown>[]; deletes: string[]; verify: string[]; unverify: string[] }) =>
+    api.post(`/engineering/drawings/revisions/${revId}/dimensions/batch`, batch).then((r) => r.data),
+
+  // Engineering flow: drawing → dimensions → routing → NC.
+  // AI steps return { jobId } at once — wrap them in runAiJob() to wait for the result.
+  getAiStatus: () =>
+    api.get('/engineering/ai-status').then((r) => r.data),
+  getItemFlowStatus: (itemId: string) =>
+    api.get(`/engineering/items/${itemId}/flow-status`).then((r) => r.data),
+
+  /** Reads the drawing (AI job); `support` = what the casting drawing and the 3D model said, for a more accurate reading */
+  analyzeDrawing: (file: File, support?: { casting?: Record<string, unknown> | null; model?: ModelGeometry | null }) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    if (support && (support.casting || support.model)) fd.append('support', JSON.stringify(support))
+    return api.post('/engineering/drawings/analyze', fd, AI_UPLOAD).then((r) => r.data as AiJobStart)
+  },
+  /** A STEP / STL model → overall size, volume, round faces (no AI; the server does not keep this copy) */
+  readModel: (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post('/engineering/drawings/read-model', fd, AI_UPLOAD).then((r) => r.data as ModelGeometry)
+  },
+  createItemFromDrawing: (data: unknown) =>
+    api.post('/engineering/items-from-drawing', data, NO_RETRY).then((r) => r.data),
+  /** Casting / forging drawing → weight, material, number / revision, size, heat treatment, tests (AI job) */
+  readCastingDrawing: (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post('/engineering/drawings/read-casting', fd, AI_UPLOAD).then((r) => r.data as AiJobStart)
+  },
+  /** Re-read a saved casting / forging drawing revision (AI job) */
+  readCastingRevision: (revisionId: string) =>
+    api.post(`/engineering/drawings/revisions/${revisionId}/read-casting`, {}, NO_RETRY).then((r) => r.data as AiJobStart),
+  /** Package link: the casting / forging revision a finish revision is made from (null = none) */
+  setRevisionCasting: (revisionId: string, castingRevisionId: string | null) =>
+    api.put(`/engineering/drawings/revisions/${revisionId}/casting`, { castingRevisionId }).then((r) => r.data),
+  /** 3D model of a drawing revision (same number and revision letter) */
+  uploadRevisionModel: (revisionId: string, file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post(`/engineering/drawings/revisions/${revisionId}/model`, fd, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data)
+  },
+
+  extractDrawingDimensions: (revId: string) =>
+    api.post(`/engineering/drawings/revisions/${revId}/extract`, undefined, NO_RETRY).then((r) => r.data as AiJobStart),
+  setDrawingVariant: (revId: string, size: string) =>
+    api.put(`/engineering/drawings/revisions/${revId}/variant`, { size }).then((r) => r.data),
+  setDrawingDefaultTolerance: (revId: string, data: { linear: string; angular: string }) =>
+    api.put(`/engineering/drawings/revisions/${revId}/default-tolerance`, data).then((r) => r.data),
+  setCurrentDrawingRevision: (revId: string) =>
+    api.put(`/engineering/drawings/revisions/${revId}/set-current`).then((r) => r.data),
+  getRevisionRoutings: (revId: string) =>
+    api.get(`/engineering/drawings/revisions/${revId}/routings`).then((r) => r.data),
+  getDrawingExtraction: (revId: string) =>
+    api.get(`/engineering/drawings/revisions/${revId}/extraction`).then((r) => r.data),
+  createDimension: (revId: string, data: Record<string, unknown>) =>
+    api.post(`/engineering/drawings/revisions/${revId}/dimensions`, data).then((r) => r.data),
+  updateDimension: (dimId: string, data: Record<string, unknown>) =>
+    api.put(`/engineering/drawings/dimensions/${dimId}`, data).then((r) => r.data),
+  deleteDimension: (dimId: string) =>
+    api.delete(`/engineering/drawings/dimensions/${dimId}`).then((r) => r.data),
+  /** AI / text / Excel rows are suggestions until verified; no ids = verify all of the revision */
+  verifyDimensions: (revId: string, ids?: string[]) =>
+    api.post(`/engineering/drawings/revisions/${revId}/dimensions/verify`, { ids }).then((r) => r.data),
+  unverifyDimensions: (revId: string, ids: string[]) =>
+    api.post(`/engineering/drawings/revisions/${revId}/dimensions/unverify`, { ids }).then((r) => r.data),
+  /** The .xlsx (Blob): blank template, or with current = true the revision's dimensions to edit and upload again */
+  downloadDimensionTemplate: (revId: string, current = false) =>
+    api.get(`/engineering/drawings/revisions/${revId}/dimensions/template.xlsx`, { params: current ? { current: true } : undefined, responseType: 'blob' }).then((r) => r.data as Blob),
+  /** confirm = false → preview (new / updated / unchanged / removed / errors); true → apply (refused while rows have errors) */
+  importDimensions: (revId: string, file: File, confirm: boolean) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('confirm', String(confirm))
+    return api.post(`/engineering/drawings/revisions/${revId}/dimensions/import`, fd, { ...NO_RETRY, headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data)
+  },
+  /** Drawing vs Item: primary drawing's reading compared with the item */
+  getDrawingConflicts: (itemId: string) =>
+    api.get(`/engineering/items/${itemId}/drawing-conflicts`).then((r) => r.data),
+  applyDrawingFields: (itemId: string, fields: string[]) =>
+    api.post(`/engineering/items/${itemId}/drawing-conflicts/apply`, { fields }).then((r) => r.data),
+
+  planProcess: (revId: string) =>
+    api.post(`/engineering/drawings/revisions/${revId}/plan-process`, undefined, NO_RETRY).then((r) => r.data as AiJobStart),
+  confirmPlan: (revId: string, data: unknown) =>
+    api.post(`/engineering/drawings/revisions/${revId}/confirm-plan`, data, NO_RETRY).then((r) => r.data),
+  generateNcCode: (routingOpId: string, data: { machineId?: string | null; controller?: string | null; programRef?: string | null; ncVersionId?: string | null }) =>
+    api.post(`/engineering/routing-operations/${routingOpId}/generate-nc-code`, data, NO_RETRY).then((r) => r.data as AiJobStart),
+  saveNcProgram: (routingOpId: string, data: unknown) =>
+    api.post(`/engineering/routing-operations/${routingOpId}/nc-program`, data, NO_RETRY).then((r) => r.data),
+
+  // NC Programs
+  getNCPrograms: (params?: Record<string, unknown>) =>
+    api.get('/engineering/nc-programs', { params }).then((r) => r.data),
+  getNCProgram: (id: string) =>
+    api.get(`/engineering/nc-programs/${id}`).then((r) => r.data),
+  uploadNCProgram: (data: FormData) =>
+    api.post('/engineering/nc-programs/upload', data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }).then((r) => r.data),
+  /** Prove-out: DRAFT → PROVEN (first piece OK) → RELEASED (operators get it) */
+  proveNcVersion: (programId: string, versionId: string) =>
+    api.put(`/engineering/nc-programs/${programId}/versions/${versionId}/prove`).then((r) => r.data),
+  releaseNcVersion: (programId: string, versionId: string) =>
+    api.put(`/engineering/nc-programs/${programId}/versions/${versionId}/release`).then((r) => r.data),
+  /** Admin only: Released → Proven, reason kept in the audit log */
+  revertNcRelease: (programId: string, versionId: string, reason: string) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/revert-release`, { reason }).then((r) => r.data),
+
+  // Setup plan + programmer verification workflow
+  generateSetupPlan: (routingOpId: string, data: { machineId?: string | null; ncVersionId?: string | null }) =>
+    api.post(`/engineering/routing-operations/${routingOpId}/generate-setup-plan`, data, NO_RETRY).then((r) => r.data as AiJobStart),
+  approveSetupPlan: (programId: string, versionId: string, setupPlan: unknown) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/approve-setup-plan`, { setupPlan }, NO_RETRY).then((r) => r.data),
+  /** Prove-out: the next work order runs the verified draft; the first-off approval of that run proves it */
+  sendForProveOut: (programId: string, versionId: string) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/send-for-prove-out`, {}, NO_RETRY).then((r) => r.data),
+  withdrawProveOut: (programId: string, versionId: string) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/withdraw-prove-out`, {}, NO_RETRY).then((r) => r.data),
+  /** Tool room fixtures in service, for the setup plan */
+  getFixtureOptions: (search?: string) =>
+    api.get('/engineering/fixture-options', { params: { search: search || undefined } }).then((r) => r.data),
+  /** Code into a draft version (kept with its setup plan): from the editor / AI, or the CAM system's posted file */
+  saveVersionCode: (programId: string, versionId: string, data: { code: string; source: 'AI' | 'MANUAL' }) =>
+    api.put(`/engineering/nc-programs/${programId}/versions/${versionId}/code`, data, NO_RETRY).then((r) => r.data),
+  uploadVersionFile: (programId: string, versionId: string, data: FormData) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/file`, data, { ...NO_RETRY, headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data),
+  fillPlaceholder: (programId: string, versionId: string, data: { featureId: string; code: string }) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/fill-placeholder`, data, NO_RETRY).then((r) => r.data),
+  recordSimulation: (programId: string, versionId: string, data: FormData) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/simulation`, data, { ...NO_RETRY, headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data),
+  getSetupSheet: (programId: string, versionId: string) =>
+    api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/setup-sheet`).then((r) => r.data),
+  getToolOffsetSheet: (programId: string, versionId: string) =>
+    api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/tool-offset-sheet`).then((r) => r.data),
+  /** The full NC workflow of a routing step: its open draft, else a new empty draft (setup plan first) */
+  startNcWorkflow: (opId: string, data: { programNo: string; controller?: string | null; machineId?: string | null }) =>
+    api.post(`/engineering/routing-operations/${opId}/nc-workflow`, data, NO_RETRY)
+      .then((r) => r.data as { programId: string; versionId: string; version: number; reused: boolean }),
+  /** Edit as new version: a proven / released version's code + setup plan → a new DRAFT (or the open draft) */
+  newDraftFromVersion: (programId: string, versionId: string) =>
+    api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/new-draft`, {}, NO_RETRY)
+      .then((r) => r.data as { programId: string; versionId: string; version: number; reused: boolean }),
+  /** "Download for NX": zip with the part model, program, setup plan, tools and the NX setup journal */
+  downloadNxPackage: (programId: string, versionId: string) =>
+    api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/nx-package`, { responseType: 'blob' })
+      .then((r) => ({ blob: r.data as Blob, fileName: /filename="([^"]+)"/.exec(String(r.headers?.['content-disposition'] ?? ''))?.[1] ?? 'spindleiq_nx_package.zip' })),
+  updateDncProgramNo: (opId: string, dncProgramNo: string | null) =>
+    api.put(`/engineering/routing-operations/${opId}/dnc-program-no`, { dncProgramNo }).then((r) => r.data),
+
+  // PPAP Documents
+  getPPAPDocuments: (params?: Record<string, unknown>) =>
+    api.get('/engineering/ppap-documents', { params }).then((r) => r.data),
+  // Alias used by ItemDetail.tsx
+  getPPAP: (params?: Record<string, unknown>) =>
+    api.get('/engineering/ppap-documents', { params }).then((r) => r.data),
+  createPPAPDocument: (data: FormData) =>
+    api.post('/engineering/ppap-documents', data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }).then((r) => r.data),
+  updatePPAPDocument: (id: string, data: FormData | Record<string, unknown>) => {
+    if (data instanceof FormData) {
+      return api.put(`/engineering/ppap-documents/${id}`, data, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      }).then((r) => r.data)
+    }
+    return api.put(`/engineering/ppap-documents/${id}`, data).then((r) => r.data)
+  },
+}
