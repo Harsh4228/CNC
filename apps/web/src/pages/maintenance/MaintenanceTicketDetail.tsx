@@ -163,25 +163,25 @@ export default function MaintenanceTicketDetail() {
           ) : (
             <DataTable<NonNullable<typeof workLogs>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-maintenance-maintenance-ticket-detail-detail-1" data={workLogs ?? []} columns={[
                 {
-                    id: 'technicianName', header: "Technician", accessorFn: (log, index) => [log?.technicianName ?? <span className="font-mono text-xs">{log?.technicianId?.slice(0, 8)}…</span>, log?.technicianId?.slice(0, 8)]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                    id: 'technicianName', header: "Technician", accessorFn: (log) => [log?.technicianName ?? <span className="font-mono text-xs">{log?.technicianId?.slice(0, 8)}…</span>, log?.technicianId?.slice(0, 8)]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                         const log = row.original;
                         return <div className="py-2">{log.technicianName ?? <span className="font-mono text-xs">{log.technicianId?.slice(0, 8)}…</span>}</div>;
                     }
                 },
                 {
-                    id: 'workDone', header: "Work Done", accessorFn: (log, index) => log?.workDone, cell: ({ row }) => {
+                    id: 'workDone', header: "Work Done", accessorFn: (log) => log?.workDone, cell: ({ row }) => {
                         const log = row.original;
                         return <div className="py-2">{log.workDone || '-'}</div>;
                     }
                 },
                 {
-                    id: 'notes', header: "Notes", accessorFn: (log, index) => log?.notes, cell: ({ row }) => {
+                    id: 'notes', header: "Notes", accessorFn: (log) => log?.notes, cell: ({ row }) => {
                         const log = row.original;
                         return <div className="py-2 text-muted-foreground">{log.notes || '-'}</div>;
                     }
                 },
                 {
-                    id: 'startTime', header: "Time", accessorFn: (log, index) => log?.startTime, meta: { filterType: 'date' }, cell: ({ row }) => {
+                    id: 'startTime', header: "Time", accessorFn: (log) => log?.startTime, meta: { filterType: 'date' }, cell: ({ row }) => {
                         const log = row.original;
                         return <div className="py-2">{log.startTime ? formatDateTime(log.startTime) : '-'}</div>;
                     }

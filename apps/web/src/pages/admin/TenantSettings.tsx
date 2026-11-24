@@ -13,9 +13,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Progress } from '@/components/ui/progress'
+
 import { MachineLoader } from '@/components/shared/MachineLoader'
-import { Separator } from '@/components/ui/separator'
+
 import { toast } from '@/components/ui/use-toast'
 import { adminApi } from '@/lib/api'
 import { StopReasonsCard } from './StopReasonsCard'
@@ -23,7 +23,6 @@ import { WorkTimersCard } from './WorkTimersCard'
 import { MachineConnectionCard } from './MachineConnectionCard'
 import { useAuth } from '@/hooks/useAuth'
 import { OperatorAvatarCard } from './OperatorAvatarCard'
-
 const ALL_MODULES = [
   { key: 'sales', label: 'Sales & CRM' },
   { key: 'engineering', label: 'Engineering' },

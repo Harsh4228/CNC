@@ -1,15 +1,12 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
-import {
-  ShieldCheck, AlertCircle, CheckCircle2, Clock, Plus, ChevronDown, ChevronUp, FileText,
-} from 'lucide-react'
+import { ShieldCheck, AlertCircle, Plus, ChevronDown, ChevronUp, FileText } from 'lucide-react'
 import { LoadError } from '@/components/shopfloor/LoadError'
 import { Modal } from '@/components/shared/Modal'
 import { qualityApi, shopfloorApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
-
 const STATUS_STYLES: Record<string, string> = {
   PENDING:  'bg-amber-100 text-amber-800',
   PASS:     'bg-emerald-100 text-emerald-700',

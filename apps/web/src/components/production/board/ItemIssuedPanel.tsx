@@ -113,31 +113,31 @@ export function ItemIssuedPanel({ woId }: { woId: string }) {
         ) : (
           <DataTable<NonNullable<NonNullable<typeof data>['issues']>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void refetch() }} tableId="components-production-board-item-issued-panel-detail-1" data={data.issues ?? []} columns={[
               {
-                  id: 'issuedAt', header: "When", accessorFn: (i, index) => i?.issuedAt, meta: { filterType: 'date' }, cell: ({ row }) => {
+                  id: 'issuedAt', header: "When", accessorFn: (i) => i?.issuedAt, meta: { filterType: 'date' }, cell: ({ row }) => {
                       const i = row.original;
                       return <div className="whitespace-nowrap px-4 py-2 text-xs">{formatDateTime(i.issuedAt)}</div>;
                   }
               },
               {
-                  id: 'lotNo', header: "Lot", accessorFn: (i, index) => [i?.lotNo, i?.challanNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                  id: 'lotNo', header: "Lot", accessorFn: (i) => [i?.lotNo, i?.challanNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                       const i = row.original;
                       return <div className="px-4 py-2 font-mono text-xs">{i.lotNo}<p className="text-muted-foreground">Challan {i.challanNo}</p></div>;
                   }
               },
               {
-                  id: 'ownerType', header: "From", accessorFn: (i, index) => i?.customerName, cell: ({ row }) => {
+                  id: 'ownerType', header: "From", accessorFn: (i) => i?.customerName, cell: ({ row }) => {
                       const i = row.original;
                       return <div className="px-4 py-2">{i.ownerType === 'CUSTOMER' ? <Badge variant="info" className="whitespace-nowrap text-xs">{i.customerName}</Badge> : <Badge variant="outline" className="text-xs">Own</Badge>}</div>;
                   }
               },
               {
-                  id: 'qty', header: "Qty", accessorFn: (i, index) => i?.qty, meta: { filterType: 'number' }, cell: ({ row }) => {
+                  id: 'qty', header: "Qty", accessorFn: (i) => i?.qty, meta: { filterType: 'number' }, cell: ({ row }) => {
                       const i = row.original;
                       return <div className="px-4 py-2 text-right font-semibold">{formatQty(i.qty, u)}</div>;
                   }
               },
               {
-                  id: 'doneBy', header: "By", accessorFn: (i, index) => i?.doneBy, cell: ({ row }) => {
+                  id: 'doneBy', header: "By", accessorFn: (i) => i?.doneBy, cell: ({ row }) => {
                       const i = row.original;
                       return <div className="px-4 py-2 text-xs">{i.doneBy ?? '-'}</div>;
                   }

@@ -1,12 +1,9 @@
 import { DataTable } from '@/components/shared/DataTable'
-import { Fragment, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
-import {
-  Send, Check, X, Plus, Edit2, Trash2, Calculator, RefreshCw, GitBranch, CalendarClock,
-  AlertTriangle, ListTree, Printer, ChevronRight, ChevronsUpDown,
-} from 'lucide-react'
+import { Send, Check, X, Plus, Edit2, Trash2, Calculator, RefreshCw, GitBranch, CalendarClock, AlertTriangle, ListTree, Printer, ChevronRight, ChevronsUpDown } from 'lucide-react'
 import { QuotationTermsCard } from '@/components/sales/QuotationTermsCard'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -27,7 +24,6 @@ import { toast } from '@/components/ui/use-toast'
 import { salesApi, financeApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import type { CostingSettings, ItemCostEstimate, Quotation, QuotationItem, ShopOverhead } from '@/types'
-
 type ItemFormData = {
   id?: string
   itemId: string
@@ -482,7 +478,7 @@ export default function QuotationDetail() {
                       }
                   },
                   {
-                      id: 'item', header: "Item", accessorFn: (item, index) => { const check = item?.check; return [item?.item?.name || item?.itemId, item?.item?.code, item?.drawingNo, item?.drawingRevision, check?.currentDrawingRevision, item?.costBreakdown!.gaps!.length, item?.costBreakdown!.gaps!.length === 1 ? '' : 's']?.filter(value => value !== null && value !== undefined)?.join(' '); }, cell: ({ row: tableRow }) => {
+                      id: 'item', header: "Item", accessorFn: (item) => { const check = item?.check; return [item?.item?.name || item?.itemId, item?.item?.code, item?.drawingNo, item?.drawingRevision, check?.currentDrawingRevision, item?.costBreakdown!.gaps!.length, item?.costBreakdown!.gaps!.length === 1 ? '' : 's']?.filter(value => value !== null && value !== undefined)?.join(' '); }, cell: ({ row: tableRow }) => {
                           const item = tableRow.original;
                           const check = item.check;
                           return <div className="py-2"><p className="font-medium">{item.item?.name || item.itemId}</p><p className="text-xs text-muted-foreground">{item.item?.code}</p><div className="mt-1 flex flex-wrap gap-1">
@@ -501,20 +497,20 @@ export default function QuotationDetail() {
                       }
                   },
                   {
-                      id: 'qty', header: "Qty", accessorFn: (item, index) => Number(item?.qty), meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                      id: 'qty', header: "Qty", accessorFn: (item) => Number(item?.qty), meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                           const item = tableRow.original;
                           return <div className="py-2 text-right whitespace-nowrap">{Number(item.qty).toLocaleString()}pcs
                                         {item.lotSize && Number(item.lotSize) !== Number(item.qty) && (<p className="text-xs text-muted-foreground">lot {item.lotSize}</p>)}</div>;
                       }
                   },
                   {
-                      id: 'unitPrice', header: "Price / pc", accessorFn: (item, index) => Number(item?.unitPrice ?? 0), meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                      id: 'unitPrice', header: "Price / pc", accessorFn: (item) => Number(item?.unitPrice ?? 0), meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                           const item = tableRow.original;
                           return <div className="py-2 text-right font-medium whitespace-nowrap">{formatCurrency(Number(item.unitPrice ?? 0))}</div>;
                       }
                   },
                   {
-                      id: 'totalPrice', header: "Total", accessorFn: (item, index) => Number(item?.totalPrice ?? 0), cell: ({ row: tableRow }) => {
+                      id: 'totalPrice', header: "Total", accessorFn: (item) => Number(item?.totalPrice ?? 0), cell: ({ row: tableRow }) => {
                           const item = tableRow.original;
                           return <div className="py-2 text-right font-bold whitespace-nowrap">{formatCurrency(Number(item.totalPrice ?? 0))}</div>;
                       }, meta: { filterType: 'number' }
@@ -570,31 +566,31 @@ export default function QuotationDetail() {
           <CardContent>
             <DataTable<NonNullable<typeof revisions>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-sales-quotation-detail-detail-2" data={revisions ?? []} columns={[
                 {
-                    id: 'quotNo', header: "Quotation", accessorFn: (r, index) => [r?.quotNo, r?.revisionNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                    id: 'quotNo', header: "Quotation", accessorFn: (r) => [r?.quotNo, r?.revisionNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                         const r = row.original;
                         return <div className="py-2"><button className="font-mono text-primary hover:underline" onClick={() => navigate(`/sales/quotations/${r.id}`)}>{r.quotNo}</button><span className="ml-2 text-xs text-muted-foreground">R{r.revisionNo}</span></div>;
                     }
                 },
                 {
-                    id: 'createdAt', header: "Created", accessorFn: (r, index) => r?.createdAt, cell: ({ row }) => {
+                    id: 'createdAt', header: "Created", accessorFn: (r) => r?.createdAt, cell: ({ row }) => {
                         const r = row.original;
                         return <div className="py-2">{formatDate(r.createdAt)}</div>;
                     }
                 },
                 {
-                    id: 'validUntil', header: "Valid until", accessorFn: (r, index) => r?.validUntil, cell: ({ row }) => {
+                    id: 'validUntil', header: "Valid until", accessorFn: (r) => r?.validUntil, cell: ({ row }) => {
                         const r = row.original;
                         return <div className="py-2">{r.validUntil ? formatDate(r.validUntil) : '—'}</div>;
                     }
                 },
                 {
-                    id: 'status', header: "Status", accessorFn: (r, index) => r?.status, cell: ({ row }) => {
+                    id: 'status', header: "Status", accessorFn: (r) => r?.status, cell: ({ row }) => {
                         const r = row.original;
                         return <div className="py-2"><StatusBadge status={r.status}/></div>;
                     }
                 },
                 {
-                    id: 'totalAmount', header: "Amount", accessorFn: (r, index) => Number(r?.totalAmount ?? 0), meta: { filterType: 'number' }, cell: ({ row }) => {
+                    id: 'totalAmount', header: "Amount", accessorFn: (r) => Number(r?.totalAmount ?? 0), meta: { filterType: 'number' }, cell: ({ row }) => {
                         const r = row.original;
                         return <div className="py-2 text-right">{formatCurrency(Number(r.totalAmount ?? 0))}</div>;
                     }

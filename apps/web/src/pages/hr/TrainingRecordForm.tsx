@@ -5,13 +5,12 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
-import { WithAdd } from '@/components/shared/AddNewButton'
+
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { hrApi, masterApi } from '@/lib/api'
 import { useToast } from '@/components/ui/use-toast'
 import { EmployeeCombobox } from '@/components/shared/EmployeeCombobox'
-
 const schema = z.object({
   employeeId: z.string().min(1, 'Employee required'),
   trainingType: z.string().min(1, 'Training type required'),

@@ -6,13 +6,12 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
+
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { MachineCombobox } from '@/components/shared/MachineCombobox'
 import { shopfloorApi } from '@/lib/api'
 import { formatDateTime } from '@/lib/utils'
 import { LoadError } from '@/components/shopfloor/LoadError'
-
 const CATEGORY_LABELS: Record<string, string> = {
   BREAKDOWN: 'Breakdown',
   NO_MATERIAL: 'No Material',
@@ -172,31 +171,31 @@ export default function MachineDowntimeReport() {
           ) : (
             <DataTable<NonNullable<typeof downtimeRows>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void refetch() }} tableId="pages-shopfloor-machine-downtime-report-detail-downtimerows" data={downtimeRows ?? []} columns={[
                 {
-                    id: 'machineCode', header: "Machine", accessorFn: (row, index) => row?.machineCode || row?.machineName, cell: ({ row: tableRow }) => {
+                    id: 'machineCode', header: "Machine", accessorFn: (row) => row?.machineCode || row?.machineName, cell: ({ row: tableRow }) => {
                         const row = tableRow.original;
                         return <div className="py-1.5 font-medium">{row.machineCode || row.machineName || '-'}</div>;
                     }
                 },
                 {
-                    id: 'startTime', header: "Start", accessorFn: (row, index) => row?.startTime, cell: ({ row: tableRow }) => {
+                    id: 'startTime', header: "Start", accessorFn: (row) => row?.startTime, cell: ({ row: tableRow }) => {
                         const row = tableRow.original;
                         return <div className="py-1.5 font-mono text-xs">{row.startTime ? formatDateTime(row.startTime) : '-'}</div>;
                     }
                 },
                 {
-                    id: 'endTime', header: "End", accessorFn: (row, index) => row?.endTime, cell: ({ row: tableRow }) => {
+                    id: 'endTime', header: "End", accessorFn: (row) => row?.endTime, cell: ({ row: tableRow }) => {
                         const row = tableRow.original;
                         return <div className="py-1.5 font-mono text-xs">{row.endTime ? formatDateTime(row.endTime) : 'Ongoing'}</div>;
                     }
                 },
                 {
-                    id: 'durationMin', header: "Duration (min)", accessorFn: (row, index) => row?.durationMin, cell: ({ row: tableRow }) => {
+                    id: 'durationMin', header: "Duration (min)", accessorFn: (row) => row?.durationMin, cell: ({ row: tableRow }) => {
                         const row = tableRow.original;
                         return <div className="py-1.5 text-right">{row.durationMin ?? '-'}</div>;
                     }, meta: { filterType: 'number' }
                 },
                 {
-                    id: 'reasonCategory', header: "Category", accessorFn: (row, index) => CATEGORY_LABELS[row?.reasonCategory] ?? row?.reasonCategory, cell: ({ row: tableRow }) => {
+                    id: 'reasonCategory', header: "Category", accessorFn: (row) => CATEGORY_LABELS[row?.reasonCategory] ?? row?.reasonCategory, cell: ({ row: tableRow }) => {
                         const row = tableRow.original;
                         return <div className="py-1.5"><span className={['text-xs px-2 py-0.5 rounded-full font-medium', CATEGORY_COLORS[row.reasonCategory] ?? ''].join(' ')}>
                                     {CATEGORY_LABELS[row.reasonCategory] ?? row.reasonCategory}
@@ -204,7 +203,7 @@ export default function MachineDowntimeReport() {
                     }
                 },
                 {
-                    id: 'description', header: "Remarks", accessorFn: (row, index) => row?.description, cell: ({ row: tableRow }) => {
+                    id: 'description', header: "Remarks", accessorFn: (row) => row?.description, cell: ({ row: tableRow }) => {
                         const row = tableRow.original;
                         return <div className="py-1.5 text-muted-foreground text-xs">{row.description || '-'}</div>;
                     }

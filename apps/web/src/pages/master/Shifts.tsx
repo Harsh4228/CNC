@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { MachineLoader } from '@/components/shared/MachineLoader'
+
 import { Modal } from '@/components/shared/Modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,7 +12,6 @@ import { Switch } from '@/components/ui/switch'
 import { toast } from '@/components/ui/use-toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi } from '@/lib/api'
-
 interface ShiftRow {
   id: string
   name: string
@@ -53,32 +52,32 @@ export default function Shifts() {
         actions={mayEdit ? <Button onClick={() => setEditing('new')}><Plus className="mr-2 h-4 w-4" />Add shift</Button> : undefined} />
       <DataTable<NonNullable<typeof shifts>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-master-shifts-detail-1" data={shifts ?? []} columns={[
           {
-              id: 'name', header: "Name", accessorFn: (s, index) => s?.name, cell: ({ row }) => {
+              id: 'name', header: "Name", accessorFn: (s) => s?.name, cell: ({ row }) => {
                   const s = row.original;
                   return <div className="font-medium">{s.name}</div>;
               }
           },
           {
-              id: 'startTime', header: "Starts", accessorFn: (s, index) => s?.startTime, cell: ({ row }) => {
+              id: 'startTime', header: "Starts", accessorFn: (s) => s?.startTime, cell: ({ row }) => {
                   const s = row.original;
                   return <div>{hm(s.startTime)}</div>;
               }
           },
           {
-              id: 'endTime', header: "Ends", accessorFn: (s, index) => [s?.endTime, minutesOf(hm(s?.endTime)) <= minutesOf(hm(s?.startTime)) ? ' (next day)' : '']?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+              id: 'endTime', header: "Ends", accessorFn: (s) => [s?.endTime, minutesOf(hm(s?.endTime)) <= minutesOf(hm(s?.startTime)) ? ' (next day)' : '']?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                   const s = row.original;
                   return <div>{hm(s.endTime)}{minutesOf(hm(s.endTime)) <= minutesOf(hm(s.startTime)) ? ' (next day)' : ''}</div>;
               }
           },
           {
-              id: 'column3', header: "Length", accessorFn: (s, index) => { const len = shiftLength(hm(s?.startTime), hm(s?.endTime)); return Math?.floor(len / 60); }, cell: ({ row }) => {
+              id: 'column3', header: "Length", accessorFn: (s) => { const len = shiftLength(hm(s?.startTime), hm(s?.endTime)); return Math?.floor(len / 60); }, cell: ({ row }) => {
                   const s = row.original;
                   const len = shiftLength(hm(s.startTime), hm(s.endTime));
                   return <div>{Math.floor(len / 60)}h{len % 60 ? ` ${len % 60} m` : ''}</div>;
               }, meta: { filterType: 'number' }
           },
           {
-              id: 'breakStart', header: "Break", accessorFn: (s, index) => `${hm(s?.breakStart)} – ${hm(s?.breakEnd)}`, cell: ({ row }) => {
+              id: 'breakStart', header: "Break", accessorFn: (s) => `${hm(s?.breakStart)} – ${hm(s?.breakEnd)}`, cell: ({ row }) => {
                   const s = row.original;
                   return <div>{s.breakStart && s.breakEnd ? `${hm(s.breakStart)} – ${hm(s.breakEnd)}` : <span className="text-amber-700">not set</span>}</div>;
               }

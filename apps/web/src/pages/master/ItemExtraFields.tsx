@@ -6,12 +6,10 @@ import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { masterApi } from '@/lib/api'
-import { usePermissions } from '@/hooks/usePermissions'
-import { toast } from '@/components/ui/use-toast'
+
 import { MaterialCombobox } from '@/components/shared/MaterialCombobox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { StockShape } from '@/types'
-
 export const STOCK_SHAPE_LABEL: Record<StockShape, string> = {
   ROUND_BAR: 'Round bar', HEX_BAR: 'Hex bar', SQUARE_BAR: 'Square bar', FLAT_BAR: 'Flat bar', PLATE: 'Plate',
   TUBE: 'Tube', CASTING: 'Casting', FORGING: 'Forging', OTHER: 'Other',

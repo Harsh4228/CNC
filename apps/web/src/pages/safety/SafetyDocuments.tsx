@@ -6,7 +6,7 @@ import { ColumnDef } from '@tanstack/react-table'
 import { Plus, FileText, AlertTriangle } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
-import { StatusBadge } from '@/components/shared/StatusBadge'
+
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -14,7 +14,6 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { safetyApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
-
 interface SafetyDoc {
   id: string
   docType: string

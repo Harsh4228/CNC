@@ -3,7 +3,6 @@ import { Html5Qrcode } from 'html5-qrcode'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Camera, CameraOff } from 'lucide-react'
-
 interface QRScannerProps {
   onScan: (text: string) => void
   onError?: (error: string) => void

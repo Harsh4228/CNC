@@ -150,43 +150,43 @@ export default function Inspections() {
                 <div className="overflow-x-auto rounded-md border">
                   <DataTable<NonNullable<NonNullable<typeof viewItem>['parameters']>[number], unknown> error={viewError ? String(viewError) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-quality-inspections-detail-1" data={viewItem.parameters ?? []} columns={[
                       {
-                          id: 'parameterName', header: "Parameter", accessorFn: (p, index) => p?.parameterName, cell: ({ row }) => {
+                          id: 'parameterName', header: "Parameter", accessorFn: (p) => p?.parameterName, cell: ({ row }) => {
                               const p = row.original;
                               return <div className="px-2 py-1.5 font-medium">{p.parameterName}</div>;
                           }
                       },
                       {
-                          id: 'nominalValue', header: "Nominal", accessorFn: (p, index) => p?.nominalValue, cell: ({ row }) => {
+                          id: 'nominalValue', header: "Nominal", accessorFn: (p) => p?.nominalValue, cell: ({ row }) => {
                               const p = row.original;
                               return <div className="px-2 py-1.5 text-right font-mono">{p.nominalValue ?? '—'}</div>;
                           }, meta: { filterType: 'number' }
                       },
                       {
-                          id: 'tolerancePlus', header: "Tol +", accessorFn: (p, index) => p?.tolerancePlus, cell: ({ row }) => {
+                          id: 'tolerancePlus', header: "Tol +", accessorFn: (p) => p?.tolerancePlus, cell: ({ row }) => {
                               const p = row.original;
                               return <div className="px-2 py-1.5 text-right font-mono">{p.tolerancePlus ?? '—'}</div>;
                           }
                       },
                       {
-                          id: 'toleranceMinus', header: "Tol −", accessorFn: (p, index) => p?.toleranceMinus, cell: ({ row }) => {
+                          id: 'toleranceMinus', header: "Tol −", accessorFn: (p) => p?.toleranceMinus, cell: ({ row }) => {
                               const p = row.original;
                               return <div className="px-2 py-1.5 text-right font-mono">{p.toleranceMinus ?? '—'}</div>;
                           }
                       },
                       {
-                          id: 'actualValue', header: "Actual", accessorFn: (p, index) => p?.actualValue, cell: ({ row }) => {
+                          id: 'actualValue', header: "Actual", accessorFn: (p) => p?.actualValue, cell: ({ row }) => {
                               const p = row.original;
                               return <div className="px-2 py-1.5 text-right font-mono">{p.actualValue ?? '—'}</div>;
                           }, meta: { filterType: 'number' }
                       },
                       {
-                          id: 'result', header: "Result", accessorFn: (p, index) => p?.result, cell: ({ row }) => {
+                          id: 'result', header: "Result", accessorFn: (p) => p?.result, cell: ({ row }) => {
                               const p = row.original;
                               return <div className={['px-2 py-1.5 font-bold', p.result === 'OK' ? 'text-green-600' : p.result === 'NG' ? 'text-red-600' : ''].join(' ')}>{p.result ?? '—'}</div>;
                           }
                       },
                       {
-                          id: 'notes', header: "Notes", accessorFn: (p, index) => p?.notes, cell: ({ row }) => {
+                          id: 'notes', header: "Notes", accessorFn: (p) => p?.notes, cell: ({ row }) => {
                               const p = row.original;
                               return <div className="px-2 py-1.5">{p.notes || '—'}</div>;
                           }

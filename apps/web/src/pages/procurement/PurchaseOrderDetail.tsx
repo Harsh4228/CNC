@@ -22,8 +22,7 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { toast } from '@/components/ui/use-toast'
 import { procurementApi } from '@/lib/api'
-import { formatDate, formatCurrency, formatDateTime, formatQty, isPieceUnit } from '@/lib/utils'
-
+import { formatDate, formatCurrency, formatQty, isPieceUnit } from '@/lib/utils'
 /** What a PO line buys: a raw material, a bought item (casting, forging, bought part) or a service */
 type LineKind = 'MATERIAL' | 'ITEM' | 'OTHER'
 type AddItemForm = {
@@ -302,7 +301,7 @@ export default function PurchaseOrderDetail() {
             <div className="overflow-x-auto">
               <><DataTable<NonNullable<any[]>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-procurement-purchase-order-detail-detail-po-items-as-any" data={(po.items as any[]) ?? []} columns={[
                   {
-                      id: 'material', header: "Material / Description", accessorFn: (item, index) => [item?.material?.name, item?.material?.code, item?.material?.unit, item?.description]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                      id: 'material', header: "Material / Description", accessorFn: (item) => [item?.material?.name, item?.material?.code, item?.material?.unit, item?.description]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
                           const item = tableRow.original;
                           return <div className="py-2">{item.material ? (<div>
                                             <p className="font-medium">{item.material.name}</p>
@@ -311,19 +310,19 @@ export default function PurchaseOrderDetail() {
                       }
                   },
                   {
-                      id: 'qty', header: "Qty", accessorFn: (item, index) => item?.qty, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                      id: 'qty', header: "Qty", accessorFn: (item) => item?.qty, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                           const item = tableRow.original;
                           return <div className="py-2 text-right">{formatQty(item.qty, item.material?.unit)}</div>;
                       }
                   },
                   {
-                      id: 'qtyReceived', header: "Received", accessorFn: (item, index) => item?.qtyReceived, cell: ({ row: tableRow }) => {
+                      id: 'qtyReceived', header: "Received", accessorFn: (item) => item?.qtyReceived, cell: ({ row: tableRow }) => {
                           const item = tableRow.original;
                           return <div className="py-2 text-right text-green-600">{formatQty(item.qtyReceived, item.material?.unit)}</div>;
                       }
                   },
                   {
-                      id: 'material3', header: "Pending", accessorFn: (item, index) => { const pending = Number(item?.pendingQty ?? 0); return pending; }, cell: ({ row: tableRow }) => {
+                      id: 'material3', header: "Pending", accessorFn: (item) => { const pending = Number(item?.pendingQty ?? 0); return pending; }, cell: ({ row: tableRow }) => {
                           const item = tableRow.original;
                           const pending = Number(item.pendingQty ?? 0);
                           return <div className="py-2 text-right"><span className={pending > 0 ? 'text-orange-600' : 'text-muted-foreground'}>
@@ -332,19 +331,19 @@ export default function PurchaseOrderDetail() {
                       }
                   },
                   {
-                      id: 'unitPrice', header: "Unit Price", accessorFn: (item, index) => item?.unitPrice, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                      id: 'unitPrice', header: "Unit Price", accessorFn: (item) => item?.unitPrice, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                           const item = tableRow.original;
                           return <div className="py-2 text-right">{money(item.unitPrice)}</div>;
                       }
                   },
                   {
-                      id: 'taxPct', header: "Tax %", accessorFn: (item, index) => item?.taxPct ?? 18, cell: ({ row: tableRow }) => {
+                      id: 'taxPct', header: "Tax %", accessorFn: (item) => item?.taxPct ?? 18, cell: ({ row: tableRow }) => {
                           const item = tableRow.original;
                           return <div className="py-2 text-right">{item.taxPct ?? 18}%</div>;
                       }
                   },
                   {
-                      id: 'lineTotal', header: "Line Total", accessorFn: (item, index) => item?.lineTotal, cell: ({ row: tableRow }) => {
+                      id: 'lineTotal', header: "Line Total", accessorFn: (item) => item?.lineTotal, cell: ({ row: tableRow }) => {
                           const item = tableRow.original;
                           return <div className="py-2 text-right font-medium">{money(item.lineTotal)}</div>;
                       }, meta: { filterType: 'number' }

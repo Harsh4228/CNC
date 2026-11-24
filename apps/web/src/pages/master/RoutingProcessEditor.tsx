@@ -9,14 +9,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Cpu, FileCode, GripVertical, Hand, LayoutGrid, MoreHorizontal, Plus, Save, Trash2, Truck, Undo2,
-} from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Cpu, FileCode, GripVertical, Hand, LayoutGrid, MoreHorizontal, Plus, Save, Trash2, Truck, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
+
 import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -36,7 +34,6 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
 import { WORK_KINDS, WORK_TYPE_ORDER, defaultWorkTypeFor, workTypeOf, type WorkType } from '@/lib/workType'
 import { SearchPicker as RoutingPicker } from './routing/SearchPicker'
-
 const COOLANT_TYPES = ['DRY', 'FLOOD', 'MIST', 'THROUGH_SPINDLE']
 const QUALITY_CHECK_TYPES = ['NONE', 'FIRST_PIECE', 'PATROL', 'FINAL']
 /** Radix Select can't use '' as an item value: this stands for "none" */

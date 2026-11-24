@@ -8,13 +8,10 @@ import { FormActionBar } from '@/components/shared/FormPage'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
-import { useAuth } from '@/hooks/useAuth'
+
 import { usePermissions } from '@/hooks/usePermissions'
 import type { Machine } from '@/types'
-import {
-  MachineFields, machineSchema, machinePayload, machineErrorMessage, EMPTY_MACHINE, type MachineFormData,
-} from './MachineFields'
-
+import { MachineFields, machineSchema, machinePayload, machineErrorMessage, EMPTY_MACHINE, type MachineFormData } from './MachineFields'
 /** New machine. An existing machine is edited in place on its own page (old /:id/edit links land there). */
 export default function MachineForm() {
   const { id } = useParams<{ id: string }>()

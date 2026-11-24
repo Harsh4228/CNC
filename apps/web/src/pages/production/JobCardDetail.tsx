@@ -334,31 +334,31 @@ function ActivityTimeline({ logs }: { logs: TimelineLog[] }) {
                   }
               },
               {
-                  id: 'startedAt', header: "Started", accessorFn: (log, index) => log?.startedAt, cell: ({ row }) => {
+                  id: 'startedAt', header: "Started", accessorFn: (log) => log?.startedAt, cell: ({ row }) => {
                       const log = row.original;
                       return <div className="text-sm tabular-nums">{formatDateTime(log.startedAt)}</div>;
                   }, meta: { filterType: 'date' }
               },
               {
-                  id: 'seconds', header: "Duration", accessorFn: (log, index) => fmtSec(log?.seconds), cell: ({ row }) => {
+                  id: 'seconds', header: "Duration", accessorFn: (log) => fmtSec(log?.seconds), cell: ({ row }) => {
                       const log = row.original;
                       return <div className="tabular-nums">{log.seconds > 0 ? fmtSec(log.seconds) : '—'}</div>;
                   }, meta: { filterType: 'number' }
               },
               {
-                  id: 'serialNo', header: "Piece", accessorFn: (log, index) => log?.serialNo ?? (log?.pieceNo != null ? `#${log?.pieceNo}` : '—'), cell: ({ row }) => {
+                  id: 'serialNo', header: "Piece", accessorFn: (log) => log?.serialNo ?? (log?.pieceNo != null ? `#${log?.pieceNo}` : '—'), cell: ({ row }) => {
                       const log = row.original;
                       return <div className="font-mono text-xs">{log.serialNo ?? (log.pieceNo != null ? `#${log.pieceNo}` : '—')}</div>;
                   }
               },
               {
-                  id: 'operatorName', header: "Operator", accessorFn: (log, index) => log?.operatorName, cell: ({ row }) => {
+                  id: 'operatorName', header: "Operator", accessorFn: (log) => log?.operatorName, cell: ({ row }) => {
                       const log = row.original;
                       return <div className="text-sm">{log.operatorName ?? '—'}</div>;
                   }
               },
               {
-                  id: 'endReason', header: "Notes", accessorFn: (log, index) => log?.endReason, cell: ({ row }) => {
+                  id: 'endReason', header: "Notes", accessorFn: (log) => log?.endReason, cell: ({ row }) => {
                       const log = row.original;
                       return <div className="max-w-[200px] truncate text-sm text-muted-foreground">{log.endReason ? <span className="text-amber-700">{log.endReason}</span> : log.notes ?? '—'}</div>;
                   }
@@ -391,31 +391,31 @@ function ToolChangesTab({ logs }: { logs: TimelineLog[] }) {
                 }
             },
             {
-                id: 'startedAt', header: "Time", accessorFn: (log, index) => log?.startedAt, meta: { filterType: 'date' }, cell: ({ row }) => {
+                id: 'startedAt', header: "Time", accessorFn: (log) => log?.startedAt, meta: { filterType: 'date' }, cell: ({ row }) => {
                     const log = row.original;
                     return <div className="text-sm tabular-nums">{formatDateTime(log.startedAt)}</div>;
                 }
             },
             {
-                id: 'seconds', header: "Duration", accessorFn: (log, index) => fmtSec(log?.seconds), cell: ({ row }) => {
+                id: 'seconds', header: "Duration", accessorFn: (log) => fmtSec(log?.seconds), cell: ({ row }) => {
                     const log = row.original;
                     return <div className="tabular-nums">{log.seconds > 0 ? fmtSec(log.seconds) : '—'}</div>;
                 }, meta: { filterType: 'number' }
             },
             {
-                id: 'serialNo', header: "Piece at change", accessorFn: (log, index) => log?.serialNo ?? (log?.pieceNo != null ? `#${log?.pieceNo}` : '—'), cell: ({ row }) => {
+                id: 'serialNo', header: "Piece at change", accessorFn: (log) => log?.serialNo ?? (log?.pieceNo != null ? `#${log?.pieceNo}` : '—'), cell: ({ row }) => {
                     const log = row.original;
                     return <div className="font-mono text-xs">{log.serialNo ?? (log.pieceNo != null ? `#${log.pieceNo}` : '—')}</div>;
                 }
             },
             {
-                id: 'operatorName', header: "Operator", accessorFn: (log, index) => log?.operatorName, cell: ({ row }) => {
+                id: 'operatorName', header: "Operator", accessorFn: (log) => log?.operatorName, cell: ({ row }) => {
                     const log = row.original;
                     return <div className="text-sm">{log.operatorName ?? '—'}</div>;
                 }
             },
             {
-                id: 'notes', header: "Notes", accessorFn: (log, index) => log?.notes, cell: ({ row }) => {
+                id: 'notes', header: "Notes", accessorFn: (log) => log?.notes, cell: ({ row }) => {
                     const log = row.original;
                     return <div className="text-sm text-muted-foreground">{log.notes ?? '—'}</div>;
                 }
@@ -602,7 +602,7 @@ function OperationTasks({ op, woId, woNo }: { op: BoardOperation; woId: string; 
           <div className="overflow-x-auto">
             <DataTable<NonNullable<typeof tasks>[number], unknown> tableId="pages-production-job-card-detail-detail-3" data={tasks ?? []} columns={[
                 {
-                    id: 'taskNo', header: "Task", accessorFn: (t, index) => [t?.taskNo, t?.lotNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                    id: 'taskNo', header: "Task", accessorFn: (t) => [t?.taskNo, t?.lotNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                         const t = row.original;
                         return <div><span className="font-mono text-sm font-medium">{t.taskNo}</span>{t.lotNo && <span className="block font-mono text-xs text-muted-foreground">{t.lotNo}</span>}</div>;
                     }
@@ -621,13 +621,13 @@ function OperationTasks({ op, woId, woNo }: { op: BoardOperation; woId: string; 
                     }
                 },
                 {
-                    id: 'status', header: "Status", accessorFn: (t, index) => t?.status, cell: ({ row }) => {
+                    id: 'status', header: "Status", accessorFn: (t) => t?.status, cell: ({ row }) => {
                         const t = row.original;
                         return <div><TaskStatusBadge status={t.status}/></div>;
                     }
                 },
                 {
-                    id: 'qtyOk', header: "OK / Rejected / Total", accessorFn: (t, index) => t?.qtyOk, cell: ({ row }) => {
+                    id: 'qtyOk', header: "OK / Rejected / Total", accessorFn: (t) => t?.qtyOk, cell: ({ row }) => {
                         const t = row.original;
                         const done = t.qtyOk + t.qtyRejected;
                         const pct = t.plannedQty > 0 ? Math.min(100, Math.round((done / t.plannedQty) * 100)) : 0;
@@ -637,13 +637,13 @@ function OperationTasks({ op, woId, woNo }: { op: BoardOperation; woId: string; 
                     }, meta: { filterType: 'number' }
                 },
                 {
-                    id: 'readyQty', header: "Ready · Waiting · In process", accessorFn: (t, index) => [t?.readyQty, t?.waitingQty, t?.inProcessQty, t?.atVendorQty]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                    id: 'readyQty', header: "Ready · Waiting · In process", accessorFn: (t) => [t?.readyQty, t?.waitingQty, t?.inProcessQty, t?.atVendorQty]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                         const t = row.original;
                         return <div className="text-right text-sm tabular-nums">{t.readyQty}· {t.waitingQty}· {t.inProcessQty}{t.atVendorQty > 0 && <span className="block text-xs text-muted-foreground">{t.atVendorQty} at vendor</span>}</div>;
                     }
                 },
                 {
-                    id: 'firstOffStatus', header: "First-off", accessorFn: (t, index) => t?.firstOffStatus, cell: ({ row }) => {
+                    id: 'firstOffStatus', header: "First-off", accessorFn: (t) => t?.firstOffStatus, cell: ({ row }) => {
                         const t = row.original;
                         return <div><FirstOffBadge status={t.firstOffStatus}/></div>;
                     }

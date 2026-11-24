@@ -2,11 +2,8 @@ import { useState } from 'react'
 import { MODEL_3D_ACCEPT, nextRevision } from '@/components/shared/UploadDrawingDialog'
 import { useForm } from 'react-hook-form'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import {
-  Download, RefreshCw, Trash2, CheckCircle, AlertTriangle, Plus, FileUp,
-  Upload, ChevronDown, ChevronUp, History, Printer, Star, Sparkles, X, Circle, FileSpreadsheet, ShieldCheck,
-} from 'lucide-react'
-import { DimensionImportDialog, downloadDimensionTemplate } from './DimensionImportDialog'
+import { Download, RefreshCw, Trash2, CheckCircle, AlertTriangle, Plus, FileUp, Upload, ChevronDown, ChevronUp, History, Printer, Star, Sparkles, X, Circle, FileSpreadsheet, ShieldCheck } from 'lucide-react'
+import { DimensionImportDialog } from './DimensionImportDialog'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -17,7 +14,6 @@ import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, masterApi, runAiJob } from '@/lib/api'
 import { Modal } from '@/components/shared/Modal'
 import { formatDate, formatDateTime, getFileUrl } from '@/lib/utils'
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const TYPE_COLORS: Record<string, string> = {

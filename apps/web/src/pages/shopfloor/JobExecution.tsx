@@ -1,11 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import {
-  ArrowLeft, Play, Pause, Square, Plus, AlertOctagon, Wrench,
-  FileText, ChevronDown, ChevronUp, CheckCircle2, Clock, Package,
-  AlertCircle, Cpu, Hash,
-} from 'lucide-react'
+import { ArrowLeft, Pause, Square, Plus, AlertOctagon, Wrench, FileText, ChevronDown, ChevronUp, CheckCircle2, Clock, Package, AlertCircle, Cpu, Hash } from 'lucide-react'
 import { format } from 'date-fns'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,7 +19,6 @@ import { cn } from '@/lib/utils'
 import { PieceWorkPanel } from '@/components/shopfloor/PieceWorkPanel'
 import { useLiveEvents } from '@/lib/live'
 import type { JobPieces } from '@/types'
-
 const REJECT_REASONS = ['DIMENSION', 'TOOL_WEAR', 'MATERIAL', 'OPERATOR_ERROR', 'SETUP', 'MACHINE', 'OTHER']
 const PAUSE_REASONS = ['BREAKDOWN', 'NO_MATERIAL', 'POWER_CUT', 'CHANGEOVER', 'WAITING_INSPECTION', 'NO_OPERATOR', 'OTHER']
 

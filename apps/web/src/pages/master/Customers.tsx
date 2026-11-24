@@ -1,5 +1,5 @@
 import { useTableQuery } from '@/hooks/useTableQuery'
-import { useState } from 'react'
+
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -9,14 +9,10 @@ import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge, PhoneLink, EmailLink } from '@/components/shared/StatusBadge'
 import { editUrl } from '@/components/shared/DetailPage'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
-  DropdownMenuSeparator, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import type { Customer } from '@/types'
-
 export default function Customers() {
   const tableQuery = useTableQuery('pages-master-customers')
 

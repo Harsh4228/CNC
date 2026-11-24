@@ -1,5 +1,5 @@
 import { useTableQuery } from '@/hooks/useTableQuery'
-import { useState } from 'react'
+
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -10,10 +10,9 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { salesApi } from '@/lib/api'
-import { formatDate, formatCurrency, daysUntil } from '@/lib/utils'
+import { formatDate, daysUntil } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import type { SalesOrder } from '@/types'
-
 export default function SalesOrderList() {
   const tableQuery = useTableQuery('pages-sales-sales-order-list')
 

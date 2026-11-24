@@ -5,13 +5,12 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
-import { WithAdd } from '@/components/shared/AddNewButton'
+
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { maintenanceApi, masterApi } from '@/lib/api'
 import { MachineCombobox } from '@/components/shared/MachineCombobox'
-
 const schema = z.object({
   machineId: z.string().min(1, 'Machine is required'),
   pmType: z.string().min(1, 'PM type is required'),

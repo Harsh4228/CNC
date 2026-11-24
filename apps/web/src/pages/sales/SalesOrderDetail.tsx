@@ -1,6 +1,6 @@
 import { ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '@/components/shared/DataTable'
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
@@ -23,7 +23,6 @@ import { productionApi, salesApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { WoStatusBadge, qtyOnWorkOrders } from '@/components/production/board/boardUi'
-
 type AddItemForm = { itemId: string; qty: string; unitPrice: string; drawingRev: string; deliveryDate: string }
 
 interface LineWo { id: string; woNo: string; qty: string; qtyCompleted: string; status: string; soItemId: string | null }
@@ -204,52 +203,52 @@ export default function SalesOrderDetail() {
                 <div className="overflow-x-auto">
                   <><DataTable<NonNullable<typeof items>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-sales-sales-order-detail-detail-items" data={items ?? []} columns={[
                       {
-                          id: 'item', header: "Item", accessorFn: (item, index) => [item?.item?.name || item?.itemId, item?.item?.code, item?.drawingRev && <div className="text-xs text-muted-foreground">Rev: {item?.drawingRev}</div>, item?.drawingRev]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                          id: 'item', header: "Item", accessorFn: (item) => [item?.item?.name || item?.itemId, item?.item?.code, item?.drawingRev && <div className="text-xs text-muted-foreground">Rev: {item?.drawingRev}</div>, item?.drawingRev]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
                               const item = tableRow.original;
                               return <div className="py-2"><div className="font-medium">{item.item?.name || item.itemId}</div><div className="text-xs text-muted-foreground">{item.item?.code}</div>{item.drawingRev && <div className="text-xs text-muted-foreground">Rev: {item.drawingRev}</div>}</div>;
                           }
                       },
                       {
-                          id: 'column1', header: "Ordered", accessorFn: (item, index) => { const qty = Number(item?.qty ?? 0); return qty; }, cell: ({ row: tableRow }) => {
+                          id: 'column1', header: "Ordered", accessorFn: (item) => { const qty = Number(item?.qty ?? 0); return qty; }, cell: ({ row: tableRow }) => {
                               const item = tableRow.original;
                               const qty = Number(item.qty ?? 0);
                               return <div className="py-2 text-right font-medium">{qty.toLocaleString()}</div>;
                           }, meta: { filterType: 'number' }
                       },
                       {
-                          id: 'column2', header: "Dispatched", accessorFn: (item, index) => { const dispatched = Number(item?.qtyDispatched ?? 0); return dispatched; }, cell: ({ row: tableRow }) => {
+                          id: 'column2', header: "Dispatched", accessorFn: (item) => { const dispatched = Number(item?.qtyDispatched ?? 0); return dispatched; }, cell: ({ row: tableRow }) => {
                               const item = tableRow.original;
                               const dispatched = Number(item.qtyDispatched ?? 0);
                               return <div className="py-2 text-right text-green-600 font-medium">{dispatched.toLocaleString()}</div>;
                           }, meta: { filterType: 'number' }
                       },
                       {
-                          id: 'column3', header: "Remaining", accessorFn: (item, index) => { const remaining = Number(item?.remainingQty ?? 0); return remaining; }, cell: ({ row: tableRow }) => {
+                          id: 'column3', header: "Remaining", accessorFn: (item) => { const remaining = Number(item?.remainingQty ?? 0); return remaining; }, cell: ({ row: tableRow }) => {
                               const item = tableRow.original;
                               const remaining = Number(item.remainingQty ?? 0);
                               return <div className="py-2 text-right text-muted-foreground">{remaining.toLocaleString()}</div>;
                           }, meta: { filterType: 'number' }
                       },
                       {
-                          id: 'unitPrice', header: "Unit Price", accessorFn: (item, index) => Number(item?.unitPrice), meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                          id: 'unitPrice', header: "Unit Price", accessorFn: (item) => Number(item?.unitPrice), meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                               const item = tableRow.original;
                               return <div className="py-2 text-right">{item.unitPrice != null ? formatCurrency(Number(item.unitPrice)) : '-'}</div>;
                           }
                       },
                       {
-                          id: 'lineTotal', header: "Line Total", accessorFn: (item, index) => item?.lineTotal, cell: ({ row: tableRow }) => {
+                          id: 'lineTotal', header: "Line Total", accessorFn: (item) => item?.lineTotal, cell: ({ row: tableRow }) => {
                               const item = tableRow.original;
                               return <div className="py-2 text-right font-medium">{item.lineTotal != null ? formatCurrency(item.lineTotal) : '-'}</div>;
                           }, meta: { filterType: 'number' }
                       },
                       {
-                          id: 'deliveryDate', header: "Delivery", accessorFn: (item, index) => item?.deliveryDate, cell: ({ row: tableRow }) => {
+                          id: 'deliveryDate', header: "Delivery", accessorFn: (item) => item?.deliveryDate, cell: ({ row: tableRow }) => {
                               const item = tableRow.original;
                               return <div className="py-2 text-muted-foreground">{item.deliveryDate ? formatDate(item.deliveryDate) : '—'}</div>;
                           }
                       },
                       {
-                          id: 'column7', header: "Progress", accessorFn: (item, index) => { const pct = Number(item?.dispatchPct ?? 0); return pct; }, cell: ({ row: tableRow }) => {
+                          id: 'column7', header: "Progress", accessorFn: (item) => { const pct = Number(item?.dispatchPct ?? 0); return pct; }, cell: ({ row: tableRow }) => {
                               const item = tableRow.original;
                               const qty = Number(item.qty ?? 0);
                               const dispatched = Number(item.qtyDispatched ?? 0);

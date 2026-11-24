@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import { ColumnDef } from '@tanstack/react-table'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
@@ -11,8 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { dashboardApi, masterApi } from '@/lib/api'
 import { Activity, Clock, Target, TrendingUp } from 'lucide-react'
-import { formatDate } from '@/lib/utils'
-
+import { formatDate, localDate } from '@/lib/utils'
 interface OEERow {
   date: string
   plannedHours: number
@@ -61,12 +60,9 @@ function OEEGauge({ value, label, color }: { value: number; label: string; color
 
 export default function OEEReport() {
   const [machineId, setMachineId] = useState('ALL')
-  const [dateFrom, setDateFrom] = useState(() => {
-    const d = new Date()
-    d.setDate(d.getDate() - 30)
-    return d.toISOString().split('T')[0]
-  })
-  const [dateTo, setDateTo] = useState(new Date().toISOString().split('T')[0])
+  // Plant's local days (not UTC: after midnight "today" must already be the new day)
+  const [dateFrom, setDateFrom] = useState(() => localDate(new Date(), -30))
+  const [dateTo, setDateTo] = useState(() => localDate())
 
   const { data: machines } = useQuery({
     queryKey: ['machines-list'],

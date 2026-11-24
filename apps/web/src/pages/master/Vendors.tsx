@@ -1,5 +1,5 @@
 import { useTableQuery } from '@/hooks/useTableQuery'
-import { useState } from 'react'
+
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -13,8 +13,6 @@ import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { editUrl } from '@/components/shared/DetailPage'
 import type { Vendor } from '@/types'
-
-
 export default function Vendors() {
   const tableQuery = useTableQuery('pages-master-vendors')
 

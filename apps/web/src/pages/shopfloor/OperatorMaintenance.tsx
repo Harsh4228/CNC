@@ -1,15 +1,12 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
-import {
-  Wrench, AlertTriangle, CheckCircle2, Clock, Plus, ChevronDown, ChevronUp,
-} from 'lucide-react'
+import { Wrench, AlertTriangle, Plus, ChevronDown, ChevronUp } from 'lucide-react'
 import { LoadError } from '@/components/shopfloor/LoadError'
 import { Modal } from '@/components/shared/Modal'
 import { maintenanceApi, shopfloorApi, masterApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
-
 const PRIORITY_STYLES: Record<string, string> = {
   LOW:      'bg-muted text-muted-foreground',
   MEDIUM:   'bg-blue-100 text-blue-700',

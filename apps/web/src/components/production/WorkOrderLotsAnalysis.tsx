@@ -71,31 +71,31 @@ export function WorkOrderLotsAnalysis({ woId, woQty, woStatus }: { woId: string;
           ) : (
             <DataTable<NonNullable<typeof lots>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="components-production-work-order-lots-analysis-detail-1" data={lots ?? []} columns={[
                 {
-                    id: 'lotNo', header: "Lot", accessorFn: (l, index) => l?.lotNo, cell: ({ row }) => {
+                    id: 'lotNo', header: "Lot", accessorFn: (l) => l?.lotNo, cell: ({ row }) => {
                         const l = row.original;
                         return <div className="py-2 font-mono">{l.lotNo}</div>;
                     }
                 },
                 {
-                    id: 'qty', header: "Pieces", accessorFn: (l, index) => l?.qty, meta: { filterType: 'number' }, cell: ({ row }) => {
+                    id: 'qty', header: "Pieces", accessorFn: (l) => l?.qty, meta: { filterType: 'number' }, cell: ({ row }) => {
                         const l = row.original;
                         return <div className="py-2">{l.qty}· <span className="text-emerald-700">{l.pieceCounts.OK ?? 0} OK</span>· <span className="text-red-700">{l.pieceCounts.REJECTED ?? 0} rej</span>{l.pieceCounts.IN_PROCESS ? <span className="text-muted-foreground"> · {l.pieceCounts.IN_PROCESS} in process</span> : null}</div>;
                     }
                 },
                 {
-                    id: 'status', header: "Status", accessorFn: (l, index) => l?.status, cell: ({ row }) => {
+                    id: 'status', header: "Status", accessorFn: (l) => l?.status, cell: ({ row }) => {
                         const l = row.original;
                         return <div className="py-2"><Badge variant="outline">{l.status.replace('_', ' ')}</Badge></div>;
                     }
                 },
                 {
-                    id: 'materialLotNo', header: "Material lot", accessorFn: (l, index) => l?.materialLotNo, cell: ({ row }) => {
+                    id: 'materialLotNo', header: "Material lot", accessorFn: (l) => l?.materialLotNo, cell: ({ row }) => {
                         const l = row.original;
                         return <div className="py-2 font-mono text-xs">{l.materialLotNo ?? '—'}</div>;
                     }
                 },
                 {
-                    id: 'createdAt', header: "Created", accessorFn: (l, index) => l?.createdAt, cell: ({ row }) => {
+                    id: 'createdAt', header: "Created", accessorFn: (l) => l?.createdAt, cell: ({ row }) => {
                         const l = row.original;
                         return <div className="py-2 text-xs">{formatDateTime(l.createdAt)}</div>;
                     }
@@ -129,56 +129,56 @@ export function WorkOrderLotsAnalysis({ woId, woQty, woStatus }: { woId: string;
           <CardContent className="overflow-x-auto">
             <DataTable<NonNullable<typeof ops>[number], unknown> error={tableReadError1 ? String(tableReadError1) : undefined} onRetry={() => { void retryReadTable1() }} tableId="components-production-work-order-lots-analysis-detail-ops" data={ops ?? []} columns={[
                 {
-                    id: 'sequence', header: "Step", accessorFn: (o, index) => o?.sequence, cell: ({ row: tableRow }) => {
+                    id: 'sequence', header: "Step", accessorFn: (o) => o?.sequence, cell: ({ row: tableRow }) => {
                         const o = tableRow.original;
                         return <div className="py-2">{o.sequence}</div>;
                     }
                 },
                 {
-                    id: 'operationName', header: "Operation", accessorFn: (o, index) => [o?.operationName, o?.jcNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                    id: 'operationName', header: "Operation", accessorFn: (o) => [o?.operationName, o?.jcNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
                         const o = tableRow.original;
                         return <div className="py-2">{o.operationName}<span className="block font-mono text-xs text-muted-foreground">{o.jcNo}</span></div>;
                     }
                 },
                 {
-                    id: 'actual', header: () => <>Setup<br />actual / plan</>, accessorFn: (o, index) => o?.actual?.setupMin, cell: ({ row: tableRow }) => {
+                    id: 'actual', header: () => <>Setup<br />actual / plan</>, accessorFn: (o) => o?.actual?.setupMin, cell: ({ row: tableRow }) => {
                         const o = tableRow.original;
                         return <div className="py-2 text-right">{m(o.actual?.setupMin)}/ {m(o.planned?.setupMin)}</div>;
                     }, meta: { filterType: 'number' }
                 },
                 {
-                    id: 'actual3', header: () => <>Cycle / pc<br />actual / plan</>, accessorFn: (o, index) => o?.actual?.cycleMinPerPiece, cell: ({ row: tableRow }) => {
+                    id: 'actual3', header: () => <>Cycle / pc<br />actual / plan</>, accessorFn: (o) => o?.actual?.cycleMinPerPiece, cell: ({ row: tableRow }) => {
                         const o = tableRow.original;
                         const slowCycle = o.planned && o.actual?.cycleMinPerPiece != null && o.actual.cycleMinPerPiece > o.planned.cycleMin * 1.1;
                         return <div className={`py-2 text-right ${slowCycle ? 'font-semibold text-destructive' : ''}`}>{m(o.actual?.cycleMinPerPiece)}/ {m(o.planned?.cycleMin)}</div>;
                     }, meta: { filterType: 'number' }
                 },
                 {
-                    id: 'actual4', header: "Run / pc", accessorFn: (o, index) => o?.actual?.runMinPerPiece, cell: ({ row: tableRow }) => {
+                    id: 'actual4', header: "Run / pc", accessorFn: (o) => o?.actual?.runMinPerPiece, cell: ({ row: tableRow }) => {
                         const o = tableRow.original;
                         return <div className="py-2 text-right">{m(o.actual?.runMinPerPiece)}</div>;
                     }
                 },
                 {
-                    id: 'actual5', header: "Load+unload / pc", accessorFn: (o, index) => o?.actual?.handlingMinPerPiece, cell: ({ row: tableRow }) => {
+                    id: 'actual5', header: "Load+unload / pc", accessorFn: (o) => o?.actual?.handlingMinPerPiece, cell: ({ row: tableRow }) => {
                         const o = tableRow.original;
                         return <div className="py-2 text-right">{m(o.actual?.handlingMinPerPiece)}</div>;
                     }, meta: { filterType: 'number' }
                 },
                 {
-                    id: 'actual6', header: "Losses", accessorFn: (o, index) => o?.actual?.lossMin, cell: ({ row: tableRow }) => {
+                    id: 'actual6', header: "Losses", accessorFn: (o) => o?.actual?.lossMin, cell: ({ row: tableRow }) => {
                         const o = tableRow.original;
                         return <div className="py-2 text-right">{m(o.actual?.lossMin)}</div>;
                     }, meta: { filterType: 'number' }
                 },
                 {
-                    id: 'ok', header: "Pieces", accessorFn: (o, index) => o?.ok ?? 0, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                    id: 'ok', header: "Pieces", accessorFn: (o) => o?.ok ?? 0, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                         const o = tableRow.original;
                         return <div className="py-2 text-right">{o.ok ?? 0}OK · {o.rejected ?? 0}rej</div>;
                     }
                 },
                 ...(showCost ? [{
-                        id: 'actualCostPerPiece', header: () => <>Cost / pc<br />actual / plan</>, accessorFn: (o, index) => o?.actualCostPerPiece, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                        id: 'actualCostPerPiece', header: () => <>Cost / pc<br />actual / plan</>, accessorFn: (o) => o?.actualCostPerPiece, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                             const o = tableRow.original;
                             return <div className="py-2 text-right">{o.actualCostPerPiece != null ? formatCurrency(o.actualCostPerPiece) : '—'}/ {o.plannedCostPerPiece != null ? formatCurrency(o.plannedCostPerPiece) : '—'}</div>;
                         }

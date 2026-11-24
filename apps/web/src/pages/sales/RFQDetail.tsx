@@ -11,13 +11,12 @@ import { ItemCombobox } from '@/components/shared/ItemCombobox'
 import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
 import { salesApi, masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
-
 type AddItemForm = { itemId: string; qty: string; lotSize: string; drawingNo: string; notes: string }
 
 export default function RFQDetail() {

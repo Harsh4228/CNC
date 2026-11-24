@@ -14,9 +14,8 @@ import { toast } from '@/components/ui/use-toast'
 import { dispatchApi } from '@/lib/api'
 import { formatDate, formatCurrency, isOverdue } from '@/lib/utils'
 import { cn } from '@/lib/utils'
-import { Receipt, Clock, IndianRupee } from 'lucide-react'
+import { Receipt, IndianRupee } from 'lucide-react'
 import type { Invoice } from '@/types'
-
 export default function Invoices() {
   const tableQuery = useTableQuery('pages-dispatch-invoices')
 

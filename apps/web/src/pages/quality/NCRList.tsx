@@ -5,11 +5,10 @@ import { ColumnDef } from '@tanstack/react-table'
 import { Plus, Eye } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
-import { StatusBadge } from '@/components/shared/StatusBadge'
+
 import { Button } from '@/components/ui/button'
 import { qualityApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
-
 const DISPOSITION_LABEL: Record<string, string> = {
   SCRAP: 'Scrap',
   REWORK: 'Rework',

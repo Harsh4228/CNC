@@ -307,49 +307,49 @@ function LegacyWorkOrder({ id }: { id: string }) {
         <CardContent>
           <DataTable<NonNullable<NonNullable<typeof wo>['jobCards']>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} onRowClick={(jc) => { ; navigate(`/production/job-cards/${jc.id}`) }} tableId="pages-production-work-order-detail-detail-1" data={(wo?.jobCards || []) ?? []} columns={[
               {
-                  id: 'jcNo', header: "JC#", accessorFn: (jc, index) => jc?.jcNo, cell: ({ row }) => {
+                  id: 'jcNo', header: "JC#", accessorFn: (jc) => jc?.jcNo, cell: ({ row }) => {
                       const jc = row.original;
                       return <div className="py-2 font-mono">{jc.jcNo}</div>;
                   }
               },
               {
-                  id: 'operation', header: "Operation", accessorFn: (jc, index) => jc?.operation?.name, cell: ({ row }) => {
+                  id: 'operation', header: "Operation", accessorFn: (jc) => jc?.operation?.name, cell: ({ row }) => {
                       const jc = row.original;
                       return <div className="py-2">{jc.operation?.name}</div>;
                   }
               },
               {
-                  id: 'sequence', header: "Seq", accessorFn: (jc, index) => jc?.sequence, cell: ({ row }) => {
+                  id: 'sequence', header: "Seq", accessorFn: (jc) => jc?.sequence, cell: ({ row }) => {
                       const jc = row.original;
                       return <div className="py-2">{jc.sequence}</div>;
                   }
               },
               {
-                  id: 'machine', header: "Machine", accessorFn: (jc, index) => jc?.machine?.name, cell: ({ row }) => {
+                  id: 'machine', header: "Machine", accessorFn: (jc) => jc?.machine?.name, cell: ({ row }) => {
                       const jc = row.original;
                       return <div className="py-2">{jc.machine?.name || '-'}</div>;
                   }
               },
               {
-                  id: 'operator', header: "Operator", accessorFn: (jc, index) => jc?.operator?.name, cell: ({ row }) => {
+                  id: 'operator', header: "Operator", accessorFn: (jc) => jc?.operator?.name, cell: ({ row }) => {
                       const jc = row.original;
                       return <div className="py-2">{jc.operator?.name || '-'}</div>;
                   }
               },
               {
-                  id: 'goodQty', header: "Good", accessorFn: (jc, index) => jc?.goodQty, cell: ({ row }) => {
+                  id: 'goodQty', header: "Good", accessorFn: (jc) => jc?.goodQty, cell: ({ row }) => {
                       const jc = row.original;
                       return <div className="py-2 text-right text-green-600">{jc.goodQty}</div>;
                   }, meta: { filterType: 'number' }
               },
               {
-                  id: 'rejectQty', header: "Reject", accessorFn: (jc, index) => jc?.rejectQty, cell: ({ row }) => {
+                  id: 'rejectQty', header: "Reject", accessorFn: (jc) => jc?.rejectQty, cell: ({ row }) => {
                       const jc = row.original;
                       return <div className="py-2 text-right text-red-600">{jc.rejectQty}</div>;
                   }, meta: { filterType: 'number' }
               },
               {
-                  id: 'status', header: "Status", accessorFn: (jc, index) => jc?.status, cell: ({ row }) => {
+                  id: 'status', header: "Status", accessorFn: (jc) => jc?.status, cell: ({ row }) => {
                       const jc = row.original;
                       return <div className="py-2"><StatusBadge status={jc.status}/></div>;
                   }

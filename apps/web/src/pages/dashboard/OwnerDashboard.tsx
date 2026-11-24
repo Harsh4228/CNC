@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { Cpu, DollarSign, Package, Send, TrendingUp, Activity } from 'lucide-react'
+import { Cpu, DollarSign, Package, Send, TrendingUp } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,6 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { KPICard } from '@/components/shared/KPICard'
 import { dashboardApi } from '@/lib/api'
 import { formatCurrency, cn } from '@/lib/utils'
-
 const stagger = {
   container: { animate: { transition: { staggerChildren: 0.08 } } },
   item: { initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0, transition: { duration: 0.35 } } },

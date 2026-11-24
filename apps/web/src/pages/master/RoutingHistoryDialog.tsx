@@ -65,31 +65,31 @@ export function RoutingHistoryDialog({ routingId, open, onOpenChange }: {
                 {open_ && (
                   <DataTable<NonNullable<NonNullable<typeof h>['steps']>[number], unknown> tableId="pages-master-routing-history-dialog-detail-1" data={h.steps ?? []} columns={[
                       {
-                          id: 'sequence', header: "#", accessorFn: (s, index) => s?.sequence, cell: ({ row }) => {
+                          id: 'sequence', header: "#", accessorFn: (s) => s?.sequence, cell: ({ row }) => {
                               const s = row.original;
                               return <div className="px-3 py-1 font-mono">{s.sequence}</div>;
                           }
                       },
                       {
-                          id: 'operation', header: "Operation", accessorFn: (s, index) => s?.operation?.name, cell: ({ row }) => {
+                          id: 'operation', header: "Operation", accessorFn: (s) => s?.operation?.name, cell: ({ row }) => {
                               const s = row.original;
                               return <div className="px-3 py-1">{s.operation?.name ?? '—'}</div>;
                           }
                       },
                       {
-                          id: 'isExternal', header: "Machine type", accessorFn: (s, index) => s?.isExternal ? 'Outsourced' : s?.machineType ?? '—', cell: ({ row }) => {
+                          id: 'isExternal', header: "Machine type", accessorFn: (s) => s?.isExternal ? 'Outsourced' : s?.machineType ?? '—', cell: ({ row }) => {
                               const s = row.original;
                               return <div className="px-3 py-1">{s.isExternal ? 'Outsourced' : s.machineType ?? '—'}</div>;
                           }
                       },
                       {
-                          id: 'setupTimeMin', header: "Setup", accessorFn: (s, index) => s?.setupTimeMin, cell: ({ row }) => {
+                          id: 'setupTimeMin', header: "Setup", accessorFn: (s) => s?.setupTimeMin, cell: ({ row }) => {
                               const s = row.original;
                               return <div className="px-3 py-1 text-right">{s.setupTimeMin ?? '—'}min</div>;
                           }, meta: { filterType: 'number' }
                       },
                       {
-                          id: 'cycleTimeMin', header: "Cycle", accessorFn: (s, index) => s?.cycleTimeMin, cell: ({ row }) => {
+                          id: 'cycleTimeMin', header: "Cycle", accessorFn: (s) => s?.cycleTimeMin, cell: ({ row }) => {
                               const s = row.original;
                               return <div className="px-3 py-1 text-right">{s.cycleTimeMin == null ? '—' : Number(s.cycleTimeMin)}min</div>;
                           }, meta: { filterType: 'number' }

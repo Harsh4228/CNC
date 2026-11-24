@@ -133,25 +133,25 @@ function DrawingCard({ drawing, itemId, kind, unused }: {
           <div className="overflow-x-auto rounded-md border">
             <DataTable<NonNullable<typeof revisions>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId={`item-drawing-revisions-${kind}`} data={revisions ?? []} columns={[
                 {
-                    id: 'revision', header: "Revision", accessorFn: (r, index) => [r?.revision, r?.isCurrent && <Badge variant="outline" className="ml-2 text-2xs">current</Badge>]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                    id: 'revision', header: "Revision", accessorFn: (r) => [r?.revision, r?.isCurrent && <Badge variant="outline" className="ml-2 text-2xs">current</Badge>]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
                         const r = tableRow.original;
                         return <div className="px-3 py-2"><span className="font-mono font-semibold">Rev {r.revision}</span>{r.isCurrent && <Badge variant="outline" className="ml-2 text-2xs">current</Badge>}</div>;
                     }
                 },
                 {
-                    id: 'createdAt', header: "Uploaded", accessorFn: (r, index) => r?.createdAt, cell: ({ row: tableRow }) => {
+                    id: 'createdAt', header: "Uploaded", accessorFn: (r) => r?.createdAt, cell: ({ row: tableRow }) => {
                         const r = tableRow.original;
                         return <div className="px-3 py-2 text-muted-foreground">{formatDate(r.createdAt)}</div>;
                     }, meta: { filterType: 'number' }
                 },
                 {
-                    id: 'changeNotes', header: "Change notes", accessorFn: (r, index) => r?.changeNotes, cell: ({ row: tableRow }) => {
+                    id: 'changeNotes', header: "Change notes", accessorFn: (r) => r?.changeNotes, cell: ({ row: tableRow }) => {
                         const r = tableRow.original;
                         return <div className="px-3 py-2 text-muted-foreground">{r.changeNotes || '—'}</div>;
                     }
                 },
                 {
-                    id: 'approvedAt', header: "Approval", accessorFn: (r, index) => r?.approvedAt, cell: ({ row: tableRow }) => {
+                    id: 'approvedAt', header: "Approval", accessorFn: (r) => r?.approvedAt, cell: ({ row: tableRow }) => {
                         const r = tableRow.original;
                         return <div className="px-3 py-2">{r.approvedAt
                                 ? <span className="inline-flex items-center gap-1 text-green-700"><CheckCircle className="h-3.5 w-3.5"/>{formatDate(r.approvedAt)}</span>
@@ -159,7 +159,7 @@ function DrawingCard({ drawing, itemId, kind, unused }: {
                     }
                 },
                 {
-                    id: 'modelFilePath', header: "File / actions", accessorFn: (r, index) => [r?.modelFilePath && (<a href={getFileUrl(r?.modelFilePath) ?? undefined} target="_blank" rel="noreferrer">
+                    id: 'modelFilePath', header: "File / actions", accessorFn: (r) => [r?.modelFilePath && (<a href={getFileUrl(r?.modelFilePath) ?? undefined} target="_blank" rel="noreferrer">
                                           <Button size="sm" variant="ghost" className="h-7"><Box className="mr-1 h-3.5 w-3.5"/>3D model</Button>
                                         </a>), r?.modelFilePath ? 'Replace 3D' : 'Attach 3D', r?.approvedAt && (<RevertButton what="drawing approval" permission="engineering?.revert" isPending={revert?.isPending} consequence={`Rev ${r?.revision} goes back to "Pending approval". The item release and routing approval may need redoing.`} onRevert={(reason) => revert?.mutate({ revId: r?.id, reason })}/>)]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
                         const r = tableRow.original;
@@ -346,19 +346,19 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
         <div className="overflow-x-auto rounded-md border">
           <DataTable<NonNullable<typeof revisions>[number], unknown> error={tableReadError1 ? String(tableReadError1) : undefined} onRetry={() => { void retryReadTable1() }} tableId="pages-master-item-drawing-files-detail-revisions" data={revisions ?? []} columns={[
               {
-                  id: 'revision', header: "Revision", accessorFn: (r, index) => [r?.revision, r?.createdAt]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                  id: 'revision', header: "Revision", accessorFn: (r) => [r?.revision, r?.createdAt]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
                       const r = tableRow.original;
                       return <div className="px-3 py-2.5"><span className="font-mono font-semibold">Rev {r.revision}</span>{r.isCurrent && <Badge variant="outline" className="ml-2 text-2xs">current</Badge>}<p className="text-xs text-muted-foreground">{formatDate(r.createdAt)}</p></div>;
                   }
               },
               {
-                  id: 'filePath', header: "Finish drawing", accessorFn: (r, index) => r?.changeNotes, cell: ({ row: tableRow }) => {
+                  id: 'filePath', header: "Finish drawing", accessorFn: (r) => r?.changeNotes, cell: ({ row: tableRow }) => {
                       const r = tableRow.original;
                       return <div className="px-3 py-2.5">{link(r.filePath, 'View', <Eye className="h-3.5 w-3.5"/>) ?? dash}{r.changeNotes && <p className="mt-0.5 max-w-xs text-xs text-muted-foreground">{r.changeNotes}</p>}</div>;
                   }
               },
               {
-                  id: 'modelFilePath', header: "3D model", accessorFn: (r, index) => r?.modelFilePath ? 'Replace' : 'Attach', cell: ({ row: tableRow }) => {
+                  id: 'modelFilePath', header: "3D model", accessorFn: (r) => r?.modelFilePath ? 'Replace' : 'Attach', cell: ({ row: tableRow }) => {
                       const r = tableRow.original;
                       return <div className="px-3 py-2.5"><div className="flex flex-col items-start gap-1">
                                   {link(r.modelFilePath, 'Download', <Box className="h-3.5 w-3.5"/>) ?? dash}
@@ -371,7 +371,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
                   }
               },
               {
-                  id: 'revision3', header: "Casting / forging drawing", accessorFn: (r, index) => { const cast = r?.castingRevisionId ? castingRevById?.get(r?.castingRevisionId) : undefined; return [cast?.revision, cast ? 'Change' : 'Add']?.filter(value => value !== null && value !== undefined)?.join(' '); }, cell: ({ row: tableRow }) => {
+                  id: 'revision3', header: "Casting / forging drawing", accessorFn: (r) => { const cast = r?.castingRevisionId ? castingRevById?.get(r?.castingRevisionId) : undefined; return [cast?.revision, cast ? 'Change' : 'Add']?.filter(value => value !== null && value !== undefined)?.join(' '); }, cell: ({ row: tableRow }) => {
                       const r = tableRow.original;
                       const cast = r.castingRevisionId ? castingRevById.get(r.castingRevisionId) : undefined;
                       return <div className="px-3 py-2.5"><div className="flex flex-col items-start gap-1">
@@ -391,7 +391,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
                   }
               },
               {
-                  id: 'approvedAt', header: "Status", accessorFn: (r, index) => r?.approvedAt, cell: ({ row: tableRow }) => {
+                  id: 'approvedAt', header: "Status", accessorFn: (r) => r?.approvedAt, cell: ({ row: tableRow }) => {
                       const r = tableRow.original;
                       return <div className="px-3 py-2.5">{r.approvedAt
                               ? <span className="inline-flex items-center gap-1 text-green-700"><CheckCircle className="h-3.5 w-3.5"/>Approved {formatDate(r.approvedAt)}</span>
@@ -442,25 +442,25 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
           <div className="overflow-x-auto rounded-md border">
             <DataTable<NonNullable<typeof documents>[number], unknown> error={tableReadError2 ? String(tableReadError2) : undefined} onRetry={() => { void retryReadTable2() }} tableId="pages-master-item-drawing-files-detail-3" data={documents ?? []} columns={[
                 {
-                    id: 'name', header: "Document", accessorFn: (doc, index) => doc?.name, cell: ({ row }) => {
+                    id: 'name', header: "Document", accessorFn: (doc) => doc?.name, cell: ({ row }) => {
                         const doc = row.original;
                         return <div className="px-3 py-2 font-medium">{doc.name}</div>;
                     }
                 },
                 {
-                    id: 'refNo', header: "Reference", accessorFn: (doc, index) => doc?.refNo, cell: ({ row }) => {
+                    id: 'refNo', header: "Reference", accessorFn: (doc) => doc?.refNo, cell: ({ row }) => {
                         const doc = row.original;
                         return <div className="px-3 py-2 font-mono text-xs">{doc.refNo || '—'}</div>;
                     }
                 },
                 {
-                    id: 'createdAt', header: "Added", accessorFn: (doc, index) => doc?.createdAt, cell: ({ row }) => {
+                    id: 'createdAt', header: "Added", accessorFn: (doc) => doc?.createdAt, cell: ({ row }) => {
                         const doc = row.original;
                         return <div className="px-3 py-2 text-muted-foreground">{formatDate(doc.createdAt)}</div>;
                     }
                 },
                 {
-                    id: 'notes', header: "Notes", accessorFn: (doc, index) => doc?.notes, cell: ({ row }) => {
+                    id: 'notes', header: "Notes", accessorFn: (doc) => doc?.notes, cell: ({ row }) => {
                         const doc = row.original;
                         return <div className="px-3 py-2 text-xs text-muted-foreground">{doc.notes || '—'}</div>;
                     }

@@ -77,31 +77,31 @@ export function ItemBomPanel({ item }: { item: Item }) {
           ) : (
             <DataTable<NonNullable<typeof saved>[number], unknown> tableId="pages-master-item-bom-panel-detail-1" data={saved ?? []} columns={[
                 {
-                    id: 'material', header: "Material", accessorFn: (b, index) => [b?.material?.name, b?.material?.code]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                    id: 'material', header: "Material", accessorFn: (b) => [b?.material?.name, b?.material?.code]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                         const b = row.original;
                         return <div className="py-2"><span className="font-medium">{b.material?.name ?? '-'}</span><span className="font-mono text-xs text-muted-foreground">{b.material?.code}</span></div>;
                     }
                 },
                 {
-                    id: 'quantityPerPiece', header: "Qty / piece", accessorFn: (b, index) => b?.quantityPerPiece, meta: { filterType: 'number' }, cell: ({ row }) => {
+                    id: 'quantityPerPiece', header: "Qty / piece", accessorFn: (b) => b?.quantityPerPiece, meta: { filterType: 'number' }, cell: ({ row }) => {
                         const b = row.original;
                         return <div className="py-2 text-right">{b.quantityPerPiece}</div>;
                     }
                 },
                 {
-                    id: 'unit', header: "Unit", accessorFn: (b, index) => b?.unit, cell: ({ row }) => {
+                    id: 'unit', header: "Unit", accessorFn: (b) => b?.unit, cell: ({ row }) => {
                         const b = row.original;
                         return <div className="py-2 text-muted-foreground">{b.unit}</div>;
                     }
                 },
                 {
-                    id: 'lineCost', header: "Cost / piece", accessorFn: (b, index) => b?.lineCost, meta: { filterType: 'number' }, cell: ({ row }) => {
+                    id: 'lineCost', header: "Cost / piece", accessorFn: (b) => b?.lineCost, meta: { filterType: 'number' }, cell: ({ row }) => {
                         const b = row.original;
                         return <div className="py-2 text-right">{b.lineCost !== undefined ? formatCurrency(b.lineCost) : '—'}</div>;
                     }
                 },
                 {
-                    id: 'notes', header: "Notes", accessorFn: (b, index) => b?.notes, cell: ({ row }) => {
+                    id: 'notes', header: "Notes", accessorFn: (b) => b?.notes, cell: ({ row }) => {
                         const b = row.original;
                         return <div className="py-2 text-muted-foreground">{b.notes || '—'}</div>;
                     }

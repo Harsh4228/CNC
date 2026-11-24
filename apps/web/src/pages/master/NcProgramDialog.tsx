@@ -273,31 +273,31 @@ export function NcProgramDialog({ op, itemCode, open, onOpenChange }: {
                     <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tool List</p>
                     <DataTable<NonNullable<NonNullable<typeof result>['toolList']>[number], unknown> tableId="pages-master-nc-program-dialog-detail-1" data={result.toolList ?? []} columns={[
                         {
-                            id: 'toolNo', header: "Tool", accessorFn: (t, index) => t?.toolNo, cell: ({ row }) => {
+                            id: 'toolNo', header: "Tool", accessorFn: (t) => t?.toolNo, cell: ({ row }) => {
                                 const t = row.original;
                                 return <div className="py-1 font-mono">{t.toolNo}</div>;
                             }
                         },
                         {
-                            id: 'description', header: "Description", accessorFn: (t, index) => t?.description, cell: ({ row }) => {
+                            id: 'description', header: "Description", accessorFn: (t) => t?.description, cell: ({ row }) => {
                                 const t = row.original;
                                 return <div className="py-1">{t.description}</div>;
                             }
                         },
                         {
-                            id: 'offset', header: "Offset", accessorFn: (t, index) => t?.offset, cell: ({ row }) => {
+                            id: 'offset', header: "Offset", accessorFn: (t) => t?.offset, cell: ({ row }) => {
                                 const t = row.original;
                                 return <div className="py-1 font-mono">{t.offset ?? '—'}</div>;
                             }
                         },
                         {
-                            id: 'speed', header: "Speed", accessorFn: (t, index) => t?.speed, cell: ({ row }) => {
+                            id: 'speed', header: "Speed", accessorFn: (t) => t?.speed, cell: ({ row }) => {
                                 const t = row.original;
                                 return <div className="py-1">{t.speed ?? '—'}</div>;
                             }
                         },
                         {
-                            id: 'feed', header: "Feed", accessorFn: (t, index) => t?.feed, cell: ({ row }) => {
+                            id: 'feed', header: "Feed", accessorFn: (t) => t?.feed, cell: ({ row }) => {
                                 const t = row.original;
                                 return <div className="py-1">{t.feed ?? '—'}</div>;
                             }

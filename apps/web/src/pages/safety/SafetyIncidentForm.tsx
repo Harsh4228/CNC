@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
-import { WithAdd } from '@/components/shared/AddNewButton'
+
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -13,7 +13,6 @@ import { safetyApi, masterApi } from '@/lib/api'
 import { useToast } from '@/components/ui/use-toast'
 import { MachineCombobox } from '@/components/shared/MachineCombobox'
 import { EmployeeCombobox } from '@/components/shared/EmployeeCombobox'
-
 const schema = z.object({
   incidentType: z.string().min(1, 'Type required'),
   severity: z.string().min(1, 'Severity required'),

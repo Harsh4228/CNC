@@ -8,10 +8,9 @@ import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { masterApi } from '@/lib/api'
-import { useAuth } from '@/hooks/useAuth'
+
 import { usePermissions } from '@/hooks/usePermissions'
 import { formatQty } from '@/lib/utils'
-
 type MaterialRow = {
   id: string
   code: string

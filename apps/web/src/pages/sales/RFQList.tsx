@@ -1,5 +1,5 @@
 import { useTableQuery } from '@/hooks/useTableQuery'
-import { useState } from 'react'
+
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button'
 import { salesApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import type { RFQ } from '@/types'
-
 export default function RFQList() {
   const tableQuery = useTableQuery('pages-sales-rfqlist')
 

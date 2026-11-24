@@ -91,25 +91,25 @@ export function CostBreakdownView({ breakdown: b }: { breakdown: CostBreakdown }
             {b.material.length === 0 ? <p className="text-muted-foreground">{b.jobWork ? "No material cost — the customer supplies the material" : 'No raw material'}</p> : (
               <DataTable<NonNullable<NonNullable<typeof b>['material']>[number], unknown> tableId="components-sales-cost-breakdown-modal-detail-1" data={b.material ?? []} columns={[
                   {
-                      id: 'name', header: "Material", accessorFn: (m, index) => [m?.name, m?.code]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                      id: 'name', header: "Material", accessorFn: (m) => [m?.name, m?.code]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                           const m = row.original;
                           return <div className="py-1">{m.name}<span className="text-xs text-muted-foreground">{m.code}</span>{m.fromItemWeight && <span className="ml-1 text-xs text-muted-foreground">· input weight</span>}</div>;
                       }
                   },
                   {
-                      id: 'qtyPerPiece', header: "Qty / pc", accessorFn: (m, index) => m?.qtyPerPiece, meta: { filterType: 'number' }, cell: ({ row }) => {
+                      id: 'qtyPerPiece', header: "Qty / pc", accessorFn: (m) => m?.qtyPerPiece, meta: { filterType: 'number' }, cell: ({ row }) => {
                           const m = row.original;
                           return <div className="py-1 text-right">{m.qtyPerPiece}{m.unit}</div>;
                       }
                   },
                   {
-                      id: 'unitCost', header: "Unit cost", accessorFn: (m, index) => m?.unitCost, meta: { filterType: 'number' }, cell: ({ row }) => {
+                      id: 'unitCost', header: "Unit cost", accessorFn: (m) => m?.unitCost, meta: { filterType: 'number' }, cell: ({ row }) => {
                           const m = row.original;
                           return <div className="py-1 text-right">{money(m.unitCost)}</div>;
                       }
                   },
                   {
-                      id: 'cost', header: "Cost / pc", accessorFn: (m, index) => m?.cost, meta: { filterType: 'number' }, cell: ({ row }) => {
+                      id: 'cost', header: "Cost / pc", accessorFn: (m) => m?.cost, meta: { filterType: 'number' }, cell: ({ row }) => {
                           const m = row.original;
                           return <div className="py-1 text-right font-medium">{money(m.cost)}</div>;
                       }
@@ -131,13 +131,13 @@ export function CostBreakdownView({ breakdown: b }: { breakdown: CostBreakdown }
               <div className="overflow-x-auto">
                 <DataTable<NonNullable<NonNullable<typeof b>['operations']>[number], unknown> tableId="components-sales-cost-breakdown-modal-detail-b-operations" data={b.operations ?? []} columns={[
                     {
-                        id: 'sequence', header: "#", accessorFn: (o, index) => o?.sequence, cell: ({ row: tableRow }) => {
+                        id: 'sequence', header: "#", accessorFn: (o) => o?.sequence, cell: ({ row: tableRow }) => {
                             const o = tableRow.original;
                             return <div className="py-1.5">{o.sequence}</div>;
                         }
                     },
                     {
-                        id: 'operationName', header: "Operation", accessorFn: (o, index) => o?.operationName, cell: ({ row: tableRow }) => {
+                        id: 'operationName', header: "Operation", accessorFn: (o) => o?.operationName, cell: ({ row: tableRow }) => {
                             const o = tableRow.original;
                             return <div className="py-1.5">{o.operationName}{o.tools.length > 0 && (<div className="mt-0.5 space-y-0.5 text-xs text-muted-foreground">
                                                 {o.tools.map(t => (<p key={t.toolId}>
@@ -154,7 +154,7 @@ export function CostBreakdownView({ breakdown: b }: { breakdown: CostBreakdown }
                         }
                     },
                     {
-                        id: 'isExternal', header: "Machine type · rate", accessorFn: (o, index) => ` · ${o?.vendorName}`, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                        id: 'isExternal', header: "Machine type · rate", accessorFn: (o) => ` · ${o?.vendorName}`, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                             const o = tableRow.original;
                             return <div className="py-1.5">{o.isExternal
                                     ? <span>Outsourced{o.vendorName ? ` · ${o.vendorName}` : ''}{o.externalRate !== null ? ` · ${money(o.externalRate)}/${o.externalRateUnit === 'KG' ? 'kg' : 'pc'}` : ''}</span>
@@ -166,43 +166,43 @@ export function CostBreakdownView({ breakdown: b }: { breakdown: CostBreakdown }
                         }
                     },
                     {
-                        id: 'isExternal3', header: "Setup", accessorFn: (o, index) => o?.isExternal ? '—' : mins(o?.setupMin), cell: ({ row: tableRow }) => {
+                        id: 'isExternal3', header: "Setup", accessorFn: (o) => o?.isExternal ? '—' : mins(o?.setupMin), cell: ({ row: tableRow }) => {
                             const o = tableRow.original;
                             return <div className="py-1.5 text-right">{o.isExternal ? '—' : mins(o.setupMin)}</div>;
                         }, meta: { filterType: 'number' }
                     },
                     {
-                        id: 'isExternal4', header: "Cycle", accessorFn: (o, index) => o?.isExternal ? '—' : mins(o?.cycleMin), cell: ({ row: tableRow }) => {
+                        id: 'isExternal4', header: "Cycle", accessorFn: (o) => o?.isExternal ? '—' : mins(o?.cycleMin), cell: ({ row: tableRow }) => {
                             const o = tableRow.original;
                             return <div className="py-1.5 text-right">{o.isExternal ? '—' : mins(o.cycleMin)}{!o.isExternal && !!o.loadUnloadMin && <span className="block text-xs text-muted-foreground">+ {mins(o.loadUnloadMin)} load &amp; unload</span>}</div>;
                         }, meta: { filterType: 'number' }
                     },
                     {
-                        id: 'setupCost', header: "Setup / pc", accessorFn: (o, index) => o?.setupCost, cell: ({ row: tableRow }) => {
+                        id: 'setupCost', header: "Setup / pc", accessorFn: (o) => o?.setupCost, cell: ({ row: tableRow }) => {
                             const o = tableRow.original;
                             return <div className="py-1.5 text-right">{money(o.setupCost)}</div>;
                         }, meta: { filterType: 'number' }
                     },
                     {
-                        id: 'cycleCost', header: "Cycle / pc", accessorFn: (o, index) => o?.cycleCost, cell: ({ row: tableRow }) => {
+                        id: 'cycleCost', header: "Cycle / pc", accessorFn: (o) => o?.cycleCost, cell: ({ row: tableRow }) => {
                             const o = tableRow.original;
                             return <div className="py-1.5 text-right">{money(o.cycleCost)}</div>;
                         }, meta: { filterType: 'number' }
                     },
                     {
-                        id: 'toolingCost', header: "Tooling / pc", accessorFn: (o, index) => o?.toolingCost, cell: ({ row: tableRow }) => {
+                        id: 'toolingCost', header: "Tooling / pc", accessorFn: (o) => o?.toolingCost, cell: ({ row: tableRow }) => {
                             const o = tableRow.original;
                             return <div className="py-1.5 text-right">{money(o.toolingCost)}</div>;
                         }
                     },
                     {
-                        id: 'outsourcingCost', header: "Outsourced / pc", accessorFn: (o, index) => o?.outsourcingCost, cell: ({ row: tableRow }) => {
+                        id: 'outsourcingCost', header: "Outsourced / pc", accessorFn: (o) => o?.outsourcingCost, cell: ({ row: tableRow }) => {
                             const o = tableRow.original;
                             return <div className="py-1.5 text-right">{money(o.outsourcingCost)}</div>;
                         }
                     },
                     {
-                        id: 'actual', header: "Actual (shop floor)", accessorFn: (o, index) => o?.actual?.cycleMin, cell: ({ row: tableRow }) => {
+                        id: 'actual', header: "Actual (shop floor)", accessorFn: (o) => o?.actual?.cycleMin, cell: ({ row: tableRow }) => {
                             const o = tableRow.original;
                             const cycleGap = o.actual?.cycleMin != null && o.cycleMin > 0 ? ((o.actual.cycleMin - o.cycleMin) / o.cycleMin) * 100 : null;
                             return <div className="py-1.5 text-right text-xs">{o.actual ? (<>

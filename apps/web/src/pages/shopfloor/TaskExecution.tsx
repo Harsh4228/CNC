@@ -3,11 +3,7 @@ import { useHotkeys } from '@/hooks/useHotkeys'
 import { useNavigate, useParams } from 'react-router-dom'
 import { onlineManager, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
-import {
-  AlertCircle, AlertOctagon, Keyboard, Ruler, ArrowLeft, ArrowRightLeft, Calendar, Check, CheckCircle2, Clipboard,
-  Coffee, Cpu, Droplets, Layers, Lock, LogOut, OctagonX, Pause, Play, RotateCcw,
-  MoreHorizontal, Square, Truck, UserCheck, Wrench, X, Zap, Maximize2,
-} from 'lucide-react'
+import { AlertCircle, AlertOctagon, Keyboard, Ruler, ArrowLeft, ArrowRightLeft, Check, CheckCircle2, Clipboard, Coffee, Cpu, Droplets, Lock, LogOut, OctagonX, Pause, Play, RotateCcw, MoreHorizontal, Square, Truck, UserCheck, Wrench, Zap, Maximize2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/shared/Modal'
 import { toast } from '@/components/ui/use-toast'
@@ -17,7 +13,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
 import type { DowntimeReason, MyQueue, PieceResult, PieceResultResponse, StateTotals, TaskDetail, TaskPiece, TaskPieceState, TaskStatus } from '@/types/production'
-import { PiecePicker } from '@/components/shopfloor/task/PiecePicker'
+
 import { TaskTimers } from '@/components/shopfloor/task/TaskTimers'
 import { FirstOffBanner } from '@/components/shopfloor/task/FirstOffBanner'
 import { TrialBanner } from '@/components/shopfloor/task/TrialBanner'
@@ -32,12 +28,9 @@ import { HandoverDialog } from '@/components/shopfloor/task/HandoverDialog'
 import { UrgentStopDialog } from '@/components/shopfloor/task/UrgentStopDialog'
 import { PreemptDialog } from '@/components/shopfloor/task/PreemptDialog'
 import { FinishTaskDialog } from '@/components/shopfloor/task/FinishTaskDialog'
-import { JobFacts, JobInfoPanel } from '@/components/shopfloor/task/JobInfoPanel'
-import { FirstOffBadge, PriorityBadge, TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
-import {
-  SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, compactNos, errMsg, quickPiece, recordPiece, timerMutationKey, timerScope, type TaskLivePayload,
-} from '@/components/shopfloor/task/taskUi'
-
+import { JobFacts } from '@/components/shopfloor/task/JobInfoPanel'
+import { TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
+import { SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, compactNos, errMsg, quickPiece, timerMutationKey, timerScope, type TaskLivePayload } from '@/components/shopfloor/task/taskUi'
 /** OK above this many pieces asks for a confirmation */
 const CONFIRM_OK_OVER = 20
 const WO_BLOCKED: Record<string, string> = {

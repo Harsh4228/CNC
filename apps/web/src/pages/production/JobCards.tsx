@@ -10,20 +10,16 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { format } from 'date-fns'
-import {
-  Activity, AlertCircle, CheckCircle2, ChevronRight, Clock, Cpu,
-  Eye, LayoutList, Pause, Play, RefreshCw, SlidersHorizontal, Wrench,
-} from 'lucide-react'
+import { Activity, CheckCircle2, ChevronRight, Clock, Cpu, Eye, LayoutList, Pause, Play, RefreshCw, SlidersHorizontal, Wrench } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
-import { Badge } from '@/components/ui/badge'
+
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { productionApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
-
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface JobCardRow {

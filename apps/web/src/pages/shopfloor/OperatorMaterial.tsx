@@ -1,15 +1,12 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
-import {
-  Package, AlertTriangle, CheckCircle2, Clock, ChevronDown, ChevronUp, Plus,
-} from 'lucide-react'
+import { Package, AlertTriangle, ChevronDown, ChevronUp, Plus } from 'lucide-react'
 import { LoadError } from '@/components/shopfloor/LoadError'
 import { Modal } from '@/components/shared/Modal'
 import { storesApi, shopfloorApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
-
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, string> = {
     ISSUED:   'bg-blue-100 text-blue-700',
