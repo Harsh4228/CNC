@@ -9,71 +9,29 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Cpu, FileCode, GripVertical, Hand, LayoutGrid, MoreHorizontal, Plus, Save, Trash2, Truck, Undo2,
-} from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Cpu, FileCode, GripVertical, Hand, LayoutGrid, MoreHorizontal, Plus, Save, Trash2, Truck, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { VendorCombobox } from '@/components/shared/VendorCombobox'
 import { EDITABLE, useEditMode, useEditSection } from '@/components/shared/editModeContext'
 import { toast } from '@/components/ui/use-toast'
 import { StepNcPanel } from '@/components/engineering/StepNcPanel'
 import { CopyStepsDialog } from './routing/CopyStepsDialog'
 import { StepFilesTab } from './routing/StepFilesTab'
 import { StepTimingTab } from './routing/StepTimingTab'
+import { StepVendorTab, StepQualityTab, StepProcessTab } from './routing/StepDetailTabs'
 import { pocketsOf, StepToolsTab } from './routing/StepToolsTab'
 import { masterApi } from '@/lib/api'
-import type { CuttingInsert, RoutingOperation, OperationTool, OperationGauge, Tool } from '@/types'
+import type { CuttingInsert, RoutingOperation, Tool } from '@/types'
 import { MACHINE_TYPES } from '@/lib/machineCost'
-import { formatStepTime, pocketNumber } from '@/lib/stepTime'
+import { formatStepTime } from '@/lib/stepTime'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
 import { WORK_KINDS, WORK_TYPE_ORDER, defaultWorkTypeFor, workTypeOf, type WorkType } from '@/lib/workType'
 import { SearchPicker as RoutingPicker } from './routing/SearchPicker'
-
-const COOLANT_TYPES = ['DRY', 'FLOOD', 'MIST', 'THROUGH_SPINDLE']
-const QUALITY_CHECK_TYPES = ['NONE', 'FIRST_PIECE', 'PATROL', 'FINAL']
-/** Radix Select can't use '' as an item value: this stands for "none" */
-const NONE = '__none__'
-
-interface EditableOp extends Omit<RoutingOperation, 'tools' | 'gauges'> {
-  _tempId?: string
-  tools: OperationTool[]
-  gauges: OperationGauge[]
-}
-
-const tempId = () => Math.random().toString(36).slice(2)
-const blankOp = (routingId: string): EditableOp => ({
-  id: '', _tempId: tempId(), routingId, sequence: 0, operationId: '', workType: 'MACHINE', isExternal: false, settingApprovalRequired: true, tools: [], gauges: [],
-})
-const blankGauge = (): OperationGauge => ({ parameter: '', unit: 'mm', checkFrequency: 'FIRST_PIECE' })
-
-const num = (v: unknown) => (v === '' || v === null || v === undefined ? undefined : Number(v))
-const blank = (v: unknown) => v === null || v === undefined || v === ''
-const fromRouting = (routing: any): EditableOp[] => (routing?.operations ?? []).map((op: any) => ({ ...op, tools: op.tools ?? [], gauges: op.gauges ?? [] }))
-
-/** What the server would refuse, said in the words of the screen. */
-const toolProblem = (ops: EditableOp[]): string | null => {
-  for (const [i, op] of ops.entries()) {
-    if (op.isExternal || (op.workType && op.workType !== 'MACHINE')) continue
-    const seen = new Set<number>()
-    for (const t of op.tools) {
-      const pocket = pocketNumber(t.toolPosition)
-      const where = `Operation ${i + 1}${pocket !== null ? `, pocket ${pocket}` : ''}`
-      if (!t.toolId && t.insertId) return `${where}: pick the tool that holds the insert`
-      if (!t.toolId) continue
-      if (pocket !== null && seen.has(pocket)) return `${where}: this pocket is used twice`
-      if (pocket !== null) seen.add(pocket)
-      if (t.insertId && !t.expectedLifePieces && blank(t.costPerPiece)) return `${where}: enter the pieces per edge of the insert`
-    }
-  }
-  return null
-}
+import { type EditableOp, NONE, blankGauge, blankOp, fromRouting, num, tempId, toolProblem } from './routing/editableOps'
 
 export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange, itemCode }: {
   /** Full routing (GET /master/routings/:id or /master/items/:id/routing) */
@@ -287,9 +245,6 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   useEditSection('routing', dirty && !readOnly, { save: () => saveMutation.mutateAsync(), discard })
 
   const ed = readOnly ? '' : EDITABLE
-  const field = (label: string, input: React.ReactNode) => (
-    <div><p className="mb-1 text-xs text-muted-foreground">{label}</p>{input}</div>
-  )
   const nameOf = (op: EditableOp) => (allOperations as any[]).find((o: any) => o.id === op.operationId)?.name ?? op.operation?.name
   const typeOf = (op: EditableOp): string | undefined => (allOperations as any[]).find((o: any) => o.id === op.operationId)?.operationType ?? op.operation?.operationType
   /** Machine / In-house / Outside: as chosen, else from the outsourced flag and the operation type */
@@ -527,21 +482,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                 {/* VENDOR */}
                 {kind === 'OUTSIDE' && (
                   <TabsContent value="vendor" className="mt-3">
-                    <div className="grid grid-cols-1 gap-3 rounded-md border border-dashed p-3 sm:grid-cols-2 xl:grid-cols-5">
-                      {field('Vendor', <VendorCombobox addNew value={op.vendorId ?? ''} onChange={(v: string) => updateOp(opIndex, 'vendorId', v)} disabled={readOnly} className={ed} />)}
-                      {field('Back in (days)', <Input className={`h-9 text-sm ${ed}`} type="number" min="1" step="1" inputMode="numeric" value={op.vendorDays ?? ''} onChange={e => updateOp(opIndex, 'vendorDays', e.target.value)} placeholder="e.g. 7" disabled={readOnly} />)}
-                      {field('Vendor rate (₹)', <Input className={`h-9 text-sm ${ed}`} type="number" step="0.01" min="0" value={op.externalRate ?? ''} onChange={e => updateOp(opIndex, 'externalRate', e.target.value)} placeholder="Prices the quote" disabled={readOnly} />)}
-                      {field('Rate per', (
-                        <Select value={op.externalRateUnit || 'PIECE'} onValueChange={v => updateOp(opIndex, 'externalRateUnit', v)} disabled={readOnly}>
-                          <SelectTrigger className={`h-9 text-sm ${ed}`}><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="PIECE">Piece</SelectItem>
-                            <SelectItem value="KG">Kg (item weight)</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      ))}
-                      {field('Vendor instructions', <Input className={`h-9 text-sm ${ed}`} value={op.notes ?? ''} onChange={e => updateOp(opIndex, 'notes', e.target.value)} placeholder="e.g. Zinc plating 8–12 µm" disabled={readOnly} />)}
-                    </div>
+                    <StepVendorTab op={op} readOnly={readOnly} editClass={ed} update={(f, v) => updateOp(opIndex, f, v)} />
                   </TabsContent>
                 )}
 
@@ -571,67 +512,9 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
 
                 {/* QUALITY */}
                 <TabsContent value="quality" className="mt-3">
-                  <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {field('Quality check type', (
-                      <Select value={op.qualityCheckType || NONE} onValueChange={v => updateOp(opIndex, 'qualityCheckType', v === NONE ? null : v)} disabled={readOnly}>
-                        <SelectTrigger className={`h-9 text-sm ${ed}`}><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={NONE}>— Not set —</SelectItem>
-                          {QUALITY_CHECK_TYPES.map(t => <SelectItem key={t} value={t}>{t.replace('_', ' ')}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    ))}
-                    {field('Inspection frequency (every N pcs)', <Input className={`h-9 text-sm ${ed}`} type="number" value={op.inspectionFrequency ?? ''} onChange={e => updateOp(opIndex, 'inspectionFrequency', e.target.value)} placeholder="e.g. 10" disabled={readOnly} />)}
-                  </div>
-                  <div className="overflow-x-auto rounded-md border">
-                    <table className="w-full min-w-[44rem] text-xs">
-                      <thead className="bg-muted/50">
-                        <tr>
-                          <th className="px-2 py-2 text-left font-medium">Parameter / dimension</th>
-                          <th className="px-2 py-2 text-left font-medium">Nominal</th>
-                          <th className="px-2 py-2 text-left font-medium">+Tol</th>
-                          <th className="px-2 py-2 text-left font-medium">-Tol</th>
-                          <th className="px-2 py-2 text-left font-medium">Unit</th>
-                          <th className="px-2 py-2 text-left font-medium">Gauge</th>
-                          <th className="px-2 py-2 text-left font-medium">Frequency</th>
-                          {!readOnly && <th className="px-2 py-2"></th>}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {op.gauges.map((g, gi) => (
-                          <tr key={gi}>
-                            <td className="px-2 py-1"><Input className={`h-7 text-xs ${ed}`} value={g.parameter} onChange={e => updateGauge(opIndex, gi, 'parameter', e.target.value)} placeholder="OD / ID / Length..." disabled={readOnly} /></td>
-                            <td className="px-2 py-1"><Input className={`h-7 w-16 text-xs ${ed}`} type="number" step="0.001" value={g.nominalMm ?? ''} onChange={e => updateGauge(opIndex, gi, 'nominalMm', e.target.value)} disabled={readOnly} /></td>
-                            <td className="px-2 py-1"><Input className={`h-7 w-14 text-xs ${ed}`} type="number" step="0.001" value={g.tolerancePlusMm ?? ''} onChange={e => updateGauge(opIndex, gi, 'tolerancePlusMm', e.target.value)} placeholder="0.02" disabled={readOnly} /></td>
-                            <td className="px-2 py-1"><Input className={`h-7 w-14 text-xs ${ed}`} type="number" step="0.001" value={g.toleranceMinusMm ?? ''} onChange={e => updateGauge(opIndex, gi, 'toleranceMinusMm', e.target.value)} placeholder="0.02" disabled={readOnly} /></td>
-                            <td className="px-2 py-1"><Input className={`h-7 w-14 text-xs ${ed}`} value={g.unit ?? 'mm'} onChange={e => updateGauge(opIndex, gi, 'unit', e.target.value)} disabled={readOnly} /></td>
-                            <td className="px-2 py-1">
-                              <RoutingPicker
-                                ariaLabel={`Gauge of check ${gi + 1}`}
-                                value={g.gaugeId}
-                                disabled={readOnly}
-                                createEntity="gauge"
-                                placeholder="— None —"
-                                clearLabel="— None —"
-                                emptyText="No gauge matches"
-                                className={`h-7 w-40 text-xs ${ed}`}
-                                options={(allGauges as { id: string; code: string; name: string }[]).map(x => ({ value: x.id, label: `${x.code} — ${x.name}` }))}
-                                onChange={v => updateGauge(opIndex, gi, 'gaugeId', v || null)}
-                              />
-                            </td>
-                            <td className="px-2 py-1"><Input className={`h-7 w-24 text-xs ${ed}`} value={g.checkFrequency ?? ''} onChange={e => updateGauge(opIndex, gi, 'checkFrequency', e.target.value)} placeholder="1st + every 10" disabled={readOnly} /></td>
-                            {!readOnly && (
-                              <td className="px-2 py-1"><Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive" aria-label="Remove check" onClick={() => removeGauge(opIndex, gi)}><Trash2 className="h-3 w-3" /></Button></td>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    {op.gauges.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">No inspection checks defined</p>}
-                  </div>
-                  {!readOnly && (
-                    <Button type="button" size="sm" variant="outline" className="mt-2 h-7 text-xs" onClick={() => addGauge(opIndex)}><Plus className="mr-1 h-3 w-3" />Add check</Button>
-                  )}
+                  <StepQualityTab op={op} readOnly={readOnly} editClass={ed} update={(f, v) => updateOp(opIndex, f, v)}
+                    gauges={allGauges as { id: string; code: string; name: string }[]} addGauge={() => addGauge(opIndex)}
+                    updateGauge={(g, f, v) => updateGauge(opIndex, g, f, v)} removeGauge={(g) => removeGauge(opIndex, g)} />
                 </TabsContent>
 
                 {/* FILES */}
@@ -652,35 +535,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                 {/* PROCESS: cutting data, program, instructions (in-house: instructions only) */}
                 {kind !== 'OUTSIDE' && (
                   <TabsContent value="process" className="mt-3 space-y-3">
-                    {kind === 'MACHINE' && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                      {field('NC program ref', <Input className={`h-9 font-mono text-sm ${ed}`} value={op.ncProgramRef ?? ''} onChange={e => updateOp(opIndex, 'ncProgramRef', e.target.value)} placeholder="O1234" disabled={readOnly} />)}
-                      {field('DNC Program No.', <Input className={`h-9 font-mono text-sm ${ed}`} value={op.dncProgramNo ?? ''} onChange={e => updateOp(opIndex, 'dncProgramNo', e.target.value)} placeholder="e.g. O1234 or PRG001" maxLength={100} disabled={readOnly} />)}
-                      {field('Fixture / jig code', <Input className={`h-9 text-sm ${ed}`} value={op.fixtureCode ?? ''} onChange={e => updateOp(opIndex, 'fixtureCode', e.target.value)} placeholder="JIG-001" disabled={readOnly} />)}
-                      {field('Cutting speed (m/min)', <Input className={`h-9 text-sm ${ed}`} type="number" value={op.cuttingSpeedMmin ?? ''} onChange={e => updateOp(opIndex, 'cuttingSpeedMmin', e.target.value)} disabled={readOnly} />)}
-                      {field('Spindle RPM', <Input className={`h-9 text-sm ${ed}`} type="number" value={op.spindleRpm ?? ''} onChange={e => updateOp(opIndex, 'spindleRpm', e.target.value)} disabled={readOnly} />)}
-                      {field('Feed (mm/rev)', <Input className={`h-9 text-sm ${ed}`} type="number" step="0.001" value={op.feedMmRev ?? ''} onChange={e => updateOp(opIndex, 'feedMmRev', e.target.value)} disabled={readOnly} />)}
-                      {field('Depth of cut (mm)', <Input className={`h-9 text-sm ${ed}`} type="number" step="0.1" value={op.depthOfCutMm ?? ''} onChange={e => updateOp(opIndex, 'depthOfCutMm', e.target.value)} disabled={readOnly} />)}
-                      {field('Coolant', (
-                        <Select value={op.coolantType || NONE} onValueChange={v => updateOp(opIndex, 'coolantType', v === NONE ? null : v)} disabled={readOnly}>
-                          <SelectTrigger className={`h-9 text-sm ${ed}`}><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value={NONE}>— Not set —</SelectItem>
-                            {COOLANT_TYPES.map(t => <SelectItem key={t} value={t}>{t.replace('_', ' ')}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      ))}
-                      {field('Surface finish Ra (µm)', <Input className={`h-9 text-sm ${ed}`} type="number" step="0.1" value={op.surfaceFinishRa ?? ''} onChange={e => updateOp(opIndex, 'surfaceFinishRa', e.target.value)} disabled={readOnly} />)}
-                    </div>}
-                    {field('Work instructions', (
-                      <Textarea
-                        rows={6}
-                        value={op.workInstructions ?? ''}
-                        onChange={e => updateOp(opIndex, 'workInstructions', e.target.value)}
-                        placeholder={'Step 1: Clamp part in fixture JIG-001 with reference face down\nStep 2: Load program O1234\nStep 3: Run dry cycle first\nStep 4: Check first piece...'}
-                        disabled={readOnly}
-                        className={`text-sm ${ed}`}
-                      />
-                    ))}
+                    <StepProcessTab op={op} readOnly={readOnly} editClass={ed} update={(f, v) => updateOp(opIndex, f, v)} machine={kind === 'MACHINE'} />
                   </TabsContent>
                 )}
               </Tabs>
