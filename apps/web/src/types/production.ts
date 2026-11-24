@@ -431,7 +431,16 @@ export interface MachineLiveSnapshot {
   todayRejectQty: number
   /** The machine's own report (machine connection); absent / null when the machine has no connector */
   signal?: import('./machineConnect').MachineConnectionStatus | null
+  /** Breakdown ticket still open on the machine */
+  openBreakdownTicket?: { id: string; ticketNo: string; reportedAt: string } | null
 }
+
+/**
+ * The machine reports RUNNING (connector, heard recently) while the app still has it as BREAKDOWN: maintenance
+ * fixed it and the ticket is still open, or someone runs a machine marked broken. Either way someone must act.
+ */
+export const runningWhileBroken = (m: Pick<MachineLiveSnapshot, 'currentStatus' | 'signal'>) =>
+  m.currentStatus === 'BREAKDOWN' && !!m.signal?.reporting && m.signal.state === 'RUNNING'
 
 /** GET /shopfloor/tasks/:id/measure-sheet — the tablet's measuring screen */
 export interface MeasureSheet {

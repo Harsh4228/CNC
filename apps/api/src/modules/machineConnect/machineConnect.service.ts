@@ -308,6 +308,14 @@ export const giveStopReason = async (
       if (mine?.operatorId !== actor.operatorId) throw new AppError('This stop belongs to another operator', 403)
     }
     let ticketId = d.maintenanceTicketId
+    // One open breakdown ticket per machine (as the alarm sweep keeps it): link to the one already open
+    if (input.reason === 'BREAKDOWN' && !ticketId) {
+      const [open] = await tx.select({ id: maintenanceTickets.id }).from(maintenanceTickets)
+        .where(and(eq(maintenanceTickets.machineId, d.machineId), eq(maintenanceTickets.ticketType, 'BREAKDOWN'),
+          inArray(maintenanceTickets.status, ['OPEN', 'IN_PROGRESS', 'ON_HOLD'])))
+        .orderBy(asc(maintenanceTickets.reportedAt)).limit(1)
+      if (open) ticketId = open.id
+    }
     if (input.reason === 'BREAKDOWN' && !ticketId) {
       const [m] = await tx.select({ code: machines.code }).from(machines).where(eq(machines.id, d.machineId)).limit(1)
       ;[{ id: ticketId }] = await tx.insert(maintenanceTickets).values({

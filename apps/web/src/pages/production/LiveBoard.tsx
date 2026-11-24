@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
-import { Monitor, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Monitor, RefreshCw } from 'lucide-react'
 import { productionApi } from '@/lib/api'
-import type { MachineLiveSnapshot } from '@/types/production'
+import { runningWhileBroken, type MachineLiveSnapshot } from '@/types/production'
 import type { MachineStatus } from '@/types'
 import { cn } from '@/lib/utils'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -95,6 +95,19 @@ function MachineCard({ m }: { m: MachineLiveSnapshot }) {
 
       {/* What the machine itself reports (machine connection) */}
       {m.signal && <MachineSignalBadge signal={m.signal} className="mx-3 mb-2" />}
+
+      {/* Running on its own report, but still marked BREAKDOWN: say which ticket is still open */}
+      {runningWhileBroken(m) && (
+        <div role="alert" className="mx-3 mb-2 flex items-start gap-1.5 rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span>
+            <b>Running, but still marked breakdown.</b>{' '}
+            {m.openBreakdownTicket ? (
+              <>Ticket <Link to={`/maintenance/tickets/${m.openBreakdownTicket.id}`} className="font-semibold underline">{m.openBreakdownTicket.ticketNo}</Link> is still open — close it if the machine is fixed.</>
+            ) : 'No open ticket — check the machine and set its status.'}
+          </span>
+        </div>
+      )}
 
       {/* Downtime banner */}
       {m.downtime && (
@@ -207,8 +220,11 @@ export default function LiveBoard() {
   })
   useEffect(() => () => { if (pending.current) clearTimeout(pending.current) }, [])
 
-  const running = data.filter((m) => m.currentStatus === 'RUNNING').length
-  const breakdown = data.filter((m) => m.currentStatus === 'BREAKDOWN').length
+  // A machine that reports RUNNING itself counts as running even while a breakdown is still open (then it is
+  // counted in "check" as well, not silently left out of "Running")
+  const running = data.filter((m) => m.currentStatus === 'RUNNING' || runningWhileBroken(m)).length
+  const breakdown = data.filter((m) => m.currentStatus === 'BREAKDOWN' && !runningWhileBroken(m)).length
+  const check = data.filter((m) => runningWhileBroken(m)).length
 
   return (
     <div className="min-w-0 space-y-4">
@@ -238,6 +254,11 @@ export default function LiveBoard() {
               {breakdown > 0 && (
                 <span className="rounded-full bg-red-100 text-red-700 px-2 py-0.5 font-medium">
                   {breakdown} Breakdown
+                </span>
+              )}
+              {check > 0 && (
+                <span className="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 font-medium" title="Running, but a breakdown ticket is still open">
+                  {check} To check
                 </span>
               )}
             </div>

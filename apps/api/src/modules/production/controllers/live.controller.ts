@@ -6,7 +6,7 @@ import { db } from '@/config/database'
 import { alias } from 'drizzle-orm/pg-core'
 import {
   machines, employees, items, workOrders, jobCards, operations,
-  lotTasks, downtimeLogs, jobTimeLogs, pieceOperations, productionPieces,
+  lotTasks, downtimeLogs, jobTimeLogs, pieceOperations, productionPieces, maintenanceTickets,
 } from '@/db/schema'
 import { claimsOf } from '@/modules/shopfloor/pieceClaims'
 import { success } from '@/utils/response'
@@ -104,7 +104,20 @@ export const liveController = {
 
     // What the machines report themselves (machine connection module only)
     const signalsQuery = maybeTenant()?.modules.has('machine_connect') ? connectionStatus(machineIds) : Promise.resolve(null)
-    const [runningTasks, openDowntimes, todayTotals, signals] = await Promise.all([runningQuery, downtimeQuery, totalsQuery, signalsQuery])
+    // Open breakdown ticket per machine: the board names it when the machine is marked BREAKDOWN
+    const ticketsQuery = db
+      .select({ id: maintenanceTickets.id, ticketNo: maintenanceTickets.ticketNo, machineId: maintenanceTickets.machineId, reportedAt: maintenanceTickets.reportedAt })
+      .from(maintenanceTickets)
+      .where(and(
+        inArray(maintenanceTickets.machineId, machineIds),
+        eq(maintenanceTickets.ticketType, 'BREAKDOWN'),
+        inArray(maintenanceTickets.status, ['OPEN', 'IN_PROGRESS', 'ON_HOLD']),
+      ))
+      .orderBy(asc(maintenanceTickets.reportedAt))
+    const [runningTasks, openDowntimes, todayTotals, signals, openTickets] = await Promise.all([runningQuery, downtimeQuery, totalsQuery, signalsQuery, ticketsQuery])
+    // Oldest open ticket per machine (the list is oldest first: keep the first one seen)
+    const ticketByMachine = new Map<string, typeof openTickets[number]>()
+    for (const t of openTickets) if (!ticketByMachine.has(t.machineId)) ticketByMachine.set(t.machineId, t)
 
     // 5. Piece level for the running tasks: the timer running now (what, which piece, by whom) and the pieces in process
     const taskIds = runningTasks.map(t => t.taskId)
@@ -184,6 +197,11 @@ export const liveController = {
         signal: (() => {
           const s = signals?.get(m.id)
           return s?.connected ? s : null
+        })(),
+        /** The breakdown ticket still open on this machine (oldest), if any */
+        openBreakdownTicket: (() => {
+          const t = ticketByMachine.get(m.id)
+          return t ? { id: t.id, ticketNo: t.ticketNo, reportedAt: t.reportedAt.toISOString() } : null
         })(),
       }
     })

@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { productionApi } from '@/lib/api'
-import type { MachineLiveSnapshot } from '@/types/production'
+import { runningWhileBroken, type MachineLiveSnapshot } from '@/types/production'
 import type { MachineStatus } from '@/types'
 import { cn } from '@/lib/utils'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -69,6 +69,13 @@ function TvMachineCard({ m }: { m: MachineLiveSnapshot }) {
 
       {/* Machine name */}
       <div className="px-4 pb-2 text-slate-400 text-xs truncate">{m.name}</div>
+
+      {/* Running on its own report, but still marked BREAKDOWN */}
+      {runningWhileBroken(m) && (
+        <div className="mx-3 mb-2 rounded border border-amber-700 bg-amber-950/60 px-3 py-1.5 text-xs font-medium text-amber-300">
+          Running, but still marked breakdown{m.openBreakdownTicket ? ` — ticket ${m.openBreakdownTicket.ticketNo} open` : ''}
+        </div>
+      )}
 
       {/* Downtime banner */}
       {m.downtime && (
@@ -168,8 +175,9 @@ export default function TvDisplay() {
     }
   }, [fetchData])
 
-  const running = data.filter((m) => m.currentStatus === 'RUNNING').length
-  const breakdown = data.filter((m) => m.currentStatus === 'BREAKDOWN').length
+  // Same counting as the Live Board: a machine reporting RUNNING itself counts as running, even with a breakdown open
+  const running = data.filter((m) => m.currentStatus === 'RUNNING' || runningWhileBroken(m)).length
+  const breakdown = data.filter((m) => m.currentStatus === 'BREAKDOWN' && !runningWhileBroken(m)).length
   const total = data.length
 
   return (
