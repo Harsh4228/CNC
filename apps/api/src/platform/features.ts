@@ -81,6 +81,7 @@ export const FEATURES: FeatureDef[] = [
   f('quality', 'first-off', 'First-off approval', ['/quality/first-off'], ['/quality/first-piece-approvals']),
   f('quality', 'piece-records', 'Piece records & traceability', ['/quality/pieces'], ['/quality/traceability']),
   f('quality', 'setting-approval', 'Setting approval', ['/quality/setting-approval'], ['/quality/setting-approvals']),
+  f('quality', 'spc', 'SPC / Cpk', ['/quality/spc']),
   f('quality', 'ncr', 'NCR', ['/quality/ncr']),
   f('quality', 'capa', 'CAPA', ['/quality/capa']),
 

@@ -67,6 +67,8 @@ export const jobCards = pgTable('job_cards', {
   qrCode: text('qr_code'),
   startedAt: timestamp('started_at'),
   completedAt: timestamp('completed_at'),
+  /** Scheduling (autoSchedule.ts): the planner dragged it on the Gantt — the plan does not start it before this */
+  plannedStartPin: timestamp('planned_start_pin'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   // Snapshot of which NC program version was current when this job card was released
   ncProgramVersionId: uuid('nc_program_version_id'),

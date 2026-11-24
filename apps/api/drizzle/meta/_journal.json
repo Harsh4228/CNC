@@ -470,6 +470,13 @@
       "when": 1795511639212,
       "tag": "0066_add_document_line_numbers",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795544745024,
+      "tag": "0067_schedule_pin",
+      "breakpoints": true
     }
   ]
 }

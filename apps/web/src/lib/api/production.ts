@@ -1,4 +1,5 @@
 // API calls: Production planning (work orders, tasks, job work). Import from '@/lib/api', not from this file.
+import type { SchedulePlan, CanDeliver } from '@/types/schedule'
 import api from './client'
 import type { ProductionLot, TimeAnalysis } from '@/types'
 import type { WorkOrderBoard, PiecesMatrix, MachineQueues, FirstOffRequest, ReleaseResult, SplitResult, FinishedGoodsResult } from '@/types/production'
@@ -6,6 +7,13 @@ import type { WorkOrderBoard, PiecesMatrix, MachineQueues, FirstOffRequest, Rele
 // ─── Production ───────────────────────────────────────────────────────────────
 
 export const productionApi = {
+  /** Automatic finite-capacity plan by due date (autoSchedule.ts) */
+  getPlan: (): Promise<SchedulePlan> => api.get('/production/scheduling/plan').then((r) => r.data),
+  /** Gantt drag: plan the operation not before `start` (null = unpin); returns the new plan */
+  pinOperation: (jobCardId: string, start: string | null): Promise<SchedulePlan> =>
+    api.post('/production/scheduling/pin', { jobCardId, start }).then((r) => r.data),
+  canDeliver: (params: { itemId: string; qty: number; by: string }): Promise<CanDeliver> =>
+    api.get('/production/scheduling/can-deliver', { params }).then((r) => r.data),
   /** Production lots of a work order (pieces numbered 1…n) */
   getLots: (woId: string): Promise<ProductionLot[]> => api.get(`/production/work-orders/${woId}/lots`).then((r) => r.data),
   createLot: (woId: string, data: { qty: number; materialLotId?: string | null; notes?: string; allowExcess?: boolean }) =>

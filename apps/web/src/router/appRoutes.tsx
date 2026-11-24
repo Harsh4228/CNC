@@ -260,6 +260,7 @@ export const appRoutes: RouteObject[] = [
     { path: 'production/live',            element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/LiveBoard'))}</ProtectedRoute> },
 
     // ── Quality ────────────────────────────────────────────────────
+    { path: 'quality/spc', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/SpcReport'))}</ProtectedRoute> },
     { path: 'quality/inspections/new', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/InspectionForm'))}</ProtectedRoute> },
     { path: 'quality/inspections',      element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/Inspections'))}</ProtectedRoute> },
     { path: 'quality/pieces', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/PieceRecords'))}</ProtectedRoute> },

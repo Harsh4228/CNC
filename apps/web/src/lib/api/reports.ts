@@ -1,4 +1,5 @@
 // API calls: Dashboards, reports and the customer portal. Import from '@/lib/api', not from this file.
+import type { ItemSpc } from '@/types/spc'
 import api from './client'
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
@@ -23,6 +24,12 @@ export const dashboardApi = {
 // ─── Reports ──────────────────────────────────────────────────────────────────
 
 export const reportsApi = {
+  /** SPC / Cpk per dimension of an item (quality/spc.ts) */
+  itemSpc: (itemId: string, params: { from?: string; to?: string; subgroupSize?: number } = {}): Promise<ItemSpc> =>
+    api.get(`/quality/spc/items/${itemId}`, { params }).then((r) => r.data),
+  /** The capability study as Excel (PPAP "initial process studies") */
+  itemSpcExcel: (itemId: string, params: { from?: string; to?: string; subgroupSize?: number } = {}) =>
+    api.get(`/quality/spc/items/${itemId}`, { params: { ...params, format: 'xlsx' }, responseType: 'blob' }).then((r) => r.data as Blob),
   /** OEE per machine per day */
   getOEE: (params?: Record<string, unknown>) =>
     api.get('/reports/oee', { params }).then((r) => r.data),

@@ -505,6 +505,9 @@ exports[`routes of every module stay the same 1`] = `
     "POST /job-cards/:id/generate-qr  handlers=3",
     "GET /scheduling  handlers=3",
     "GET /capacity  handlers=3",
+    "GET /scheduling/plan  handlers=4",
+    "POST /scheduling/pin  handlers=3",
+    "GET /scheduling/can-deliver  handlers=4",
   ],
   "quality/pieceInspection.routes.ts": [
     "GET /lots  handlers=3",
@@ -545,6 +548,7 @@ exports[`routes of every module stay the same 1`] = `
     "POST /setting-approvals/:id/reject  handlers=3",
     "GET /reports/summary  handlers=3",
     "GET /traceability  handlers=3",
+    "GET /spc/items/:id  handlers=3",
   ],
   "reports/reports.routes.ts": [
     "GET /oee  handlers=3",
