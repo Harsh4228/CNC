@@ -71,7 +71,7 @@ export default function CreditNotes() {
             <FileText className="mr-1 h-3 w-3" />Print
           </Button>
           {editable && row.original.status === 'DRAFT' && <Button size="sm" onClick={() => setIssueRow(row.original)}>Issue</Button>}
-          {editable && row.original.status === 'ISSUED' && (
+          {editable && row.original.status === 'ISSUED' && (data?.einvoiceMode !== 'OFF' || !!row.original.irn) && (
             <Button size="sm" variant="ghost" onClick={() => setEinvoice({ kind: 'credit-notes', id: row.original.id, number: row.original.noteNo, irn: row.original.irn })}>
               {row.original.irn ? 'IRN ✓' : 'E-invoice'}
             </Button>

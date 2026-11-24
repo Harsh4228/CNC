@@ -109,6 +109,16 @@ export interface SignupInput {
 
 const d = <T,>(p: Promise<{ data: T }>) => p.then((r) => r.data)
 
+export interface PlatformWhatsAppSender {
+  phoneNumberId: string | null
+  token: { set: boolean; last4: string | null }
+  apiVersion: string | null
+  language: string | null
+  templates: Partial<Record<'breakdown' | 'dispatch' | 'paymentReminder' | 'dailySummary', string>>
+  envFallback: boolean
+  builtInTemplates: Record<'breakdown' | 'dispatch' | 'paymentReminder' | 'dailySummary', string>
+}
+
 export const platformApi = {
   // Public
   signup: (input: SignupInput) => d<{ id: string; slug: string; status: TenantStatus }>(http.post('/public/signup', input)),
@@ -132,6 +142,13 @@ export const platformApi = {
   forgotPassword: (email: string) => d<null>(http.post('/auth/forgot-password', { email })).then(() => undefined),
   resetLinkValid: (token: string) => d<{ valid: boolean }>(http.get('/auth/reset-password', { params: { token } })).then((r) => r.valid),
   resetPassword: (token: string, newPassword: string) => d<null>(http.post('/auth/reset-password', { token, newPassword })),
+
+  // Platform settings: defaults for every company, shared WhatsApp sender
+  companyDefaults: <T = Record<string, unknown>,>() => d<T>(http.get('/settings/company-defaults')),
+  saveCompanyDefault: (group: string, value: unknown) => d<null>(http.put(`/settings/company-defaults/${group}`, value)),
+  resetCompanyDefault: (group: string) => d<null>(http.delete(`/settings/company-defaults/${group}`)),
+  whatsappSender: () => d<PlatformWhatsAppSender>(http.get('/settings/whatsapp-sender')),
+  saveWhatsappSender: (input: unknown) => d<PlatformWhatsAppSender>(http.put('/settings/whatsapp-sender', input)),
 
   // Companies
   modules: () => d<ModuleDef[]>(http.get('/modules')),

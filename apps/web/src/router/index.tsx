@@ -82,6 +82,7 @@ export const router = createBrowserRouter([
           { path: 'admins', element: lp(() => import('@/pages/platform/Admins')) },
           { path: 'activity', element: lp(() => import('@/pages/platform/Activity')) },
           { path: 'branding', element: lp(() => import('@/pages/platform/Branding')) },
+          { path: 'settings', element: lp(() => import('@/pages/platform/PlatformSettings')) },
         ],
       },
 

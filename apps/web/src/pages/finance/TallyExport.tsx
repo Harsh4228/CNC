@@ -20,6 +20,9 @@ const LEDGER_LABELS = {
   bank: 'Bank (payments received)', cash: 'Cash (cash payments)',
 } as const
 type LedgerKey = keyof typeof LEDGER_LABELS
+const VOUCHER_LABELS = { sales: 'Sales voucher type', creditNote: 'Credit note voucher type', debitNote: 'Debit note voucher type', receipt: 'Receipt voucher type' } as const
+type VoucherKey = keyof typeof VOUCHER_LABELS
+type VoucherTypes = Record<VoucherKey, string>
 type Ledgers = Record<LedgerKey, string>
 const INCLUDE = {
   sales: 'Sales invoices', creditNotes: 'Credit notes (issued)', receipts: 'Payments received',
@@ -44,12 +47,19 @@ export default function TallyExport() {
   const [toDate, setToDate] = useState(today)
   const [include, setInclude] = useState<Record<IncludeKey, boolean>>({ sales: true, creditNotes: true, receipts: true, debitNotes: true, parties: false })
   const [ledgers, setLedgers] = useState<Ledgers | null>(null)
+  const [voucherTypes, setVoucherTypes] = useState<VoucherTypes | null>(null)
 
-  const saved = useQuery<Ledgers>({ queryKey: ['tally-ledgers'], queryFn: () => financeApi.getTallyLedgers() })
-  useEffect(() => { if (saved.data && !ledgers) setLedgers(saved.data) }, [saved.data, ledgers])
+  const saved = useQuery<Ledgers & { voucherTypes?: VoucherTypes }>({ queryKey: ['tally-ledgers'], queryFn: () => financeApi.getTallyLedgers() })
+  useEffect(() => {
+    if (saved.data && !ledgers) {
+      const { voucherTypes: vt, ...names } = saved.data
+      setLedgers(names as Ledgers)
+      setVoucherTypes(vt ?? { sales: 'Sales', creditNote: 'Credit Note', debitNote: 'Debit Note', receipt: 'Receipt' })
+    }
+  }, [saved.data, ledgers])
 
   const run = useMutation({
-    mutationFn: () => financeApi.exportTally({ fromDate, toDate, include, ledgers }),
+    mutationFn: () => financeApi.exportTally({ fromDate, toDate, include, ledgers, voucherTypes }),
     onSuccess: ({ blob, vouchers }) => {
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
@@ -61,7 +71,7 @@ export default function TallyExport() {
     onError: async (e) => toast({ title: 'Export failed', description: await blobMessage(e), variant: 'destructive' }),
   })
   const nothing = !Object.entries(include).some(([k, v]) => v && k !== 'parties')
-  const blankLedger = !!ledgers && Object.values(ledgers).some(v => !v.trim())
+  const blankLedger = (!!ledgers && Object.values(ledgers).some(v => !v.trim())) || (!!voucherTypes && Object.values(voucherTypes).some(v => !v.trim()))
 
   return (
     <div className="space-y-6">
@@ -100,6 +110,11 @@ export default function TallyExport() {
               {(Object.keys(LEDGER_LABELS) as LedgerKey[]).map(k => (
                 <FormField key={k} label={LEDGER_LABELS[k]}>
                   <Input value={ledgers[k]} maxLength={100} onChange={(e) => setLedgers(l => (l ? { ...l, [k]: e.target.value } : l))} />
+                </FormField>
+              ))}
+              {voucherTypes && (Object.keys(VOUCHER_LABELS) as VoucherKey[]).map(k => (
+                <FormField key={k} label={VOUCHER_LABELS[k]} hint="As named in your Tally">
+                  <Input value={voucherTypes[k]} maxLength={100} onChange={(e) => setVoucherTypes(v => (v ? { ...v, [k]: e.target.value } : v))} />
                 </FormField>
               ))}
             </div>

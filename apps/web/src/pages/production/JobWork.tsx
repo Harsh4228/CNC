@@ -22,12 +22,15 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { productionApi } from '@/lib/api'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { serverMessage } from '@/lib/gstNotes'
+import { OpeningChallanDialog, ReceiveChallanDialog } from '@/components/production/OpeningChallanDialogs'
 
 interface Challan {
   id: string; challanNo: string; challanDate: string; vendorName: string; vendorGstin: string | null; itemCode: string; itemName: string
   process: string | null; hsnCode: string | null; unit: string; qtySent: string; qtyReceived: string; qtyRejected: string; atVendor: number
   valuePerPiece: string; taxPct: string; value: number; status: string; woNo: string | null; vehicleNo: string | null; notes: string | null
   daysOut: number | null; nearLimit: boolean; pastLimit: boolean
+  /** null = typed in by hand (opening balance) */
+  taskId: string | null
 }
 
 export default function JobWork() {
@@ -56,6 +59,8 @@ function ChallanList() {
   const editable = canEdit('production')
   const tableQuery = useTableQuery('production-job-work')
   const [editing, setEditing] = useState<Challan | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [receiving, setReceiving] = useState<Challan | null>(null)
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['job-work', ...tableQuery.queryKey],
     queryFn: () => productionApi.getJobWorkChallans({ ...tableQuery.params }),
@@ -94,6 +99,9 @@ function ChallanList() {
       cell: ({ row }) => (
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => navigate(`/production/job-work/${row.original.id}/print`)}><FileText className="mr-1 h-3 w-3" />Print</Button>
+          {editable && row.original.status === 'OPEN' && !row.original.taskId && (
+            <Button size="sm" onClick={() => setReceiving(row.original)}>Receive</Button>
+          )}
           {editable && row.original.status === 'OPEN' && (
             <Button size="sm" variant="ghost" onClick={() => setEditing(row.original)} aria-label={`Edit ${row.original.challanNo}`}><Pencil className="h-3.5 w-3.5" /></Button>
           )}
@@ -104,6 +112,12 @@ function ChallanList() {
 
   return (
     <div className="space-y-4">
+      {editable && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">Challans of work orders are made when pieces are sent from the board. Goods already at a vendor from before: add them by hand.</p>
+          <Button variant="outline" size="sm" onClick={() => setAdding(true)}>Add challan by hand</Button>
+        </div>
+      )}
       {!!s && (s.pastLimit > 0 || s.nearLimit > 0) && (
         <p role="alert" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -128,6 +142,8 @@ function ChallanList() {
         emptyMessage="No job-work challans yet. They are made when pieces are sent to a vendor from a work order's board."
       />
       <EditChallanDialog challan={editing} onClose={() => setEditing(null)} />
+      <OpeningChallanDialog open={adding} onClose={() => setAdding(false)} />
+      <ReceiveChallanDialog challan={receiving} onClose={() => setReceiving(null)} />
     </div>
   )
 }

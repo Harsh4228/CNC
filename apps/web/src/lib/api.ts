@@ -1097,6 +1097,10 @@ export const productionApi = {
     api.get(`/production/job-work/challans/${id}`).then((r) => r.data),
   updateJobWorkChallan: (id: string, data: unknown) =>
     api.put(`/production/job-work/challans/${id}`, data).then((r) => r.data),
+  addJobWorkChallan: (data: unknown) =>
+    api.post('/production/job-work/challans', data).then((r) => r.data),
+  receiveJobWorkChallan: (id: string, data: unknown) =>
+    api.post(`/production/job-work/challans/${id}/receive`, data).then((r) => r.data),
   getItc04: (from: string, to: string) =>
     api.get('/production/job-work/itc04', { params: { from, to } }).then((r) => r.data),
   receiveTaskFromVendor: (taskId: string, data: { okPieceIds: string[]; rejectedPieceIds: string[]; reason?: string }) =>
@@ -1709,6 +1713,10 @@ export const portalApi = {
 // ─── Admin / SaaS Management ──────────────────────────────────────────────────
 
 export const adminApi = {
+  // Company rules (numbering, salary, attendance, invoicing)
+  getCompanyRules: () => api.get('/admin/company-rules').then((r) => r.data),
+  saveCompanyRules: (group: string, value: unknown) => api.put(`/admin/company-rules/${group}`, value).then((r) => r.data),
+  resetCompanyRules: (group: string) => api.delete(`/admin/company-rules/${group}`).then((r) => r.data),
   // WhatsApp alerts (module "whatsapp")
   getWhatsApp: () => api.get('/admin/whatsapp').then((r) => r.data),
   saveWhatsApp: (data: unknown) => api.put('/admin/whatsapp', data).then((r) => r.data),

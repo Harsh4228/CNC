@@ -19,7 +19,8 @@ export default function InvoiceForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [dnId, setDnId] = useState('')
-  const [form, setForm] = useState({ invoiceDate: today(), dueDate: '', taxPct: '18', discountAmount: '', notes: '' })
+  // Blank GST rate = the company's default (Admin → Settings → Company rules → Invoicing)
+  const [form, setForm] = useState({ invoiceDate: today(), dueDate: '', taxPct: '', discountAmount: '', notes: '' })
   const [error, setError] = useState<string | null>(null)
 
   const { data: notes } = useQuery({
@@ -44,7 +45,7 @@ export default function InvoiceForm() {
         invoiceDate: form.invoiceDate,
         // Blank = the customer's credit terms
         dueDate: form.dueDate || undefined,
-        taxPct: form.taxPct,
+        taxPct: form.taxPct === '' ? undefined : form.taxPct,
         discountAmount: form.discountAmount || 0,
         notes: form.notes || undefined,
       })
@@ -84,7 +85,7 @@ export default function InvoiceForm() {
         )}
         <FormField label="Invoice Date" required><Input type="date" value={form.invoiceDate} onChange={set('invoiceDate')} /></FormField>
         <FormField label="Due Date" hint="Blank = the customer's credit terms"><Input type="date" value={form.dueDate} onChange={set('dueDate')} /></FormField>
-        <FormField label="Tax Rate (%)"><Input type="number" min="0" max="100" step="0.01" value={form.taxPct} onChange={set('taxPct')} /></FormField>
+        <FormField label="Tax Rate (%)" hint="Blank = your company's default rate"><Input type="number" min="0" max="100" step="0.01" value={form.taxPct} onChange={set('taxPct')} placeholder="Company default" /></FormField>
         <FormField label="Discount (₹)"><Input type="number" min="0" step="0.01" value={form.discountAmount} onChange={set('discountAmount')} placeholder="0" /></FormField>
         <FormField label="Notes" className="md:col-span-2"><Input value={form.notes} onChange={set('notes')} /></FormField>
         {error && <p role="alert" className="text-sm text-destructive md:col-span-2">{error}</p>}

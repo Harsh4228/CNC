@@ -41,6 +41,8 @@ export default function Invoices() {
   })
 
   const allInvoices = data?.items || []
+  // Company rules → Invoicing: companies under the e-invoice limit do not see its buttons
+  const einvoiceOn = data?.einvoiceMode !== 'OFF'
   // KPI figures are computed by the API across all invoices (not just this page)
   const pending: number = data?.summary?.pending ?? 0
   const overdue: number = data?.summary?.overdue ?? 0
@@ -78,9 +80,11 @@ export default function Invoices() {
             const live = !!e.irn && !e.irnCancelledAt
             return (
               <>
-                <Button variant="ghost" size="sm" onClick={() => setEinvoice({ kind: 'invoices', id: row.original.id, number: row.original.invNo, irn: e.irn ?? null, irnCancelled: !!e.irnCancelledAt })}>
-                  {live ? 'IRN ✓' : 'E-invoice'}
-                </Button>
+                {(einvoiceOn || live) && (
+                  <Button variant="ghost" size="sm" onClick={() => setEinvoice({ kind: 'invoices', id: row.original.id, number: row.original.invNo, irn: e.irn ?? null, irnCancelled: !!e.irnCancelledAt })}>
+                    {live ? 'IRN ✓' : 'E-invoice'}
+                  </Button>
+                )}
                 <Button variant="ghost" size="sm" onClick={() => navigate(`/dispatch/credit-notes/new?invoiceId=${row.original.id}`)}>
                   Credit note
                 </Button>

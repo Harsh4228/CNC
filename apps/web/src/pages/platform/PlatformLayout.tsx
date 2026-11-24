@@ -1,6 +1,6 @@
 import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, LayoutDashboard, Loader2, LogOut, Palette, ScrollText, ShieldCheck } from 'lucide-react'
+import { Building2, LayoutDashboard, Loader2, LogOut, Palette, ScrollText, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 import { platformApi } from '@/lib/platformApi'
 import { cn } from '@/lib/utils'
 import { useBrand } from '@/lib/brand'
@@ -10,6 +10,7 @@ const NAV = [
   { to: '/platform/companies', label: 'Companies', icon: Building2 },
   { to: '/platform/admins', label: 'Super admins', icon: ShieldCheck },
   { to: '/platform/branding', label: 'Branding', icon: Palette },
+  { to: '/platform/settings', label: 'Platform settings', icon: SlidersHorizontal },
   { to: '/platform/activity', label: 'Activity log', icon: ScrollText },
 ]
 

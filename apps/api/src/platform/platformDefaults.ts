@@ -7,10 +7,11 @@ import { validate } from '@/middleware/validate'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import {
-  GROUPS, GROUP_KEYS, NUMBERED_DOCUMENTS, platformDefaultOf, savePlatformDefaults, numberingSchema, salaryRulesSchema,
+  GROUPS, GROUP_KEYS, NUMBERED_DOCUMENTS, GST_DOCUMENTS, platformDefaultOf, type NumberFormat, type NumberedDocument, savePlatformDefaults, numberingSchema, salaryRulesSchema,
   attendanceRulesSchema, invoicingSchema, type GroupKey,
 } from '@/services/companySettings'
-import { numberingProblems } from '@/modules/admin/companyRules'
+import { numberingProblems, fullFormat } from '@/modules/admin/companyRules'
+import { formatNumber, longestNumber } from '@/utils/documentNumber'
 import { sealSecret, secretHint } from '@/services/secretBox'
 import { loadPlatformSender, PLATFORM_SENDER_KEY, TEMPLATES, WHATSAPP_EVENTS, type PlatformSender } from '@/services/whatsapp'
 import { platformDb } from './db'
@@ -28,7 +29,13 @@ router.get('/company-defaults', async (_req, res, next) => {
       const platform = await platformDefaultOf(g)
       out[g] = g === 'numbering' ? platform : { builtIn: GROUPS[g].defaults, value: { ...GROUPS[g].defaults, ...platform } }
     }
-    success(res, { ...out, documents: NUMBERED_DOCUMENTS })
+    // Numbering as rows like the company screen: built-in format + the platform's change, with an example
+    const platform = (await platformDefaultOf('numbering')) as Record<string, Partial<NumberFormat> | undefined>
+    const numberingRows = (Object.keys(NUMBERED_DOCUMENTS) as NumberedDocument[]).map(doc => {
+      const format = fullFormat(doc, platform[doc])
+      return { doc, label: NUMBERED_DOCUMENTS[doc], format, changed: !!platform[doc], gst: GST_DOCUMENTS.includes(doc), example: formatNumber(format, 42, new Date().toISOString().slice(0, 10)), longest: longestNumber(format) }
+    })
+    success(res, { ...out, numberingRows })
   } catch (err) { next(err) }
 })
 

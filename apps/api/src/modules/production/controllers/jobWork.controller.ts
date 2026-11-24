@@ -30,6 +30,8 @@ const columns = {
   qtyRejected: jobWorkChallans.qtyRejected, valuePerPiece: jobWorkChallans.valuePerPiece, taxPct: jobWorkChallans.taxPct,
   expectedReturn: jobWorkChallans.expectedReturn, status: jobWorkChallans.status, closedAt: jobWorkChallans.closedAt,
   woNo: workOrders.woNo, vehicleNo: jobWorkChallans.vehicleNo, notes: jobWorkChallans.notes,
+  /** null = typed in by hand (opening balance): receipts are booked on the challan itself */
+  taskId: jobWorkChallans.taskId,
 }
 
 const shape = <T extends { qtySent: string; qtyReceived: string; qtyRejected: string; valuePerPiece: string; challanDate: Date; status: string }>(r: T, now = new Date()) => {
