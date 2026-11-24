@@ -1,6 +1,6 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
-import { eq, and, count, desc, ilike, or, sql, SQL } from 'drizzle-orm'
+import { eq, and, count, desc, ilike, or, sql, SQL, ne, inArray } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '@/config/database'
 import {
@@ -266,13 +266,22 @@ export const ticketController = {
       const id = req.params.id
       const resolution: string = req.body.resolution
       const t = await ticketStatusGuard(id, ['OPEN', 'IN_PROGRESS', 'ON_HOLD'], 'resolve')
-      const [ticket] = await db
-        .update(maintenanceTickets)
-        .set({ status: 'RESOLVED', resolution })
-        .where(eq(maintenanceTickets.id, id))
-        .returning(ticketSummaryColumns)
-      await db.update(machines).set({ currentStatus: 'IDLE' }).where(eq(machines.id, t.machineId))
-      success(res, ticket, 'Ticket resolved')
+      const { ticket, stillOpen } = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(maintenanceTickets)
+          .set({ status: 'RESOLVED', resolution })
+          .where(eq(maintenanceTickets.id, id))
+          .returning(ticketSummaryColumns)
+        // Another ticket still being worked on this machine: it stays down until that one is resolved too
+        const [other] = await tx.select({ ticketNo: maintenanceTickets.ticketNo }).from(maintenanceTickets)
+          .where(and(
+            eq(maintenanceTickets.machineId, t.machineId), ne(maintenanceTickets.id, id),
+            inArray(maintenanceTickets.status, ['OPEN', 'IN_PROGRESS', 'ON_HOLD']),
+          )).limit(1)
+        if (!other) await tx.update(machines).set({ currentStatus: 'IDLE' }).where(eq(machines.id, t.machineId))
+        return { ticket: row, stillOpen: other?.ticketNo ?? null }
+      })
+      success(res, ticket, stillOpen ? `Ticket resolved — the machine stays down: ${stillOpen} is still open` : 'Ticket resolved')
     } catch (err) { next(err) }
   },
 

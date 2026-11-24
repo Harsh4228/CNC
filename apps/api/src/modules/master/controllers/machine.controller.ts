@@ -1,6 +1,7 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
-import { eq, and, desc, asc, isNotNull, inArray } from 'drizzle-orm'
+import { eq, and, desc, asc, isNotNull, inArray, count } from 'drizzle-orm'
+import { oeeReport } from '@/modules/reports/oee'
 import { db } from '@/config/database'
 import { machines, machineCosts, costHeads, machinePmSchedules, jobCards, operations, employees } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -206,42 +207,29 @@ export const machineController = {
     } catch (err) { next(err) }
   },
 
+  /**
+   * The machine page's OEE: the same calculation as the OEE report (reports/oee.ts — shift hours, logged downtime,
+   * routing cycle times, the machine's own run time when connected), over the last 30 days, so both screens show
+   * the same numbers. Same response fields as before; null when nothing was produced or logged.
+   */
   getOEE: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const jcs = await db
-        .select({
-          goodQty: jobCards.goodQty, rejectQty: jobCards.rejectQty, plannedQty: jobCards.plannedQty,
-          startedAt: jobCards.startedAt, completedAt: jobCards.completedAt,
-        })
-        .from(jobCards)
+      // Whole days as the report takes them: 29 days ago through today (oeeReport turns dates into local days)
+      const today = new Date()
+      const ymd = (d: Date) => new Date(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T00:00:00Z`)
+      const { summary } = await oeeReport(req.params.id, ymd(new Date(today.getTime() - 29 * 86_400_000)), ymd(today))
+      const [jobs] = await db.select({ n: count() }).from(jobCards)
         .where(and(eq(jobCards.machineId, req.params.id), isNotNull(jobCards.completedAt)))
-        .orderBy(desc(jobCards.startedAt))
-        .limit(200)
-
-      const totalGood = jcs.reduce((s, j) => s + n(j.goodQty), 0)
-      const totalReject = jcs.reduce((s, j) => s + n(j.rejectQty), 0)
-      const totalPlanned = jcs.reduce((s, j) => s + n(j.plannedQty), 0)
-      const totalPieces = totalGood + totalReject
-
-      const quality = totalPieces > 0 ? totalGood / totalPieces : 0
-      const performance = totalPlanned > 0 ? Math.min(totalPieces / totalPlanned, 1) : 0
-      // Availability: actual run time over an assumed 8 h (480 min) capacity per job card
-      const totalRunMs = jcs.reduce((s, j) =>
-        s + (j.startedAt && j.completedAt ? j.completedAt.getTime() - j.startedAt.getTime() : 0), 0)
-      const totalCapacityMs = jcs.length * 480 * 60 * 1000
-      const availability = totalCapacityMs > 0 ? Math.min(totalRunMs / totalCapacityMs, 1) : 0
-
-      const oee = {
-        oee: Math.round(availability * performance * quality * 100),
-        availability: Math.round(availability * 100),
-        performance: Math.round(performance * 100),
-        quality: Math.round(quality * 100),
-        totalJobs: jcs.length,
-        totalGood,
-        totalReject,
-        totalPlanned,
-      }
-      success(res, oee)
+      success(res, summary.machineDays === 0 ? null : {
+        oee: summary.oee,
+        availability: summary.availability,
+        performance: summary.performance,
+        quality: summary.quality,
+        totalJobs: Number(jobs?.n ?? 0),
+        totalGood: summary.totalGoodPieces,
+        totalReject: summary.totalRejectPieces,
+        period: 'last 30 days',
+      })
     } catch (err) { next(err) }
   },
 }

@@ -8,6 +8,15 @@ import {
 import { success } from '@/utils/response'
 import { canSeeCosts } from '@/utils/visibility'
 import { DAY_MS, OPEN_WO, startOfToday, machineStatusCounts, outstandingAmount, pct } from '../dashboard.helpers'
+import { maybeTenant } from '@/platform/context'
+import { connectionStatus } from '@/modules/machineConnect/machineConnect.service'
+
+/** Machines (of `ids`) that report RUNNING themselves right now — machine connection module only. */
+const runningByOwnReport = async (ids: string[]) => {
+  if (!ids.length || !maybeTenant()?.modules.has('machine_connect')) return new Set<string>()
+  const status = await connectionStatus(ids)
+  return new Set([...status.entries()].filter(([, s]) => s.connected && s.reporting && s.state === 'RUNNING').map(([id]) => id))
+}
 
 export const managementController = {
   /**
@@ -53,7 +62,7 @@ export const managementController = {
         db.select({ total: count() }).from(maintenanceTickets).where(and(eq(maintenanceTickets.ticketType, 'BREAKDOWN'), gte(maintenanceTickets.createdAt, todayStart))),
         db.select({ qty: sql<string>`coalesce(sum(${dispatchNotes.totalQty}), 0)`, notes: count() }).from(dispatchNotes)
           .where(and(inArray(dispatchNotes.status, ['DISPATCHED', 'DELIVERED']), gte(dispatchNotes.dispatchDate, todayStart))),
-        db.select({ code: machines.code }).from(machines)
+        db.select({ id: machines.id, code: machines.code }).from(machines)
           .where(and(eq(machines.isActive, true), inArray(machines.currentStatus, ['BREAKDOWN', 'MAINTENANCE']))).orderBy(asc(machines.code)),
         // Outside work late back: pieces still at the vendor after the expected return date
         db.select({ total: sql<number>`count(distinct ${lotTasks.id})::int` }).from(lotTasks)
@@ -71,9 +80,18 @@ export const managementController = {
 
       const ok = Number(pieces?.ok ?? 0)
       const rejected = Number(pieces?.rejected ?? 0)
+      // Machine connection: a machine marked down that reports RUNNING itself is not "down" — it runs while its
+      // breakdown ticket is still open (same rule as the Live Board), so it is listed under "check" instead
+      const reportedRunning = await runningByOwnReport(downMachines.map(m => m.id))
+      const stillDown = downMachines.filter(m => !reportedRunning.has(m.id))
+      const runningWhileDown = downMachines.filter(m => reportedRunning.has(m.id))
       const attention = [
         { key: 'overdue', label: 'Work orders past their due date', count: Number(overdueWo.total), to: '/production/work-orders', tone: 'red' },
-        { key: 'down', label: downMachines.length ? `Machines down: ${downMachines.map(m => m.code).join(', ')}` : 'Machines down', count: downMachines.length, to: '/production/live', tone: 'red' },
+        { key: 'down', label: stillDown.length ? `Machines down: ${stillDown.map(m => m.code).join(', ')}` : 'Machines down', count: stillDown.length, to: '/production/live', tone: 'red' },
+        {
+          key: 'runningWhileDown', count: runningWhileDown.length, to: '/maintenance/tickets', tone: 'amber',
+          label: `Running, but a breakdown ticket is still open: ${runningWhileDown.map(m => m.code).join(', ')}`,
+        },
         { key: 'vendor', label: 'Outside work late back from the vendor', count: Number(vendorLate?.total ?? 0), to: '/production/work-orders', tone: 'amber' },
         { key: 'staleStops', label: 'Machines stopped for over 12 h', count: Number(staleStops?.total ?? 0), to: '/production/live', tone: 'amber' },
         { key: 'held', label: 'Operations on hold', count: Number(held.total), to: '/production/work-orders', tone: 'amber' },

@@ -92,7 +92,8 @@ function MachineDetailPage() {
     select: (d: any) => d?.jobCards ?? d ?? [],
   })
 
-  const oee = (oeeData as any)?.oee ?? oeeData
+  // { oee, availability, performance, quality, … } — `oee` inside it is the OEE %, not a wrapper; null = no data
+  const oee = (oeeData && typeof oeeData === 'object' ? oeeData : null) as { oee: number; availability: number; performance: number; quality: number } | null
 
   const costs = machine?.costs ?? []
   const rate = machine?.rate // computed by the API; absent for roles without cost access
@@ -559,6 +560,8 @@ function MachineDetailPage() {
         <TabsContent value="oee" className="mt-4">
           <div className="space-y-4">
             {oee ? (
+              <>
+              <p className="text-sm text-muted-foreground">Last 30 days — the same calculation as Reports → OEE.</p>
               <div className="grid gap-4 sm:grid-cols-4">
                 {[
                   { label: 'Availability', value: oee.availability, color: 'text-blue-600' },
@@ -576,11 +579,12 @@ function MachineDetailPage() {
                   </Card>
                 ))}
               </div>
+              </>
             ) : (
               <Card>
                 <CardContent className="flex flex-col items-center justify-center py-10 text-muted-foreground">
                   <BarChart2 className="mb-2 h-8 w-8 opacity-40" />
-                  <p className="text-sm">No job card data available to calculate OEE.</p>
+                  <p className="text-sm">No production or downtime on this machine in the last 30 days.</p>
                 </CardContent>
               </Card>
             )}
