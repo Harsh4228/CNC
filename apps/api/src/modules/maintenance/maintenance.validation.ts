@@ -59,16 +59,22 @@ export const workLogBody = z
 export const resolveTicketBody = z.object({ resolution: reqText(5000) })
 
 // ── PM schedules ─────────────────────────────────────────────────────────────
+// DAYS: every frequencyDays days · RUNNING_HOURS: every frequencyHours hours the machine ran (pmHours.ts).
+// A running-hours schedule still keeps frequencyDays as a fallback limit ("at least once a year").
 const pmShape = {
   machineId: uuid,
   pmType: reqText(100),
+  basis: z.enum(['DAYS', 'RUNNING_HOURS']).optional().default('DAYS'),
   frequencyDays: z.coerce.number().int().min(1, 'Must be >= 1').max(3650),
+  frequencyHours: z.coerce.number().int().min(1, 'Must be >= 1').max(100_000).optional().nullable(),
   nextDueAt: optDate.optional(),
 }
+const hoursNeeded = (d: { basis?: string; frequencyHours?: number | null }) => d.basis !== 'RUNNING_HOURS' || !!d.frequencyHours
 
 export const listPmQuery = listQueryWith({ machineId: uuid.optional() })
-export const createPmBody = z.object(pmShape)
+export const createPmBody = z.object(pmShape).refine(hoursNeeded, { message: 'Enter the running hours between PMs', path: ['frequencyHours'] })
 export const updatePmBody = z.object({ ...pmShape, isActive: bool }).partial()
+  .refine(d => d.basis === undefined || hoursNeeded(d), { message: 'Enter the running hours between PMs', path: ['frequencyHours'] })
 
 // ── Spare parts ──────────────────────────────────────────────────────────────
 const sparePartShape = {

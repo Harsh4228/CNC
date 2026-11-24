@@ -13,6 +13,7 @@ import {
   machineListCols, machineDetailCols, pmScheduleCols,
   type MachineWithCosts, type PmScheduleInsert, type CalculateRateInput,
 } from '../master.types'
+import { withRunningHours } from '@/modules/maintenance/pmHours'
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n } from '../master.helpers'
 import { insertMachine, updateMachineFields } from '../masterWrites'
 import { auditSafely } from '@/modules/auth/audit'
@@ -154,7 +155,8 @@ export const machineController = {
   getPmSchedules: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const schedules = await db.select(pmScheduleCols).from(machinePmSchedules).where(eq(machinePmSchedules.machineId, req.params.id))
-      success(res, schedules)
+      // Running-hours schedules: how many hours the machine ran since the last PM
+      success(res, await withRunningHours(schedules))
     } catch (err) { next(err) }
   },
 

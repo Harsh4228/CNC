@@ -146,6 +146,8 @@ export const calculateMachineRateSchema = z.object({
 
 export const createPmScheduleSchema = z.object({
   pmType: reqText(100),
+  basis: z.enum(['DAYS', 'RUNNING_HOURS']).optional(),
+  frequencyHours: z.coerce.number().int().min(1).max(100_000).optional().nullable(),
   frequencyDays: z.coerce.number().int().min(1),
   lastDoneAt: optDate,
   nextDueAt: optDate,

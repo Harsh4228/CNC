@@ -167,6 +167,11 @@ export interface PMSchedule {
   isActive: boolean
   isOverdue?: boolean
   daysUntilDue?: number | null
+  /** DAYS (calendar) or RUNNING_HOURS (hours the machine ran) */
+  basis?: 'DAYS' | 'RUNNING_HOURS'
+  frequencyHours?: number | null
+  /** Running-hours schedules: hours since the last PM and where they come from */
+  hours?: { hoursRun: number; hoursLeft: number; everyHours: number; percentUsed: number; isOverdue: boolean; isDueSoon: boolean; source: 'MACHINE' | 'TABLET' } | null
 }
 
 export interface SparePart {

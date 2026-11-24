@@ -9,7 +9,11 @@ import { Badge } from '@/components/ui/badge'
 import { masterApi, maintenanceApi, productionApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 
-export interface PmRow { id: string; pmType: string; frequencyDays: number | null; lastDoneAt?: string | null; nextDueAt?: string | null }
+export interface PmRow {
+  id: string; pmType: string; frequencyDays: number | null; lastDoneAt?: string | null; nextDueAt?: string | null
+  basis?: 'DAYS' | 'RUNNING_HOURS'; frequencyHours?: number | null
+  hours?: { hoursRun: number; isOverdue: boolean } | null
+}
 interface TicketRow { id: string; ticketNo: string; ticketType: string; priority: string; reportedAt: string; status: string; description?: string | null }
 interface JobRow {
   id: string; jcNo: string; woId?: string; workOrder?: { woNo: string } | null; operation?: { name: string } | null
@@ -57,7 +61,11 @@ export function MachinePmSchedules({ machineId }: { machineId: string }) {
                   {
                       id: 'frequencyDays', header: "Frequency", accessorFn: (pm) => pm?.frequencyDays, cell: ({ row }) => {
                           const pm = row.original;
-                          return <div className="py-2 text-muted-foreground">Every {pm.frequencyDays}days</div>;
+                          return <div className="py-2 text-muted-foreground">
+                {pm.basis === 'RUNNING_HOURS'
+                  ? <>Every {pm.frequencyHours} running h{pm.hours && <> · <b className={pm.hours.isOverdue ? 'text-red-600' : ''}>{pm.hours.hoursRun} h run</b></>}</>
+                  : <>Every {pm.frequencyDays} days</>}
+              </div>;
                       }
                   },
                   {

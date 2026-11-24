@@ -9,11 +9,30 @@ import { addDays } from 'date-fns'
 import type { CreatePmBody, UpdatePmBody, ListPmQuery } from '../maintenance.validation'
 import { pmColumns } from '../maintenance.types'
 import { DAY_MS, pmDue, sendPage } from '../maintenance.helpers'
+import { withRunningHours } from '../pmHours'
+
+type PmBase = { machineId: string; basis: string; frequencyHours: number | null; lastDoneAt: Date | null; createdFrom: Date | null; nextDueAt: Date | null }
+
+/**
+ * Due state of a schedule. DAYS: by the next due date. RUNNING_HOURS: due when the machine has run its hours —
+ * or by the date, whichever comes first (the date is the "at least every N days" limit).
+ */
+const dueOf = (nextDueAt: Date | null, hours: { isOverdue: boolean; isDueSoon: boolean } | null) => {
+  const byDate = pmDue(nextDueAt)
+  if (!hours) return byDate
+  return {
+    ...byDate,
+    isOverdue: byDate.isOverdue || hours.isOverdue,
+    isDueThisWeek: !hours.isOverdue && (byDate.isDueThisWeek || hours.isDueSoon),
+  }
+}
+const present = async <T extends PmBase>(rows: T[]) =>
+  (await withRunningHours(rows)).map(s => ({ ...s, ...dueOf(s.nextDueAt, s.hours) }))
 
 export const pmScheduleController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const tq = tableQueryFor(req, res, tableColumns(machinePmSchedules, ['id', 'machineId', 'pmType', 'frequencyDays', 'lastDoneAt', 'nextDueAt', 'isActive']), machinePmSchedules.id)
+      const tq = tableQueryFor(req, res, tableColumns(machinePmSchedules, ['id', 'machineId', 'pmType', 'basis', 'frequencyDays', 'frequencyHours', 'lastDoneAt', 'nextDueAt', 'isActive']), machinePmSchedules.id)
       const params = req.query as unknown as ListPmQuery
       const page = params.page ?? 1
       const pageSize = params.pageSize ?? 50
@@ -25,7 +44,7 @@ export const pmScheduleController = {
       const now = new Date()
       const weekAhead = new Date(now.getTime() + 7 * DAY_MS)
 
-      const [schedules, [agg]] = await Promise.all([
+      const [schedules, [agg], hourly] = await Promise.all([
         db
           .select({ ...pmColumns, machineName: machines.name, machineCode: machines.code })
           .from(machinePmSchedules)
@@ -42,14 +61,21 @@ export const pmScheduleController = {
           })
           .from(machinePmSchedules)
           .where(tq.whereWith(and(...conditions))),
+        // Running-hours schedules are due by hours too: counted here, not in SQL (hours come from logs)
+        db.select(pmColumns).from(machinePmSchedules)
+          .where(tq.whereWith(and(...conditions, eq(machinePmSchedules.basis, 'RUNNING_HOURS')))),
       ])
+      const hourlyDue = (await present(hourly)).filter(s => s.hours)
+      // A schedule already overdue / due by its date is counted once
+      const extraOverdue = hourlyDue.filter(s => s.hours?.isOverdue && !pmDue(s.nextDueAt).isOverdue).length
+      const extraSoon = hourlyDue.filter(s => s.isDueThisWeek && !pmDue(s.nextDueAt).isDueThisWeek && !pmDue(s.nextDueAt).isOverdue).length
 
       sendPage(res, {
-        items: schedules.map(s => ({ ...s, ...pmDue(s.nextDueAt) })),
+        items: await present(schedules),
         total: Number(agg.total),
         page,
         pageSize,
-        summary: { total: Number(agg.total), overdue: Number(agg.overdue), dueThisWeek: Number(agg.dueThisWeek) },
+        summary: { total: Number(agg.total), overdue: Number(agg.overdue) + extraOverdue, dueThisWeek: Number(agg.dueThisWeek) + extraSoon },
       })
     } catch (err) { next(err) }
   },
@@ -60,9 +86,9 @@ export const pmScheduleController = {
         .select({ ...pmColumns, machineName: machines.name, machineCode: machines.code })
         .from(machinePmSchedules)
         .leftJoin(machines, eq(machinePmSchedules.machineId, machines.id))
-        .where(and(eq(machinePmSchedules.isActive, true), lte(machinePmSchedules.nextDueAt, new Date())))
+        .where(eq(machinePmSchedules.isActive, true))
         .orderBy(machinePmSchedules.nextDueAt)
-      success(res, rows.map(s => ({ ...s, ...pmDue(s.nextDueAt) })))
+      success(res, (await present(rows)).filter(s => s.isOverdue))
     } catch (err) { next(err) }
   },
 
@@ -71,7 +97,11 @@ export const pmScheduleController = {
       const data = req.body as CreatePmBody
       const [schedule] = await db
         .insert(machinePmSchedules)
-        .values({ ...data, nextDueAt: data.nextDueAt ?? null, isActive: true })
+        .values({
+          ...data,
+          frequencyHours: data.basis === 'RUNNING_HOURS' ? data.frequencyHours ?? null : null,
+          nextDueAt: data.nextDueAt ?? null, isActive: true,
+        })
         .returning(pmColumns)
       success(res, schedule, 'PM schedule created', 201)
     } catch (err) { next(err) }
@@ -86,7 +116,7 @@ export const pmScheduleController = {
         .where(eq(machinePmSchedules.id, req.params.id))
         .limit(1)
       if (!schedule) throw new AppError('PM schedule not found', 404)
-      success(res, { ...schedule, ...pmDue(schedule.nextDueAt) })
+      success(res, (await present([schedule]))[0])
     } catch (err) { next(err) }
   },
 
@@ -95,7 +125,7 @@ export const pmScheduleController = {
       const data = req.body as UpdatePmBody
       const [schedule] = await db
         .update(machinePmSchedules)
-        .set(data)
+        .set({ ...data, ...(data.basis === 'DAYS' ? { frequencyHours: null } : {}) })
         .where(eq(machinePmSchedules.id, req.params.id))
         .returning(pmColumns)
       if (!schedule) throw new AppError('PM schedule not found', 404)
@@ -115,6 +145,7 @@ export const pmScheduleController = {
     } catch (err) { next(err) }
   },
 
+  /** Done: the hours count again from now, and the day limit moves on by frequencyDays */
   complete: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const scheduleId = req.params.id
@@ -131,7 +162,7 @@ export const pmScheduleController = {
         .set({ lastDoneAt: now, nextDueAt: addDays(now, schedule.frequencyDays) })
         .where(eq(machinePmSchedules.id, scheduleId))
         .returning(pmColumns)
-      success(res, { ...updated, ...pmDue(updated.nextDueAt) }, 'PM completed, next due date updated')
+      success(res, (await present([updated]))[0], 'PM completed, next due date updated')
     } catch (err) { next(err) }
   },
 }
