@@ -107,13 +107,20 @@ const STEP_LABEL: Record<string, string> = {
 
 /** Short help videos on the companies' onboarding checklists — links only (YouTube, Drive…), the same for everyone. */
 function HelpVideosCard() {
-  const { data, isLoading } = useQuery({ queryKey: ['platform-help-videos'], queryFn: platformApi.helpVideos })
+  const qc = useQueryClient()
+  // Always read the saved links when the page opens (not a cached copy from before the last save)
+  const { data, isLoading } = useQuery({ queryKey: ['platform-help-videos'], queryFn: platformApi.helpVideos, refetchOnMount: 'always' })
   const [links, setLinks] = useState<Record<string, string>>({})
   useEffect(() => { if (data) setLinks(data.videos) }, [data])
   const bad = Object.entries(links).filter(([, v]) => v && !/^https:\/\/\S+$/.test(v)).map(([k]) => k)
   const save = useMutation({
     mutationFn: () => platformApi.saveHelpVideos(links),
-    onSuccess: (r) => { setLinks(r.videos); toast({ title: 'Help videos saved', description: 'Companies see them on their checklists now.' }) },
+    onSuccess: (r) => {
+      // The cached copy follows the save, so coming back to this page shows the links just saved
+      qc.setQueryData(['platform-help-videos'], r)
+      setLinks(r.videos)
+      toast({ title: 'Help videos saved', description: 'Companies see them on their checklists now.' })
+    },
     onError: (e) => toast({ title: 'Not saved', description: errorMessage(e), variant: 'destructive' }),
   })
   return (
