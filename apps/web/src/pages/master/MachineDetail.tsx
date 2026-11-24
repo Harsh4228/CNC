@@ -24,6 +24,7 @@ import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
 import {
   MachineFields, machineSchema, machineToForm, machinePayload, machineErrorMessage, EMPTY_MACHINE, type MachineFormData,
 } from './MachineFields'
+import { MachineConnectionTab } from './MachineConnectionTab'
 import type { Machine } from '@/types'
 
 /**
@@ -48,6 +49,8 @@ function MachineDetailPage() {
 
   // Cost data reaches only roles with costing.view (the API strips it for everyone else)
   const { canEdit, can } = usePermissions()
+  const { user } = useAuth()
+  const machineConnect = !!user?.company?.modules.includes('machine_connect')
 
   const { data: machine, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery<Machine>({
     queryKey: ['machine', id],
@@ -163,6 +166,7 @@ function MachineDetailPage() {
             { value: 'maintenance', label: 'Maintenance History' },
             { value: 'oee', label: 'OEE Analytics' },
             { value: 'current', label: 'Current Job' },
+            ...(machineConnect ? [{ value: 'connection', label: 'Machine connection' }] : []),
           ]}
         />
 
@@ -712,6 +716,13 @@ function MachineDetailPage() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        {/* ── Machine connection: what the machine reports, connector key, part count check ── */}
+        {machineConnect && machine && (
+          <TabsContent value="connection" className="mt-4">
+            <MachineConnectionTab machineId={machine.id} machineCode={machine.code} canEdit={canEdit('master/machines')} />
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   )

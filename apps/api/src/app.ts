@@ -122,6 +122,26 @@ const tabletLoginLimiter = rateLimit({
   message: { success: false, message: 'Too many wrong PINs — try again in 15 minutes, or ask HR to set a new PIN' },
 })
 app.use('/api/v1/auth/tablet/login', loginIpLimiter, tabletLoginLimiter)
+// Machine connectors report on every change and as a heartbeat: plenty for a shop of machines behind one address,
+// and wrong keys are cut off quickly
+const connectorLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 600,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}|${normalizeSlug(req.headers[TENANT_HEADER])}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many machine reports from this address — slow the connector down' },
+})
+const connectorKeyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}|${normalizeSlug(req.headers[TENANT_HEADER])}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many wrong connector keys — check the key on the machine page and try again in 15 minutes' },
+})
+app.use('/api/v1/machine-connect/signals', connectorLimiter, connectorKeyLimiter)
 app.use('/api/v1/auth/refresh', refreshLimiter)
 // Forgot / reset password: a few requests per address and login — enough for a person, useless for guessing or
 // for flooding someone's inbox

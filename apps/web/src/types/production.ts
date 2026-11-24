@@ -19,6 +19,8 @@ export type DowntimeReason =
   | 'BREAKDOWN' | 'NO_MATERIAL' | 'POWER_CUT' | 'CHANGEOVER' | 'WAITING_INSPECTION' | 'NO_OPERATOR' | 'PLANNED_MAINTENANCE' | 'OTHER'
   | 'LUNCH_BREAK' | 'URGENT_JOB' | 'P1_LOT'
   | 'AIR_FAULT' | 'CUTTING_OIL' | 'NO_LOAD' | 'SCRAP_REMOVE'
+  // Machine connection: the machine stopped and nobody said why yet
+  | 'NOT_GIVEN'
 
 /** A machine pause / stop reason the admin sets up: label shown to the operator, category it counts in on reports */
 export interface StopReason {
@@ -427,6 +429,8 @@ export interface MachineLiveSnapshot {
   } | null
   todayGoodQty: number
   todayRejectQty: number
+  /** The machine's own report (machine connection); absent / null when the machine has no connector */
+  signal?: import('./machineConnect').MachineConnectionStatus | null
 }
 
 /** GET /shopfloor/tasks/:id/measure-sheet — the tablet's measuring screen */

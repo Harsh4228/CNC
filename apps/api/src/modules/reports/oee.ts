@@ -3,7 +3,11 @@ import { db } from '@/config/database'
 import {
   pieceLogs, downtimeLogs, jobCards, machines, employees, routingOperations,
 } from '@/db/schema'
+import { maybeTenant } from '@/platform/context'
+import { statesInWindow } from '@/modules/machineConnect/machineConnect.service'
+import { minutesInWindow, type StateSpan } from '@/modules/machineConnect/machineSignals'
 import { round1, pct } from './reports.helpers'
+import { oeeFactors, measuredRun } from './oeeFactors'
 
 const DAY_MS = 86_400_000
 const DEFAULT_SHIFT_HOURS = 8
@@ -22,10 +26,12 @@ const localStart = (d: Date | string) => {
 /**
  * OEE per machine per day, from what was recorded on the shop floor:
  * - planned time = the machine's shift hours × shifts per day (master data; 8 h × 1 shift when blank)
- * - availability = (planned − logged downtime) / planned
+ * - run time = what the machine itself reported (machine connection: spindle-on, else running minutes) on days it
+ *   reported; otherwise planned − logged downtime
+ * - availability = run time / planned
  * - performance = ideal time (pieces × routing cycle time) / run time — unlogged idle shows up here
  * - quality = good / (good + rejected), from the piece logs of that day
- * Only machine-days with production or downtime are listed.
+ * Only machine-days with production, downtime or machine reports are listed. The arithmetic is oeeFactors.ts.
  */
 export const oeeReport = async (machineId?: string, dateFrom?: Date, dateTo?: Date) => {
   const from = localStart(dateFrom ?? new Date(Date.now() - 7 * DAY_MS))
@@ -39,7 +45,9 @@ export const oeeReport = async (machineId?: string, dateFrom?: Date, dateTo?: Da
   const ids = machineRows.map(m => m.id)
   if (!ids.length) return emptyOee()
 
-  const [prod, down] = await Promise.all([
+  // The machine's own report, only for companies with the machine connection
+  const connected = maybeTenant()?.modules.has('machine_connect') ?? false
+  const [prod, down, states] = await Promise.all([
     db
       .select({
         machineId: jobCards.machineId, loggedAt: pieceLogs.loggedAt, good: pieceLogs.goodQty, reject: pieceLogs.rejectQty,
@@ -54,15 +62,41 @@ export const oeeReport = async (machineId?: string, dateFrom?: Date, dateTo?: Da
       .select({ machineId: downtimeLogs.machineId, startTime: downtimeLogs.startTime, endTime: downtimeLogs.endTime, durationMin: downtimeLogs.durationMin })
       .from(downtimeLogs)
       .where(and(inArray(downtimeLogs.machineId, ids), gte(downtimeLogs.startTime, from), lte(downtimeLogs.startTime, to))),
+    connected ? statesInWindow(ids, from, to) : Promise.resolve([]),
   ])
 
-  type Acc = { machineId: string; date: string; good: number; reject: number; idealMin: number; withoutCycle: number; downMin: number; operators: Set<string> }
+  type Acc = {
+    machineId: string; date: string; good: number; reject: number; idealMin: number; withoutCycle: number; downMin: number
+    operators: Set<string>; measuredRunMin: number | null; spindleMin: number; alarmMin: number
+  }
   const acc = new Map<string, Acc>()
   const get = (mId: string, date: string) => {
     const k = `${mId}|${date}`
     let a = acc.get(k)
-    if (!a) { a = { machineId: mId, date, good: 0, reject: 0, idealMin: 0, withoutCycle: 0, downMin: 0, operators: new Set() }; acc.set(k, a) }
+    if (!a) {
+      a = { machineId: mId, date, good: 0, reject: 0, idealMin: 0, withoutCycle: 0, downMin: 0, operators: new Set(), measuredRunMin: null, spindleMin: 0, alarmMin: 0 }
+      acc.set(k, a)
+    }
     return a
+  }
+  // Machine reports cut into local days: the day's run time comes from the machine where it reported
+  const spansBy = new Map<string, StateSpan[]>()
+  for (const s of states) spansBy.set(s.machineId, [...(spansBy.get(s.machineId) ?? []), s])
+  const nowDate = new Date()
+  // Local midnights from `from` to `to` (next day = same wall clock +1 day, so a DST change never skips one)
+  const dayStarts: Date[] = []
+  for (let d = new Date(from); d.getTime() <= to.getTime(); d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) dayStarts.push(d)
+  for (const [mId, spans] of spansBy) {
+    for (const dayStart of dayStarts) {
+      const dayEnd = new Date(new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1).getTime() - 1)
+      const m = minutesInWindow(spans, dayStart, dayEnd, nowDate)
+      const run = measuredRun(m)
+      if (run === null) continue
+      const a = get(mId, localDay(dayStart))
+      a.measuredRunMin = run
+      a.spindleMin = m.spindleMin
+      a.alarmMin = m.alarmMin
+    }
   }
   for (const r of prod) {
     if (!r.machineId) continue
@@ -85,58 +119,59 @@ export const oeeReport = async (machineId?: string, dateFrom?: Date, dateTo?: Da
     const m = machineById.get(mId)
     return (Number(m?.hours) || DEFAULT_SHIFT_HOURS) * (Number(m?.shiftsPerDay) || DEFAULT_SHIFTS_PER_DAY) * 60
   }
-  const factors = (plannedMin: number, downMin: number, idealMin: number, good: number, reject: number, withoutCycle: number) => {
-    const down = Math.min(downMin, plannedMin)
-    const runMin = plannedMin - down
-    const availability = plannedMin > 0 ? (runMin / plannedMin) * 100 : 0
-    const produced = good + reject
-    // No routing cycle time for any piece → performance unknown (shown as —, OEE left out)
-    const performance = produced === 0 ? 0 : idealMin === 0 && withoutCycle > 0 ? null : runMin > 0 ? Math.min(100, (idealMin / runMin) * 100) : 0
-    const quality = produced > 0 ? (good / produced) * 100 : 100
-    const oee = performance === null ? null : (availability * performance * quality) / 10000
-    return {
-      plannedMin, runMin, downMin: down,
-      availability: round1(availability), performance: performance === null ? null : round1(performance),
-      quality: round1(quality), oee: oee === null ? null : round1(oee),
-    }
-  }
+  const factorsOf = (a: Acc) => oeeFactors({
+    plannedMin: plannedMinOf(a.machineId), downMin: a.downMin, idealMin: a.idealMin, good: a.good, reject: a.reject,
+    withoutCycle: a.withoutCycle, measuredRunMin: a.measuredRunMin,
+  })
 
   const tableData = [...acc.values()]
     .sort((a, b) => b.date.localeCompare(a.date) || (machineById.get(a.machineId)?.code ?? '').localeCompare(machineById.get(b.machineId)?.code ?? ''))
     .map(a => {
       const m = machineById.get(a.machineId)
-      const f = factors(plannedMinOf(a.machineId), a.downMin, a.idealMin, a.good, a.reject, a.withoutCycle)
+      const f = factorsOf(a)
       return {
         machineId: a.machineId, machineCode: m?.code ?? '', machineName: m?.name ?? '', date: a.date,
-        plannedHours: round1(f.plannedMin / 60), runningHours: round1(f.runMin / 60), idleHours: 0,
+        plannedHours: round1(f.plannedMin / 60), runningHours: round1(f.runMin / 60),
+        // Measured: the planned time the machine was neither running nor in a logged stop
+        idleHours: f.measured ? round1(Math.max(0, f.plannedMin - f.runMin - f.downMin) / 60) : 0,
         breakdownHours: round1(f.downMin / 60), downtime: Math.round(f.downMin),
         idealHours: round1(a.idealMin / 60),
         availability: f.availability, performance: f.performance, quality: f.quality, oee: f.oee,
         goodPieces: a.good, rejectPieces: a.reject, rejectedPieces: a.reject,
         operators: [...a.operators].sort(),
+        /** Run time came from the machine (machine connection) rather than planned − logged downtime */
+        measured: f.measured,
+        spindleHours: f.measured ? round1(a.spindleMin / 60) : null,
+        alarmHours: f.measured ? round1(a.alarmMin / 60) : null,
       }
     })
 
-  // Day trend and overall summary: time-weighted over the machine-days above
+  // Day trend and overall summary: time-weighted over the machine-days above (each day's own run time)
   const sumOf = (rows: Acc[]) => rows.reduce((s, a) => {
-    s.planned += plannedMinOf(a.machineId); s.down += Math.min(a.downMin, plannedMinOf(a.machineId)); s.ideal += a.idealMin
-    s.good += a.good; s.reject += a.reject; s.withoutCycle += a.withoutCycle
+    const f = factorsOf(a)
+    s.planned += f.plannedMin; s.run += f.runMin; s.ideal += a.idealMin
+    s.good += a.good; s.reject += a.reject; s.withoutCycle += a.withoutCycle; s.down += f.downMin
     return s
-  }, { planned: 0, down: 0, ideal: 0, good: 0, reject: 0, withoutCycle: 0 })
+  }, { planned: 0, run: 0, down: 0, ideal: 0, good: 0, reject: 0, withoutCycle: 0 })
+  // A sum of days already carries each day's own run time: pass it as measured so it is used as is
+  const factorsOfSum = (s: ReturnType<typeof sumOf>) => oeeFactors({
+    plannedMin: s.planned, downMin: s.down, idealMin: s.ideal, good: s.good, reject: s.reject, withoutCycle: s.withoutCycle, measuredRunMin: s.run,
+  })
   const byDay = new Map<string, Acc[]>()
   for (const a of acc.values()) byDay.set(a.date, [...(byDay.get(a.date) ?? []), a])
   const trend = [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, rows]) => {
-    const s = sumOf(rows)
-    const f = factors(s.planned, s.down, s.ideal, s.good, s.reject, s.withoutCycle)
+    const f = factorsOfSum(sumOf(rows))
     return { date, oee: f.oee ?? 0, availability: f.availability, performance: f.performance ?? 0, quality: f.quality }
   })
   const s = sumOf([...acc.values()])
-  const f = factors(s.planned, s.down, s.ideal, s.good, s.reject, s.withoutCycle)
+  const f = factorsOfSum(s)
   const days = byDay.size || 1
   return {
     summary: {
       oee: f.oee ?? 0, availability: acc.size ? f.availability : 0, quality: f.quality, performance: f.performance ?? 0,
-      avgRunningHours: round1((s.planned - s.down) / 60 / days),
+      avgRunningHours: round1(s.run / 60 / days),
+      /** Machine-days whose run time the machine reported itself */
+      measuredDays: [...acc.values()].filter(a => a.measuredRunMin !== null).length,
       totalDowntime: round1(s.down / 60),
       totalGoodPieces: s.good, totalRejectPieces: s.reject,
       rejectionRate: pct(s.reject, s.good + s.reject),
@@ -148,6 +183,6 @@ export const oeeReport = async (machineId?: string, dateFrom?: Date, dateTo?: Da
 }
 
 const emptyOee = () => ({
-  summary: { oee: 0, availability: 0, quality: 0, performance: 0, avgRunningHours: 0, totalDowntime: 0, totalGoodPieces: 0, totalRejectPieces: 0, rejectionRate: 0, machineDays: 0 },
+  summary: { oee: 0, availability: 0, quality: 0, performance: 0, avgRunningHours: 0, measuredDays: 0, totalDowntime: 0, totalGoodPieces: 0, totalRejectPieces: 0, rejectionRate: 0, machineDays: 0 },
   trend: [], tableData: [],
 })

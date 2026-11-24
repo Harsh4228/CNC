@@ -9,6 +9,7 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { useLiveEvents } from '@/lib/live'
 import { useElapsedSec } from '@/lib/serverClock'
 import { ACTIVITY_LABEL, clock } from '@/components/shopfloor/task/taskUi'
+import { MachineSignalBadge } from '@/components/machineConnect/MachineSignalBadge'
 import type { ActivityType } from '@/types'
 
 /** The running timer: "Cycle · piece 7 · 01:37 · by Rajesh" (the clock ticks) */
@@ -63,6 +64,7 @@ const DOWNTIME_LABEL: Record<string, string> = {
   CUTTING_OIL:         'Cutting Oil',
   NO_LOAD:             'No Load',
   SCRAP_REMOVE:        'Scrap Remove',
+  NOT_GIVEN:           'Stopped — reason not given',
   OTHER:               'Other',
 }
 
@@ -90,6 +92,9 @@ function MachineCard({ m }: { m: MachineLiveSnapshot }) {
 
       {/* Machine name */}
       <div className="px-4 pb-2 text-muted-foreground text-xs truncate">{m.name}</div>
+
+      {/* What the machine itself reports (machine connection) */}
+      {m.signal && <MachineSignalBadge signal={m.signal} className="mx-3 mb-2" />}
 
       {/* Downtime banner */}
       {m.downtime && (
@@ -196,7 +201,7 @@ export default function LiveBoard() {
   }, [fetchData])
   // Live: any change on the floor reloads the board (bursts of events: at most once a second)
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useLiveEvents(['task-started', 'task-updated', 'task-completed', 'task-pieces', 'task-activity', 'piece-claims', 'machine-status-changed', 'tasks-changed'], () => {
+  useLiveEvents(['task-started', 'task-updated', 'task-completed', 'task-pieces', 'task-activity', 'piece-claims', 'machine-status-changed', 'tasks-changed', 'machine-signal', 'stop-reason-needed', 'stop-reason-given'], () => {
     if (pending.current) return
     pending.current = setTimeout(() => { pending.current = null; void fetchData() }, 1000)
   })

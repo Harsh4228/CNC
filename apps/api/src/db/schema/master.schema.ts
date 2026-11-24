@@ -122,6 +122,10 @@ export const machines = pgTable('machines', {
   notes: text('notes'),
   isActive: boolean('is_active').notNull().default(true),
   tabletPin: varchar('tablet_pin', { length: 60 }),
+  /** Machine connection (docs/machine-connection.md): SHA-256 of the connector key — the key is shown once */
+  connectorKeyHash: varchar('connector_key_hash', { length: 64 }),
+  /** Last time the connector reported (heartbeat or change) — "not reporting" after a few minutes without */
+  lastSignalAt: timestamp('last_signal_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 

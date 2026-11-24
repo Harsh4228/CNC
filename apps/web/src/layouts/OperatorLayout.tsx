@@ -3,6 +3,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { LogOut, LayoutDashboard, Package, ShieldCheck, Wrench, Cpu } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { PlanBanner } from '@/components/shared/PlanBanner'
+import { StopReasonPrompt } from '@/components/machineConnect/StopReasonPrompt'
 
 const navItems = [
   { to: '/shopfloor',          label: 'Jobs',     icon: LayoutDashboard, end: true },
@@ -17,8 +18,11 @@ export function OperatorLayout() {
   if (!isAuthenticated) return <Navigate to="/t/login" replace />
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />
 
+  const machineId = (() => { try { return sessionStorage.getItem('tablet-machine-id') } catch { return null } })()
   const machineCode = (() => { try { return sessionStorage.getItem('tablet-machine-code') } catch { return null } })()
   const machineName = (() => { try { return sessionStorage.getItem('tablet-machine-name') } catch { return null } })()
+  // Machine connection: the tablet at a machine asks why it stopped (only an operator signed in at a machine)
+  const askStopReasons = !!machineId && user?.role === 'OPERATOR' && !!user.company?.modules.includes('machine_connect')
 
   const handleLogout = () => {
     try { sessionStorage.removeItem('tablet-machine-id'); sessionStorage.removeItem('tablet-machine-code'); sessionStorage.removeItem('tablet-machine-name') } catch { /* private mode */ }
@@ -65,6 +69,7 @@ export function OperatorLayout() {
       <main className="min-h-0 flex-1 overflow-y-auto">
         <PlanBanner className="m-3 mb-0" />
         <Outlet />
+        {askStopReasons && machineId && <StopReasonPrompt machineId={machineId} />}
       </main>
 
       {/* Bottom navigation bar */}

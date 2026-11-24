@@ -1,5 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import type { MeasureSheet, WorkTimer } from '@/types/production'
+import type { MachineConnectionStatus, MachineStateRow, PartCountCheck, ConnectionSettings, StopNeedingReason } from '@/types/machineConnect'
 import axiosRetry from 'axios-retry'
 import { useAuthStore } from '@/stores/auth.store'
 import { getAccessToken, renewSession, signOut, setOffline, isBusyError, SessionEndedError, type SessionResponse } from '@/lib/session'
@@ -1565,4 +1566,25 @@ export const adminApi = {
     api.get('/admin/modules').then((r) => r.data),
   updateModuleToggles: (data: unknown) =>
     api.put('/admin/modules', data).then((r) => r.data),
+}
+
+/** Machine connection (docs/machine-connection.md): what machines report through their connectors */
+export const machineConnectApi = {
+  status: (machineId: string): Promise<MachineConnectionStatus> =>
+    api.get(`/machine-connect/machines/${machineId}/status`).then((r) => r.data),
+  history: (machineId: string, params?: { from?: string; to?: string }): Promise<MachineStateRow[]> =>
+    api.get(`/machine-connect/machines/${machineId}/history`, { params }).then((r) => r.data),
+  partCount: (machineId: string, params?: { from?: string; to?: string }): Promise<PartCountCheck> =>
+    api.get(`/machine-connect/machines/${machineId}/part-count`, { params }).then((r) => r.data),
+  /** on: a new key (returned once; the old one stops working) · off: remove it */
+  setConnectorKey: (machineId: string, on: boolean): Promise<{ key: string | null; machineCode: string }> =>
+    api.post(`/machine-connect/machines/${machineId}/connector-key`, { on }).then((r) => r.data),
+  getSettings: (): Promise<ConnectionSettings> =>
+    api.get('/machine-connect/settings').then((r) => r.data),
+  saveSettings: (s: ConnectionSettings): Promise<ConnectionSettings> =>
+    api.put('/machine-connect/settings', s).then((r) => r.data),
+  stopsNeedingReason: (machineId: string): Promise<StopNeedingReason[]> =>
+    api.get(`/machine-connect/machines/${machineId}/stops-needing-reason`).then((r) => r.data),
+  giveStopReason: (downtimeId: string, data: { reason: DowntimeReason; notes?: string }): Promise<{ ticketRaised: boolean }> =>
+    api.post(`/machine-connect/stops/${downtimeId}/reason`, data).then((r) => r.data),
 }

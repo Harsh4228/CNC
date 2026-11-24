@@ -3,6 +3,7 @@ import { httpServer, io } from '@/app'
 import { closeDatabases } from '@/config/database'
 import '@/modules/access/rolePermissions'   // registers the per-company permission boot step
 import { startTimerJanitor } from '@/modules/production/timerJanitor'
+import { startSignalSweep } from '@/modules/machineConnect/signalSweep'
 import { migratePlatform, migrateAllTenants } from '@/platform/migrate'
 import { recoverInterruptedProvisioning } from '@/platform/tenants.service'
 
@@ -35,6 +36,8 @@ httpServer.listen(PORT, () => {
 
 // Forgotten shop-floor timers are closed at the cap (TIMER_MAX_HOURS) every 5 minutes
 const stopTimerJanitor = startTimerJanitor()
+// Machine connection: stops without a reason → downtime + operator asked; long alarms → breakdown ticket (every minute)
+const stopSignalSweep = startSignalSweep()
 
 // Graceful shutdown
 let shuttingDown = false
@@ -50,6 +53,7 @@ const gracefulShutdown = async (signal: string) => {
 
   // Background jobs stop before the pool closes under them
   stopTimerJanitor()
+  stopSignalSweep()
 
   try {
     // Disconnects the sockets and closes the HTTP server it is attached to (waits for open requests)

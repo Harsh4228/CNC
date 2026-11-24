@@ -25,6 +25,9 @@ interface OEERow {
   oee: number
   goodPieces: number
   rejectPieces: number
+  /** Run time reported by the machine itself (machine connection) */
+  measured?: boolean
+  spindleHours?: number | null
 }
 
 function OEEGauge({ value, label, color }: { value: number; label: string; color: string }) {
@@ -84,7 +87,16 @@ export default function OEEReport() {
   const columns: ColumnDef<OEERow>[] = [
     { accessorKey: 'date', header: 'Date', cell: ({ row }) => formatDate(row.original.date) },
     { accessorKey: 'plannedHours', header: 'Planned Hrs', cell: ({ row }) => n(row.original.plannedHours).toFixed(1) , meta: { filterType: 'number' }},
-    { accessorKey: 'runningHours', header: 'Running Hrs', cell: ({ row }) => n(row.original.runningHours).toFixed(1) , meta: { filterType: 'number' }},
+    {
+      accessorKey: 'runningHours', header: 'Running Hrs', meta: { filterType: 'number' },
+      // "measured": the machine reported its own spindle / running time; otherwise planned − logged downtime
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap">
+          {n(row.original.runningHours).toFixed(1)}
+          {row.original.measured && <Badge variant="outline" className="ml-1.5 text-2xs" title="Spindle / running time reported by the machine">measured</Badge>}
+        </span>
+      ),
+    },
     {
       accessorKey: 'availability',
       header: 'Availability',
@@ -142,6 +154,12 @@ export default function OEEReport() {
         title="OEE Report"
         description="Overall Equipment Effectiveness — Availability × Performance × Quality"
       />
+      {(summary.measuredDays ?? 0) > 0 && (
+        <p className="text-sm text-muted-foreground">
+          On {summary.measuredDays} machine-day{summary.measuredDays === 1 ? '' : 's'} the running time is <b>measured</b>: it is the spindle-on time the
+          machine reported itself, so idle time nobody logged lowers availability. On the other days it is planned time minus logged downtime.
+        </p>
+      )}
 
       <div className="flex gap-3 flex-wrap">
         <Select value={machineId} onValueChange={setMachineId}>

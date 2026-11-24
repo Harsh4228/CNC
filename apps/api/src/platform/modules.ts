@@ -47,12 +47,16 @@ export const MODULES: ModuleDef[] = [
   })),
   { key: 'portal', label: 'Customer portal', description: 'Customers sign in to follow their orders and dispatches' },
   { key: 'ai', label: 'AI drawing reading', description: 'Reads drawings, plans processes and writes NC programs with AI (uses AI credits)' },
+  {
+    key: 'machine_connect', label: 'Machine connection',
+    description: 'Machines report running / idle / alarm and their part count: real run time in OEE, stops without a reason, alarm tickets',
+  },
 ]
 
 export const MODULE_KEYS = new Set(MODULES.map(m => m.key))
 export const CORE_MODULES = MODULES.filter(m => m.core).map(m => m.key)
-/** What a newly approved company gets unless the super admin changes it */
-export const DEFAULT_MODULES = MODULES.filter(m => m.key !== 'ai').map(m => m.key)
+/** What a newly approved company gets unless the super admin changes it (AI costs per use; machine connection needs connectors) */
+export const DEFAULT_MODULES = MODULES.filter(m => m.key !== 'ai' && m.key !== 'machine_connect').map(m => m.key)
 
 /** permission key → its module */
 const MODULE_OF_PERMISSION = new Map(PERMISSION_GROUPS.flatMap(g => g.permissions.map(p => [p.key, g.module] as const)))

@@ -11,6 +11,8 @@ import {
 import { claimsOf } from '@/modules/shopfloor/pieceClaims'
 import { success } from '@/utils/response'
 import { startOfToday } from '@/modules/dashboard/dashboard.helpers'
+import { maybeTenant } from '@/platform/context'
+import { connectionStatus } from '@/modules/machineConnect/machineConnect.service'
 
 const handle = (fn: (req: Request, res: Response) => Promise<unknown>): RequestHandler =>
   async (req: Request, res: Response, next: NextFunction) => {
@@ -100,7 +102,9 @@ export const liveController = {
       )
       .groupBy(lotTasks.machineId)
 
-    const [runningTasks, openDowntimes, todayTotals] = await Promise.all([runningQuery, downtimeQuery, totalsQuery])
+    // What the machines report themselves (machine connection module only)
+    const signalsQuery = maybeTenant()?.modules.has('machine_connect') ? connectionStatus(machineIds) : Promise.resolve(null)
+    const [runningTasks, openDowntimes, todayTotals, signals] = await Promise.all([runningQuery, downtimeQuery, totalsQuery, signalsQuery])
 
     // 5. Piece level for the running tasks: the timer running now (what, which piece, by whom) and the pieces in process
     const taskIds = runningTasks.map(t => t.taskId)
@@ -176,6 +180,11 @@ export const liveController = {
           : null,
         todayGoodQty: Number(totals?.todayGoodQty ?? 0),
         todayRejectQty: Number(totals?.todayRejectQty ?? 0),
+        /** The machine's own report (null: no machine connection, or this machine has no connector key) */
+        signal: (() => {
+          const s = signals?.get(m.id)
+          return s?.connected ? s : null
+        })(),
       }
     })
 

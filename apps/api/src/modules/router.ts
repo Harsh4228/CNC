@@ -26,6 +26,7 @@ import portalRoutes from './portal/portal.routes'
 import adminRoutes from './admin/admin.routes'
 import accessRoutes from './access/access.routes'
 import reportsRoutes from './reports/reports.routes'
+import machineConnectRoutes from './machineConnect/machineConnect.routes'
 import platformRoutes from '@/platform/platform.routes'
 import { tenantContext, requireModule } from '@/platform/tenantMiddleware'
 
@@ -44,6 +45,10 @@ router.use(tenantContext)
 
 // Auth (no authenticate middleware on auth itself)
 router.use('/auth', authRoutes)
+
+// Machine connection: the connector signs in with the machine's key on /signals; the staff routes inside check the
+// user themselves (machineConnect.routes.ts)
+router.use('/machine-connect', requireModule('machine_connect'), machineConnectRoutes)
 
 // Staff-only modules: authenticated AND not a CUSTOMER login. Customers only ever reach /portal.
 const staff = [authenticate, requireInternal, tableQueryRouteGuard]

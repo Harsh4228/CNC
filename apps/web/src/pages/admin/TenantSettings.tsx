@@ -20,6 +20,8 @@ import { toast } from '@/components/ui/use-toast'
 import { adminApi } from '@/lib/api'
 import { StopReasonsCard } from './StopReasonsCard'
 import { WorkTimersCard } from './WorkTimersCard'
+import { MachineConnectionCard } from './MachineConnectionCard'
+import { useAuth } from '@/hooks/useAuth'
 import { OperatorAvatarCard } from './OperatorAvatarCard'
 
 const ALL_MODULES = [
@@ -55,6 +57,7 @@ type FormData = z.infer<typeof schema>
 
 export default function TenantSettings() {
   const qc = useQueryClient()
+  const { user } = useAuth()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [logoPreview, setLogoPreview] = useState<string>('')
   const [cropSrc, setCropSrc] = useState<string | null>(null)
@@ -323,6 +326,7 @@ export default function TenantSettings() {
 
       <StopReasonsCard />
       <WorkTimersCard />
+      {user?.company?.modules.includes('machine_connect') && <MachineConnectionCard />}
     </div>
 
     {cropSrc && (

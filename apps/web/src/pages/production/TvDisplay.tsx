@@ -41,6 +41,7 @@ const DOWNTIME_LABEL: Record<string, string> = {
   CUTTING_OIL:         'Cutting Oil',
   NO_LOAD:             'No Load',
   SCRAP_REMOVE:        'Scrap Remove',
+  NOT_GIVEN:           'Stopped — reason not given',
   OTHER:               'Other',
 }
 
