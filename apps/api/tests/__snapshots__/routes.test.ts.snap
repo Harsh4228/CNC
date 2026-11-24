@@ -265,6 +265,15 @@ exports[`routes of every module stay the same 1`] = `
     "POST /machines/:machineId  handlers=3",
     "PATCH /machines/:machineId  handlers=3",
   ],
+  "machineState/machineState.routes.ts": [
+    "GET /machines/:id/status  handlers=3",
+    "GET /machines/:id/history  handlers=3",
+    "GET /machines/:id/part-count  handlers=3",
+    "GET /settings  handlers=1",
+    "PUT /settings  handlers=3",
+    "GET /machines/:id/stops-needing-reason  handlers=3",
+    "POST /stops/:id/reason  handlers=3",
+  ],
   "maintenance/maintenance.routes.ts": [
     "GET /tickets  handlers=3",
     "POST /tickets  handlers=3",

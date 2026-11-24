@@ -59,3 +59,5 @@ export * from './gstNotes.schema'
 
 // Job work: delivery challans for outsourced steps and what came back (ITC-04)
 export * from './jobWork.schema'
+// Machine state periods (from the connector's reports) and the rules on them
+export * from './machineState.schema'

@@ -477,6 +477,13 @@
       "when": 1795544745024,
       "tag": "0067_schedule_pin",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1795548204758,
+      "tag": "0068_machine_state_logs",
+      "breakpoints": true
     }
   ]
 }

@@ -28,6 +28,7 @@ import accessRoutes from './access/access.routes'
 import reportsRoutes from './reports/reports.routes'
 import platformRoutes from '@/platform/platform.routes'
 import { connectorRoutes, machineConnectRoutes } from './machineConnect/machineConnect.routes'
+import machineStateRoutes from './machineState/machineState.routes'
 import { tenantContext, requireModule } from '@/platform/tenantMiddleware'
 import { loadCompanyClock } from '@/services/companyClock'
 
@@ -67,6 +68,8 @@ router.use('/production', ...staff, productionRoutes)
 router.use('/shopfloor', ...staff, shopfloorRoutes)
 // Machine connection: connector keys per machine, live machine state (modules/machineConnect)
 router.use('/machine-connect', ...staff, machineConnectRoutes)
+// Machine connection module: state history, part count check, limits, stop reasons (docs/machine-rules.md)
+router.use('/machine-connect', ...staff, requireModule('machine_connect'), machineStateRoutes)
 router.use('/quality', ...staff, qualityRoutes)
 router.use('/quality', ...staff, pieceInspectionRoutes)
 router.use('/toolroom', ...staff, toolroomRoutes)

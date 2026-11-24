@@ -2,6 +2,8 @@
 // reports (state, program, part count, alarms) stored as state changes, and the latest state for the screens.
 import { and, desc, eq } from 'drizzle-orm'
 import { db } from '@/config/database'
+import { recordSignal } from '@/modules/machineState/machineState.service'
+import { fromReading } from '@/modules/machineState/rules'
 import { machines, machineConnections, machineSignals } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { writeAudit } from '@/services/auditLog'
@@ -77,7 +79,7 @@ export async function connectionForKey(key: string) {
 
 /** A connector report: state changes into the history, the latest reading onto the connection, a live event */
 export async function receiveReport(conn: { id: string; machineId: string }, readings: Reading[], connectorVersion?: string) {
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const [cur] = await tx.select({ state: machineConnections.lastState, program: machineConnections.lastProgram, partCount: machineConnections.lastPartCount, alarm: machineConnections.lastAlarm })
       .from(machineConnections).where(eq(machineConnections.id, conn.id)).for('update').limit(1)
     const changed = changes(cur?.state ? cur : null, readings)
@@ -95,6 +97,14 @@ export async function receiveReport(conn: { id: string; machineId: string }, rea
     }).where(and(eq(machineConnections.id, conn.id)))
     const stateChanged = !cur?.state || cur.state !== latest.state
     if (stateChanged) emitToRoom('shopfloor', 'machine-status-changed', { machineId: conn.machineId, status: latest.state, source: 'connector' })
-    return { stored: changed.length }
+    return { stored: changed.length, changed }
   })
+  // The same readings as running / idle / alarm periods for the rules (machineState); oldest first. A failure here
+  // never loses the reading itself, which is already stored above.
+  try {
+    for (const r of result.changed) await recordSignal(conn.machineId, fromReading(r))
+  } catch (err) {
+    console.error('[machine-connect] state period not recorded:', err)
+  }
+  return { stored: result.stored }
 }

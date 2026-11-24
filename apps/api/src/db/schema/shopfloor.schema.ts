@@ -13,6 +13,8 @@ export const downtimeReasonEnum = pgEnum('downtime_reason', [
   'LUNCH_BREAK', 'URGENT_JOB', 'P1_LOT',
   // The columns of the shop's daily machine idle / down-time sheet
   'AIR_FAULT', 'CUTTING_OIL', 'NO_LOAD', 'SCRAP_REMOVE',
+  // Machine connection: the machine stopped and nobody said why yet (the operator is asked on the tablet)
+  'NOT_GIVEN',
 ])
 /** Operator breaks: the operator picks the kind; the machine either keeps running or is stopped with a reason */
 export const breakTypeEnum = pgEnum('break_type', ['LUNCH', 'TEA', 'WASHROOM', 'OTHER'])

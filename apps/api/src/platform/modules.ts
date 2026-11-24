@@ -47,14 +47,18 @@ export const MODULES: ModuleDef[] = [
   })),
   { key: 'portal', label: 'Customer portal', description: 'Customers sign in to follow their orders and dispatches' },
   { key: 'ai', label: 'AI drawing reading', description: 'Reads drawings, plans processes and writes NC programs with AI (uses AI credits)' },
+  {
+    key: 'machine_connect', label: 'Machine connection',
+    description: 'Machines report running / idle / alarm and their part count: real run time in OEE, stops without a reason, alarm tickets',
+  },
   { key: 'whatsapp', label: 'WhatsApp alerts', description: 'Breakdowns, dispatches, payment reminders and a daily summary on WhatsApp (each message is charged by WhatsApp)' },
 ]
 
 export const MODULE_KEYS = new Set(MODULES.map(m => m.key))
 export const CORE_MODULES = MODULES.filter(m => m.core).map(m => m.key)
 /** What a newly approved company gets unless the super admin changes it */
-/** Paid per use: switched on per company by the super admin, never by default */
-const PAID_EXTRAS = new Set(['ai', 'whatsapp'])
+/** Switched on per company by the super admin, never by default: paid per use, or needs connectors on the machines */
+const PAID_EXTRAS = new Set(['ai', 'whatsapp', 'machine_connect'])
 export const DEFAULT_MODULES = MODULES.filter(m => !PAID_EXTRAS.has(m.key)).map(m => m.key)
 
 /** permission key → its module */
