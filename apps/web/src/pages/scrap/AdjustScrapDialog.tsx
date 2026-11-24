@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { scrapApi } from '@/lib/api'
 import { kg } from './scrapUi'
+import { apiMessage } from '@/lib/errors'
 
 type Form = { qtyKg: string; notes: string }
 
@@ -23,7 +24,7 @@ export function AdjustScrapDialog({ type, onClose }: { type: { id: string; name:
       toast({ title: 'Scrap stock adjusted' })
       reset(); onClose()
     },
-    onError: (e: any) => toast({ title: 'Could not adjust', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Could not adjust', description: apiMessage(e), variant: 'destructive' }),
   })
 
   return (

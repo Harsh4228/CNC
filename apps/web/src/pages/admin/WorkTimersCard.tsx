@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils'
 import type { ActivityType } from '@/types'
 import type { WorkTimer } from '@/types/production'
 import { TIMER_TONE } from '@/components/shopfloor/task/TaskTimers'
+import { apiMessage } from '@/lib/errors'
 
 const CATEGORIES: [ActivityType, string][] = [
   ['SETUP', 'Setup'], ['FIRST_PIECE', 'First piece'], ['LOADING', 'Loading'], ['CYCLE', 'Cycle (machining)'],
@@ -32,7 +33,7 @@ export function WorkTimersCard() {
   const save = useMutation({
     mutationFn: () => adminApi.saveWorkTimers(rows.map((r) => ({ ...r, label: r.label.trim() })).filter((r) => r.label)),
     onSuccess: (saved) => { qc.setQueryData(['work-timers'], saved); toast({ title: 'Work timers saved', description: 'Tablets show them on the next refresh.' }) },
-    onError: (e: any) => toast({ title: 'Cannot save', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Cannot save', description: apiMessage(e), variant: 'destructive' }),
   })
   const set = (i: number, patch: Partial<WorkTimer>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   const move = (i: number, d: -1 | 1) => setRows((rs) => {

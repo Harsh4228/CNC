@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { storesApi } from '@/lib/api'
 import { formatDate, formatQty, isPieceUnit } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 type LotRow = {
   id: string
@@ -76,7 +77,7 @@ export function MaterialLotsTab() {
       setAdjustOpen(false)
       adjustForm.reset()
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const statusMutation = useMutation({
@@ -86,7 +87,7 @@ export function MaterialLotsTab() {
       toast({ title: 'Lot status updated' })
       setStatusOpen(false)
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const openAdjust = (lot: LotRow) => {

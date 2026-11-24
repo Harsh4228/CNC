@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import { formatDate, getFileUrl } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 type PpapRow = {
   id: string
@@ -51,7 +52,7 @@ export default function PPAP() {
       toast({ title: 'PPAP document updated' })
       setReuploadDoc(null)
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const handleStatusChange = (doc: PpapRow, status: 'SUBMITTED' | 'APPROVED' | 'REJECTED') => {

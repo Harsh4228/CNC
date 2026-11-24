@@ -22,6 +22,7 @@ import { WhatsAppCard } from './WhatsAppCard'
 import { CompanyRulesCard } from './CompanyRulesCard'
 import { OperatorAvatarCard } from './OperatorAvatarCard'
 import { NcVerificationCard } from './NcVerificationCard'
+import { apiMessage } from '@/lib/errors'
 
 const ALL_MODULES = [
   { key: 'sales', label: 'Sales & CRM' },
@@ -129,7 +130,7 @@ export default function TenantSettings() {
       qc.invalidateQueries({ queryKey: ['tenant-settings'] })
       toast({ title: 'Settings saved' })
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const toggleModuleMutation = useMutation({

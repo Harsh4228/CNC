@@ -30,6 +30,7 @@ import { masterApi, financeApi } from '@/lib/api'
 import { formatDate, formatCurrency, cn } from '@/lib/utils'
 import { toast } from '@/components/ui/use-toast'
 import { ColumnDef } from '@tanstack/react-table'
+import { apiMessage } from '@/lib/errors'
 
 // ─── Edit form schema ─────────────────────────────────────────────────────────
 
@@ -94,7 +95,7 @@ function RecordPaymentModal({
       setForm({ invoiceId: '', amount: '', paymentMode: 'NEFT', referenceNo: '', notes: '' })
       setError('')
     },
-    onError: (err: any) => setError(err?.response?.data?.message ?? 'Failed to record payment'),
+    onError: (err: unknown) => setError(apiMessage(err) ?? 'Failed to record payment'),
   })
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -179,7 +180,7 @@ export default function CustomerDetail() {
 }
 
 function CustomerDetailPage() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { editing } = useEditMode()
@@ -189,15 +190,15 @@ function CustomerDetailPage() {
   // ── Data fetching ──
   const { data: customer, isLoading } = useQuery({
     queryKey: ['customer', id],
-    queryFn: () => masterApi.getCustomer(id!),
+    queryFn: () => masterApi.getCustomer(id),
   })
-  const { data: ordersRaw , error: tableReadError2, refetch: retryReadTable2 }     = useQuery({ queryKey: ['customer-orders', id],      queryFn: () => masterApi.getCustomerOrders(id!),           enabled: !!id })
-  const { data: complaintsRaw , error: tableReadError5, refetch: retryReadTable5 } = useQuery({ queryKey: ['customer-complaints', id],  queryFn: () => masterApi.getCustomerComplaints(id!),       enabled: !!id })
-  const { data: invoicesRaw , error: tableReadError6, refetch: retryReadTable6 }   = useQuery({ queryKey: ['customer-payments', id],    queryFn: () => masterApi.getCustomerPayments(id!),         enabled: !!id })
-  const { data: itemsRaw , error: tableReadError0, refetch: retryReadTable0 }      = useQuery({ queryKey: ['customer-items', id],       queryFn: () => masterApi.getCustomerItems(id!),            enabled: !!id })
-  const { data: quotationsRaw , error: tableReadError1, refetch: retryReadTable1 } = useQuery({ queryKey: ['customer-quotations', id],  queryFn: () => masterApi.getCustomerQuotations(id!),       enabled: !!id })
-  const { data: dispatchRaw , error: tableReadError4, refetch: retryReadTable4 }   = useQuery({ queryKey: ['customer-dispatch', id],    queryFn: () => masterApi.getCustomerDispatchNotes(id!),    enabled: !!id })
-  const { data: productionRaw , error: tableReadError3, refetch: retryReadTable3 } = useQuery({ queryKey: ['customer-production', id],  queryFn: () => masterApi.getCustomerActiveProduction(id!), enabled: !!id })
+  const { data: ordersRaw , error: tableReadError2, refetch: retryReadTable2 }     = useQuery({ queryKey: ['customer-orders', id],      queryFn: () => masterApi.getCustomerOrders(id),           enabled: !!id })
+  const { data: complaintsRaw , error: tableReadError5, refetch: retryReadTable5 } = useQuery({ queryKey: ['customer-complaints', id],  queryFn: () => masterApi.getCustomerComplaints(id),       enabled: !!id })
+  const { data: invoicesRaw , error: tableReadError6, refetch: retryReadTable6 }   = useQuery({ queryKey: ['customer-payments', id],    queryFn: () => masterApi.getCustomerPayments(id),         enabled: !!id })
+  const { data: itemsRaw , error: tableReadError0, refetch: retryReadTable0 }      = useQuery({ queryKey: ['customer-items', id],       queryFn: () => masterApi.getCustomerItems(id),            enabled: !!id })
+  const { data: quotationsRaw , error: tableReadError1, refetch: retryReadTable1 } = useQuery({ queryKey: ['customer-quotations', id],  queryFn: () => masterApi.getCustomerQuotations(id),       enabled: !!id })
+  const { data: dispatchRaw , error: tableReadError4, refetch: retryReadTable4 }   = useQuery({ queryKey: ['customer-dispatch', id],    queryFn: () => masterApi.getCustomerDispatchNotes(id),    enabled: !!id })
+  const { data: productionRaw , error: tableReadError3, refetch: retryReadTable3 } = useQuery({ queryKey: ['customer-production', id],  queryFn: () => masterApi.getCustomerActiveProduction(id), enabled: !!id })
 
   const orders:     any[] = ordersRaw?.items     ?? ordersRaw     ?? []
   const complaints: any[] = complaintsRaw?.items  ?? complaintsRaw  ?? []
@@ -208,7 +209,7 @@ function CustomerDetailPage() {
   const production: any[] = productionRaw?.items  ?? productionRaw  ?? []
 
   // ── KPIs computed by the API (money fields are absent for roles without cost access) ──
-  const { data: summary } = useQuery({ queryKey: ['customer-summary', id], queryFn: () => masterApi.getCustomerSummary(id!), enabled: !!id })
+  const { data: summary } = useQuery({ queryKey: ['customer-summary', id], queryFn: () => masterApi.getCustomerSummary(id), enabled: !!id })
   const hasFinance       = summary?.totalRevenue !== undefined
   const totalRevenue     = Number(summary?.totalRevenue ?? 0)
   const totalPaid        = Number(summary?.totalPaid ?? 0)
@@ -230,7 +231,7 @@ function CustomerDetailPage() {
   }, [customer, editing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateMutation = useMutation({
-    mutationFn: (data: FormData) => masterApi.updateCustomer(id!, data),
+    mutationFn: (data: FormData) => masterApi.updateCustomer(id, data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['customer', id] })
       qc.invalidateQueries({ queryKey: ['customers'] })
@@ -713,7 +714,7 @@ function CustomerDetailPage() {
         open={paymentOpen}
         onClose={() => setPaymentOpen(false)}
         invoices={invoices}
-        customerId={id!}
+        customerId={id}
       />
     </div>
   )

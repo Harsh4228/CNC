@@ -10,8 +10,9 @@ import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import type { DrawingConflict, Item } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
-const errMsg = (e: any) => e?.response?.data?.message
+const errMsg = (e: unknown) => apiMessage(e)
 
 /**
  * DRAFT → RELEASED. Release needs an approved primary drawing and an approved routing; only released

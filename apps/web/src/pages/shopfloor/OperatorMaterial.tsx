@@ -9,6 +9,7 @@ import { Modal } from '@/components/shared/Modal'
 import { storesApi, shopfloorApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, string> = {
@@ -37,7 +38,7 @@ function RequestMaterialModal({ open, onClose, jobs }: { open: boolean; onClose:
       setForm({ jobCardId: '', materialId: '', quantity: '', notes: '' })
       setError('')
     },
-    onError: (err: any) => setError(err?.response?.data?.message ?? 'Failed to request material'),
+    onError: (err: unknown) => setError(apiMessage(err) ?? 'Failed to request material'),
   })
 
   const handleSubmit = (e: React.FormEvent) => {

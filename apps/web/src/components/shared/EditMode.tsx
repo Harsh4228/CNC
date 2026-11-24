@@ -15,13 +15,14 @@ import { FormField } from '@/components/shared/FormField'
 import { toast } from '@/components/ui/use-toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { EditModeContext, useEditMode, type EditModeValue, type SectionHandle } from './editModeContext'
+import { errorText } from '@/lib/errors'
 
 // State + style constants live in editModeContext.ts (re-exported here for existing imports)
 export { useEditMode, useEditSection, EDITABLE, CHANGED, EDIT_ACTION } from './editModeContext'
 
 const SECTION_LABEL: Record<string, string> = { details: 'Details', dimensions: 'Dimensions', bom: 'BOM', routing: 'Routing' }
 const label = (s: string) => SECTION_LABEL[s] ?? s
-const errMsg = (e: any) => e?.response?.data?.message ?? e?.message
+const errMsg = (e: unknown) => errorText(e)
 
 interface Pending { what: string; proceed: () => void; cancel?: () => void }
 

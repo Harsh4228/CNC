@@ -1,4 +1,6 @@
 // Labels shared by the credit note (customers) and debit note (vendors) screens.
+import { apiMessage } from '@/lib/errors'
+
 export const CREDIT_REASONS = {
   GOODS_RETURNED: 'Goods returned',
   QUALITY_REJECTION: 'Rejected by the customer',
@@ -22,4 +24,4 @@ export type DebitReason = keyof typeof DEBIT_REASONS
 export const isGoodsReason = (r: string) => r === 'GOODS_RETURNED' || r === 'QUALITY_REJECTION' || r === 'SHORT_SUPPLY'
 
 export const serverMessage = (e: unknown, fallback = 'Something went wrong. Try again.') =>
-  (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? (e instanceof Error ? e.message : fallback)
+  apiMessage(e) ?? (e instanceof Error ? e.message : fallback)

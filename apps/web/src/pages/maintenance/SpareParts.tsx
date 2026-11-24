@@ -18,6 +18,7 @@ import { toast } from '@/components/ui/use-toast'
 import { maintenanceApi } from '@/lib/api'
 import { Package, Wrench } from 'lucide-react'
 import type { SparePart } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 // API adds computed stock flags; unitCost / stockValue are omitted for non-cost roles
 type SparePartRow = SparePart & { isLowStock?: boolean; stockValue?: number }
@@ -48,7 +49,7 @@ export default function SpareParts() {
   const adjustMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: AdjustData }) => maintenanceApi.adjustSparePartQty(id, data),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['spare-parts'] }); toast({ title: 'Stock adjusted' }); setAdjustPart(null); adjustForm.reset() },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const allParts: SparePartRow[] = data?.items || []

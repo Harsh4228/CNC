@@ -3,13 +3,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, X, RotateCcw, Circle, Hourglass, Play, Truck, Minus, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { errorText } from '@/lib/errors'
 import type { FirstOffStatus, TaskPieceState, TaskStatus, WoPriority, WoStatus } from '@/types/production'
 
 /** The API's message (AppError / validation), else a generic text */
-export const errMsg = (e: unknown): string => {
-  const err = e as { response?: { data?: { message?: string; errors?: { message?: string }[] } }; message?: string }
-  return err?.response?.data?.message || err?.response?.data?.errors?.[0]?.message || err?.message || 'Something went wrong'
-}
+export const errMsg = (e: unknown): string => errorText(e) ?? 'Something went wrong'
 
 /** Task actions are accepted only while the work order is live */
 export const WO_LIVE: WoStatus[] = ['RELEASED', 'IN_PROGRESS']

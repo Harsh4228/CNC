@@ -16,9 +16,10 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { useLiveEvents } from '@/lib/live'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import type { ProductionLot, TimeAnalysis } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 const m = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v.toFixed(1)}`)
-const errMsg = (e: any) => e?.response?.data?.message || 'Something went wrong'
+const errMsg = (e: unknown) => apiMessage(e) || 'Something went wrong'
 
 /**
  * Work order → lots (pieces numbered 1…n) and the time analysis: per operation, actual setup and run time per

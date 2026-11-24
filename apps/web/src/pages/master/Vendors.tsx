@@ -13,6 +13,7 @@ import { masterApi } from '@/lib/api'
 import { editUrl } from '@/components/shared/DetailPage'
 import type { Vendor } from '@/types'
 import { MasterImportButton } from '@/components/shared/MasterImportDialog'
+import { apiMessage } from '@/lib/errors'
 
 
 export default function Vendors() {
@@ -29,7 +30,7 @@ export default function Vendors() {
   const toggleMutation = useMutation({
     mutationFn: (v: Vendor) => masterApi.updateVendor(v.id, { isActive: !v.isActive }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['vendors'] }),
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: unknown) => toast({ title: 'Error', description: apiMessage(err), variant: 'destructive' }),
   })
 
   const columns: ColumnDef<Vendor>[] = [

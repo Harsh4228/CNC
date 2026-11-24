@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import type { Operation, OperationType } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 const OPERATION_TYPES: OperationType[] = [
   'MACHINING', 'INSPECTION', 'QUALITY_CHECK', 'EXTERNAL', 'DEBURRING', 'ASSEMBLY',
@@ -51,7 +52,7 @@ export default function OperationForm() {
   const mutation = useMutation({
     mutationFn: (d: FormData) => id ? masterApi.updateOperation(id, d) : masterApi.createOperation(d),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['operations'] }); toast({ title: 'Operation saved' }); navigate('/master/operations') },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   if (id && isLoading) return <MachineLoader label="Loading operation..." />

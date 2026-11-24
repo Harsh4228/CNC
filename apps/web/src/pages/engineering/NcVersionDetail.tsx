@@ -308,8 +308,8 @@ function SimulationForm({ programId, versionId, openPlaceholders, authorIsMe, se
 
 /** The page (Engineering → NC Programs → a version): the same workflow with the page header */
 export default function NcVersionDetail() {
-  const { programId, versionId } = useParams<{ programId: string; versionId: string }>()
-  return <NcVersionWorkflow programId={programId!} versionId={versionId!} />
+  const { programId = '', versionId = '' } = useParams<{ programId: string; versionId: string }>()
+  return <NcVersionWorkflow programId={programId} versionId={versionId} />
 }
 
 /**
@@ -334,12 +334,12 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
   // Program + version detail
   const { data: program, isLoading, isError, refetch } = useQuery<NcProgramDetail>({
     queryKey: ['nc-version-detail', versionId, programId],
-    queryFn: () => engineeringApi.getNCProgram(programId!),
+    queryFn: () => engineeringApi.getNCProgram(programId),
     enabled: !!programId,
   })
 
   const version = program?.versions.find(v => v.id === versionId)
-  const { openPlaceholders, data: currentCode } = useNcFile(versionId!, version?.filePath ?? null)
+  const { openPlaceholders, data: currentCode } = useNcFile(versionId, version?.filePath ?? null)
 
   // Machines for the setup plan: this program's machine type first
   const { data: machines = [] } = useQuery({
@@ -382,7 +382,7 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
 
   // A proven / released version is never edited: its code and setup plan go into a new draft
   const newDraft = useMutation({
-    mutationFn: () => engineeringApi.newDraftFromVersion(programId!, versionId!),
+    mutationFn: () => engineeringApi.newDraftFromVersion(programId, versionId),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ['nc-programs'] })
       toast({
@@ -396,7 +396,7 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
   })
 
   const nxDownload = useMutation({
-    mutationFn: () => engineeringApi.downloadNxPackage(programId!, versionId!),
+    mutationFn: () => engineeringApi.downloadNxPackage(programId, versionId),
     onSuccess: ({ blob, fileName }) => {
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -414,31 +414,31 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
   })
 
   const prove = useMutation({
-    mutationFn: () => engineeringApi.proveNcVersion(programId!, versionId!),
+    mutationFn: () => engineeringApi.proveNcVersion(programId, versionId),
     onSuccess: () => { refresh(); toast({ title: 'Marked as proven', description: 'Release it to hand it to the shop floor.' }) },
     onError: err,
   })
 
   const release = useMutation({
-    mutationFn: () => engineeringApi.releaseNcVersion(programId!, versionId!),
+    mutationFn: () => engineeringApi.releaseNcVersion(programId, versionId),
     onSuccess: () => { refresh(); toast({ title: 'Released to the shop floor' }) },
     onError: err,
   })
 
   const sendProveOut = useMutation({
-    mutationFn: () => engineeringApi.sendForProveOut(programId!, versionId!),
+    mutationFn: () => engineeringApi.sendForProveOut(programId, versionId),
     onSuccess: () => { refresh(); toast({ title: 'Sent for prove-out', description: 'The next work order of this item runs this version. Its first-off approval proves it.' }) },
     onError: err,
   })
 
   const withdrawProveOut = useMutation({
-    mutationFn: () => engineeringApi.withdrawProveOut(programId!, versionId!),
+    mutationFn: () => engineeringApi.withdrawProveOut(programId, versionId),
     onSuccess: () => { refresh(); toast({ title: 'Taken back from prove-out' }) },
     onError: err,
   })
 
   const revert = useMutation({
-    mutationFn: (reason: string) => engineeringApi.revertNcRelease(programId!, versionId!, reason),
+    mutationFn: (reason: string) => engineeringApi.revertNcRelease(programId, versionId, reason),
     onSuccess: () => { refresh(); toast({ title: 'Release reverted' }) },
     onError: err,
   })
@@ -594,8 +594,8 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
 
           {hasPlan && (
             <SetupPlanPanel
-              programId={programId!}
-              versionId={versionId!}
+              programId={programId}
+              versionId={versionId}
               setupPlan={version.setupPlan}
               approved={planApproved}
               readOnly={!isDraft}
@@ -608,8 +608,8 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
         <TabsContent value="gcode" className="space-y-4">
           {isDraft && (
             <NcCodeSource
-              programId={programId!}
-              versionId={versionId!}
+              programId={programId}
+              versionId={versionId}
               routingOperationId={program.routingOperationId ?? null}
               programNo={program.programNo}
               controller={program.controller ?? null}
@@ -621,8 +621,8 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
           )}
           {hasCode && (
             <GcodeViewer
-              programId={programId!}
-              versionId={versionId!}
+              programId={programId}
+              versionId={versionId}
               filePath={version.filePath}
               programNo={program.programNo}
               controller={program.controller}
@@ -665,8 +665,8 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
             <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">Put the code in first (G-code tab) — then simulate it.</p>
           ) : isDraft && (
             <SimulationForm
-              programId={programId!}
-              versionId={versionId!}
+              programId={programId}
+              versionId={versionId}
               openPlaceholders={openPlaceholders}
               authorIsMe={authorIsMe}
               secondPerson={!!program.secondPersonSignOff}
@@ -757,12 +757,12 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
 
           <div>
             <h3 className="text-sm font-semibold mb-3">Setup Sheet</h3>
-            <SetupSheetView programId={programId!} versionId={versionId!} />
+            <SetupSheetView programId={programId} versionId={versionId} />
           </div>
 
           <div>
             <h3 className="text-sm font-semibold mb-3">Tool Offset Sheet</h3>
-            <ToolOffsetSheetView programId={programId!} versionId={versionId!} />
+            <ToolOffsetSheetView programId={programId} versionId={versionId} />
           </div>
         </TabsContent>
       </Tabs>

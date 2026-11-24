@@ -16,6 +16,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { scrapApi } from '@/lib/api'
 import { formatCurrency } from '@/lib/utils'
 import { kg } from './scrapUi'
+import { apiMessage } from '@/lib/errors'
 
 type Row = { id: string; code: string; name: string; ratePerKg: string | null; isActive: boolean; materialCount: number; onHandKg: number }
 type Form = { name: string; ratePerKg: string; isActive: boolean }
@@ -43,7 +44,7 @@ export default function ScrapTypes() {
       toast({ title: editing === 'new' ? `Scrap type ${r.code} created` : 'Scrap type updated' })
       setEditing(null)
     },
-    onError: (e: any) => toast({ title: 'Could not save', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Could not save', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const columns: ColumnDef<Row>[] = [

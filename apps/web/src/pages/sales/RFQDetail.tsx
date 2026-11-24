@@ -16,11 +16,12 @@ import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
 import { salesApi, masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 type AddItemForm = { itemId: string; qty: string; lotSize: string; drawingNo: string; notes: string }
 
 export default function RFQDetail() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [removeItemId, setRemoveItemId] = useState<string | null>(null)
@@ -28,7 +29,7 @@ export default function RFQDetail() {
 
   const { data: rfq, isLoading } = useQuery({
     queryKey: ['rfq', id],
-    queryFn: () => salesApi.getRFQ(id!),
+    queryFn: () => salesApi.getRFQ(id),
     enabled: !!id,
   })
 
@@ -55,27 +56,27 @@ export default function RFQDetail() {
 
   const addItemMutation = useMutation({
     mutationFn: (data: AddItemForm) =>
-      salesApi.addRfqItems(id!, [{ itemId: data.itemId, qty: data.qty, lotSize: data.lotSize || undefined, drawingNo: data.drawingNo || undefined, notes: data.notes || undefined }]),
+      salesApi.addRfqItems(id, [{ itemId: data.itemId, qty: data.qty, lotSize: data.lotSize || undefined, drawingNo: data.drawingNo || undefined, notes: data.notes || undefined }]),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['rfq', id] })
       resetAdd({ itemId: '', qty: '', lotSize: '', drawingNo: '', notes: '' })
       toast({ title: 'Item added to RFQ' })
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: unknown) => toast({ title: 'Error', description: apiMessage(err), variant: 'destructive' }),
   })
 
   const removeItemMutation = useMutation({
-    mutationFn: (itemId: string) => salesApi.removeRfqItem(id!, itemId),
+    mutationFn: (itemId: string) => salesApi.removeRfqItem(id, itemId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['rfq', id] })
       setRemoveItemId(null)
       toast({ title: 'Item removed from RFQ' })
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: unknown) => toast({ title: 'Error', description: apiMessage(err), variant: 'destructive' }),
   })
 
   const createQuotMutation = useMutation({
-    mutationFn: () => salesApi.createQuotationFromRfq(id!),
+    mutationFn: () => salesApi.createQuotationFromRfq(id),
     onSuccess: (quot: any) => {
       qc.invalidateQueries({ queryKey: ['rfq', id] })
       toast({ title: 'Quotation created from RFQ', description: quot?.warnings?.length ? quot.warnings.join(' · ') : undefined })

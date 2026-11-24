@@ -18,6 +18,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { useAuthStore } from '@/stores/auth.store'
 import { useLiveEvents } from '@/lib/live'
 import { formatDateTime } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 type Source = 'FANUC' | 'MTCONNECT' | 'OPCUA' | 'SIMULATOR'
 interface Connection {
@@ -57,12 +58,12 @@ export function MachineConnectionPanel({ machineId, machineCode }: { machineId: 
   const issue = useMutation({
     mutationFn: () => api.post<{ key: string }>(`/machine-connect/machines/${machineId}`, { source: c?.source ?? source, address: (c ? c.address : address) || null }).then(r => r.data),
     onSuccess: (r) => { setNewKey(r.key); void refetch() },
-    onError: (e: any) => toast({ title: 'Could not make the key', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Could not make the key', description: apiMessage(e), variant: 'destructive' }),
   })
   const toggle = useMutation({
     mutationFn: (isActive: boolean) => api.patch(`/machine-connect/machines/${machineId}`, { isActive }),
     onSuccess: () => void refetch(),
-    onError: (e: any) => toast({ title: 'Could not change the connection', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Could not change the connection', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const configLine = newKey && JSON.stringify({

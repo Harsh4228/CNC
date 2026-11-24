@@ -72,7 +72,7 @@ export default function ItemDetail() {
 function ItemDetailPage() {
   // Piece cost shows prices and rates: only for roles that may see costs
   const canSeeCosts = usePermissions().can('costing.view')
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const qc = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
   const { editing } = useEditMode()
@@ -85,7 +85,7 @@ function ItemDetailPage() {
 
   const { data: item, isLoading } = useQuery({
     queryKey: ['item', id],
-    queryFn: () => masterApi.getItem(id!),
+    queryFn: () => masterApi.getItem(id),
     enabled: !!id,
   })
 
@@ -112,7 +112,7 @@ function ItemDetailPage() {
 
   const { data: productionAnalytics } = useQuery({
     queryKey: ['item-production-analytics', id],
-    queryFn: () => masterApi.getItemProductionAnalytics(id!),
+    queryFn: () => masterApi.getItemProductionAnalytics(id),
     enabled: !!id,
   })
   const analyticsSummary = (productionAnalytics as any)?.summary
@@ -162,7 +162,7 @@ function ItemDetailPage() {
   }, [item, editing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateItemMutation = useMutation({
-    mutationFn: ({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece, ...d }: ItemFormData) => masterApi.updateItem(id!, {
+    mutationFn: ({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece, ...d }: ItemFormData) => masterApi.updateItem(id, {
       ...d,
       ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece }),
     }),

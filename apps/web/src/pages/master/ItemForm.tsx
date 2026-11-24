@@ -19,6 +19,7 @@ import { ItemExtraFields, DuplicateItemWarning, extraPayload } from './ItemExtra
 import { MODEL_3D_ACCEPT, DRAWING_ACCEPT } from '@/components/shared/UploadDrawingDialog'
 import type { CastingReading } from '@/types'
 import { findRawMaterial } from '@/lib/materialMatch'
+import { apiMessage } from '@/lib/errors'
 
 const schema = z.object({
   itemType: z.enum(['IN_HOUSE', 'JOB_WORK'], { errorMap: () => ({ message: 'Choose In-house or Job work' }) }),
@@ -230,7 +231,7 @@ export default function ItemForm() {
         navigate(res?.id ? `/master/items/${res.id}` : '/master/items')
       }
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   /** Table drawings: the size row gives the item code (SAP / part no.) and completes the name. */

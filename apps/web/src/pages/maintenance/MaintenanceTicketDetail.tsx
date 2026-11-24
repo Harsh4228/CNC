@@ -19,6 +19,7 @@ import { toast } from '@/components/ui/use-toast'
 import { maintenanceApi } from '@/lib/api'
 import { EmployeeCombobox } from '@/components/shared/EmployeeCombobox'
 import { formatDateTime } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 const workLogSchema = z.object({
   technicianId: z.string().min(1, 'Pick who did the work'),
@@ -33,26 +34,26 @@ const resolveSchema = z.object({
 type ResolveForm = z.infer<typeof resolveSchema>
 
 export default function MaintenanceTicketDetail() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const qc = useQueryClient()
   const [logModalOpen, setLogModalOpen] = useState(false)
   const [resolveModalOpen, setResolveModalOpen] = useState(false)
 
   const { data: ticket, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['maintenance-ticket', id],
-    queryFn: () => maintenanceApi.getTicket(id!),
+    queryFn: () => maintenanceApi.getTicket(id),
   })
 
   const workLogForm = useForm<WorkLogForm>({ resolver: zodResolver(workLogSchema), defaultValues: { technicianId: '' } })
   const resolveForm = useForm<ResolveForm>({ resolver: zodResolver(resolveSchema) })
 
   const startMutation = useMutation({
-    mutationFn: () => maintenanceApi.startTicket(id!),
+    mutationFn: () => maintenanceApi.startTicket(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['maintenance-ticket', id] }); toast({ title: 'Ticket started' }) },
   })
 
   const logWorkMutation = useMutation({
-    mutationFn: (data: WorkLogForm) => maintenanceApi.logWork(id!, {
+    mutationFn: (data: WorkLogForm) => maintenanceApi.logWork(id, {
       ...data,
       startTime: new Date().toISOString(),
     }),
@@ -62,21 +63,21 @@ export default function MaintenanceTicketDetail() {
       setLogModalOpen(false)
       workLogForm.reset()
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const resolveMutation = useMutation({
-    mutationFn: (data: ResolveForm) => maintenanceApi.resolveTicket(id!, data),
+    mutationFn: (data: ResolveForm) => maintenanceApi.resolveTicket(id, data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['maintenance-ticket', id] })
       toast({ title: 'Ticket resolved' })
       setResolveModalOpen(false)
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const closeMutation = useMutation({
-    mutationFn: () => maintenanceApi.closeTicket(id!, {}),
+    mutationFn: () => maintenanceApi.closeTicket(id, {}),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['maintenance-ticket', id] }); toast({ title: 'Ticket closed' }) },
   })
 

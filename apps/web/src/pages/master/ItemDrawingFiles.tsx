@@ -24,8 +24,9 @@ import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { apiMessage } from '@/lib/errors'
 
-const errMsg = (e: any) => e?.response?.data?.message
+const errMsg = (e: unknown) => apiMessage(e)
 
 /** One drawing of the package with its revision history (new revisions start from the tab's toolbar). */
 function DrawingCard({ drawing, itemId, kind, unused }: {

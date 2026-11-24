@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import type { Drawing, DrawingType } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 type Form = { drawingNo: string; title: string; drawingType: DrawingType; itemId: string; isPrimary: boolean }
 
@@ -52,7 +53,7 @@ export function EditDrawingDialog({ drawing, onOpenChange }: EditDrawingDialogPr
       toast({ title: `Drawing ${saved.drawingNo} updated` })
       onOpenChange(false)
     },
-    onError: (e: any) => toast({ title: 'Could not save drawing', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Could not save drawing', description: apiMessage(e), variant: 'destructive' }),
   })
 
   // Industry rule: the drawing number never changes once a revision is released (approved)

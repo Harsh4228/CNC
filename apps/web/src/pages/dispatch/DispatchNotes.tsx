@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/use-toast'
 import { dispatchApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import type { DispatchNote } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 export default function DispatchNotes() {
   const tableQuery = useTableQuery('pages-dispatch-dispatch-notes')
@@ -30,7 +31,7 @@ export default function DispatchNotes() {
   const dispatchMutation = useMutation({
     mutationFn: (id: string) => dispatchApi.markDispatched(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['dispatch-notes'] }); toast({ title: 'Marked as dispatched' }); setDispatchId(null) },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const columns: ColumnDef<DispatchNote>[] = [

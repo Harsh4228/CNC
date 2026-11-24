@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import type { Gauge } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 const schema = z.object({
   code: z.string().min(1, 'Required'),
@@ -56,7 +57,7 @@ export default function GaugeForm() {
   const mutation = useMutation({
     mutationFn: (d: FormData) => id ? masterApi.updateGauge(id, d) : masterApi.createGauge(d),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['gauges'] }); toast({ title: 'Gauge saved' }); navigate('/master/gauges') },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   if (id && isLoading) return <MachineLoader label="Loading gauge..." />

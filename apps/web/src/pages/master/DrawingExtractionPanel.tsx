@@ -17,6 +17,7 @@ import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, masterApi, runAiJob } from '@/lib/api'
 import { Modal } from '@/components/shared/Modal'
 import { formatDate, formatDateTime, getFileUrl } from '@/lib/utils'
+import { errorText } from '@/lib/errors'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -81,7 +82,7 @@ function tableRange(variants: any, column: string | null): string | null {
   return lo === hi ? String(lo) : `${lo}–${hi}`
 }
 
-const errMsg = (e: any) => e?.response?.data?.message ?? e?.message
+const errMsg = (e: unknown) => errorText(e)
 
 function escapeHtml(s: unknown) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))

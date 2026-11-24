@@ -8,6 +8,7 @@ import { FormField } from '@/components/shared/FormField'
 import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
 import type { Quotation } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 type Terms = { paymentTerms: string; deliveryTerms: string; freightTerms: string; otherTerms: string }
 
@@ -40,7 +41,7 @@ export function QuotationTermsCard({ quotation, editable }: { quotation: Quotati
       void qc.invalidateQueries({ queryKey: ['quotation', quotation.id] })
       toast({ title: 'Terms saved' })
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   return (

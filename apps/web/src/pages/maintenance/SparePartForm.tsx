@@ -8,6 +8,7 @@ import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { maintenanceApi } from '@/lib/api'
+import { apiMessage } from '@/lib/errors'
 
 const schema = z.object({
   partNo: z.string().min(1, 'Required'),
@@ -35,7 +36,7 @@ export default function SparePartForm() {
       toast({ title: 'Spare part added' })
       navigate('/maintenance/spare-parts')
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   return (

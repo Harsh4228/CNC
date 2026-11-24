@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
+import { apiMessage } from '@/lib/errors'
 
 const schema = z.object({
   customerId: z.string().min(1, 'Pick the customer'),
@@ -44,7 +45,7 @@ export default function ComplaintForm() {
       toast({ title: 'Complaint logged' })
       navigate('/sales/complaints')
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   return (

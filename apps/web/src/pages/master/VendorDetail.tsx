@@ -93,26 +93,26 @@ const vendorValues = (v: Vendor): EditForm => ({
 })
 
 function VendorDetailPage() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const qc = useQueryClient()
   const { editing } = useEditMode()
   const [tab, setTab] = useState('overview')
 
   const { data: vendor, isLoading } = useQuery({
     queryKey: ['vendor', id],
-    queryFn: () => masterApi.getVendor(id!),
+    queryFn: () => masterApi.getVendor(id),
     enabled: !!id,
   })
 
   const { data: poData , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['vendor-pos', id],
-    queryFn: () => masterApi.getVendorPOs(id!),
+    queryFn: () => masterApi.getVendorPOs(id),
     enabled: !!id,
   })
 
   const { data: grnData , error: tableReadError1, refetch: retryReadTable1 } = useQuery({
     queryKey: ['vendor-grns', id],
-    queryFn: () => masterApi.getVendorGRNs(id!),
+    queryFn: () => masterApi.getVendorGRNs(id),
     enabled: !!id,
   })
 
@@ -122,7 +122,7 @@ function VendorDetailPage() {
   // Performance metrics — computed by the API (spend/value fields absent for roles without cost access)
   const { data: summary } = useQuery({
     queryKey: ['vendor-summary', id],
-    queryFn: () => masterApi.getVendorSummary(id!),
+    queryFn: () => masterApi.getVendorSummary(id),
     enabled: !!id,
   })
   const pendingPos = pos.filter((p: any) => p.isPending)
@@ -146,7 +146,7 @@ function VendorDetailPage() {
   }, [vendor, editing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const editMutation = useMutation({
-    mutationFn: (d: EditForm) => masterApi.updateVendor(id!, d),
+    mutationFn: (d: EditForm) => masterApi.updateVendor(id, d),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['vendor', id] })
       qc.invalidateQueries({ queryKey: ['vendors'] })

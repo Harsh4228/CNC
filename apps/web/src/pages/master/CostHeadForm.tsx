@@ -14,6 +14,7 @@ import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { COST_BASES, COST_BASIS_LABEL, COST_HEAD_CATEGORIES, enumLabel } from '@/lib/machineCost'
 import type { CostHead } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 const schema = z.object({
   code: z.string().trim().min(1, 'Required'),
@@ -60,7 +61,7 @@ export default function CostHeadForm() {
   const mutation = useMutation({
     mutationFn: (d: FormData) => id ? masterApi.updateCostHead(id, d) : masterApi.createCostHead(d),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['cost-heads'] }); toast({ title: 'Cost head saved' }); navigate(BACK) },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   if (id && isLoading) return <MachineLoader label="Loading cost head..." />

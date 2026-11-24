@@ -48,7 +48,7 @@ const INSERT_REASONS: [string, MessageKey][] = [
 ]
 
 export default function TaskExecution() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   return <TaskScreen key={id} id={id} />
 }
 
@@ -121,17 +121,17 @@ function useElapsedTimer(startedAt: string | null | undefined, active: boolean):
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-function TaskScreen({ id }: { id: string | undefined }) {
+function TaskScreen({ id }: { id: string }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { user, logout } = useAuth()
   const { can } = usePermissions()
   const t = useT()
 
-  const timerBusy = useIsMutating({ mutationKey: timerMutationKey(id ?? '') }) > 0
+  const timerBusy = useIsMutating({ mutationKey: timerMutationKey(id) }) > 0
   const { data, isLoading, isError, error } = useQuery<TaskDetail>({
     queryKey: ['task', id],
-    queryFn: () => shopfloorApi.getTask(id!),
+    queryFn: () => shopfloorApi.getTask(id),
     enabled: !!id,
     refetchInterval: (q) => (timerBusy ? false : q.state.data?.firstOff.status === 'REQUESTED' ? 3000 : 8000),
   })
@@ -192,7 +192,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const [doneOpen, setDoneOpen] = useState(false)
   // Setter / programmer: approves his own first piece (measured, all in limits)
   const selfApproveMutation = useMutation({
-    mutationFn: (pieceId: string) => shopfloorApi.selfApproveSetup(id!, pieceId),
+    mutationFn: (pieceId: string) => shopfloorApi.selfApproveSetup(id, pieceId),
     onSuccess: () => { toast({ title: t('task.settingApproved'), description: t('task.piecesCanBeOk') }); void qc.invalidateQueries({ queryKey: ['task', id] }) },
     onError: (e) => toast({ title: t('task.cannotApprove'), description: errMsg(e), variant: 'destructive' }),
   })
@@ -217,7 +217,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
   // ── Task actions ──
   const startMutation = useMutation({
-    mutationFn: (machineId?: string) => shopfloorApi.startTask(id!, machineId ? { machineId } : {}),
+    mutationFn: (machineId?: string) => shopfloorApi.startTask(id, machineId ? { machineId } : {}),
     onSuccess: (r: { status: TaskStatus; firstOffStatus?: string }) => {
       setMachineOpen(false)
       toast({ title: t('task.started'), description: r?.firstOffStatus === 'REUSED' ? t('task.sameSetupReused') : undefined })
@@ -226,13 +226,13 @@ function TaskScreen({ id }: { id: string | undefined }) {
     onError: (e) => { toast({ title: t('task.cannotStart'), description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const takeOverMutation = useMutation({
-    mutationFn: () => shopfloorApi.takeTask(id!, { machineId: data?.task.machine?.id ?? null }),
+    mutationFn: () => shopfloorApi.takeTask(id, { machineId: data?.task.machine?.id ?? null }),
     onSuccess: () => { toast({ title: t('task.takenOver'), description: t('task.takenOverHint') }); refresh() },
     onError: (e) => { toast({ title: t('task.cannotTakeOver'), description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const pauseMutation = useMutation({
     scope: timerScope(id ?? ''),
-    mutationFn: (v: { reason: DowntimeReason; notes: string }) => shopfloorApi.pauseTask(id!, { reason: v.reason, notes: v.notes || undefined }),
+    mutationFn: (v: { reason: DowntimeReason; notes: string }) => shopfloorApi.pauseTask(id, { reason: v.reason, notes: v.notes || undefined }),
     onSuccess: (answer, v) => {
       setPauseOpen(false)
       // Saved on the tablet (no network): it is sent by itself later
@@ -245,7 +245,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
   })
   const resumeMutation = useMutation({
     scope: timerScope(id ?? ''),
-    mutationFn: () => shopfloorApi.resumeTask(id!),
+    mutationFn: () => shopfloorApi.resumeTask(id),
     onSuccess: (answer) => {
       if (isQueued(answer)) { toast({ title: t('task.resumed'), description: t('outbox.saved') }); return }
       toast({ title: t('task.resumed') }); return confirmStatus((answer as { status: TaskStatus }).status)
@@ -255,7 +255,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
   // ── Piece actions ──
   const startPiecesMutation = useMutation({
-    mutationFn: (ids: string[]) => shopfloorApi.startTaskPieces(id!, ids),
+    mutationFn: (ids: string[]) => shopfloorApi.startTaskPieces(id, ids),
     onSuccess: (answer) => {
       if (isQueued(answer)) { toast({ title: t('outbox.saved') }); return }
       const r = answer
@@ -268,7 +268,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const resultMutation = useMutation({
     // One request: pieces not started yet are started and recorded together
     mutationFn: (v: { ids: string[]; result: PieceResult; reason?: string; startFirst?: boolean }) =>
-      shopfloorApi.completeTaskPieces(id!, { pieceIds: v.ids, result: v.result, reason: v.reason ?? null, startFirst: !!v.startFirst }),
+      shopfloorApi.completeTaskPieces(id, { pieceIds: v.ids, result: v.result, reason: v.reason ?? null, startFirst: !!v.startFirst }),
     // The screen shows the result at once; the server's answer (or its refusal) follows
     onMutate: async (v) => {
       await qc.cancelQueries({ queryKey: ['task', id] })
@@ -311,7 +311,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
     },
   })
   const sendTrialMutation = useMutation({
-    mutationFn: () => shopfloorApi.sendTrial(id!),
+    mutationFn: () => shopfloorApi.sendTrial(id),
     onSuccess: (r) => {
       toast({ title: t('task.sentForApproval'), description: t('task.sentForApprovalHint', { report: r.approvalNo }) })
       refresh()
@@ -319,7 +319,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
     onError: (e) => { toast({ title: t('task.cannotSendFirst'), description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const firstOffMutation = useMutation({
-    mutationFn: (pieceId: string) => shopfloorApi.requestFirstOff(id!, pieceId),
+    mutationFn: (pieceId: string) => shopfloorApi.requestFirstOff(id, pieceId),
     onSuccess: () => { toast({ title: t('task.firstOffRequested'), description: t('task.firstOffRequestedHint') }); setSelected([]); refresh() },
     onError: (e) => toast({ title: t('task.cannotRequestFirstOff'), description: errMsg(e), variant: 'destructive' }),
   })
@@ -1174,7 +1174,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
     const [reason, setReason] = useState('')
 
     const mutation = useMutation({
-      mutationFn: (r: string) => shopfloorApi.pauseTask(id!, { reason: 'CHANGEOVER' as DowntimeReason, notes: `Insert change: ${r}` }),
+      mutationFn: (r: string) => shopfloorApi.pauseTask(id, { reason: 'CHANGEOVER' as DowntimeReason, notes: `Insert change: ${r}` }),
       onSuccess: () => { onClose(); setReason(''); refresh() },
       onError: (e) => toast({ title: t('insert.cannotLog'), description: errMsg(e), variant: 'destructive' }),
     })
@@ -1213,8 +1213,8 @@ function TaskScreen({ id }: { id: string | undefined }) {
     const mutation = useMutation({
       mutationFn: async () => {
         const notesText = `Coolant/oil: ${bottles} bottle${bottles > 1 ? 's' : ''}${notes ? '. ' + notes : ''}`
-        await shopfloorApi.startTaskActivity(id!, { activity: 'OTHER', notes: notesText })
-        await shopfloorApi.stopTaskActivity(id!, {})
+        await shopfloorApi.startTaskActivity(id, { activity: 'OTHER', notes: notesText })
+        await shopfloorApi.stopTaskActivity(id, {})
       },
       onSuccess: () => {
         toast({ title: t('fluid.logged'), description: t.p('fluid.bottles', bottles) })

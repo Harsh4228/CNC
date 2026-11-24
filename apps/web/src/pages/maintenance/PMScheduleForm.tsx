@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { maintenanceApi } from '@/lib/api'
 import { MachineCombobox } from '@/components/shared/MachineCombobox'
+import { apiMessage } from '@/lib/errors'
 
 const schema = z.object({
   machineId: z.string().min(1, 'Machine is required'),
@@ -49,7 +50,7 @@ export default function PMScheduleForm() {
       toast({ title: 'PM Schedule created' })
       navigate('/maintenance/pm-schedule')
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   return (

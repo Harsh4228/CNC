@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 import { Receipt, IndianRupee } from 'lucide-react'
 import type { Invoice } from '@/types'
 import { EinvoiceDialog, type EinvoiceTarget } from '@/components/dispatch/EinvoiceDialog'
+import { apiMessage } from '@/lib/errors'
 
 type WithIrn = { irn?: string | null; irnCancelledAt?: string | null }
 
@@ -37,7 +38,7 @@ export default function Invoices() {
   const sendMutation = useMutation({
     mutationFn: (id: string) => dispatchApi.sendInvoice(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['invoices'] }); toast({ title: 'Invoice sent to customer' }); setSendId(null) },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const allInvoices = data?.items || []

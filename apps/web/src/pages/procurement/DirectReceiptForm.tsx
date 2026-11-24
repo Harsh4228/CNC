@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { procurementApi } from '@/lib/api'
 import { formatQty, isPieceUnit } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 type Line = {
   /** A raw material (material lot) or a bought item (casting, forging, part → Item Stock) */
@@ -75,7 +76,7 @@ export default function DirectReceiptForm() {
       toast({ title: `${grn.grnNo} booked`, description: 'Stock lots created from the challan: materials in Material Stock, items in Item Stock.' })
       navigate('/procurement/grn')
     },
-    onError: (e: any) => toast({ title: 'Could not book receipt', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Could not book receipt', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const removeLine = (i: number) => {

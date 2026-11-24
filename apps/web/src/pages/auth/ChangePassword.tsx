@@ -17,6 +17,7 @@ import { BrandLogo } from '@/components/shared/BrandLogo'
 import { PasswordInput } from '@/components/auth/PasswordInput'
 import { PasswordStrength } from '@/components/auth/PasswordStrength'
 import { passwordProblem } from '@/lib/passwordPolicy'
+import { apiMessage } from '@/lib/errors'
 
 const schema = z
   .object({
@@ -48,7 +49,7 @@ export default function ChangePassword() {
       toast({ title: 'Password set', description: 'Use your new password from now on.' })
       navigate(homePathFor(user), { replace: true })
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message || 'Could not change the password', variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e) || 'Could not change the password', variant: 'destructive' }),
   })
 
   if (!isAuthenticated) return <Navigate to="/login" replace />

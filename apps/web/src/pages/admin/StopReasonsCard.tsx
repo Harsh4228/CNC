@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { toast } from '@/components/ui/use-toast'
 import { adminApi, shopfloorApi } from '@/lib/api'
 import type { DowntimeReason, StopReason } from '@/types/production'
+import { apiMessage } from '@/lib/errors'
 
 /** The downtime columns a reason can count in on the reports */
 const CATEGORIES: [DowntimeReason, string][] = [
@@ -28,7 +29,7 @@ export function StopReasonsCard() {
   const save = useMutation({
     mutationFn: () => adminApi.saveStopReasons(rows.map((r) => ({ ...r, label: r.label.trim() })).filter((r) => r.label)),
     onSuccess: (saved) => { qc.setQueryData(['stop-reasons'], saved); toast({ title: 'Stop reasons saved' }) },
-    onError: (e: any) => toast({ title: 'Cannot save', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Cannot save', description: apiMessage(e), variant: 'destructive' }),
   })
   const set = (i: number, patch: Partial<StopReason>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   const labels = rows.map((r) => r.label.trim().toLowerCase())

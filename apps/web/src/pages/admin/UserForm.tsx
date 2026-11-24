@@ -33,7 +33,7 @@ interface EmployeeOption { id: string; code: string; name: string }
 
 /** New user (/admin/users/new) or edit user (/admin/users/:id/edit). */
 export default function UserForm() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const location = useLocation()
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -51,7 +51,7 @@ export default function UserForm() {
   const fromState = (location.state as { user?: User } | null)?.user
   const { data: fetched, isLoading } = useQuery<User>({
     queryKey: ['admin-user', id],
-    queryFn: () => adminApi.getUser(id!),
+    queryFn: () => adminApi.getUser(id),
     enabled: !!id && !fromState,
   })
   const editUser: User | null = id ? (fromState ?? fetched ?? null) : null

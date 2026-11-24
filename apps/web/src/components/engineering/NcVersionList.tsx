@@ -7,6 +7,7 @@ import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import { RevertButton, useEditMode } from '@/components/shared/EditMode'
 import { formatDateTime, getFileUrl } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 export type NcVersionStatus = 'DRAFT' | 'PROVEN' | 'RELEASED' | 'OBSOLETE'
 
@@ -54,7 +55,7 @@ export function NcVersionList({ programId, versions, canManage = true }: {
     qc.invalidateQueries({ queryKey: ['op-nc-program'] })
     qc.invalidateQueries({ queryKey: ['item-flow-status'] })
   }
-  const err = (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' })
+  const err = (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' })
 
   const prove = useMutation({
     mutationFn: (versionId: string) => engineeringApi.proveNcVersion(programId, versionId),

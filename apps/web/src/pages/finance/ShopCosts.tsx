@@ -14,6 +14,7 @@ import { financeApi } from '@/lib/api'
 import { formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
 import type { ShopCost, ShopOverhead, ShopCostFrequency } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 export const SHOP_COST_CATEGORY_LABEL: Record<string, string> = {
   SALARY: 'Staff salary', RENT: 'Rent', ELECTRICITY: 'Electricity (office / common)', INTEREST: 'Loan interest',
@@ -54,7 +55,7 @@ export default function ShopCosts() {
     void qc.invalidateQueries({ queryKey: ['shop-overhead'] })
     void qc.invalidateQueries({ queryKey: ['item-cost'] })
   }
-  const errorToast = (e: any) => toast({ title: 'Could not save', description: e?.response?.data?.message, variant: 'destructive' })
+  const errorToast = (e: unknown) => toast({ title: 'Could not save', description: apiMessage(e), variant: 'destructive' })
   const payload = (d: Draft) => ({ ...d, notes: d.notes.trim() || null })
 
   const create = useMutation({
@@ -276,7 +277,7 @@ function CalendarCard({ s, canEdit, onSaved }: { s: ShopOverhead; canEdit: boole
   const save = useMutation({
     mutationFn: () => financeApi.updateShopCalendar({ shopWorkingDaysPerMonth: days, shopHoursPerDay: hours }),
     onSuccess: () => { onSaved(); toast({ title: 'Shop calendar saved' }) },
-    onError: (e: any) => toast({ title: 'Could not save', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Could not save', description: apiMessage(e), variant: 'destructive' }),
   })
   const changed = days !== String(s.workingDaysPerMonth) || hours !== String(s.hoursPerDay)
   return (

@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { toolroomApi } from '@/lib/api'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 /** Row shape from GET /toolroom/tools — life % and low-life alert are computed by the API. */
 type ToolRow = {
@@ -70,7 +71,7 @@ export default function ToolCrib() {
       toast({ title: 'Tool returned', description: condition === 'GOOD' ? 'Back in stock.' : 'Recorded. It does not go back in stock.' })
       setReturning(null)
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const tools: ToolRow[] = Array.isArray(toolsData) ? toolsData : (toolsData?.items ?? [])

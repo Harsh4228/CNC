@@ -9,6 +9,7 @@ import { Modal } from '@/components/shared/Modal'
 import { qualityApi, shopfloorApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 const STATUS_STYLES: Record<string, string> = {
   PENDING:  'bg-amber-100 text-amber-800',
@@ -42,7 +43,7 @@ function RequestInspectionModal({ open, onClose, jobs }: { open: boolean; onClos
       setForm({ jobCardId: '', inspectionType: 'FIRST_PIECE', notes: '' })
       setError('')
     },
-    onError: (err: any) => setError(err?.response?.data?.message ?? 'Failed to create inspection request'),
+    onError: (err: unknown) => setError(apiMessage(err) ?? 'Failed to create inspection request'),
   })
 
   const handleSubmit = (e: React.FormEvent) => {

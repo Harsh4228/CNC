@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi, qualityApi } from '@/lib/api'
+import { apiMessage } from '@/lib/errors'
 
 const OBS = 8
 const EMPTY_MACHINE_PARAM = { seqNo: 1, tooling: '', rpm: '', feed: '', coolantRatio: '', checkPressure: '', remarks: '' }
@@ -136,7 +137,7 @@ export default function SettingApprovalForm() {
       // Back to the list, which opens the new report (the popup showed it right after saving)
       navigate('/quality/setting-approval', { state: sa?.id ? { openId: sa.id } : undefined })
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   function updateMachineParam(idx: number, field: string, val: string) {

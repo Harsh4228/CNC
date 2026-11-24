@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
+import { apiMessage } from '@/lib/errors'
 
 const schema = z.object({
   customerId: z.string().min(1, 'Customer is required'),
@@ -40,7 +41,7 @@ export default function SalesOrderForm() {
       toast({ title: 'Sales order created' })
       navigate(created?.id ? `/sales/orders/${created.id}` : '/sales/orders')
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: unknown) => toast({ title: 'Error', description: apiMessage(err), variant: 'destructive' }),
   })
 
   return (

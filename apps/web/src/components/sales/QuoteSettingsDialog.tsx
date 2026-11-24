@@ -9,6 +9,7 @@ import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
 import { RejectionInput } from './RejectionInput'
 import type { CostingSettings, QuoteTerms } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 type NumField = keyof CostingSettings
 
@@ -58,7 +59,7 @@ export function QuoteSettingsDialog({ open, onOpenChange }: { open: boolean; onO
       toast({ title: 'Quote settings saved', description: 'New quotation lines use them; existing lines keep their values.' })
       onOpenChange(false)
     },
-    onError: (e: any) => toast({ title: 'Could not save', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Could not save', description: apiMessage(e), variant: 'destructive' }),
   })
 
   return (

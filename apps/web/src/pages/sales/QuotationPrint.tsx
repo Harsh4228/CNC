@@ -19,11 +19,11 @@ const dateFmt = (d: string | null | undefined) =>
  * GET /sales/quotations/:id/document, which carries prices and terms only — never costs or margins.
  */
 export default function QuotationPrint() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { data: doc, isLoading, error } = useQuery<QuotationDocument>({
     queryKey: ['quotation-document', id],
-    queryFn: () => salesApi.quotationDocument(id!),
+    queryFn: () => salesApi.quotationDocument(id),
     enabled: !!id,
   })
 

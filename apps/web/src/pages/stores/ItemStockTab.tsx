@@ -17,6 +17,7 @@ import { LotCertificate } from '@/components/stores/LotCertificate'
 import { usePermissions } from '@/hooks/usePermissions'
 import { storesApi, productionApi } from '@/lib/api'
 import { formatDate, formatQty, isPieceUnit } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 type Lot = {
   id: string; lotNo: string; itemId: string; itemCode: string; itemName: string; unit: string
@@ -76,7 +77,7 @@ export function ItemStockTab() {
       setIssuing(null)
       reset()
     },
-    onError: (e: any) => toast({ title: 'Could not issue', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Could not issue', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const columns: ColumnDef<Lot>[] = [

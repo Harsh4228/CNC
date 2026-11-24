@@ -81,11 +81,11 @@ function fmtSec(seconds: number): string {
  * keep the live machine / piece view.
  */
 export default function JobCardDetail() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const navigate = useNavigate()
 
   const qc = useQueryClient()
-  const { data: jc, error, isLoading } = useQuery({ queryKey: ['job-card', id], queryFn: () => productionApi.getJobCard(id!), enabled: !!id })
+  const { data: jc, error, isLoading } = useQuery({ queryKey: ['job-card', id], queryFn: () => productionApi.getJobCard(id), enabled: !!id })
   const woId: string | undefined = jc?.woId
   const [docsOpen, setDocsOpen] = useState(false)
   const { data: board, isError: boardFailed } = useQuery<WorkOrderBoard>({
@@ -96,7 +96,7 @@ export default function JobCardDetail() {
   })
   const { data: timeline } = useQuery<JobTimeline>({
     queryKey: ['job-timeline', id],
-    queryFn: () => shopfloorApi.getJobTimeline(id!),
+    queryFn: () => shopfloorApi.getJobTimeline(id),
     enabled: !!id && !!jc,
     refetchInterval: 30_000,
   })

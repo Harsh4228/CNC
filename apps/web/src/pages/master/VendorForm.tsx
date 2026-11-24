@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
+import { apiMessage } from '@/lib/errors'
 
 const schema = z.object({
   code: z.string().min(1, 'Required'),
@@ -43,7 +44,7 @@ export default function VendorForm() {
       toast({ title: 'Vendor created successfully' })
       navigate('/master/vendors')
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: unknown) => toast({ title: 'Error', description: apiMessage(err), variant: 'destructive' }),
   })
 
   const watchedType = watch('vendorType')

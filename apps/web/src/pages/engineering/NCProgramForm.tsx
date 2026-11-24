@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, masterApi } from '@/lib/api'
+import { apiMessage } from '@/lib/errors'
 
 const CONTROLLERS = ['FANUC', 'SIEMENS', 'HAAS', 'MAZAK', 'MITSUBISHI', 'HEIDENHAIN', 'OKUMA', 'OTHER']
 const NC_ACCEPT = '.nc,.mpf,.spf,.h,.tap,.ngc,.cnc,.eia,.iso,.min,.ptp,.txt'
@@ -57,7 +58,7 @@ export default function NCProgramForm() {
       toast({ title: 'Uploaded as a draft version', description: 'Prove it out on the machine, then release it (Versions).' })
       navigate('/engineering/nc-programs')
     },
-    onError: (e: any) => toast({ title: 'Upload failed', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Upload failed', description: apiMessage(e), variant: 'destructive' }),
   })
 
   return (

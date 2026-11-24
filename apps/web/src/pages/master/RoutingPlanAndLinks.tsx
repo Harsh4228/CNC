@@ -16,8 +16,9 @@ import { EDITABLE, useEditMode } from '@/components/shared/EditMode'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, runAiJob } from '@/lib/api'
 import { PlanReview, type Plan, type PlanOp, type DrawingRow } from './DrawingExtractionPanel'
+import { errorText } from '@/lib/errors'
 
-const errMsg = (e: any) => e?.response?.data?.message ?? e?.message
+const errMsg = (e: unknown) => errorText(e)
 
 /** The item's primary drawing, current revision (what the routing is planned from). */
 function usePrimaryRevision(itemId: string) {

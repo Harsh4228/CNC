@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
+import { errorText } from '@/lib/errors'
 
 type RowStatus = 'NEW' | 'UPDATED' | 'UNCHANGED' | 'ERROR'
 interface ImportRow {
@@ -38,7 +39,7 @@ const FIELD_LABEL: Record<string, string> = {
   datumReference: 'datum', notes: 'notes',
 }
 
-const errMsg = (e: any) => e?.response?.data?.message ?? e?.message
+const errMsg = (e: unknown) => errorText(e)
 
 /**
  * Saves the dimensions spreadsheet for a revision: the blank template, or (current = true) the revision's

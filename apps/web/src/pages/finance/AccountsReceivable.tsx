@@ -19,6 +19,7 @@ import { toast } from '@/components/ui/use-toast'
 import { financeApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { cn } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 const paymentSchema = z.object({
   invoiceId: z.string().min(1, 'Required'),
@@ -57,7 +58,7 @@ export default function AccountsReceivable() {
       setSelectedInvoice(null)
       reset()
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const openPayModal = (invoice: any) => {

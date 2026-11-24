@@ -27,6 +27,7 @@ import { toast } from '@/components/ui/use-toast'
 import { salesApi, financeApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import type { CostingSettings, ItemCostEstimate, Quotation, QuotationItem, ShopOverhead } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 type ItemFormData = {
   id?: string
@@ -53,10 +54,10 @@ type ItemFormData = {
 /** Costs that come from the routing when a line is costed automatically */
 const ROUTING_COSTS = ['materialCost', 'machineCost', 'toolingCost', 'outsourcingCost', 'handlingCost'] as const
 
-const errMsg = (err: any) => err?.response?.data?.message
+const errMsg = (err: unknown) => apiMessage(err)
 
 export default function QuotationDetail() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [confirmSend, setConfirmSend] = useState(false)
@@ -81,7 +82,7 @@ export default function QuotationDetail() {
 
   const { data: quot, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery<Quotation>({
     queryKey: ['quotation', id],
-    queryFn: () => salesApi.getQuotation(id!),
+    queryFn: () => salesApi.getQuotation(id),
     enabled: !!id,
   })
   const { data: settings } = useQuery<CostingSettings>({
@@ -212,14 +213,14 @@ export default function QuotationDetail() {
             .filter(k => !(editingCosted && (ROUTING_COSTS as readonly string[]).includes(k)))
             .map(k => [k, data[k]]),
         )
-        return salesApi.updateQuotationItem(id!, data.id, { ...changed, qty: data.qty, unitPrice: data.unitPrice, ...(recost && { recost: true }) })
+        return salesApi.updateQuotationItem(id, data.id, { ...changed, qty: data.qty, unitPrice: data.unitPrice, ...(recost && { recost: true }) })
       }
       const { id: _id, overheadCost: ohCost, ...rest } = data
       const line = { ...rest, overheadCost: ohCost === '' || !overheadInRupees ? undefined : ohCost }
       const payload = autoCost
         ? { ...line, materialCost: undefined, machineCost: undefined, toolingCost: undefined, outsourcingCost: undefined, handlingCost: undefined, autoCost: true }
         : { ...line, autoCost: false }
-      return salesApi.addQuotationItem(id!, payload)
+      return salesApi.addQuotationItem(id, payload)
     },
     onSuccess: (res: any) => {
       qc.invalidateQueries({ queryKey: ['quotation', id] })
@@ -231,7 +232,7 @@ export default function QuotationDetail() {
   })
 
   const removeItemMutation = useMutation({
-    mutationFn: (itemId: string) => salesApi.removeQuotationItem(id!, itemId),
+    mutationFn: (itemId: string) => salesApi.removeQuotationItem(id, itemId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['quotation', id] })
       setRemoveItemId(null)
@@ -241,7 +242,7 @@ export default function QuotationDetail() {
   })
 
   const recostMutation = useMutation({
-    mutationFn: () => salesApi.recostQuotation(id!),
+    mutationFn: () => salesApi.recostQuotation(id),
     onSuccess: (res: any) => {
       qc.invalidateQueries({ queryKey: ['quotation', id] })
       const r = res
@@ -257,13 +258,13 @@ export default function QuotationDetail() {
   const lineGaps = items.flatMap((i) => (i.costBreakdown?.gaps ?? []).map((g) => `${i.item?.code ?? 'Item'}: ${g}`))
 
   const sendMutation = useMutation({
-    mutationFn: () => salesApi.sendQuotation(id!),
+    mutationFn: () => salesApi.sendQuotation(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['quotation', id] }); setConfirmSend(false); toast({ title: 'Quotation sent to customer' }) },
     onError: (err: any) => { setConfirmSend(false); toast({ title: 'Cannot send', description: errMsg(err), variant: 'destructive' }) },
   })
 
   const acceptMutation = useMutation({
-    mutationFn: () => salesApi.acceptQuotation(id!),
+    mutationFn: () => salesApi.acceptQuotation(id),
     onSuccess: (res: any) => {
       qc.invalidateQueries({ queryKey: ['quotation', id] })
       setConfirmAccept(false)
@@ -275,13 +276,13 @@ export default function QuotationDetail() {
   })
 
   const lostMutation = useMutation({
-    mutationFn: (data: LostQuoteInput) => salesApi.rejectQuotation(id!, data),
+    mutationFn: (data: LostQuoteInput) => salesApi.rejectQuotation(id, data),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['quotation', id] }); setLostOpen(false); toast({ title: 'Quotation marked lost' }) },
     onError: (err: any) => toast({ title: 'Error', description: errMsg(err), variant: 'destructive' }),
   })
 
   const reviseMutation = useMutation({
-    mutationFn: () => salesApi.reviseQuotation(id!),
+    mutationFn: () => salesApi.reviseQuotation(id),
     onSuccess: (res: any) => {
       const created = res
       qc.invalidateQueries({ queryKey: ['quotation'] })
@@ -294,7 +295,7 @@ export default function QuotationDetail() {
   })
 
   const validityMutation = useMutation({
-    mutationFn: (validUntil: string) => salesApi.updateQuotation(id!, { validUntil }),
+    mutationFn: (validUntil: string) => salesApi.updateQuotation(id, { validUntil }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['quotation', id] }); setValidityOpen(false); toast({ title: 'Validity updated' }) },
     onError: (err: any) => toast({ title: 'Error', description: errMsg(err), variant: 'destructive' }),
   })

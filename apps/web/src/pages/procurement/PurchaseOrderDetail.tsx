@@ -23,6 +23,7 @@ import { Progress } from '@/components/ui/progress'
 import { toast } from '@/components/ui/use-toast'
 import { procurementApi } from '@/lib/api'
 import { formatDate, formatCurrency, formatQty, isPieceUnit } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 /** What a PO line buys: a raw material, a bought item (casting, forging, bought part) or a service */
 type LineKind = 'MATERIAL' | 'ITEM' | 'OTHER'
@@ -53,7 +54,7 @@ type ReceiveForm = {
 }
 
 export default function PurchaseOrderDetail() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const qc = useQueryClient()
 
   const [addItemOpen, setAddItemOpen] = useState(false)
@@ -64,7 +65,7 @@ export default function PurchaseOrderDetail() {
 
   const { data: po, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['po', id],
-    queryFn: () => procurementApi.getPurchaseOrder(id!),
+    queryFn: () => procurementApi.getPurchaseOrder(id),
     enabled: !!id,
     // An item line shows like a material line (name, code, unit); isItem tells them apart
     select: (d: any) => d && { ...d, items: (d.items ?? []).map((i: any) => ({ ...i, material: i.material ?? i.item, isItem: !!i.item })) },
@@ -88,7 +89,7 @@ export default function PurchaseOrderDetail() {
   const rcvItems = watchRcv('items')
 
   const addItemMutation = useMutation({
-    mutationFn: (form: AddItemForm) => procurementApi.addPoItem(id!, {
+    mutationFn: (form: AddItemForm) => procurementApi.addPoItem(id, {
       materialId: kind === 'MATERIAL' ? form.materialId || null : null,
       itemId: kind === 'ITEM' ? form.itemId || null : null,
       description: form.description || null,
@@ -104,35 +105,35 @@ export default function PurchaseOrderDetail() {
       resetItem()
       setPickedMat(null)
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const removeItemMutation = useMutation({
-    mutationFn: (itemId: string) => procurementApi.removePoItem(id!, itemId),
+    mutationFn: (itemId: string) => procurementApi.removePoItem(id, itemId),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['po', id] }); toast({ title: 'Item removed' }) },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const sendMutation = useMutation({
-    mutationFn: () => procurementApi.sendPO(id!),
+    mutationFn: () => procurementApi.sendPO(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['po', id] }); toast({ title: 'PO sent to vendor' }); setSendConfirm(false) },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const cancelMutation = useMutation({
-    mutationFn: () => procurementApi.cancelPO(id!),
+    mutationFn: () => procurementApi.cancelPO(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['po', id] }); toast({ title: 'PO cancelled' }); setCancelConfirm(false) },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const closeMutation = useMutation({
-    mutationFn: () => procurementApi.closePO(id!),
+    mutationFn: () => procurementApi.closePO(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['po', id] }); toast({ title: 'PO closed' }); setCloseConfirm(false) },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const receiveMutation = useMutation({
-    mutationFn: (form: ReceiveForm) => procurementApi.receiveGRN(id!, {
+    mutationFn: (form: ReceiveForm) => procurementApi.receiveGRN(id, {
       challanNo: form.challanNo || null,
       vehicleNo: form.vehicleNo || null,
       notes: form.notes || null,
@@ -154,7 +155,7 @@ export default function PurchaseOrderDetail() {
       setReceiveOpen(false)
       resetRcv()
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const openReceiveModal = () => {

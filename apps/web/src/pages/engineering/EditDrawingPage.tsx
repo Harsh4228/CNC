@@ -13,12 +13,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import type { Drawing, DrawingType } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 type Form = { drawingNo: string; title: string; drawingType: DrawingType; itemId: string; isPrimary: boolean }
 
 /** Edit drawing details and its item link (was the "Edit Drawing" popup). New files go through Upload Drawing as a revision. */
 export default function EditDrawingPage() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { register, handleSubmit, reset, setValue, control, formState: { errors } } = useForm<Form>()
@@ -26,7 +27,7 @@ export default function EditDrawingPage() {
 
   const { data: drawing, isLoading } = useQuery<Drawing>({
     queryKey: ['drawing-detail', id],
-    queryFn: () => engineeringApi.getDrawing(id!),
+    queryFn: () => engineeringApi.getDrawing(id),
     enabled: !!id,
   })
 
@@ -40,7 +41,7 @@ export default function EditDrawingPage() {
   }, [drawing, reset])
 
   const mutation = useMutation({
-    mutationFn: (form: Form): Promise<Drawing> => engineeringApi.updateDrawing(id!, {
+    mutationFn: (form: Form): Promise<Drawing> => engineeringApi.updateDrawing(id, {
       drawingNo: form.drawingNo.trim(),
       title: form.title,
       drawingType: form.drawingType,
@@ -56,7 +57,7 @@ export default function EditDrawingPage() {
       toast({ title: `Drawing ${saved.drawingNo} updated` })
       navigate('/engineering/drawings')
     },
-    onError: (e: any) => toast({ title: 'Could not save drawing', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Could not save drawing', description: apiMessage(e), variant: 'destructive' }),
   })
 
   return (

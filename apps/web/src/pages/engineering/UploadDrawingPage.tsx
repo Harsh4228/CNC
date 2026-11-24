@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import type { Drawing, DrawingType } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 type Form = {
   isRevision: boolean
@@ -117,7 +118,7 @@ export default function UploadDrawingPage() {
       toast({ title: values.isRevision ? `${drawing.drawingNo} Rev ${drawing.currentRevision} uploaded` : `Drawing ${drawing.drawingNo} uploaded` })
       navigate('/engineering/drawings')
     },
-    onError: (e: any) => toast({ title: 'Upload failed', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Upload failed', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const submit = handleSubmit((form) => {

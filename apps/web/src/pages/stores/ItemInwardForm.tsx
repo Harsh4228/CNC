@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { storesApi } from '@/lib/api'
 import { formatQty, isPieceUnit } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 type Line = { itemId: string; qtyReceived: string; qtyRejected: string; rejectionReason: string; storageLocation: string; supplierLotNo: string }
 type Form = {
@@ -70,7 +71,7 @@ export default function ItemInwardForm() {
       toast({ title: `${r.receiptNo} booked`, description: 'Items are in stock.' })
       navigate('/stores/item-inward')
     },
-    onError: (e: any) => toast({ title: 'Could not book the challan', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Could not book the challan', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const removeLine = (i: number) => {

@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
+import { apiMessage } from '@/lib/errors'
 
 const PPAP_DOC_TYPES = [
   'Design Records',
@@ -64,7 +65,7 @@ export default function PPAPForm() {
       toast({ title: 'PPAP document created' })
       navigate('/engineering/ppap')
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   return (

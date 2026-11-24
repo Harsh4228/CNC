@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
+import { apiMessage } from '@/lib/errors'
 
 type VendorFormData = {
   code: string
@@ -56,12 +57,12 @@ const toForm = (v: VendorRow): VendorFormData => ({
 
 /** New vendor (/procurement/vendors/new) or edit (/procurement/vendors/:id/edit). */
 export default function VendorForm() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const stateRow = (useLocation().state as { row?: VendorRow } | null)?.row
   // Use the row handed over by the list, else load the vendor by id
   const { data, isLoading } = useQuery({
     queryKey: ['vendor', id],
-    queryFn: () => masterApi.getVendor(id!),
+    queryFn: () => masterApi.getVendor(id),
     enabled: !!id && !stateRow,
   })
   if (!id) return <VendorFormBody editVendor={null} />
@@ -97,7 +98,7 @@ function VendorFormBody({ editVendor }: { editVendor: VendorRow | null }) {
       toast({ title: editVendor ? 'Vendor updated' : 'Vendor created' })
       navigate('/procurement/vendors')
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   return (

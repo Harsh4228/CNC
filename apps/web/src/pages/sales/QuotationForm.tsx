@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
+import { apiMessage } from '@/lib/errors'
 
 type NewQuotForm = { customerId: string; validUntil: string; notes: string }
 
@@ -27,7 +28,7 @@ export default function QuotationForm() {
       toast({ title: 'Quotation created' })
       navigate(quot?.id ? `/sales/quotations/${quot.id}` : '/sales/quotations')
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: unknown) => toast({ title: 'Error', description: apiMessage(err), variant: 'destructive' }),
   })
 
   return (

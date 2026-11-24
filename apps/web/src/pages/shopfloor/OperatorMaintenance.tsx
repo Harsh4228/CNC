@@ -9,6 +9,7 @@ import { Modal } from '@/components/shared/Modal'
 import { maintenanceApi, shopfloorApi, masterApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 const PRIORITY_STYLES: Record<string, string> = {
   LOW:      'bg-muted text-muted-foreground',
@@ -50,7 +51,7 @@ function ReportIssueModal({ open, onClose }: { open: boolean; onClose: () => voi
       setForm({ machineId: '', ticketType: 'BREAKDOWN', priority: 'HIGH', description: '' })
       setError('')
     },
-    onError: (err: any) => setError(err?.response?.data?.message ?? 'Failed to create ticket'),
+    onError: (err: unknown) => setError(apiMessage(err) ?? 'Failed to create ticket'),
   })
 
   const handleSubmit = (e: React.FormEvent) => {

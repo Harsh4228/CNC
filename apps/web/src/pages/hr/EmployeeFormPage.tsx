@@ -17,10 +17,11 @@ import { SearchPicker } from '@/components/production/board/pickers'
 import {
   CredentialsModal, useRoleOptions, cleanEmployeePayload, baseSchema, createSchema, blankEmployee, usesPin, type EmployeeFormData, type Credentials,
 } from './EmployeeForm'
+import { apiMessage } from '@/lib/errors'
 
 /** Add employee (/hr/employees/new) or edit employee (/hr/employees/:id/edit). */
 export default function EmployeeFormPage() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { user } = useAuth()
@@ -29,7 +30,7 @@ export default function EmployeeFormPage() {
 
   const { data: editing, isLoading } = useQuery<Employee>({
     queryKey: ['hr-employee', id],
-    queryFn: () => hrApi.getEmployee(id!),
+    queryFn: () => hrApi.getEmployee(id),
     enabled: !!id,
   })
   const { data: shiftsData } = useQuery({ queryKey: ['shifts'], queryFn: masterApi.getShifts })
@@ -82,7 +83,7 @@ export default function EmployeeFormPage() {
         navigate(`/hr/employees/${id}`)
       }
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const selectedRole = roles.find((r) => r.role === watch('role'))

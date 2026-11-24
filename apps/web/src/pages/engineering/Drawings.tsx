@@ -17,6 +17,7 @@ import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import { formatDate, formatDateTime, getFileUrl } from '@/lib/utils'
 import type { Drawing } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 const typeLabel = (t: string) => DRAWING_TYPES.find(x => x.value === t)?.label.split(' ')[0] ?? t
 
@@ -49,7 +50,7 @@ export default function Drawings() {
       qc.invalidateQueries({ queryKey: ['drawing-detail'] })
       toast({ title: 'Drawing revision approved' })
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const columns: ColumnDef<Drawing>[] = [

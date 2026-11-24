@@ -22,10 +22,11 @@ import { engineeringApi, runAiJob } from '@/lib/api'
 import { getFileUrl } from '@/lib/utils'
 import { DimensionImportDialog } from './DimensionImportDialog'
 import type { DrawingRow } from './DrawingExtractionPanel'
+import { errorText } from '@/lib/errors'
 
 const DIMENSION_TYPES = ['DIAMETER', 'RADIUS', 'LENGTH', 'ANGLE', 'THREAD', 'GDT', 'DEPTH', 'CHAMFER', 'OTHER']
 const SOURCE_LABEL: Record<string, string> = { AI: 'AI', TEXT: 'Text', EXCEL: 'Excel', MANUAL: 'Manual' }
-const errMsg = (e: any) => e?.response?.data?.message ?? e?.message
+const errMsg = (e: unknown) => errorText(e)
 
 type Dim = Record<string, any> & { id: string }
 type Draft = Record<string, any>

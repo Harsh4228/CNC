@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
 import { JobCardCombobox } from '@/components/shared/JobCardCombobox'
+import { apiMessage } from '@/lib/errors'
 
 const INSPECTION_TYPES = ['FIRST_PIECE', 'PATROL', 'FINAL', 'INCOMING']
 
@@ -72,7 +73,7 @@ export default function PieceWiseInspectionForm() {
       qc.invalidateQueries({ queryKey: ['inspections'] })
       navigate('/quality/piece-inspection')
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   function updateParam(idx: number, field: string, val: string) {

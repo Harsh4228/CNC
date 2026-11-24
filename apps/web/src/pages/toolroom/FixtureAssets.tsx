@@ -14,6 +14,7 @@ import { toast } from '@/components/ui/use-toast'
 import { toolroomApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import { Package, CheckCircle } from 'lucide-react'
+import { apiMessage } from '@/lib/errors'
 
 export default function FixtureAssets() {
   const tableQuery = useTableQuery('pages-toolroom-fixture-assets')
@@ -31,7 +32,7 @@ export default function FixtureAssets() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => toolroomApi.deleteFixture(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['fixtures'] }); toast({ title: 'Fixture deleted' }); setDeleteId(null) },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const allItems = data?.items || []

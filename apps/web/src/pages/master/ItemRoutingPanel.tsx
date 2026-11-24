@@ -42,6 +42,7 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { RoutingProcessEditor } from './RoutingProcessEditor'
 import { formatDate } from '@/lib/utils'
 import { formatStepTime } from '@/lib/stepTime'
+import { apiMessage } from '@/lib/errors'
 
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -501,20 +502,20 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
   const approveMutation = useMutation({
     mutationFn: () => masterApi.approveRouting(routing.id),
     onSuccess: () => { refresh(); toast({ title: 'Routing approved' }) },
-    onError: (e: any) => toast({ title: 'Cannot approve', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Cannot approve', description: apiMessage(e), variant: 'destructive' }),
   })
 
   // Admin only: Approved → Draft (reason in the audit log)
   const revertMutation = useMutation({
     mutationFn: (reason: string) => masterApi.revertRoutingApproval(routing.id, reason),
     onSuccess: () => { refresh(); toast({ title: 'Approval reverted — the routing is a draft again' }) },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const reviewedMutation = useMutation({
     mutationFn: () => masterApi.markRoutingReviewed(routing.id),
     onSuccess: () => { refresh(); toast({ title: 'Marked as reviewed', description: 'Approve the routing again for the new drawing revision.' }) },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   // Leaving edit mode unmounts the editor (its unsaved changes are dropped)

@@ -15,6 +15,7 @@ import { useLiveEvents } from '@/lib/live'
 import { useElapsedSec } from '@/lib/serverClock'
 import { cn } from '@/lib/utils'
 import type { ActivityType, JobPiece, JobPieces, JobTimeline, PieceState } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 /** What is done to one piece, in order. Inspection and deburring are optional. */
 const PIECE_STEPS: { key: ActivityType; label: string; icon: typeof Wrench; optional?: boolean }[] = [
@@ -57,7 +58,7 @@ const clock = (sec: number) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
 }
 const mins = (m: number | null | undefined) => (m === null || m === undefined ? '—' : m >= 60 ? `${(m / 60).toFixed(1)} h` : `${m.toFixed(1)} min`)
-const errMsg = (e: any) => e?.response?.data?.message || 'Something went wrong'
+const errMsg = (e: unknown) => apiMessage(e) || 'Something went wrong'
 
 /** Started / rework pieces first, then ready ones, in lot and number order */
 const workOrder = (a: JobPiece, b: JobPiece) => {

@@ -9,6 +9,7 @@ import { toast } from '@/components/ui/use-toast'
 import { authApi } from '@/lib/api'
 import { formatDateTime } from '@/lib/utils'
 import type { UserSession } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 /** "Chrome on Windows" from a user-agent string (good enough to recognise one's own devices). */
 function describeDevice(ua: string | null): { label: string; mobile: boolean } {
@@ -48,7 +49,7 @@ export function SignedInDevices() {
       toast({ title: 'Device signed out' })
       void qc.invalidateQueries({ queryKey: ['auth-sessions'] })
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message || 'Could not sign out that device', variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e) || 'Could not sign out that device', variant: 'destructive' }),
   })
 
   const revokeOthers = useMutation({
@@ -57,7 +58,7 @@ export function SignedInDevices() {
       toast({ title: 'Signed out of all other devices', description: 'Only this device is signed in now.' })
       void qc.invalidateQueries({ queryKey: ['auth-sessions'] })
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message || 'Could not sign out other devices', variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e) || 'Could not sign out other devices', variant: 'destructive' }),
   })
 
   return (

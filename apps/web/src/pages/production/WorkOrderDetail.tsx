@@ -30,10 +30,10 @@ import { PriorityBadge, QtyBar, WoStatusBadge, errMsg, isWoOverdue, toNum, useRe
  * Work orders released before tasks existed (mode 'legacy') keep the older job-card view.
  */
 export default function WorkOrderDetail() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const { data: board, isLoading, isError, error } = useQuery<WorkOrderBoard>({
     queryKey: ['wo-board', id],
-    queryFn: () => productionApi.getBoard(id!),
+    queryFn: () => productionApi.getBoard(id),
     enabled: !!id,
     refetchInterval: 15_000,
   })
@@ -47,7 +47,7 @@ export default function WorkOrderDetail() {
       </div>
     )
   }
-  if (board.mode === 'legacy') return <LegacyWorkOrder id={id!} />
+  if (board.mode === 'legacy') return <LegacyWorkOrder id={id} />
   return <Board board={board} />
 }
 

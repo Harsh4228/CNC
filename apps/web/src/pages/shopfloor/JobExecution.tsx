@@ -23,12 +23,13 @@ import { cn } from '@/lib/utils'
 import { PieceWorkPanel } from '@/components/shopfloor/PieceWorkPanel'
 import { useLiveEvents } from '@/lib/live'
 import type { JobPieces } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 const REJECT_REASONS = ['DIMENSION', 'TOOL_WEAR', 'MATERIAL', 'OPERATOR_ERROR', 'SETUP', 'MACHINE', 'OTHER']
 const PAUSE_REASONS = ['BREAKDOWN', 'NO_MATERIAL', 'POWER_CUT', 'CHANGEOVER', 'WAITING_INSPECTION', 'NO_OPERATOR', 'OTHER']
 
 export default function JobExecution() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { user } = useAuth()
@@ -56,13 +57,13 @@ export default function JobExecution() {
 
   const { data: jc, isLoading, isError: jcFailed, error: jcError, refetch: refetchJc, isFetching: jcFetching } = useQuery({
     queryKey: ['shopfloor-jc', id],
-    queryFn: () => productionApi.getJobCard(id!),
+    queryFn: () => productionApi.getJobCard(id),
     refetchInterval: 30000,
   })
 
   const { data: jcStatus } = useQuery({
     queryKey: ['shopfloor-jc-status', id],
-    queryFn: () => shopfloorApi.getJobCardStatus(id!),
+    queryFn: () => shopfloorApi.getJobCardStatus(id),
     refetchInterval: 60000,
     enabled: !!id,
   })
@@ -84,7 +85,7 @@ export default function JobExecution() {
 
   const { data: piecesData } = useQuery({
     queryKey: ['jc-pieces', id],
-    queryFn: () => storesApi.getJobCardPieces(id!),
+    queryFn: () => storesApi.getJobCardPieces(id),
     enabled: !!id && jc?.status !== 'PENDING',
     refetchInterval: jc?.status === 'IN_PROGRESS' ? 60000 : false,
   })
@@ -122,7 +123,7 @@ export default function JobExecution() {
   const taskMode = board?.mode === 'tasks'
 
   // Piece mode: the work order has lots → counts come from piece results, not the quantity log
-  const { data: pieceData } = useQuery<JobPieces>({ queryKey: ['job-pieces', id], queryFn: () => shopfloorApi.getJobPieces(id!), enabled: !!id })
+  const { data: pieceData } = useQuery<JobPieces>({ queryKey: ['job-pieces', id], queryFn: () => shopfloorApi.getJobPieces(id), enabled: !!id })
   const pieceMode = (pieceData?.lots.length ?? 0) > 0
   const openPieces = (pieceData?.pieces ?? []).filter((p) => p.state === 'AVAILABLE' || p.state === 'IN_PROCESS' || p.state === 'REWORK').length
 
@@ -141,7 +142,7 @@ export default function JobExecution() {
   }
 
   const startMutation = useMutation({
-    mutationFn: (machineId?: string) => shopfloorApi.startJob(id!, {
+    mutationFn: (machineId?: string) => shopfloorApi.startJob(id, {
       operatorId,
       machineId: machineId ?? effectiveMachineId,
     }),
@@ -150,11 +151,11 @@ export default function JobExecution() {
       setMachineSelectOpen(false)
       toast({ title: 'Job started!' })
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const pauseMutation = useMutation({
-    mutationFn: () => shopfloorApi.pauseJob(id!, {
+    mutationFn: () => shopfloorApi.pauseJob(id, {
       operatorId,
       machineId: effectiveMachineId,
       reasonCategory: pauseReason,
@@ -170,44 +171,44 @@ export default function JobExecution() {
         toast({ title: 'Maintenance ticket raised', description: 'Maintenance team has been notified.' })
       }
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const resumeMutation = useMutation({
-    mutationFn: () => shopfloorApi.resumeJob(id!, { operatorId, machineId: effectiveMachineId }),
+    mutationFn: () => shopfloorApi.resumeJob(id, { operatorId, machineId: effectiveMachineId }),
     onSuccess: () => { invalidate(); toast({ title: 'Job resumed!' }) },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const reopenMutation = useMutation({
-    mutationFn: () => shopfloorApi.reopenJob(id!, { operatorId, machineId: effectiveMachineId }),
+    mutationFn: () => shopfloorApi.reopenJob(id, { operatorId, machineId: effectiveMachineId }),
     onSuccess: () => { invalidate(); toast({ title: 'Job reopened', description: 'Carry on with the remaining pieces.' }) },
-    onError: (error: any) => toast({ title: 'Cannot reopen', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Cannot reopen', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const completeMutation = useMutation({
     mutationFn: async () => {
       // Log final batch of pieces if operator entered any
       if (finalGoodQty > 0 || finalRejectQty > 0) {
-        await shopfloorApi.logPieces(id!, {
+        await shopfloorApi.logPieces(id, {
           operatorId,
           goodQty: finalGoodQty,
           rejectQty: finalRejectQty,
           rejectReasons: finalRejectReasons,
         })
       }
-      return shopfloorApi.completeJob(id!, { operatorId, machineId: effectiveMachineId })
+      return shopfloorApi.completeJob(id, { operatorId, machineId: effectiveMachineId })
     },
     onSuccess: () => {
       invalidate()
       toast({ title: 'Job completed!' })
       navigate('/shopfloor')
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const logMutation = useMutation({
-    mutationFn: () => shopfloorApi.logPieces(id!, {
+    mutationFn: () => shopfloorApi.logPieces(id, {
       operatorId,
       goodQty,
       rejectQty,
@@ -221,7 +222,7 @@ export default function JobExecution() {
       setRejectQty(0)
       setSelectedReasons([])
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const formatTimer = (seconds: number) => {

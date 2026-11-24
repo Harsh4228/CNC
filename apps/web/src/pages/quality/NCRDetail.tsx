@@ -13,14 +13,14 @@ import { qualityApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 
 export default function NCRDetail() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const qc = useQueryClient()
   const [disposition, setDisposition] = useState('')
 
-  const { data: ncr, isLoading } = useQuery({ queryKey: ['ncr', id], queryFn: () => qualityApi.getNCR(id!) })
+  const { data: ncr, isLoading } = useQuery({ queryKey: ['ncr', id], queryFn: () => qualityApi.getNCR(id) })
 
   const dispositionMutation = useMutation({
-    mutationFn: () => qualityApi.updateNCRDisposition(id!, { disposition }),
+    mutationFn: () => qualityApi.updateNCRDisposition(id, { disposition }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['ncr', id] }); toast({ title: 'Disposition recorded' }) },
   })
 

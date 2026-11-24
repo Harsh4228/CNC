@@ -24,13 +24,14 @@ import { productionApi, salesApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { WoStatusBadge, qtyOnWorkOrders } from '@/components/production/board/boardUi'
+import { apiMessage } from '@/lib/errors'
 
 type AddItemForm = { itemId: string; qty: string; unitPrice: string; drawingRev: string; deliveryDate: string }
 
 interface LineWo { id: string; woNo: string; qty: string; qtyCompleted: string; status: string; soItemId: string | null }
 
 export default function SalesOrderDetail() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [confirmCancel, setConfirmCancel] = useState(false)
@@ -40,7 +41,7 @@ export default function SalesOrderDetail() {
 
   const { data: so, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['sales-order', id],
-    queryFn: () => salesApi.getOrder(id!),
+    queryFn: () => salesApi.getOrder(id),
     enabled: !!id,
   })
 
@@ -74,7 +75,7 @@ export default function SalesOrderDetail() {
   })
 
   const addItemMutation = useMutation({
-    mutationFn: (data: AddItemForm) => salesApi.addSoItem(id!, {
+    mutationFn: (data: AddItemForm) => salesApi.addSoItem(id, {
       itemId: data.itemId,
       qty: data.qty,
       unitPrice: data.unitPrice,
@@ -87,29 +88,29 @@ export default function SalesOrderDetail() {
       resetAdd({ itemId: '', qty: '1', unitPrice: '', drawingRev: '', deliveryDate: '' })
       toast({ title: 'Item added to Sales Order' })
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: unknown) => toast({ title: 'Error', description: apiMessage(err), variant: 'destructive' }),
   })
 
   const removeItemMutation = useMutation({
-    mutationFn: (itemId: string) => salesApi.removeSoItem(id!, itemId),
+    mutationFn: (itemId: string) => salesApi.removeSoItem(id, itemId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['sales-order', id] })
       setRemoveItemId(null)
       toast({ title: 'Item removed from Sales Order' })
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: unknown) => toast({ title: 'Error', description: apiMessage(err), variant: 'destructive' }),
   })
 
   const cancelMutation = useMutation({
-    mutationFn: () => salesApi.cancelOrder(id!),
+    mutationFn: () => salesApi.cancelOrder(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['sales-order', id] }); setConfirmCancel(false); toast({ title: 'Sales Order cancelled' }) },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: unknown) => toast({ title: 'Error', description: apiMessage(err), variant: 'destructive' }),
   })
 
   const closeMutation = useMutation({
-    mutationFn: () => salesApi.closeOrder(id!),
+    mutationFn: () => salesApi.closeOrder(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['sales-order', id] }); setConfirmClose(false); toast({ title: 'Sales Order closed' }) },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: unknown) => toast({ title: 'Error', description: apiMessage(err), variant: 'destructive' }),
   })
 
   if (isLoading) return <MachineLoader label="Loading sales order..." />

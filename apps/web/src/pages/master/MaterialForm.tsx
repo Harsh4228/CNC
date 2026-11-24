@@ -13,6 +13,7 @@ import { masterApi, scrapApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { isPieceUnit } from '@/lib/utils'
 import { SearchPicker } from '@/components/production/board/pickers'
+import { apiMessage } from '@/lib/errors'
 
 type MaterialRow = {
   id: string
@@ -108,7 +109,7 @@ function MaterialFormBody({ editing }: { editing: MaterialRow | null }) {
       })
       navigate('/master/materials')
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   return (

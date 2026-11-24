@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { toolroomApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 /** Row from GET /toolroom/gauges — dueState / daysUntilDue are computed by the API. */
 type GaugeRow = {
@@ -64,7 +65,7 @@ export default function GaugeCalibration() {
       result: 'PASS',
     }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['gauges-cal'] }); toast({ title: 'Calibration recorded' }) },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const columns: ColumnDef<GaugeRow>[] = [

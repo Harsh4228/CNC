@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { storesApi } from '@/lib/api'
 import { formatDateTime, formatQty, isPieceUnit } from '@/lib/utils'
+import { apiMessage } from '@/lib/errors'
 
 type IssueRow = {
   id: string
@@ -160,7 +161,7 @@ export default function MaterialIssuance() {
       setSelectedIssueJc(null)
       resetIssue()
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const returnMutation = useMutation({
@@ -175,7 +176,7 @@ export default function MaterialIssuance() {
       setReturnMaterialId('')
       resetReturn()
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const columns: ColumnDef<IssueRow>[] = [

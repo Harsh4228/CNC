@@ -30,12 +30,12 @@ interface PrintInvoice {
 
 /** The tax invoice (Dispatch → Invoices → Print): seller and buyer GSTIN, HSN, and the CGST / SGST or IGST split. */
 export default function InvoicePrint() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { data: inv, isLoading, error } = useQuery<PrintInvoice>({
     queryKey: ['invoice-print', id],
     enabled: !!id,
-    queryFn: () => dispatchApi.getInvoice(id!),
+    queryFn: () => dispatchApi.getInvoice(id),
   })
 
   useEffect(() => { if (inv) document.title = `Invoice ${inv.invNo}` }, [inv])

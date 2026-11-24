@@ -14,6 +14,7 @@ import { masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import { RoutingProcessEditor } from './RoutingProcessEditor'
 import { RoutingHistoryDialog } from './RoutingHistoryDialog'
+import { apiMessage } from '@/lib/errors'
 
 export default function RoutingDetail() {
   return (
@@ -24,7 +25,7 @@ export default function RoutingDetail() {
 }
 
 function RoutingDetailPage() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const qc = useQueryClient()
   const { editing } = useEditMode()
   const { canEdit } = usePermissions()
@@ -34,40 +35,40 @@ function RoutingDetailPage() {
 
   const { data: routing, isLoading } = useQuery({
     queryKey: ['routing', id],
-    queryFn: () => masterApi.getRouting(id!),
+    queryFn: () => masterApi.getRouting(id),
     enabled: !!id,
   })
 
   const approveMutation = useMutation({
-    mutationFn: () => masterApi.approveRouting(id!),
+    mutationFn: () => masterApi.approveRouting(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['routing', id] })
       qc.invalidateQueries({ queryKey: ['routing-full-bulk'] })
       toast({ title: 'Routing approved' })
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: unknown) => toast({ title: 'Error', description: apiMessage(err), variant: 'destructive' }),
   })
 
   const reviewMutation = useMutation({
-    mutationFn: () => masterApi.markRoutingReviewed(id!),
+    mutationFn: () => masterApi.markRoutingReviewed(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['routing', id] })
       qc.invalidateQueries({ queryKey: ['routings'] })
       toast({ title: 'Routing marked as reviewed', description: 'It now points at the latest drawing revision. Approve it again when ready.' })
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: unknown) => toast({ title: 'Error', description: apiMessage(err), variant: 'destructive' }),
   })
 
   // Admin only: Approved → Draft (reason in the audit log)
   const revertMutation = useMutation({
-    mutationFn: (reason: string) => masterApi.revertRoutingApproval(id!, reason),
+    mutationFn: (reason: string) => masterApi.revertRoutingApproval(id, reason),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['routing', id] })
       qc.invalidateQueries({ queryKey: ['routings'] })
       qc.invalidateQueries({ queryKey: ['routing-full-bulk'] })
       toast({ title: 'Approval reverted — the routing is a draft again' })
     },
-    onError: (err: any) => toast({ title: 'Error', description: err?.response?.data?.message, variant: 'destructive' }),
+    onError: (err: unknown) => toast({ title: 'Error', description: apiMessage(err), variant: 'destructive' }),
   })
 
   // View mode makes the editor read-only, which drops its unsaved changes

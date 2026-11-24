@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
+import { apiMessage } from '@/lib/errors'
 
 const schema = z.object({
   rootCause: z.string().min(5, 'Root cause is required'),
@@ -35,7 +36,7 @@ export default function CAPAForm() {
       toast({ title: 'CAPA created' })
       navigate(saved?.id ? `/quality/capa/${saved.id}` : '/quality/capa')
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   return (

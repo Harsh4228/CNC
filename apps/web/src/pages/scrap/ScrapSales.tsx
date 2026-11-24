@@ -18,6 +18,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { scrapApi } from '@/lib/api'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { kg } from './scrapUi'
+import { apiMessage } from '@/lib/errors'
 
 type Row = {
   id: string; saleNo: string; saleDate: string; buyerName: string; buyerPhone: string | null; vehicleNo: string | null
@@ -61,7 +62,7 @@ export default function ScrapSales() {
       toast({ title: `${r.saleNo} recorded`, description: `${formatCurrency(Number(r.amount))} · ${kg(r.balanceAfter)} left in store` })
       setOpen(false); reset(EMPTY)
     },
-    onError: (e: any) => toast({ title: 'Could not record the sale', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Could not record the sale', description: apiMessage(e), variant: 'destructive' }),
   })
 
   const columns: ColumnDef<Row>[] = [

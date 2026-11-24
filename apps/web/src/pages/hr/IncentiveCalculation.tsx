@@ -15,6 +15,7 @@ import { hrApi } from '@/lib/api'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { IndianRupee, Users } from 'lucide-react'
 import type { Incentive } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -38,7 +39,7 @@ export default function IncentiveCalculation() {
   const calculateMutation = useMutation({
     mutationFn: () => hrApi.calculateIncentives({ month: Number(month), year: Number(year) }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['incentives'] }); toast({ title: 'Incentives calculated' }) },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   const approveMutation = useMutation({

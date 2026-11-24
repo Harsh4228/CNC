@@ -39,7 +39,7 @@ export default function MachineDetail() {
 }
 
 function MachineDetailPage() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const qc = useQueryClient()
   const { editing } = useEditMode()
   const [tab, setTab] = useState('details')
@@ -51,7 +51,7 @@ function MachineDetailPage() {
 
   const { data: machine, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery<Machine>({
     queryKey: ['machine', id],
-    queryFn: () => masterApi.getMachine(id!),
+    queryFn: () => masterApi.getMachine(id),
     enabled: !!id,
   })
 
@@ -78,13 +78,13 @@ function MachineDetailPage() {
 
   const { data: oeeData } = useQuery({
     queryKey: ['machine-oee', id],
-    queryFn: () => masterApi.getMachineOEE(id!),
+    queryFn: () => masterApi.getMachineOEE(id),
     enabled: !!id,
   })
 
   const { data: machineHistory = [] , error: tableReadError3, refetch: retryReadTable3 } = useQuery({
     queryKey: ['machine-history', id],
-    queryFn: () => masterApi.getMachineHistory(id!),
+    queryFn: () => masterApi.getMachineHistory(id),
     enabled: !!id,
     select: (d: any) => d?.jobCards ?? d ?? [],
   })
@@ -113,7 +113,7 @@ function MachineDetailPage() {
   }, [machine, editing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateMutation = useMutation({
-    mutationFn: (d: MachineFormData) => masterApi.updateMachine(id!, machinePayload(d, withCosts)),
+    mutationFn: (d: MachineFormData) => masterApi.updateMachine(id, machinePayload(d, withCosts)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['machines'] })
       qc.invalidateQueries({ queryKey: ['machine', id] })

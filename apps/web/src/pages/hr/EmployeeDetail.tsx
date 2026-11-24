@@ -23,11 +23,12 @@ import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import type { Employee } from '@/types'
 import { CredentialsModal, useRoleOptions, usesPin, type Credentials } from './EmployeeForm'
+import { apiMessage } from '@/lib/errors'
 
-const errMsg = (e: any) => e?.response?.data?.message
+const errMsg = (e: unknown) => apiMessage(e)
 
 export default function EmployeeDetail() {
-  const { id } = useParams<{ id: string }>()
+  const { id = '' } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { user } = useAuth()
@@ -38,7 +39,7 @@ export default function EmployeeDetail() {
 
   const { data: employee, isLoading } = useQuery<Employee>({
     queryKey: ['hr-employee', id],
-    queryFn: () => hrApi.getEmployee(id!),
+    queryFn: () => hrApi.getEmployee(id),
     enabled: !!id,
   })
 
@@ -67,8 +68,8 @@ export default function EmployeeDetail() {
   // Forgot password → new initial password; or a first login for an employee that has none
   const passwordMutation = useMutation({
     mutationFn: () => login
-      ? hrApi.setEmployeePassword(id!, newPassword)
-      : hrApi.createEmployeeLogin(id!, newIsOperator ? { role: loginRole, tabletPin: newPassword } : { role: loginRole, password: newPassword }),
+      ? hrApi.setEmployeePassword(id, newPassword)
+      : hrApi.createEmployeeLogin(id, newIsOperator ? { role: loginRole, tabletPin: newPassword } : { role: loginRole, password: newPassword }),
     onSuccess: (res: any) => {
       refresh()
       setPasswordOpen(false)
@@ -83,7 +84,7 @@ export default function EmployeeDetail() {
   })
 
   const deactivateMutation = useMutation({
-    mutationFn: () => hrApi.deactivateEmployee(id!),
+    mutationFn: () => hrApi.deactivateEmployee(id),
     onSuccess: () => { refresh(); setConfirmDeactivate(false); toast({ title: 'Employee deactivated', description: 'Their login is blocked.' }) },
     onError: (e: any) => { setConfirmDeactivate(false); toast({ title: 'Error', description: errMsg(e), variant: 'destructive' }) },
   })
@@ -93,14 +94,14 @@ export default function EmployeeDetail() {
 
   const { data: certsData } = useQuery({
     queryKey: ['employee-certs', id],
-    queryFn: () => hrApi.getEmployeeCertifications(id!),
+    queryFn: () => hrApi.getEmployeeCertifications(id),
     enabled: !!id,
   })
   const certs: any[] = Array.isArray(certsData) ? certsData : (certsData as any)?.items ?? []
 
   const { data: productivityData , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['employee-productivity', id],
-    queryFn: () => hrApi.getEmployeeProductivity(id!),
+    queryFn: () => hrApi.getEmployeeProductivity(id),
     enabled: !!id,
   })
   const productivityRecords = (productivityData as any)?.jobCards ?? []
@@ -144,7 +145,7 @@ export default function EmployeeDetail() {
             )}
             {mayManageLogin && employee?.isActive && !loginBlocked && (
               <>
-              {isOperator && <TabletPinButton what={(employee as { name?: string })?.name ?? 'operator'} save={(pin) => hrApi.setEmployeeTabletPin(id!, pin)} onSaved={refresh} />}
+              {isOperator && <TabletPinButton what={(employee as { name?: string })?.name ?? 'operator'} save={(pin) => hrApi.setEmployeeTabletPin(id, pin)} onSaved={refresh} />}
               {!login
                 ? <Button onClick={openPassword}><UserPlus className="mr-2 h-4 w-4" />Create Login</Button>
                 : !isOperator && <Button onClick={openPassword}><KeyRound className="mr-2 h-4 w-4" />Set New Password</Button>}

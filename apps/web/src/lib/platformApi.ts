@@ -1,6 +1,7 @@
 // Super admin panel + company sign-up API (/api/v1/platform). Separate from the company app's client: the admin
 // session is an HttpOnly cookie limited to /api/v1/platform, and every request carries X-Requested-With (the
 // server refuses changes without it, so another site cannot post a form here).
+import { apiMessage } from '@/lib/errors'
 import axios, { type AxiosError } from 'axios'
 
 const http = axios.create({
@@ -21,10 +22,7 @@ http.interceptors.response.use(
   },
 )
 
-export const errorMessage = (err: unknown, fallback = 'Something went wrong') =>
-  (err as AxiosError<{ message?: string; errors?: { message: string }[] }>)?.response?.data?.errors?.[0]?.message
-  ?? (err as AxiosError<{ message?: string }>)?.response?.data?.message
-  ?? fallback
+export const errorMessage = (err: unknown, fallback = 'Something went wrong') => apiMessage(err) ?? fallback
 
 export type TenantStatus = 'PENDING' | 'PROVISIONING' | 'ACTIVE' | 'SUSPENDED' | 'REJECTED' | 'FAILED'
 

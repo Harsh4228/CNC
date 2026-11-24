@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
 import { JobCardCombobox } from '@/components/shared/JobCardCombobox'
+import { apiMessage } from '@/lib/errors'
 
 const schema = z.object({
   jobCardId: z.string().min(1, 'Job card is required'),
@@ -33,7 +34,7 @@ export default function InspectionForm() {
       toast({ title: 'Inspection created' })
       navigate('/quality/inspections')
     },
-    onError: (error: any) => toast({ title: 'Error', description: error?.response?.data?.message, variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
   return (

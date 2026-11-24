@@ -17,12 +17,13 @@ import { qualityApi, productionApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { formatDateTime } from '@/lib/utils'
 import type { LotOption, MeasurementUploadResult, PieceHistory, PieceSearchHit } from '@/types'
+import { apiMessage } from '@/lib/errors'
 
 const ACTIVITY_LABEL: Record<string, string> = {
   SETUP: 'Setup', FIRST_PIECE: 'First piece', LOADING: 'Loading', CYCLE: 'Cycle', UNLOADING: 'Unloading',
   INSPECTION: 'Inspection', DEBURRING: 'Deburring', TOOL_CHANGE: 'Tool change', WAITING: 'Waiting', OTHER: 'Other',
 }
-const errMsg = (e: any) => e?.response?.data?.message || 'Something went wrong'
+const errMsg = (e: unknown) => apiMessage(e) || 'Something went wrong'
 const statusVariant = (s: string | null) =>
   s === 'OK' ? 'success' : s === 'REJECTED' || s === 'NG' ? 'error' : s === 'REWORK' ? 'warning' : s === 'IN_PROCESS' ? 'info' : 'outline'
 
