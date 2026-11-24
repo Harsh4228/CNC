@@ -484,6 +484,13 @@
       "when": 1795548204758,
       "tag": "0068_machine_state_logs",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1795548288448,
+      "tag": "0069_pm_running_hours",
+      "breakpoints": true
     }
   ]
 }

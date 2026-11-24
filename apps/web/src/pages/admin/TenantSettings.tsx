@@ -20,6 +20,8 @@ import { StopReasonsCard } from './StopReasonsCard'
 import { WorkTimersCard } from './WorkTimersCard'
 import { WhatsAppCard } from './WhatsAppCard'
 import { CompanyRulesCard } from './CompanyRulesCard'
+import { MachineConnectionCard } from './MachineConnectionCard'
+import { useAuth } from '@/hooks/useAuth'
 import { OperatorAvatarCard } from './OperatorAvatarCard'
 import { NcVerificationCard } from './NcVerificationCard'
 import { apiMessage } from '@/lib/errors'
@@ -59,6 +61,7 @@ type FormData = z.infer<typeof schema>
 
 export default function TenantSettings() {
   const qc = useQueryClient()
+  const { user } = useAuth()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [logoPreview, setLogoPreview] = useState<string>('')
   const [cropSrc, setCropSrc] = useState<string | null>(null)
@@ -339,6 +342,7 @@ export default function TenantSettings() {
       <CompanyRulesCard />
       <WorkTimersCard />
       <WhatsAppCard />
+      {user?.company?.modules.includes('machine_connect') && <MachineConnectionCard />}
     </div>
 
     {cropSrc && (

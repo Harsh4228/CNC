@@ -6,6 +6,7 @@ import { PlanBanner } from '@/components/shared/PlanBanner'
 import { LanguageSwitch } from '@/components/shopfloor/LanguageSwitch'
 import { OutboxBanner } from '@/components/shopfloor/OutboxBanner'
 import { useT, type MessageKey } from '@/lib/i18n'
+import { StopReasonPrompt } from '@/components/machineState/StopReasonPrompt'
 
 const navItems: { to: string; label: MessageKey; icon: typeof Wrench; end: boolean }[] = [
   { to: '/shopfloor',          label: 'nav.jobs',     icon: LayoutDashboard, end: true },
@@ -21,8 +22,11 @@ export function OperatorLayout() {
   if (!isAuthenticated) return <Navigate to="/t/login" replace />
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />
 
+  const machineId = (() => { try { return sessionStorage.getItem('tablet-machine-id') } catch { return null } })()
   const machineCode = (() => { try { return sessionStorage.getItem('tablet-machine-code') } catch { return null } })()
   const machineName = (() => { try { return sessionStorage.getItem('tablet-machine-name') } catch { return null } })()
+  // Machine connection: the tablet at a machine asks why it stopped (only an operator signed in at a machine)
+  const askStopReasons = !!machineId && user?.role === 'OPERATOR' && !!user.company?.modules.includes('machine_connect')
 
   const handleLogout = () => {
     try { sessionStorage.removeItem('tablet-machine-id'); sessionStorage.removeItem('tablet-machine-code'); sessionStorage.removeItem('tablet-machine-name') } catch { /* private mode */ }
@@ -72,6 +76,7 @@ export function OperatorLayout() {
         {/* Actions saved on this tablet while the network is down (lib/outbox) */}
         <OutboxBanner />
         <Outlet />
+        {askStopReasons && machineId && <StopReasonPrompt machineId={machineId} />}
       </main>
 
       {/* Bottom navigation bar */}

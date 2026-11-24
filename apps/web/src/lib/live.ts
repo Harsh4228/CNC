@@ -15,6 +15,8 @@ export type LiveEvent =
   | 'first-off-requested' | 'first-off-decided' | 'machine-queue-changed' | 'work-order-changed'
   // A piece opened / released on a tablet (live "in use by …")
   | 'piece-claims'
+  // Machine connection: the machine's own state changed; a stop needs the operator's reason; the reason was given
+  | 'machine-signal' | 'stop-reason-needed' | 'stop-reason-given'
 
 export interface LivePayload {
   taskId?: string
@@ -27,6 +29,8 @@ export interface LivePayload {
   result?: string
   /** The browser tab whose action it was (LIVE_CLIENT_ID) — that tab already shows it */
   clientId?: string | null
+  /** Machine connection: the stop waiting for a reason */
+  downtimeId?: string
 }
 
 /** This browser tab, sent with timer taps so the tab can skip the live echo of its own tap (no crypto.randomUUID: tablets on plain http) */

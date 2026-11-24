@@ -28,6 +28,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   CUTTING_OIL: 'Cutting Oil',
   NO_LOAD: 'No Load',
   SCRAP_REMOVE: 'Scrap Remove',
+  NOT_GIVEN: 'Reason not given',
 }
 
 const CATEGORY_COLORS: Record<string, string> = {

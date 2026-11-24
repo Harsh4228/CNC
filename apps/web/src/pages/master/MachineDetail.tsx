@@ -15,7 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
-import { masterApi, maintenanceApi } from '@/lib/api'
+import { masterApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { COST_BASIS_LABEL, enumLabel } from '@/lib/machineCost'
@@ -25,6 +25,8 @@ import {
   MachineFields, machineSchema, machineToForm, machinePayload, machineErrorMessage, EMPTY_MACHINE, type MachineFormData,
 } from './MachineFields'
 import type { Machine } from '@/types'
+import { MachineStateTab } from './machineDetail/MachineStateTab'
+import { useAuth } from '@/hooks/useAuth'
 import { MachinePmSchedules, MachineTickets, MachineOee, MachineCurrentJobs, usePmSchedules } from './machineDetail/MachineRecordTabs'
 
 /**
@@ -49,6 +51,8 @@ function MachineDetailPage() {
 
   // Cost data reaches only roles with costing.view (the API strips it for everyone else)
   const { canEdit, can } = usePermissions()
+  const { user } = useAuth()
+  const machineConnect = !!user?.company?.modules.includes('machine_connect')
 
   const { data: machine, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery<Machine>({
     queryKey: ['machine', id],
@@ -415,6 +419,8 @@ function MachineDetailPage() {
         {/* The SpindleIQ Connector: live state, program and part count from the machine itself */}
         <TabsContent value="connection" className="mt-4">
           {machine && <MachineConnectionPanel machineId={machine.id} machineCode={machine.code} />}
+          {/* Machine connection module: state periods, part count check */}
+          {machine && machineConnect && <div className="mt-4"><MachineStateTab machineId={machine.id} machineCode={machine.code} /></div>}
         </TabsContent>
 
         <TabsContent value="current" className="mt-4">
