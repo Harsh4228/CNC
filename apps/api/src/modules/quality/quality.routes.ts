@@ -11,7 +11,10 @@ import {
   listSettingApprovalsQuery, createSettingApprovalBody, updateSettingApprovalBody,
   inspectorApproveBody, qualityApproveBody, rejectSettingApprovalBody, settingApprovalPrefillQuery,
 } from './quality.validation'
-import { emptyObject } from '@/utils/validation'
+import { emptyObject, optDate } from '@/utils/validation'
+import { z } from 'zod'
+import { success } from '@/utils/response'
+import { itemSpc, spcExcel } from './spc.service'
 import { inspectionController as inspection } from './controllers/inspection.controller'
 import { firstPieceController as firstPiece } from './controllers/firstPiece.controller'
 import { ncrController as ncr } from './controllers/ncr.controller'
@@ -64,5 +67,26 @@ router.post('/setting-approvals/:id/reject', QA, validate({ params: idParams, bo
 // Reports & Traceability
 router.get('/reports/summary', requireInternal, validate({ query: qualityReportQuery }), report.summary)
 router.get('/traceability', requireInternal, validate({ query: traceabilityQuery }), report.traceability)
+
+// SPC / capability per dimension of an item (control charts, Cp / Cpk / Pp / Ppk); format=xlsx for the PPAP study
+const spcQuery = z.object({
+  from: optDate.optional(), to: optDate.optional(),
+  subgroupSize: z.coerce.number().int().min(1).max(10).optional(),
+  format: z.enum(['json', 'xlsx']).optional(),
+})
+router.get('/spc/items/:id', requirePermission('quality.view', 'engineering.view'), validate({ params: idParams, query: spcQuery }), async (req, res, next) => {
+  try {
+    const q = req.query as unknown as z.infer<typeof spcQuery>
+    const opts = { from: q.from, to: q.to, subgroupSize: q.subgroupSize }
+    if (q.format === 'xlsx') {
+      const { buffer, fileName } = await spcExcel(req.params.id, opts)
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`)
+      res.send(buffer)
+      return
+    }
+    success(res, await itemSpc(req.params.id, opts))
+  } catch (err) { next(err) }
+})
 
 export default router
