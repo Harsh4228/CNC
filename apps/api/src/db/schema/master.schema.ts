@@ -162,11 +162,16 @@ export const machinePmSchedules = pgTable('machine_pm_schedules', {
   id: uuid('id').primaryKey().defaultRandom(),
   machineId: uuid('machine_id').notNull().references(() => machines.id),
   pmType: varchar('pm_type', { length: 100 }).notNull(),
+  /** DAYS: every frequencyDays calendar days · RUNNING_HOURS: every frequencyHours hours the machine ran (pmHours.ts) */
+  basis: varchar('basis', { length: 20 }).notNull().default('DAYS'),
   frequencyDays: integer('frequency_days').notNull(),
+  frequencyHours: integer('frequency_hours'),
   lastDoneAt: timestamp('last_done_at'),
   nextDueAt: timestamp('next_due_at'),
   checklistJson: json('checklist_json'),
   isActive: boolean('is_active').notNull().default(true),
+  /** Running-hours schedules never done count the machine's hours from here */
+  createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
 // Quoting rate per machine type (routing steps name a type, not a machine). Without a row the rate is

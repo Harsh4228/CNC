@@ -459,7 +459,11 @@ function MachineDetailPage() {
                       {
                           id: 'frequencyDays', header: "Frequency", accessorFn: (pm, index) => pm?.frequencyDays, cell: ({ row }) => {
                               const pm = row.original;
-                              return <div className="py-2 text-muted-foreground">Every {pm.frequencyDays}days</div>;
+                              return <div className="py-2 text-muted-foreground">
+                                {pm.basis === 'RUNNING_HOURS'
+                                  ? <>Every {pm.frequencyHours} running h{pm.hours && <> · <b className={pm.hours.isOverdue ? 'text-red-600' : ''}>{pm.hours.hoursRun} h run</b></>}</>
+                                  : <>Every {pm.frequencyDays} days</>}
+                              </div>;
                           }
                       },
                       {

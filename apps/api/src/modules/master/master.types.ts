@@ -198,8 +198,10 @@ export const cuttingInsertCols = {
 
 export const pmScheduleCols = {
   id: machinePmSchedules.id, machineId: machinePmSchedules.machineId, pmType: machinePmSchedules.pmType,
+  basis: machinePmSchedules.basis, frequencyHours: machinePmSchedules.frequencyHours,
   frequencyDays: machinePmSchedules.frequencyDays, lastDoneAt: machinePmSchedules.lastDoneAt,
   nextDueAt: machinePmSchedules.nextDueAt, isActive: machinePmSchedules.isActive,
+  createdFrom: machinePmSchedules.createdAt,
 }
 
 export const certCols = {

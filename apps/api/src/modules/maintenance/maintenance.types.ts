@@ -8,10 +8,13 @@ export const pmColumns = {
   id: machinePmSchedules.id,
   machineId: machinePmSchedules.machineId,
   pmType: machinePmSchedules.pmType,
+  basis: machinePmSchedules.basis,
   frequencyDays: machinePmSchedules.frequencyDays,
+  frequencyHours: machinePmSchedules.frequencyHours,
   lastDoneAt: machinePmSchedules.lastDoneAt,
   nextDueAt: machinePmSchedules.nextDueAt,
   isActive: machinePmSchedules.isActive,
+  createdFrom: machinePmSchedules.createdAt,
 }
 
 export const sparePartColumns = {

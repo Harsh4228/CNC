@@ -15,9 +15,11 @@ import { MachineCombobox } from '@/components/shared/MachineCombobox'
 const schema = z.object({
   machineId: z.string().min(1, 'Machine is required'),
   pmType: z.string().min(1, 'PM type is required'),
-  frequencyDays: z.coerce.number().min(1, 'Must be >= 1'),
+  basis: z.enum(['DAYS', 'RUNNING_HOURS']),
+  frequencyDays: z.coerce.number().int('Whole days').min(1, 'Must be >= 1'),
+  frequencyHours: z.coerce.number().int('Whole hours').min(1, 'Must be >= 1').optional().or(z.literal('').transform(() => undefined)),
   nextDueAt: z.string().min(1, 'Next due date is required'),
-})
+}).refine(d => d.basis === 'DAYS' || !!d.frequencyHours, { message: 'Enter the running hours between PMs', path: ['frequencyHours'] })
 
 type FormData = z.infer<typeof schema>
 
@@ -44,9 +46,11 @@ export default function PMScheduleForm() {
     queryFn: () => masterApi.getMachines({ page: 1, limit: 100 }),
   })
 
-  const { register, handleSubmit, control, formState: { errors } } = useForm<FormData>({
+  const { register, handleSubmit, control, watch, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
+    defaultValues: { basis: 'DAYS' },
   })
+  const byHours = watch('basis') === 'RUNNING_HOURS'
 
   const createMutation = useMutation({
     mutationFn: maintenanceApi.createPMSchedule,
@@ -92,8 +96,32 @@ export default function PMScheduleForm() {
             )}
           />
         </FormField>
-        <FormField label="Frequency (Days)" required error={errors.frequencyDays?.message}>
-          <Input {...register('frequencyDays')} type="number" min="1" placeholder="e.g. 30" />
+        <FormField label="Due by" required className="md:col-span-2"
+          hint={byHours ? 'Hours come from the machine connection when the machine reports, otherwise from the machining time on the tablets.' : undefined}>
+          <Controller
+            control={control}
+            name="basis"
+            render={({ field }) => (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Due by">
+                {([['DAYS', 'Calendar days', 'Every N days'], ['RUNNING_HOURS', 'Running hours', 'Every N hours the machine ran']] as const).map(([value, label, help]) => (
+                  <button key={value} type="button" role="radio" aria-checked={field.value === value} onClick={() => field.onChange(value)}
+                    className={`rounded-md border-2 p-3 text-left text-sm ${field.value === value ? 'border-primary bg-primary/5' : 'border-border hover:border-muted-foreground'}`}>
+                    <span className="block font-semibold">{label}</span>
+                    <span className="text-xs text-muted-foreground">{help}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          />
+        </FormField>
+        {byHours && (
+          <FormField label="Every (running hours)" required error={errors.frequencyHours?.message}>
+            <Input {...register('frequencyHours')} type="number" min="1" step="1" placeholder="e.g. 500" />
+          </FormField>
+        )}
+        <FormField label={byHours ? 'And at least every (days)' : 'Frequency (Days)'} required error={errors.frequencyDays?.message}
+          hint={byHours ? 'Due by hours or by this, whichever comes first.' : undefined}>
+          <Input {...register('frequencyDays')} type="number" min="1" placeholder={byHours ? 'e.g. 365' : 'e.g. 30'} />
         </FormField>
         <FormField label="Next Due Date" required error={errors.nextDueAt?.message}>
           <Input {...register('nextDueAt')} type="date" />

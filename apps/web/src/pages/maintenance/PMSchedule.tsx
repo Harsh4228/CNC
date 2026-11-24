@@ -55,7 +55,33 @@ export default function PMSchedule() {
     {
       accessorKey: 'frequencyDays',
       header: 'Frequency',
-      cell: ({ getValue }) => `Every ${getValue()} days`, meta: { filterType: 'number' }},
+      cell: ({ row }) => row.original.basis === 'RUNNING_HOURS'
+        ? <span>Every {row.original.frequencyHours} running h<span className="block text-xs text-muted-foreground">or {row.original.frequencyDays} days</span></span>
+        : `Every ${row.original.frequencyDays} days`,
+      meta: { filterType: 'number' }},
+    {
+      id: 'hoursRun',
+      header: 'Hours run',
+      accessorFn: (r) => r.hours?.hoursRun ?? null,
+      // Running-hours schedules: hours since the last PM, hours left, and where the hours come from
+      cell: ({ row }) => {
+        const h = row.original.hours
+        if (!h) return <span className="text-muted-foreground">—</span>
+        return (
+          <div className="min-w-[8rem] text-sm">
+            <span className={cn('font-medium', h.isOverdue ? 'text-red-600' : h.isDueSoon ? 'text-yellow-600' : '')}>
+              {h.hoursRun} / {h.everyHours} h
+            </span>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
+              <div className={cn('h-full rounded-full', h.isOverdue ? 'bg-red-500' : h.isDueSoon ? 'bg-yellow-500' : 'bg-emerald-500')} style={{ width: `${h.percentUsed}%` }} />
+            </div>
+            <span className="text-xs text-muted-foreground">
+              {h.isOverdue ? 'Hours used up' : `${h.hoursLeft} h left`} · {h.source === 'MACHINE' ? 'from the machine' : 'from tablet timers'}
+            </span>
+          </div>
+        )
+      },
+    },
     {
       accessorKey: 'lastDoneAt',
       header: 'Last Done',
@@ -65,6 +91,7 @@ export default function PMSchedule() {
       header: 'Next Due',
       cell: ({ getValue, row }) => {
         const d = getValue() as string
+        // Overdue by date or by running hours (the API decides)
         const od = !!row.original.isOverdue
         const days: number | null = row.original.daysUntilDue ?? null
         return (
@@ -112,7 +139,7 @@ export default function PMSchedule() {
         open={!!completeId}
         onOpenChange={(o) => !o && setCompleteId(null)}
         title="Mark PM as Completed"
-        description="This will update the last done date and auto-calculate the next due date based on frequency."
+        description="This updates the last done date and the next due date. For running-hours schedules the hours count again from zero."
         onConfirm={() => completeId && completeMutation.mutate(completeId)}
         isLoading={completeMutation.isPending}
         confirmLabel="Mark Complete"
