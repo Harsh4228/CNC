@@ -184,3 +184,25 @@ export type SaveAttendanceInput = z.infer<typeof saveAttendanceSchema>
 /** ?commit=true saves; ?overwrite=true also replaces days marked by hand */
 const flag = z.preprocess(v => v === 'true' || v === true, z.boolean())
 export const attendanceImportQuery = z.object({ commit: flag.default(false), overwrite: flag.default(false) })
+
+// ── Salary ───────────────────────────────────────────────────────────────────
+const rupeesIn = z.coerce.number().min(0, 'Cannot be negative').max(1e8)
+export const savePaySchema = z.object({
+  wageType: z.enum(['MONTHLY', 'DAILY']),
+  wageAmount: z.coerce.number().positive('Enter the wage').max(1e8),
+  otRatePerHour: z.preprocess(v => (v === '' || v === undefined ? null : v), z.coerce.number().min(0).max(1e6).nullable()),
+  pfApplicable: z.boolean(),
+  esiApplicable: z.boolean(),
+})
+export const salaryRunBody = z.object({ month, year })
+export const salaryLineBody = z.object({
+  advance: rupeesIn.default(0),
+  otherDeduction: rupeesIn.default(0),
+  otherAddition: rupeesIn.default(0),
+  notes: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(255).nullable()).optional(),
+})
+export const salaryLineParams = uuidParams('id', 'lineId')
+export const payEmployeeParams = uuidParams('employeeId')
+export type SavePay = z.infer<typeof savePaySchema>
+export type SalaryRunBody = z.infer<typeof salaryRunBody>
+export type SalaryLineBody = z.infer<typeof salaryLineBody>

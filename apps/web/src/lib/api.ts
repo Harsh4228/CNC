@@ -1575,6 +1575,14 @@ export const hrApi = {
     api.put('/hr/attendance', data).then((r) => r.data),
   getAttendanceSummary: (month: number, year: number) =>
     api.get('/hr/attendance/summary', { params: { month, year } }).then((r) => r.data),
+  // Salary (pay data: hr.pii)
+  getPaySettings: () => api.get('/hr/salary/pay').then((r) => r.data),
+  savePay: (employeeId: string, data: unknown) => api.put(`/hr/salary/pay/${employeeId}`, data).then((r) => r.data),
+  getSalaryRuns: () => api.get('/hr/salary/runs').then((r) => r.data),
+  getSalaryRun: (id: string) => api.get(`/hr/salary/runs/${id}`).then((r) => r.data),
+  calculateSalary: (month: number, year: number) => api.post('/hr/salary/runs', { month, year }).then((r) => r.data),
+  updateSalaryLine: (runId: string, lineId: string, data: unknown) => api.put(`/hr/salary/runs/${runId}/lines/${lineId}`, data).then((r) => r.data),
+  finalizeSalary: (runId: string) => api.post(`/hr/salary/runs/${runId}/finalize`, {}).then((r) => r.data),
   /** Attendance-machine export: preview (commit false) or save (commit true) */
   importAttendance: (file: File, opts: { commit: boolean; overwrite: boolean }) => {
     const form = new FormData()

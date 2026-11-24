@@ -233,6 +233,13 @@ exports[`routes of every module stay the same 1`] = `
     "PUT /attendance  handlers=3",
     "GET /attendance/summary  handlers=3",
     "POST /attendance/import  handlers=6",
+    "GET /salary/pay  handlers=4",
+    "PUT /salary/pay/:employeeId  handlers=4",
+    "GET /salary/runs  handlers=4",
+    "POST /salary/runs  handlers=4",
+    "GET /salary/runs/:id  handlers=4",
+    "PUT /salary/runs/:id/lines/:lineId  handlers=4",
+    "POST /salary/runs/:id/finalize  handlers=4",
     "GET /certifications-expiring  handlers=3",
   ],
   "machineConnect/connector.routes.ts": [

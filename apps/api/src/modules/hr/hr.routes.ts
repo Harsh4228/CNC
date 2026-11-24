@@ -6,6 +6,7 @@ import {
   trainingListQuery, createTrainingSchema, updateTrainingSchema,
   employeeListQuery, createEmployeeSchema, updateEmployeeSchema, createEmployeeLoginSchema, setEmployeePasswordSchema,
   createCertificationSchema, certParams, attendanceDayQuery, attendanceMonthQuery, saveAttendanceSchema, attendanceImportQuery,
+  savePaySchema, salaryRunBody, salaryLineBody, salaryLineParams, payEmployeeParams,
 } from './hr.validation'
 import { employeeController as employee } from './controllers/employee.controller'
 import { tabletPinSchema } from '@/utils/validation'
@@ -15,6 +16,7 @@ import { trainingController as training } from './controllers/training.controlle
 import { certificationController as certification } from './controllers/certification.controller'
 import { attendanceController as attendanceCtl } from './controllers/attendance.controller'
 import { attendanceImportController as attendanceImport } from './controllers/attendanceImport.controller'
+import { salaryController as salary } from './controllers/salary.controller'
 import { uploadFile } from '@/middleware/upload'
 
 const router = Router()
@@ -68,6 +70,16 @@ router.put('/attendance', hrWrite, validate({ body: saveAttendanceSchema }), att
 router.get('/attendance/summary', hrStaff, validate({ query: attendanceMonthQuery }), attendanceCtl.summary)
 // Export of the attendance (biometric) machine: preview, then ?commit=true
 router.post('/attendance/import', hrWrite, ...uploadFile, validate({ query: attendanceImportQuery, body: emptyBody }), attendanceImport.import)
+
+// Salary: pay data, so every route needs the personal-data right (hr.pii) on top of its own
+const payData = requirePermission('hr.pii')
+router.get('/salary/pay', payData, hrStaff, validate({ query: emptyBody }), salary.paySettings)
+router.put('/salary/pay/:employeeId', payData, hrAdmin, validate({ params: payEmployeeParams, body: savePaySchema }), salary.savePay)
+router.get('/salary/runs', payData, hrStaff, validate({ query: emptyBody }), salary.runs)
+router.post('/salary/runs', payData, hrWrite, validate({ body: salaryRunBody }), salary.calculate)
+router.get('/salary/runs/:id', payData, hrStaff, validate({ params: idParams }), salary.get)
+router.put('/salary/runs/:id/lines/:lineId', payData, hrWrite, validate({ params: salaryLineParams, body: salaryLineBody }), salary.updateLine)
+router.post('/salary/runs/:id/finalize', payData, approvers, validate({ params: idParams, body: emptyBody }), salary.finalize)
 
 router.get('/certifications-expiring', hrStaff, validate({ query: emptyBody }), certification.expiring)
 

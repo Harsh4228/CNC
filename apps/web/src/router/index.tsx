@@ -134,6 +134,10 @@ export const router = createBrowserRouter([
         element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/PurchaseRfqPrint'))}</ProtectedRoute>,
       },
       {
+        path: '/hr/salary/:id/print',
+        element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/SalaryPrint'))}</ProtectedRoute>,
+      },
+      {
         path: '/sales/quotations/:id/print',
         element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/QuotationPrint'))}</ProtectedRoute>,
       },
@@ -535,6 +539,7 @@ export const router = createBrowserRouter([
 
           // ── HR ─────────────────────────────────────────────────────────
           { path: 'hr/employees',    element: <ProtectedRoute module="hr/employees">{lp(() => import('@/pages/hr/Employees'))}</ProtectedRoute> },
+          { path: 'hr/salary',       element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/Salary'))}</ProtectedRoute> },
           { path: 'hr/attendance',   element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/Attendance'))}</ProtectedRoute> },
           { path: 'hr/productivity', element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/EmployeeProductivity'))}</ProtectedRoute> },
           { path: 'hr/incentives',   element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/IncentiveCalculation'))}</ProtectedRoute> },

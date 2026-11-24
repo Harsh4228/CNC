@@ -110,6 +110,7 @@ export const FEATURES: FeatureDef[] = [
 
   // HR
   f('hr', 'attendance', 'Attendance', ['/hr/attendance']),
+  f('hr', 'salary', 'Salary', ['/hr/salary']),
   f('hr', 'productivity', 'Productivity', ['/hr/productivity']),
   f('hr', 'incentives', 'Incentives', ['/hr/incentives']),
   f('hr', 'training', 'Training', ['/hr/training'], ['/hr/training', '/hr/training-records']),

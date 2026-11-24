@@ -449,6 +449,13 @@
       "when": 1795466892001,
       "tag": "0063_add_employee_biometric_id",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795510350832,
+      "tag": "0064_add_salary_runs",
+      "breakpoints": true
     }
   ]
 }

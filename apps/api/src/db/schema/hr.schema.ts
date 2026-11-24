@@ -81,3 +81,72 @@ export type EmployeeProductivity = typeof employeeProductivity.$inferSelect
 export type IncentiveRecord = typeof incentiveRecords.$inferSelect
 export type TrainingRecord = typeof trainingRecords.$inferSelect
 export type Attendance = typeof attendance.$inferSelect
+
+/** How a person is paid (HR → Salary → Pay settings). Kept apart from the employee row: it is pay data (hr.pii). */
+export const wageTypeEnum = pgEnum('wage_type', ['MONTHLY', 'DAILY'])
+
+export const employeePay = pgTable('employee_pay', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  employeeId: uuid('employee_id').notNull().unique().references(() => employees.id),
+  wageType: wageTypeEnum('wage_type').notNull().default('MONTHLY'),
+  /** ₹ per month (MONTHLY) or per day worked (DAILY) */
+  wageAmount: numeric('wage_amount', { precision: 12, scale: 2 }).notNull(),
+  /** ₹ per overtime hour; null = twice the ordinary hourly rate (Factories Act s.59) */
+  otRatePerHour: numeric('ot_rate_per_hour', { precision: 10, scale: 2 }),
+  pfApplicable: boolean('pf_applicable').notNull().default(false),
+  esiApplicable: boolean('esi_applicable').notNull().default(false),
+  updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+})
+
+export const salaryRunStatusEnum = pgEnum('salary_run_status', ['DRAFT', 'FINAL'])
+
+/** One salary run per month: DRAFT while it can be recalculated, FINAL once approved (then it never changes) */
+export const salaryRuns = pgTable('salary_runs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  month: integer('month').notNull(),
+  year: integer('year').notNull(),
+  status: salaryRunStatusEnum('status').notNull().default('DRAFT'),
+  totalGross: numeric('total_gross', { precision: 14, scale: 2 }).notNull().default('0'),
+  totalNet: numeric('total_net', { precision: 14, scale: 2 }).notNull().default('0'),
+  createdBy: uuid('created_by'),
+  calculatedAt: timestamp('calculated_at').notNull().defaultNow(),
+  finalizedBy: uuid('finalized_by'),
+  finalizedAt: timestamp('finalized_at'),
+}, (t) => ({
+  monthUq: uniqueIndex('salary_runs_month_uq').on(t.year, t.month),
+}))
+
+const rupees = (name: string) => numeric(name, { precision: 12, scale: 2 }).notNull().default('0')
+
+/** One person's salary in a run, with every figure it was worked out from (a snapshot: later changes do not move it) */
+export const salaryRunLines = pgTable('salary_run_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  runId: uuid('run_id').notNull().references(() => salaryRuns.id, { onDelete: 'cascade' }),
+  employeeId: uuid('employee_id').notNull().references(() => employees.id),
+  wageType: wageTypeEnum('wage_type').notNull(),
+  wageAmount: rupees('wage_amount'),
+  daysInMonth: integer('days_in_month').notNull(),
+  /** Paid days: worked + leave + week off + holiday (monthly); days worked (daily) */
+  paidDays: numeric('paid_days', { precision: 5, scale: 1 }).notNull(),
+  daysWorked: numeric('days_worked', { precision: 5, scale: 1 }).notNull(),
+  absentDays: numeric('absent_days', { precision: 5, scale: 1 }).notNull().default('0'),
+  otHours: numeric('ot_hours', { precision: 7, scale: 2 }).notNull().default('0'),
+  otRate: rupees('ot_rate'),
+  basicEarned: rupees('basic_earned'),
+  otAmount: rupees('ot_amount'),
+  incentive: rupees('incentive'),
+  otherAddition: rupees('other_addition'),
+  gross: rupees('gross'),
+  pf: rupees('pf'),
+  esi: rupees('esi'),
+  advance: rupees('advance'),
+  otherDeduction: rupees('other_deduction'),
+  netPay: rupees('net_pay'),
+  notes: varchar('notes', { length: 255 }),
+}, (t) => ({
+  runEmployeeUq: uniqueIndex('salary_run_lines_run_employee_uq').on(t.runId, t.employeeId),
+  employeeIdx: index('salary_run_lines_employee_idx').on(t.employeeId),
+}))
+
+export type SalaryRun = typeof salaryRuns.$inferSelect

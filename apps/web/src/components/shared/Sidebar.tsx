@@ -190,6 +190,7 @@ const navGroups: NavGroup[] = [
         children: [
           { label: 'Employees',   href: '/hr/employees',   icon: UserCheck,  module: 'hr/employees' },
           { label: 'Attendance',  href: '/hr/attendance',  icon: CalendarCheck, module: 'hr' },
+          { label: 'Salary',      href: '/hr/salary',      icon: Wallet,     module: 'hr' },
           { label: 'Productivity',href: '/hr/productivity', icon: TrendingUp, module: 'hr' },
           { label: 'Incentives',  href: '/hr/incentives',  icon: DollarSign, module: 'hr' },
           { label: 'Training',    href: '/hr/training',    icon: BookOpen,   module: 'hr' },
