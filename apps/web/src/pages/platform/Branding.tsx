@@ -94,6 +94,48 @@ export default function Branding() {
           </form>
         </CardContent>
       </Card>
+      <HelpVideosCard />
     </div>
+  )
+}
+
+const STEP_LABEL: Record<string, string> = {
+  company: 'Setup · Company details', shifts: 'Setup · Shifts', machines: 'Setup · Machines', staff: 'Setup · Team', operations: 'Setup · Operations',
+  items: 'Setup · Items', routings: 'Setup · Routings', quote: 'First week · Quotation', order: 'First week · Sales order',
+  workorder: 'First week · Work order', tablet: 'First week · Tablet', measure: 'First week · Measurements', dispatch: 'First week · Dispatch',
+}
+
+/** Short help videos on the companies' onboarding checklists — links only (YouTube, Drive…), the same for everyone. */
+function HelpVideosCard() {
+  const { data, isLoading } = useQuery({ queryKey: ['platform-help-videos'], queryFn: platformApi.helpVideos })
+  const [links, setLinks] = useState<Record<string, string>>({})
+  useEffect(() => { if (data) setLinks(data.videos) }, [data])
+  const bad = Object.entries(links).filter(([, v]) => v && !/^https:\/\/\S+$/.test(v)).map(([k]) => k)
+  const save = useMutation({
+    mutationFn: () => platformApi.saveHelpVideos(links),
+    onSuccess: (r) => { setLinks(r.videos); toast({ title: 'Help videos saved', description: 'Companies see them on their checklists now.' }) },
+    onError: (e) => toast({ title: 'Not saved', description: errorMessage(e), variant: 'destructive' }),
+  })
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Help videos</CardTitle>
+        <CardDescription>A short video for a checklist step shows as “Watch how” on every company's dashboard. Paste an https link; leave empty for none.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (!bad.length) save.mutate() }}>
+            <div className="grid gap-3 md:grid-cols-2">
+              {(data?.keys ?? []).map((k) => (
+                <FormField key={k} label={STEP_LABEL[k] ?? k} error={bad.includes(k) ? 'Use a full https:// link' : undefined}>
+                  <Input type="url" inputMode="url" placeholder="https://youtu.be/…" value={links[k] ?? ''} onChange={(e) => setLinks((s) => ({ ...s, [k]: e.target.value.trim() }))} />
+                </FormField>
+              ))}
+            </div>
+            <Button type="submit" disabled={!!bad.length || save.isPending}>{save.isPending ? 'Saving…' : 'Save help videos'}</Button>
+          </form>
+        )}
+      </CardContent>
+    </Card>
   )
 }

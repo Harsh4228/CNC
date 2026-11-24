@@ -5,8 +5,9 @@ import { db } from '@/config/database'
 import { machines, items, operations, itemRoutings, shifts, users } from '@/db/schema'
 import { currentTenant } from '@/platform/context'
 import { getTenantSettings } from './tenantSettings'
+import { getHelpVideos } from './firstWeek'
 
-export interface SetupStep { key: string; label: string; hint: string; href: string; done: boolean }
+export interface SetupStep { key: string; label: string; hint: string; href: string; done: boolean; videoUrl?: string | null }
 
 const has = async (q: Promise<{ n: number }[]>) => Number((await q)[0]?.n ?? 0) > 0
 
@@ -31,5 +32,8 @@ export const setupStatus = async (): Promise<{ steps: SetupStep[]; done: number;
     { key: 'items', label: 'Items', hint: 'The parts you make, with drawings and material', href: '/master/items', done: itemsOk },
     { key: 'routings', label: 'Routings', hint: 'Which operations on which machine for each item', href: '/master/routings', done: routingsOk },
   ]
-  return { steps, done: steps.filter(s => s.done).length, total: steps.length }
+  // Help videos the platform linked (Super admin → Branding → Help videos)
+  const videos = await getHelpVideos().catch(() => ({} as Record<string, string>))
+  const withVideos = steps.map(s => ({ ...s, videoUrl: videos[s.key] ?? null }))
+  return { steps: withVideos, done: steps.filter(s => s.done).length, total: steps.length }
 }

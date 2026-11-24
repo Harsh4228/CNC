@@ -17,6 +17,7 @@ import { FEATURES } from './features'
 import { publicCompanyBrand, getCompanyBrand, sendLogo, publicPlatformBrand, getPlatformBrand, savePlatformBrand } from './branding'
 import { normalizeSlug, findTenant, SLUG_RE } from './registry'
 import { requirePlatformAdmin, setPlatformCookie, clearPlatformCookie } from './adminAuth'
+import { getHelpVideos, saveHelpVideos, VIDEO_KEYS } from '@/modules/admin/firstWeek'
 import { subdomainTenant } from './tenantMiddleware'
 import * as svc from './tenants.service'
 import { passwordProblem, assertPasswordAllowed } from '@/utils/passwordPolicy'
@@ -260,6 +261,20 @@ router.put('/branding', validate({ body: z.object({
     const brand = await savePlatformBrand(req.body)
     await platformDb.insert(platformAudit).values({ action: 'PLATFORM_BRANDING_CHANGED', adminId: req.platformAdmin!.id, ip: ip(req), details: { name: brand.name, logo: !!brand.logoUrl } })
     success(res, brand, 'Branding saved')
+  } catch (err) { next(err) }
+})
+// Help videos on the onboarding checklists (Super admin → Branding): one https link per step, same for every company
+router.get('/help-videos', async (_req, res, next) => {
+  try { success(res, { videos: await getHelpVideos(), keys: VIDEO_KEYS }) } catch (err) { next(err) }
+})
+router.put('/help-videos', validate({ body: z.object({
+  videos: z.record(z.enum(VIDEO_KEYS), z.string().trim().max(500).url('Enter a full link, e.g. https://youtu.be/…').refine(u => u.startsWith('https://'), 'Use an https:// link').or(z.literal(''))),
+}) }), async (req, res, next) => {
+  try {
+    const clean = Object.fromEntries(Object.entries(req.body.videos as Record<string, string>).filter(([, v]) => v))
+    const saved = await saveHelpVideos(clean)
+    await platformDb.insert(platformAudit).values({ action: 'PLATFORM_HELP_VIDEOS_CHANGED', adminId: req.platformAdmin!.id, ip: ip(req), details: { steps: Object.keys(clean) } })
+    success(res, { videos: saved, keys: VIDEO_KEYS }, 'Help videos saved')
   } catch (err) { next(err) }
 })
 /** Features inside modules, grouped by module, for the company page (paths are internal — not sent) */

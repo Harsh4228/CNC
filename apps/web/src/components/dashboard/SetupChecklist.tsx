@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircle2, Circle, X } from 'lucide-react'
+import { CheckCircle2, Circle, PlayCircle, X } from 'lucide-react'
 import api from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import { Progress } from '@/components/ui/progress'
 
-interface SetupStep { key: string; label: string; hint: string; href: string; done: boolean }
+interface SetupStep { key: string; label: string; hint: string; href: string; done: boolean; videoUrl?: string | null }
 interface SetupStatus { steps: SetupStep[]; done: number; total: number }
 
 const hideKey = (company: string) => `cnc-setup-hidden:${company}`
@@ -69,6 +69,11 @@ export function SetupChecklist() {
                 <span className="block text-xs text-muted-foreground">{s.hint}</span>
               </span>
             </Link>
+            {s.videoUrl && (
+              <a href={s.videoUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 px-3 text-xs font-medium text-primary hover:underline">
+                <PlayCircle className="h-3.5 w-3.5" aria-hidden />Watch how (video)
+              </a>
+            )}
           </li>
         ))}
       </ol>

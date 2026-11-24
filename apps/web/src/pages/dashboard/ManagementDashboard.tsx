@@ -23,6 +23,7 @@ import type { ActivityType, ShopOverhead } from '@/types'
 import type { MachineLiveSnapshot } from '@/types/production'
 import { formatCurrency, formatDate, cn } from '@/lib/utils'
 import { SetupChecklist } from '@/components/dashboard/SetupChecklist'
+import { FirstWeekChecklist } from '@/components/dashboard/FirstWeekChecklist'
 
 interface Management {
   activeWorkOrders: number
@@ -133,6 +134,7 @@ export default function ManagementDashboard() {
       />
 
       <SetupChecklist />
+      <FirstWeekChecklist />
 
       {isError && !data && (
         <div role="alert" className="rounded-lg border border-destructive/30 p-4">
