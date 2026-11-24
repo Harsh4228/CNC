@@ -36,19 +36,10 @@ export default function OperatorHome() {
     enabled: !!user?.employeeId,
   })
 
-  const { data: myJobsRaw, isLoading: loadingMy, refetch: refetchMy } = useQuery({
+  // Also keeps the list warm for the Maintenance / Material / Quality tablet screens
+  const { isLoading: loadingMy, refetch: refetchMy } = useQuery({
     queryKey: ['my-jobs'],
     queryFn: shopfloorApi.getMyJobs,
-    refetchInterval: 30000,
-  })
-  const { data: availableRaw, refetch: refetchAvail } = useQuery({
-    queryKey: ['available-jobs'],
-    queryFn: shopfloorApi.getAvailableJobs,
-    refetchInterval: 30000,
-  })
-  const { data: summary, isError: summaryFailed, refetch: refetchSummary } = useQuery({
-    queryKey: ['my-summary'],
-    queryFn: shopfloorApi.getMySummary,
     refetchInterval: 30000,
   })
   const { data: historyRaw } = useQuery({
@@ -82,7 +73,7 @@ export default function OperatorHome() {
     if (mine) reloadQueue()
   })
   useLiveEvents(['job-activity', 'piece-completed', 'job-started', 'job-completed', 'machine-status-changed'], () => {
-    void refetchMy(); void refetchAvail(); reloadQueue()
+    void refetchMy(); reloadQueue()
   })
 
   // Take a task
@@ -122,13 +113,7 @@ export default function OperatorHome() {
   }
   const openTask = (t: TaskSummary) => navigate(`/shopfloor/task/${t.id}`)
 
-  const jobs: any[] = Array.isArray(myJobsRaw) ? myJobsRaw : []
-  const available: any[] = Array.isArray(availableRaw) ? availableRaw : []
   const history: any[] = Array.isArray(historyRaw) ? historyRaw : []
-  const myJobIds = new Set(jobs.map((j) => j.id))
-  const openJobs = available.filter((j) => !myJobIds.has(j.id))
-
-  const noSummary = summaryFailed && !summary
 
   const tabletMachineId = (() => { try { return sessionStorage.getItem('tablet-machine-id') } catch { return null } })()
   const tabletMachineCode = (() => { try { return sessionStorage.getItem('tablet-machine-code') } catch { return null } })()

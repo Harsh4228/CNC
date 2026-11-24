@@ -22,6 +22,16 @@ const EMPTY_PARAM = {
   readings: Array.from({ length: 10 }, (_, i) => ({ pieceNo: i + 1, actualValue: '' })),
 }
 
+// Readings are nested under their parameter; OK/NG is decided by the API on save.
+const toPayload = (list: (typeof EMPTY_PARAM)[]) => list.map((p) => ({
+  parameterName: p.parameterName,
+  nominalValue: p.nominalValue,
+  tolerancePlus: p.tolerancePlus,
+  toleranceMinus: p.toleranceMinus,
+  notes: p.notes,
+  readings: p.readings.filter((r) => r.actualValue !== '').map((r) => ({ pieceNo: r.pieceNo, actualValue: r.actualValue })),
+}))
+
 /** New piece-wise inspection. (Viewing / approving one stays a dialog on the list.) */
 export default function PieceWiseInspectionForm() {
   const navigate = useNavigate()
@@ -33,23 +43,13 @@ export default function PieceWiseInspectionForm() {
   const [notes, setNotes] = useState('')
   const [parameters, setParameters] = useState([{ ...EMPTY_PARAM }])
 
-  // Readings are nested under their parameter; OK/NG is decided by the API on save.
-  const toPayload = (list: typeof parameters) => list.map((p) => ({
-    parameterName: p.parameterName,
-    nominalValue: p.nominalValue,
-    tolerancePlus: p.tolerancePlus,
-    toleranceMinus: p.toleranceMinus,
-    notes: p.notes,
-    readings: p.readings.filter((r) => r.actualValue !== '').map((r) => ({ pieceNo: r.pieceNo, actualValue: r.actualValue })),
-  }))
-
   // Live in-tolerance highlighting while typing: debounced call to the server-side evaluator.
   const [evalParams, setEvalParams] = useState<ReturnType<typeof toPayload> | null>(null)
   useEffect(() => {
     const t = setTimeout(() => setEvalParams(toPayload(parameters)), 300)
     return () => clearTimeout(t)
   }, [parameters])
-  const { data: evaluation, isLoading: evaluating } = useQuery({
+  const { data: evaluation } = useQuery({
     queryKey: ['inspection-evaluate', evalParams],
     queryFn: () => qualityApi.evaluateInspection({ parameters: evalParams }),
     enabled: !!evalParams?.some((p) => p.readings.length > 0),

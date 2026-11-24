@@ -1,14 +1,13 @@
 import { useNavigate } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
-import { WithAdd } from '@/components/shared/AddNewButton'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { hrApi, masterApi } from '@/lib/api'
+import { hrApi } from '@/lib/api'
 import { useToast } from '@/components/ui/use-toast'
 import { EmployeeCombobox } from '@/components/shared/EmployeeCombobox'
 
@@ -29,11 +28,6 @@ export default function TrainingRecordForm() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { toast } = useToast()
-
-  const { data: employees, isLoading: employeesLoading } = useQuery({
-    queryKey: ['employees-list'],
-    queryFn: () => masterApi.getEmployees({ pageSize: 200 }),
-  })
 
   const form = useForm<FormData>({ resolver: zodResolver(schema) })
 

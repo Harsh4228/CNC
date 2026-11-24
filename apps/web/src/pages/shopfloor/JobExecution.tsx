@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowLeft, Play, Pause, Square, Plus, AlertOctagon, Wrench,
+  ArrowLeft, Pause, Square, Plus, AlertOctagon, Wrench,
   FileText, ChevronDown, ChevronUp, CheckCircle2, Clock, Package,
   AlertCircle, Cpu, Hash,
 } from 'lucide-react'
@@ -82,7 +82,7 @@ export default function JobExecution() {
   })
   const machinesList: any[] = machinesData?.items ?? machinesData ?? []
 
-  const { data: piecesData, refetch: refetchPieces } = useQuery({
+  const { data: piecesData } = useQuery({
     queryKey: ['jc-pieces', id],
     queryFn: () => storesApi.getJobCardPieces(id!),
     enabled: !!id && jc?.status !== 'PENDING',

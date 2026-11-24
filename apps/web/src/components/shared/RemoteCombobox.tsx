@@ -13,7 +13,6 @@ import { PickerCreateRows, usePickerCreate } from './quickCreate/PickerCreate'
 import { useQuickCreate } from './quickCreate/QuickCreate'
 import type { QuickEntityKey, QuickRecord } from './quickCreate/entities'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = any
 
 export interface RemoteComboboxProps {

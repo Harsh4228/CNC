@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import {
-  Package, AlertTriangle, CheckCircle2, Clock, ChevronDown, ChevronUp, Plus,
+  Package, AlertTriangle, ChevronDown, ChevronUp, Plus,
 } from 'lucide-react'
 import { LoadError } from '@/components/shopfloor/LoadError'
 import { Modal } from '@/components/shared/Modal'

@@ -6,8 +6,8 @@ import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import {
-  FileCode, Boxes, ClipboardCheck, History, Download,
-  FileUp, Ruler, GitBranch, Cpu, CheckCircle2, Circle, ChevronRight,
+  FileCode, ClipboardCheck, History, Download,
+  
 } from 'lucide-react'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
@@ -18,7 +18,6 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { toast } from '@/components/ui/use-toast'
 import { masterApi, engineeringApi, productionApi } from '@/lib/api'
 import { formatDate, getFileUrl } from '@/lib/utils'
 import { ItemRoutingPanel } from './ItemRoutingPanel'
@@ -93,13 +92,6 @@ function ItemDetailPage() {
   const { data: ncPrograms = [] , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['item-nc-programs', id],
     queryFn: () => engineeringApi.getNCPrograms({ itemId: id }),
-    enabled: !!id,
-    select: (d: any) => Array.isArray(d) ? d : d?.items ?? [],
-  })
-
-  const { data: drawings = [] } = useQuery({
-    queryKey: ['item-drawings', id],
-    queryFn: () => engineeringApi.getDrawings({ itemId: id }),
     enabled: !!id,
     select: (d: any) => Array.isArray(d) ? d : d?.items ?? [],
   })
@@ -442,25 +434,25 @@ function ItemDetailPage() {
                 <div className="overflow-x-auto">
                   <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-master-item-detail-detail-1" data={(ncPrograms as any[]) ?? []} columns={[
                       {
-                          id: 'programNo', header: "Program No.", accessorFn: (prog, index) => prog?.programNo, cell: ({ row }) => {
+                          id: 'programNo', header: "Program No.", accessorFn: (prog) => prog?.programNo, cell: ({ row }) => {
                               const prog = row.original;
                               return <div className="py-2 font-mono text-xs font-medium">{prog.programNo}</div>;
                           }
                       },
                       {
-                          id: 'machine', header: "Machine", accessorFn: (prog, index) => prog?.machine?.name, cell: ({ row }) => {
+                          id: 'machine', header: "Machine", accessorFn: (prog) => prog?.machine?.name, cell: ({ row }) => {
                               const prog = row.original;
                               return <div className="py-2">{prog.machine?.name ?? '-'}</div>;
                           }
                       },
                       {
-                          id: 'description', header: "Description", accessorFn: (prog, index) => prog?.description, cell: ({ row }) => {
+                          id: 'description', header: "Description", accessorFn: (prog) => prog?.description, cell: ({ row }) => {
                               const prog = row.original;
                               return <div className="py-2 max-w-xs truncate text-muted-foreground">{prog.description || '—'}</div>;
                           }
                       },
                       {
-                          id: 'column3', header: "Current Version", accessorFn: (prog, index) => { const currentVersion = prog?.currentVersion; return `v${currentVersion?.version}`; }, cell: ({ row }) => {
+                          id: 'column3', header: "Current Version", accessorFn: (prog) => { const currentVersion = prog?.currentVersion; return `v${currentVersion?.version}`; }, cell: ({ row }) => {
                               const prog = row.original;
                               const currentVersion = prog.currentVersion;
                               const fileUrl = getFileUrl(currentVersion?.filePath);
@@ -470,13 +462,13 @@ function ItemDetailPage() {
                           }
                       },
                       {
-                          id: 'createdAt', header: "Created", accessorFn: (prog, index) => prog?.createdAt, cell: ({ row }) => {
+                          id: 'createdAt', header: "Created", accessorFn: (prog) => prog?.createdAt, cell: ({ row }) => {
                               const prog = row.original;
                               return <div className="py-2 text-muted-foreground">{formatDate(prog.createdAt)}</div>;
                           }
                       },
                       {
-                          id: 'isActive', header: "Status", accessorFn: (prog, index) => prog?.isActive ? 'Active' : 'Inactive', cell: ({ row }) => {
+                          id: 'isActive', header: "Status", accessorFn: (prog) => prog?.isActive ? 'Active' : 'Inactive', cell: ({ row }) => {
                               const prog = row.original;
                               return <div className="py-2"><Badge variant={prog.isActive ? 'outline' : 'secondary'}>
                                                   {prog.isActive ? 'Active' : 'Inactive'}
@@ -509,37 +501,37 @@ function ItemDetailPage() {
                 <div className="overflow-x-auto">
                   <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError1 ? String(tableReadError1) : undefined} onRetry={() => { void retryReadTable1() }} tableId="pages-master-item-detail-detail-2" data={(ppapDocs as any[]) ?? []} columns={[
                       {
-                          id: 'docType', header: "Document Type", accessorFn: (doc, index) => doc?.docType, cell: ({ row }) => {
+                          id: 'docType', header: "Document Type", accessorFn: (doc) => doc?.docType, cell: ({ row }) => {
                               const doc = row.original;
                               return <div className="py-2 font-medium">{doc.docType}</div>;
                           }
                       },
                       {
-                          id: 'customer', header: "Customer", accessorFn: (doc, index) => doc?.customer?.name, cell: ({ row }) => {
+                          id: 'customer', header: "Customer", accessorFn: (doc) => doc?.customer?.name, cell: ({ row }) => {
                               const doc = row.original;
                               return <div className="py-2 text-muted-foreground">{doc.customer?.name ?? '-'}</div>;
                           }
                       },
                       {
-                          id: 'submittedAt', header: "Submitted", accessorFn: (doc, index) => doc?.submittedAt, cell: ({ row }) => {
+                          id: 'submittedAt', header: "Submitted", accessorFn: (doc) => doc?.submittedAt, cell: ({ row }) => {
                               const doc = row.original;
                               return <div className="py-2 text-muted-foreground">{formatDate(doc.submittedAt) || '—'}</div>;
                           }
                       },
                       {
-                          id: 'approvedAt', header: "Approved", accessorFn: (doc, index) => doc?.approvedAt, cell: ({ row }) => {
+                          id: 'approvedAt', header: "Approved", accessorFn: (doc) => doc?.approvedAt, cell: ({ row }) => {
                               const doc = row.original;
                               return <div className="py-2 text-muted-foreground">{formatDate(doc.approvedAt) || '—'}</div>;
                           }
                       },
                       {
-                          id: 'status', header: "Status", accessorFn: (doc, index) => doc?.status, cell: ({ row }) => {
+                          id: 'status', header: "Status", accessorFn: (doc) => doc?.status, cell: ({ row }) => {
                               const doc = row.original;
                               return <div className="py-2"><StatusBadge status={doc.status}/></div>;
                           }
                       },
                       {
-                          id: 'notes', header: "Notes", accessorFn: (doc, index) => doc?.notes, cell: ({ row }) => {
+                          id: 'notes', header: "Notes", accessorFn: (doc) => doc?.notes, cell: ({ row }) => {
                               const doc = row.original;
                               return <div className="py-2 max-w-xs truncate text-muted-foreground">{doc.notes || '—'}</div>;
                           }
@@ -592,49 +584,49 @@ function ItemDetailPage() {
                 <div className="overflow-x-auto">
                   <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError2 ? String(tableReadError2) : undefined} onRetry={() => { void retryReadTable2() }} tableId="pages-master-item-detail-detail-3" data={(workOrders as any[]) ?? []} columns={[
                       {
-                          id: 'woNo', header: "WO No.", accessorFn: (wo, index) => wo?.woNo, cell: ({ row }) => {
+                          id: 'woNo', header: "WO No.", accessorFn: (wo) => wo?.woNo, cell: ({ row }) => {
                               const wo = row.original;
                               return <div className="py-2 font-mono text-xs font-medium">{wo.woNo}</div>;
                           }
                       },
                       {
-                          id: 'salesOrder', header: "Sales Order", accessorFn: (wo, index) => wo?.salesOrder?.soNo ?? (wo?.soId ? wo?.soId?.slice(0, 8) + '…' : '—'), cell: ({ row }) => {
+                          id: 'salesOrder', header: "Sales Order", accessorFn: (wo) => wo?.salesOrder?.soNo ?? (wo?.soId ? wo?.soId?.slice(0, 8) + '…' : '—'), cell: ({ row }) => {
                               const wo = row.original;
                               return <div className="py-2 font-mono text-xs text-muted-foreground">{wo.salesOrder?.soNo ?? (wo.soId ? wo.soId.slice(0, 8) + '…' : '—')}</div>;
                           }
                       },
                       {
-                          id: 'qty', header: "Qty Ordered", accessorFn: (wo, index) => Number(wo?.qty), meta: { filterType: 'number' }, cell: ({ row }) => {
+                          id: 'qty', header: "Qty Ordered", accessorFn: (wo) => Number(wo?.qty), meta: { filterType: 'number' }, cell: ({ row }) => {
                               const wo = row.original;
                               return <div className="py-2 text-right">{Number(wo.qty).toLocaleString()}</div>;
                           }
                       },
                       {
-                          id: 'qtyCompleted', header: "Qty Completed", accessorFn: (wo, index) => Number(wo?.qtyCompleted), meta: { filterType: 'number' }, cell: ({ row }) => {
+                          id: 'qtyCompleted', header: "Qty Completed", accessorFn: (wo) => Number(wo?.qtyCompleted), meta: { filterType: 'number' }, cell: ({ row }) => {
                               const wo = row.original;
                               return <div className="py-2 text-right">{Number(wo.qtyCompleted).toLocaleString()}</div>;
                           }
                       },
                       {
-                          id: 'qtyRejected', header: "Qty Rejected", accessorFn: (wo, index) => Number(wo?.qtyRejected), meta: { filterType: 'number' }, cell: ({ row }) => {
+                          id: 'qtyRejected', header: "Qty Rejected", accessorFn: (wo) => Number(wo?.qtyRejected), meta: { filterType: 'number' }, cell: ({ row }) => {
                               const wo = row.original;
                               return <div className="py-2 text-right text-destructive">{Number(wo.qtyRejected) > 0 ? Number(wo.qtyRejected).toLocaleString() : '—'}</div>;
                           }
                       },
                       {
-                          id: 'priority', header: "Priority", accessorFn: (wo, index) => wo?.priority, cell: ({ row }) => {
+                          id: 'priority', header: "Priority", accessorFn: (wo) => wo?.priority, cell: ({ row }) => {
                               const wo = row.original;
                               return <div className="py-2"><StatusBadge status={wo.priority}/></div>;
                           }
                       },
                       {
-                          id: 'dueDate', header: "Due Date", accessorFn: (wo, index) => wo?.dueDate, meta: { filterType: 'date' }, cell: ({ row }) => {
+                          id: 'dueDate', header: "Due Date", accessorFn: (wo) => wo?.dueDate, meta: { filterType: 'date' }, cell: ({ row }) => {
                               const wo = row.original;
                               return <div className="py-2 text-muted-foreground">{formatDate(wo.dueDate)}</div>;
                           }
                       },
                       {
-                          id: 'status', header: "Status", accessorFn: (wo, index) => wo?.status, cell: ({ row }) => {
+                          id: 'status', header: "Status", accessorFn: (wo) => wo?.status, cell: ({ row }) => {
                               const wo = row.original;
                               return <div className="py-2"><StatusBadge status={wo.status}/></div>;
                           }

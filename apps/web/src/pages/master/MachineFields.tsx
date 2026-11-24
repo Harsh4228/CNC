@@ -290,7 +290,7 @@ function RunningCostsCard({ form, cls, numInput }: {
     ...Object.fromEntries(RATE_FIELDS.map((k) => [k, values[k] ?? ''])),
     costs: (values.costs ?? []).map((c) => ({ costHeadId: c?.costHeadId ?? '', amount: c?.amount ?? '' })),
   }), 300)
-  const { data: preview, isLoading: previewLoading } = useQuery<MachineRatePreview>({
+  const { data: preview } = useQuery<MachineRatePreview>({
     queryKey: ['machine-rate-preview', rateInput],
     queryFn: () => masterApi.calculateMachineRate(JSON.parse(rateInput)),
     placeholderData: (prev) => prev,

@@ -366,43 +366,43 @@ export default function EmployeeDetail() {
                   <div className="overflow-x-auto">
                     <DataTable<NonNullable<typeof prodRows>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-hr-employee-detail-detail-1" data={prodRows ?? []} columns={[
                         {
-                            id: 'workDate', header: "Date", accessorFn: (row, index) => row?.workDate, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                            id: 'workDate', header: "Date", accessorFn: (row) => row?.workDate, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
                                 const row = tableRow.original;
                                 return <div className="py-2 text-muted-foreground">{formatDate(row.workDate)}</div>;
                             }
                         },
                         {
-                            id: 'jcNo', header: "Job Card", accessorFn: (row, index) => row?.jcNo, cell: ({ row: tableRow }) => {
+                            id: 'jcNo', header: "Job Card", accessorFn: (row) => row?.jcNo, cell: ({ row: tableRow }) => {
                                 const row = tableRow.original;
                                 return <div className="py-2 font-mono text-xs">{row.jcNo}</div>;
                             }
                         },
                         {
-                            id: 'standardTimeMin', header: "Std. Time (min)", accessorFn: (row, index) => row?.standardTimeMin, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                            id: 'standardTimeMin', header: "Std. Time (min)", accessorFn: (row) => row?.standardTimeMin, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
                                 const row = tableRow.original;
                                 return <div className="py-2 text-right">{row.standardTimeMin ?? '—'}</div>;
                             }
                         },
                         {
-                            id: 'actualTimeMin', header: "Actual Time (min)", accessorFn: (row, index) => row?.actualTimeMin, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                            id: 'actualTimeMin', header: "Actual Time (min)", accessorFn: (row) => row?.actualTimeMin, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
                                 const row = tableRow.original;
                                 return <div className="py-2 text-right">{row.actualTimeMin ?? '—'}</div>;
                             }
                         },
                         {
-                            id: 'goodQty', header: "Good Qty", accessorFn: (row, index) => row?.goodQty, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                            id: 'goodQty', header: "Good Qty", accessorFn: (row) => row?.goodQty, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                                 const row = tableRow.original;
                                 return <div className="py-2 text-right">{row.goodQty}</div>;
                             }
                         },
                         {
-                            id: 'rejectQty', header: "Reject Qty", accessorFn: (row, index) => row?.rejectQty, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
+                            id: 'rejectQty', header: "Reject Qty", accessorFn: (row) => row?.rejectQty, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                                 const row = tableRow.original;
                                 return <div className="py-2 text-right text-destructive">{row.rejectQty}</div>;
                             }
                         },
                         {
-                            id: 'efficiencyPct', header: "Efficiency", accessorFn: (row, index) => `${Number(row?.efficiencyPct)?.toFixed(1)}%`, cell: ({ row: tableRow }) => {
+                            id: 'efficiencyPct', header: "Efficiency", accessorFn: (row) => `${Number(row?.efficiencyPct)?.toFixed(1)}%`, cell: ({ row: tableRow }) => {
                                 const row = tableRow.original;
                                 return <div className="py-2 text-right font-medium">{row.efficiencyPct ? `${Number(row.efficiencyPct).toFixed(1)}%` : '—'}</div>;
                             }
@@ -434,37 +434,37 @@ export default function EmployeeDetail() {
                 <div className="overflow-x-auto">
                   <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError1 ? String(tableReadError1) : undefined} onRetry={() => { void retryReadTable1() }} tableId="pages-hr-employee-detail-detail-2" data={(trainingRecords as any[]) ?? []} columns={[
                       {
-                          id: 'topic', header: "Topic", accessorFn: (tr, index) => tr?.topic, cell: ({ row }) => {
+                          id: 'topic', header: "Topic", accessorFn: (tr) => tr?.topic, cell: ({ row }) => {
                               const tr = row.original;
                               return <div className="py-2 font-medium">{tr.topic}</div>;
                           }
                       },
                       {
-                          id: 'trainingType', header: "Type", accessorFn: (tr, index) => tr?.trainingType, cell: ({ row }) => {
+                          id: 'trainingType', header: "Type", accessorFn: (tr) => tr?.trainingType, cell: ({ row }) => {
                               const tr = row.original;
                               return <div className="py-2 text-muted-foreground">{tr.trainingType || '—'}</div>;
                           }
                       },
                       {
-                          id: 'conductedBy', header: "Conducted By", accessorFn: (tr, index) => tr?.conductedBy, cell: ({ row }) => {
+                          id: 'conductedBy', header: "Conducted By", accessorFn: (tr) => tr?.conductedBy, cell: ({ row }) => {
                               const tr = row.original;
                               return <div className="py-2">{tr.conductedBy || '—'}</div>;
                           }
                       },
                       {
-                          id: 'conductedAt', header: "Conducted On", accessorFn: (tr, index) => tr?.conductedAt, cell: ({ row }) => {
+                          id: 'conductedAt', header: "Conducted On", accessorFn: (tr) => tr?.conductedAt, cell: ({ row }) => {
                               const tr = row.original;
                               return <div className="py-2 text-muted-foreground">{formatDate(tr.conductedAt)}</div>;
                           }
                       },
                       {
-                          id: 'validUntil', header: "Valid Until", accessorFn: (tr, index) => tr?.validUntil, cell: ({ row }) => {
+                          id: 'validUntil', header: "Valid Until", accessorFn: (tr) => tr?.validUntil, cell: ({ row }) => {
                               const tr = row.original;
                               return <div className="py-2 text-muted-foreground">{formatDate(tr.validUntil) || 'No expiry'}</div>;
                           }
                       },
                       {
-                          id: 'validUntil5', header: "Status", accessorFn: (tr, index) => { const isExpired = tr?.validUntil && new Date(tr?.validUntil) < new Date(); return isExpired ? 'Expired' : 'Valid'; }, cell: ({ row }) => {
+                          id: 'validUntil5', header: "Status", accessorFn: (tr) => { const isExpired = tr?.validUntil && new Date(tr?.validUntil) < new Date(); return isExpired ? 'Expired' : 'Valid'; }, cell: ({ row }) => {
                               const tr = row.original;
                               const isExpired = tr.validUntil && new Date(tr.validUntil) < new Date();
                               return <div className="py-2">{tr.validUntil ? (<Badge variant={isExpired ? 'destructive' : 'outline'}>

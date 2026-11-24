@@ -68,11 +68,6 @@ type SelectedJc = {
   operationName: string | null
 }
 
-const TXN_COLORS: Record<string, string> = {
-  ISSUE:  'bg-red-100 text-red-800',
-  RETURN: 'bg-blue-100 text-blue-800',
-}
-
 export default function MaterialIssuance() {
   const tableQuery = useTableQuery('pages-stores-material-issuance')
 

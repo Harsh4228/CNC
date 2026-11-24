@@ -1,15 +1,14 @@
 import { useNavigate } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
-import { WithAdd } from '@/components/shared/AddNewButton'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
-import { maintenanceApi, masterApi } from '@/lib/api'
+import { maintenanceApi } from '@/lib/api'
 import { MachineCombobox } from '@/components/shared/MachineCombobox'
 
 const schema = z.object({
@@ -38,11 +37,6 @@ const PM_TYPE_PRESETS = [
 export default function PMScheduleForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
-
-  const { data: machinesData, isLoading: machinesLoading } = useQuery({
-    queryKey: ['machines-list'],
-    queryFn: () => masterApi.getMachines({ page: 1, limit: 100 }),
-  })
 
   const { register, handleSubmit, control, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),

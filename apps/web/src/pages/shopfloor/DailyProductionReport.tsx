@@ -8,7 +8,6 @@ import { Label } from '@/components/ui/label'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { MachineCombobox } from '@/components/shared/MachineCombobox'
 import { shopfloorApi } from '@/lib/api'
-import { cn } from '@/lib/utils'
 import { LoadError } from '@/components/shopfloor/LoadError'
 
 export default function DailyProductionReport() {
@@ -92,25 +91,25 @@ export default function DailyProductionReport() {
             <div className="overflow-x-auto">
               <><DataTable<NonNullable<typeof hourlySlots>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void refetch() }} tableId="pages-shopfloor-daily-production-report-detail-hourlyslots" data={hourlySlots ?? []} columns={[
                   {
-                      id: 'slot', header: "Time Slot", accessorFn: (row, index) => row?.slot, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                      id: 'slot', header: "Time Slot", accessorFn: (row) => row?.slot, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
                           const row = tableRow.original;
                           return <div className="border px-3 py-1.5 font-mono">{row.slot}</div>;
                       }
                   },
                   {
-                      id: 'goodQty', header: "Good Pcs", accessorFn: (row, index) => row?.goodQty, cell: ({ row: tableRow }) => {
+                      id: 'goodQty', header: "Good Pcs", accessorFn: (row) => row?.goodQty, cell: ({ row: tableRow }) => {
                           const row = tableRow.original;
                           return <div className="border px-3 py-1.5 text-right font-medium text-green-600">{row.goodQty || '-'}</div>;
                       }, meta: { filterType: 'number' }
                   },
                   {
-                      id: 'rejectQty', header: "Reject Pcs", accessorFn: (row, index) => row?.rejectQty, cell: ({ row: tableRow }) => {
+                      id: 'rejectQty', header: "Reject Pcs", accessorFn: (row) => row?.rejectQty, cell: ({ row: tableRow }) => {
                           const row = tableRow.original;
                           return <div className="border px-3 py-1.5 text-right font-medium text-red-600">{row.rejectQty || '-'}</div>;
                       }, meta: { filterType: 'number' }
                   },
                   {
-                      id: 'column3', header: "Total", accessorFn: (row, index) => { const total = row?.totalQty ?? 0; return total; }, cell: ({ row: tableRow }) => {
+                      id: 'column3', header: "Total", accessorFn: (row) => { const total = row?.totalQty ?? 0; return total; }, cell: ({ row: tableRow }) => {
                           const row = tableRow.original;
                           const total = row.totalQty ?? 0;
                           return <div className="border px-3 py-1.5 text-right">{total || '-'}</div>;

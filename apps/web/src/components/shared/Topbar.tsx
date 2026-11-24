@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, User, LogOut, Lock, Menu, Check, BookOpen } from 'lucide-react'
+import { Bell, User, LogOut, Lock, Menu, BookOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -11,12 +11,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/hooks/useAuth'
 import { useNotificationsStore } from '@/stores/notifications.store'
 import { cn, getFileUrl, getInitials, formatDateTime } from '@/lib/utils'
 import { notificationsApi } from '@/lib/api'
-import { useQueryClient } from '@tanstack/react-query'
 
 interface TopbarProps {
   onMenuToggle: () => void
@@ -29,7 +27,6 @@ export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps
   const { unreadCount, notifications, markRead, markAllRead } = useNotificationsStore()
   const [notifOpen, setNotifOpen] = useState(false)
   const navigate = useNavigate()
-  const qc = useQueryClient()
 
   const handleLogout = async () => {
     await logout()

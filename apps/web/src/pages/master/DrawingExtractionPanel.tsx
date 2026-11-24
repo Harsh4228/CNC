@@ -6,7 +6,7 @@ import {
   Download, RefreshCw, Trash2, CheckCircle, AlertTriangle, Plus, FileUp,
   Upload, ChevronDown, ChevronUp, History, Printer, Star, Sparkles, X, Circle, FileSpreadsheet, ShieldCheck,
 } from 'lucide-react'
-import { DimensionImportDialog, downloadDimensionTemplate } from './DimensionImportDialog'
+import { DimensionImportDialog } from './DimensionImportDialog'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'

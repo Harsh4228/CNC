@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { Cpu, DollarSign, Package, Send, TrendingUp, Activity } from 'lucide-react'
+import { Cpu, DollarSign, Package, Send, TrendingUp } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Button } from '@/components/ui/button'
@@ -86,7 +86,7 @@ export default function OwnerDashboard() {
             color: 'red' as const,
             description: data?.overdueInvoicesCount ? `${data.overdueInvoicesCount} invoice(s) past due` : undefined,
           }] : []),
-        ].map((kpi, i) => (
+        ].map((kpi) => (
           <motion.div key={kpi.title} variants={stagger.item} className="min-w-0">
             <KPICard {...kpi} value={isLoading ? '—' : kpi.value} />
           </motion.div>

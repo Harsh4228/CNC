@@ -18,7 +18,6 @@ import { Badge } from '@/components/ui/badge'
 import { masterApi, maintenanceApi, productionApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useAuth } from '@/hooks/useAuth'
 import { COST_BASIS_LABEL, enumLabel } from '@/lib/machineCost'
 import { useEditMode, useEditSection } from '@/components/shared/EditMode'
 import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
@@ -398,25 +397,25 @@ function MachineDetailPage() {
                   <div className="overflow-x-auto">
                     <DataTable<NonNullable<typeof costs>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-master-machine-detail-detail-1" data={costs ?? []} columns={[
                         {
-                            id: 'costHeadName', header: "Cost Head", accessorFn: (c, index) => c?.costHeadName, meta: { filterType: 'number' }, cell: ({ row }) => {
+                            id: 'costHeadName', header: "Cost Head", accessorFn: (c) => c?.costHeadName, meta: { filterType: 'number' }, cell: ({ row }) => {
                                 const c = row.original;
                                 return <div className="py-2 font-medium">{c.costHeadName}{c.notes && <p className="text-xs font-normal text-muted-foreground">{c.notes}</p>}</div>;
                             }
                         },
                         {
-                            id: 'category', header: "Category", accessorFn: (c, index) => c?.category, cell: ({ row }) => {
+                            id: 'category', header: "Category", accessorFn: (c) => c?.category, cell: ({ row }) => {
                                 const c = row.original;
                                 return <div className="py-2 text-muted-foreground">{enumLabel(c.category)}</div>;
                             }
                         },
                         {
-                            id: 'amount', header: "Amount", accessorFn: (c, index) => Number(c?.amount), meta: { filterType: 'number' }, cell: ({ row }) => {
+                            id: 'amount', header: "Amount", accessorFn: (c) => Number(c?.amount), meta: { filterType: 'number' }, cell: ({ row }) => {
                                 const c = row.original;
                                 return <div className="py-2 text-right">{formatCurrency(Number(c.amount))}{' '}<span className="text-xs text-muted-foreground">{COST_BASIS_LABEL[c.basis].replace('₹ ', '')}</span></div>;
                             }
                         },
                         {
-                            id: 'perHour', header: "₹ / hour", accessorFn: (c, index) => c?.perHour, cell: ({ row }) => {
+                            id: 'perHour', header: "₹ / hour", accessorFn: (c) => c?.perHour, cell: ({ row }) => {
                                 const c = row.original;
                                 return <div className="py-2 text-right font-mono">{formatCurrency(c.perHour)}</div>;
                             }
@@ -449,31 +448,31 @@ function MachineDetailPage() {
                 <div className="overflow-x-auto">
                   <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError1 ? String(tableReadError1) : undefined} onRetry={() => { void retryReadTable1() }} tableId="pages-master-machine-detail-detail-2" data={(pmSchedules as any[]) ?? []} columns={[
                       {
-                          id: 'pmType', header: "PM Type", accessorFn: (pm, index) => pm?.pmType, cell: ({ row }) => {
+                          id: 'pmType', header: "PM Type", accessorFn: (pm) => pm?.pmType, cell: ({ row }) => {
                               const pm = row.original;
                               return <div className="py-2 font-medium">{pm.pmType}</div>;
                           }
                       },
                       {
-                          id: 'frequencyDays', header: "Frequency", accessorFn: (pm, index) => pm?.frequencyDays, cell: ({ row }) => {
+                          id: 'frequencyDays', header: "Frequency", accessorFn: (pm) => pm?.frequencyDays, cell: ({ row }) => {
                               const pm = row.original;
                               return <div className="py-2 text-muted-foreground">Every {pm.frequencyDays}days</div>;
                           }
                       },
                       {
-                          id: 'lastDoneAt', header: "Last Done", accessorFn: (pm, index) => pm?.lastDoneAt, cell: ({ row }) => {
+                          id: 'lastDoneAt', header: "Last Done", accessorFn: (pm) => pm?.lastDoneAt, cell: ({ row }) => {
                               const pm = row.original;
                               return <div className="py-2">{formatDate(pm.lastDoneAt) || '—'}</div>;
                           }
                       },
                       {
-                          id: 'nextDueAt', header: "Next Due", accessorFn: (pm, index) => pm?.nextDueAt, meta: { filterType: 'date' }, cell: ({ row }) => {
+                          id: 'nextDueAt', header: "Next Due", accessorFn: (pm) => pm?.nextDueAt, meta: { filterType: 'date' }, cell: ({ row }) => {
                               const pm = row.original;
                               return <div className="py-2">{formatDate(pm.nextDueAt) || '—'}</div>;
                           }
                       },
                       {
-                          id: 'column4', header: "Status", accessorFn: (pm, index) => { const isOverdue = pm?.nextDueAt && new Date(pm?.nextDueAt) < new Date(); return isOverdue ? 'Overdue' : 'Scheduled'; }, cell: ({ row }) => {
+                          id: 'column4', header: "Status", accessorFn: (pm) => { const isOverdue = pm?.nextDueAt && new Date(pm?.nextDueAt) < new Date(); return isOverdue ? 'Overdue' : 'Scheduled'; }, cell: ({ row }) => {
                               const pm = row.original;
                               const isOverdue = pm.nextDueAt && new Date(pm.nextDueAt) < new Date();
                               return <div className="py-2"><Badge variant={isOverdue ? 'destructive' : 'outline'}>
@@ -507,37 +506,37 @@ function MachineDetailPage() {
                 <div className="overflow-x-auto">
                   <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError2 ? String(tableReadError2) : undefined} onRetry={() => { void retryReadTable2() }} tableId="pages-master-machine-detail-detail-3" data={(maintenanceTickets as any[]) ?? []} columns={[
                       {
-                          id: 'ticketNo', header: "Ticket No.", accessorFn: (ticket, index) => ticket?.ticketNo, cell: ({ row }) => {
+                          id: 'ticketNo', header: "Ticket No.", accessorFn: (ticket) => ticket?.ticketNo, cell: ({ row }) => {
                               const ticket = row.original;
                               return <div className="py-2 font-mono text-xs">{ticket.ticketNo}</div>;
                           }
                       },
                       {
-                          id: 'ticketType', header: "Type", accessorFn: (ticket, index) => ticket?.ticketType, cell: ({ row }) => {
+                          id: 'ticketType', header: "Type", accessorFn: (ticket) => ticket?.ticketType, cell: ({ row }) => {
                               const ticket = row.original;
                               return <div className="py-2">{ticket.ticketType}</div>;
                           }
                       },
                       {
-                          id: 'priority', header: "Priority", accessorFn: (ticket, index) => ticket?.priority, cell: ({ row }) => {
+                          id: 'priority', header: "Priority", accessorFn: (ticket) => ticket?.priority, cell: ({ row }) => {
                               const ticket = row.original;
                               return <div className="py-2"><StatusBadge status={ticket.priority}/></div>;
                           }
                       },
                       {
-                          id: 'reportedAt', header: "Reported", accessorFn: (ticket, index) => ticket?.reportedAt, cell: ({ row }) => {
+                          id: 'reportedAt', header: "Reported", accessorFn: (ticket) => ticket?.reportedAt, cell: ({ row }) => {
                               const ticket = row.original;
                               return <div className="py-2 text-muted-foreground">{formatDate(ticket.reportedAt)}</div>;
                           }
                       },
                       {
-                          id: 'status', header: "Status", accessorFn: (ticket, index) => ticket?.status, cell: ({ row }) => {
+                          id: 'status', header: "Status", accessorFn: (ticket) => ticket?.status, cell: ({ row }) => {
                               const ticket = row.original;
                               return <div className="py-2"><StatusBadge status={ticket.status}/></div>;
                           }
                       },
                       {
-                          id: 'description', header: "Description", accessorFn: (ticket, index) => ticket?.description, cell: ({ row }) => {
+                          id: 'description', header: "Description", accessorFn: (ticket) => ticket?.description, cell: ({ row }) => {
                               const ticket = row.original;
                               return <div className="py-2 max-w-xs truncate text-muted-foreground">{ticket.description}</div>;
                           }
@@ -596,43 +595,43 @@ function MachineDetailPage() {
                   <div className="overflow-x-auto">
                     <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError3 ? String(tableReadError3) : undefined} onRetry={() => { void retryReadTable3() }} tableId="pages-master-machine-detail-detail-4" data={(machineHistory as any[]) ?? []} columns={[
                         {
-                            id: 'jcNo', header: "Job Card", accessorFn: (jc, index) => jc?.jcNo, cell: ({ row }) => {
+                            id: 'jcNo', header: "Job Card", accessorFn: (jc) => jc?.jcNo, cell: ({ row }) => {
                                 const jc = row.original;
                                 return <div className="py-2 font-mono text-xs">{jc.jcNo}</div>;
                             }
                         },
                         {
-                            id: 'operation', header: "Operation", accessorFn: (jc, index) => jc?.operation?.name, cell: ({ row }) => {
+                            id: 'operation', header: "Operation", accessorFn: (jc) => jc?.operation?.name, cell: ({ row }) => {
                                 const jc = row.original;
                                 return <div className="py-2">{jc.operation?.name ?? '-'}</div>;
                             }
                         },
                         {
-                            id: 'operator', header: "Operator", accessorFn: (jc, index) => jc?.operator?.name, cell: ({ row }) => {
+                            id: 'operator', header: "Operator", accessorFn: (jc) => jc?.operator?.name, cell: ({ row }) => {
                                 const jc = row.original;
                                 return <div className="py-2">{jc.operator?.name ?? '-'}</div>;
                             }
                         },
                         {
-                            id: 'goodQty', header: "Good", accessorFn: (jc, index) => jc?.goodQty, cell: ({ row }) => {
+                            id: 'goodQty', header: "Good", accessorFn: (jc) => jc?.goodQty, cell: ({ row }) => {
                                 const jc = row.original;
                                 return <div className="py-2 text-right">{jc.goodQty ?? '-'}</div>;
                             }, meta: { filterType: 'number' }
                         },
                         {
-                            id: 'rejectQty', header: "Reject", accessorFn: (jc, index) => jc?.rejectQty, cell: ({ row }) => {
+                            id: 'rejectQty', header: "Reject", accessorFn: (jc) => jc?.rejectQty, cell: ({ row }) => {
                                 const jc = row.original;
                                 return <div className="py-2 text-right text-destructive">{Number(jc.rejectQty) > 0 ? jc.rejectQty : '-'}</div>;
                             }, meta: { filterType: 'number' }
                         },
                         {
-                            id: 'completedAt', header: "Completed", accessorFn: (jc, index) => jc?.completedAt, cell: ({ row }) => {
+                            id: 'completedAt', header: "Completed", accessorFn: (jc) => jc?.completedAt, cell: ({ row }) => {
                                 const jc = row.original;
                                 return <div className="py-2 text-muted-foreground">{formatDate(jc.completedAt)}</div>;
                             }
                         },
                         {
-                            id: 'status', header: "Status", accessorFn: (jc, index) => jc?.status, cell: ({ row }) => {
+                            id: 'status', header: "Status", accessorFn: (jc) => jc?.status, cell: ({ row }) => {
                                 const jc = row.original;
                                 return <div className="py-2"><StatusBadge status={jc.status}/></div>;
                             }
@@ -666,49 +665,49 @@ function MachineDetailPage() {
                 <div className="overflow-x-auto">
                   <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError4 ? String(tableReadError4) : undefined} onRetry={() => { void retryReadTable4() }} tableId="pages-master-machine-detail-detail-5" data={(activeJobCards as any[]) ?? []} columns={[
                       {
-                          id: 'jcNo', header: "Job Card No.", accessorFn: (jc, index) => jc?.jcNo, cell: ({ row }) => {
+                          id: 'jcNo', header: "Job Card No.", accessorFn: (jc) => jc?.jcNo, cell: ({ row }) => {
                               const jc = row.original;
                               return <div className="py-2 font-mono text-xs">{jc.jcNo}</div>;
                           }
                       },
                       {
-                          id: 'workOrder', header: "Work Order", accessorFn: (jc, index) => jc?.workOrder?.woNo ?? jc?.woId, cell: ({ row }) => {
+                          id: 'workOrder', header: "Work Order", accessorFn: (jc) => jc?.workOrder?.woNo ?? jc?.woId, cell: ({ row }) => {
                               const jc = row.original;
                               return <div className="py-2 font-mono text-xs">{jc.workOrder?.woNo ?? jc.woId}</div>;
                           }
                       },
                       {
-                          id: 'operation', header: "Operation", accessorFn: (jc, index) => jc?.operation?.name, cell: ({ row }) => {
+                          id: 'operation', header: "Operation", accessorFn: (jc) => jc?.operation?.name, cell: ({ row }) => {
                               const jc = row.original;
                               return <div className="py-2">{jc.operation?.name ?? '-'}</div>;
                           }
                       },
                       {
-                          id: 'operator', header: "Operator", accessorFn: (jc, index) => jc?.operator?.name, cell: ({ row }) => {
+                          id: 'operator', header: "Operator", accessorFn: (jc) => jc?.operator?.name, cell: ({ row }) => {
                               const jc = row.original;
                               return <div className="py-2">{jc.operator?.name ?? '-'}</div>;
                           }
                       },
                       {
-                          id: 'plannedQty', header: "Planned Qty", accessorFn: (jc, index) => jc?.plannedQty, meta: { filterType: 'number' }, cell: ({ row }) => {
+                          id: 'plannedQty', header: "Planned Qty", accessorFn: (jc) => jc?.plannedQty, meta: { filterType: 'number' }, cell: ({ row }) => {
                               const jc = row.original;
                               return <div className="py-2 text-right">{jc.plannedQty}</div>;
                           }
                       },
                       {
-                          id: 'goodQty', header: "Good Qty", accessorFn: (jc, index) => jc?.goodQty, meta: { filterType: 'number' }, cell: ({ row }) => {
+                          id: 'goodQty', header: "Good Qty", accessorFn: (jc) => jc?.goodQty, meta: { filterType: 'number' }, cell: ({ row }) => {
                               const jc = row.original;
                               return <div className="py-2 text-right">{jc.goodQty}</div>;
                           }
                       },
                       {
-                          id: 'startedAt', header: "Started At", accessorFn: (jc, index) => jc?.startedAt, cell: ({ row }) => {
+                          id: 'startedAt', header: "Started At", accessorFn: (jc) => jc?.startedAt, cell: ({ row }) => {
                               const jc = row.original;
                               return <div className="py-2 text-muted-foreground">{formatDate(jc.startedAt)}</div>;
                           }, meta: { filterType: 'date' }
                       },
                       {
-                          id: 'status', header: "Status", accessorFn: (jc, index) => jc?.status, cell: ({ row }) => {
+                          id: 'status', header: "Status", accessorFn: (jc) => jc?.status, cell: ({ row }) => {
                               const jc = row.original;
                               return <div className="py-2"><StatusBadge status={jc.status}/></div>;
                           }

@@ -8,7 +8,6 @@ import { FormActionBar } from '@/components/shared/FormPage'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
-import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import type { Machine } from '@/types'
 import {

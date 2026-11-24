@@ -60,43 +60,43 @@ export default function ScrapStock() {
           <div className="overflow-x-auto">
             <DataTable<NonNullable<NonNullable<typeof data>['types']>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-scrap-scrap-stock-detail-1" data={data.types ?? []} columns={[
                 {
-                    id: 'name', header: "Scrap type", accessorFn: (r, index) => [r?.name, r?.code]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                    id: 'name', header: "Scrap type", accessorFn: (r) => [r?.name, r?.code]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                         const r = row.original;
                         return <div className="px-4 py-3"><p className="font-medium">{r.name}{!r.isActive && <Badge variant="outline" className="ml-2 text-xs">Inactive</Badge>}</p><p className="font-mono text-xs text-muted-foreground">{r.code}</p></div>;
                     }
                 },
                 {
-                    id: 'ratePerKg', header: "Type price", accessorFn: (r, index) => r?.ratePerKg === null ? '-' : `${formatCurrency(r?.ratePerKg)}/kg`, meta: { filterType: 'number' }, cell: ({ row }) => {
+                    id: 'ratePerKg', header: "Type price", accessorFn: (r) => r?.ratePerKg === null ? '-' : `${formatCurrency(r?.ratePerKg)}/kg`, meta: { filterType: 'number' }, cell: ({ row }) => {
                         const r = row.original;
                         return <div className="px-4 py-3 text-right">{r.ratePerKg === null ? '-' : `${formatCurrency(r.ratePerKg)}/kg`}</div>;
                     }
                 },
                 {
-                    id: 'onHandKg', header: "In store", accessorFn: (r, index) => r?.onHandKg, cell: ({ row }) => {
+                    id: 'onHandKg', header: "In store", accessorFn: (r) => r?.onHandKg, cell: ({ row }) => {
                         const r = row.original;
                         return <div className="px-4 py-3 text-right text-base font-semibold">{kg(r.onHandKg)}</div>;
                     }
                 },
                 {
-                    id: 'producedKg', header: "Produced", accessorFn: (r, index) => r?.producedKg, meta: { filterType: 'number' }, cell: ({ row }) => {
+                    id: 'producedKg', header: "Produced", accessorFn: (r) => r?.producedKg, meta: { filterType: 'number' }, cell: ({ row }) => {
                         const r = row.original;
                         return <div className="px-4 py-3 text-right">{kg(r.producedKg)}</div>;
                     }
                 },
                 {
-                    id: 'soldKg', header: "Sold", accessorFn: (r, index) => r?.soldKg, meta: { filterType: 'number' }, cell: ({ row }) => {
+                    id: 'soldKg', header: "Sold", accessorFn: (r) => r?.soldKg, meta: { filterType: 'number' }, cell: ({ row }) => {
                         const r = row.original;
                         return <div className="px-4 py-3 text-right">{kg(r.soldKg)}</div>;
                     }
                 },
                 {
-                    id: 'soldAmount', header: "Sold for", accessorFn: (r, index) => r?.soldAmount, meta: { filterType: 'number' }, cell: ({ row }) => {
+                    id: 'soldAmount', header: "Sold for", accessorFn: (r) => r?.soldAmount, meta: { filterType: 'number' }, cell: ({ row }) => {
                         const r = row.original;
                         return <div className="px-4 py-3 text-right">{formatCurrency(r.soldAmount)}</div>;
                     }
                 },
                 {
-                    id: 'avgSoldRate', header: "Avg sold ₹/kg", accessorFn: (r, index) => r?.avgSoldRate === null ? '-' : formatCurrency(r?.avgSoldRate), meta: { filterType: 'number' }, cell: ({ row }) => {
+                    id: 'avgSoldRate', header: "Avg sold ₹/kg", accessorFn: (r) => r?.avgSoldRate === null ? '-' : formatCurrency(r?.avgSoldRate), meta: { filterType: 'number' }, cell: ({ row }) => {
                         const r = row.original;
                         return <div className="px-4 py-3 text-right">{r.avgSoldRate === null ? '-' : formatCurrency(r.avgSoldRate)}</div>;
                     }

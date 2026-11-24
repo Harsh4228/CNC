@@ -212,9 +212,6 @@ export const gu: Dictionary = {
   'task.breakdown': 'બ્રેકડાઉન',
   'task.startTask': 'ટાસ્ક ચાલુ કરો',
   'task.startOnWhich': '{task} કયા મશીન પર ચાલુ કરવું?',
-  'task.confirmOkTitle': '{n} પીસ OK નોંધવા?',
-  'task.confirmOkBtn': '{n} પીસ OK',
-  'task.confirmOkHint': 'Op {op} પર OK નોંધાશે — પછી આગલા ઓપરેશન માટે તૈયાર.',
 
   'more.title': 'શું કરવું છે?',
   'more.break': 'બ્રેક લો',

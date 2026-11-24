@@ -56,7 +56,7 @@ export function MeasureDialog({ taskId, open, onOpenChange, pieceId: startPiece,
     queryFn: () => shopfloorApi.getMeasureSheet(taskId),
     enabled: open,
   })
-  const dims = sheet?.dimensions ?? []
+  const dims = useMemo(() => sheet?.dimensions ?? [], [sheet])
   const pieces = sheet?.pieces ?? []
   const [pieceIdx, setPieceIdx] = useState(0)
   const [dimIdx, setDimIdx] = useState(0)

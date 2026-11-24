@@ -214,9 +214,6 @@ export const en = {
   'task.breakdown': 'Breakdown',
   'task.startTask': 'Start task',
   'task.startOnWhich': 'Start {task} on which machine?',
-  'task.confirmOkTitle': 'Record {n} pieces OK?',
-  'task.confirmOkBtn': '{n} pieces OK',
-  'task.confirmOkHint': 'Recorded OK at Op {op} — they become ready for the next operation.',
 
   'more.title': 'What do you want to do?',
   'more.break': 'Take a break',

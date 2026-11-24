@@ -271,43 +271,43 @@ export default function SettingApprovalReport() {
                 <div className="overflow-x-auto mt-3">
                   <DataTable<NonNullable<NonNullable<typeof viewItem>['machineParams']>[number], unknown> tableId="pages-quality-setting-approval-report-detail-viewitem-machineparams" data={viewItem.machineParams ?? []} columns={[
                       {
-                          id: 'seqNo', header: "Seq", accessorFn: (p, index) => p?.seqNo, cell: ({ row: tableRow }) => {
+                          id: 'seqNo', header: "Seq", accessorFn: (p) => p?.seqNo, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
                               return <div className="border px-2 py-1 text-center">{p.seqNo}</div>;
                           }
                       },
                       {
-                          id: 'tooling', header: "Tooling", accessorFn: (p, index) => p?.tooling, cell: ({ row: tableRow }) => {
+                          id: 'tooling', header: "Tooling", accessorFn: (p) => p?.tooling, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
                               return <div className="border px-2 py-1">{p.tooling || '-'}</div>;
                           }
                       },
                       {
-                          id: 'rpm', header: "RPM", accessorFn: (p, index) => p?.rpm, cell: ({ row: tableRow }) => {
+                          id: 'rpm', header: "RPM", accessorFn: (p) => p?.rpm, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
                               return <div className="border px-2 py-1">{p.rpm || '-'}</div>;
                           }
                       },
                       {
-                          id: 'feed', header: "Feed", accessorFn: (p, index) => p?.feed, cell: ({ row: tableRow }) => {
+                          id: 'feed', header: "Feed", accessorFn: (p) => p?.feed, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
                               return <div className="border px-2 py-1">{p.feed || '-'}</div>;
                           }
                       },
                       {
-                          id: 'coolantRatio', header: "Coolant", accessorFn: (p, index) => p?.coolantRatio, cell: ({ row: tableRow }) => {
+                          id: 'coolantRatio', header: "Coolant", accessorFn: (p) => p?.coolantRatio, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
                               return <div className="border px-2 py-1">{p.coolantRatio || '-'}</div>;
                           }
                       },
                       {
-                          id: 'checkPressure', header: "Check Pressure", accessorFn: (p, index) => p?.checkPressure, cell: ({ row: tableRow }) => {
+                          id: 'checkPressure', header: "Check Pressure", accessorFn: (p) => p?.checkPressure, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
                               return <div className="border px-2 py-1">{p.checkPressure || '-'}</div>;
                           }
                       },
                       {
-                          id: 'remarks', header: "Remarks", accessorFn: (p, index) => p?.remarks, cell: ({ row: tableRow }) => {
+                          id: 'remarks', header: "Remarks", accessorFn: (p) => p?.remarks, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
                               return <div className="border px-2 py-1">{p.remarks || '-'}</div>;
                           }
@@ -320,43 +320,43 @@ export default function SettingApprovalReport() {
                 <div className="overflow-x-auto mt-3">
                   <DataTable<NonNullable<NonNullable<typeof viewItem>['productParams']>[number], unknown> tableId="pages-quality-setting-approval-report-detail-viewitem-productparams" data={viewItem.productParams ?? []} columns={[
                       {
-                          id: 'seqNo', header: "Seq", accessorFn: (p, index) => p?.seqNo, cell: ({ row: tableRow }) => {
+                          id: 'seqNo', header: "Seq", accessorFn: (p) => p?.seqNo, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
                               return <div className="border px-2 py-1 text-center">{p.seqNo}</div>;
                           }
                       },
                       {
-                          id: 'productCharacteristic', header: "Characteristic", accessorFn: (p, index) => p?.productCharacteristic, cell: ({ row: tableRow }) => {
+                          id: 'productCharacteristic', header: "Characteristic", accessorFn: (p) => p?.productCharacteristic, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
                               return <div className="border px-2 py-1">{p.productCharacteristic || '-'}</div>;
                           }
                       },
                       {
-                          id: 'productSpecification', header: "Specification", accessorFn: (p, index) => p?.productSpecification, cell: ({ row: tableRow }) => {
+                          id: 'productSpecification', header: "Specification", accessorFn: (p) => p?.productSpecification, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
                               return <div className="border px-2 py-1">{p.productSpecification || '-'}</div>;
                           }
                       },
                       {
-                          id: 'toleranceUpperMm', header: "Upper limit", accessorFn: (p, index) => p?.toleranceUpperMm, cell: ({ row: tableRow }) => {
+                          id: 'toleranceUpperMm', header: "Upper limit", accessorFn: (p) => p?.toleranceUpperMm, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
                               return <div className="border px-2 py-1">{p.toleranceUpperMm ?? '-'}</div>;
                           }, meta: { filterType: 'number' }
                       },
                       {
-                          id: 'toleranceLowerMm', header: "Lower limit", accessorFn: (p, index) => p?.toleranceLowerMm, cell: ({ row: tableRow }) => {
+                          id: 'toleranceLowerMm', header: "Lower limit", accessorFn: (p) => p?.toleranceLowerMm, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
                               return <div className="border px-2 py-1">{p.toleranceLowerMm ?? '-'}</div>;
                           }, meta: { filterType: 'number' }
                       },
                       {
-                          id: 'instrument', header: "Instrument", accessorFn: (p, index) => p?.instrument, cell: ({ row: tableRow }) => {
+                          id: 'instrument', header: "Instrument", accessorFn: (p) => p?.instrument, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
                               return <div className="border px-2 py-1">{p.instrument || '-'}</div>;
                           }
                       },
                       {
-                          id: 'column6', header: "Result", accessorFn: (p, index) => { const result: 'OK' | 'NG' | null = p?.result ?? null; return result; }, cell: ({ row: tableRow }) => {
+                          id: 'column6', header: "Result", accessorFn: (p) => { const result: 'OK' | 'NG' | null = p?.result ?? null; return result; }, cell: ({ row: tableRow }) => {
                               const p = tableRow.original;
                               const result: 'OK' | 'NG' | null = p.result ?? null;
                               return <div className={['border px-2 py-1 text-center font-bold', result === 'OK' ? 'text-green-600' : result === 'NG' ? 'text-red-600' : 'text-muted-foreground'].join(' ')}>{result ?? '-'}</div>;

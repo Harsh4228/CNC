@@ -51,31 +51,31 @@ export default function ScrapOrderDetail() {
         <p className="border-b px-4 py-2 text-sm font-medium">Expected per order line</p>
         <DataTable<NonNullable<NonNullable<typeof data>['lines']>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-scrap-scrap-order-detail-detail-1" data={data.lines ?? []} columns={[
             {
-                id: 'itemName', header: "Item", accessorFn: (l, index) => [l?.itemName, l?.itemCode]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                id: 'itemName', header: "Item", accessorFn: (l) => [l?.itemName, l?.itemCode]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                     const l = row.original;
                     return <div className="px-4 py-2"><p className="font-medium">{l.itemName}</p><p className="font-mono text-xs text-muted-foreground">{l.itemCode}</p></div>;
                 }
             },
             {
-                id: 'qty', header: "Qty", accessorFn: (l, index) => l?.qty, meta: { filterType: 'number' }, cell: ({ row }) => {
+                id: 'qty', header: "Qty", accessorFn: (l) => l?.qty, meta: { filterType: 'number' }, cell: ({ row }) => {
                     const l = row.original;
                     return <div className="px-4 py-2 text-right">{l.qty.toLocaleString('en-IN')}</div>;
                 }
             },
             {
-                id: 'scrapKgPerPiece', header: "Scrap / piece", accessorFn: (l, index) => l?.scrapKgPerPiece === null ? '-' : `${l?.scrapKgPerPiece} kg`, cell: ({ row }) => {
+                id: 'scrapKgPerPiece', header: "Scrap / piece", accessorFn: (l) => l?.scrapKgPerPiece === null ? '-' : `${l?.scrapKgPerPiece} kg`, cell: ({ row }) => {
                     const l = row.original;
                     return <div className="px-4 py-2 text-right">{l.scrapKgPerPiece === null ? '-' : `${l.scrapKgPerPiece} kg`}</div>;
                 }
             },
             {
-                id: 'expectedKg', header: "Expected", accessorFn: (l, index) => l?.expectedKg === null ? '-' : kg(l?.expectedKg), cell: ({ row }) => {
+                id: 'expectedKg', header: "Expected", accessorFn: (l) => l?.expectedKg === null ? '-' : kg(l?.expectedKg), cell: ({ row }) => {
                     const l = row.original;
                     return <div className="px-4 py-2 text-right font-semibold">{l.expectedKg === null ? '-' : kg(l.expectedKg)}</div>;
                 }
             },
             {
-                id: 'gap', header: "Scrap type", accessorFn: (l, index) => l?.gap, cell: ({ row }) => {
+                id: 'gap', header: "Scrap type", accessorFn: (l) => l?.gap, cell: ({ row }) => {
                     const l = row.original;
                     return <div className="px-4 py-2">{l.gap
                             ? <span className="flex items-center gap-1 text-xs text-amber-700"><AlertTriangle className="h-3 w-3 shrink-0"/>{l.gap}</span>
@@ -92,31 +92,31 @@ export default function ScrapOrderDetail() {
         ) : (
           <DataTable<NonNullable<NonNullable<typeof data>['produced']>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-scrap-scrap-order-detail-detail-2" data={data.produced ?? []} columns={[
               {
-                  id: 'createdAt', header: "When", accessorFn: (p, index) => p?.createdAt, meta: { filterType: 'date' }, cell: ({ row }) => {
+                  id: 'createdAt', header: "When", accessorFn: (p) => p?.createdAt, meta: { filterType: 'date' }, cell: ({ row }) => {
                       const p = row.original;
                       return <div className="whitespace-nowrap px-4 py-2 text-xs">{formatDateTime(p.createdAt)}</div>;
                   }
               },
               {
-                  id: 'woNo', header: "Work order", accessorFn: (p, index) => [p?.woNo, p?.itemCode]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                  id: 'woNo', header: "Work order", accessorFn: (p) => [p?.woNo, p?.itemCode]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                       const p = row.original;
                       return <div className="px-4 py-2 font-mono text-xs">{p.woNo ?? '-'}<p className="text-muted-foreground">{p.itemCode}</p></div>;
                   }
               },
               {
-                  id: 'source', header: "From", accessorFn: (p, index) => [p.source ? SOURCE_LABEL[p.source] : '-', Number(p.pieces)].filter(value => value !== null && value !== undefined).join(' '), cell: ({ row }) => {
+                  id: 'source', header: "From", accessorFn: (p) => [p.source ? SOURCE_LABEL[p.source] : '-', Number(p.pieces)].filter(value => value !== null && value !== undefined).join(' '), cell: ({ row }) => {
                       const p = row.original;
                       return <div className="px-4 py-2 text-xs">{p.source ? SOURCE_LABEL[p.source] : '-'}{p.pieces ? <span className="text-muted-foreground"> · {Number(p.pieces)} pcs</span> : null}</div>;
                   }
               },
               {
-                  id: 'scrapTypeName', header: "Scrap type", accessorFn: (p, index) => p?.scrapTypeName, cell: ({ row }) => {
+                  id: 'scrapTypeName', header: "Scrap type", accessorFn: (p) => p?.scrapTypeName, cell: ({ row }) => {
                       const p = row.original;
                       return <div className="px-4 py-2">{p.scrapTypeName}</div>;
                   }
               },
               {
-                  id: 'qtyKg', header: "Qty", accessorFn: (p, index) => p?.qtyKg, meta: { filterType: 'number' }, cell: ({ row }) => {
+                  id: 'qtyKg', header: "Qty", accessorFn: (p) => p?.qtyKg, meta: { filterType: 'number' }, cell: ({ row }) => {
                       const p = row.original;
                       return <div className="px-4 py-2 text-right font-semibold">{kg(p.qtyKg)}</div>;
                   }

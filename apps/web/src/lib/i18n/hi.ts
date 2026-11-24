@@ -212,9 +212,6 @@ export const hi: Dictionary = {
   'task.breakdown': 'ब्रेकडाउन',
   'task.startTask': 'टास्क चालू करें',
   'task.startOnWhich': '{task} किस मशीन पर चालू करें?',
-  'task.confirmOkTitle': '{n} पीस OK दर्ज करें?',
-  'task.confirmOkBtn': '{n} पीस OK',
-  'task.confirmOkHint': 'Op {op} पर OK दर्ज होंगे — फिर अगले ऑपरेशन के लिए तैयार.',
 
   'more.title': 'क्या करना है?',
   'more.break': 'ब्रेक लें',

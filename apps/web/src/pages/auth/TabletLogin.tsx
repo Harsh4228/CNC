@@ -52,6 +52,8 @@ function TabletSignIn({ companyName, onChangeCompany }: { companyName: string; o
       .then(setMachines)
       .catch(() => setFetchError(t('login.machinesFailed')))
       .finally(() => setMachinesLoading(false))
+    // Once when the screen opens; a language switch must not reload the list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {

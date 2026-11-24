@@ -226,7 +226,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
     enabled: !!revId,
     retry: false,
   })
-  const dims: Dim[] = ext?.dimensions ?? []
+  const dims: Dim[] = useMemo(() => ext?.dimensions ?? [], [ext])
   const titleBlock = ext?.extraction
   const checks: { total: number; verified: number; unverified: number; messages: string[]; readyForApproval: boolean } | undefined = ext?.checks
 

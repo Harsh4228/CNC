@@ -143,13 +143,13 @@ function PieceView({ h }: { h: PieceHistory }) {
         <CardContent className="overflow-x-auto">
           <DataTable<NonNullable<NonNullable<typeof h>['operations']>[number], unknown> tableId="pages-quality-piece-records-detail-h-operations" data={h.operations ?? []} columns={[
               {
-                  id: 'sequence', header: "Step", accessorFn: (o, index) => o?.sequence, cell: ({ row: tableRow }) => {
+                  id: 'sequence', header: "Step", accessorFn: (o) => o?.sequence, cell: ({ row: tableRow }) => {
                       const o = tableRow.original;
                       return <div className="py-2">{o.sequence}</div>;
                   }
               },
               {
-                  id: 'jobCardId', header: "Operation", accessorFn: (o, index) => [o?.operationName ?? `Op ${o?.sequence}`, o?.jcNo, o?.isExternal ? ' · outsourced' : '']?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                  id: 'jobCardId', header: "Operation", accessorFn: (o) => [o?.operationName ?? `Op ${o?.sequence}`, o?.jcNo, o?.isExternal ? ' · outsourced' : '']?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
                       const o = tableRow.original;
                       return <div className="py-2">{o.jobCardId
                               ? <Link to={`/production/job-cards/${o.jobCardId}`} className="text-primary hover:underline">{o.operationName ?? `Op ${o.sequence}`}</Link>
@@ -157,19 +157,19 @@ function PieceView({ h }: { h: PieceHistory }) {
                   }
               },
               {
-                  id: 'status', header: "Result", accessorFn: (o, index) => [o?.status, o?.rejectReason]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                  id: 'status', header: "Result", accessorFn: (o) => [o?.status, o?.rejectReason]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
                       const o = tableRow.original;
                       return <div className="py-2">{o.status ? <Badge variant={statusVariant(o.status) as any}>{o.status.replace('_', ' ')}</Badge> : <span className="text-muted-foreground">—</span>}{o.rejectReason && <span className="block text-xs text-destructive">{o.rejectReason.replace(/_/g, ' ')}</span>}</div>;
                   }
               },
               {
-                  id: 'operatorName', header: "Operator · machine", accessorFn: (o, index) => [o?.operatorName, o?.machineName]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
+                  id: 'operatorName', header: "Operator · machine", accessorFn: (o) => [o?.operatorName, o?.machineName]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
                       const o = tableRow.original;
                       return <div className="py-2">{o.operatorName ?? '—'}<span className="block text-xs text-muted-foreground">{o.machineName ?? ''}</span></div>;
                   }
               },
               {
-                  id: 'completedAt', header: "Finished", accessorFn: (o, index) => o?.completedAt, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                  id: 'completedAt', header: "Finished", accessorFn: (o) => o?.completedAt, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
                       const o = tableRow.original;
                       return <div className="py-2 text-xs">{o.completedAt ? formatDateTime(o.completedAt) : '—'}</div>;
                   }
@@ -195,37 +195,37 @@ function PieceView({ h }: { h: PieceHistory }) {
           <CardContent className="overflow-x-auto">
             <DataTable<NonNullable<NonNullable<typeof h>['measurements']>[number], unknown> tableId="pages-quality-piece-records-detail-2" data={h.measurements ?? []} columns={[
                 {
-                    id: 'balloonNo', header: "Balloon", accessorFn: (m, index) => m?.balloonNo, cell: ({ row }) => {
+                    id: 'balloonNo', header: "Balloon", accessorFn: (m) => m?.balloonNo, cell: ({ row }) => {
                         const m = row.original;
                         return <div className="py-1.5 font-mono">{m.balloonNo ?? '—'}</div>;
                     }
                 },
                 {
-                    id: 'characteristic', header: "Characteristic", accessorFn: (m, index) => m?.characteristic, cell: ({ row }) => {
+                    id: 'characteristic', header: "Characteristic", accessorFn: (m) => m?.characteristic, cell: ({ row }) => {
                         const m = row.original;
                         return <div className="py-1.5">{m.characteristic}</div>;
                     }
                 },
                 {
-                    id: 'lowerLimit', header: "Limits", accessorFn: (m, index) => `${m?.lowerLimit ?? '−∞'} – ${m?.upperLimit ?? '∞'}`, cell: ({ row }) => {
+                    id: 'lowerLimit', header: "Limits", accessorFn: (m) => `${m?.lowerLimit ?? '−∞'} – ${m?.upperLimit ?? '∞'}`, cell: ({ row }) => {
                         const m = row.original;
                         return <div className="py-1.5 text-xs">{m.lowerLimit !== null || m.upperLimit !== null ? `${m.lowerLimit ?? '−∞'} – ${m.upperLimit ?? '∞'}` : m.nominal ?? '—'}{m.unit ?? ''}</div>;
                     }, meta: { filterType: 'number' }
                 },
                 {
-                    id: 'measured', header: "Measured", accessorFn: (m, index) => m?.measured ?? m?.measuredText, cell: ({ row }) => {
+                    id: 'measured', header: "Measured", accessorFn: (m) => m?.measured ?? m?.measuredText, cell: ({ row }) => {
                         const m = row.original;
                         return <div className="py-1.5 text-right font-mono">{m.measured ?? m.measuredText ?? '—'}</div>;
                     }, meta: { filterType: 'number' }
                 },
                 {
-                    id: 'result', header: "Result", accessorFn: (m, index) => m?.result, cell: ({ row }) => {
+                    id: 'result', header: "Result", accessorFn: (m) => m?.result, cell: ({ row }) => {
                         const m = row.original;
                         return <div className="py-1.5">{m.result ? <Badge variant={statusVariant(m.result) as any}>{m.result}</Badge> : '—'}</div>;
                     }
                 },
                 {
-                    id: 'measuredAt', header: "Recorded", accessorFn: (m, index) => m?.measuredAt, cell: ({ row }) => {
+                    id: 'measuredAt', header: "Recorded", accessorFn: (m) => m?.measuredAt, cell: ({ row }) => {
                         const m = row.original;
                         return <div className="py-1.5 text-xs text-muted-foreground">{formatDateTime(m.measuredAt)}· {m.source === 'UPLOAD' ? 'report' : 'typed'}</div>;
                     }, meta: { filterType: 'date' }

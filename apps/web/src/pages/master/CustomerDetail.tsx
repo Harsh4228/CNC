@@ -6,10 +6,10 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { isAfter } from 'date-fns'
 import {
-  Mail, Phone, MapPin, CreditCard, Building,
-  FileText, AlertTriangle, Receipt, TrendingUp, Package,
-  Truck, Factory, ShoppingCart, Plus, CheckCircle2, Clock,
-  AlertCircle, DollarSign, BarChart3, ChevronRight, ExternalLink,
+  Mail, Phone, CreditCard, Building,
+  FileText, AlertTriangle, Receipt, TrendingUp, 
+  Factory, ShoppingCart, Plus, 
+  AlertCircle, DollarSign, ChevronRight, ExternalLink,
   FilePlus, BadgeAlert,
 } from 'lucide-react'
 import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
@@ -26,7 +26,7 @@ import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
-import { masterApi, salesApi, financeApi } from '@/lib/api'
+import { masterApi, financeApi } from '@/lib/api'
 import { formatDate, formatCurrency, cn } from '@/lib/utils'
 import { toast } from '@/components/ui/use-toast'
 import { ColumnDef } from '@tanstack/react-table'

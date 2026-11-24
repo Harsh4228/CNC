@@ -4,9 +4,9 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { onlineManager, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import {
-  AlertCircle, AlertOctagon, Keyboard, Ruler, ArrowLeft, ArrowRightLeft, Calendar, Check, CheckCircle2, Clipboard,
-  Coffee, Cpu, Droplets, Layers, Lock, LogOut, OctagonX, Pause, Play, RotateCcw,
-  MoreHorizontal, Square, Truck, UserCheck, Wrench, X, Zap, Maximize2,
+  AlertCircle, AlertOctagon, Keyboard, Ruler, ArrowLeft, ArrowRightLeft, CheckCircle2, Clipboard,
+  Coffee, Cpu, Droplets, Lock, LogOut, OctagonX, Pause, Play, RotateCcw,
+  MoreHorizontal, Square, Truck, UserCheck, Wrench, Zap, Maximize2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/shared/Modal'
@@ -18,7 +18,6 @@ import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
 import type { DowntimeReason, MyQueue, PieceResult, PieceResultResponse, StateTotals, TaskDetail, TaskPiece, TaskPieceState, TaskStatus } from '@/types/production'
-import { PiecePicker } from '@/components/shopfloor/task/PiecePicker'
 import { TaskTimers } from '@/components/shopfloor/task/TaskTimers'
 import { FirstOffBanner } from '@/components/shopfloor/task/FirstOffBanner'
 import { TrialBanner } from '@/components/shopfloor/task/TrialBanner'
@@ -34,14 +33,12 @@ import { HandoverDialog } from '@/components/shopfloor/task/HandoverDialog'
 import { UrgentStopDialog } from '@/components/shopfloor/task/UrgentStopDialog'
 import { PreemptDialog } from '@/components/shopfloor/task/PreemptDialog'
 import { FinishTaskDialog } from '@/components/shopfloor/task/FinishTaskDialog'
-import { JobFacts, JobInfoPanel } from '@/components/shopfloor/task/JobInfoPanel'
-import { FirstOffBadge, PriorityBadge, TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
+import { JobFacts } from '@/components/shopfloor/task/JobInfoPanel'
+import { TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
 import {
-  SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, compactNos, errMsg, quickPiece, recordPiece, timerMutationKey, timerScope, type TaskLivePayload,
+  SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, errMsg, quickPiece, timerMutationKey, timerScope, type TaskLivePayload,
 } from '@/components/shopfloor/task/taskUi'
 
-/** OK above this many pieces asks for a confirmation */
-const CONFIRM_OK_OVER = 20
 const WO_BLOCKED: Record<string, MessageKey> = {
   PLANNED: 'task.wo.PLANNED', ON_HOLD: 'task.wo.ON_HOLD', CANCELLED: 'task.wo.CANCELLED', CLOSED: 'task.wo.CLOSED', COMPLETED: 'task.wo.COMPLETED',
 }
@@ -106,7 +103,8 @@ function ArcGauge({ pct, running, paused }: { pct: number; running: boolean; pau
 // ── Timer display ─────────────────────────────────────────────────────────────
 
 function useElapsedTimer(startedAt: string | null | undefined, active: boolean): string {
-  const [tick, setTick] = useState(0)
+  // Re-renders every second so the shown time moves
+  const [, setTick] = useState(0)
   useEffect(() => {
     if (!active || !startedAt) return
     const id = setInterval(() => setTick((n) => n + 1), 1000)
@@ -164,7 +162,7 @@ function TaskScreen({ id }: { id: string | undefined }) {
 
   // ── Selection ──
   const [selected, setSelected] = useState<string[]>([])
-  const pieces = data?.pieces ?? []
+  const pieces = useMemo(() => data?.pieces ?? [], [data])
   const pieceById = useMemo(() => new Map(pieces.map((p) => [p.id, p])), [pieces])
   useEffect(() => {
     setSelected((s) => {
@@ -173,9 +171,6 @@ function TaskScreen({ id }: { id: string | undefined }) {
     })
   }, [pieceById])
   const selPieces = selected.map((pid) => pieceById.get(pid)).filter((p): p is TaskPiece => !!p && SELECTABLE.includes(p.state) && !p.lockedReason)
-  const singlePiece = selPieces.length === 1 ? selPieces[0] : null
-  const [lastResult, setLastResult] = useState<string | null>(null)
-  useEffect(() => { if (selected.length) setLastResult(null) }, [selected.length])
 
   // Count verification state
   const [countVerified, setCountVerified] = useState(false)
@@ -186,13 +181,11 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const [pauseReason, setPauseReason] = useState<DowntimeReason | ''>('')
   const [finishOpen, setFinishOpen] = useState(false)
   const [rejectOpen, setRejectOpen] = useState(false)
-  const [confirmOk, setConfirmOk] = useState(false)
   const [breakOpen, setBreakOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [handoverOpen, setHandoverOpen] = useState(false)
   const [urgentOpen, setUrgentOpen] = useState(false)
   const [preemptOpen, setPreemptOpen] = useState(false)
-  const [piecesOpen, setPiecesOpen] = useState(false)
   // Calculator screen: type a piece's readings
   const [measureOpen, setMeasureOpen] = useState(false)
   // +1: "how many pieces done?"
@@ -268,7 +261,6 @@ function TaskScreen({ id }: { id: string | undefined }) {
       const r = answer
       const text = `${t.p('task.piecesStarted', r.started)}${r.skipped ? ` · ${t('task.skippedInProcess', { n: r.skipped })}` : ''}`
       toast({ title: text })
-      setLastResult(text)
       void refresh()
     },
     onError: (e) => { toast({ title: t('task.cannotStartPieces'), description: errMsg(e), variant: 'destructive' }); refresh() },
@@ -299,10 +291,9 @@ function TaskScreen({ id }: { id: string | undefined }) {
     },
     onSuccess: (answer) => {
       setRejectOpen(false)
-      setConfirmOk(false)
       setSelected([])
       // Saved on the tablet: the screen already shows the result; the server gets it when the network is back
-      if (isQueued(answer)) { setLastResult(t('outbox.saved')); return }
+      if (isQueued(answer)) return
       const r: PieceResultResponse = answer
       const parts = [
         r.skipped ? t('task.skippedRecorded', { n: r.skipped }) : null,
@@ -311,7 +302,6 @@ function TaskScreen({ id }: { id: string | undefined }) {
       ].filter(Boolean)
       const title = t.p(r.result === 'OK' ? 'task.piecesOk' : r.result === 'REJECTED' ? 'task.piecesRejected' : 'task.piecesRework', r.changed)
       toast({ title, description: parts.join(' · ') || undefined })
-      setLastResult([title, ...parts].join(' · '))
       void refresh()
     },
     onError: (e, _v, ctx) => {
@@ -377,7 +367,6 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const myQueue = qc.getQueryData<MyQueue>(['my-queue'])
   const myMachineIds = (myQueue?.machines ?? []).map((g) => g.machine?.id).filter((x): x is string => !!x)
 
-  const startable = selPieces.filter((p) => STARTABLE.includes(p.state))
   const selNos = selPieces.map((p) => p.pieceNo)
   const anyBusy = startPiecesMutation.isPending || resultMutation.isPending || firstOffMutation.isPending
     || startMutation.isPending || pauseMutation.isPending || resumeMutation.isPending || timerBusy
@@ -386,12 +375,6 @@ function TaskScreen({ id }: { id: string | undefined }) {
   const remaining = counts.ready + counts.waiting + counts.inProcess + counts.rework + counts.atVendor
   const planned = Math.max(counts.planned, 1)
   const pct = Math.round((counts.ok / planned) * 100)
-
-  const recordOk = () => {
-    if (!selPieces.length) return
-    if (selPieces.length > CONFIRM_OK_OVER) setConfirmOk(true)
-    else resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'OK' })
-  }
 
   // +1 quick action
   // +1: asks how many pieces are done, then records that many OK (pieces in process first, then the next ready ones)
@@ -1183,19 +1166,6 @@ function TaskScreen({ id }: { id: string | undefined }) {
         />
         <InsertChangeDialog open={insertChangeOpen} onClose={() => setInsertChangeOpen(false)} />
         <FluidOilDialog open={fluidOilOpen} onClose={() => setFluidOilOpen(false)} />
-        <Modal open={confirmOk} onOpenChange={setConfirmOk} size="sm" title={t('task.confirmOkTitle', { n: selPieces.length })}
-          footer={<>
-            <Button variant="outline" className="h-12 px-6" onClick={() => setConfirmOk(false)} disabled={resultMutation.isPending}>{t('common.cancel')}</Button>
-            <Button className="h-12 bg-emerald-600 px-6 text-base text-white hover:bg-emerald-700" disabled={resultMutation.isPending}
-              onClick={() => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'OK' })}>
-              <Check className="mr-2 h-5 w-5" />{resultMutation.isPending ? t('common.saving') : t('task.confirmOkBtn', { n: selPieces.length })}
-            </Button>
-          </>}>
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
-            <p className="font-semibold">{t('common.pieces', { nos: compactNos(selNos, 20) })}</p>
-            <p className="mt-1">{t('task.confirmOkHint', { op: task.sequence })}</p>
-          </div>
-        </Modal>
       </>
     )
   }

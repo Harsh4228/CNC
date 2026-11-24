@@ -97,7 +97,7 @@ export default function FirstOffRequests() {
             <div className="overflow-x-auto">
               <DataTable<NonNullable<typeof data>[number], unknown> error={error ? String(error) : undefined} onRetry={() => { void refetch() }} tableId="pages-quality-first-off-requests-detail-1" data={data ?? []} columns={[
                   {
-                      id: 'requestedAt', header: "Waiting", accessorFn: (r, index) => [waitingFor(r?.requestedAt, now), r?.requestedAt]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                      id: 'requestedAt', header: "Waiting", accessorFn: (r) => [waitingFor(r?.requestedAt, now), r?.requestedAt]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                           const r = row.original;
                           const mins = minutesSince(r.requestedAt, now);
                           return <div className="whitespace-nowrap"><span className={cn('inline-flex items-center gap-1 font-semibold', mins >= 30 ? 'text-red-700' : mins >= 15 ? 'text-amber-700' : 'text-foreground')}>
@@ -106,19 +106,19 @@ export default function FirstOffRequests() {
                       }
                   },
                   {
-                      id: 'itemCode', header: "Item", accessorFn: (r, index) => [r?.itemCode, r?.itemName, ` · Dwg ${r?.drawingNo}`]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                      id: 'itemCode', header: "Item", accessorFn: (r) => [r?.itemCode, r?.itemName, ` · Dwg ${r?.drawingNo}`]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                           const r = row.original;
                           return <div><span className="font-mono text-sm font-medium">{r.itemCode ?? '—'}</span><span className="block text-xs text-muted-foreground">{r.itemName ?? ''}{r.drawingNo ? ` · Dwg ${r.drawingNo}` : ''}</span></div>;
                       }
                   },
                   {
-                      id: 'woId', header: "Work order", accessorFn: (r, index) => [r?.woNo, r?.taskNo, ` · ${r?.lotNo}`]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                      id: 'woId', header: "Work order", accessorFn: (r) => [r?.woNo, r?.taskNo, ` · ${r?.lotNo}`]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                           const r = row.original;
                           return <div className="whitespace-nowrap"><Link to={`/production/work-orders/${r.woId}`} className="font-mono text-sm font-medium text-primary hover:underline">{r.woNo}</Link><span className="block text-xs text-muted-foreground">{r.taskNo}{r.lotNo ? ` · ${r.lotNo}` : ''}</span></div>;
                       }
                   },
                   {
-                      id: 'operationId', header: "Operation", accessorFn: (r, index) => [r?.sequence, ` ${r?.operationName}`, r?.jcNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                      id: 'operationId', header: "Operation", accessorFn: (r) => [r?.sequence, ` ${r?.operationName}`, r?.jcNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                           const r = row.original;
                           return <div><Link to={`/production/job-cards/${r.operationId}`} className="text-sm font-medium text-primary hover:underline">
                                           Op {r.sequence}{r.operationName ? ` ${r.operationName}` : ''}
@@ -126,7 +126,7 @@ export default function FirstOffRequests() {
                       }
                   },
                   {
-                      id: 'machine', header: "Machine", accessorFn: (r, index) => [r?.machine?.code ?? r?.machine?.name, r?.machine?.name]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                      id: 'machine', header: "Machine", accessorFn: (r) => [r?.machine?.code ?? r?.machine?.name, r?.machine?.name]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                           const r = row.original;
                           return <div className="text-sm">{r.machine ? (<>
                                             <span className="font-medium">{r.machine.code ?? r.machine.name}</span>
@@ -141,7 +141,7 @@ export default function FirstOffRequests() {
                       }
                   },
                   {
-                      id: 'piece', header: "First piece", accessorFn: (r, index) => [r?.piece?.serialNo, `Open report ${r?.approvalNo ?? ''}`.trim(), r?.trialQty]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                      id: 'piece', header: "First piece", accessorFn: (r) => [r?.piece?.serialNo, `Open report ${r?.approvalNo ?? ''}`.trim(), r?.trialQty]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                           const r = row.original;
                           return <div className="whitespace-nowrap">{r.piece?.serialNo ? (<Link to={`/quality/pieces?serial=${encodeURIComponent(r.piece.serialNo)}`} className="font-mono text-sm text-primary hover:underline">
                                             {r.piece.serialNo}

@@ -28,6 +28,7 @@ export function useSocket() {
     const socket = socketRef.current
 
     // Console traces in development only (an office PC / tablet runs for days)
+    // eslint-disable-next-line no-console -- development-only trace
     const debug = import.meta.env.DEV ? (...args: unknown[]) => console.log('[Socket]', ...args) : null
 
     if (debug) {

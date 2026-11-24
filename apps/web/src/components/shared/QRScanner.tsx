@@ -39,7 +39,7 @@ export function QRScanner({ onScan, onError }: QRScannerProps) {
       )
       setIsScanning(true)
       setCameraError(false)
-    } catch (err) {
+    } catch {
       setCameraError(true)
       onError?.('Camera not available')
     }

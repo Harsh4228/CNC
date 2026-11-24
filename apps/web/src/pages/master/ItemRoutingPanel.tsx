@@ -21,7 +21,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  ChevronDown, ChevronRight, X, Check,
+  ChevronDown, ChevronRight, Check,
   GitBranch, Wrench, Gauge, BookOpen, Star, History,
   Cpu, Ruler, Sparkles, FileCode, ClipboardCheck, Printer,
 } from 'lucide-react'
@@ -262,69 +262,69 @@ function OperationCard({
               <div className="overflow-x-auto">
                 <DataTable<NonNullable<typeof dimensions>[number], unknown> tableId="pages-master-item-routing-panel-detail-1" data={dimensions ?? []} columns={[
                     {
-                        id: 'isCritical', header: "#", accessorFn: (dim, index) => [dim?.isCritical && <Star className="inline h-3 w-3 fill-amber-400 text-amber-400 mr-0.5"/>, dim?.balloonNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                        id: 'isCritical', header: "#", accessorFn: (dim) => [dim?.isCritical && <Star className="inline h-3 w-3 fill-amber-400 text-amber-400 mr-0.5"/>, dim?.balloonNo]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                             const dim = row.original;
                             return <div className="py-1 font-mono">{dim.isCritical && <Star className="inline h-3 w-3 fill-amber-400 text-amber-400 mr-0.5"/>}{dim.balloonNo ?? '—'}</div>;
                         }
                     },
                     {
-                        id: 'dimensionName', header: "Feature", accessorFn: (dim, index) => dim?.dimensionName, cell: ({ row }) => {
+                        id: 'dimensionName', header: "Feature", accessorFn: (dim) => dim?.dimensionName, cell: ({ row }) => {
                             const dim = row.original;
                             return <div className="py-1 font-medium">{dim.dimensionName}</div>;
                         }
                     },
                     {
-                        id: 'quantity', header: "Qty", accessorFn: (dim, index) => `${dim?.quantity}X`, meta: { filterType: 'number' }, cell: ({ row }) => {
+                        id: 'quantity', header: "Qty", accessorFn: (dim) => `${dim?.quantity}X`, meta: { filterType: 'number' }, cell: ({ row }) => {
                             const dim = row.original;
                             return <div className="py-1 text-right font-mono">{dim.quantity > 1 ? `${dim.quantity}X` : '1'}</div>;
                         }
                     },
                     {
-                        id: 'dimensionType', header: "Type", accessorFn: (dim, index) => dim?.dimensionType, cell: ({ row }) => {
+                        id: 'dimensionType', header: "Type", accessorFn: (dim) => dim?.dimensionType, cell: ({ row }) => {
                             const dim = row.original;
                             return <div className="py-1"><Badge variant="outline" className="text-2xs px-1 py-0">{dim.dimensionType}</Badge></div>;
                         }
                     },
                     {
-                        id: 'nominalValue', header: "Nominal", accessorFn: (dim, index) => dim?.nominalValue, cell: ({ row }) => {
+                        id: 'nominalValue', header: "Nominal", accessorFn: (dim) => dim?.nominalValue, cell: ({ row }) => {
                             const dim = row.original;
                             return <div className="py-1 text-right font-mono">{dim.nominalValue ?? '—'}</div>;
                         }, meta: { filterType: 'number' }
                     },
                     {
-                        id: 'toleranceText', header: "+Tol", accessorFn: (dim, index) => dim?.toleranceText ?? dim?.tolerancePlus, cell: ({ row }) => {
+                        id: 'toleranceText', header: "+Tol", accessorFn: (dim) => dim?.toleranceText ?? dim?.tolerancePlus, cell: ({ row }) => {
                             const dim = row.original;
                             return <div className="py-1 text-right font-mono text-muted-foreground">{dim.toleranceText ?? dim.tolerancePlus ?? '—'}</div>;
                         }
                     },
                     {
-                        id: 'limitType', header: "−Tol", accessorFn: (dim, index) => dim?.limitType, cell: ({ row }) => {
+                        id: 'limitType', header: "−Tol", accessorFn: (dim) => dim?.limitType, cell: ({ row }) => {
                             const dim = row.original;
                             return <div className="py-1 text-right font-mono text-muted-foreground">{dim.limitType && dim.limitType !== 'BILATERAL' && dim.limitType !== 'NONE' ? dim.limitType : dim.toleranceMinus ?? '—'}</div>;
                         }
                     },
                     {
-                        id: 'column7', header: "UL", accessorFn: (dim, index) => { const ul = dim?.limitType === 'REF' ? 'REF' : dim?.limitType === 'MIN' ? null : dim?.upperLimit ?? computeLimits(dim?.nominalValue, dim?.tolerancePlus, dim?.toleranceMinus)?.ul; return ul; }, cell: ({ row }) => {
+                        id: 'column7', header: "UL", accessorFn: (dim) => { const ul = dim?.limitType === 'REF' ? 'REF' : dim?.limitType === 'MIN' ? null : dim?.upperLimit ?? computeLimits(dim?.nominalValue, dim?.tolerancePlus, dim?.toleranceMinus)?.ul; return ul; }, cell: ({ row }) => {
                             const dim = row.original;
                             const ul = dim.limitType === 'REF' ? 'REF' : dim.limitType === 'MIN' ? null : dim.upperLimit ?? computeLimits(dim.nominalValue, dim.tolerancePlus, dim.toleranceMinus).ul;
                             return <div className="py-1 text-right font-mono text-green-700">{ul ?? '—'}</div>;
                         }
                     },
                     {
-                        id: 'column8', header: "LL", accessorFn: (dim, index) => { const ll = dim?.limitType === 'REF' ? 'REF' : dim?.limitType === 'MAX' ? null : dim?.lowerLimit ?? computeLimits(dim?.nominalValue, dim?.tolerancePlus, dim?.toleranceMinus)?.ll; return ll; }, cell: ({ row }) => {
+                        id: 'column8', header: "LL", accessorFn: (dim) => { const ll = dim?.limitType === 'REF' ? 'REF' : dim?.limitType === 'MAX' ? null : dim?.lowerLimit ?? computeLimits(dim?.nominalValue, dim?.tolerancePlus, dim?.toleranceMinus)?.ll; return ll; }, cell: ({ row }) => {
                             const dim = row.original;
                             const ll = dim.limitType === 'REF' ? 'REF' : dim.limitType === 'MAX' ? null : dim.lowerLimit ?? computeLimits(dim.nominalValue, dim.tolerancePlus, dim.toleranceMinus).ll;
                             return <div className="py-1 text-right font-mono text-red-700">{ll ?? '—'}</div>;
                         }
                     },
                     {
-                        id: 'unit', header: "Unit", accessorFn: (dim, index) => dim?.unit, cell: ({ row }) => {
+                        id: 'unit', header: "Unit", accessorFn: (dim) => dim?.unit, cell: ({ row }) => {
                             const dim = row.original;
                             return <div className="py-1 text-muted-foreground">{dim.unit ?? '—'}</div>;
                         }
                     },
                     {
-                        id: 'measuringInstrument', header: "Instrument", accessorFn: (dim, index) => dim?.measuringInstrument, cell: ({ row }) => {
+                        id: 'measuringInstrument', header: "Instrument", accessorFn: (dim) => dim?.measuringInstrument, cell: ({ row }) => {
                             const dim = row.original;
                             return <div className="py-1 text-muted-foreground">{dim.measuringInstrument ?? '—'}</div>;
                         }
@@ -343,49 +343,49 @@ function OperationCard({
               <div className="overflow-x-auto">
                 <DataTable<NonNullable<NonNullable<typeof op>['tools']>[number], unknown> tableId="pages-master-item-routing-panel-detail-2" data={op.tools ?? []} columns={[
                     {
-                        id: 'toolPosition', header: "Pos.", accessorFn: (t, index) => t?.toolPosition, cell: ({ row }) => {
+                        id: 'toolPosition', header: "Pos.", accessorFn: (t) => t?.toolPosition, cell: ({ row }) => {
                             const t = row.original;
                             return <div className="py-1 font-mono">{t.toolPosition ?? '—'}</div>;
                         }
                     },
                     {
-                        id: 'tool', header: "Tool", accessorFn: (t, index) => t?.tool?.name, cell: ({ row }) => {
+                        id: 'tool', header: "Tool", accessorFn: (t) => t?.tool?.name, cell: ({ row }) => {
                             const t = row.original;
                             return <div className="py-1 font-medium">{t.tool?.name ?? '—'}</div>;
                         }
                     },
                     {
-                        id: 'tool2', header: "Type", accessorFn: (t, index) => t?.tool?.type, cell: ({ row }) => {
+                        id: 'tool2', header: "Type", accessorFn: (t) => t?.tool?.type, cell: ({ row }) => {
                             const t = row.original;
                             return <div className="py-1 text-muted-foreground">{t.tool?.type ?? '—'}</div>;
                         }
                     },
                     {
-                        id: 'insertGrade', header: "Insert", accessorFn: (t, index) => t?.insert?.code ?? t?.insertGrade, cell: ({ row }) => {
+                        id: 'insertGrade', header: "Insert", accessorFn: (t) => t?.insert?.code ?? t?.insertGrade, cell: ({ row }) => {
                             const t = row.original;
                             return <div className="py-1">{t.insert ? [t.insert.code, t.insert.grade].filter(Boolean).join(' · ') : t.insertGrade ?? '—'}</div>;
                         }
                     },
                     {
-                        id: 'quantity', header: "Qty", accessorFn: (t, index) => t?.quantity, meta: { filterType: 'number' }, cell: ({ row }) => {
+                        id: 'quantity', header: "Qty", accessorFn: (t) => t?.quantity, meta: { filterType: 'number' }, cell: ({ row }) => {
                             const t = row.original;
                             return <div className="py-1 text-right">{t.quantity}</div>;
                         }
                     },
                     {
-                        id: 'expectedLifePieces', header: "Pcs / edge or life", accessorFn: (t, index) => t?.expectedLifePieces, cell: ({ row }) => {
+                        id: 'expectedLifePieces', header: "Pcs / edge or life", accessorFn: (t) => t?.expectedLifePieces, cell: ({ row }) => {
                             const t = row.original;
                             return <div className="py-1 text-right">{t.expectedLifePieces ?? '—'}</div>;
                         }
                     },
                     {
-                        id: 'cuttingSpeedMmin', header: "Speed (m/min)", accessorFn: (t, index) => t?.cuttingSpeedMmin, cell: ({ row }) => {
+                        id: 'cuttingSpeedMmin', header: "Speed (m/min)", accessorFn: (t) => t?.cuttingSpeedMmin, cell: ({ row }) => {
                             const t = row.original;
                             return <div className="py-1 text-right">{t.cuttingSpeedMmin ?? '—'}</div>;
                         }
                     },
                     {
-                        id: 'feedMmRev', header: "Feed (mm/rev)", accessorFn: (t, index) => t?.feedMmRev, cell: ({ row }) => {
+                        id: 'feedMmRev', header: "Feed (mm/rev)", accessorFn: (t) => t?.feedMmRev, cell: ({ row }) => {
                             const t = row.original;
                             return <div className="py-1 text-right">{t.feedMmRev ?? '—'}</div>;
                         }
@@ -404,37 +404,37 @@ function OperationCard({
               <div className="overflow-x-auto">
                 <DataTable<NonNullable<NonNullable<typeof op>['gauges']>[number], unknown> tableId="pages-master-item-routing-panel-detail-3" data={op.gauges ?? []} columns={[
                     {
-                        id: 'gauge', header: "Gauge", accessorFn: (g, index) => g?.gauge?.name, cell: ({ row }) => {
+                        id: 'gauge', header: "Gauge", accessorFn: (g) => g?.gauge?.name, cell: ({ row }) => {
                             const g = row.original;
                             return <div className="py-1 font-medium">{g.gauge?.name ?? '—'}</div>;
                         }
                     },
                     {
-                        id: 'parameter', header: "Parameter", accessorFn: (g, index) => g?.parameter, cell: ({ row }) => {
+                        id: 'parameter', header: "Parameter", accessorFn: (g) => g?.parameter, cell: ({ row }) => {
                             const g = row.original;
                             return <div className="py-1">{g.parameter ?? '—'}</div>;
                         }
                     },
                     {
-                        id: 'nominalMm', header: "Nominal (mm)", accessorFn: (g, index) => g?.nominalMm, cell: ({ row }) => {
+                        id: 'nominalMm', header: "Nominal (mm)", accessorFn: (g) => g?.nominalMm, cell: ({ row }) => {
                             const g = row.original;
                             return <div className="py-1 text-right font-mono">{g.nominalMm ?? '—'}</div>;
                         }, meta: { filterType: 'number' }
                     },
                     {
-                        id: 'tolerancePlusMm', header: "+Tol", accessorFn: (g, index) => `+${g?.tolerancePlusMm}`, cell: ({ row }) => {
+                        id: 'tolerancePlusMm', header: "+Tol", accessorFn: (g) => `+${g?.tolerancePlusMm}`, cell: ({ row }) => {
                             const g = row.original;
                             return <div className="py-1 text-right font-mono text-green-700">{g.tolerancePlusMm != null ? `+${g.tolerancePlusMm}` : '—'}</div>;
                         }
                     },
                     {
-                        id: 'toleranceMinusMm', header: "−Tol", accessorFn: (g, index) => `-${g?.toleranceMinusMm}`, cell: ({ row }) => {
+                        id: 'toleranceMinusMm', header: "−Tol", accessorFn: (g) => `-${g?.toleranceMinusMm}`, cell: ({ row }) => {
                             const g = row.original;
                             return <div className="py-1 text-right font-mono text-red-700">{g.toleranceMinusMm != null ? `-${g.toleranceMinusMm}` : '—'}</div>;
                         }
                     },
                     {
-                        id: 'checkFrequency', header: "Check Freq.", accessorFn: (g, index) => `Every ${g?.checkFrequency} pcs`, cell: ({ row }) => {
+                        id: 'checkFrequency', header: "Check Freq.", accessorFn: (g) => `Every ${g?.checkFrequency} pcs`, cell: ({ row }) => {
                             const g = row.original;
                             return <div className="py-1">{g.checkFrequency ? `Every ${g.checkFrequency} pcs` : '—'}</div>;
                         }

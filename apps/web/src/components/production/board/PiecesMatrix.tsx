@@ -36,7 +36,7 @@ export function PiecesMatrix({ woId }: { woId: string }) {
     refetchInterval: 15_000,
   })
   const ops = data?.operations ?? []
-  const all = data?.pieces ?? []
+  const all = useMemo(() => data?.pieces ?? [], [data])
 
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase()

@@ -122,13 +122,13 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
               <CardContent>
                 <DataTable<NonNullable<NonNullable<typeof r>['byActivity']>[number], unknown> tableId="pages-reports-operator-shift-report-detail-1" data={r.byActivity ?? []} columns={[
                     {
-                        id: 'activity', header: "Activity", accessorFn: (a, index) => a?.activity, cell: ({ row: tableRow }) => {
+                        id: 'activity', header: "Activity", accessorFn: (a) => a?.activity, cell: ({ row: tableRow }) => {
                             const a = tableRow.original;
                             return <div>{words(a.activity)}</div>;
                         }
                     },
                     {
-                        id: 'minutes', header: "Time", accessorFn: (a, index) => a?.minutes, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                        id: 'minutes', header: "Time", accessorFn: (a) => a?.minutes, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
                             const a = tableRow.original;
                             return <div className="text-right">{hm(a.minutes)}</div>;
                         }
@@ -141,25 +141,25 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
               <CardContent>
                 <DataTable<NonNullable<NonNullable<typeof r>['breaks']>[number], unknown> tableId="pages-reports-operator-shift-report-detail-2" data={r.breaks ?? []} columns={[
                     {
-                        id: 'type', header: "Type", accessorFn: (b, index) => b?.type, cell: ({ row: tableRow }) => {
+                        id: 'type', header: "Type", accessorFn: (b) => b?.type, cell: ({ row: tableRow }) => {
                             const b = tableRow.original;
                             return <div>{words(b.type)}</div>;
                         }
                     },
                     {
-                        id: 'start', header: "From", accessorFn: (b, index) => b?.start, cell: ({ row: tableRow }) => {
+                        id: 'start', header: "From", accessorFn: (b) => b?.start, cell: ({ row: tableRow }) => {
                             const b = tableRow.original;
                             return <div>{clock(b.start, tz)}</div>;
                         }
                     },
                     {
-                        id: 'end', header: "To", accessorFn: (b, index) => b?.end, cell: ({ row: tableRow }) => {
+                        id: 'end', header: "To", accessorFn: (b) => b?.end, cell: ({ row: tableRow }) => {
                             const b = tableRow.original;
                             return <div>{b.end ? clock(b.end, tz) : 'on break'}</div>;
                         }
                     },
                     {
-                        id: 'machineRunning', header: "Machine", accessorFn: (b, index) => b?.machineRunning ? 'Kept running' : `Stopped${b?.stopReason ? ` — ${words(b?.stopReason)}` : ''}`, cell: ({ row: tableRow }) => {
+                        id: 'machineRunning', header: "Machine", accessorFn: (b) => b?.machineRunning ? 'Kept running' : `Stopped${b?.stopReason ? ` — ${words(b?.stopReason)}` : ''}`, cell: ({ row: tableRow }) => {
                             const b = tableRow.original;
                             return <div>{b.machineRunning ? 'Kept running' : `Stopped${b.stopReason ? ` — ${words(b.stopReason)}` : ''}`}</div>;
                         }
@@ -174,61 +174,61 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
             <CardContent className="overflow-x-auto">
               <DataTable<NonNullable<NonNullable<typeof r>['jobs']>[number], unknown> tableId="pages-reports-operator-shift-report-detail-3" data={r.jobs ?? []} columns={[
                   {
-                      id: 'woNo', header: "Work order", accessorFn: (j, index) => j?.woNo, cell: ({ row: tableRow }) => {
+                      id: 'woNo', header: "Work order", accessorFn: (j) => j?.woNo, cell: ({ row: tableRow }) => {
                           const j = tableRow.original;
                           return <div>{j.woNo ?? '—'}</div>;
                       }
                   },
                   {
-                      id: 'itemCode', header: "Item", accessorFn: (j, index) => j?.itemCode, cell: ({ row: tableRow }) => {
+                      id: 'itemCode', header: "Item", accessorFn: (j) => j?.itemCode, cell: ({ row: tableRow }) => {
                           const j = tableRow.original;
                           return <div>{j.itemCode ?? '—'}</div>;
                       }
                   },
                   {
-                      id: 'operationName', header: "Operation", accessorFn: (j, index) => j?.operationName, cell: ({ row: tableRow }) => {
+                      id: 'operationName', header: "Operation", accessorFn: (j) => j?.operationName, cell: ({ row: tableRow }) => {
                           const j = tableRow.original;
                           return <div>{j.operationName ?? '—'}</div>;
                       }
                   },
                   {
-                      id: 'machineCode', header: "Machine", accessorFn: (j, index) => j?.machineCode, cell: ({ row: tableRow }) => {
+                      id: 'machineCode', header: "Machine", accessorFn: (j) => j?.machineCode, cell: ({ row: tableRow }) => {
                           const j = tableRow.original;
                           return <div>{j.machineCode ?? '—'}</div>;
                       }
                   },
                   {
-                      id: 'totalMin', header: "Time", accessorFn: (j, index) => j?.totalMin, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                      id: 'totalMin', header: "Time", accessorFn: (j) => j?.totalMin, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
                           const j = tableRow.original;
                           return <div className="text-right">{hm(j.totalMin)}</div>;
                       }
                   },
                   {
-                      id: 'actualSetupMin', header: "Setup (actual / plan)", accessorFn: (j, index) => j?.actualSetupMin, cell: ({ row: tableRow }) => {
+                      id: 'actualSetupMin', header: "Setup (actual / plan)", accessorFn: (j) => j?.actualSetupMin, cell: ({ row: tableRow }) => {
                           const j = tableRow.original;
                           return <div className="text-right">{hm(j.actualSetupMin)}/ {j.plannedSetupMin === null ? '—' : hm(j.plannedSetupMin)}</div>;
                       }, meta: { filterType: 'number' }
                   },
                   {
-                      id: 'plannedCycleMin', header: "Cycle plan", accessorFn: (j, index) => j?.plannedCycleMin === null ? '—' : hm(j?.plannedCycleMin), cell: ({ row: tableRow }) => {
+                      id: 'plannedCycleMin', header: "Cycle plan", accessorFn: (j) => j?.plannedCycleMin === null ? '—' : hm(j?.plannedCycleMin), cell: ({ row: tableRow }) => {
                           const j = tableRow.original;
                           return <div className="text-right">{j.plannedCycleMin === null ? '—' : hm(j.plannedCycleMin)}</div>;
                       }, meta: { filterType: 'number' }
                   },
                   {
-                      id: 'piecesOk', header: "OK", accessorFn: (j, index) => j?.piecesOk, cell: ({ row: tableRow }) => {
+                      id: 'piecesOk', header: "OK", accessorFn: (j) => j?.piecesOk, cell: ({ row: tableRow }) => {
                           const j = tableRow.original;
                           return <div className="text-right">{j.piecesOk}</div>;
                       }
                   },
                   {
-                      id: 'piecesRejected', header: "Rej", accessorFn: (j, index) => j?.piecesRejected, cell: ({ row: tableRow }) => {
+                      id: 'piecesRejected', header: "Rej", accessorFn: (j) => j?.piecesRejected, cell: ({ row: tableRow }) => {
                           const j = tableRow.original;
                           return <div className="text-right">{j.piecesRejected}</div>;
                       }
                   },
                   {
-                      id: 'piecesRework', header: "Rework", accessorFn: (j, index) => j?.piecesRework, cell: ({ row: tableRow }) => {
+                      id: 'piecesRework', header: "Rework", accessorFn: (j) => j?.piecesRework, cell: ({ row: tableRow }) => {
                           const j = tableRow.original;
                           return <div className="text-right">{j.piecesRework}</div>;
                       }
@@ -249,25 +249,25 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
                         }
                     },
                     {
-                        id: 'machineCode', header: "Machine", accessorFn: (h, index) => h?.machineCode, cell: ({ row: tableRow }) => {
+                        id: 'machineCode', header: "Machine", accessorFn: (h) => h?.machineCode, cell: ({ row: tableRow }) => {
                             const h = tableRow.original;
                             return <div>{h.machineCode}</div>;
                         }
                     },
                     {
-                        id: 'endedAt', header: "Outgoing stopped", accessorFn: (h, index) => h?.endedAt, cell: ({ row: tableRow }) => {
+                        id: 'endedAt', header: "Outgoing stopped", accessorFn: (h) => h?.endedAt, cell: ({ row: tableRow }) => {
                             const h = tableRow.original;
                             return <div>{clock(h.endedAt, tz)}</div>;
                         }, meta: { filterType: 'date' }
                     },
                     {
-                        id: 'startedAt', header: "Incoming started", accessorFn: (h, index) => h?.startedAt, cell: ({ row: tableRow }) => {
+                        id: 'startedAt', header: "Incoming started", accessorFn: (h) => h?.startedAt, cell: ({ row: tableRow }) => {
                             const h = tableRow.original;
                             return <div>{clock(h.startedAt, tz)}</div>;
                         }, meta: { filterType: 'date' }
                     },
                     {
-                        id: 'gapMin', header: "Gap", accessorFn: (h, index) => h?.gapMin, cell: ({ row: tableRow }) => {
+                        id: 'gapMin', header: "Gap", accessorFn: (h) => h?.gapMin, cell: ({ row: tableRow }) => {
                             const h = tableRow.original;
                             return <div className={`text-right ${h.gapMin > 0 ? 'text-amber-700' : ''}`}>{h.gapMin ? hm(h.gapMin) : '—'}</div>;
                         }, meta: { filterType: 'number' }
@@ -280,25 +280,25 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
               <CardContent>
                 <DataTable<NonNullable<NonNullable<typeof r>['downtimes']>[number], unknown> tableId="pages-reports-operator-shift-report-detail-5" data={r.downtimes ?? []} columns={[
                     {
-                        id: 'machineCode', header: "Machine", accessorFn: (d, index) => d?.machineCode, cell: ({ row: tableRow }) => {
+                        id: 'machineCode', header: "Machine", accessorFn: (d) => d?.machineCode, cell: ({ row: tableRow }) => {
                             const d = tableRow.original;
                             return <div>{d.machineCode}</div>;
                         }
                     },
                     {
-                        id: 'reason', header: "Reason", accessorFn: (d, index) => d?.reason, cell: ({ row: tableRow }) => {
+                        id: 'reason', header: "Reason", accessorFn: (d) => d?.reason, cell: ({ row: tableRow }) => {
                             const d = tableRow.original;
                             return <div>{words(d.reason)}</div>;
                         }
                     },
                     {
-                        id: 'start', header: "From", accessorFn: (d, index) => d?.start, cell: ({ row: tableRow }) => {
+                        id: 'start', header: "From", accessorFn: (d) => d?.start, cell: ({ row: tableRow }) => {
                             const d = tableRow.original;
                             return <div>{clock(d.start, tz)}</div>;
                         }
                     },
                     {
-                        id: 'end', header: "To", accessorFn: (d, index) => d?.end, cell: ({ row: tableRow }) => {
+                        id: 'end', header: "To", accessorFn: (d) => d?.end, cell: ({ row: tableRow }) => {
                             const d = tableRow.original;
                             return <div>{d.end ? clock(d.end, tz) : 'ongoing'}</div>;
                         }
@@ -313,49 +313,49 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
             <CardContent className="overflow-x-auto">
               <DataTable<NonNullable<NonNullable<typeof r>['pieces']>[number], unknown> tableId="pages-reports-operator-shift-report-detail-6" data={r.pieces ?? []} columns={[
                   {
-                      id: 'serialNo', header: "Serial", accessorFn: (p, index) => p?.serialNo, cell: ({ row: tableRow }) => {
+                      id: 'serialNo', header: "Serial", accessorFn: (p) => p?.serialNo, cell: ({ row: tableRow }) => {
                           const p = tableRow.original;
                           return <div>{p.serialNo}</div>;
                       }
                   },
                   {
-                      id: 'result', header: "Result", accessorFn: (p, index) => p?.result, cell: ({ row: tableRow }) => {
+                      id: 'result', header: "Result", accessorFn: (p) => p?.result, cell: ({ row: tableRow }) => {
                           const p = tableRow.original;
                           return <div className={p.result === 'OK' ? 'text-emerald-700' : 'text-red-600'}>{p.result}</div>;
                       }
                   },
                   {
-                      id: 'machineCode', header: "Machine", accessorFn: (p, index) => p?.machineCode, cell: ({ row: tableRow }) => {
+                      id: 'machineCode', header: "Machine", accessorFn: (p) => p?.machineCode, cell: ({ row: tableRow }) => {
                           const p = tableRow.original;
                           return <div>{p.machineCode}</div>;
                       }
                   },
                   {
-                      id: 'woNo', header: "Work order", accessorFn: (p, index) => p?.woNo, cell: ({ row: tableRow }) => {
+                      id: 'woNo', header: "Work order", accessorFn: (p) => p?.woNo, cell: ({ row: tableRow }) => {
                           const p = tableRow.original;
                           return <div>{p.woNo}</div>;
                       }
                   },
                   {
-                      id: 'operationName', header: "Operation", accessorFn: (p, index) => p?.operationName, cell: ({ row: tableRow }) => {
+                      id: 'operationName', header: "Operation", accessorFn: (p) => p?.operationName, cell: ({ row: tableRow }) => {
                           const p = tableRow.original;
                           return <div>{p.operationName}</div>;
                       }
                   },
                   {
-                      id: 'startedAt', header: "Started", accessorFn: (p, index) => p?.startedAt, cell: ({ row: tableRow }) => {
+                      id: 'startedAt', header: "Started", accessorFn: (p) => p?.startedAt, cell: ({ row: tableRow }) => {
                           const p = tableRow.original;
                           return <div>{clock(p.startedAt, tz)}</div>;
                       }, meta: { filterType: 'date' }
                   },
                   {
-                      id: 'completedAt', header: "Finished", accessorFn: (p, index) => p?.completedAt, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                      id: 'completedAt', header: "Finished", accessorFn: (p) => p?.completedAt, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
                           const p = tableRow.original;
                           return <div>{clock(p.completedAt, tz)}</div>;
                       }
                   },
                   {
-                      id: 'rejectReason', header: "Reason", accessorFn: (p, index) => p?.rejectReason, cell: ({ row: tableRow }) => {
+                      id: 'rejectReason', header: "Reason", accessorFn: (p) => p?.rejectReason, cell: ({ row: tableRow }) => {
                           const p = tableRow.original;
                           return <div>{p.rejectReason ?? ''}</div>;
                       }
@@ -369,44 +369,43 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
             <CardContent className="overflow-x-auto">
               <DataTable<NonNullable<NonNullable<typeof r>['timeline']>[number], unknown> tableId="pages-reports-operator-shift-report-detail-7" data={r.timeline ?? []} columns={[
                   {
-                      id: 'start', header: "From", accessorFn: (t, index) => t?.start, cell: ({ row: tableRow }) => {
+                      id: 'start', header: "From", accessorFn: (t) => t?.start, cell: ({ row: tableRow }) => {
                           const t = tableRow.original;
                           return <div>{clock(t.start, tz)}</div>;
                       }
                   },
                   {
-                      id: 'end', header: "To", accessorFn: (t, index) => t?.end, cell: ({ row: tableRow }) => {
+                      id: 'end', header: "To", accessorFn: (t) => t?.end, cell: ({ row: tableRow }) => {
                           const t = tableRow.original;
                           return <div>{clock(t.end, tz)}</div>;
                       }
                   },
                   {
-                      id: 'minutes', header: "Time", accessorFn: (t, index) => t?.minutes, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                      id: 'minutes', header: "Time", accessorFn: (t) => t?.minutes, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
                           const t = tableRow.original;
                           return <div className="text-right">{hm(t.minutes)}</div>;
                       }
                   },
                   {
-                      id: 'category', header: "What", accessorFn: (t, index) => t?.label, cell: ({ row: tableRow }) => {
+                      id: 'category', header: "What", accessorFn: (t) => t?.label, cell: ({ row: tableRow }) => {
                           const t = tableRow.original;
-                          const i = tableRow.index;
                           return <div><i className={`mr-2 inline-block h-2.5 w-2.5 rounded-sm ${CATEGORY_STYLE[t.category] ?? 'bg-slate-300'}`}/>{t.category === 'WORK' || t.category === 'BREAK' ? words(t.label) : CATEGORY_TEXT[t.category] ?? t.category}</div>;
                       }
                   },
                   {
-                      id: 'machineCode', header: "Machine", accessorFn: (t, index) => t?.machineCode, cell: ({ row: tableRow }) => {
+                      id: 'machineCode', header: "Machine", accessorFn: (t) => t?.machineCode, cell: ({ row: tableRow }) => {
                           const t = tableRow.original;
                           return <div>{t.machineCode ?? ''}</div>;
                       }
                   },
                   {
-                      id: 'piece', header: "Piece", accessorFn: (t, index) => t?.piece, cell: ({ row: tableRow }) => {
+                      id: 'piece', header: "Piece", accessorFn: (t) => t?.piece, cell: ({ row: tableRow }) => {
                           const t = tableRow.original;
                           return <div>{t.piece ?? ''}</div>;
                       }
                   },
                   {
-                      id: 'workOrder', header: "Work order", accessorFn: (t, index) => t?.workOrder, cell: ({ row: tableRow }) => {
+                      id: 'workOrder', header: "Work order", accessorFn: (t) => t?.workOrder, cell: ({ row: tableRow }) => {
                           const t = tableRow.original;
                           return <div>{t.workOrder ?? ''}</div>;
                       }

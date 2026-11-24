@@ -101,7 +101,7 @@ export function DimensionLinksCard({ itemId, ops }: { itemId: string; ops: any[]
   const qc = useQueryClient()
   const { editing } = useEditMode()
   const { revId } = usePrimaryRevision(itemId)
-  const { data: ext, isLoading: dimsLoading } = useQuery({
+  const { data: ext } = useQuery({
     queryKey: ['item-dimensions', revId],
     queryFn: () => engineeringApi.getDrawingExtraction(revId!),
     enabled: !!revId,

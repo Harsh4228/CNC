@@ -11,7 +11,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { format } from 'date-fns'
 import {
-  Activity, AlertCircle, CheckCircle2, ChevronRight, Clock, Cpu,
+  Activity, CheckCircle2, ChevronRight, Clock, Cpu,
   Eye, LayoutList, Pause, Play, RefreshCw, SlidersHorizontal, Wrench,
 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -19,7 +19,6 @@ import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
-import { Badge } from '@/components/ui/badge'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { productionApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -262,7 +261,7 @@ export default function JobCards() {
   })
 
   // ── Board grouping ──
-  const all = activeData ?? []
+  const all = useMemo(() => activeData ?? [], [activeData])
   const running  = useMemo(() => all.filter((j) => STATUS_GROUPS.running.includes(j.status)), [all])
   const upcoming = useMemo(() => all.filter((j) => STATUS_GROUPS.upcoming.includes(j.status)), [all])
   const done     = useMemo(() => all.filter((j) => STATUS_GROUPS.done.includes(j.status)), [all])

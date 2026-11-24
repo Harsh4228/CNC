@@ -100,7 +100,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
   })
 
   const lots = data?.lots ?? []
-  const all = data?.pieces ?? []
+  const all = useMemo(() => data?.pieces ?? [], [data])
   const current = data?.current ?? null
   const [selectedId, setSelectedId] = useState<string | null>(null)
   useEffect(() => { if (current?.pieceId) setSelectedId(current.pieceId) }, [current?.pieceId])

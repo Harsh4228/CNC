@@ -31,7 +31,7 @@ export function MachinePickerDialog({ open, onOpenChange, machineType, preferred
   // Pre-select the machine that was chosen during tablet login
   const tabletMachineId = (() => { try { return sessionStorage.getItem('tablet-machine-id') ?? '' } catch { return '' } })()
   const [machineId, setMachineId] = useState('')
-  useEffect(() => { if (open) setMachineId(tabletMachineId) }, [open])
+  useEffect(() => { if (open) setMachineId(tabletMachineId) }, [open, tabletMachineId])
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['machines-active'],

@@ -136,25 +136,25 @@ export default function Scheduling() {
         <CardContent>
           <DataTable<NonNullable<typeof capacity>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-production-scheduling-detail-1" data={capacity ?? []} columns={[
               {
-                  id: 'machine', header: "Machine", accessorFn: (c, index) => [c?.machine?.code, c?.machine?.name]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                  id: 'machine', header: "Machine", accessorFn: (c) => [c?.machine?.code, c?.machine?.name]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                       const c = row.original;
                       return <div className="py-2 font-medium">{c.machine?.code}— {c.machine?.name}</div>;
                   }
               },
               {
-                  id: 'machine1', header: "Status", accessorFn: (c, index) => c?.machine?.status, cell: ({ row }) => {
+                  id: 'machine1', header: "Status", accessorFn: (c) => c?.machine?.status, cell: ({ row }) => {
                       const c = row.original;
                       return <div className="py-2"><StatusBadge status={c.machine?.status || ''}/></div>;
                   }
               },
               {
-                  id: 'assignedJobs', header: "Assigned Jobs", accessorFn: (c, index) => c?.assignedJobs, cell: ({ row }) => {
+                  id: 'assignedJobs', header: "Assigned Jobs", accessorFn: (c) => c?.assignedJobs, cell: ({ row }) => {
                       const c = row.original;
                       return <div className="py-2 text-right">{c.assignedJobs}</div>;
                   }
               },
               {
-                  id: 'capacityHours', header: "Capacity (hrs/shift)", accessorFn: (c, index) => c?.capacityHours, cell: ({ row }) => {
+                  id: 'capacityHours', header: "Capacity (hrs/shift)", accessorFn: (c) => c?.capacityHours, cell: ({ row }) => {
                       const c = row.original;
                       return <div className="py-2 text-right">{c.capacityHours ?? '—'}</div>;
                   }, meta: { filterType: 'number' }

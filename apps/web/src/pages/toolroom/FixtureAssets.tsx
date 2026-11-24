@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { toolroomApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
-import { Package, CheckCircle, AlertTriangle } from 'lucide-react'
+import { Package, CheckCircle } from 'lucide-react'
 
 export default function FixtureAssets() {
   const tableQuery = useTableQuery('pages-toolroom-fixture-assets')
