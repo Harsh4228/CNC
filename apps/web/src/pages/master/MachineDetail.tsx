@@ -6,7 +6,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Wrench, Calendar, BarChart2, Layers, IndianRupee, Trash2 } from 'lucide-react'
+import { IndianRupee, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PasswordConfirmDialog } from '@/components/shared/PasswordConfirmDialog'
 import { toast } from '@/components/ui/use-toast'
@@ -15,7 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
-import { masterApi, maintenanceApi, productionApi } from '@/lib/api'
+import { masterApi, maintenanceApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { COST_BASIS_LABEL, enumLabel } from '@/lib/machineCost'
@@ -25,6 +25,7 @@ import {
   MachineFields, machineSchema, machineToForm, machinePayload, machineErrorMessage, EMPTY_MACHINE, type MachineFormData,
 } from './MachineFields'
 import type { Machine } from '@/types'
+import { MachinePmSchedules, MachineTickets, MachineOee, MachineCurrentJobs, usePmSchedules } from './machineDetail/MachineRecordTabs'
 
 /**
  * Machine page: opens in VIEW mode. "Edit" (or ?mode=edit from the list) turns the Details and Costs tabs into
@@ -55,49 +56,15 @@ function MachineDetailPage() {
     enabled: !!id,
   })
 
-  const { data: pmSchedules = [] , error: tableReadError1, refetch: retryReadTable1 } = useQuery({
-    queryKey: ['machine-pm-schedules', id],
-    queryFn: () => maintenanceApi.getPMSchedules({ machineId: id }),
-    enabled: !!id,
-    select: (d: any) => Array.isArray(d) ? d : d?.items ?? [],
-  })
-
-  const { data: maintenanceTickets = [] , error: tableReadError2, refetch: retryReadTable2 } = useQuery({
-    queryKey: ['machine-maintenance-history', id],
-    queryFn: () => maintenanceApi.getTickets({ machineId: id }),
-    enabled: !!id,
-    select: (d: any) => Array.isArray(d) ? d : d?.items ?? [],
-  })
-
-  const { data: activeJobCards = [] , error: tableReadError4, refetch: retryReadTable4 } = useQuery({
-    queryKey: ['machine-active-jobs', id],
-    queryFn: () => productionApi.getJobCards({ machineId: id, status: 'IN_PROGRESS' }),
-    enabled: !!id,
-    select: (d: any) => Array.isArray(d) ? d : d?.items ?? [],
-  })
-
-  const { data: oeeData } = useQuery({
-    queryKey: ['machine-oee', id],
-    queryFn: () => masterApi.getMachineOEE(id),
-    enabled: !!id,
-  })
-
-  const { data: machineHistory = [] , error: tableReadError3, refetch: retryReadTable3 } = useQuery({
-    queryKey: ['machine-history', id],
-    queryFn: () => masterApi.getMachineHistory(id),
-    enabled: !!id,
-    select: (d: any) => d?.jobCards ?? d ?? [],
-  })
-
-  const oee = (oeeData as any)?.oee ?? oeeData
+  const { data: pmSchedules = [] } = usePmSchedules(id)
 
   const costs = machine?.costs ?? []
   const rate = machine?.rate // computed by the API; absent for roles without cost access
 
   // Nearest upcoming PM due date from schedules
-  const nextPmDue = (pmSchedules as any[])
-    .filter((s: any) => s.nextDueAt)
-    .sort((a: any, b: any) => new Date(a.nextDueAt).getTime() - new Date(b.nextDueAt).getTime())[0]
+  const nextPmDue = pmSchedules
+    .filter((s) => s.nextDueAt)
+    .sort((a, b) => new Date(a.nextDueAt as string).getTime() - new Date(b.nextDueAt as string).getTime())[0]
     ?.nextDueAt
 
   // ── Details + Costs: edited in place (edit mode), saved with the page's Save ─────
@@ -431,217 +398,17 @@ function MachineDetailPage() {
 
         {/* ── PM Schedule ────────────────────────────────────── */}
         <TabsContent value="pm" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Wrench className="h-5 w-5" />
-                Preventive Maintenance Schedules
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {(pmSchedules as any[]).length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                  <Calendar className="mb-2 h-8 w-8 opacity-40" />
-                  <p className="text-sm">No PM schedules configured for this machine.</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError1 ? String(tableReadError1) : undefined} onRetry={() => { void retryReadTable1() }} tableId="pages-master-machine-detail-detail-2" data={(pmSchedules as any[]) ?? []} columns={[
-                      {
-                          id: 'pmType', header: "PM Type", accessorFn: (pm) => pm?.pmType, cell: ({ row }) => {
-                              const pm = row.original;
-                              return <div className="py-2 font-medium">{pm.pmType}</div>;
-                          }
-                      },
-                      {
-                          id: 'frequencyDays', header: "Frequency", accessorFn: (pm) => pm?.frequencyDays, cell: ({ row }) => {
-                              const pm = row.original;
-                              return <div className="py-2 text-muted-foreground">Every {pm.frequencyDays}days</div>;
-                          }
-                      },
-                      {
-                          id: 'lastDoneAt', header: "Last Done", accessorFn: (pm) => pm?.lastDoneAt, cell: ({ row }) => {
-                              const pm = row.original;
-                              return <div className="py-2">{formatDate(pm.lastDoneAt) || '—'}</div>;
-                          }
-                      },
-                      {
-                          id: 'nextDueAt', header: "Next Due", accessorFn: (pm) => pm?.nextDueAt, meta: { filterType: 'date' }, cell: ({ row }) => {
-                              const pm = row.original;
-                              return <div className="py-2">{formatDate(pm.nextDueAt) || '—'}</div>;
-                          }
-                      },
-                      {
-                          id: 'column4', header: "Status", accessorFn: (pm) => { const isOverdue = pm?.nextDueAt && new Date(pm?.nextDueAt) < new Date(); return isOverdue ? 'Overdue' : 'Scheduled'; }, cell: ({ row }) => {
-                              const pm = row.original;
-                              const isOverdue = pm.nextDueAt && new Date(pm.nextDueAt) < new Date();
-                              return <div className="py-2"><Badge variant={isOverdue ? 'destructive' : 'outline'}>
-                                                  {isOverdue ? 'Overdue' : 'Scheduled'}
-                                                </Badge></div>;
-                          }
-                      }
-                  ]} />
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {id && <MachinePmSchedules machineId={id} />}
         </TabsContent>
 
         {/* ── Maintenance History ─────────────────────────────── */}
         <TabsContent value="maintenance" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Layers className="h-5 w-5" />
-                Maintenance Ticket History
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {(maintenanceTickets as any[]).length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                  <Wrench className="mb-2 h-8 w-8 opacity-40" />
-                  <p className="text-sm">No maintenance tickets recorded for this machine.</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError2 ? String(tableReadError2) : undefined} onRetry={() => { void retryReadTable2() }} tableId="pages-master-machine-detail-detail-3" data={(maintenanceTickets as any[]) ?? []} columns={[
-                      {
-                          id: 'ticketNo', header: "Ticket No.", accessorFn: (ticket) => ticket?.ticketNo, cell: ({ row }) => {
-                              const ticket = row.original;
-                              return <div className="py-2 font-mono text-xs">{ticket.ticketNo}</div>;
-                          }
-                      },
-                      {
-                          id: 'ticketType', header: "Type", accessorFn: (ticket) => ticket?.ticketType, cell: ({ row }) => {
-                              const ticket = row.original;
-                              return <div className="py-2">{ticket.ticketType}</div>;
-                          }
-                      },
-                      {
-                          id: 'priority', header: "Priority", accessorFn: (ticket) => ticket?.priority, cell: ({ row }) => {
-                              const ticket = row.original;
-                              return <div className="py-2"><StatusBadge status={ticket.priority}/></div>;
-                          }
-                      },
-                      {
-                          id: 'reportedAt', header: "Reported", accessorFn: (ticket) => ticket?.reportedAt, cell: ({ row }) => {
-                              const ticket = row.original;
-                              return <div className="py-2 text-muted-foreground">{formatDate(ticket.reportedAt)}</div>;
-                          }
-                      },
-                      {
-                          id: 'status', header: "Status", accessorFn: (ticket) => ticket?.status, cell: ({ row }) => {
-                              const ticket = row.original;
-                              return <div className="py-2"><StatusBadge status={ticket.status}/></div>;
-                          }
-                      },
-                      {
-                          id: 'description', header: "Description", accessorFn: (ticket) => ticket?.description, cell: ({ row }) => {
-                              const ticket = row.original;
-                              return <div className="py-2 max-w-xs truncate text-muted-foreground">{ticket.description}</div>;
-                          }
-                      }
-                  ]} />
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {id && <MachineTickets machineId={id} />}
         </TabsContent>
 
         {/* ── OEE Analytics ───────────────────────────────────── */}
         <TabsContent value="oee" className="mt-4">
-          <div className="space-y-4">
-            {oee ? (
-              <div className="grid gap-4 sm:grid-cols-4">
-                {[
-                  { label: 'Availability', value: oee.availability, color: 'text-blue-600' },
-                  { label: 'Performance', value: oee.performance, color: 'text-green-600' },
-                  { label: 'Quality', value: oee.quality, color: 'text-purple-600' },
-                  { label: 'OEE', value: oee.oee, color: Number(oee.oee) >= 70 ? 'text-green-600' : 'text-destructive' },
-                ].map(({ label, value, color }) => (
-                  <Card key={label}>
-                    <CardContent className="pt-6">
-                      <p className="text-sm text-muted-foreground">{label}</p>
-                      <p className={`mt-1 text-3xl font-bold ${color}`}>
-                        {value != null ? `${Number(value).toFixed(1)}%` : '—'}
-                      </p>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            ) : (
-              <Card>
-                <CardContent className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                  <BarChart2 className="mb-2 h-8 w-8 opacity-40" />
-                  <p className="text-sm">No job card data available to calculate OEE.</p>
-                </CardContent>
-              </Card>
-            )}
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <BarChart2 className="h-5 w-5" />
-                  Recent Job History
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {(machineHistory as any[]).length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                    <BarChart2 className="mb-2 h-8 w-8 opacity-40" />
-                    <p className="text-sm">No job history recorded for this machine.</p>
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError3 ? String(tableReadError3) : undefined} onRetry={() => { void retryReadTable3() }} tableId="pages-master-machine-detail-detail-4" data={(machineHistory as any[]) ?? []} columns={[
-                        {
-                            id: 'jcNo', header: "Job Card", accessorFn: (jc) => jc?.jcNo, cell: ({ row }) => {
-                                const jc = row.original;
-                                return <div className="py-2 font-mono text-xs">{jc.jcNo}</div>;
-                            }
-                        },
-                        {
-                            id: 'operation', header: "Operation", accessorFn: (jc) => jc?.operation?.name, cell: ({ row }) => {
-                                const jc = row.original;
-                                return <div className="py-2">{jc.operation?.name ?? '-'}</div>;
-                            }
-                        },
-                        {
-                            id: 'operator', header: "Operator", accessorFn: (jc) => jc?.operator?.name, cell: ({ row }) => {
-                                const jc = row.original;
-                                return <div className="py-2">{jc.operator?.name ?? '-'}</div>;
-                            }
-                        },
-                        {
-                            id: 'goodQty', header: "Good", accessorFn: (jc) => jc?.goodQty, cell: ({ row }) => {
-                                const jc = row.original;
-                                return <div className="py-2 text-right">{jc.goodQty ?? '-'}</div>;
-                            }, meta: { filterType: 'number' }
-                        },
-                        {
-                            id: 'rejectQty', header: "Reject", accessorFn: (jc) => jc?.rejectQty, cell: ({ row }) => {
-                                const jc = row.original;
-                                return <div className="py-2 text-right text-destructive">{Number(jc.rejectQty) > 0 ? jc.rejectQty : '-'}</div>;
-                            }, meta: { filterType: 'number' }
-                        },
-                        {
-                            id: 'completedAt', header: "Completed", accessorFn: (jc) => jc?.completedAt, cell: ({ row }) => {
-                                const jc = row.original;
-                                return <div className="py-2 text-muted-foreground">{formatDate(jc.completedAt)}</div>;
-                            }
-                        },
-                        {
-                            id: 'status', header: "Status", accessorFn: (jc) => jc?.status, cell: ({ row }) => {
-                                const jc = row.original;
-                                return <div className="py-2"><StatusBadge status={jc.status}/></div>;
-                            }
-                        }
-                    ]} />
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+          {id && <MachineOee machineId={id} />}
         </TabsContent>
 
         {/* ── Current Job ─────────────────────────────────────── */}
@@ -651,72 +418,7 @@ function MachineDetailPage() {
         </TabsContent>
 
         <TabsContent value="current" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Active Job Cards on This Machine</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {(activeJobCards as any[]).length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                  <Layers className="mb-2 h-8 w-8 opacity-40" />
-                  <p className="text-sm">No job currently running on this machine.</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError4 ? String(tableReadError4) : undefined} onRetry={() => { void retryReadTable4() }} tableId="pages-master-machine-detail-detail-5" data={(activeJobCards as any[]) ?? []} columns={[
-                      {
-                          id: 'jcNo', header: "Job Card No.", accessorFn: (jc) => jc?.jcNo, cell: ({ row }) => {
-                              const jc = row.original;
-                              return <div className="py-2 font-mono text-xs">{jc.jcNo}</div>;
-                          }
-                      },
-                      {
-                          id: 'workOrder', header: "Work Order", accessorFn: (jc) => jc?.workOrder?.woNo ?? jc?.woId, cell: ({ row }) => {
-                              const jc = row.original;
-                              return <div className="py-2 font-mono text-xs">{jc.workOrder?.woNo ?? jc.woId}</div>;
-                          }
-                      },
-                      {
-                          id: 'operation', header: "Operation", accessorFn: (jc) => jc?.operation?.name, cell: ({ row }) => {
-                              const jc = row.original;
-                              return <div className="py-2">{jc.operation?.name ?? '-'}</div>;
-                          }
-                      },
-                      {
-                          id: 'operator', header: "Operator", accessorFn: (jc) => jc?.operator?.name, cell: ({ row }) => {
-                              const jc = row.original;
-                              return <div className="py-2">{jc.operator?.name ?? '-'}</div>;
-                          }
-                      },
-                      {
-                          id: 'plannedQty', header: "Planned Qty", accessorFn: (jc) => jc?.plannedQty, meta: { filterType: 'number' }, cell: ({ row }) => {
-                              const jc = row.original;
-                              return <div className="py-2 text-right">{jc.plannedQty}</div>;
-                          }
-                      },
-                      {
-                          id: 'goodQty', header: "Good Qty", accessorFn: (jc) => jc?.goodQty, meta: { filterType: 'number' }, cell: ({ row }) => {
-                              const jc = row.original;
-                              return <div className="py-2 text-right">{jc.goodQty}</div>;
-                          }
-                      },
-                      {
-                          id: 'startedAt', header: "Started At", accessorFn: (jc) => jc?.startedAt, cell: ({ row }) => {
-                              const jc = row.original;
-                              return <div className="py-2 text-muted-foreground">{formatDate(jc.startedAt)}</div>;
-                          }, meta: { filterType: 'date' }
-                      },
-                      {
-                          id: 'status', header: "Status", accessorFn: (jc) => jc?.status, cell: ({ row }) => {
-                              const jc = row.original;
-                              return <div className="py-2"><StatusBadge status={jc.status}/></div>;
-                          }
-                      }
-                  ]} />
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {id && <MachineCurrentJobs machineId={id} />}
         </TabsContent>
       </Tabs>
     </div>

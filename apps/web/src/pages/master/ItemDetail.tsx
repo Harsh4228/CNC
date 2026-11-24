@@ -1,4 +1,3 @@
-import { DataTable } from '@/components/shared/DataTable'
 import { useEffect } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -6,7 +5,7 @@ import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import {
-  FileCode, ClipboardCheck, History, Download,
+  
   
 } from 'lucide-react'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -18,8 +17,8 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { masterApi, engineeringApi, productionApi } from '@/lib/api'
-import { formatDate, getFileUrl } from '@/lib/utils'
+import { masterApi, engineeringApi } from '@/lib/api'
+import { formatDate } from '@/lib/utils'
 import { ItemRoutingPanel } from './ItemRoutingPanel'
 import { ItemReadiness } from '@/components/engineering/ItemReadiness'
 import { ItemDrawingFiles } from './ItemDrawingFiles'
@@ -31,6 +30,7 @@ import { useEditMode, useEditSection, EDITABLE } from '@/components/shared/EditM
 import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
 import { ItemExtraFields, DuplicateItemWarning, extraPayload, STOCK_SHAPE_LABEL, ScrapSummary, type DrawingWeight } from './ItemExtraFields'
 import { ItemReleaseBar, DrawingConflictsCard } from './ItemQualityCards'
+import { ItemNcPrograms, ItemPpapDocuments, ItemProductionHistory } from './itemDetail/ItemRecordTabs'
 
 // ── Item edit schema ──────────────────────────────────────────────────────────
 
@@ -88,34 +88,6 @@ function ItemDetailPage() {
     queryFn: () => masterApi.getItem(id),
     enabled: !!id,
   })
-
-  const { data: ncPrograms = [] , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
-    queryKey: ['item-nc-programs', id],
-    queryFn: () => engineeringApi.getNCPrograms({ itemId: id }),
-    enabled: !!id,
-    select: (d: any) => Array.isArray(d) ? d : d?.items ?? [],
-  })
-
-  const { data: ppapDocs = [] , error: tableReadError1, refetch: retryReadTable1 } = useQuery({
-    queryKey: ['item-ppap', id],
-    queryFn: () => engineeringApi.getPPAPDocuments({ itemId: id }),
-    enabled: !!id,
-    select: (d: any) => Array.isArray(d) ? d : d?.items ?? [],
-  })
-
-  const { data: workOrders = [] , error: tableReadError2, refetch: retryReadTable2 } = useQuery({
-    queryKey: ['item-work-orders', id],
-    queryFn: () => productionApi.getWorkOrders({ itemId: id }),
-    enabled: !!id,
-    select: (d: any) => Array.isArray(d) ? d : d?.items ?? [],
-  })
-
-  const { data: productionAnalytics } = useQuery({
-    queryKey: ['item-production-analytics', id],
-    queryFn: () => masterApi.getItemProductionAnalytics(id),
-    enabled: !!id,
-  })
-  const analyticsSummary = (productionAnalytics as any)?.summary
 
   // Part weights read from the item's drawings (offered next to the input / finish weight)
   const drawingWeights: DrawingWeight[] = ((item as any)?.drawings ?? [])
@@ -417,225 +389,17 @@ function ItemDetailPage() {
 
         {/* ── NC Programs ─────────────────────────────────────── */}
         <TabsContent value="nc-programs" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <FileCode className="h-5 w-5" />
-                NC Programs
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {(ncPrograms as any[]).length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                  <FileCode className="mb-2 h-8 w-8 opacity-40" />
-                  <p className="text-sm">No NC programs linked to this item.</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-master-item-detail-detail-1" data={(ncPrograms as any[]) ?? []} columns={[
-                      {
-                          id: 'programNo', header: "Program No.", accessorFn: (prog) => prog?.programNo, cell: ({ row }) => {
-                              const prog = row.original;
-                              return <div className="py-2 font-mono text-xs font-medium">{prog.programNo}</div>;
-                          }
-                      },
-                      {
-                          id: 'machine', header: "Machine", accessorFn: (prog) => prog?.machine?.name, cell: ({ row }) => {
-                              const prog = row.original;
-                              return <div className="py-2">{prog.machine?.name ?? '-'}</div>;
-                          }
-                      },
-                      {
-                          id: 'description', header: "Description", accessorFn: (prog) => prog?.description, cell: ({ row }) => {
-                              const prog = row.original;
-                              return <div className="py-2 max-w-xs truncate text-muted-foreground">{prog.description || '—'}</div>;
-                          }
-                      },
-                      {
-                          id: 'column3', header: "Current Version", accessorFn: (prog) => { const currentVersion = prog?.currentVersion; return `v${currentVersion?.version}`; }, cell: ({ row }) => {
-                              const prog = row.original;
-                              const currentVersion = prog.currentVersion;
-                              const fileUrl = getFileUrl(currentVersion?.filePath);
-                              return <div className="py-2 font-mono text-xs">{currentVersion ? `v${currentVersion.version}` : '—'}{fileUrl && (<a href={fileUrl} target="_blank" rel="noreferrer" className="ml-2 inline-flex text-primary hover:underline">
-                                                    <Download className="h-3.5 w-3.5"/>
-                                                  </a>)}</div>;
-                          }
-                      },
-                      {
-                          id: 'createdAt', header: "Created", accessorFn: (prog) => prog?.createdAt, cell: ({ row }) => {
-                              const prog = row.original;
-                              return <div className="py-2 text-muted-foreground">{formatDate(prog.createdAt)}</div>;
-                          }
-                      },
-                      {
-                          id: 'isActive', header: "Status", accessorFn: (prog) => prog?.isActive ? 'Active' : 'Inactive', cell: ({ row }) => {
-                              const prog = row.original;
-                              return <div className="py-2"><Badge variant={prog.isActive ? 'outline' : 'secondary'}>
-                                                  {prog.isActive ? 'Active' : 'Inactive'}
-                                                </Badge></div>;
-                          }
-                      }
-                  ]} />
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {id && <ItemNcPrograms itemId={id} />}
         </TabsContent>
 
         {/* ── PPAP ────────────────────────────────────────────── */}
         <TabsContent value="ppap" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ClipboardCheck className="h-5 w-5" />
-                PPAP Documents
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {(ppapDocs as any[]).length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                  <ClipboardCheck className="mb-2 h-8 w-8 opacity-40" />
-                  <p className="text-sm">No PPAP documents on file for this item.</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError1 ? String(tableReadError1) : undefined} onRetry={() => { void retryReadTable1() }} tableId="pages-master-item-detail-detail-2" data={(ppapDocs as any[]) ?? []} columns={[
-                      {
-                          id: 'docType', header: "Document Type", accessorFn: (doc) => doc?.docType, cell: ({ row }) => {
-                              const doc = row.original;
-                              return <div className="py-2 font-medium">{doc.docType}</div>;
-                          }
-                      },
-                      {
-                          id: 'customer', header: "Customer", accessorFn: (doc) => doc?.customer?.name, cell: ({ row }) => {
-                              const doc = row.original;
-                              return <div className="py-2 text-muted-foreground">{doc.customer?.name ?? '-'}</div>;
-                          }
-                      },
-                      {
-                          id: 'submittedAt', header: "Submitted", accessorFn: (doc) => doc?.submittedAt, cell: ({ row }) => {
-                              const doc = row.original;
-                              return <div className="py-2 text-muted-foreground">{formatDate(doc.submittedAt) || '—'}</div>;
-                          }
-                      },
-                      {
-                          id: 'approvedAt', header: "Approved", accessorFn: (doc) => doc?.approvedAt, cell: ({ row }) => {
-                              const doc = row.original;
-                              return <div className="py-2 text-muted-foreground">{formatDate(doc.approvedAt) || '—'}</div>;
-                          }
-                      },
-                      {
-                          id: 'status', header: "Status", accessorFn: (doc) => doc?.status, cell: ({ row }) => {
-                              const doc = row.original;
-                              return <div className="py-2"><StatusBadge status={doc.status}/></div>;
-                          }
-                      },
-                      {
-                          id: 'notes', header: "Notes", accessorFn: (doc) => doc?.notes, cell: ({ row }) => {
-                              const doc = row.original;
-                              return <div className="py-2 max-w-xs truncate text-muted-foreground">{doc.notes || '—'}</div>;
-                          }
-                      }
-                  ]} />
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {id && <ItemPpapDocuments itemId={id} />}
         </TabsContent>
 
         {/* ── Production History ──────────────────────────────── */}
         <TabsContent value="history" className="mt-4">
-          {analyticsSummary && (
-            <div className="mb-4 grid gap-4 sm:grid-cols-4">
-              <Card><CardContent className="pt-6">
-                <p className="text-sm text-muted-foreground">Total Work Orders</p>
-                <p className="mt-1 text-2xl font-bold">{analyticsSummary.total ?? 0}</p>
-              </CardContent></Card>
-              <Card><CardContent className="pt-6">
-                <p className="text-sm text-muted-foreground">Total Qty Ordered</p>
-                <p className="mt-1 text-2xl font-bold">{Number(analyticsSummary.totalQty ?? 0).toLocaleString()}</p>
-              </CardContent></Card>
-              <Card><CardContent className="pt-6">
-                <p className="text-sm text-muted-foreground">Completed</p>
-                <p className="mt-1 text-2xl font-bold">{Number(analyticsSummary.totalCompleted ?? 0).toLocaleString()}</p>
-              </CardContent></Card>
-              <Card><CardContent className="pt-6">
-                <p className="text-sm text-muted-foreground">Yield Rate</p>
-                <p className={`mt-1 text-2xl font-bold ${Number(analyticsSummary.yieldRate) < 90 ? 'text-destructive' : 'text-green-600'}`}>
-                  {analyticsSummary.yieldRate != null ? `${Number(analyticsSummary.yieldRate).toFixed(1)}%` : '—'}
-                </p>
-              </CardContent></Card>
-            </div>
-          )}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <History className="h-5 w-5" />
-                Production History
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {(workOrders as any[]).length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                  <History className="mb-2 h-8 w-8 opacity-40" />
-                  <p className="text-sm">No work orders found for this item.</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <DataTable<NonNullable<any[]>[number], unknown> error={tableReadError2 ? String(tableReadError2) : undefined} onRetry={() => { void retryReadTable2() }} tableId="pages-master-item-detail-detail-3" data={(workOrders as any[]) ?? []} columns={[
-                      {
-                          id: 'woNo', header: "WO No.", accessorFn: (wo) => wo?.woNo, cell: ({ row }) => {
-                              const wo = row.original;
-                              return <div className="py-2 font-mono text-xs font-medium">{wo.woNo}</div>;
-                          }
-                      },
-                      {
-                          id: 'salesOrder', header: "Sales Order", accessorFn: (wo) => wo?.salesOrder?.soNo ?? (wo?.soId ? wo?.soId?.slice(0, 8) + '…' : '—'), cell: ({ row }) => {
-                              const wo = row.original;
-                              return <div className="py-2 font-mono text-xs text-muted-foreground">{wo.salesOrder?.soNo ?? (wo.soId ? wo.soId.slice(0, 8) + '…' : '—')}</div>;
-                          }
-                      },
-                      {
-                          id: 'qty', header: "Qty Ordered", accessorFn: (wo) => Number(wo?.qty), meta: { filterType: 'number' }, cell: ({ row }) => {
-                              const wo = row.original;
-                              return <div className="py-2 text-right">{Number(wo.qty).toLocaleString()}</div>;
-                          }
-                      },
-                      {
-                          id: 'qtyCompleted', header: "Qty Completed", accessorFn: (wo) => Number(wo?.qtyCompleted), meta: { filterType: 'number' }, cell: ({ row }) => {
-                              const wo = row.original;
-                              return <div className="py-2 text-right">{Number(wo.qtyCompleted).toLocaleString()}</div>;
-                          }
-                      },
-                      {
-                          id: 'qtyRejected', header: "Qty Rejected", accessorFn: (wo) => Number(wo?.qtyRejected), meta: { filterType: 'number' }, cell: ({ row }) => {
-                              const wo = row.original;
-                              return <div className="py-2 text-right text-destructive">{Number(wo.qtyRejected) > 0 ? Number(wo.qtyRejected).toLocaleString() : '—'}</div>;
-                          }
-                      },
-                      {
-                          id: 'priority', header: "Priority", accessorFn: (wo) => wo?.priority, cell: ({ row }) => {
-                              const wo = row.original;
-                              return <div className="py-2"><StatusBadge status={wo.priority}/></div>;
-                          }
-                      },
-                      {
-                          id: 'dueDate', header: "Due Date", accessorFn: (wo) => wo?.dueDate, meta: { filterType: 'date' }, cell: ({ row }) => {
-                              const wo = row.original;
-                              return <div className="py-2 text-muted-foreground">{formatDate(wo.dueDate)}</div>;
-                          }
-                      },
-                      {
-                          id: 'status', header: "Status", accessorFn: (wo) => wo?.status, cell: ({ row }) => {
-                              const wo = row.original;
-                              return <div className="py-2"><StatusBadge status={wo.status}/></div>;
-                          }
-                      }
-                  ]} />
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {id && <ItemProductionHistory itemId={id} />}
         </TabsContent>
       </Tabs>
 
