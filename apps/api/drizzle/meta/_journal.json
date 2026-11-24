@@ -379,6 +379,27 @@
       "when": 1795464951575,
       "tag": "0053_machine_connection",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795540723518,
+      "tag": "0054_pm_running_hours",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795540774213,
+      "tag": "0055_pm_created_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795541418964,
+      "tag": "0056_schedule_pin",
+      "breakpoints": true
     }
   ]
 }

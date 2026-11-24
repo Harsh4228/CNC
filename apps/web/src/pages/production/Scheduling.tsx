@@ -1,167 +1,243 @@
-import { DataTable } from '@/components/shared/DataTable'
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+// Production → Scheduling (feature #19): the automatic finite-capacity plan (earliest due date first, each machine
+// within its shift hours, operations in sequence), as a Gantt per machine. Drag a bar to a later time to pin it there
+// (the rest is planned again around it); "Unpin" gives it back to the plan. Late work orders are listed with how
+// late. "Can we deliver?" plans N pieces of an item after all open work and says when they would be ready.
+import { useMemo, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, CalendarCheck, Pin, RefreshCw } from 'lucide-react'
+import type { ColumnDef } from '@tanstack/react-table'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { StatusBadge } from '@/components/shared/StatusBadge'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { DataTable } from '@/components/shared/DataTable'
 import { MachineLoader } from '@/components/shared/MachineLoader'
+import { ItemCombobox } from '@/components/shared/ItemCombobox'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { toast } from '@/components/ui/use-toast'
 import { productionApi } from '@/lib/api'
-import { cn } from '@/lib/utils'
-import { differenceInMinutes, startOfDay, parseISO } from 'date-fns'
+import { usePermissions } from '@/hooks/usePermissions'
+import { cn, formatDate } from '@/lib/utils'
+import type { CanDeliver, ScheduleBar, ScheduleWorkOrder } from '@/types/schedule'
 
-const STATUS_COLORS: Record<string, string> = {
-  IN_PROGRESS: 'bg-blue-500',
-  PAUSED: 'bg-yellow-400',
-  COMPLETED: 'bg-gray-400',
-  ASSIGNED: 'bg-green-400',
-  PENDING: 'bg-gray-300',
-}
+const DAYS = 10
+const PX_PER_HOUR = 14
+const LABEL_W = 120
+const SNAP_MIN = 30
+const errText = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Something went wrong — try again'
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')
+
+/** One colour per work order, so its operations can be followed across machines */
+const PALETTE = ['bg-blue-600', 'bg-emerald-600', 'bg-violet-600', 'bg-amber-600', 'bg-cyan-700', 'bg-pink-600', 'bg-lime-700', 'bg-indigo-600']
 
 export default function Scheduling() {
-  const [dateRange] = useState({ start: new Date().toISOString().split('T')[0], end: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0] })
-
-  const { data: scheduleData, isLoading } = useQuery({
-    queryKey: ['schedule', dateRange],
-    queryFn: () => productionApi.getSchedule(dateRange),
+  const qc = useQueryClient()
+  const { can } = usePermissions()
+  const canPlan = can('production.edit')
+  const { data, isLoading, error, refetch, isFetching } = useQuery({ queryKey: ['schedule-plan'], queryFn: productionApi.getPlan })
+  const pin = useMutation({
+    mutationFn: (v: { jobCardId: string; start: string | null }) => productionApi.pinOperation(v.jobCardId, v.start),
+    onSuccess: (plan, v) => { qc.setQueryData(['schedule-plan'], plan); toast({ title: v.start ? 'Moved — the plan was worked out again' : 'Unpinned' }) },
+    onError: (e) => toast({ title: 'Not moved', description: errText(e), variant: 'destructive' }),
   })
 
-  const { data: capacityData , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
-    queryKey: ['machine-capacity'],
-    queryFn: () => productionApi.getCapacity(),
-  })
+  const start = useMemo(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d }, [])
+  const xOf = (iso: string) => ((new Date(iso).getTime() - start.getTime()) / 3_600_000) * PX_PER_HOUR
+  const width = DAYS * 24 * PX_PER_HOUR
+  const colourOf = useMemo(() => {
+    const ids = [...new Set((data?.bars ?? []).map((b) => b.woId))]
+    return (woId: string) => PALETTE[ids.indexOf(woId) % PALETTE.length]
+  }, [data])
 
-  const jobCards = Array.isArray(scheduleData) ? scheduleData : []
-  const capacity = Array.isArray(capacityData) ? capacityData : []
-
-  // Group by machineId
-  const byMachine: Record<string, { machineId: string; label?: string; jobs: any[] }> = {}
-  for (const jc of jobCards) {
-    const mid = jc.machineId || 'UNASSIGNED'
-    if (!byMachine[mid]) byMachine[mid] = { machineId: mid, label: jc.machineCode ?? jc.machineName, jobs: [] }
-    byMachine[mid].jobs.push(jc)
+  // Drag a bar sideways: on drop, pin it at the new start (snapped to 30 min)
+  const drag = useRef<{ bar: ScheduleBar; x0: number; left0: number } | null>(null)
+  const [ghost, setGhost] = useState<{ jobCardId: string; left: number } | null>(null)
+  const onDown = (e: React.PointerEvent, bar: ScheduleBar) => {
+    if (!canPlan || !bar.start || bar.inProgress) return
+    ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
+    drag.current = { bar, x0: e.clientX, left0: xOf(bar.start) }
+    setGhost({ jobCardId: bar.jobCardId, left: xOf(bar.start) })
+  }
+  const onMove = (e: React.PointerEvent) => {
+    if (!drag.current) return
+    setGhost({ jobCardId: drag.current.bar.jobCardId, left: Math.max(0, drag.current.left0 + e.clientX - drag.current.x0) })
+  }
+  const onUp = () => {
+    const d = drag.current
+    drag.current = null
+    if (!d || !ghost) { setGhost(null); return }
+    const moved = Math.abs(ghost.left - d.left0) > 4
+    setGhost(null)
+    if (!moved) return
+    const ms = start.getTime() + (ghost.left / PX_PER_HOUR) * 3_600_000
+    const snapped = Math.round(ms / (SNAP_MIN * 60_000)) * SNAP_MIN * 60_000
+    pin.mutate({ jobCardId: d.bar.jobCardId, start: new Date(snapped).toISOString() })
   }
 
-  const PIXELS_PER_HOUR = 60
-  const HOURS_TO_SHOW = 24 * 7
-  const totalWidth = HOURS_TO_SHOW * PIXELS_PER_HOUR
-  const timelineStart = startOfDay(new Date())
-  const todayOffset = differenceInMinutes(new Date(), timelineStart) / 60 * PIXELS_PER_HOUR
-
-  const getBarStyle = (jc: any) => {
-    if (!jc.startedAt) return { display: 'none' }
-    const startTime = parseISO(jc.startedAt)
-    const endTime = jc.completedAt ? parseISO(jc.completedAt) : new Date()
-    const leftOffset = Math.max(0, differenceInMinutes(startTime, timelineStart)) / 60 * PIXELS_PER_HOUR
-    const width = Math.max(20, differenceInMinutes(endTime, startTime) / 60 * PIXELS_PER_HOUR)
-    return { left: `${leftOffset}px`, width: `${width}px` }
-  }
+  const late = (data?.workOrders ?? []).filter((w) => w.late)
+  const woColumns: ColumnDef<ScheduleWorkOrder>[] = [
+    { accessorKey: 'woNo', header: 'Work order', cell: ({ row }) => <span className="flex items-center gap-2"><span className={cn('h-2.5 w-2.5 rounded-sm', colourOf(row.original.woId))} aria-hidden />{row.original.woNo}</span> },
+    { accessorKey: 'itemName', header: 'Item', cell: ({ row }) => row.original.itemName ?? '—' },
+    { accessorKey: 'priority', header: 'Priority', meta: { filterType: 'select' } },
+    { accessorKey: 'dueDate', header: 'Due', cell: ({ row }) => (row.original.dueDate ? formatDate(row.original.dueDate) : 'No due date') },
+    { accessorKey: 'plannedFinish', header: 'Planned finish', cell: ({ row }) => when(row.original.plannedFinish) },
+    {
+      id: 'onTime', header: 'On time?', accessorFn: (w) => (w.late ? `Late ${w.lateByDays} d` : w.plannedFinish ? 'On time' : 'Cannot plan'),
+      cell: ({ row }) => row.original.late
+        ? <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Late by {row.original.lateByDays} day{row.original.lateByDays === 1 ? '' : 's'}</span>
+        : row.original.plannedFinish
+          ? <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">On time</span>
+          : <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">Cannot plan</span>,
+    },
+  ]
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Production Scheduling"
-        description="Gantt chart of machine and job card schedule"
+        description="Automatic plan: earliest due date first, every machine within its shift hours, operations in order."
         breadcrumbs={[{ label: 'Production' }, { label: 'Scheduling' }]}
+        actions={<Button variant="outline" onClick={() => void refetch()} disabled={isFetching}><RefreshCw className={cn('mr-2 h-4 w-4', isFetching && 'animate-spin')} />Plan again</Button>}
       />
 
-      <Card>
-        <CardHeader><CardTitle>Gantt View (7 Days)</CardTitle></CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <MachineLoader label="Loading schedule..." size="sm" />
-          ) : (
-            <div className="overflow-x-auto">
-              <div style={{ minWidth: `${totalWidth + 200}px` }}>
-                {/* Header: day labels */}
-                <div className="flex" style={{ marginLeft: '200px' }}>
-                  {Array.from({ length: 7 }).map((_, dayI) => (
-                    <div key={dayI} className="text-xs text-muted-foreground border-l py-1 px-2 font-medium"
-                      style={{ width: `${24 * PIXELS_PER_HOUR}px` }}>
-                      Day {dayI + 1} (24h)
-                    </div>
-                  ))}
-                </div>
-
-                {/* Today line */}
-                <div className="relative">
-                  <div
-                    className="absolute top-0 bottom-0 w-0.5 bg-red-500 z-10"
-                    style={{ left: `${200 + todayOffset}px` }}
-                    title="Now"
-                  />
-                </div>
-
-                {/* Machine rows */}
-                {Object.values(byMachine).map(({ machineId, label, jobs }) => {
-                  const cap = capacity.find((c: any) => c.machine?.id === machineId)
-                  return (
-                    <div key={machineId} className="flex items-center border-b" style={{ height: '48px' }}>
-                      <div className="flex-shrink-0 w-[200px] px-3 text-sm font-medium truncate border-r bg-muted/30">
-                        {label || cap?.machine?.code || cap?.machine?.name || (machineId === 'UNASSIGNED' ? 'Unassigned' : machineId.slice(0, 8))}
-                      </div>
-                      <div className="relative flex-1" style={{ height: '48px', width: `${totalWidth}px` }}>
-                        {jobs.map((jc) => {
-                          const barStyle = getBarStyle(jc)
-                          return (
-                            <div
-                              key={jc.id}
-                              className={cn(
-                                'absolute top-1 h-9 rounded-md text-white text-xs flex items-center px-2 cursor-pointer hover:opacity-80 overflow-hidden',
-                                STATUS_COLORS[jc.status] || 'bg-gray-400'
-                              )}
-                              style={barStyle}
-                              title={`${jc.jcNo} · Seq ${jc.sequence}`}
-                            >
-                              {jc.jcNo}
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  )
-                })}
-
-                {Object.keys(byMachine).length === 0 && (
-                  <div className="py-16 text-center text-muted-foreground">No scheduled jobs in this period</div>
-                )}
-              </div>
+      {isLoading ? <MachineLoader label="Planning..." /> : error || !data ? (
+        <Card><CardContent className="py-8 text-center text-sm">
+          <p className="text-destructive">{errText(error)}</p>
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => void refetch()}>Try again</Button>
+        </CardContent></Card>
+      ) : (
+        <>
+          {late.length > 0 && (
+            <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span><b>{late.length} work order{late.length === 1 ? '' : 's'} will be late</b> with the machines as they are: {late.map((w) => `${w.woNo} (${w.lateByDays} d)`).join(', ')}.</span>
             </div>
           )}
-        </CardContent>
-      </Card>
+          {data.summary.unplaceable > 0 && (
+            <p className="text-sm text-amber-800">{data.summary.unplaceable} operation(s) need a machine type no active machine has — they are not on the chart.</p>
+          )}
 
-      {/* Machine Capacity */}
-      <Card>
-        <CardHeader><CardTitle>Machine Load</CardTitle></CardHeader>
-        <CardContent>
-          <DataTable<NonNullable<typeof capacity>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-production-scheduling-detail-1" data={capacity ?? []} columns={[
-              {
-                  id: 'machine', header: "Machine", accessorFn: (c, index) => [c?.machine?.code, c?.machine?.name]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
-                      const c = row.original;
-                      return <div className="py-2 font-medium">{c.machine?.code}— {c.machine?.name}</div>;
-                  }
-              },
-              {
-                  id: 'machine1', header: "Status", accessorFn: (c, index) => c?.machine?.status, cell: ({ row }) => {
-                      const c = row.original;
-                      return <div className="py-2"><StatusBadge status={c.machine?.status || ''}/></div>;
-                  }
-              },
-              {
-                  id: 'assignedJobs', header: "Assigned Jobs", accessorFn: (c, index) => c?.assignedJobs, cell: ({ row }) => {
-                      const c = row.original;
-                      return <div className="py-2 text-right">{c.assignedJobs}</div>;
-                  }
-              },
-              {
-                  id: 'capacityHours', header: "Capacity (hrs/shift)", accessorFn: (c, index) => c?.capacityHours, cell: ({ row }) => {
-                      const c = row.original;
-                      return <div className="py-2 text-right">{c.capacityHours ?? '—'}</div>;
-                  }, meta: { filterType: 'number' }
-              }
-          ]} />
-        </CardContent>
-      </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Plan — next {DAYS} days</CardTitle>
+              <CardDescription>
+                One colour per work order. {canPlan ? 'Drag a bar to a later time to fix it there; the rest is planned again around it. ' : ''}
+                <Pin className="inline h-3 w-3" aria-label="pinned" /> = fixed by a planner. The red line is now.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {data.bars.length === 0 ? (
+                <p className="py-10 text-center text-sm text-muted-foreground">No open work to plan. Released work orders appear here.</p>
+              ) : (
+                <div className="overflow-x-auto overscroll-x-contain">
+                  <div style={{ width: LABEL_W + width }} className="select-none">
+                    <div className="flex" style={{ marginLeft: LABEL_W }}>
+                      {Array.from({ length: DAYS }).map((_, i) => {
+                        const d = new Date(start.getTime() + i * 86_400_000)
+                        return <div key={i} className="border-l px-1 py-1 text-xs font-medium text-muted-foreground" style={{ width: 24 * PX_PER_HOUR }}>
+                          {d.toLocaleDateString([], { weekday: 'short', day: '2-digit', month: 'short' })}
+                        </div>
+                      })}
+                    </div>
+                    <div className="relative">
+                      <div className="absolute bottom-0 top-0 z-10 w-0.5 bg-red-500" style={{ left: LABEL_W + xOf(new Date().toISOString()) }} aria-hidden />
+                      {data.machines.map((m) => (
+                        <div key={m.id} className="flex border-b" style={{ height: 44 }}>
+                          <div className="flex w-[120px] shrink-0 flex-col justify-center border-r bg-muted/30 px-2">
+                            <span className="text-sm font-semibold">{m.code}</span>
+                            <span className="text-2xs text-muted-foreground">{Math.round(m.dayMinutes / 60)} h/day</span>
+                          </div>
+                          <div className="relative" style={{ width, height: 44 }} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { drag.current = null; setGhost(null) }}>
+                            {data.bars.filter((b) => b.machineId === m.id && b.start && b.end).map((b) => {
+                              const left = ghost?.jobCardId === b.jobCardId ? ghost.left : xOf(b.start!)
+                              const w = Math.max(6, xOf(b.end!) - xOf(b.start!))
+                              if (left > width) return null
+                              return (
+                                <div key={b.jobCardId} role="button" tabIndex={0}
+                                  aria-label={`${b.woNo} ${b.jcNo}, ${when(b.start)} to ${when(b.end)}${b.pinned ? ', pinned' : ''}`}
+                                  title={`${b.woNo} · ${b.jcNo} (op ${b.sequence})\n${when(b.start)} → ${when(b.end)} · ${b.minutes} min${b.inProgress ? '\nRunning now' : ''}${b.pinned ? '\nPinned by a planner' : ''}`}
+                                  onPointerDown={(e) => onDown(e, b)}
+                                  className={cn('absolute top-1.5 flex h-8 items-center gap-1 overflow-hidden rounded px-1.5 text-2xs font-medium text-white',
+                                    colourOf(b.woId), b.inProgress && 'ring-2 ring-offset-1 ring-emerald-400', canPlan && !b.inProgress && 'cursor-grab active:cursor-grabbing',
+                                    ghost?.jobCardId === b.jobCardId && 'opacity-70')}
+                                  style={{ left, width: w }}>
+                                  {b.pinned && <Pin className="h-3 w-3 shrink-0" aria-hidden />}
+                                  <span className="truncate">{b.woNo} · op {b.sequence}</span>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+              {canPlan && data.bars.some((b) => b.pinned) && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {data.bars.filter((b) => b.pinned).map((b) => (
+                    <Button key={b.jobCardId} size="sm" variant="outline" disabled={pin.isPending} onClick={() => pin.mutate({ jobCardId: b.jobCardId, start: null })}>
+                      Unpin {b.woNo} op {b.sequence}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle>Work orders — planned finish</CardTitle></CardHeader>
+            <CardContent>
+              <DataTable tableId="pages-production-scheduling-orders" columns={woColumns} data={data.workOrders} emptyMessage="No released work orders." />
+            </CardContent>
+          </Card>
+
+          <CanDeliverCard />
+        </>
+      )}
     </div>
+  )
+}
+
+function CanDeliverCard() {
+  const [itemId, setItemId] = useState('')
+  const [qty, setQty] = useState('100')
+  const [by, setBy] = useState(() => new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10))
+  const [answer, setAnswer] = useState<CanDeliver | null>(null)
+  const ask = useMutation({
+    mutationFn: () => productionApi.canDeliver({ itemId, qty: Number(qty), by }),
+    onSuccess: setAnswer,
+    onError: (e) => { setAnswer(null); toast({ title: 'Cannot check', description: errText(e), variant: 'destructive' }) },
+  })
+  const qtyOk = Number.isInteger(Number(qty)) && Number(qty) >= 1
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><CalendarCheck className="h-5 w-5" aria-hidden />Can we deliver?</CardTitle>
+        <CardDescription>Plans the pieces after all open work (nothing already promised moves) with the item's routing times.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <form className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end" onSubmit={(e) => { e.preventDefault(); if (itemId && qtyOk) ask.mutate() }}>
+          <div className="space-y-1.5 sm:col-span-2"><Label>Item</Label><ItemCombobox value={itemId} onChange={(id) => { setItemId(id); setAnswer(null) }} /></div>
+          <div className="space-y-1.5"><Label htmlFor="cd-qty">Pieces</Label>
+            <Input id="cd-qty" type="number" min={1} step={1} value={qty} onChange={(e) => setQty(e.target.value)} aria-invalid={!qtyOk} /></div>
+          <div className="space-y-1.5"><Label htmlFor="cd-by">By</Label>
+            <Input id="cd-by" type="date" value={by} onChange={(e) => setBy(e.target.value)} /></div>
+          <Button type="submit" className="sm:col-span-2 lg:col-span-4 lg:w-fit" disabled={!itemId || !qtyOk || !by || ask.isPending}>{ask.isPending ? 'Planning…' : 'Check'}</Button>
+        </form>
+        {answer && (
+          <div className={cn('rounded-md border p-3 text-sm', answer.possible ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-red-200 bg-red-50 text-red-900')} role="status">
+            <p className="font-semibold">
+              {answer.possible ? 'Yes' : 'No'} — {answer.qty} pcs of {answer.item.code} {answer.plannedFinish ? <>would be ready <b>{when(answer.plannedFinish)}</b></> : 'cannot be planned'}
+              {' '}(asked by {formatDate(answer.by)}).
+            </p>
+            {answer.missingMachineTypes.length > 0 && <p className="mt-1">No active machine for: {answer.missingMachineTypes.join(', ')}.</p>}
+            <ul className="mt-2 space-y-0.5 text-xs">
+              {answer.steps.map((s) => <li key={s.sequence}>Op {s.sequence} · {s.machineType} · {s.minutes} min · {when(s.start)} → {when(s.end)}</li>)}
+            </ul>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }

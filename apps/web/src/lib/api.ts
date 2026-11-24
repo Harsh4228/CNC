@@ -1,6 +1,8 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import type { MeasureSheet, WorkTimer } from '@/types/production'
 import type { MachineConnectionStatus, MachineStateRow, PartCountCheck, ConnectionSettings, StopNeedingReason } from '@/types/machineConnect'
+import type { ItemSpc } from '@/types/spc'
+import type { SchedulePlan, CanDeliver } from '@/types/schedule'
 import axiosRetry from 'axios-retry'
 import { useAuthStore } from '@/stores/auth.store'
 import { getAccessToken, renewSession, signOut, setOffline, isBusyError, SessionEndedError, type SessionResponse } from '@/lib/session'
@@ -1003,6 +1005,13 @@ export const productionApi = {
 
   getSchedule: (params?: Record<string, unknown>) =>
     api.get('/production/scheduling', { params }).then((r) => r.data),
+  /** Automatic finite-capacity plan by due date (autoSchedule.ts) */
+  getPlan: (): Promise<SchedulePlan> => api.get('/production/scheduling/plan').then((r) => r.data),
+  /** Gantt drag: plan the operation not before `start` (null = unpin); returns the new plan */
+  pinOperation: (jobCardId: string, start: string | null): Promise<SchedulePlan> =>
+    api.post('/production/scheduling/pin', { jobCardId, start }).then((r) => r.data),
+  canDeliver: (params: { itemId: string; qty: number; by: string }): Promise<CanDeliver> =>
+    api.get('/production/scheduling/can-deliver', { params }).then((r) => r.data),
   getCapacity: (params?: Record<string, unknown>) =>
     api.get('/production/capacity', { params }).then((r) => r.data),
 
@@ -1503,6 +1512,12 @@ export const reportsApi = {
     api.get('/reports/my-shift', { params }).then((r) => r.data as import('@/types/shiftReports').OperatorShiftReport),
   shiftReportExcel: (kind: 'operator-shift' | 'machine-hourly' | 'my-shift', params: Record<string, string>) =>
     api.get(`/reports/${kind}`, { params: { ...params, format: 'xlsx' }, responseType: 'blob' }).then((r) => r.data as Blob),
+  /** SPC / Cpk per dimension of an item (quality/spc.ts) */
+  itemSpc: (itemId: string, params: { from?: string; to?: string; subgroupSize?: number } = {}): Promise<ItemSpc> =>
+    api.get(`/quality/spc/items/${itemId}`, { params }).then((r) => r.data),
+  /** The capability study as Excel (PPAP "initial process studies") */
+  itemSpcExcel: (itemId: string, params: { from?: string; to?: string; subgroupSize?: number } = {}) =>
+    api.get(`/quality/spc/items/${itemId}`, { params: { ...params, format: 'xlsx' }, responseType: 'blob' }).then((r) => r.data as Blob),
 }
 
 // ─── Portal (Customer-facing) ─────────────────────────────────────────────────

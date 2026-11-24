@@ -16,6 +16,9 @@ import { lotController as lot } from './controllers/lot.controller'
 import { schedulingController as scheduling } from './controllers/scheduling.controller'
 import { taskController } from './controllers/task.controller'
 import { liveController } from './controllers/live.controller'
+import { buildSchedule, pinOperation, canDeliver } from './autoSchedule.service'
+import { success } from '@/utils/response'
+import { uuid, optDate } from '@/utils/validation'
 
 const router = Router()
 
@@ -87,5 +90,27 @@ router.post('/job-cards/:id/generate-qr', planner, jcId, jobCard.regenerateQr)
 
 router.get('/scheduling', staff, validate({ query: schedulingQuery }), scheduling.scheduling)
 router.get('/capacity', staff, validate({ query: schedulingQuery }), scheduling.capacity)
+
+// Automatic scheduling (autoSchedule.ts): finite-capacity plan by due date, Gantt pins, "can we deliver by X?"
+const viewPlan = requirePermission('production.view', 'production.edit')
+router.get('/scheduling/plan', staff, viewPlan, validate({ query: z.object({}) }), async (_req, res, next) => {
+  try { success(res, await buildSchedule()) } catch (err) { next(err) }
+})
+router.post('/scheduling/pin', planner, validate({ body: z.object({ jobCardId: uuid, start: optDate }) }), async (req, res, next) => {
+  try {
+    const jc = await pinOperation(req.body.jobCardId, req.body.start ?? null, req.user?.userId)
+    success(res, await buildSchedule(), req.body.start ? `${jc.jcNo} moved — the plan was worked out again` : `${jc.jcNo} unpinned`)
+  } catch (err) { next(err) }
+})
+router.get('/scheduling/can-deliver', staff, viewPlan, validate({
+  query: z.object({ itemId: uuid, qty: z.coerce.number().int().min(1).max(1_000_000), by: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-31') }),
+}), async (req, res, next) => {
+  try {
+    const q = req.query as unknown as { itemId: string; qty: number; by: string }
+    // "By 27 Nov" = by the end of that day in the plant's (server's local) time
+    const [y, m, d] = q.by.split('-').map(Number)
+    success(res, await canDeliver(q.itemId, q.qty, new Date(y, m - 1, d, 23, 59, 59)))
+  } catch (err) { next(err) }
+})
 
 export default router

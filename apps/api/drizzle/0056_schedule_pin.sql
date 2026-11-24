@@ -1,0 +1,1 @@
+ALTER TABLE "job_cards" ADD COLUMN "planned_start_pin" timestamp;

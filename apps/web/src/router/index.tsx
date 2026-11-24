@@ -469,6 +469,7 @@ export const router = createBrowserRouter([
           { path: 'quality/first-off', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/FirstOffRequests'))}</ProtectedRoute> },
           { path: 'quality/setting-approval/new', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/SettingApprovalForm'))}</ProtectedRoute> },
           { path: 'quality/setting-approval', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/SettingApprovalReport'))}</ProtectedRoute> },
+          { path: 'quality/spc',              element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/SpcReport'))}</ProtectedRoute> },
           { path: 'quality/ncr',              element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/NCRList'))}</ProtectedRoute> },
           { path: 'quality/ncr/new', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/NCRForm'))}</ProtectedRoute> },
           { path: 'quality/ncr/:id',          element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/NCRDetail'))}</ProtectedRoute> },
