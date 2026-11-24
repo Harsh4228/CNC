@@ -17,11 +17,13 @@ import { round, num, money, pageOf, whereOf, nonEmpty } from '../dispatch.helper
 import { computeInvoiceTotals } from '../invoiceTotals'
 import { issuedCreditNotesOn } from './creditNote.controller'
 import { qrImageOf } from './einvoice.controller'
+import { rulesOf } from '@/services/companySettings'
 
 // Invoice routes are limited to roles with finance.view / finance.edit, so prices and totals
 // need no further redaction here.
 
-const DEFAULT_TAX_PCT = 18
+/** Invoice lines saved before per-line rates existed carry no rate: they were charged 18 % */
+const LEGACY_TAX_PCT = 18
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const invoiceComputed = (inv: { totalAmount: string; paidAmount: string; creditedAmount: string; dueDate: Date | null; status: InvoiceStatus }) => ({
@@ -59,7 +61,8 @@ export const invoiceController = {
         .where(eq(dispatchItems.dnId, data.dnId))
       if (!dnLines.length) throw new AppError('Dispatch note has no items to invoice', 400)
 
-      const taxPct = data.taxPct ?? DEFAULT_TAX_PCT
+      // Nobody chose a rate: the company's default (Company rules → Invoicing)
+      const taxPct = data.taxPct ?? (await rulesOf('invoicing')).defaultGstRate
       const lines = dnLines.map(l => ({ ...l, taxPct, amount: round(num(l.qty) * num(l.unitPrice)) }))
       const totals = computeInvoiceTotals(lines, data.discountAmount ?? 0)
 
@@ -170,7 +173,9 @@ export const invoiceController = {
       }))
       const total = Number(totalRows)
       const summary = { pending: num(s?.pending), overdue: num(s?.overdue), outstanding: round(num(s?.outstanding)) }
-      success(res, { items: itemsOut, total, page, pageSize, limit: pageSize, totalPages: Math.ceil(total / pageSize), summary })
+      // Whether the e-invoice buttons show (Company rules → Invoicing)
+      const { einvoiceMode } = await rulesOf('invoicing')
+      success(res, { items: itemsOut, total, page, pageSize, limit: pageSize, totalPages: Math.ceil(total / pageSize), summary, einvoiceMode })
     } catch (err) { next(err) }
   },
 
@@ -273,7 +278,7 @@ export const invoiceController = {
         if (current.status !== 'DRAFT') throw new AppError('Discount can only be changed on a DRAFT invoice', 400)
         const lines = await db.select({ amount: invoiceItems.amount, taxPct: invoiceItems.taxPct })
           .from(invoiceItems).where(eq(invoiceItems.invoiceId, id))
-        const t = computeInvoiceTotals(lines.map(l => ({ amount: num(l.amount), taxPct: l.taxPct == null ? DEFAULT_TAX_PCT : num(l.taxPct) })), discountAmount)
+        const t = computeInvoiceTotals(lines.map(l => ({ amount: num(l.amount), taxPct: l.taxPct == null ? LEGACY_TAX_PCT : num(l.taxPct) })), discountAmount)
         const [buyer] = await db.select({ gstNumber: customers.gstNumber, state: customers.state }).from(invoices).innerJoin(customers, eq(invoices.customerId, customers.id)).where(eq(invoices.id, id)).limit(1)
         totals = { ...gstColumns(t.taxAmount, (await companyDetails()).gstNumber, buyer?.gstNumber, buyer?.state), subtotal: money(t.subtotal), taxAmount: money(t.taxAmount), discountAmount: money(t.discountAmount), totalAmount: money(t.totalAmount) }
       }

@@ -1,6 +1,6 @@
 // Salary of one person for one month (HR → Salary). Pure: no database. Rupee figures are rounded once each.
 //
-// Rules (the common Indian factory practice; the owner can change them here in one place):
+// Rules (the common Indian factory practice by default; every company sets its own in Company rules → Salary):
 // - MONTHLY pay: wage × paid days ÷ days in the month. Paid days = days worked (present + ½ × half days) + leave
 //   + week offs + holidays. Absent and unmarked days are not paid.
 // - DAILY pay: wage × days worked. Leave, week offs and holidays are not paid.
@@ -10,12 +10,14 @@
 // - ESI (employee share): 0.75 % of gross when the monthly wage is ₹21 000 or less; rounded UP to the rupee (ESIC rule).
 // - Net = gross − PF − ESI − advance − other deductions, rounded to the rupee.
 
-export const PF_RATE = 0.12
-export const PF_WAGE_CEILING = 15_000
-export const ESI_RATE = 0.0075
-export const ESI_WAGE_LIMIT = 21_000
-export const OT_MULTIPLIER = 2
-export const HOURS_PER_DAY = 8
+// The numbers below are each company's own (Company rules → Salary); these are the built-in defaults.
+import type { SalaryRules } from '@/services/companySettings'
+
+export const DEFAULT_SALARY_RULES: SalaryRules = {
+  pfRatePct: 12, pfWageCeiling: 15000, esiRatePct: 0.75, esiWageLimit: 21000, esiRoundUp: true, otMultiplier: 2,
+  hoursPerDay: 8, dailyWageDaysPerMonth: 26, monthlyPaysLeave: true, monthlyPaysWeekOff: true, monthlyPaysHoliday: true,
+  dailyPaysLeave: false, dailyPaysWeekOff: false, dailyPaysHoliday: false,
+}
 
 const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100
 const rupee = (v: number) => Math.round(v)
@@ -44,20 +46,25 @@ export interface ManualParts { incentive: number; otherAddition: number; advance
 export const ordinaryDailyRate = (p: PaySetting, daysInMonth: number) =>
   p.wageType === 'MONTHLY' ? p.wageAmount / daysInMonth : p.wageAmount
 
-export const otRateOf = (p: PaySetting, daysInMonth: number) =>
-  p.otRatePerHour ?? r2(ordinaryDailyRate(p, daysInMonth) / HOURS_PER_DAY * OT_MULTIPLIER)
+export const otRateOf = (p: PaySetting, daysInMonth: number, rules: SalaryRules = DEFAULT_SALARY_RULES) =>
+  p.otRatePerHour ?? r2(ordinaryDailyRate(p, daysInMonth) / rules.hoursPerDay * rules.otMultiplier)
 
-export const salaryFor = (p: PaySetting, a: MonthAttendance, daysInMonth: number, m: ManualParts) => {
+export const salaryFor = (p: PaySetting, a: MonthAttendance, daysInMonth: number, m: ManualParts, rules: SalaryRules = DEFAULT_SALARY_RULES) => {
   const daysWorked = a.present + a.halfDay / 2
-  const paidDays = p.wageType === 'MONTHLY' ? Math.min(daysInMonth, daysWorked + a.leave + a.weekOff + a.holiday) : daysWorked
-  const basicEarned = r2(p.wageType === 'MONTHLY' ? p.wageAmount * paidDays / daysInMonth : p.wageAmount * daysWorked)
-  const otRate = otRateOf(p, daysInMonth)
+  const monthly = p.wageType === 'MONTHLY'
+  const paysLeave = monthly ? rules.monthlyPaysLeave : rules.dailyPaysLeave
+  const paysWeekOff = monthly ? rules.monthlyPaysWeekOff : rules.dailyPaysWeekOff
+  const paysHoliday = monthly ? rules.monthlyPaysHoliday : rules.dailyPaysHoliday
+  const paidDays = Math.min(daysInMonth, daysWorked + (paysLeave ? a.leave : 0) + (paysWeekOff ? a.weekOff : 0) + (paysHoliday ? a.holiday : 0))
+  const basicEarned = r2(monthly ? p.wageAmount * paidDays / daysInMonth : p.wageAmount * paidDays)
+  const otRate = otRateOf(p, daysInMonth, rules)
   const otAmount = r2(a.overtimeHours * otRate)
   const gross = r2(basicEarned + otAmount + m.incentive + m.otherAddition)
-  const pf = p.pfApplicable ? rupee(Math.min(basicEarned, PF_WAGE_CEILING) * PF_RATE) : 0
+  const pf = p.pfApplicable ? rupee(Math.min(basicEarned, rules.pfWageCeiling) * rules.pfRatePct / 100) : 0
   // ESI eligibility is by the wage rate for a full month, not by this month's (maybe short) earnings
-  const monthlyWage = p.wageType === 'MONTHLY' ? p.wageAmount : p.wageAmount * 26
-  const esi = p.esiApplicable && monthlyWage <= ESI_WAGE_LIMIT ? Math.ceil(r2(gross * ESI_RATE)) : 0
+  const monthlyWage = monthly ? p.wageAmount : p.wageAmount * rules.dailyWageDaysPerMonth
+  const esiRaw = r2(gross * rules.esiRatePct / 100)
+  const esi = p.esiApplicable && monthlyWage <= rules.esiWageLimit ? (rules.esiRoundUp ? Math.ceil(esiRaw) : rupee(esiRaw)) : 0
   const netPay = rupee(gross - pf - esi - m.advance - m.otherDeduction)
   return {
     daysWorked, paidDays, absentDays: a.absent + a.unmarked, otHours: a.overtimeHours, otRate,

@@ -15,6 +15,7 @@ import { success } from '@/utils/response'
 import { auditInTx } from '@/modules/auth/audit'
 import { plantTimeZone } from '@/modules/reports/shiftReports'
 import { inOutInstants } from '../attendance.logic'
+import { rulesOf } from '@/services/companySettings'
 import { MAX_PUNCH_ROWS, groupPunches, marksFromDaily, marksFromPunches, readRows, type DayMark } from '../punchImport'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -106,7 +107,8 @@ export const attendanceImportController = {
         const e = who(code)
         return e?.start && e.end ? { startTime: e.start.slice(0, 5), endTime: e.end.slice(0, 5) } : null
       }
-      const marks: DayMark[] = layout === 'DAILY' ? marksFromDaily(daily) : marksFromPunches(groupPunches(punches, shiftOf, tz), tz)
+      const { halfDayBelowHours } = await rulesOf('attendance')
+      const marks: DayMark[] = layout === 'DAILY' ? marksFromDaily(daily, halfDayBelowHours) : marksFromPunches(groupPunches(punches, shiftOf, tz), tz, halfDayBelowHours)
       if (marks.length > 20_000) throw new AppError('More than 20 000 person-days in one file — export a shorter period', 400)
 
       // What is already marked for those people and days

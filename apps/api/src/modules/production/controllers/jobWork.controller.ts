@@ -13,7 +13,7 @@ import { companyDetails } from '@/modules/sales/controllers/quotation.controller
 import { GST_STATE_CODES } from '@/utils/gstin'
 import { gstStateCode } from '@/modules/dispatch/gst'
 import { ageAtVendor } from '../jobWork'
-import type { JobWorkListQuery, UpdateChallan, Itc04Query } from '../production.validation'
+import type { JobWorkListQuery, UpdateChallan, Itc04Query, ManualChallan, ManualReceipt } from '../production.validation'
 
 const num = (v: unknown) => Number(v ?? 0) || 0
 const round2 = (v: number) => Math.round(v * 100) / 100
@@ -46,6 +46,63 @@ const shape = <T extends { qtySent: string; qtyReceived: string; qtyRejected: st
 }
 
 export const jobWorkController = {
+  /**
+   * POST /job-work/challans — a challan typed in by hand: goods already at a vendor when the company started using
+   * the system (opening balance for ITC-04), or sent outside a work order. Receipts against it: receiveManual.
+   */
+  createManual: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const d = req.body as ManualChallan
+      const id = await db.transaction(async (tx) => {
+        const [v] = await tx.select({ id: vendors.id }).from(vendors).where(eq(vendors.id, d.vendorId)).limit(1)
+        if (!v) throw new AppError('Vendor not found', 404)
+        const [it] = await tx.select({ id: items.id, hsn: items.hsnCode, unit: items.unit }).from(items).where(eq(items.id, d.itemId)).limit(1)
+        if (!it) throw new AppError('Item not found', 404)
+        const [used] = await tx.select({ id: jobWorkChallans.id }).from(jobWorkChallans).where(eq(jobWorkChallans.challanNo, d.challanNo)).limit(1)
+        if (used) throw new AppError(`Challan no. ${d.challanNo} is already recorded`, 409)
+        const [row] = await tx.insert(jobWorkChallans).values({
+          challanNo: d.challanNo, challanDate: d.challanDate, vendorId: d.vendorId, itemId: d.itemId, process: d.process ?? null,
+          hsnCode: d.hsnCode ?? it.hsn, unit: /^pcs?$/i.test(it.unit ?? '') ? 'NOS' : (it.unit ?? 'NOS').toUpperCase(),
+          qtySent: String(d.qty), valuePerPiece: d.valuePerPiece.toFixed(2), taxPct: String(d.taxPct),
+          expectedReturn: d.expectedReturn ?? null, notes: d.notes ?? null, createdBy: req.user?.userId ?? null,
+        }).returning({ id: jobWorkChallans.id })
+        await auditInTx(tx, {
+          userId: req.user?.userId, action: 'JOB_WORK_CHALLAN_ADDED', entityType: 'job_work_challan', entityId: row.id,
+          newValues: { ...d }, ipAddress: req.ip ?? null,
+        })
+        return row.id
+      })
+      success(res, { id }, `Challan ${d.challanNo} recorded`, 201)
+    } catch (err) { next(err) }
+  },
+
+  /** POST /job-work/challans/:id/receive — pieces back on a hand-typed challan (work-order challans fill themselves) */
+  receiveManual: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const d = req.body as ManualReceipt
+      const result = await db.transaction(async (tx) => {
+        const [c] = await tx.select().from(jobWorkChallans).where(eq(jobWorkChallans.id, req.params.id)).for('update').limit(1)
+        if (!c) throw new AppError('Challan not found', 404)
+        if (c.taskId) throw new AppError('This challan belongs to a work order: receive the pieces on the work order board', 409)
+        if (c.status !== 'OPEN') throw new AppError('Everything on this challan is already back', 409)
+        const open = num(c.qtySent) - num(c.qtyReceived) - num(c.qtyRejected)
+        if (d.okQty + d.rejectedQty > open + 1e-9) throw new AppError(`Only ${open} are still at the vendor on this challan`, 400)
+        const received = num(c.qtyReceived) + d.okQty
+        const rejected = num(c.qtyRejected) + d.rejectedQty
+        const done = received + rejected >= num(c.qtySent) - 1e-9
+        await tx.update(jobWorkChallans).set({
+          qtyReceived: String(received), qtyRejected: String(rejected), ...(done ? { status: 'CLOSED' as const, closedAt: d.receivedAt } : {}),
+        }).where(eq(jobWorkChallans.id, c.id))
+        await tx.insert(jobWorkReceipts).values({
+          challanId: c.id, receivedAt: d.receivedAt, okQty: String(d.okQty), rejectedQty: String(d.rejectedQty),
+          vendorChallanNo: d.vendorChallanNo ?? null, notes: d.notes ?? null, createdBy: req.user?.userId ?? null,
+        })
+        return { challanNo: c.challanNo, closed: done }
+      })
+      success(res, result, `Receipt booked on ${result.challanNo}`)
+    } catch (err) { next(err) }
+  },
+
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const tq = tableQueryFor(req, res, {

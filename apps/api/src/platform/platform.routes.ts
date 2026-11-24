@@ -18,6 +18,7 @@ import { FEATURES } from './features'
 import { publicCompanyBrand, getCompanyBrand, sendLogo, publicPlatformBrand, getPlatformBrand, savePlatformBrand } from './branding'
 import { normalizeSlug, findTenant, SLUG_RE } from './registry'
 import { requirePlatformAdmin, setPlatformCookie, clearPlatformCookie } from './adminAuth'
+import platformDefaultsRoutes from './platformDefaults'
 import { subdomainTenant } from './tenantMiddleware'
 import * as svc from './tenants.service'
 import { passwordProblem, assertPasswordAllowed } from '@/utils/passwordPolicy'
@@ -249,6 +250,9 @@ router.post('/auth/change-password',
 // ── Companies ────────────────────────────────────────────────────────────────
 
 router.get('/modules', (_req, res) => success(res, MODULES))
+
+// Defaults for every company and the shared WhatsApp sender (Super admin → Platform settings)
+router.use('/settings', platformDefaultsRoutes)
 
 // The product's brand (Super admins → Branding)
 router.put('/branding', validate({ body: z.object({

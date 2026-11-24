@@ -14,10 +14,11 @@ import { plantTimeZone } from '@/modules/reports/shiftReports'
 import { dateInZone } from '@/modules/reports/shiftTime'
 import { GST_STATE_CODES } from '@/utils/gstin'
 import { gstStateCode } from '@/modules/dispatch/gst'
-import { buildTallyXml, DEFAULT_LEDGERS, type TallyLedgers, type PartyLedger, type GstVoucher, type ReceiptVoucher } from '../tallyXml'
+import { buildTallyXml, DEFAULT_LEDGERS, DEFAULT_VOUCHER_TYPES, type TallyVoucherTypes, type TallyLedgers, type PartyLedger, type GstVoucher, type ReceiptVoucher } from '../tallyXml'
 import type { TallyExportInput } from '../finance.validation'
 
 const LEDGERS_KEY = 'TALLY_LEDGERS'
+const VOUCHER_TYPES_KEY = 'TALLY_VOUCHER_TYPES'
 const num = (v: unknown) => Number(v ?? 0) || 0
 const day = (d: Date) => dateInZone(d.getTime(), plantTimeZone())
 
@@ -37,9 +38,21 @@ const stateOf = (gstin: string | null, stateName: string | null) => {
   return (code ? GST_STATE_CODES[code] : null) ?? stateName ?? null
 }
 
+/** The company's Tally voucher type names: remembered ones over the defaults */
+export const savedVoucherTypes = async (): Promise<TallyVoucherTypes> => {
+  const [row] = await db.select({ v: systemConfigs.configValue }).from(systemConfigs).where(eq(systemConfigs.configKey, VOUCHER_TYPES_KEY)).limit(1)
+  try {
+    const saved = row?.v ? JSON.parse(row.v) as Partial<TallyVoucherTypes> : {}
+    return { ...DEFAULT_VOUCHER_TYPES, ...Object.fromEntries(Object.entries(saved).filter(([k, v]) => k in DEFAULT_VOUCHER_TYPES && typeof v === 'string' && v.trim())) }
+  } catch {
+    return DEFAULT_VOUCHER_TYPES
+  }
+}
+
 export const tallyExportController = {
+  /** Ledger names (the response shape older screens read) with the voucher type names alongside */
   ledgers: async (_req: Request, res: Response, next: NextFunction) => {
-    try { success(res, await savedLedgers()) } catch (err) { next(err) }
+    try { success(res, { ...(await savedLedgers()), voucherTypes: await savedVoucherTypes() }) } catch (err) { next(err) }
   },
 
   exportXml: async (req: Request, res: Response, next: NextFunction) => {
@@ -49,6 +62,8 @@ export const tallyExportController = {
       const include = body.include ?? { sales: true, creditNotes: false, receipts: false, debitNotes: false, parties: false }
       const ledgers = { ...(await savedLedgers()), ...(body.ledgers ?? {}) }
       if (body.ledgers) await upsertConfig(LEDGERS_KEY, JSON.stringify(ledgers), 'finance', req.user?.userId)
+      const voucherTypes = { ...(await savedVoucherTypes()), ...(body.voucherTypes ?? {}) }
+      if (body.voucherTypes) await upsertConfig(VOUCHER_TYPES_KEY, JSON.stringify(voucherTypes), 'finance', req.user?.userId)
       const from = body.fromDate
       const end = new Date(body.toDate.getTime() + 86_400_000)
 
@@ -129,7 +144,7 @@ export const tallyExportController = {
       }
 
       const company = (await getTenantSettings()).company_name || currentTenant().name
-      const xml = buildTallyXml({ company, ledgers, parties, gst, receipts })
+      const xml = buildTallyXml({ company, ledgers, voucherTypes, parties, gst, receipts })
       // Exports of money data are traceable (who took which period)
       await writeAudit(db, {
         userId: req.user?.userId, action: 'TALLY_EXPORT', entityType: 'finance', entityId: null,

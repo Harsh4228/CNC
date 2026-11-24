@@ -29,6 +29,10 @@ export const DEFAULT_LEDGERS: TallyLedgers = {
   bank: 'Bank', cash: 'Cash',
 }
 
+/** Voucher type names as they are called in the company's Tally (many rename "Sales" to "GST Sales" etc.) */
+export interface TallyVoucherTypes { sales: string; creditNote: string; debitNote: string; receipt: string }
+export const DEFAULT_VOUCHER_TYPES: TallyVoucherTypes = { sales: 'Sales', creditNote: 'Credit Note', debitNote: 'Debit Note', receipt: 'Receipt' }
+
 export interface GstVoucher {
   kind: 'SALES' | 'CREDIT_NOTE' | 'DEBIT_NOTE'
   no: string
@@ -118,7 +122,6 @@ export const receiptLines = (r: ReceiptVoucher, l: TallyLedgers): Line[] => [
   { ledger: r.party, paise: paise(r.amount) },
 ]
 
-const VCH_TYPE: Record<GstVoucher['kind'], string> = { SALES: 'Sales', CREDIT_NOTE: 'Credit Note', DEBIT_NOTE: 'Debit Note' }
 
 const ledgerMaster = (p: PartyLedger) => `
     <TALLYMESSAGE xmlns:UDF="TallyUDF">
@@ -135,6 +138,7 @@ const ledgerMaster = (p: PartyLedger) => `
 export interface TallyFile {
   company: string
   ledgers: TallyLedgers
+  voucherTypes?: TallyVoucherTypes
   parties: PartyLedger[]
   gst: GstVoucher[]
   receipts: ReceiptVoucher[]
@@ -142,11 +146,13 @@ export interface TallyFile {
 
 /** The whole import file */
 export const buildTallyXml = (f: TallyFile) => {
+  const vt = f.voucherTypes ?? DEFAULT_VOUCHER_TYPES
+  const typeOf: Record<GstVoucher['kind'], string> = { SALES: vt.sales, CREDIT_NOTE: vt.creditNote, DEBIT_NOTE: vt.debitNote }
   const messages = [
     ...f.parties.map(ledgerMaster),
-    ...f.gst.map(v => voucher(VCH_TYPE[v.kind], v.no, v.date, v.party, gstVoucherLines(v, f.ledgers),
+    ...f.gst.map(v => voucher(typeOf[v.kind], v.no, v.date, v.party, gstVoucherLines(v, f.ledgers),
       [v.reference ? `Against ${v.reference}` : null, v.narration].filter(Boolean).join('. '))),
-    ...f.receipts.map(r => voucher('Receipt', `RCPT-${r.id.replace(/-/g, '').slice(0, 10).toUpperCase()}`, r.date, r.party, receiptLines(r, f.ledgers),
+    ...f.receipts.map(r => voucher(vt.receipt, `RCPT-${r.id.replace(/-/g, '').slice(0, 10).toUpperCase()}`, r.date, r.party, receiptLines(r, f.ledgers),
       [`Against ${r.invoiceNo}`, r.mode, r.reference].filter(Boolean).join(' · '))),
   ]
   return `<?xml version="1.0" encoding="utf-8"?>

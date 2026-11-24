@@ -15,6 +15,7 @@ import { auditInTx } from '@/modules/auth/audit'
 import { getTenantSettings } from '@/modules/admin/tenantSettings'
 import { currentTenant } from '@/platform/context'
 import { plantTimeZone } from '@/modules/reports/shiftReports'
+import { rulesOf } from '@/services/companySettings'
 import { dateInZone } from '@/modules/reports/shiftTime'
 import {
   buildEinvoice, buildEwayBill, einvoiceProblems, ewayBillProblems, parseIrpResponse, type GstDoc, type Party, type IrpResult,
@@ -122,9 +123,17 @@ const irpResultOf = (body: SaveIrn): IrpResult => {
 export const qrImageOf = async (signedQr: string | null) =>
   signedQr ? QRCode.toDataURL(signedQr, { errorCorrectionLevel: 'M', margin: 1, width: 220 }) : null
 
+/** E-invoice switched off for the company (Company rules → Invoicing): no files */
+const assertEinvoiceOn = async () => {
+  if ((await rulesOf('invoicing')).einvoiceMode === 'OFF') {
+    throw new AppError('E-invoice is switched off for your company. An admin can switch it on in Admin → Settings → Company rules.', 409)
+  }
+}
+
 export const einvoiceController = {
   invoiceJson: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      await assertEinvoiceOn()
       const { inv, doc } = await invoiceDoc(req.params.id)
       const problems = einvoiceProblems(doc)
       success(res, { problems, fileName: `einvoice-${inv.invNo}.json`, json: problems.length ? null : buildEinvoice(doc), irn: inv.irn })
@@ -184,6 +193,7 @@ export const einvoiceController = {
 
   creditNoteJson: async (req: Request, res: Response, next: NextFunction) => {
     try {
+      await assertEinvoiceOn()
       const { note, doc } = await creditNoteDoc(req.params.id)
       const problems = einvoiceProblems(doc)
       success(res, { problems, fileName: `einvoice-${note.noteNo}.json`, json: problems.length ? null : buildEinvoice(doc) })

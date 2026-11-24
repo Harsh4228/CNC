@@ -5,7 +5,7 @@ import { z } from 'zod'
 import {
   workOrderParams, jobCardParams, inspectionSheetQuery, jobCardParams2, skipOperationsBody, finishAfterBody, addOperationBody, holdOperationBody, createWorkOrderBody, updateWorkOrderBody, cancelWorkOrderBody,
   listWorkOrdersQuery, stockToPlanQuery, listJobCardsQuery, assignJobCardBody, updateJobCardBody, schedulingQuery, createLotBody,
-  jobWorkListQuery, updateChallanBody, itc04Query,
+  jobWorkListQuery, updateChallanBody, itc04Query, manualChallanBody, manualReceiptBody,
 } from './production.validation'
 import {
   taskParams, assignTaskBody, splitTaskBody, distributeTaskBody, planMachinesBody, movePiecesBody, mergeTaskBody, machineQueuesQuery, reorderQueueBody,
@@ -34,6 +34,8 @@ const task = <T extends z.ZodTypeAny>(body: T) => validate({ params: taskParams,
 router.get('/job-work/challans', viewer, validate({ query: jobWorkListQuery }), jobWork.list)
 router.get('/job-work/itc04', viewer, validate({ query: itc04Query }), jobWork.itc04)
 router.get('/job-work/challans/:id', viewer, validate({ params: z.object({ id: z.string().uuid() }) }), jobWork.get)
+router.post('/job-work/challans', planner, validate({ body: manualChallanBody }), jobWork.createManual)
+router.post('/job-work/challans/:id/receive', planner, validate({ params: z.object({ id: z.string().uuid() }), body: manualReceiptBody }), jobWork.receiveManual)
 router.put('/job-work/challans/:id', planner, validate({ params: z.object({ id: z.string().uuid() }), body: updateChallanBody }), jobWork.update)
 
 // ── Live machine board ───────────────────────────────────────────────────────

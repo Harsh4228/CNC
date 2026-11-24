@@ -42,6 +42,8 @@ export const tallyExportSchema = z
     /** Which vouchers go in the file (left out: sales only, as the first version of this export did) */
     include: z.object({ sales: z.boolean(), creditNotes: z.boolean(), receipts: z.boolean(), debitNotes: z.boolean(), parties: z.boolean() }).optional(),
     /** The ledger names used in the company's Tally (remembered for next time) */
+    /** Voucher type names in the company's Tally (remembered with the ledgers) */
+    voucherTypes: z.object({ sales: ledgerName, creditNote: ledgerName, debitNote: ledgerName, receipt: ledgerName }).optional(),
     ledgers: z.object({
       sales: ledgerName, outputCgst: ledgerName, outputSgst: ledgerName, outputIgst: ledgerName,
       purchase: ledgerName, inputCgst: ledgerName, inputSgst: ledgerName, inputIgst: ledgerName, bank: ledgerName, cash: ledgerName,

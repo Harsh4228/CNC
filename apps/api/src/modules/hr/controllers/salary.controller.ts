@@ -13,6 +13,7 @@ import { companyDetails } from '@/modules/sales/controllers/quotation.controller
 import { plantTimeZone } from '@/modules/reports/shiftReports'
 import { markableDays, plantToday, summariseMonth, type MarkCount } from '../attendance.logic'
 import { salaryFor, type PaySetting } from '../salaryMaths'
+import { rulesOf } from '@/services/companySettings'
 import type { SavePay, SalaryRunBody, SalaryLineBody } from '../hr.validation'
 
 const num = (v: unknown) => Number(v ?? 0) || 0
@@ -47,6 +48,7 @@ const calculate = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]
     .groupBy(incentiveRecords.employeeId)
   const incentiveOf = new Map(inc.map(i => [i.employeeId, num(i.total)]))
   const kept = new Map((await tx.select().from(salaryRunLines).where(eq(salaryRunLines.runId, runId))).map(l => [l.employeeId, l]))
+  const rules = await rulesOf('salary', tx)
 
   let gross = 0
   let net = 0
@@ -57,7 +59,7 @@ const calculate = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]
     const k = kept.get(p.id)
     const r = salaryFor(pay, { present: s.present, halfDay: s.halfDay, leave: s.leave, weekOff: s.weekOff, holiday: s.holiday, absent: s.absent, unmarked: s.unmarked, overtimeHours: s.overtimeHours }, days, {
       incentive: incentiveOf.get(p.id) ?? 0, otherAddition: num(k?.otherAddition), advance: num(k?.advance), otherDeduction: num(k?.otherDeduction),
-    })
+    }, rules)
     gross += r.gross
     net += r.netPay
     const values = {

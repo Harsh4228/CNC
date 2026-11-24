@@ -19,6 +19,7 @@ import { money, num, pageOf, round, whereOf } from '../dispatch.helpers'
 import type { CreateCreditNote, CreditNoteListQuery } from '../dispatch.validation'
 import { creditRoomOfReturn } from './customerReturn.controller'
 import { qrImageOf } from './einvoice.controller'
+import { rulesOf } from '@/services/companySettings'
 
 /** Per invoice line: what was invoiced and what notes that are not cancelled already credit */
 const invoiceLinesWithRoom = async (tx: Db, invoiceId: string, exceptNoteId?: string) => {
@@ -110,7 +111,8 @@ export const creditNoteController = {
         .innerJoin(customers, eq(creditNotes.customerId, customers.id))
         .where(where)
       const t = Number(total)
-      success(res, { items: rows, total: t, page, pageSize, limit: pageSize, totalPages: Math.ceil(t / pageSize) })
+      const { einvoiceMode } = await rulesOf('invoicing')
+      success(res, { items: rows, total: t, page, pageSize, limit: pageSize, totalPages: Math.ceil(t / pageSize), einvoiceMode })
     } catch (err) { next(err) }
   },
 

@@ -5,10 +5,12 @@
 //   1. Punch log — one row per punch: employee number + date + time (or one date-time column).
 //   2. Daily sheet — one row per person per day: employee number + date + in time + out time.
 // Each punch belongs to the plant day its shift STARTED on: a night-shift punch at 06:50 is the evening before's.
-// Per person and day the first punch is "in", the last "out" (one punch = in only). Under 4½ hours = half day.
+// Per person and day the first punch is "in", the last "out" (one punch = in only). Fewer hours than the company's
+// half-day limit (Company rules → Attendance, 4½ h by default) = half day.
 import { addDays, zonedToUtc, type ShiftDef } from '@/modules/reports/shiftTime'
 import { activityWindow, clockOf } from './attendance.logic'
 
+/** Built-in default; each company sets its own (Company rules → Attendance) */
 export const HALF_DAY_BELOW_HOURS = 4.5
 export const MAX_PUNCH_ROWS = 50_000
 
@@ -128,18 +130,18 @@ export const groupPunches = (punches: RawPunch[], shiftOf: (code: string) => Shi
 
 export interface DayMark { code: string; workDate: string; inTime: string | null; outTime: string | null; hours: number | null; punches: number; status: 'PRESENT' | 'HALF_DAY' }
 
-const markOf = (code: string, workDate: string, inTime: string | null, outTime: string | null, hours: number | null, punches: number): DayMark =>
-  ({ code, workDate, inTime, outTime, hours, punches, status: hours !== null && hours < HALF_DAY_BELOW_HOURS ? 'HALF_DAY' : 'PRESENT' })
+const markOf = (code: string, workDate: string, inTime: string | null, outTime: string | null, hours: number | null, punches: number, halfDayBelow: number): DayMark =>
+  ({ code, workDate, inTime, outTime, hours, punches, status: hours !== null && hours < halfDayBelow ? 'HALF_DAY' : 'PRESENT' })
 
 /** Day marks from grouped punches: first = in, last = out (one punch: in only) */
-export const marksFromPunches = (days: DayPunches[], tz: string): DayMark[] => days.map(d => {
+export const marksFromPunches = (days: DayPunches[], tz: string, halfDayBelow = HALF_DAY_BELOW_HOURS): DayMark[] => days.map(d => {
   const single = d.count === 1 || d.first === d.last
   const hours = single ? null : Math.round(((d.last - d.first) / 3_600_000) * 10) / 10
-  return markOf(d.code, d.workDate, clockOf(d.first, tz), single ? null : clockOf(d.last, tz), hours, d.count)
+  return markOf(d.code, d.workDate, clockOf(d.first, tz), single ? null : clockOf(d.last, tz), hours, d.count, halfDayBelow)
 })
 
 /** Day marks from a daily sheet (an out time before the in time is the next morning) */
-export const marksFromDaily = (rows: DailyRow[]): DayMark[] => rows.filter(r => r.inClock || r.outClock).map(r => {
+export const marksFromDaily = (rows: DailyRow[], halfDayBelow = HALF_DAY_BELOW_HOURS): DayMark[] => rows.filter(r => r.inClock || r.outClock).map(r => {
   let hours: number | null = null
   if (r.inClock && r.outClock) {
     const [ih, im] = r.inClock.split(':').map(Number)
@@ -148,5 +150,5 @@ export const marksFromDaily = (rows: DailyRow[]): DayMark[] => rows.filter(r => 
     if (mins <= 0) mins += 1440
     hours = Math.round((mins / 60) * 10) / 10
   }
-  return markOf(r.code, r.day, r.inClock, r.outClock, hours, [r.inClock, r.outClock].filter(Boolean).length)
+  return markOf(r.code, r.day, r.inClock, r.outClock, hours, [r.inClock, r.outClock].filter(Boolean).length, halfDayBelow)
 })

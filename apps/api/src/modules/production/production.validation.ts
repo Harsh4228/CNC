@@ -161,3 +161,27 @@ export const itc04Query = z.object({ from: z.coerce.date(), to: z.coerce.date() 
 export type JobWorkListQuery = z.infer<typeof jobWorkListQuery>
 export type UpdateChallan = z.infer<typeof updateChallanBody>
 export type Itc04Query = z.infer<typeof itc04Query>
+
+/** A challan typed in by hand (opening balance: goods already at a vendor; or sent outside a work order) */
+export const manualChallanBody = z.object({
+  vendorId: uuid,
+  itemId: uuid,
+  challanNo: z.string().trim().min(1, 'Enter the challan no.').max(100),
+  challanDate: z.coerce.date(),
+  qty: z.coerce.number().positive('Quantity must be more than 0').max(1e9),
+  valuePerPiece: z.coerce.number().min(0).max(1e9).default(0),
+  taxPct: z.coerce.number().min(0).max(100).default(18),
+  process: optText(255),
+  hsnCode: z.preprocess(v => (v === '' ? null : v), z.string().trim().regex(/^\d{4,8}$/, 'HSN is 4 to 8 digits').nullable()).optional(),
+  expectedReturn: optDate,
+  notes: optText(2000),
+})
+export const manualReceiptBody = z.object({
+  okQty: z.coerce.number().min(0).max(1e9).default(0),
+  rejectedQty: z.coerce.number().min(0).max(1e9).default(0),
+  receivedAt: z.coerce.date().default(() => new Date()),
+  vendorChallanNo: optText(100),
+  notes: optText(2000),
+}).refine(v => v.okQty + v.rejectedQty > 0, { message: 'Enter how many came back', path: ['okQty'] })
+export type ManualChallan = z.infer<typeof manualChallanBody>
+export type ManualReceipt = z.infer<typeof manualReceiptBody>

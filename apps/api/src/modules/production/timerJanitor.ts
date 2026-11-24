@@ -1,5 +1,6 @@
 // Forgotten timers: an activity left running (operator went home, tablet died) would book time forever. Every
-// 5 minutes logs open longer than TIMER_MAX_HOURS (default 12) are closed at startedAt + the cap — at most the
+// 5 minutes logs open longer than the company's cap (Company rules → Attendance; default TIMER_MAX_HOURS or 12) are
+// closed at startedAt + the cap — at most the
 // cap is booked — with endReason AUTO_MAX, and the screens showing them refresh.
 //
 // Start it once at boot: const stop = startTimerJanitor(); call stop() on shutdown.
@@ -9,19 +10,16 @@ import { jobTimeLogs, jobCards } from '@/db/schema'
 import { emitToRoom } from '@/sockets'
 import { activeTenants } from '@/platform/registry'
 import { runInTenant } from '@/platform/context'
+import { rulesOf } from '@/services/companySettings'
 
 const SWEEP_MS = 5 * 60_000
-const DEFAULT_MAX_HOURS = 12
-
-/** The cap in hours (TIMER_MAX_HOURS; anything not a positive number = 12) */
-const maxHours = () => {
-  const h = Number(process.env.TIMER_MAX_HOURS)
-  return Number.isFinite(h) && h > 0 ? h : DEFAULT_MAX_HOURS
-}
+/** The company's cap in hours (Company rules → Attendance; else the platform default, TIMER_MAX_HOURS, 12) */
+const maxHours = async () => (await rulesOf('attendance')).timerMaxHours
 
 /** Closes the timers open longer than the cap; returns how many it closed. */
 export const closeForgottenTimers = async () => {
-  const capSec = Math.round(maxHours() * 3600)
+  const cap = await maxHours()
+  const capSec = Math.round(cap * 3600)
   const cutoff = new Date(Date.now() - capSec * 1000)
   // One statement: a tap closing the same log at the same moment either wins or finds it closed (ended_at IS NULL)
   const closed = await db.update(jobTimeLogs)
@@ -53,7 +51,7 @@ export const closeForgottenTimers = async () => {
       for (const room of ['shopfloor', 'dashboard']) emitToRoom(room, 'job-activity', data)
     }
   }
-  console.log(`[timers] closed ${closed.length} timer(s) running longer than ${maxHours()} h (AUTO_MAX)`)
+  console.log(`[timers] closed ${closed.length} timer(s) running longer than ${cap} h (AUTO_MAX)`)
   return closed.length
 }
 
