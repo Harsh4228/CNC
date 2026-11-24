@@ -101,7 +101,7 @@ export const debitNoteController = {
         .leftJoin(goodsReceipts, eq(debitNotes.grId, goodsReceipts.id))
         .where(eq(debitNotes.id, req.params.id)).limit(1)
       if (!note) throw new AppError('Debit note not found', 404)
-      const lines = await db.select().from(debitNoteItems).where(eq(debitNoteItems.debitNoteId, note.id))
+      const lines = await db.select().from(debitNoteItems).where(eq(debitNoteItems.debitNoteId, note.id)).orderBy(debitNoteItems.lineNo)
       success(res, { ...note, company: await companyDetails(), items: lines })
     } catch (err) { next(err) }
   },
@@ -135,8 +135,8 @@ export const debitNoteController = {
           sgstAmount: money(totals.sgst), igstAmount: money(totals.igst), totalAmount: money(totals.totalAmount),
           notes: data.notes ?? null, createdBy: req.user?.userId ?? null,
         }).returning({ id: debitNotes.id, noteNo: debitNotes.noteNo, totalAmount: debitNotes.totalAmount })
-        await tx.insert(debitNoteItems).values(lines.map(l => ({
-          debitNoteId: note.id, grItemId: l.grItemId ?? null, materialId: l.materialId ?? null, itemId: l.itemId ?? null,
+        await tx.insert(debitNoteItems).values(lines.map((l, i) => ({
+          debitNoteId: note.id, lineNo: i + 1, grItemId: l.grItemId ?? null, materialId: l.materialId ?? null, itemId: l.itemId ?? null,
           description: l.description, hsnCode: l.hsnCode ?? null, unit: l.unit ?? null,
           qty: String(l.qty), unitPrice: String(l.unitPrice), taxPct: String(l.taxPct), amount: money(lineAmount(l)),
         })))

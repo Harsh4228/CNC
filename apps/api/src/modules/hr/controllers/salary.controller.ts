@@ -31,7 +31,7 @@ const calculate = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]
     id: employees.id, joined: employees.dateOfJoining, wageType: employeePay.wageType, wageAmount: employeePay.wageAmount,
     otRatePerHour: employeePay.otRatePerHour, pfApplicable: employeePay.pfApplicable, esiApplicable: employeePay.esiApplicable,
   }).from(employeePay).innerJoin(employees, eq(employeePay.employeeId, employees.id))
-    .where(sql`${employees.isActive} or exists (select 1 from ${attendance} where ${attendance.employeeId} = ${employees.id} and ${attendance.workDate} between ${first} and ${last})`)
+    .where(sql`"employees"."is_active" or exists (select 1 from attendance a where a.employee_id = "employees"."id" and a.work_date between ${first} and ${last})`)
   const ids = people.map(p => p.id)
   if (!ids.length) return { lines: 0 }
   const marks = await tx.select({ employeeId: attendance.employeeId, status: attendance.status, days: count(), ot: sum(attendance.overtimeMin) })
@@ -134,7 +134,8 @@ export const salaryController = {
       const rows = await db.select({
         id: salaryRuns.id, month: salaryRuns.month, year: salaryRuns.year, status: salaryRuns.status,
         totalGross: salaryRuns.totalGross, totalNet: salaryRuns.totalNet, calculatedAt: salaryRuns.calculatedAt, finalizedAt: salaryRuns.finalizedAt,
-        people: sql<number>`(select count(*)::int from ${salaryRunLines} where ${salaryRunLines.runId} = ${salaryRuns.id})`,
+        // Outer table written out (see purchaseRfq.controller: unqualified "id" would be the inner table's)
+        people: sql<number>`(select count(*)::int from salary_run_lines l where l.run_id = "salary_runs"."id")`,
       }).from(salaryRuns).orderBy(desc(salaryRuns.year), desc(salaryRuns.month)).limit(120)
       success(res, rows)
     } catch (err) { next(err) }

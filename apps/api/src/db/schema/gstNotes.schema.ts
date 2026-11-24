@@ -2,7 +2,7 @@
 // typed in). A note is a DRAFT until it is issued; only an ISSUED credit note lowers what the customer owes
 // (invoices.credited_amount). Cancelling an issued note puts the amount back.
 import {
-  pgTable, uuid, varchar, timestamp, pgEnum, numeric, text, index,
+  pgTable, uuid, varchar, timestamp, pgEnum, numeric, text, index, integer,
 } from 'drizzle-orm/pg-core'
 import { customers, vendors, items, materials } from './master.schema'
 import { invoices, invoiceItems } from './dispatch.schema'
@@ -54,6 +54,8 @@ export const creditNotes = pgTable('credit_notes', {
 export const creditNoteItems = pgTable('credit_note_items', {
   id: uuid('id').primaryKey().defaultRandom(),
   creditNoteId: uuid('credit_note_id').notNull().references(() => creditNotes.id, { onDelete: 'cascade' }),
+  /** Position as entered (documents print in this order) */
+  lineNo: integer('line_no').notNull().default(0),
   invoiceItemId: uuid('invoice_item_id').notNull().references(() => invoiceItems.id),
   itemId: uuid('item_id').notNull().references(() => items.id),
   hsnCode: varchar('hsn_code', { length: 8 }),
@@ -98,6 +100,8 @@ export const debitNotes = pgTable('debit_notes', {
 export const debitNoteItems = pgTable('debit_note_items', {
   id: uuid('id').primaryKey().defaultRandom(),
   debitNoteId: uuid('debit_note_id').notNull().references(() => debitNotes.id, { onDelete: 'cascade' }),
+  /** Position as entered (documents print in this order) */
+  lineNo: integer('line_no').notNull().default(0),
   grItemId: uuid('gr_item_id').references(() => grItems.id),
   materialId: uuid('material_id').references(() => materials.id),
   itemId: uuid('item_id').references(() => items.id),

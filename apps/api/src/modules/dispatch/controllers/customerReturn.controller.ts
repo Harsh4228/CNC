@@ -69,7 +69,7 @@ export const customerReturnController = {
         q.customerId ? eq(customerReturns.customerId, q.customerId) : undefined,
         q.search ? or(ilike(customerReturns.returnNo, `%${q.search}%`), ilike(customers.name, `%${q.search}%`), ilike(dispatchNotes.dnNo, `%${q.search}%`)) : undefined,
       ]))
-      const pieces = sql<string>`(select coalesce(sum(${customerReturnItems.qtyReceived}), 0) from ${customerReturnItems} where ${customerReturnItems.returnId} = ${customerReturns.id})`
+      const pieces = sql<string>`(select coalesce(sum(i.qty_received), 0) from customer_return_items i where i.return_id = "customer_returns"."id")`
       const rows = await db.select({ ...listColumns, pieces })
         .from(customerReturns)
         .innerJoin(customers, eq(customerReturns.customerId, customers.id))

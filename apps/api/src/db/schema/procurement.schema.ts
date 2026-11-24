@@ -115,6 +115,8 @@ export const purchaseRfqs = pgTable('purchase_rfqs', {
 export const purchaseRfqLines = pgTable('purchase_rfq_lines', {
   id: uuid('id').primaryKey().defaultRandom(),
   rfqId: uuid('rfq_id').notNull().references(() => purchaseRfqs.id, { onDelete: 'cascade' }),
+  /** Position as entered (documents print in this order) */
+  lineNo: integer('line_no').notNull().default(0),
   materialId: uuid('material_id').references(() => materials.id),
   itemId: uuid('item_id').references(() => items.id),
   description: text('description'),

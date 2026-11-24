@@ -25,7 +25,8 @@ const EVENTS: Record<EventKey, string> = {
   paymentReminder: 'Overdue payment reminder → the customer (weekly)',
   dailySummary: 'Daily summary → owners',
 }
-const STATUS_BADGE: Record<string, string> = { SENT: 'COMPLETED', FAILED: 'CANCELLED', QUEUED: 'PENDING', SKIPPED: 'DRAFT' }
+/** Message log status → badge ("Sent", "Failed", "Sending", "Not sent") */
+const STATUS_BADGE: Record<string, string> = { SENT: 'SENT', FAILED: 'FAILED', QUEUED: 'SENDING', SKIPPED: 'NOT_SENT' }
 const phonesText = (p: string[]) => p.map(x => x.replace(/^91/, '')).join(', ')
 const phonesOf = (t: string) => t.split(/[,\s]+/).map(s => s.trim()).filter(Boolean)
 

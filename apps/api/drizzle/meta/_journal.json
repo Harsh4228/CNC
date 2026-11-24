@@ -463,6 +463,13 @@
       "when": 1795510666684,
       "tag": "0065_add_whatsapp_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795511639212,
+      "tag": "0066_add_document_line_numbers",
+      "breakpoints": true
     }
   ]
 }

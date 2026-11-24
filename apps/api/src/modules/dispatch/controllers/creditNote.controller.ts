@@ -144,7 +144,7 @@ export const creditNoteController = {
         unitPrice: creditNoteItems.unitPrice, taxPct: creditNoteItems.taxPct, amount: creditNoteItems.amount,
         itemCode: items.code, itemName: items.name, unit: items.unit,
       }).from(creditNoteItems).leftJoin(items, eq(creditNoteItems.itemId, items.id))
-        .where(eq(creditNoteItems.creditNoteId, note.id))
+        .where(eq(creditNoteItems.creditNoteId, note.id)).orderBy(creditNoteItems.lineNo)
       const [qr] = await db.select({ signedQrCode: creditNotes.signedQrCode }).from(creditNotes).where(eq(creditNotes.id, note.id)).limit(1)
       success(res, { ...note, company: await companyDetails(), items: lines, qrImage: await qrImageOf(qr?.signedQrCode ?? null) })
     } catch (err) { next(err) }
@@ -199,8 +199,8 @@ export const creditNoteController = {
           sgstAmount: money(totals.sgst), igstAmount: money(totals.igst), totalAmount: money(totals.totalAmount),
           notes: data.notes ?? null, createdBy: req.user?.userId ?? null,
         }).returning({ id: creditNotes.id, noteNo: creditNotes.noteNo, totalAmount: creditNotes.totalAmount })
-        await tx.insert(creditNoteItems).values(lines.map(l => ({
-          creditNoteId: note.id, invoiceItemId: l.src.id, itemId: l.src.itemId, hsnCode: l.src.hsnCode,
+        await tx.insert(creditNoteItems).values(lines.map((l, i) => ({
+          creditNoteId: note.id, lineNo: i + 1, invoiceItemId: l.src.id, itemId: l.src.itemId, hsnCode: l.src.hsnCode,
           description: l.src.description, qty: String(l.qty), unitPrice: String(l.unitPrice), taxPct: String(l.taxPct),
           amount: money(lineAmount(l)),
         })))

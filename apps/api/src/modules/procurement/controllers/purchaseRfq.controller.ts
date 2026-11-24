@@ -31,7 +31,7 @@ const loadRfq = async (id: string) => {
     .leftJoin(items, eq(purchaseRfqLines.itemId, items.id))
     .leftJoin(poItems, eq(purchaseRfqLines.poItemId, poItems.id))
     .leftJoin(purchaseOrders, eq(poItems.poId, purchaseOrders.id))
-    .where(eq(purchaseRfqLines.rfqId, id)).orderBy(purchaseRfqLines.id)
+    .where(eq(purchaseRfqLines.rfqId, id)).orderBy(purchaseRfqLines.lineNo)
   const invited = await db.select({ vendorId: purchaseRfqVendors.vendorId, quoteRef: purchaseRfqVendors.quoteRef, repliedAt: purchaseRfqVendors.repliedAt, name: vendors.name, code: vendors.code, email: vendors.email, phone: vendors.phone, address: vendors.address, gstNumber: vendors.gstNumber })
     .from(purchaseRfqVendors).innerJoin(vendors, eq(purchaseRfqVendors.vendorId, vendors.id)).where(eq(purchaseRfqVendors.rfqId, id)).orderBy(vendors.name)
   const quotes = lines.length
@@ -64,9 +64,11 @@ export const purchaseRfqController = {
       ))
       const rows = await db.select({
         id: purchaseRfqs.id, rfqNo: purchaseRfqs.rfqNo, title: purchaseRfqs.title, replyBy: purchaseRfqs.replyBy, status: purchaseRfqs.status, createdAt: purchaseRfqs.createdAt,
-        lineCount: sql<number>`(select count(*)::int from ${purchaseRfqLines} where ${purchaseRfqLines.rfqId} = ${purchaseRfqs.id})`,
-        vendorCount: sql<number>`(select count(*)::int from ${purchaseRfqVendors} where ${purchaseRfqVendors.rfqId} = ${purchaseRfqs.id})`,
-        repliedCount: sql<number>`(select count(*)::int from ${purchaseRfqVendors} where ${purchaseRfqVendors.rfqId} = ${purchaseRfqs.id} and ${purchaseRfqVendors.repliedAt} is not null)`,
+        // Table names written out: in a query without joins Drizzle leaves outer columns unqualified, and inside
+        // the subquery "id" would then mean the inner table's own id (every count 0)
+        lineCount: sql<number>`(select count(*)::int from purchase_rfq_lines l where l.rfq_id = "purchase_rfqs"."id")`,
+        vendorCount: sql<number>`(select count(*)::int from purchase_rfq_vendors v where v.rfq_id = "purchase_rfqs"."id")`,
+        repliedCount: sql<number>`(select count(*)::int from purchase_rfq_vendors v where v.rfq_id = "purchase_rfqs"."id" and v.replied_at is not null)`,
       }).from(purchaseRfqs).where(where).orderBy(...tq.orderBy(desc(purchaseRfqs.createdAt))).limit(pageSize).offset((page - 1) * pageSize)
       const [{ total }] = await db.select({ total: count() }).from(purchaseRfqs).where(where)
       const t = Number(total)
@@ -89,8 +91,8 @@ export const purchaseRfqController = {
         const [rfq] = await tx.insert(purchaseRfqs).values({
           rfqNo, title: data.title, replyBy: data.replyBy ?? null, notes: data.notes ?? null, createdBy: req.user?.userId ?? null,
         }).returning({ id: purchaseRfqs.id, rfqNo: purchaseRfqs.rfqNo })
-        await tx.insert(purchaseRfqLines).values(data.lines.map(l => ({
-          rfqId: rfq.id, materialId: l.materialId ?? null, itemId: l.itemId ?? null, description: l.description ?? null,
+        await tx.insert(purchaseRfqLines).values(data.lines.map((l, i) => ({
+          rfqId: rfq.id, lineNo: i + 1, materialId: l.materialId ?? null, itemId: l.itemId ?? null, description: l.description ?? null,
           qty: String(l.qty), unit: l.unit ?? null, neededBy: l.neededBy ?? null,
         })))
         await tx.insert(purchaseRfqVendors).values(data.vendorIds.map(vendorId => ({ rfqId: rfq.id, vendorId })))
