@@ -15,6 +15,7 @@ import { TaskCard } from '@/components/production/board/TaskCard'
 import { AssignTaskDialog } from '@/components/production/board/AssignTaskDialog'
 import { useActiveMachines } from '@/components/production/board/pickers'
 import { MachineStatusDot, errMsg, humanize, useRefreshProduction } from '@/components/production/board/boardUi'
+import { useT } from '@/lib/i18n'
 
 const ALL = '__all__'
 
@@ -24,6 +25,7 @@ const ALL = '__all__'
  * operators take the next job from their machine's queue on the tablet.
  */
 export default function MachineQueues() {
+  const t = useT()
   const navigate = useNavigate()
   const refresh = useRefreshProduction()
   const { can } = usePermissions()
@@ -43,7 +45,7 @@ export default function MachineQueues() {
   const reorder = useMutation({
     mutationFn: ({ machineId, taskIds }: { machineId: string; taskIds: string[] }) => productionApi.reorderMachineQueue(machineId, taskIds),
     onSuccess: () => refresh(),
-    onError: (e) => toast({ title: 'Could not change the order', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => toast({ title: t('Could not change the order'), description: errMsg(e), variant: 'destructive' }),
   })
 
   const move = (machineId: string, tasks: TaskSummary[], index: number, delta: -1 | 1) => {
@@ -57,13 +59,13 @@ export default function MachineQueues() {
   const columns = (data?.machines ?? []).filter((c) => !hideEmpty || c.tasks.length > 0)
   const unassigned = data?.unassigned ?? []
 
-  const menu = (t: TaskSummary, onMachine: boolean) => canEdit ? [
-    !onMachine && <DropdownMenuItem key="a" onClick={() => setDialog({ task: t, focus: 'all' })}><Cpu className="mr-2 h-4 w-4" />Assign machine…</DropdownMenuItem>,
-    onMachine && <DropdownMenuItem key="m" disabled={t.status === 'IN_PROGRESS' || t.status === 'PAUSED'} onClick={() => setDialog({ task: t, focus: 'machine' })}><ArrowRightLeft className="mr-2 h-4 w-4" />Move to another machine…</DropdownMenuItem>,
+  const menu = (task: TaskSummary, onMachine: boolean) => canEdit ? [
+    !onMachine && <DropdownMenuItem key="a" onClick={() => setDialog({ task, focus: 'all' })}><Cpu className="mr-2 h-4 w-4" />Assign machine…</DropdownMenuItem>,
+    onMachine && <DropdownMenuItem key="m" disabled={task.status === 'IN_PROGRESS' || task.status === 'PAUSED'} onClick={() => setDialog({ task, focus: 'machine' })}><ArrowRightLeft className="mr-2 h-4 w-4" />Move to another machine…</DropdownMenuItem>,
     <DropdownMenuSeparator key="s" />,
-    <DropdownMenuItem key="w" onClick={() => navigate(`/production/work-orders/${t.woId}`)}><ExternalLink className="mr-2 h-4 w-4" />Open work order board</DropdownMenuItem>,
+    <DropdownMenuItem key="w" onClick={() => navigate(`/production/work-orders/${task.woId}`)}><ExternalLink className="mr-2 h-4 w-4" />{t('Open work order board')}</DropdownMenuItem>,
   ].filter(Boolean) : [
-    <DropdownMenuItem key="w" onClick={() => navigate(`/production/work-orders/${t.woId}`)}><ExternalLink className="mr-2 h-4 w-4" />Open work order board</DropdownMenuItem>,
+    <DropdownMenuItem key="w" onClick={() => navigate(`/production/work-orders/${task.woId}`)}><ExternalLink className="mr-2 h-4 w-4" />{t('Open work order board')}</DropdownMenuItem>,
   ]
 
   const chip = (value: string, label: string) => (
@@ -76,33 +78,33 @@ export default function MachineQueues() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Machine queues"
+        title={t('Machine queues')}
         description="What runs next on every machine. Reorder a queue, or move a task to another machine. Operators pick their next job from the machine's queue."
-        breadcrumbs={[{ label: 'Production' }, { label: 'Machine queues' }]}
-        actions={<Button variant="outline" onClick={() => refetch()} disabled={isFetching}><RefreshCw className={cn('mr-2 h-4 w-4', isFetching && 'animate-spin')} />Refresh</Button>}
+        breadcrumbs={[{ label: t('Production') }, { label: t('Machine queues') }]}
+        actions={<Button variant="outline" onClick={() => refetch()} disabled={isFetching}><RefreshCw className={cn('mr-2 h-4 w-4', isFetching && 'animate-spin')} />{t('Refresh')}</Button>}
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        {chip(ALL, 'All machine types')}
+        {chip(ALL, t('All machine types'))}
         {types.map((t) => chip(t, humanize(t)))}
         <label className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
           <input type="checkbox" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)} className="h-4 w-4" />
-          Hide machines with an empty queue
+          {t('Hide machines with an empty queue')}
         </label>
       </div>
 
       {isLoading ? (
-        <MachineLoader label="Loading machine queues..." className="min-h-[calc(100dvh-18rem)]" />
+        <MachineLoader label={t('Loading machine queues...')} className="min-h-[calc(100dvh-18rem)]" />
       ) : (
         <div className="flex gap-4 overflow-x-auto pb-4">
           {/* Unassigned: OPEN tasks without a machine */}
           <section className="flex w-80 shrink-0 flex-col rounded-lg border-2 border-dashed border-amber-300 bg-amber-50/40">
             <header className="border-b border-amber-200 p-3">
               <div className="flex items-center justify-between">
-                <h2 className="font-semibold text-amber-900">Unassigned</h2>
+                <h2 className="font-semibold text-amber-900">{t('Unassigned')}</h2>
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{unassigned.length}</span>
               </div>
-              <p className="text-xs text-amber-800/80">Open tasks without a machine — most urgent first</p>
+              <p className="text-xs text-amber-800/80">{t('Open tasks without a machine — most urgent first')}</p>
             </header>
             <div className="flex-1 space-y-2 overflow-y-auto p-2" style={{ maxHeight: '70vh' }}>
               {unassigned.length === 0
@@ -127,16 +129,16 @@ export default function MachineQueues() {
               <div className="flex-1 space-y-2 overflow-y-auto p-2" style={{ maxHeight: '70vh' }}>
                 {tasks.length === 0 ? (
                   <div className="flex flex-col items-center gap-1 p-6 text-center text-sm text-muted-foreground">
-                    <Inbox className="h-6 w-6 opacity-40" />Queue empty — assign a task from Unassigned.
+                    <Inbox className="h-6 w-6 opacity-40" />{t('Queue empty — assign a task from Unassigned.')}
                   </div>
-                ) : tasks.map((t, i) => (
-                  <div key={t.id} className="relative">
+                ) : tasks.map((task, i) => (
+                  <div key={task.id} className="relative">
                     <span className="absolute -left-1 -top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-foreground text-2xs font-bold text-background">{i + 1}</span>
-                    <TaskCard task={t} showWo menu={menu(t, true)}
+                    <TaskCard task={task} showWo menu={menu(task, true)}
                       toolbar={canEdit && tasks.length > 1 ? (<>
-                        <Button size="icon" variant="outline" className="h-7 w-7" aria-label="Move up" disabled={i === 0 || reorder.isPending}
+                        <Button size="icon" variant="outline" className="h-7 w-7" aria-label={t('Move up')} disabled={i === 0 || reorder.isPending}
                           onClick={() => move(machine.id, tasks, i, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
-                        <Button size="icon" variant="outline" className="h-7 w-7" aria-label="Move down" disabled={i === tasks.length - 1 || reorder.isPending}
+                        <Button size="icon" variant="outline" className="h-7 w-7" aria-label={t('Move down')} disabled={i === tasks.length - 1 || reorder.isPending}
                           onClick={() => move(machine.id, tasks, i, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
                       </>) : undefined} />
                   </div>

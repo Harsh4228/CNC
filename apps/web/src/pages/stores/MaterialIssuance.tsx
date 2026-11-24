@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { storesApi } from '@/lib/api'
 import { formatDateTime, formatQty, isPieceUnit } from '@/lib/utils'
+import { useT } from '@/lib/i18n'
 
 type IssueRow = {
   id: string
@@ -74,6 +75,7 @@ const TXN_COLORS: Record<string, string> = {
 }
 
 export default function MaterialIssuance() {
+  const t = useT()
   const tableQuery = useTableQuery('pages-stores-material-issuance')
 
 
@@ -159,13 +161,13 @@ export default function MaterialIssuance() {
       qc.invalidateQueries({ queryKey: ['stock'] })
       qc.invalidateQueries({ queryKey: ['lots-for-material', issueMaterialId] })
       qc.invalidateQueries({ queryKey: ['material-lots'] })
-      toast({ title: 'Material issued successfully' })
+      toast({ title: t('Material issued successfully') })
       setIssueOpen(false)
       setIssueMaterialId('')
       setSelectedIssueJc(null)
       resetIssue()
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: any) => toast({ title: t('Error'), description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
   const returnMutation = useMutation({
@@ -175,29 +177,29 @@ export default function MaterialIssuance() {
       qc.invalidateQueries({ queryKey: ['stock'] })
       qc.invalidateQueries({ queryKey: ['lots-for-material', returnMaterialId] })
       qc.invalidateQueries({ queryKey: ['material-lots'] })
-      toast({ title: 'Material returned to stock' })
+      toast({ title: t('Material returned to stock') })
       setReturnOpen(false)
       setReturnMaterialId('')
       resetReturn()
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: any) => toast({ title: t('Error'), description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
   const columns: ColumnDef<IssueRow>[] = [
     {
       accessorKey: 'issueNo',
-      header: 'Issue No.',
+      header: t('Issue No.'),
       cell: ({ getValue }) => <span className="font-mono font-medium text-sm">{getValue() as string}</span>,
     },
     {
       id: 'jobCard',
-      header: 'Job Card / WO',
+      header: t('Job Card / WO'),
       cell: ({ row }) => (
         <span className="font-mono text-sm font-medium">{row.original.jcNo ?? row.original.woNo ?? '—'}</span>
       ), accessorFn: (record) => record?.jcNo ?? record?.woNo},
     {
       id: 'material',
-      header: 'Material',
+      header: t('Material'),
       cell: ({ row: { original: r } }) => (
         <div>
           <p className="font-medium text-sm">{r.material?.name ?? '—'}</p>
@@ -206,13 +208,13 @@ export default function MaterialIssuance() {
       ), accessorFn: (record) => [record?.material?.name, record?.material?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'lot',
-      header: 'Lot No.',
+      header: t('Lot No.'),
       cell: ({ row }) => (
         <span className="font-mono text-xs">{row.original.lotNo ?? '—'}</span>
       ), accessorFn: (record) => record?.lotNo},
     {
       id: 'qty',
-      header: 'Qty Issued',
+      header: t('Qty Issued'),
       cell: ({ row: { original: r } }) => (
         <span className="font-semibold text-red-600">
           {formatQty(r.qtyIssued, r.material?.unit)}
@@ -220,7 +222,7 @@ export default function MaterialIssuance() {
       ), accessorFn: (record) => record?.qtyIssued},
     {
       accessorKey: 'issuedAt',
-      header: 'Issued At',
+      header: t('Issued At'),
       cell: ({ getValue }) => (
         <span className="text-xs text-muted-foreground">{formatDateTime(getValue() as string)}</span>
       ), meta: { filterType: 'date' }},
@@ -237,16 +239,16 @@ export default function MaterialIssuance() {
   return (
     <div>
       <PageHeader
-        title="Material Issuance"
-        description="Issue materials from stock to job cards; track returns"
-        breadcrumbs={[{ label: 'Stores' }, { label: 'Issuance' }]}
+        title={t('Material Issuance')}
+        description={t('Issue materials from stock to job cards; track returns')}
+        breadcrumbs={[{ label: t('Stores') }, { label: t('Issuance') }]}
         actions={
           <div className="flex gap-2">
             <Button variant="outline" onClick={openReturn}>
-              <RotateCcw className="mr-2 h-4 w-4" />Return Material
+              <RotateCcw className="mr-2 h-4 w-4" />{t('Return Material')}
             </Button>
             <Button onClick={openIssue}>
-              <Plus className="mr-2 h-4 w-4" />Issue Material
+              <Plus className="mr-2 h-4 w-4" />{t('Issue Material')}
             </Button>
           </div>
         }
@@ -264,11 +266,11 @@ export default function MaterialIssuance() {
       <Modal
         open={issueOpen}
         onOpenChange={(o) => { setIssueOpen(o); if (!o) { setIssueMaterialId(''); setSelectedIssueJc(null); resetIssue() } }}
-        title="Issue Material to Job Card"
+        title={t('Issue Material to Job Card')}
         description="All fields are mandatory. Material is deducted from stock immediately on submission."
         footer={
           <>
-            <Button variant="outline" onClick={() => setIssueOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setIssueOpen(false)}>{t('Cancel')}</Button>
             <Button
               onClick={handleIssue((d) => issueMutation.mutate(d))}
               disabled={issueMutation.isPending || isOverIssue}
@@ -324,7 +326,7 @@ export default function MaterialIssuance() {
           )}
 
           {/* Material */}
-          <FormField label="Material" required error={issueErrors.materialId?.message}>
+          <FormField label={t('Material')} required error={issueErrors.materialId?.message}>
             <Controller
               control={issueCtrl}
               name="materialId"
@@ -429,11 +431,11 @@ export default function MaterialIssuance() {
       <Modal
         open={returnOpen}
         onOpenChange={(o) => { setReturnOpen(o); if (!o) { setReturnMaterialId(''); resetReturn() } }}
-        title="Return Material to Stock"
+        title={t('Return Material to Stock')}
         description="Return unused material from a job card. Reason is mandatory."
         footer={
           <>
-            <Button variant="outline" onClick={() => setReturnOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setReturnOpen(false)}>{t('Cancel')}</Button>
             <Button
               onClick={handleReturn((d) => returnMutation.mutate(d))}
               disabled={returnMutation.isPending}
@@ -459,7 +461,7 @@ export default function MaterialIssuance() {
             />
           </FormField>
 
-          <FormField label="Material" required error={returnErrors.materialId?.message}>
+          <FormField label={t('Material')} required error={returnErrors.materialId?.message}>
             <Controller
               control={returnCtrl}
               name="materialId"

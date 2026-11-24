@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { storesApi } from '@/lib/api'
 import { formatDate, formatQty } from '@/lib/utils'
+import { useT } from '@/lib/i18n'
 
 type Row = {
   id: string; receiptNo: string; source: 'VENDOR' | 'CUSTOMER'; challanNo: string; challanDate: string
@@ -18,6 +19,7 @@ type Row = {
 }
 
 export default function ItemInward() {
+  const t = useT()
   const tableQuery = useTableQuery('pages-stores-item-inward')
 
 
@@ -35,34 +37,34 @@ export default function ItemInward() {
   })
 
   const columns: ColumnDef<Row>[] = [
-    { accessorKey: 'receiptNo', header: 'Receipt', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
+    { accessorKey: 'receiptNo', header: t('Receipt'), cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
     {
-      accessorKey: 'source', header: 'From',
+      accessorKey: 'source', header: t('From'),
       cell: ({ getValue }) => getValue() === 'CUSTOMER'
-        ? <Badge variant="info" className="whitespace-nowrap text-xs">Customer</Badge>
-        : <Badge variant="outline" className="whitespace-nowrap text-xs">Vendor</Badge>,
+        ? <Badge variant="info" className="whitespace-nowrap text-xs">{t('Customer')}</Badge>
+        : <Badge variant="outline" className="whitespace-nowrap text-xs">{t('Vendor')}</Badge>,
     },
-    { accessorKey: 'party', header: 'Name', cell: ({ getValue }) => (getValue() as string) || '-' },
+    { accessorKey: 'party', header: t('Name'), cell: ({ getValue }) => (getValue() as string) || '-' },
     {
-      id: 'challan', header: 'Challan',
+      id: 'challan', header: t('Challan'),
       cell: ({ row: { original: r } }) => (
         <div className="text-xs"><p className="font-mono">{r.challanNo}</p><p className="text-muted-foreground">{formatDate(r.challanDate)}</p></div>
       ), accessorFn: (record) => [record?.challanNo, record?.challanDate].filter(value => value !== null && value !== undefined).join(' ')},
-    { accessorKey: 'lineCount', header: 'Lines' , meta: { filterType: 'number' }},
-    { accessorKey: 'totalQty', header: 'Accepted qty', cell: ({ getValue }) => Number(getValue()).toLocaleString('en-IN') , meta: { filterType: 'number' }},
+    { accessorKey: 'lineCount', header: t('Lines') , meta: { filterType: 'number' }},
+    { accessorKey: 'totalQty', header: t('Accepted qty'), cell: ({ getValue }) => Number(getValue()).toLocaleString('en-IN') , meta: { filterType: 'number' }},
     {
       id: 'actions', header: '',
-      cell: ({ row }) => <Button variant="outline" size="sm" onClick={() => setSelected(row.original.id)}><Eye className="mr-1 h-3 w-3" />View</Button>,
+      cell: ({ row }) => <Button variant="outline" size="sm" onClick={() => setSelected(row.original.id)}><Eye className="mr-1 h-3 w-3" />{t('View')}</Button>,
     },
   ]
 
   return (
     <div>
       <PageHeader
-        title="Item Inward"
-        description="Items received on a challan, from vendors and customers"
-        breadcrumbs={[{ label: 'Stores' }, { label: 'Item Inward' }]}
-        actions={<Button onClick={() => navigate('/stores/item-inward/new')}><Plus className="mr-2 h-4 w-4" />Receive Items</Button>}
+        title={t('Item Inward')}
+        description={t('Items received on a challan, from vendors and customers')}
+        breadcrumbs={[{ label: t('Stores') }, { label: t('Item Inward') }]}
+        actions={<Button onClick={() => navigate('/stores/item-inward/new')}><Plus className="mr-2 h-4 w-4" />{t('Receive Items')}</Button>}
       />
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Row>(params => storesApi.getItemReceipts({ ...params }))}
         columns={columns}

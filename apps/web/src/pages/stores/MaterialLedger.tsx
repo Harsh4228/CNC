@@ -8,6 +8,7 @@ import { MaterialCombobox } from '@/components/shared/MaterialCombobox'
 import { FormField } from '@/components/shared/FormField'
 import { storesApi } from '@/lib/api'
 import { formatDateTime, formatQty } from '@/lib/utils'
+import { useT } from '@/lib/i18n'
 
 type LedgerRow = {
   id: string
@@ -34,6 +35,7 @@ const TXN_COLORS: Record<string, string> = {
 
 /** Every movement of materials. The "Materials" tab of Stores → Ledger. */
 export function MaterialLedger() {
+  const t = useT()
   const tableQuery = useTableQuery('pages-stores-material-ledger')
 
   const [searchParams] = useSearchParams()
@@ -48,13 +50,13 @@ export function MaterialLedger() {
   const columns: ColumnDef<LedgerRow>[] = [
     {
       accessorKey: 'txnDate',
-      header: 'Date / Time',
+      header: t('Date / Time'),
       cell: ({ getValue }) => (
         <span className="text-xs text-muted-foreground">{formatDateTime(getValue() as string)}</span>
       ), meta: { filterType: 'date' }},
     {
       id: 'txnType',
-      header: 'Type',
+      header: t('Type'),
       cell: ({ row }) => (
         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${TXN_COLORS[row.original.txnType] ?? ''}`}>
           {row.original.txnType}
@@ -62,7 +64,7 @@ export function MaterialLedger() {
       ), accessorFn: (record) => record?.txnType},
     {
       id: 'material',
-      header: 'Material',
+      header: t('Material'),
       cell: ({ row: { original: r } }) => (
         <div>
           <p className="font-medium text-sm">{r.material?.name ?? '—'}</p>
@@ -71,11 +73,11 @@ export function MaterialLedger() {
       ), accessorFn: (record) => [record?.material?.name, record?.material?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'lot',
-      header: 'Lot',
+      header: t('Lot'),
       cell: ({ row }) => <span className="font-mono text-xs">{row.original.lotNo ?? '—'}</span>, accessorFn: (record) => record?.lotNo},
     {
       id: 'qty',
-      header: 'Qty',
+      header: t('Qty'),
       cell: ({ row: { original: r } }) => {
         const qty = Number(r.qty)
         const isNeg = qty < 0
@@ -87,7 +89,7 @@ export function MaterialLedger() {
       }, accessorFn: (record) => record?.qty},
     {
       id: 'balance',
-      header: 'Balance After',
+      header: t('Balance After'),
       cell: ({ row }) => (
         <span className="font-mono text-sm">
           {row.original.balanceAfter ? formatQty(row.original.balanceAfter, row.original.material?.unit) : '—'}
@@ -95,7 +97,7 @@ export function MaterialLedger() {
       ), accessorFn: (record) => record?.balanceAfter},
     {
       id: 'reference',
-      header: 'Reference',
+      header: t('Reference'),
       cell: ({ row: { original: r } }) => (
         <div className="text-xs text-muted-foreground">
           {r.referenceType && <p>{r.referenceType}</p>}
@@ -105,7 +107,7 @@ export function MaterialLedger() {
       ), accessorFn: (record) => [record?.referenceType, record?.referenceId].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'notes',
-      header: 'Notes',
+      header: t('Notes'),
       cell: ({ getValue }) => <span className="text-xs text-muted-foreground">{(getValue() as string) || '—'}</span>,
     },
   ]
@@ -113,11 +115,11 @@ export function MaterialLedger() {
   return (
     <div className="space-y-4">
       <div className="flex items-end gap-4 px-1">
-        <FormField label="Filter by Material" className="w-80">
+        <FormField label={t('Filter by Material')} className="w-80">
           <MaterialCombobox
             value={materialId}
             onChange={(id) => { setMaterialId(id); tableQuery.resetPage() }}
-            placeholder="All materials"
+            placeholder={t('All materials')}
           />
         </FormField>
         {materialId && (

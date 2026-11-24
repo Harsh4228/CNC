@@ -17,6 +17,7 @@ import { formatDate, cn } from '@/lib/utils'
 import type { WoStatus } from '@/types/production'
 import { PriorityBadge, QtyBar, WoStatusBadge, errMsg, toNum, useRefreshProduction } from '@/components/production/board/boardUi'
 import { PlanMachinesDialog } from '@/components/production/board/PlanMachinesDialog'
+import { useT } from '@/lib/i18n'
 
 interface WORow {
   id: string
@@ -48,6 +49,7 @@ const CHIPS: { value: Chip; label: string }[] = [
 ]
 
 export default function WorkOrders() {
+  const t = useT()
   const tableQuery = useTableQuery('pages-production-work-orders')
 
 
@@ -72,7 +74,7 @@ export default function WorkOrders() {
       toast({ title: `${r?.workOrder?.woNo ?? 'Work order'} released`, description: `${r?.tasks?.length ?? 0} tasks created (one per operation, all ${r?.lot?.qty ?? ''} pcs in lot ${r?.lot?.lotNo ?? ''}).` })
       setReleasing(null)
     },
-    onError: (e) => toast({ title: 'Could not release the work order', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => toast({ title: t('Could not release the work order'), description: errMsg(e), variant: 'destructive' }),
   })
 
   const allWOs: WORow[] = data?.items || []
@@ -99,17 +101,17 @@ export default function WorkOrders() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Work Orders"
-        description="Plan and follow production: open a work order to see its operations, tasks and pieces"
-        breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders' }]}
-        actions={canEdit ? <Button onClick={() => navigate('/production/work-orders/new')}><Plus className="mr-2 h-4 w-4" />New WO</Button> : undefined}
+        title={t('Work Orders')}
+        description={t('Plan and follow production: open a work order to see its operations, tasks and pieces')}
+        breadcrumbs={[{ label: t('Production') }, { label: t('Work Orders') }]}
+        actions={canEdit ? <Button onClick={() => navigate('/production/work-orders/new')}><Plus className="mr-2 h-4 w-4" />{t('New WO')}</Button> : undefined}
       />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <KPICard title="Total Open" value={openWOs} icon={Factory} color="blue" />
-        <KPICard title="In Progress" value={inProgressWOs} icon={Clock} color="green" />
-        <KPICard title="Due This Week" value={dueThisWeek} icon={Clipboard} color="yellow" />
-        <KPICard title="Overdue" value={overdueWOs} icon={AlertTriangle} color="red" />
+        <KPICard title={t('Total Open')} value={openWOs} icon={Factory} color="blue" />
+        <KPICard title={t('In Progress')} value={inProgressWOs} icon={Clock} color="green" />
+        <KPICard title={t('Due This Week')} value={dueThisWeek} icon={Clipboard} color="yellow" />
+        <KPICard title={t('Overdue')} value={overdueWOs} icon={AlertTriangle} color="red" />
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -117,22 +119,22 @@ export default function WorkOrders() {
           <button key={c.value} type="button" onClick={() => { setStatus(c.value); tableQuery.resetPage() }}
             className={cn('rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors',
               status === c.value ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted')}>
-            {c.label}
+            {t(c.label)}
           </button>
         ))}
       </div>
 
       <div className="relative max-w-md">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search WO no., item code or name…" className="pl-9" aria-label="Search work orders" />
+        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Search WO no., item code or name…')} className="pl-9" aria-label={t('Search work orders')} />
       </div>
 
       {isLoading && !data ? (
-        <MachineLoader label="Loading work orders..." />
+        <MachineLoader label={t('Loading work orders...')} />
       ) : tableError0 ? (
         <div className="rounded-lg border border-destructive/40 p-6 text-center text-sm">
           <p className="text-destructive">Could not load the work orders.</p>
-          <Button variant="outline" size="sm" className="mt-3" onClick={() => { void retryTable0() }}>Try again</Button>
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => { void retryTable0() }}>{t('Try again')}</Button>
         </div>
       ) : allWOs.length === 0 ? (
         <p className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
@@ -154,11 +156,11 @@ export default function WorkOrders() {
 
       {total > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-          <p className="text-muted-foreground">Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total}</p>
+          <p className="text-muted-foreground">{t('Showing {from}–{to} of {total} results', { from: (page - 1) * pageSize + 1, to: Math.min(page * pageSize, total), total })}</p>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => goTo(page - 1)}><ChevronLeft className="mr-1 h-4 w-4" />Previous</Button>
-            <span className="tabular-nums">Page {page} of {totalPages}</span>
-            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => goTo(page + 1)}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button>
+            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => goTo(page - 1)}><ChevronLeft className="mr-1 h-4 w-4" />{t('Previous')}</Button>
+            <span className="tabular-nums">{t('Page {page} of {total}', { page, total: totalPages })}</span>
+            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => goTo(page + 1)}>{t('Next')}<ChevronRight className="ml-1 h-4 w-4" /></Button>
           </div>
         </div>
       )}
@@ -181,6 +183,7 @@ export default function WorkOrders() {
 
 /** One work order as a card: what, for whom, how far, by when. The whole card opens the board. */
 function WorkOrderCard({ wo, onOpen, onRelease, onPlan }: { wo: WORow; onOpen: () => void; onRelease?: () => void; onPlan?: () => void }) {
+  const t = useT()
   const qty = toNum(wo.qty)
   const ok = toNum(wo.qtyCompleted)
   const rejected = toNum(wo.qtyRejected)
@@ -203,7 +206,7 @@ function WorkOrderCard({ wo, onOpen, onRelease, onPlan }: { wo: WORow; onOpen: (
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-mono text-base font-bold">{wo.woNo}</p>
-          <p className="text-xs text-muted-foreground">{wo.salesOrder?.soNo ?? 'For stock'}{wo.lotNo && <> · Lot <span className="font-mono font-semibold text-foreground">{wo.lotNo}</span></>}</p>
+          <p className="text-xs text-muted-foreground">{wo.salesOrder?.soNo ?? t('For stock')}{wo.lotNo && <> · Lot <span className="font-mono font-semibold text-foreground">{wo.lotNo}</span></>}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <WoStatusBadge status={wo.status} />
@@ -211,7 +214,7 @@ function WorkOrderCard({ wo, onOpen, onRelease, onPlan }: { wo: WORow; onOpen: (
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Actions for ${wo.woNo}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={onOpen}><Eye className="mr-2 h-4 w-4" />Open board</DropdownMenuItem>
+                <DropdownMenuItem onClick={onOpen}><Eye className="mr-2 h-4 w-4" />{t('Open board')}</DropdownMenuItem>
                 {onRelease && <DropdownMenuItem onClick={onRelease}><Play className="mr-2 h-4 w-4" />Release…</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -224,7 +227,7 @@ function WorkOrderCard({ wo, onOpen, onRelease, onPlan }: { wo: WORow; onOpen: (
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
           <span className="font-mono">{wo.item?.code}</span>
           <span aria-hidden>·</span>
-          <span className="inline-flex items-center gap-1"><Building2 className="h-3 w-3" />{wo.customer?.name ?? 'Stock'}</span>
+          <span className="inline-flex items-center gap-1"><Building2 className="h-3 w-3" />{wo.customer?.name ?? t('Stock')}</span>
         </p>
       </div>
 
@@ -244,14 +247,14 @@ function WorkOrderCard({ wo, onOpen, onRelease, onPlan }: { wo: WORow; onOpen: (
         <span className={cn('inline-flex items-center gap-1.5', overdue ? 'font-semibold text-red-600' : 'text-muted-foreground')}>
           <CalendarDays className="h-4 w-4" />
           {wo.dueDate ? formatDate(wo.dueDate) : 'No due date'}
-          {overdue && <span className="inline-flex items-center gap-0.5 text-xs"><AlertTriangle className="h-3 w-3" />Overdue</span>}
+          {overdue && <span className="inline-flex items-center gap-0.5 text-xs"><AlertTriangle className="h-3 w-3" />{t('Overdue')}</span>}
         </span>
         <div className="flex items-center gap-2">
           <PriorityBadge priority={wo.priority} />
           {onPlan && (
             <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs"
               onClick={(e) => { e.stopPropagation(); onPlan() }} onKeyDown={(e) => e.stopPropagation()}>
-              <Cpu className="mr-1 h-3.5 w-3.5" />Plan machines
+              <Cpu className="mr-1 h-3.5 w-3.5" />{t('Plan machines')}
             </Button>
           )}
         </div>

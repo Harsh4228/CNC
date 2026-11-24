@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, X, RotateCcw, Circle, Hourglass, Play, Truck, Minus, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { translate } from '@/lib/i18n'
 import type { FirstOffStatus, TaskPieceState, TaskStatus, WoPriority, WoStatus } from '@/types/production'
 
 /** The API's message (AppError / validation), else a generic text */
@@ -20,12 +21,16 @@ export const MACHINE_TYPES = [
   'GRINDING', 'EDM', 'WIRE_CUT', 'SAWING', 'WELDING', 'INSPECTION', 'OTHER',
 ] as const
 
-/** VMC, TURNING_CENTER → "Turning center" */
+/** VMC, TURNING_CENTER → "Turning center" (in the person's language when it has the word) */
 export const humanize = (s: string | null | undefined) => {
   if (!s) return ''
   if (s.length <= 4 && s === s.toUpperCase()) return s
-  const t = s.replace(/_/g, ' ').toLowerCase()
-  return t.charAt(0).toUpperCase() + t.slice(1)
+  const words = s.replace(/_/g, ' ').toLowerCase()
+  const english = words.charAt(0).toUpperCase() + words.slice(1)
+  // Dictionaries use Title Case for machine types ("Turning Center"); try both forms
+  const title = english.replace(/\b\w/g, c => c.toUpperCase())
+  const tr = translate(title)
+  return tr !== title ? tr : translate(english)
 }
 
 const pill = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium'
@@ -44,7 +49,7 @@ const FIRST_OFF: Record<FirstOffStatus, { label: string; cls: string }> = {
 
 export function FirstOffBadge({ status, className }: { status: FirstOffStatus; className?: string }) {
   const s = FIRST_OFF[status] ?? FIRST_OFF.PENDING
-  return <span className={cn(pill, s.cls, className)}>{s.label}</span>
+  return <span className={cn(pill, s.cls, className)}>{translate(s.label)}</span>
 }
 
 // ── Task / WO status, priority ───────────────────────────────────────────────
@@ -60,7 +65,7 @@ const TASK_STATUS: Record<TaskStatus, { label: string; cls: string }> = {
 
 export function TaskStatusBadge({ status, className }: { status: TaskStatus; className?: string }) {
   const s = TASK_STATUS[status] ?? TASK_STATUS.OPEN
-  return <span className={cn(pill, s.cls, className)}>{s.label}</span>
+  return <span className={cn(pill, s.cls, className)}>{translate(s.label)}</span>
 }
 
 const WO_STATUS: Record<WoStatus, { label: string; cls: string }> = {
@@ -75,7 +80,7 @@ const WO_STATUS: Record<WoStatus, { label: string; cls: string }> = {
 
 export function WoStatusBadge({ status, className }: { status: string; className?: string }) {
   const s = WO_STATUS[status as WoStatus] ?? { label: humanize(status), cls: 'border-border bg-muted text-muted-foreground' }
-  return <span className={cn(pill, s.cls, className)}>{s.label}</span>
+  return <span className={cn(pill, s.cls, className)}>{translate(s.label)}</span>
 }
 
 const PRIORITY: Record<WoPriority, { label: string; cls: string }> = {
@@ -87,7 +92,7 @@ const PRIORITY: Record<WoPriority, { label: string; cls: string }> = {
 
 export function PriorityBadge({ priority, className }: { priority: string; className?: string }) {
   const s = PRIORITY[priority as WoPriority] ?? PRIORITY.NORMAL
-  return <span className={cn(pill, s.cls, className)}>{s.label}</span>
+  return <span className={cn(pill, s.cls, className)}>{translate(s.label)}</span>
 }
 
 const MACHINE_STATUS: Record<string, { label: string; dot: string }> = {
@@ -102,7 +107,7 @@ export function MachineStatusDot({ status }: { status: string | null | undefined
   const s = MACHINE_STATUS[status ?? ''] ?? { label: humanize(status) || 'Unknown', dot: 'bg-gray-300' }
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-      <span className={cn('h-2 w-2 rounded-full', s.dot)} />{s.label}
+      <span className={cn('h-2 w-2 rounded-full', s.dot)} />{translate(s.label)}
     </span>
   )
 }

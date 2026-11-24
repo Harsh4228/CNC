@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 import { usePermissions, useHiddenPath } from '@/hooks/usePermissions'
 import { useBrand } from '@/lib/brand'
 import { BrandLogo } from './BrandLogo'
+import { useT } from '@/lib/i18n'
 
 interface NavItem {
   label: string
@@ -254,6 +255,7 @@ function NavItemComponent({
   const location = useLocation()
   const { canAccess } = usePermissions()
   const hiddenPath = useHiddenPath()
+  const t = useT()
   const expanded = expandedGroup === item.label
 
   if (item.module && !canAccess(item.module)) return null
@@ -272,9 +274,9 @@ function NavItemComponent({
             if (collapsed) onExpand?.()
             onGroupToggle(item.label, collapsed)
           }}
-          aria-label={item.label}
+          aria-label={t(item.label)}
           aria-expanded={!collapsed && expanded}
-          title={collapsed ? item.label : undefined}
+          title={collapsed ? t(item.label) : undefined}
           className={cn(
             'flex w-full items-center gap-2.5 px-2.5 py-2 text-sm rounded-lg transition-all duration-150',
             isChildActive
@@ -286,7 +288,7 @@ function NavItemComponent({
           <item.icon className={cn('h-[18px] w-[18px] shrink-0', isChildActive ? 'opacity-100' : 'opacity-60')} />
           {!collapsed && (
             <>
-              <span className="flex-1 text-left text-sm">{item.label}</span>
+              <span className="flex-1 text-left text-sm">{t(item.label)}</span>
               <ChevronDown className={cn(
                 'h-3.5 w-3.5 text-white/30 transition-transform duration-200',
                 expanded && '-rotate-180',
@@ -326,7 +328,7 @@ function NavItemComponent({
     return (
       <Link
         to={item.href!}
-        title={collapsed ? item.label : undefined}
+        title={collapsed ? t(item.label) : undefined}
         className={cn(
           'flex items-center gap-2.5 px-2.5 py-2 text-sm font-medium rounded-lg transition-all duration-150',
           isActive ? 'bg-white/20 text-white' : 'text-white/60 hover:text-white hover:bg-white/10',
@@ -334,7 +336,7 @@ function NavItemComponent({
         )}
       >
         <item.icon className={cn('h-[18px] w-[18px] shrink-0', isActive ? 'opacity-100' : 'opacity-60')} />
-        {!collapsed && <span>{item.label}</span>}
+        {!collapsed && <span>{t(item.label)}</span>}
       </Link>
     )
   }
@@ -350,7 +352,7 @@ function NavItemComponent({
       )}
     >
       <item.icon className={cn('h-3.5 w-3.5 shrink-0', isActive ? 'opacity-90' : 'opacity-40')} />
-      <span className="flex-1">{item.label}</span>
+      <span className="flex-1">{t(item.label)}</span>
       {item.badge === 'material-requests' && <PendingRequestsBadge />}
     </Link>
   )
@@ -378,6 +380,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
   const { pathname } = useLocation()
   const [expandedGroup, setExpandedGroup] = useState(() => activeGroupForPath(pathname))
   const { name: displayName, logoUrl } = useBrand('company')
+  const t = useT()
 
   useEffect(() => {
     setExpandedGroup(activeGroupForPath(pathname))
@@ -452,7 +455,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
             <div key={group.label}>
               {group.label && !collapsed && (
                 <p className="px-3 mb-1.5 text-2xs font-semibold text-white/25 uppercase tracking-widest">
-                  {group.label}
+                  {t(group.label)}
                 </p>
               )}
               <div className={cn('space-y-0.5', collapsed ? 'px-2' : 'px-2')}>

@@ -10,6 +10,7 @@ import { useLiveEvents } from '@/lib/live'
 import { useElapsedSec } from '@/lib/serverClock'
 import { ACTIVITY_LABEL, clock } from '@/components/shopfloor/task/taskUi'
 import { MachineSignalBadge } from '@/components/machineConnect/MachineSignalBadge'
+import { useT } from '@/lib/i18n'
 import type { ActivityType } from '@/types'
 
 /** The running timer: "Cycle · piece 7 · 01:37 · by Rajesh" (the clock ticks) */
@@ -71,6 +72,7 @@ const DOWNTIME_LABEL: Record<string, string> = {
 // ── Machine Card ─────────────────────────────────────────────────────────────
 
 function MachineCard({ m }: { m: MachineLiveSnapshot }) {
+  const t = useT()
   const progress = m.currentTask
     ? m.currentTask.plannedQty > 0
       ? Math.min(100, Math.round((m.currentTask.qtyOk / m.currentTask.plannedQty) * 100))
@@ -84,7 +86,8 @@ function MachineCard({ m }: { m: MachineLiveSnapshot }) {
         <div className="flex items-center gap-2">
           <span className={cn('h-2.5 w-2.5 rounded-full', STATUS_DOT[m.currentStatus])} />
           <span className={cn('rounded px-1.5 py-0.5 text-xs font-semibold tracking-wide', STATUS_BADGE[m.currentStatus])}>
-            {m.currentStatus}
+            {m.currentStatus === 'RUNNING' ? t('Running') : m.currentStatus === 'BREAKDOWN' ? t('Breakdown') : m.currentStatus === 'IDLE' ? t('Idle')
+              : m.currentStatus === 'MAINTENANCE' ? t('Maintenance') : m.currentStatus === 'OFFLINE' ? t('Offline') : m.currentStatus}
           </span>
         </div>
         <span className="font-bold text-foreground text-sm">{m.code}</span>
@@ -101,10 +104,12 @@ function MachineCard({ m }: { m: MachineLiveSnapshot }) {
         <div role="alert" className="mx-3 mb-2 flex items-start gap-1.5 rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
           <span>
-            <b>Running, but still marked breakdown.</b>{' '}
-            {m.openBreakdownTicket ? (
-              <>Ticket <Link to={`/maintenance/tickets/${m.openBreakdownTicket.id}`} className="font-semibold underline">{m.openBreakdownTicket.ticketNo}</Link> is still open — close it if the machine is fixed.</>
-            ) : 'No open ticket — check the machine and set its status.'}
+            <b>{t('Running, but still marked breakdown.')}</b>{' '}
+            {m.openBreakdownTicket ? (() => {
+              // The ticket number is a link in the middle of the sentence, in every language
+              const [before, after = ''] = t('Ticket {no} is still open — close it if the machine is fixed.').split('{no}')
+              return <>{before}<Link to={`/maintenance/tickets/${m.openBreakdownTicket.id}`} className="font-semibold underline">{m.openBreakdownTicket.ticketNo}</Link>{after}</>
+            })() : t('No open ticket — check the machine and set its status.')}
           </span>
         </div>
       )}
@@ -135,13 +140,13 @@ function MachineCard({ m }: { m: MachineLiveSnapshot }) {
               <p className="text-xs text-muted-foreground truncate">{m.currentTask.operationName}</p>
             )}
             {m.currentTask.operatorName && (
-              <p className="text-xs text-muted-foreground truncate">Operator: {m.currentTask.operatorName}</p>
+              <p className="text-xs text-muted-foreground truncate">{t('Operator: {name}', { name: m.currentTask.operatorName })}</p>
             )}
             {/* Piece level: what runs now, pieces in process, pieces open on a tablet */}
             {m.currentTask.timer && <NowOnMachine timer={m.currentTask.timer} />}
             {(m.currentTask.piecesInProcess?.length ?? 0) > 0 && (
               <p className="text-xs text-muted-foreground truncate">
-                In process: <b className="text-foreground">{m.currentTask.piecesInProcess!.slice(0, 12).join(', ')}{m.currentTask.piecesInProcess!.length > 12 ? ' …' : ''}</b>
+                {t('In process:')} <b className="text-foreground">{m.currentTask.piecesInProcess!.slice(0, 12).join(', ')}{m.currentTask.piecesInProcess!.length > 12 ? ' …' : ''}</b>
               </p>
             )}
             {m.currentTask.piecesOpen?.map((o, i) => (
@@ -158,26 +163,26 @@ function MachineCard({ m }: { m: MachineLiveSnapshot }) {
                   />
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground text-right">
-                  {m.currentTask.qtyOk} / {m.currentTask.plannedQty} pcs
+                  {t('{done} / {planned} pcs', { done: m.currentTask.qtyOk, planned: m.currentTask.plannedQty })}
                   {m.currentTask.qtyRejected > 0 && (
-                    <span className="text-red-500 ml-1">({m.currentTask.qtyRejected} rej)</span>
+                    <span className="text-red-500 ml-1">{t('({n} rej)', { n: m.currentTask.qtyRejected })}</span>
                   )}
                 </p>
               </div>
             )}
           </>
         ) : (
-          <p className="text-xs text-muted-foreground italic">No active task</p>
+          <p className="text-xs text-muted-foreground italic">{t('No active task')}</p>
         )}
       </div>
 
       {/* Today's totals */}
       <div className="border-t border-border px-4 py-2 flex items-center gap-3 bg-muted/30">
-        <span className="text-xs text-muted-foreground">Today:</span>
-        <span className="text-xs font-semibold text-emerald-600">{m.todayGoodQty} OK</span>
+        <span className="text-xs text-muted-foreground">{t('Today:')}</span>
+        <span className="text-xs font-semibold text-emerald-600">{t('{n} OK', { n: m.todayGoodQty })}</span>
         <span className="text-muted-foreground/40">·</span>
         <span className={cn('text-xs font-semibold', m.todayRejectQty > 0 ? 'text-red-500' : 'text-muted-foreground')}>
-          {m.todayRejectQty} Rejected
+          {t('{n} Rejected', { n: m.todayRejectQty })}
         </span>
       </div>
     </div>
@@ -189,6 +194,7 @@ function MachineCard({ m }: { m: MachineLiveSnapshot }) {
 const REFRESH_INTERVAL = 15_000
 
 export default function LiveBoard() {
+  const t = useT()
   const [data, setData] = useState<MachineLiveSnapshot[]>([])
   const [loading, setLoading] = useState(true)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
@@ -231,7 +237,7 @@ export default function LiveBoard() {
       {/* Title bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-bold text-foreground">Live Floor</h1>
+          <h1 className="text-xl font-bold text-foreground">{t('Live Floor')}</h1>
           {/* Pulsing green dot */}
           <span className="relative flex h-2.5 w-2.5">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
@@ -239,7 +245,7 @@ export default function LiveBoard() {
           </span>
           {lastUpdated && (
             <span className="text-xs text-muted-foreground">
-              Updated {lastUpdated.toLocaleTimeString()}
+              {t('Updated {time}', { time: lastUpdated.toLocaleTimeString() })}
             </span>
           )}
         </div>
@@ -249,16 +255,16 @@ export default function LiveBoard() {
           {!loading && data.length > 0 && (
             <div className="flex items-center gap-2 text-xs">
               <span className="rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 font-medium">
-                {running} Running
+                {t('{n} Running', { n: running })}
               </span>
               {breakdown > 0 && (
                 <span className="rounded-full bg-red-100 text-red-700 px-2 py-0.5 font-medium">
-                  {breakdown} Breakdown
+                  {t('{n} Breakdown', { n: breakdown })}
                 </span>
               )}
               {check > 0 && (
-                <span className="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 font-medium" title="Running, but a breakdown ticket is still open">
-                  {check} To check
+                <span className="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 font-medium" title={t('Running, but a breakdown ticket is still open')}>
+                  {t('{n} To check', { n: check })}
                 </span>
               )}
             </div>
@@ -269,7 +275,7 @@ export default function LiveBoard() {
             className="flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent transition-colors"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
+            {t('Refresh')}
           </button>
 
           <Link
@@ -279,26 +285,26 @@ export default function LiveBoard() {
             className="flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs font-medium text-background hover:opacity-90 transition-colors"
           >
             <Monitor className="h-3.5 w-3.5" />
-            Open TV mode ↗
+            {t('Open TV mode ↗')}
           </Link>
         </div>
       </div>
 
       {/* States */}
       {loading && (
-        <MachineLoader label="Loading live floor..." />
+        <MachineLoader label={t('Loading live floor...')} />
       )}
 
       {!loading && error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
+          {t(error)}
         </div>
       )}
 
       {!loading && !error && data.length === 0 && (
         <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
           <Monitor className="h-10 w-10" />
-          <p className="text-sm">No active machines found</p>
+          <p className="text-sm">{t('No active machines found')}</p>
         </div>
       )}
 

@@ -18,6 +18,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { errMsg } from '@/components/shopfloor/task/taskUi'
 import { RequestStatusPill, STATUS_UI, StockText, qtyText } from '@/components/stores/materialRequestUi'
 import { reasonLabel, type MaterialRequest, type MaterialRequestStatus, type RequestMaterialOption } from '@/types/materialRequests'
+import { useT } from '@/lib/i18n'
 
 type Filter = MaterialRequestStatus | 'ALL'
 const TABS: { key: Filter; label: string }[] = [
@@ -31,6 +32,7 @@ const TABS: { key: Filter; label: string }[] = [
 type LotRow = { id: string; lotNo: string; qtyAvailable: string; unit: string; storageLocation: string | null; isExpired?: boolean }
 
 export default function MaterialRequests() {
+  const t = useT()
   const { can } = usePermissions()
   const canDecide = can('stores.requests')
   const [filter, setFilter] = useState<Filter>('PENDING')
@@ -53,20 +55,20 @@ export default function MaterialRequests() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Material Requests" description="Material the shop floor asked for — issue it (stock is deducted) or reject it with a reason." />
+      <PageHeader title={t('Material Requests')} description={t('Material the shop floor asked for — issue it (stock is deducted) or reject it with a reason.')} />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap gap-1.5">
-          {TABS.map((t) => {
-            const n = count(t.key)
+          {TABS.map((tab) => {
+            const n = count(tab.key)
             return (
-              <button key={t.key} type="button" onClick={() => setFilter(t.key)}
+              <button key={tab.key} type="button" onClick={() => setFilter(tab.key)}
                 className={cn('inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors',
-                  filter === t.key ? 'border-primary bg-primary text-primary-foreground' : 'bg-white hover:bg-slate-50')}>
-                {t.label}
+                  filter === tab.key ? 'border-primary bg-primary text-primary-foreground' : 'bg-white hover:bg-slate-50')}>
+                {t(tab.label)}
                 {n !== null && (
                   <span className={cn('rounded-full px-1.5 text-xs tabular-nums',
-                    filter === t.key ? 'bg-white/20' : t.key === 'PENDING' && n > 0 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600')}>{n}</span>
+                    filter === tab.key ? 'bg-white/20' : tab.key === 'PENDING' && n > 0 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600')}>{n}</span>
                 )}
               </button>
             )
@@ -74,21 +76,21 @@ export default function MaterialRequests() {
         </div>
         <div className="relative w-full lg:w-80">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Request no, material, WO, operator…" className="pl-9" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Request no, material, WO, operator…')} className="pl-9" />
         </div>
       </div>
 
-      {isLoading ? <MachineLoader label="Loading requests..." />
+      {isLoading ? <MachineLoader label={t('Loading requests...')} />
         : isError && !data ? (
           <div className="flex items-center justify-between rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-            Could not load the requests. <Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button>
+            Could not load the requests. <Button variant="outline" size="sm" onClick={() => void refetch()}>{t('Try again')}</Button>
           </div>
         ) : rows.length === 0 ? (
           <div className="rounded-xl border bg-white p-12 text-center">
             <ClipboardList className="mx-auto mb-3 h-12 w-12 text-slate-300" />
-            <p className="font-semibold">{filter === 'PENDING' ? 'No pending requests' : 'Nothing here'}</p>
+            <p className="font-semibold">{filter === 'PENDING' ? t('No pending requests') : t('Nothing here')}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {filter === 'PENDING' ? 'When an operator asks for material from the shop floor, it shows up here.' : 'No requests match.'}
+              {filter === 'PENDING' ? t('When an operator asks for material from the shop floor, it shows up here.') : t('No requests match.')}
             </p>
           </div>
         ) : (
@@ -106,6 +108,7 @@ export default function MaterialRequests() {
 }
 
 function RequestRow({ r, canDecide, onIssue, onReject }: { r: MaterialRequest; canDecide: boolean; onIssue: () => void; onReject: () => void }) {
+  const t = useT()
   const pending = r.status === 'PENDING'
   const available = Number(r.available)
   const short = pending && available < Number(r.qtyRequested)
@@ -123,11 +126,11 @@ function RequestRow({ r, canDecide, onIssue, onReject }: { r: MaterialRequest; c
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
-        <Fact label="Asked">{qtyText(r.qtyRequested, r.material.unit)}</Fact>
-        <Fact label="In stock"><StockText available={r.available} need={Number(r.qtyRequested)} unit={r.material.unit} /></Fact>
-        <Fact label="Reason">{reasonLabel(r.reason)}</Fact>
-        <Fact label="By">{r.requestedBy ?? '—'}</Fact>
-        <Fact label="Job" className="col-span-2 sm:col-span-4">
+        <Fact label={t('Asked')}>{qtyText(r.qtyRequested, r.material.unit)}</Fact>
+        <Fact label={t('In stock')}><StockText available={r.available} need={Number(r.qtyRequested)} unit={r.material.unit} /></Fact>
+        <Fact label={t('Reason')}>{reasonLabel(r.reason)}</Fact>
+        <Fact label={t('By')}>{r.requestedBy ?? '—'}</Fact>
+        <Fact label={t('Job')} className="col-span-2 sm:col-span-4">
           <span className="font-mono font-semibold">{r.woNo}</span> · {r.itemName ?? r.itemCode} · Op {r.sequence} {r.operationName ?? ''}
           {r.machineCode && <> · <span className="font-mono">{r.machineCode}</span></>}
           {r.taskNo && <span className="text-muted-foreground"> · {r.taskNo}</span>}
@@ -137,7 +140,7 @@ function RequestRow({ r, canDecide, onIssue, onReject }: { r: MaterialRequest; c
       {r.notes && <p className="mt-2 rounded-md bg-slate-50 px-3 py-2 text-sm italic text-slate-600">“{r.notes}”</p>}
       {r.status === 'ISSUED' && (
         <p className="mt-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-          Issued <b>{qtyText(r.qtyIssued, r.issuedMaterial?.unit ?? r.material.unit)}</b>
+          {t('Issued')} <b>{qtyText(r.qtyIssued, r.issuedMaterial?.unit ?? r.material.unit)}</b>
           {r.issuedMaterial && r.issuedMaterial.id !== r.material.id && <> of <b>{r.issuedMaterial.name}</b></>}
           {r.lotNo && <> from lot <span className="font-mono">{r.lotNo}</span></>}
           {r.decidedBy && <> by {r.decidedBy}</>}{r.decidedAt && <> · {format(new Date(r.decidedAt), 'dd MMM HH:mm')}</>}
@@ -150,8 +153,8 @@ function RequestRow({ r, canDecide, onIssue, onReject }: { r: MaterialRequest; c
 
       {pending && canDecide && (
         <div className="mt-auto flex items-center justify-end gap-2 pt-3">
-          {short && <span className="mr-auto flex items-center gap-1 text-xs text-amber-700"><AlertTriangle className="h-3.5 w-3.5" />Not enough stock for the full quantity</span>}
-          <Button variant="outline" className="h-10 border-red-200 text-red-700 hover:bg-red-50" onClick={onReject}><XCircle className="mr-1.5 h-4 w-4" />Reject</Button>
+          {short && <span className="mr-auto flex items-center gap-1 text-xs text-amber-700"><AlertTriangle className="h-3.5 w-3.5" />{t('Not enough stock for the full quantity')}</span>}
+          <Button variant="outline" className="h-10 border-red-200 text-red-700 hover:bg-red-50" onClick={onReject}><XCircle className="mr-1.5 h-4 w-4" />{t('Reject')}</Button>
           <Button className="h-10 bg-emerald-600 hover:bg-emerald-700" onClick={onIssue} disabled={available <= 0} title={available <= 0 ? 'Out of stock — change the material in Issue, or reject' : undefined}>
             <CheckCircle2 className="mr-1.5 h-4 w-4" />Review &amp; issue
           </Button>
@@ -172,6 +175,7 @@ function Fact({ label, children, className }: { label: string; children: React.R
 
 /** Review the request, change material / quantity / lot if needed, and issue — the stock is deducted now. */
 function IssueDialog({ request: r, onClose }: { request: MaterialRequest; onClose: () => void }) {
+  const t = useT()
   const qc = useQueryClient()
   const [material, setMaterial] = useState<RequestMaterialOption>({
     id: r.material.id, code: r.material.code, name: r.material.name, unit: r.material.unit, materialType: '', available: r.available,
@@ -217,14 +221,14 @@ function IssueDialog({ request: r, onClose }: { request: MaterialRequest; onClos
       for (const k of [['material-requests'], ['material-request-summary'], ['stock'], ['material-lots'], ['material-issues'], ['lots-for-material']]) void qc.invalidateQueries({ queryKey: k })
       onClose()
     },
-    onError: (e) => toast({ title: 'Could not issue', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => toast({ title: t('Could not issue'), description: errMsg(e), variant: 'destructive' }),
   })
 
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} size="lg" title={`Issue ${r.requestNo}`}
       description={`${r.requestedBy ?? 'Operator'} asked for ${qtyText(r.qtyRequested, r.material.unit)} of ${r.material.name} · ${reasonLabel(r.reason)}`}
       footer={<>
-        <Button variant="outline" onClick={onClose} disabled={issue.isPending}>Cancel</Button>
+        <Button variant="outline" onClick={onClose} disabled={issue.isPending}>{t('Cancel')}</Button>
         <Button className="bg-emerald-600 hover:bg-emerald-700" disabled={!!problem || issue.isPending} onClick={() => issue.mutate()}>
           <CheckCircle2 className="mr-1.5 h-4 w-4" />{issue.isPending ? 'Issuing…' : 'Issue & deduct stock'}
         </Button>
@@ -238,7 +242,7 @@ function IssueDialog({ request: r, onClose }: { request: MaterialRequest; onClos
         {/* Material (can be changed to an equivalent) */}
         <div>
           <div className="mb-1.5 flex items-center justify-between">
-            <p className="text-sm font-semibold">Material</p>
+            <p className="text-sm font-semibold">{t('Material')}</p>
             <button type="button" className="text-sm font-medium text-primary hover:underline" onClick={() => setChanging((c) => !c)}>
               {changing ? 'Keep this one' : 'Change material'}
             </button>
@@ -252,7 +256,7 @@ function IssueDialog({ request: r, onClose }: { request: MaterialRequest; onClos
             <div className="mt-2 space-y-2">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search materials master…" className="pl-9" />
+                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Search materials master…')} className="pl-9" />
               </div>
               <div className="max-h-56 space-y-1 overflow-y-auto">
                 {[...(search ? [] : options?.forJob ?? []), ...(options?.others ?? [])].map((m) => (
@@ -269,7 +273,7 @@ function IssueDialog({ request: r, onClose }: { request: MaterialRequest; onClos
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="iss-qty" className="mb-1.5 block text-sm font-semibold">Quantity to issue</label>
+            <label htmlFor="iss-qty" className="mb-1.5 block text-sm font-semibold">{t('Quantity to issue')}</label>
             <div className="relative">
               <Input id="iss-qty" type="number" min={0} step={whole ? 1 : 'any'} value={qty} onChange={(e) => setQty(e.target.value)} className="h-11 pr-14 text-lg font-semibold" />
               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{material.unit}</span>
@@ -277,7 +281,7 @@ function IssueDialog({ request: r, onClose }: { request: MaterialRequest; onClos
             {qtyNum !== Number(r.qtyRequested) && qtyNum > 0 && <p className="mt-1 text-xs text-amber-700">Asked: {qtyText(r.qtyRequested, r.material.unit)}</p>}
           </div>
           <div>
-            <label className="mb-1.5 block text-sm font-semibold">From lot</label>
+            <label className="mb-1.5 block text-sm font-semibold">{t('From lot')}</label>
             <Select value={lotId} onValueChange={setLotId}>
               <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -302,6 +306,7 @@ function IssueDialog({ request: r, onClose }: { request: MaterialRequest; onClos
 }
 
 function RejectDialog({ request: r, onClose }: { request: MaterialRequest; onClose: () => void }) {
+  const t = useT()
   const qc = useQueryClient()
   const [note, setNote] = useState('')
   const reject = useMutation({
@@ -312,16 +317,16 @@ function RejectDialog({ request: r, onClose }: { request: MaterialRequest; onClo
       void qc.invalidateQueries({ queryKey: ['material-request-summary'] })
       onClose()
     },
-    onError: (e) => toast({ title: 'Could not reject', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => toast({ title: t('Could not reject'), description: errMsg(e), variant: 'destructive' }),
   })
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} size="md" title={`Reject ${r.requestNo}?`}
       description={`${qtyText(r.qtyRequested, r.material.unit)} of ${r.material.name} for ${r.woNo}. The operator sees your reason.`}
       footer={<>
-        <Button variant="outline" onClick={onClose} disabled={reject.isPending}>Cancel</Button>
+        <Button variant="outline" onClick={onClose} disabled={reject.isPending}>{t('Cancel')}</Button>
         <Button variant="destructive" disabled={!note.trim() || reject.isPending} onClick={() => reject.mutate()}>{reject.isPending ? 'Rejecting…' : 'Reject request'}</Button>
       </>}>
-      <label htmlFor="rej-note" className="mb-1.5 block text-sm font-semibold">Reason <span className="text-red-600">*</span></label>
+      <label htmlFor="rej-note" className="mb-1.5 block text-sm font-semibold">{t('Reason')} <span className="text-red-600">*</span></label>
       <Textarea id="rej-note" rows={3} autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. already issued with the job · wrong material · ask the planner" />
     </Modal>
   )

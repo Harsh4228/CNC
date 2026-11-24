@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { storesApi } from '@/lib/api'
 import { formatDate, formatQty, isPieceUnit } from '@/lib/utils'
+import { useT } from '@/lib/i18n'
 
 type LotRow = {
   id: string
@@ -49,6 +50,7 @@ type StatusForm = { status: string }
 
 /** Material lots: receipts, status and adjustments. The "Material lots" tab of Stores → Stock. */
 export function MaterialLotsTab() {
+  const t = useT()
   const tableQuery = useTableQuery('pages-stores-material-lots-tab')
 
   const qc = useQueryClient()
@@ -72,21 +74,21 @@ export function MaterialLotsTab() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['material-lots'] })
       qc.invalidateQueries({ queryKey: ['stock'] })
-      toast({ title: 'Stock adjusted' })
+      toast({ title: t('Stock adjusted') })
       setAdjustOpen(false)
       adjustForm.reset()
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: any) => toast({ title: t('Error'), description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
   const statusMutation = useMutation({
     mutationFn: (d: StatusForm) => storesApi.updateLotStatus(selectedLot!.id, d.status),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['material-lots'] })
-      toast({ title: 'Lot status updated' })
+      toast({ title: t('Lot status updated') })
       setStatusOpen(false)
     },
-    onError: (e: any) => toast({ title: 'Error', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: any) => toast({ title: t('Error'), description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
   const openAdjust = (lot: LotRow) => {
@@ -104,12 +106,12 @@ export function MaterialLotsTab() {
   const columns: ColumnDef<LotRow>[] = [
     {
       accessorKey: 'lotNo',
-      header: 'Lot No.',
+      header: t('Lot No.'),
       cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span>,
     },
     {
       id: 'material',
-      header: 'Material',
+      header: t('Material'),
       cell: ({ row: { original: r } }) => (
         <div>
           <p className="font-medium text-sm">{r.material?.name ?? '—'}</p>
@@ -118,13 +120,13 @@ export function MaterialLotsTab() {
       ), accessorFn: (record) => [record?.material?.name, record?.material?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'grn',
-      header: 'GRN',
+      header: t('GRN'),
       cell: ({ row }) => (
         <span className="font-mono text-xs">{row.original.grnNo ?? '—'}</span>
       ), accessorFn: (record) => record?.grnNo},
     {
       id: 'qty',
-      header: 'Received / Available',
+      header: t('Received / Available'),
       cell: ({ row: { original: r } }) => (
         <div className="text-sm">
           <p className="text-muted-foreground">Rcvd: {formatQty(r.qtyReceived, r.unit)}</p>
@@ -133,22 +135,22 @@ export function MaterialLotsTab() {
       ), accessorFn: (record) => [record?.qtyReceived, record?.unit, record?.qtyAvailable].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'storageLocation',
-      header: 'Location',
+      header: t('Location'),
       cell: ({ getValue }) => <span className="text-sm">{(getValue() as string) || '—'}</span>,
     },
     {
       id: 'certificate',
-      header: 'Certificate',
+      header: t('Certificate'),
       cell: ({ row }) => <LotCertificate kind="material" lotId={row.original.id} lotNo={row.original.lotNo} path={row.original.certificateFile} invalidate="material-lots" />,
       accessorFn: (record) => (record?.certificateFile ? 'Yes' : 'No'),
     },
     {
       id: 'supplier',
-      header: 'Heat / Supplier Lot',
+      header: t('Heat / Supplier Lot'),
       cell: ({ row }) => <span className="font-mono text-xs">{row.original.supplierLotNo || '—'}</span>, accessorFn: (record) => record?.supplierLotNo},
     {
       accessorKey: 'expiryDate',
-      header: 'Expiry',
+      header: t('Expiry'),
       cell: ({ getValue, row }) => {
         const v = getValue() as string | null
         if (!v) return <span className="text-muted-foreground text-xs">—</span>
@@ -157,7 +159,7 @@ export function MaterialLotsTab() {
       }, meta: { filterType: 'date' }},
     {
       id: 'status',
-      header: 'Status',
+      header: t('Status'),
       cell: ({ row }) => (
         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${LOT_STATUS_COLORS[row.original.status] ?? ''}`}>
           {row.original.status}
@@ -168,10 +170,10 @@ export function MaterialLotsTab() {
       header: '',
       cell: ({ row }) => (
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" onClick={() => openAdjust(row.original)} title="Adjust qty">
+          <Button variant="ghost" size="sm" onClick={() => openAdjust(row.original)} title={t('Adjust qty')}>
             <Eye className="h-3.5 w-3.5" />
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => openStatus(row.original)} title="Change status">
+          <Button variant="ghost" size="sm" onClick={() => openStatus(row.original)} title={t('Change status')}>
             <SlidersHorizontal className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -182,11 +184,11 @@ export function MaterialLotsTab() {
   return (
     <div>
       <div className="mb-4 flex items-end gap-4 px-1">
-        <FormField label="Filter by Material" className="w-80">
+        <FormField label={t('Filter by Material')} className="w-80">
           <MaterialCombobox
             value={materialId}
             onChange={(id) => { setMaterialId(id); tableQuery.resetPage() }}
-            placeholder="All materials"
+            placeholder={t('All materials')}
           />
         </FormField>
         {materialId && (
@@ -215,11 +217,11 @@ export function MaterialLotsTab() {
       <Modal
         open={adjustOpen}
         onOpenChange={setAdjustOpen}
-        title="Adjust Stock"
+        title={t('Adjust Stock')}
         description={selectedLot ? `Lot: ${selectedLot.lotNo} • Available: ${formatQty(selectedLot.qtyAvailable, selectedLot.unit)}` : ''}
         footer={
           <>
-            <Button variant="outline" onClick={() => setAdjustOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setAdjustOpen(false)}>{t('Cancel')}</Button>
             <Button onClick={adjustForm.handleSubmit((d) => adjustMutation.mutate(d))} disabled={adjustMutation.isPending}>
               {adjustMutation.isPending ? 'Adjusting...' : 'Adjust'}
             </Button>
@@ -257,11 +259,11 @@ export function MaterialLotsTab() {
       <Modal
         open={statusOpen}
         onOpenChange={setStatusOpen}
-        title="Change Lot Status"
+        title={t('Change Lot Status')}
         description={selectedLot ? `Lot: ${selectedLot.lotNo}` : ''}
         footer={
           <>
-            <Button variant="outline" onClick={() => setStatusOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setStatusOpen(false)}>{t('Cancel')}</Button>
             <Button onClick={statusForm.handleSubmit((d) => statusMutation.mutate(d))} disabled={statusMutation.isPending}>
               {statusMutation.isPending ? 'Updating...' : 'Update Status'}
             </Button>
@@ -276,10 +278,10 @@ export function MaterialLotsTab() {
               <Select value={field.value} onValueChange={field.onChange}>
                 <SelectTrigger><SelectValue placeholder="Select status" /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="AVAILABLE">Available</SelectItem>
-                  <SelectItem value="QUARANTINE">Quarantine</SelectItem>
-                  <SelectItem value="REJECTED">Rejected</SelectItem>
-                  <SelectItem value="DEPLETED">Depleted</SelectItem>
+                  <SelectItem value="AVAILABLE">{t('Available')}</SelectItem>
+                  <SelectItem value="QUARANTINE">{t('Quarantine')}</SelectItem>
+                  <SelectItem value="REJECTED">{t('Rejected')}</SelectItem>
+                  <SelectItem value="DEPLETED">{t('Depleted')}</SelectItem>
                 </SelectContent>
               </Select>
             )}

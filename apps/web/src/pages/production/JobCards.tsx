@@ -20,6 +20,7 @@ import { Progress } from '@/components/ui/progress'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { productionApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { useT, translate } from '@/lib/i18n'
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface JobCardRow {
@@ -62,6 +63,7 @@ const STATUS_GROUPS = {
 
 /** One job card tile used in the board sections */
 function JcTile({ jc, onClick, onPlan }: { jc: JobCardRow; onClick: () => void; onPlan?: () => void }) {
+  const t = useT()
   const planned = Math.max(n(jc.plannedQty), 1)
   const good    = n(jc.goodQty)
   const reject  = n(jc.rejectQty)
@@ -113,13 +115,13 @@ function JcTile({ jc, onClick, onPlan }: { jc: JobCardRow; onClick: () => void; 
           <span className="truncate max-w-[120px]">{jc.operatorName}</span>
         )}
         {!jc.machineName && !jc.operatorName && (
-          <span className="italic text-muted-foreground/60">No machine assigned</span>
+          <span className="italic text-muted-foreground/60">{t('No machine assigned')}</span>
         )}
       </div>
       {onPlan && (
         <Button type="button" size="sm" variant="outline" className="mt-2 h-7 px-2 text-xs"
           onClick={(e) => { e.stopPropagation(); onPlan() }} onKeyDown={(e) => e.stopPropagation()}>
-          <Cpu className="mr-1 h-3.5 w-3.5" />{jc.machineName ? 'Change machine(s)' : 'Plan machines'}
+          <Cpu className="mr-1 h-3.5 w-3.5" />{jc.machineName ? t('Change machine(s)') : t('Plan machines')}
         </Button>
       )}
 
@@ -151,7 +153,7 @@ function JcTile({ jc, onClick, onPlan }: { jc: JobCardRow; onClick: () => void; 
           <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{format(new Date(jc.completedAt), 'HH:mm')}</span>
         )}
         {jc.startedAt && running && (
-          <span className="flex items-center gap-1 text-emerald-700"><Activity className="h-3 w-3" />started {format(new Date(jc.startedAt), 'HH:mm')}</span>
+          <span className="flex items-center gap-1 text-emerald-700"><Activity className="h-3 w-3" />{translate('started {time}', { time: format(new Date(jc.startedAt), 'HH:mm') })}</span>
         )}
       </div>
 
@@ -227,6 +229,7 @@ const dash = <span className="text-muted-foreground">—</span>
 // ── Main component ────────────────────────────────────────────────────────────
 
 export default function JobCards() {
+  const t = useT()
   const tableQuery = useTableQuery('pages-production-job-cards')
 
 
@@ -272,18 +275,18 @@ export default function JobCards() {
         ? <Link to={`/production/work-orders/${row.original.woId}`} onClick={(e) => e.stopPropagation()} className="font-mono font-medium text-primary hover:underline">{row.original.woNo}</Link>
         : dash, accessorFn: (record) => record?.woNo},
     {
-      id: 'item', header: 'Item',
+      id: 'item', header: t('Item'),
       cell: ({ row }) => (
         <div className="min-w-0">
           <span className="block truncate font-medium">{row.original.itemName ?? '—'}</span>
           <span className="font-mono text-xs text-muted-foreground">{row.original.itemCode}</span>
         </div>
       ), accessorFn: (record) => [record?.itemName, record?.itemCode].filter(value => value !== null && value !== undefined).join(' ')},
-    { id: 'op', header: 'Operation', cell: ({ row }) => `Op ${row.original.sequence}${row.original.operationName ? ` · ${row.original.operationName}` : ''}` , accessorFn: (record) => [record?.sequence, record?.operationName].filter(value => value !== null && value !== undefined).join(' ')},
-    { id: 'machine', header: 'Machine', cell: ({ row }) => row.original.machineName || dash , accessorFn: (record) => record?.machineName},
-    { id: 'operator', header: 'Operator', cell: ({ row }) => row.original.operatorName || dash , accessorFn: (record) => record?.operatorName},
+    { id: 'op', header: t('Operation'), cell: ({ row }) => `Op ${row.original.sequence}${row.original.operationName ? ` · ${row.original.operationName}` : ''}` , accessorFn: (record) => [record?.sequence, record?.operationName].filter(value => value !== null && value !== undefined).join(' ')},
+    { id: 'machine', header: t('Machine'), cell: ({ row }) => row.original.machineName || dash , accessorFn: (record) => record?.machineName},
+    { id: 'operator', header: t('Operator'), cell: ({ row }) => row.original.operatorName || dash , accessorFn: (record) => record?.operatorName},
     {
-      id: 'progress', header: 'Progress',
+      id: 'progress', header: t('Progress'),
       cell: ({ row }) => {
         const planned = Math.max(n(row.original.plannedQty), 1)
         const good    = n(row.original.goodQty)
@@ -299,7 +302,7 @@ export default function JobCards() {
           </div>
         )
       }, accessorFn: (record) => [record?.plannedQty, record?.goodQty, record?.rejectQty].filter(value => value !== null && value !== undefined).join(' ')},
-    { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
+    { accessorKey: 'status', header: t('Status'), cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     {
       id: 'actions', header: '',
       cell: ({ row }) => (
@@ -315,13 +318,13 @@ export default function JobCards() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Job Cards"
-        description="Live overview of every operation on the shop floor."
-        breadcrumbs={[{ label: 'Production' }, { label: 'Job Cards' }]}
+        title={t('Job Cards')}
+        description={t('Live overview of every operation on the shop floor.')}
+        breadcrumbs={[{ label: t('Production') }, { label: t('Job Cards') }]}
         actions={
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => refetch()} disabled={fetchingActive}>
-              <RefreshCw className={cn('mr-1.5 h-4 w-4', fetchingActive && 'animate-spin')} />Refresh
+              <RefreshCw className={cn('mr-1.5 h-4 w-4', fetchingActive && 'animate-spin')} />{t('Refresh')}
             </Button>
             <div className="flex rounded-lg border bg-muted/30 p-0.5">
               <button
@@ -331,7 +334,7 @@ export default function JobCards() {
                 className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-200 ease-out motion-reduce:transition-none',
                   view === 'board' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground')}
               >
-                <Activity className="h-3.5 w-3.5" />Board
+                <Activity className="h-3.5 w-3.5" />{t('Board')}
               </button>
               <button
                 type="button"
@@ -340,7 +343,7 @@ export default function JobCards() {
                 className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-200 ease-out motion-reduce:transition-none',
                   view === 'table' ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground')}
               >
-                <LayoutList className="h-3.5 w-3.5" />Table
+                <LayoutList className="h-3.5 w-3.5" />{t('Table')}
               </button>
             </div>
           </div>
@@ -348,31 +351,31 @@ export default function JobCards() {
       />
 
       {loading && view === 'board' ? (
-        <MachineLoader label="Loading job cards..." />
+        <MachineLoader label={t('Loading job cards...')} />
       ) : view === 'board' ? (
         <div key="board" className="app-panel-enter space-y-6">
           {/* ── KPI Strip ── */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <KpiTile
-              label="Running now"
+              label={t('Running now')}
               value={running.filter((j) => j.status === 'IN_PROGRESS').length}
               tone="border-emerald-200 bg-emerald-50 text-emerald-900"
               icon={Play}
             />
             <KpiTile
-              label="Paused"
+              label={t('Paused')}
               value={running.filter((j) => j.status === 'PAUSED').length}
               tone="border-amber-200 bg-amber-50 text-amber-900"
               icon={Pause}
             />
             <KpiTile
-              label="Up next"
+              label={t('Up next')}
               value={upcoming.length}
               tone="border-blue-200 bg-blue-50 text-blue-900"
               icon={SlidersHorizontal}
             />
             <KpiTile
-              label="Completed"
+              label={t('Completed')}
               value={done.length}
               tone="border-slate-200 bg-slate-50 text-slate-900"
               icon={CheckCircle2}
@@ -381,7 +384,7 @@ export default function JobCards() {
 
           {/* ── Running / Paused ── */}
           <BoardSection
-            title="Running now"
+            title={t('Running now')}
             icon={Activity}
             count={running.length}
             tone="green"
@@ -395,7 +398,7 @@ export default function JobCards() {
 
           {/* ── Up Next ── */}
           <BoardSection
-            title="Up next"
+            title={t('Up next')}
             icon={Clock}
             count={upcoming.length}
             tone="amber"
@@ -408,11 +411,11 @@ export default function JobCards() {
 
           {/* ── Done Today ── */}
           <BoardSection
-            title="Completed"
+            title={t('Completed')}
             icon={CheckCircle2}
             count={done.length}
             tone="slate"
-            emptyText="Nothing completed yet."
+            emptyText={t('Nothing completed yet.')}
           >
             {done.map((jc) => (
               <JcTile key={jc.id} jc={jc} onClick={() => navigate(`/production/job-cards/${jc.id}`)} />
@@ -422,7 +425,7 @@ export default function JobCards() {
       ) : (
         /* ── Table view ── */
         <div key="table" className="app-panel-enter space-y-3">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t('Filter by status')}>
             {STATUS_FILTERS.map((f) => (
               <button
                 key={f.value}
@@ -436,7 +439,7 @@ export default function JobCards() {
                 )}
                 aria-pressed={statusFilter === f.value}
               >
-                {f.label}
+                {t(f.label)}
               </button>
             ))}
           </div>

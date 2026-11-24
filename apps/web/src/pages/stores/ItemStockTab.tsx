@@ -17,6 +17,7 @@ import { LotCertificate } from '@/components/stores/LotCertificate'
 import { usePermissions } from '@/hooks/usePermissions'
 import { storesApi, productionApi } from '@/lib/api'
 import { formatDate, formatQty, isPieceUnit } from '@/lib/utils'
+import { useT } from '@/lib/i18n'
 
 type Lot = {
   id: string; lotNo: string; itemId: string; itemCode: string; itemName: string; unit: string
@@ -29,6 +30,7 @@ type IssueForm = { woId: string; qty: string }
 
 /** Items on the shelf with their owner: your own (bought from a vendor) or a customer's (job work). The "Items" tab of Stores → Stock. */
 export function ItemStockTab() {
+  const t = useT()
   const tableQuery = useTableQuery('pages-stores-item-stock-tab')
 
   const qc = useQueryClient()
@@ -44,10 +46,10 @@ export function ItemStockTab() {
     mutationFn: () => storesApi.adjustItemLot(correcting!.id, Number(delta), reason),
     onSuccess: () => {
       for (const k of ['item-lots', 'item-stock-ledger']) qc.invalidateQueries({ queryKey: [k] })
-      toast({ title: 'Stock corrected', description: 'The reason is in the ledger.' })
+      toast({ title: t('Stock corrected'), description: 'The reason is in the ledger.' })
       setCorrecting(null)
     },
-    onError: (e: { response?: { data?: { message?: string } } }) => toast({ title: 'Not corrected', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: { response?: { data?: { message?: string } } }) => toast({ title: t('Not corrected'), description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
@@ -76,23 +78,23 @@ export function ItemStockTab() {
       setIssuing(null)
       reset()
     },
-    onError: (e: any) => toast({ title: 'Could not issue', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: any) => toast({ title: t('Could not issue'), description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
   const columns: ColumnDef<Lot>[] = [
-    { accessorKey: 'lotNo', header: 'Lot', cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() as string}</span> },
+    { accessorKey: 'lotNo', header: t('Lot'), cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() as string}</span> },
     {
-      id: 'item', header: 'Item',
+      id: 'item', header: t('Item'),
       cell: ({ row: { original: r } }) => (
         <div><p className="font-medium">{r.itemName}</p><p className="font-mono text-xs text-muted-foreground">{r.itemCode}</p></div>
       ), accessorFn: (record) => [record?.itemName, record?.itemCode].filter(value => value !== null && value !== undefined).join(' ')},
     {
-      id: 'owner', header: 'Owner',
+      id: 'owner', header: t('Owner'),
       cell: ({ row: { original: r } }) => r.ownerType === 'CUSTOMER'
-        ? <div><Badge variant="info" className="whitespace-nowrap text-xs">Customer</Badge><p className="mt-0.5 text-xs text-muted-foreground">{r.customerName}</p></div>
-        : <Badge variant="outline" className="whitespace-nowrap text-xs">Own</Badge>, accessorFn: (record) => [record?.ownerType, record?.customerName].filter(value => value !== null && value !== undefined).join(' ')},
+        ? <div><Badge variant="info" className="whitespace-nowrap text-xs">{t('Customer')}</Badge><p className="mt-0.5 text-xs text-muted-foreground">{r.customerName}</p></div>
+        : <Badge variant="outline" className="whitespace-nowrap text-xs">{t('Own')}</Badge>, accessorFn: (record) => [record?.ownerType, record?.customerName].filter(value => value !== null && value !== undefined).join(' ')},
     {
-      id: 'qty', header: 'Received / Available',
+      id: 'qty', header: t('Received / Available'),
       cell: ({ row: { original: r } }) => (
         <div className="text-sm">
           <p className="text-muted-foreground">Rcvd: {formatQty(r.qtyReceived, r.unit)}</p>
@@ -100,7 +102,7 @@ export function ItemStockTab() {
         </div>
       ), accessorFn: (record) => [record?.qtyReceived, record?.unit, record?.qtyAvailable].filter(value => value !== null && value !== undefined).join(' ')},
     {
-      id: 'inProduction', header: 'In production', size: 220,
+      id: 'inProduction', header: t('In production'), size: 220,
       cell: ({ row: { original: r } }) => {
         const list = r.inProduction ?? []
         if (!list.length) return <span className="text-xs text-muted-foreground">—</span>
@@ -120,14 +122,14 @@ export function ItemStockTab() {
       accessorFn: (r) => (r.inProduction ?? []).map((w) => `${w.woNo} ${w.lotNo ?? ''}`).join(' '),
     },
     {
-      id: 'challan', header: 'Challan',
+      id: 'challan', header: t('Challan'),
       cell: ({ row: { original: r } }) => (
         <div className="text-xs"><p className="font-mono">{r.challanNo}</p><p className="text-muted-foreground">{formatDate(r.challanDate)}</p></div>
       ), accessorFn: (record) => [record?.challanNo, record?.challanDate].filter(value => value !== null && value !== undefined).join(' ')},
-    { accessorKey: 'storageLocation', header: 'Location', cell: ({ getValue }) => (getValue() as string) || '-' },
-    { accessorKey: 'supplierLotNo', header: 'Heat / Supplier Lot', cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || '-'}</span> },
+    { accessorKey: 'storageLocation', header: t('Location'), cell: ({ getValue }) => (getValue() as string) || '-' },
+    { accessorKey: 'supplierLotNo', header: t('Heat / Supplier Lot'), cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || '-'}</span> },
     {
-      id: 'certificate', header: 'Certificate',
+      id: 'certificate', header: t('Certificate'),
       cell: ({ row: { original: r } }) => <LotCertificate kind="item" lotId={r.id} lotNo={r.lotNo} path={r.certificateFile} invalidate="item-lots" />,
       accessorFn: (record) => (record?.certificateFile ? 'Yes' : 'No'),
     },
@@ -140,10 +142,10 @@ export function ItemStockTab() {
           </Button>
           {canPlan ? (
             <Button variant="outline" size="sm" disabled={r.status !== 'AVAILABLE' || Number(r.qtyAvailable) <= 0} onClick={() => setMaking(r)}>
-              <Factory className="mr-1 h-3 w-3" />Make work order
+              <Factory className="mr-1 h-3 w-3" />{t('Make work order')}
             </Button>
           ) : null}
-          {canCorrect && <Button variant="ghost" size="sm" onClick={() => { setDelta(''); setReason(''); setCorrecting(r) }}>Correct</Button>}
+          {canCorrect && <Button variant="ghost" size="sm" onClick={() => { setDelta(''); setReason(''); setCorrecting(r) }}>{t('Correct')}</Button>}
         </div>
       ),
     },
@@ -155,8 +157,8 @@ export function ItemStockTab() {
         <Select value={owner} onValueChange={(v) => { setOwner(v as typeof owner); tableQuery.resetPage() }}>
           <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="ALL">All owners</SelectItem>
-            <SelectItem value="OWN">Own</SelectItem>
+            <SelectItem value="ALL">{t('All owners')}</SelectItem>
+            <SelectItem value="OWN">{t('Own')}</SelectItem>
             <SelectItem value="CUSTOMER">Customers'</SelectItem>
           </SelectContent>
         </Select>
@@ -175,11 +177,11 @@ export function ItemStockTab() {
       <Modal
         open={!!issuing}
         onOpenChange={(o) => { if (!o) setIssuing(null) }}
-        title="Issue to work order"
+        title={t('Issue to work order')}
         description={issuing ? `${issuing.itemCode} · Lot ${issuing.lotNo} · Available ${formatQty(issuing.qtyAvailable, issuing.unit)}` : ''}
         footer={
           <>
-            <Button variant="outline" onClick={() => setIssuing(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setIssuing(null)}>{t('Cancel')}</Button>
             <Button onClick={handleSubmit((f) => issue.mutate(f))} disabled={issue.isPending}>{issue.isPending ? 'Issuing...' : 'Issue'}</Button>
           </>
         }
@@ -216,13 +218,13 @@ export function ItemStockTab() {
         description={correcting ? `${correcting.itemCode} · available ${formatQty(correcting.qtyAvailable, correcting.unit)}` : undefined}
         size="sm"
         footer={<>
-          <Button type="button" variant="outline" onClick={() => setCorrecting(null)}>Cancel</Button>
-          <Button type="button" disabled={correct.isPending || !Number(delta) || !reason.trim()} onClick={() => correct.mutate()}>Save</Button>
+          <Button type="button" variant="outline" onClick={() => setCorrecting(null)}>{t('Cancel')}</Button>
+          <Button type="button" disabled={correct.isPending || !Number(delta) || !reason.trim()} onClick={() => correct.mutate()}>{t('Save')}</Button>
         </>}
       >
         <div className="space-y-3">
           <FormField label="Change (plus adds, minus removes)" required><Input type="number" value={delta} onChange={(e) => setDelta(e.target.value)} placeholder="e.g. 5 or -2" aria-label="Change in quantity" /></FormField>
-          <FormField label="Reason" required><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Counted 48 on the shelf" aria-label="Reason" /></FormField>
+          <FormField label={t('Reason')} required><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Counted 48 on the shelf" aria-label={t('Reason')} /></FormField>
         </div>
       </Modal>
       <MakeWorkOrderDialog lot={making} onClose={() => setMaking(null)} />
@@ -235,6 +237,7 @@ export function ItemStockTab() {
  * planner enters; the pieces leave this stock lot at once and show under "In production".
  */
 function MakeWorkOrderDialog({ lot, onClose }: { lot: Lot | null; onClose: () => void }) {
+  const t = useT()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [qty, setQty] = useState('')
@@ -269,10 +272,10 @@ function MakeWorkOrderDialog({ lot, onClose }: { lot: Lot | null; onClose: () =>
     <Modal
       open={!!lot}
       onOpenChange={(o) => { if (!o) onClose() }}
-      title="Make work order"
+      title={t('Make work order')}
       description={lot ? `${lot.itemCode} · ${lot.itemName} · from stock lot ${lot.lotNo} (${formatQty(lot.qtyAvailable, lot.unit)} available)` : ''}
       footer={<>
-        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button variant="outline" onClick={onClose}>{t('Cancel')}</Button>
         <Button onClick={() => make.mutate()} disabled={make.isPending || !!qtyError || !!lotError}>{make.isPending ? 'Creating…' : 'Create work order'}</Button>
       </>}
     >

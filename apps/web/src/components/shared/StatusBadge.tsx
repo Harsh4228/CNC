@@ -1,5 +1,6 @@
 
 import { cn } from '@/lib/utils'
+import { useT } from '@/lib/i18n'
 interface StatusBadgeProps {
   status: string
   className?: string
@@ -107,6 +108,7 @@ const statusConfig: Record<string, { label: string; className: string }> = {
 }
 
 export function StatusBadge({ status, className }: StatusBadgeProps) {
+  const t = useT()
   const config = statusConfig[status] || { label: status, className: 'bg-muted text-muted-foreground' }
   return (
     <span
@@ -117,7 +119,7 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
         className
       )}
     >
-      {config.label}
+      {t(config.label)}
     </span>
   )
 }

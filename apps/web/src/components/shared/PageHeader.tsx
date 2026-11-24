@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { ChevronRight, Home, ArrowLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useT } from '@/lib/i18n'
 
 interface Breadcrumb {
   label: string
@@ -20,6 +21,7 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, description, actions, breadcrumbs, className, backHref, onBack }: PageHeaderProps) {
   const navigate = useNavigate()
+  const t = useT()
 
   const handleBack = () => {
     if (onBack) { onBack(); return }
@@ -39,9 +41,9 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
             <span key={i} className="flex min-w-0 items-center gap-1">
               <ChevronRight className="h-3 w-3 opacity-40" />
               {bc.href ? (
-                <Link to={bc.href} className="hover:text-foreground">{bc.label}</Link>
+                <Link to={bc.href} className="hover:text-foreground">{t(bc.label)}</Link>
               ) : (
-                <span className={i === breadcrumbs.length - 1 ? 'text-foreground' : ''}>{bc.label}</span>
+                <span className={i === breadcrumbs.length - 1 ? 'text-foreground' : ''}>{t(bc.label)}</span>
               )}
             </span>
           ))}
@@ -54,15 +56,15 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
             <button
               onClick={handleBack}
               className="mt-0.5 shrink-0 flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-primary hover:bg-primary/5 transition-colors"
-              aria-label="Go back"
+              aria-label={t('Go back')}
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
           )}
           <div className="min-w-0">
-            <h1 className="break-words text-xl font-semibold tracking-tight">{title}</h1>
+            <h1 className="break-words text-xl font-semibold tracking-tight">{t(title)}</h1>
             {description && (
-              <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">{t(description)}</p>
             )}
           </div>
         </div>

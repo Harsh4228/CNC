@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { storesApi } from '@/lib/api'
 import { formatQty } from '@/lib/utils'
+import { useT } from '@/lib/i18n'
 
 type StockRow = {
   materialId: string
@@ -29,6 +30,7 @@ const statusColors: Record<string, string> = {
 
 /** Raw materials, consumables and spares on the shelf (the "Materials" tab of Stores → Stock). */
 export function MaterialStock() {
+  const t = useT()
   const tableQuery = useTableQuery('pages-stores-material-stock')
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
@@ -44,7 +46,7 @@ export function MaterialStock() {
   const columns: ColumnDef<StockRow>[] = [
     {
       id: 'material',
-      header: 'Material',
+      header: t('Material'),
       cell: ({ row: { original: r } }) => (
         <div>
           <p className="font-medium">{r.name}</p>
@@ -53,15 +55,15 @@ export function MaterialStock() {
       ), accessorFn: (record) => [record?.name, record?.code].filter(value => value !== null && value !== undefined).join(' ')},
     {
       accessorKey: 'materialType',
-      header: 'Type',
+      header: t('Type'),
       cell: ({ getValue }) => <Badge variant="outline" className="text-xs">{getValue() as string}</Badge>, meta: { filterType: 'select' }},
     {
       accessorKey: 'unit',
-      header: 'Unit',
+      header: t('Unit'),
     },
     {
       id: 'stock',
-      header: 'Available Qty',
+      header: t('Available Qty'),
       cell: ({ row: { original: r } }) => (
         <span className={
           r.stockStatus === 'OUT' ? 'text-red-600 font-bold' :
@@ -72,11 +74,11 @@ export function MaterialStock() {
       ), accessorFn: (record) => record?.totalAvailable},
     {
       accessorKey: 'lotCount',
-      header: 'Lots',
+      header: t('Lots'),
       cell: ({ getValue }) => <span className="text-sm">{getValue() as number}</span>, meta: { filterType: 'number' }},
     {
       id: 'status',
-      header: 'Status',
+      header: t('Status'),
       cell: ({ row: { original: r } }) => (
         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusColors[r.stockStatus]}`}>
           {r.stockStatus}
@@ -98,8 +100,8 @@ export function MaterialStock() {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-4">
-        <KPICard title="Total Materials" value={data?.total ?? 0} icon={Package} color="blue" />
-        <KPICard title="Out of Stock" value={outCount} icon={XCircle} color="red" />
+        <KPICard title={t('Total Materials')} value={data?.total ?? 0} icon={Package} color="blue" />
+        <KPICard title={t('Out of Stock')} value={outCount} icon={XCircle} color="red" />
       </div>
 
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<StockRow>(params => storesApi.getStock({ ...params }))}
@@ -110,7 +112,7 @@ export function MaterialStock() {
         {...tableQuery.tableProps}
         searchable
 
-        searchPlaceholder="Search materials..."
+        searchPlaceholder={t('Search materials...')}
       />
     </div>
   )

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, User, LogOut, Lock, Menu } from 'lucide-react'
+import { Bell, User, LogOut, Lock, Menu, Languages, Check } from 'lucide-react'
+import { LANGUAGES, setLang, useLang, useT } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -22,6 +23,8 @@ export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps
   const [notifOpen, setNotifOpen] = useState(false)
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const t = useT()
+  const lang = useLang()
 
   const handleLogout = async () => {
     await logout()
@@ -49,7 +52,7 @@ export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps
           size="icon"
           onClick={onMenuToggle}
           className="md:hidden"
-          aria-label="Toggle navigation"
+          aria-label={t('Toggle navigation')}
           aria-controls="app-sidebar"
           aria-expanded={mobileNavOpen}
         >
@@ -58,6 +61,26 @@ export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps
       </div>
 
       <div className="flex items-center gap-2">
+        {/* Language of the office screens (this person, this device) */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" className="gap-1.5 px-2" aria-label={t('Language')}>
+              <Languages className="h-4 w-4" />
+              <span className="hidden text-sm sm:inline">{LANGUAGES.find((l) => l.code === lang)?.label}</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-40">
+            <DropdownMenuLabel>{t('Language')}</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {LANGUAGES.map((l) => (
+              <DropdownMenuItem key={l.code} onClick={() => setLang(l.code)}>
+                <Check className={cn('mr-2 h-4 w-4', l.code === lang ? 'opacity-100' : 'opacity-0')} aria-hidden />
+                <span lang={l.code}>{l.label}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
         {/* Notifications */}
         <DropdownMenu open={notifOpen} onOpenChange={setNotifOpen}>
           <DropdownMenuTrigger asChild>
@@ -72,16 +95,16 @@ export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-80">
             <div className="flex items-center justify-between px-2 py-1">
-              <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+              <DropdownMenuLabel>{t('Notifications')}</DropdownMenuLabel>
               {unreadCount > 0 && (
                 <Button variant="ghost" size="sm" className="h-auto p-1 text-xs" onClick={handleMarkAllRead}>
-                  Mark all read
+                  {t('Mark all read')}
                 </Button>
               )}
             </div>
             <DropdownMenuSeparator />
             {notifications.length === 0 ? (
-              <div className="py-4 text-center text-sm text-muted-foreground">No notifications</div>
+              <div className="py-4 text-center text-sm text-muted-foreground">{t('No notifications')}</div>
             ) : (
               <div className="max-h-80 overflow-y-auto">
                 {notifications.slice(0, 10).map((n) => (
@@ -120,20 +143,20 @@ export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuLabel>My Account</DropdownMenuLabel>
+            <DropdownMenuLabel>{t('My Account')}</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => navigate('/profile')}>
               <User className="mr-2 h-4 w-4" />
-              Profile
+              {t('Profile')}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => navigate('/profile#password')}>
               <Lock className="mr-2 h-4 w-4" />
-              Change Password
+              {t('Change Password')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-destructive" onClick={handleLogout}>
               <LogOut className="mr-2 h-4 w-4" />
-              Logout
+              {t('Logout')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

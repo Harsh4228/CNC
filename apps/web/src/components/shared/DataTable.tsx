@@ -1,7 +1,7 @@
 import React from 'react'
 import {
   flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable,
-  type Column, type ColumnDef, type ColumnOrderState, type ColumnSizingState, type RowSelectionState, type VisibilityState,
+  type Column, type ColumnDef, type HeaderContext, type ColumnOrderState, type ColumnSizingState, type RowSelectionState, type VisibilityState,
 } from '@tanstack/react-table'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSepar
 import { toast } from '@/components/ui/use-toast'
 import { cn } from '@/lib/utils'
 import { MachineLoader } from './MachineLoader'
+import { useT } from '@/lib/i18n'
 import {
   compareTableValues, createTableCsv, inferFilterType, initialTableQuery, matchesTableFilter,
   type TableCapabilities, type TableFilter, type TableQueryState,
@@ -112,6 +113,10 @@ export function DataTable<TData, TValue = unknown>({
   toolbar, onRowClick, serverQuery, onQueryChange, capabilities, onExport,
   enableRowSelection = false, onSelectionChange, getRowId, stickyHeader = true, className,
 }: DataTableProps<TData, TValue>) {
+  const t = useT()
+  // Column headers given as plain text are shown in the person's language; custom header elements as they are
+  const headerText = (column: Column<TData, unknown>, ctx: HeaderContext<TData, unknown>) =>
+    typeof column.columnDef.header === 'string' ? t(column.columnDef.header) : flexRender(column.columnDef.header, ctx)
   const [localQuery, setLocalQuery] = React.useState(initialTableQuery)
   const query = serverQuery ?? localQuery
   const server = !!serverQuery || !!pagination && !!onPageChange
@@ -316,21 +321,21 @@ export function DataTable<TData, TValue = unknown>({
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         {searchable && (
           <div className="relative w-full min-w-0 sm:max-w-sm">
-            <label htmlFor={searchId} className="sr-only">{searchPlaceholder}</label>
+            <label htmlFor={searchId} className="sr-only">{t(searchPlaceholder)}</label>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input id={searchId} placeholder={searchPlaceholder} value={searchValue} onChange={(e) => setSearchValue(e.target.value)}
+            <Input id={searchId} placeholder={t(searchPlaceholder)} value={searchValue} onChange={(e) => setSearchValue(e.target.value)}
               className="pl-9 pr-9" disabled={server && capabilities?.search === false} />
-            {searchValue && <button type="button" aria-label="Clear search" onClick={() => setSearchValue('')}
+            {searchValue && <button type="button" aria-label={t('Clear search')} onClick={() => setSearchValue('')}
               className="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>}
           </div>
         )}
         <div className="flex max-w-full flex-wrap items-center gap-2">
           {toolbar}
-          {(query.search || query.filters.length > 0 || query.sorting.length > 0) && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>Clear all</Button>}
+          {(query.search || query.filters.length > 0 || query.sorting.length > 0) && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>{t('Clear all')}</Button>}
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm"><Settings2 className="mr-1.5 h-4 w-4" />Columns</Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm"><Settings2 className="mr-1.5 h-4 w-4" />{t('Columns')}</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-h-96 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto">
-              <DropdownMenuLabel>Show, hide and reorder columns</DropdownMenuLabel>
+              <DropdownMenuLabel>{t('Show, hide and reorder columns')}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {leafColumns.map((column, index) => <div key={column.id} className="flex items-center gap-2 px-2 py-1">
                 <label className="flex min-w-0 flex-1 items-center gap-2 text-sm">
@@ -347,11 +352,11 @@ export function DataTable<TData, TValue = unknown>({
               <DropdownMenuSeparator />
               <Button type="button" variant="ghost" size="sm" className="w-full" onClick={() => {
                 setColumnVisibility({}); setColumnOrder([]); setColumnSizing({})
-              }}>Reset columns</Button>
+              }}>{t('Reset columns')}</Button>
             </DropdownMenuContent>
           </DropdownMenu>
           {(!server || onExport) && <Button type="button" variant="outline" size="sm" disabled={exporting || isLoading || !!error || total === 0} onClick={() => void exportCsv()}>
-            <Download className="mr-1.5 h-4 w-4" />{exporting ? 'Exporting…' : 'Export CSV'}
+            <Download className="mr-1.5 h-4 w-4" />{exporting ? t('Exporting…') : t('Export CSV')}
           </Button>}
         </div>
       </div>
@@ -366,9 +371,9 @@ export function DataTable<TData, TValue = unknown>({
       {selectionEnabled && <p className="text-xs text-muted-foreground" aria-live="polite">{Object.keys(rowSelection).filter((key) => rowSelection[key]).length} selected on this page</p>}
       <div className="min-w-0 max-w-full">
         {error ? <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-6 text-center">
-          <p className="text-sm text-destructive">{error}</p>{onRetry && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>Try again</Button>}
+          <p className="text-sm text-destructive">{error}</p>{onRetry && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>{t('Try again')}</Button>}
         </div> : isLoading ? <div className="flex min-h-48 items-center rounded-lg border border-border">
-          <MachineLoader label="Loading records..." size="sm" />
+          <MachineLoader label={t('Loading records...')} size="sm" />
         </div> : <Table containerClassName={stickyHeader ? 'max-h-[65dvh] overscroll-contain print:max-h-none print:overflow-visible' : undefined}
           className="table-fixed" style={{ width: `max(100%, ${tableWidth}px)` }}>
           <TableHeader className={stickyHeader ? 'sticky top-0 z-10 bg-muted shadow-sm' : undefined}>
@@ -388,10 +393,10 @@ export function DataTable<TData, TValue = unknown>({
                     {column.getCanSort() ? <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-semibold uppercase tracking-wider hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                       title={`Sort ${label}. Shift-click to sort multiple columns.`}
                       onClick={(e) => column.toggleSorting(undefined, e.shiftKey)}>
-                      <span className="min-w-0 flex-1 break-words">{flexRender(column.columnDef.header, header.getContext())}</span>
+                      <span className="min-w-0 flex-1 break-words">{headerText(column, header.getContext())}</span>
                       {sorted === 'asc' ? <ArrowUp className="h-3.5 w-3.5 shrink-0" /> : sorted === 'desc' ? <ArrowDown className="h-3.5 w-3.5 shrink-0" /> : <ArrowUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />}
                       {sorted && query.sorting.length > 1 && <span>{column.getSortIndex() + 1}</span>}
-                    </button> : flexRender(column.columnDef.header, header.getContext())}
+                    </button> : headerText(column, header.getContext())}
                   </div>}
                   {column.getCanResize() && <div role="separator" aria-label={`Resize ${label}`} aria-orientation="vertical" aria-valuenow={column.getSize()}
                     aria-valuemin={column.columnDef.minSize ?? 80} aria-valuemax={column.columnDef.maxSize ?? 800}
@@ -426,17 +431,17 @@ export function DataTable<TData, TValue = unknown>({
               {row.getVisibleCells().map((cell) => <TableCell key={cell.id} className="break-words px-2 [&_img]:max-w-full">{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
             </TableRow>) : <TableRow><TableCell colSpan={Math.max(1, visibleColumns.length + (selectionEnabled ? 1 : 0))} className="h-32 text-center">
               {/* Stays in view when the (empty) table is wider than a phone screen */}
-              <div className="sticky left-0 flex w-[min(100%,calc(100dvw-3rem))] flex-col items-center gap-2 text-muted-foreground"><Inbox className="h-8 w-8" /><p className="text-sm">{emptyMessage}</p></div>
+              <div className="sticky left-0 flex w-[min(100%,calc(100dvw-3rem))] flex-col items-center gap-2 text-muted-foreground"><Inbox className="h-8 w-8" /><p className="text-sm">{t(emptyMessage)}</p></div>
             </TableCell></TableRow>}
           </TableBody>
         </Table>}
       </div>
       {!error && <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <p className="text-sm text-muted-foreground" aria-live="polite">
-          Showing {total ? Math.min((page - 1) * pageSize + 1, total) : 0}–{Math.min(page * pageSize, total)} of {total} results
+          {t('Showing {from}–{to} of {total} results', { from: total ? Math.min((page - 1) * pageSize + 1, total) : 0, to: Math.min(page * pageSize, total), total })}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-sm">Rows
+          <label className="flex items-center gap-2 text-sm">{t('Rows')}
             <select aria-label="Rows per page" className="h-9 rounded-md border bg-card px-2 text-sm" value={pageSize}
               disabled={server && !serverQuery} onChange={(e) => changeQuery({ pageSize: Number(e.target.value) })}>
               {Array.from(new Set([...pageSizes, pageSize])).sort((a, b) => a - b).map((size) => <option key={size} value={size}>{size}</option>)}
@@ -445,12 +450,12 @@ export function DataTable<TData, TValue = unknown>({
           <Button type="button" variant="outline" size="sm" disabled={page <= 1 || isLoading} onClick={() => {
             if (server && !serverQuery) onPageChange?.(page - 1)
             else changeQuery({ page: page - 1 }, false)
-          }}><ChevronLeft className="mr-1 h-4 w-4" />Previous</Button>
-          <span className="text-sm font-medium">Page {page} of {Math.max(1, totalPages)}</span>
+          }}><ChevronLeft className="mr-1 h-4 w-4" />{t('Previous')}</Button>
+          <span className="text-sm font-medium">{t('Page {page} of {total}', { page, total: Math.max(1, totalPages) })}</span>
           <Button type="button" variant="outline" size="sm" disabled={page >= totalPages || isLoading} onClick={() => {
             if (server && !serverQuery) onPageChange?.(page + 1)
             else changeQuery({ page: page + 1 }, false)
-          }}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button>
+          }}>{t('Next')}<ChevronRight className="ml-1 h-4 w-4" /></Button>
         </div>
       </div>}
     </div>
