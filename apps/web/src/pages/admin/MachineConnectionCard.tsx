@@ -39,7 +39,10 @@ export function MachineConnectionCard() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><PlugZap className="h-5 w-5" aria-hidden />Machine connection</CardTitle>
-        <CardDescription>What happens when a connected machine stops or shows an alarm. All times in minutes.</CardDescription>
+        <CardDescription>
+          What happens when a connected machine stops or shows an alarm. All times in minutes. The machines are checked once a
+          minute, so each action comes within about a minute after its limit.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? <MachineLoader label="Loading settings..." size="sm" /> : error ? (

@@ -9,7 +9,8 @@ import { and, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { jobTimeLogs } from '@/db/schema'
 import { maybeTenant } from '@/platform/context'
-import { machineMinutes } from '@/modules/machineConnect/machineConnect.service'
+import { statesInWindow } from '@/modules/machineConnect/machineConnect.service'
+import { minutesInWindow, type StateSpan } from '@/modules/machineConnect/machineSignals'
 
 export const PM_BASES = ['DAYS', 'RUNNING_HOURS'] as const
 export type PmBasis = typeof PM_BASES[number]
@@ -37,14 +38,15 @@ export const runningHoursSince = async (starts: { machineId: string; since: Date
   const connected = maybeTenant()?.modules.has('machine_connect') ?? false
 
   if (connected) {
-    // One read per distinct start (schedules of one machine usually share it)
-    const seen = new Set<string>()
+    // One read for all machines from the earliest start; each schedule then sums its own window from those rows
+    const spans = await statesInWindow(ids, earliest, now)
+    const byMachine = new Map<string, StateSpan[]>()
+    for (const r of spans) byMachine.set(r.machineId, [...(byMachine.get(r.machineId) ?? []), r])
     for (const s of starts) {
       const key = s.machineId + s.since.getTime()
-      if (seen.has(key)) continue
-      seen.add(key)
-      const m = (await machineMinutes([s.machineId], s.since, now, now)).get(s.machineId)
-      if (m && m.reportedMin > 0) out.set(key, { hours: (m.spindleMin > 0 ? m.spindleMin : m.runningMin) / 60, source: 'MACHINE' })
+      if (out.has(key)) continue
+      const m = minutesInWindow(byMachine.get(s.machineId) ?? [], s.since, now, now)
+      if (m.reportedMin > 0) out.set(key, { hours: (m.spindleMin > 0 ? m.spindleMin : m.runningMin) / 60, source: 'MACHINE' })
     }
   }
   // Tablet timers: machining (CYCLE) time on each machine, summed per schedule window in one query

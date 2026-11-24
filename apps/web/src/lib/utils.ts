@@ -7,6 +7,15 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+/**
+ * 'YYYY-MM-DD' of a day in this browser's (the plant's) time — for date inputs and report ranges.
+ * Not toISOString().slice(0, 10): that is the UTC day, which in India is still "yesterday" until 05:30.
+ */
+export function localDate(d: Date = new Date(), addDays = 0): string {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + addDays)
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`
+}
+
 export function formatDate(date: string | Date | null | undefined): string {
   if (!date) return '-'
   try {

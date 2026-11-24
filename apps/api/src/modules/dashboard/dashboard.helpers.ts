@@ -1,10 +1,10 @@
 // Shared helpers for the dashboard controllers: constants, rounding, machine status counts, receivables, OEE.
-import { eq, and, count, gte, lte, sql, SQL } from 'drizzle-orm'
+import { eq, and, count, sql, SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { jobCards, machines, invoices, downtimeLogs, workOrders } from '@/db/schema'
+import { machines, invoices, workOrders } from '@/db/schema'
+import { oeeReport } from '@/modules/reports/oee'
 
 export const DAY_MS = 24 * 60 * 60 * 1000
-export const PERFORMANCE_PLACEHOLDER = 88 // Would compute actual vs ideal cycle time
 export const OPEN_WO = sql`${workOrders.status} NOT IN ('COMPLETED', 'CLOSED', 'CANCELLED')`
 export const UNPAID_INVOICE = sql`${invoices.status} IN ('SENT', 'PARTIALLY_PAID', 'OVERDUE')`
 
@@ -47,40 +47,22 @@ export const outstandingAmount = async (...extra: SQL[]) => {
   return { amount: Number(row?.amount ?? 0), count: Number(row?.total ?? 0) }
 }
 
-/** Availability / quality / OEE for one machine over [from, to], using SQL aggregates. */
+/**
+ * Availability / performance / quality / OEE for one machine over [from, to]: the OEE report's own calculation
+ * (reports/oee.ts — shift hours, logged downtime, routing cycle times, the machine's own run time when connected),
+ * so every screen and this endpoint give the same numbers. Performance used to be a fixed 88 %.
+ */
 export const computeOee = async (machineId: string, from: Date, to: Date) => {
-  const [[down], [prod]] = await Promise.all([
-    db
-      .select({ minutes: sql<string>`coalesce(sum(${downtimeLogs.durationMin}), 0)` })
-      .from(downtimeLogs)
-      .where(and(eq(downtimeLogs.machineId, machineId), gte(downtimeLogs.startTime, from), lte(downtimeLogs.startTime, to))),
-    db
-      .select({
-        good: sql<string>`coalesce(sum(${jobCards.goodQty}), 0)`,
-        rejected: sql<string>`coalesce(sum(${jobCards.rejectQty}), 0)`,
-      })
-      .from(jobCards)
-      .where(and(eq(jobCards.machineId, machineId), gte(jobCards.startedAt, from), lte(jobCards.startedAt, to))),
-  ])
-
-  const downtimeMin = Number(down?.minutes ?? 0)
-  const periodMin = Math.max(1, (to.getTime() - from.getTime()) / 60000)
-  const goodPieces = Number(prod?.good ?? 0)
-  const rejectPieces = Number(prod?.rejected ?? 0)
-  const produced = goodPieces + rejectPieces
-  const availability = Math.max(0, ((periodMin - downtimeMin) / periodMin) * 100)
-  const quality = produced > 0 ? (goodPieces / produced) * 100 : 100
-  const performance = PERFORMANCE_PLACEHOLDER
-
+  const { summary } = await oeeReport(machineId, from, to)
   return {
-    availability: round1(availability),
-    quality: round1(quality),
-    performance,
-    oee: round1((availability * quality * performance) / 10000),
-    periodMin,
-    downtimeMin,
-    goodPieces,
-    rejectPieces,
+    availability: summary.availability,
+    quality: summary.quality,
+    performance: summary.performance,
+    oee: summary.oee,
+    periodMin: Math.max(1, (to.getTime() - from.getTime()) / 60000),
+    downtimeMin: Math.round(summary.totalDowntime * 60),
+    goodPieces: summary.totalGoodPieces,
+    rejectPieces: summary.totalRejectPieces,
   }
 }
 
