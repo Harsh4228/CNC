@@ -13,6 +13,8 @@ import { uploadFile } from '@/middleware/upload'
 import { operatorAvatarController as avatar } from './operatorAvatar'
 import { userPhoto } from '@/modules/auth/userPhoto'
 import { setupStatus } from './setupStatus'
+import { firstWeekStatus } from './firstWeek'
+import { loadSampleData, removeSampleData, sampleDataLoaded } from './sampleData'
 import { resetMfaForUser } from '@/modules/auth/mfa'
 import { assertMayManageAccount } from '@/modules/auth/accounts'
 import { validate } from '@/middleware/validate'
@@ -72,6 +74,20 @@ router.get('/whatsapp', settings, requireModule('whatsapp'), validate({ query: e
 router.put('/whatsapp', settings, requireModule('whatsapp'), validate({ body: saveWhatsAppSchema }), whatsapp.save)
 router.post('/whatsapp/test', settings, requireModule('whatsapp'), validate({ body: testWhatsAppSchema }), whatsapp.test)
 router.get('/whatsapp/messages', settings, requireModule('whatsapp'), validate({ query: emptyQuery }), whatsapp.messages)
+
+// Onboarding: the first-week checklist, and sample data a trial company can load / remove
+router.get('/first-week', settings, validate({ query: emptyQuery }), async (_req, res, next) => {
+  try { success(res, { ...(await firstWeekStatus()), sampleData: await sampleDataLoaded() }) } catch (err) { next(err) }
+})
+router.post('/sample-data', settings, validate({ body: emptyBody }), async (req, res, next) => {
+  try { success(res, await loadSampleData(req.user?.userId), 'Sample data loaded — look for the records marked (sample)') } catch (err) { next(err) }
+})
+router.delete('/sample-data', settings, validate({ query: emptyQuery }), async (req, res, next) => {
+  try {
+    const r = await removeSampleData(req.user?.userId)
+    success(res, r, r.deactivated ? `Sample data removed; ${r.deactivated} record(s) already used were switched off instead` : 'Sample data removed')
+  } catch (err) { next(err) }
+})
 router.get('/tenant/settings', settings, validate({ query: emptyQuery }), tenantSettings.get)
 router.put('/tenant/settings', settings, validate({ body: updateTenantSettingsSchema }), tenantSettings.update)
 

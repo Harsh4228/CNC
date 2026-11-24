@@ -11,6 +11,7 @@ import {
 } from '@/db/schema'
 import { currentTenant } from '@/platform/context'
 import { getTenantSettings } from './tenantSettings'
+import { getHelpVideos } from './firstWeek'
 
 export type SetupGroup = 'company' | 'costs' | 'masters' | 'part'
 
@@ -28,6 +29,8 @@ export interface SetupStep {
   /** Not needed by every shop: shown, but not counted */
   optional?: boolean
   done: boolean
+  /** How-to video linked by the platform (Super admin → Branding → Help videos) */
+  videoUrl?: string | null
 }
 
 const exists = async (table: PgTable, where?: SQL) =>
@@ -108,7 +111,9 @@ export const setupStatus = async (): Promise<{ steps: SetupStep[]; done: number;
       hint: 'Which operations, on which machine, in which order', why: 'Without a routing nothing can be quoted or made',
       href: '/master/routings', guide: 'c5', done: routingsOk },
   ]
-  const steps: SetupStep[] = all.filter(s => s.show).map(({ show: _show, ...s }) => s)
+  // Help videos the platform linked (Super admin → Branding → Help videos)
+  const videos = await getHelpVideos().catch(() => ({} as Record<string, string>))
+  const steps: SetupStep[] = all.filter(s => s.show).map(({ show: _show, ...s }) => ({ ...s, videoUrl: videos[s.key] ?? null }))
   const counted = steps.filter(s => !s.optional)
   return { steps, done: counted.filter(s => s.done).length, total: counted.length }
 }

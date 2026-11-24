@@ -50,8 +50,9 @@ const openWork = async () => {
     .leftJoin(routingOperations, eq(jobCards.routingOperationId, routingOperations.id))
     .leftJoin(machines, eq(jobCards.machineId, machines.id))
     .where(and(inArray(jobCards.woId, wos.map(w => w.woId)), notInArray(jobCards.status, ['COMPLETED'])))
-  // Outside work (vendor) and hand work use no machine: not planned on the Gantt
-  const ops = rows.filter(r => !r.isExternal && r.workType === 'MACHINE').map(r => ({
+  // Outside work (vendor), hand work and steps with neither a machine nor a machine type (deburring, packing…)
+  // use no machine: not planned on the Gantt, and they do not hold the work order back
+  const ops = rows.filter(r => !r.isExternal && r.workType === 'MACHINE' && (r.machineId || r.machineType || r.machineOwnType)).map(r => ({
     jobCardId: r.jobCardId, jcNo: r.jcNo, woId: r.woId,
     woNo: wos.find(w => w.woId === r.woId)?.woNo ?? '',
     sequence: r.sequence, machineId: r.machineId, machineType: r.machineType ?? r.machineOwnType ?? null,

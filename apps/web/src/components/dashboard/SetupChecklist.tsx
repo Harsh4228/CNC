@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, Check, ChevronDown, CircleHelp, Lock } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown, CircleHelp, Lock, PlayCircle } from 'lucide-react'
 import api from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { Progress } from '@/components/ui/progress'
@@ -11,6 +11,8 @@ type SetupGroup = 'company' | 'costs' | 'masters' | 'part'
 interface SetupStep {
   key: string; group: SetupGroup; label: string; hint: string; why: string; href: string; guide: string
   optional?: boolean; done: boolean
+  /** How-to video linked by the platform */
+  videoUrl?: string | null
 }
 export interface SetupStatus { steps: SetupStep[]; done: number; total: number }
 
@@ -174,6 +176,12 @@ function StepRow({ step: s, no, state, last, currentNo, currentLabel }: {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {s.videoUrl && (
+              <a href={s.videoUrl} target="_blank" rel="noopener noreferrer" aria-label={`Video: ${s.label}`} title="Watch how (video)"
+                className="rounded p-0.5 text-primary hover:bg-muted">
+                <PlayCircle className="h-4 w-4" />
+              </a>
+            )}
             <a href={guideLink(s.guide)} target="_blank" rel="noreferrer" aria-label={`How to do: ${s.label}`} title="How to do it (user guide)"
               className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
               <CircleHelp className="h-4 w-4" />
