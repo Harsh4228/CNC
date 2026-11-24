@@ -253,11 +253,10 @@ describe('master helpers', () => {
     expect(daysBetween(new Date('2026-01-01T00:00:00Z'), new Date('2026-01-31T23:00:00Z'))).toBe(30)
   })
 
-  test('hr monthRange covers the whole month incl. leap February', () => {
+  test('hr monthRange covers the whole month incl. leap February, on the company clock (IST by default)', () => {
     const r = monthRange(2, 2028)
-    expect(r.from.getDate()).toBe(1)
-    expect(r.to.getDate()).toBe(29)
-    expect(r.to.getHours()).toBe(23)
+    expect(r.from.toISOString()).toBe('2028-01-31T18:30:00.000Z') // 1 Feb 00:00 IST
+    expect(r.to.toISOString()).toBe('2028-02-29T18:29:59.999Z')   // 29 Feb 23:59:59.999 IST
   })
 
   test('toDate', () => {

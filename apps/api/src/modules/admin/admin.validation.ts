@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { listQueryWith, idParams, emptyObject } from '@/utils/validation'
 import { gstinProblem } from '@/utils/gstin'
+import { isTimeZone } from '@/services/companyClock'
 
 export { createUserSchema, updateUserSchema, listUsersQuery } from '@/modules/auth/auth.validation'
 
@@ -62,7 +63,9 @@ export const updateTenantSettingsSchema = z.object({
   logo_url: z.union([z.literal(''), z.string().trim().max(2_000_000)]).optional(),
   currency: z.enum(['INR', 'USD', 'EUR', 'GBP']).optional(),
   date_format: z.enum(['DD MMM YYYY', 'DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD']).optional(),
-  timezone: setting(64),
+  // An IANA zone ("Asia/Kolkata"); every day / shift / month boundary of the company uses it (services/companyClock)
+  timezone: z.preprocess(v => (v === null ? '' : v), z.string().trim().max(64)
+    .refine(v => !v || isTimeZone(v), 'Pick a time zone from the list (e.g. Asia/Kolkata)')).optional(),
   nc_sim_second_person: z.enum(['true', 'false']).optional(),
 })
 

@@ -5,6 +5,7 @@ import { upsertConfig } from '../admin.helpers'
 import { getTenantSettings } from '../tenantSettings'
 import { forgetCompanyBrand } from '@/platform/branding'
 import { currentTenant } from '@/platform/context'
+import { refreshCompanyTimeZone } from '@/services/companyClock'
 
 export const tenantSettingsController = {
   get: async (_req: Request, res: Response, next: NextFunction) => {
@@ -31,6 +32,8 @@ export const tenantSettingsController = {
       const settings = await getTenantSettings()
       // The new name / logo show at once on sign-in pages and in every screen of this company
       forgetCompanyBrand(currentTenant().slug)
+      // A new time zone applies at once to every date / shift boundary (services/companyClock)
+      await refreshCompanyTimeZone()
       success(res, settings, 'Settings updated')
     } catch (err) { next(err) }
   },

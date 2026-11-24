@@ -29,6 +29,7 @@ import reportsRoutes from './reports/reports.routes'
 import platformRoutes from '@/platform/platform.routes'
 import { connectorRoutes, machineConnectRoutes } from './machineConnect/machineConnect.routes'
 import { tenantContext, requireModule } from '@/platform/tenantMiddleware'
+import { loadCompanyClock } from '@/services/companyClock'
 
 const router = Router()
 
@@ -42,6 +43,8 @@ router.use('/platform', platformRoutes)
 
 // Everything below belongs to one company: its database, files, live events and modules (platform/context.ts)
 router.use(tenantContext)
+// The company's own time zone (Admin → Settings), for every date / shift / month boundary below
+router.use(loadCompanyClock)
 
 // Auth (no authenticate middleware on auth itself)
 router.use('/auth', authRoutes)

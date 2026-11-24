@@ -5,6 +5,8 @@ import { db } from '@/config/database'
 import { customers } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import type { RedactRules } from '@/utils/visibility'
+import { companyDay, companyDayStart } from '@/services/companyClock'
+import { addDays as addIsoDays } from '@/modules/reports/shiftTime'
 
 export const DEFAULT_TAX_PCT = 18
 
@@ -46,8 +48,9 @@ export const assertActiveCustomer = async (customerId: string) => {
 export const defined = <T extends Record<string, unknown>>(o: T) =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>
 
-export const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d }
-export const daysFromNow = (days: number) => { const d = startOfToday(); d.setDate(d.getDate() + days); return d }
+/** Midnight of today on the company's clock */
+export const startOfToday = () => companyDayStart(companyDay())
+export const daysFromNow = (days: number) => companyDayStart(addIsoDays(companyDay(), days))
 
 // ── Redaction ────────────────────────────────────────────────────────────────
 // Internal cost build-up and margins on quotations are costing.view only;

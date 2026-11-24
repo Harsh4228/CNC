@@ -15,6 +15,7 @@ import { getTenantSettings } from '@/modules/admin/tenantSettings'
 import { plantTimeZone } from '@/modules/reports/shiftReports'
 import { dateInZone, zonedToUtc, addDays } from '@/modules/reports/shiftTime'
 import { loadWhatsAppSettings, queueWhatsApp, sendWhatsApp, whatsappModuleOn } from './whatsapp'
+import { refreshCompanyTimeZone } from './companyClock'
 
 const inr = (v: number) => `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(v))}`
 const companyName = async () => (await getTenantSettings()).company_name || 'your supplier'
@@ -111,7 +112,7 @@ export const startWhatsAppJobs = (): (() => void) => {
     try {
       for (const tenant of await activeTenants()) {
         if (!tenant.modules.has('whatsapp')) continue
-        try { await runInTenant(tenant, () => runScheduledAlerts()) } catch (err) { console.error(`[whatsapp] alerts of ${tenant.slug} failed:`, err) }
+        try { await runInTenant(tenant, async () => { await refreshCompanyTimeZone(); await runScheduledAlerts() }) } catch (err) { console.error(`[whatsapp] alerts of ${tenant.slug} failed:`, err) }
       }
     } catch (err) {
       console.error('[whatsapp] listing companies failed:', err)

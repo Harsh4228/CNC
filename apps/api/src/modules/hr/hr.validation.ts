@@ -6,17 +6,15 @@ import {
   uuid, optUuid, reqText, optText, reqDate, optDate, idParams, uuidParams, listQuery, listQueryWith, emptyObject,
 } from '@/utils/validation'
 import { newPasswordRule } from '@/modules/auth/auth.validation'
+import { companyMonthBounds } from '@/services/companyClock'
 
 /** Query-string date: blank → undefined, otherwise coerced to Date. */
 const queryDate = z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.date().optional())
 const month = z.coerce.number().int().min(1).max(12)
 const year = z.coerce.number().int().min(2000).max(2100)
 
-/** First and last instant of a calendar month (server local time). */
-export const monthRange = (m: number, y: number) => ({
-  from: new Date(y, m - 1, 1),
-  to: new Date(y, m, 0, 23, 59, 59, 999),
-})
+/** First and last instant of a calendar month on the company's clock */
+export const monthRange = (m: number, y: number) => companyMonthBounds(m, y)
 
 // ── Params ───────────────────────────────────────────────────────────────────
 export { idParams }

@@ -28,6 +28,9 @@ const envSchema = z.object({
   // deploy/docker-compose.yml), so no TLS / CA certificate is expected even in production
   DATABASE_SSL: z.enum(['verify', 'off']).default('verify'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  // Master key for integration keys stored encrypted in the database (services/secretBox.ts): 32 bytes as hex or
+  // base64 (openssl rand -hex 32). Required in production; never change it once keys are stored.
+  SECRETS_KEY: z.string().optional(),
   // No longer used (refresh tokens are opaque session tokens now) — optional so existing .env files still load
   JWT_REFRESH_SECRET: z.string().optional(),
   JWT_REFRESH_EXPIRES_IN: z.string().optional(),

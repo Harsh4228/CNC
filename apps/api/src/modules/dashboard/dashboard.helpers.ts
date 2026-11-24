@@ -2,6 +2,7 @@
 import { eq, and, count, gte, lte, sql, SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { jobCards, machines, invoices, downtimeLogs, workOrders } from '@/db/schema'
+import { companyDay, companyDayStart } from '@/services/companyClock'
 
 export const DAY_MS = 24 * 60 * 60 * 1000
 export const PERFORMANCE_PLACEHOLDER = 88 // Would compute actual vs ideal cycle time
@@ -10,10 +11,8 @@ export const UNPAID_INVOICE = sql`${invoices.status} IN ('SENT', 'PARTIALLY_PAID
 
 export const round1 = (n: number) => Math.round(n * 10) / 10
 export const pct = (part: number, whole: number) => (whole > 0 ? round1((part / whole) * 100) : 0)
-export const startOfToday = () => {
-  const now = new Date()
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate())
-}
+/** Midnight of today on the company's clock (its Time zone setting), not the server's */
+export const startOfToday = () => companyDayStart(companyDay())
 
 /** Running / idle / breakdown counts for all active machines, in one grouped query. */
 export const machineStatusCounts = async () => {

@@ -4,18 +4,17 @@ import {
   pieceLogs, downtimeLogs, jobCards, machines, employees, routingOperations,
 } from '@/db/schema'
 import { round1, pct } from './reports.helpers'
+import { companyDay, companyDayStart, companyDayBounds } from '@/services/companyClock'
+import { addDays as addIsoDays } from './shiftTime'
 
 const DAY_MS = 86_400_000
 const DEFAULT_SHIFT_HOURS = 8
 const DEFAULT_SHIFTS_PER_DAY = 1
 
-/** Calendar day in the plant's (server) local time — same as the daily production report's slots. */
-const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-/** 'YYYY-MM-DD' (or a Date parsed from one at UTC midnight) → local midnight of that day. */
-const localStart = (d: Date | string) => {
-  const [y, m, day] = (typeof d === 'string' ? d : d.toISOString()).slice(0, 10).split('-').map(Number)
-  return new Date(y, m - 1, day)
-}
+/** Calendar day on the company's clock (its Time zone setting) — same as the daily production report's slots. */
+const localDay = (d: Date) => companyDay(d.getTime())
+/** 'YYYY-MM-DD' (or a Date parsed from one at UTC midnight) → the company's midnight of that day. */
+const localStart = (d: Date | string) => companyDayStart((typeof d === 'string' ? d : d.toISOString()).slice(0, 10))
 
 // ── OEE ──────────────────────────────────────────────────────────────────────
 
@@ -28,8 +27,8 @@ const localStart = (d: Date | string) => {
  * Only machine-days with production or downtime are listed.
  */
 export const oeeReport = async (machineId?: string, dateFrom?: Date, dateTo?: Date) => {
-  const from = localStart(dateFrom ?? new Date(Date.now() - 7 * DAY_MS))
-  const to = new Date(localStart(dateTo ?? new Date()).getTime() + DAY_MS - 1)
+  const from = dateFrom ? localStart(dateFrom) : companyDayStart(addIsoDays(companyDay(), -7))
+  const to = companyDayBounds(dateTo ? (typeof dateTo === 'string' ? dateTo : dateTo.toISOString()).slice(0, 10) : companyDay()).end
 
   const machineRows = await db
     .select({ id: machines.id, code: machines.code, name: machines.name, hours: machines.shiftCapacityHours, shiftsPerDay: machines.shiftsPerDay })

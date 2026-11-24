@@ -12,9 +12,10 @@ import {
   type ShiftWindow, type Slot, type Segment,
 } from './shiftTime'
 import { operatorFormRows, operatorFormTotals, machineFormRows, machineFormTotals, type FormLogInfo } from './shiftForms'
+import { companyTimeZone } from '@/services/companyClock'
 
-/** The plant's wall clock. Shifts are entered in it, and timestamps are stored in UTC. */
-export const plantTimeZone = () => process.env.PLANT_TIMEZONE || 'Asia/Kolkata'
+/** The company's wall clock (its Time zone setting; services/companyClock.ts). Shifts are entered in it, timestamps stored in UTC. */
+export const plantTimeZone = () => companyTimeZone()
 
 const round1 = (n: number) => Math.round(n * 10) / 10
 const mins = (ms: number) => round1(ms / MIN)

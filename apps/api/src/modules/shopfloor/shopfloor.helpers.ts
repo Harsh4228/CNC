@@ -1,5 +1,6 @@
 // Pure helpers shared by the shopfloor controllers and shopfloorOps: shift slots, rounding, day windows, job progress.
 import { downtimeReasonEnum } from '@/db/schema'
+import { companyClockOf, companyDay, companyDayBounds } from '@/services/companyClock'
 
 // 23 one-hour slots starting at the 08:30 shift start
 export const SHIFT_HOURS = [
@@ -16,20 +17,18 @@ export const pct = (part: number, whole: number, dp = 1) => (whole > 0 ? round((
 
 /** Floors a timestamp to its :30 slot key, e.g. 09:47 → '09:30', 10:12 → '09:30'. */
 export const slotKeyFor = (d: Date) => {
-  const h = d.getHours()
-  const m = d.getMinutes()
+  // The company's wall clock, not the server's
+  const { hour: h, minute: m } = companyClockOf(d)
   const slotMinutes = m >= 30 ? h * 60 + 30 : ((h - 1 + 24) % 24) * 60 + 30
   const slotH = Math.floor(slotMinutes / 60) % 24
   return `${String(slotH).padStart(2, '0')}:${String(slotMinutes % 60).padStart(2, '0')}`
 }
 
+/** A day on the company's calendar: `target` is its date at UTC midnight (for the 'YYYY-MM-DD' label) */
 export const dayWindow = (date?: string) => {
-  const target = date ? new Date(date) : new Date()
-  const start = new Date(target)
-  start.setHours(0, 0, 0, 0)
-  const end = new Date(target)
-  end.setHours(23, 59, 59, 999)
-  return { target, start, end }
+  const day = date ? date.slice(0, 10) : companyDay()
+  const { start, end } = companyDayBounds(day)
+  return { target: new Date(`${day}T00:00:00Z`), start, end }
 }
 
 /** Progress figures shared by every job-card payload the shopfloor sends. */

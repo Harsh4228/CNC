@@ -10,6 +10,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import type { CostReportQuery } from '../finance.validation'
 import { round2, whereOf, balanceSql } from '../finance.helpers'
+import { companyMonth, companyMonthBounds } from '@/services/companyClock'
 
 // Every finance route is restricted to finance.view / finance.edit in finance.routes.ts,
 // so revenue / margin / receivable figures need no per-field redaction here.
@@ -62,9 +63,9 @@ export const costAnalysisController = {
 
   getRevenueSummary: async (_req: Request, res: Response, next: NextFunction) => {
     try {
-      const now = new Date()
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
-      const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999)
+      // This month on the company's calendar
+      const { month: m, year: y } = companyMonth()
+      const { from: monthStart, to: monthEnd } = companyMonthBounds(m, y)
 
       const [month] = await db
         .select({

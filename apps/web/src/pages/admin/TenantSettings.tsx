@@ -257,7 +257,7 @@ export default function TenantSettings() {
                 </SelectContent>
               </Select>
             </FormField>
-            <FormField label="Timezone">
+            <FormField label="Timezone" hint="Every day, shift and month in reports, attendance and salary starts on this clock">
               <Select onValueChange={(v) => setValue('timezone', v)} defaultValue={settings?.timezone || 'Asia/Kolkata'}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>

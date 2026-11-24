@@ -129,6 +129,11 @@ The baseline is the OWASP Top 10 and OWASP ASVS level 2. Specific rules:
 - Secrets live only in environment variables (`apps/api/.env` locally, `deploy/.env` on the server).
   `.env.example` files contain placeholders only and document every variable.
 - `JWT_SECRET` **MUST** be a random value of 48+ bytes in production (the API refuses placeholders).
+- **Exception approved by the owner (2026-11-24): integration keys entered on screen** — a company's own WhatsApp
+  token, its e-invoice / GSP login, the platform's shared WhatsApp sender — are stored in the database, **only**
+  encrypted with AES-256-GCM through `services/secretBox.ts`, under the master key `SECRETS_KEY` from the
+  environment. They **MUST NOT** be returned to the browser (screens get "set / last 4 characters"), logged, or
+  written to audit entries. `SECRETS_KEY` is never rotated without re-encrypting every stored key.
 - **MUST NOT** log passwords, tokens, PINs, API keys, cookies or full request bodies of auth endpoints.
 
 ### 4.2 Authentication and sessions
