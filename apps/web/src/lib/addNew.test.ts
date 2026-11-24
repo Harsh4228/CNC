@@ -4,7 +4,8 @@ import fs from 'fs'
 import path from 'path'
 import { ADD_TARGETS } from '../components/shared/addNewTargets'
 
-const router = fs.readFileSync(path.join(import.meta.dir, '../router/index.tsx'), 'utf8')
+// All route files: the router and the company app's screen list
+const router = ['index.tsx', 'appRoutes.tsx'].map((f) => fs.readFileSync(path.join(import.meta.dir, '../router', f), 'utf8')).join('\n')
 const permissions = fs.readFileSync(path.join(import.meta.dir, '../hooks/usePermissions.ts'), 'utf8')
 
 test('every "+" target is a route that exists', () => {

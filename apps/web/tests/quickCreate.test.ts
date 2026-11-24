@@ -29,7 +29,8 @@ describe('next code', () => {
 })
 
 describe('every kind that can be added from a picker', () => {
-  const router = readFileSync(path.join(import.meta.dir, '../src/router/index.tsx'), 'utf8')
+  // All route files: the router and the company app's screen list
+  const router = ['index.tsx', 'appRoutes.tsx'].map((f) => readFileSync(path.join(import.meta.dir, '../src/router', f), 'utf8')).join('\n')
   for (const e of Object.values(QUICK_ENTITIES)) {
     test(`${e.key}: name field, permission, full form page, refresh keys`, () => {
       expect(e.fields.find((f) => f.name === e.nameField)?.required).toBe(true)
