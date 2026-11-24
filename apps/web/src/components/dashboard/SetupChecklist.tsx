@@ -55,12 +55,11 @@ export function SetupChecklist() {
       </div>
       <Progress value={(data.done / data.total) * 100} className="my-3 h-1.5" />
       <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {/* One card per step: the step link and its video link both inside the card's border, so nothing spills
+            into the row below (a link under an h-full card overlapped the next card) */}
         {data.steps.map((s, i) => (
-          <li key={s.key}>
-            <Link
-              to={s.href}
-              className="flex h-full items-start gap-2.5 rounded-lg border p-3 text-sm transition-colors hover:border-primary/40 hover:bg-muted/40"
-            >
+          <li key={s.key} className="flex h-full flex-col rounded-lg border text-sm transition-colors hover:border-primary/40 hover:bg-muted/40">
+            <Link to={s.href} className="flex flex-1 items-start gap-2.5 rounded-lg p-3">
               {s.done
                 ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-label="Done" />
                 : <Circle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-label="To do" />}
@@ -70,7 +69,8 @@ export function SetupChecklist() {
               </span>
             </Link>
             {s.videoUrl && (
-              <a href={s.videoUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 px-3 text-xs font-medium text-primary hover:underline">
+              <a href={s.videoUrl} target="_blank" rel="noopener noreferrer"
+                className="-mt-1 mb-2 ml-[2.125rem] inline-flex w-fit items-center gap-1 text-xs font-medium text-primary hover:underline">
                 <PlayCircle className="h-3.5 w-3.5" aria-hidden />Watch how (video)
               </a>
             )}

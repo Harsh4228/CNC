@@ -25,6 +25,9 @@ exports[`routes of every module stay the same 1`] = `
     "POST /operator-avatar  handlers=6",
     "DELETE /operator-avatar  handlers=3",
     "GET /setup-status  handlers=3",
+    "GET /first-week  handlers=3",
+    "POST /sample-data  handlers=3",
+    "DELETE /sample-data  handlers=3",
     "GET /tenant/settings  handlers=3",
     "PUT /tenant/settings  handlers=3",
     "PUT /stop-reasons  handlers=3",
@@ -421,6 +424,9 @@ exports[`routes of every module stay the same 1`] = `
     "POST /job-cards/:id/generate-qr  handlers=3",
     "GET /scheduling  handlers=3",
     "GET /capacity  handlers=3",
+    "GET /scheduling/plan  handlers=4",
+    "POST /scheduling/pin  handlers=3",
+    "GET /scheduling/can-deliver  handlers=4",
   ],
   "quality/pieceInspection.routes.ts": [
     "GET /lots  handlers=3",
@@ -461,6 +467,7 @@ exports[`routes of every module stay the same 1`] = `
     "POST /setting-approvals/:id/reject  handlers=3",
     "GET /reports/summary  handlers=3",
     "GET /traceability  handlers=3",
+    "GET /spc/items/:id  handlers=3",
   ],
   "reports/reports.routes.ts": [
     "GET /oee  handlers=3",
