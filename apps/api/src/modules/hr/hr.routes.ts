@@ -5,7 +5,7 @@ import {
   idParams, employeeIdParams, productivityQuery, incentiveListQuery, calculateIncentivesSchema, emptyBody,
   trainingListQuery, createTrainingSchema, updateTrainingSchema,
   employeeListQuery, createEmployeeSchema, updateEmployeeSchema, createEmployeeLoginSchema, setEmployeePasswordSchema,
-  createCertificationSchema, certParams, attendanceDayQuery, attendanceMonthQuery, saveAttendanceSchema,
+  createCertificationSchema, certParams, attendanceDayQuery, attendanceMonthQuery, saveAttendanceSchema, attendanceImportQuery,
 } from './hr.validation'
 import { employeeController as employee } from './controllers/employee.controller'
 import { tabletPinSchema } from '@/utils/validation'
@@ -14,6 +14,8 @@ import { incentiveController as incentive } from './controllers/incentive.contro
 import { trainingController as training } from './controllers/training.controller'
 import { certificationController as certification } from './controllers/certification.controller'
 import { attendanceController as attendanceCtl } from './controllers/attendance.controller'
+import { attendanceImportController as attendanceImport } from './controllers/attendanceImport.controller'
+import { uploadFile } from '@/middleware/upload'
 
 const router = Router()
 
@@ -64,6 +66,8 @@ router.delete('/training/:id', hrWrite, validate({ params: idParams }), training
 router.get('/attendance', hrStaff, validate({ query: attendanceDayQuery }), attendanceCtl.day)
 router.put('/attendance', hrWrite, validate({ body: saveAttendanceSchema }), attendanceCtl.save)
 router.get('/attendance/summary', hrStaff, validate({ query: attendanceMonthQuery }), attendanceCtl.summary)
+// Export of the attendance (biometric) machine: preview, then ?commit=true
+router.post('/attendance/import', hrWrite, ...uploadFile, validate({ query: attendanceImportQuery, body: emptyBody }), attendanceImport.import)
 
 router.get('/certifications-expiring', hrStaff, validate({ query: emptyBody }), certification.expiring)
 

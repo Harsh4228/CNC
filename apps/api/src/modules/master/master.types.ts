@@ -107,6 +107,7 @@ export const employeeCols = {
   id: employees.id, code: employees.code, name: employees.name, department: employees.department,
   designation: employees.designation, shiftId: employees.shiftId, phone: employees.phone,
   email: employees.email, dateOfJoining: employees.dateOfJoining, isActive: employees.isActive,
+  biometricId: employees.biometricId,
 }
 
 export const machineListCols = {

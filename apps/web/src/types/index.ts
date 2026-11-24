@@ -174,6 +174,8 @@ export interface Employee {
   aadharNo?: string | null
   bankAccount?: string | null
   ifsc?: string | null
+  /** Number on the attendance machine */
+  biometricId?: string | null
   /** HR endpoints only: the employee's login (never the password) */
   login?: EmployeeLogin | null
   certifications?: Certification[]

@@ -58,6 +58,7 @@ export default function EmployeeFormPage() {
       aadharNo: editing.aadharNo ?? '',
       bankAccount: editing.bankAccount ?? '',
       ifsc: editing.ifsc ?? '',
+      biometricId: editing.biometricId ?? '',
     })
   }, [editing, reset])
 
@@ -146,6 +147,7 @@ export default function EmployeeFormPage() {
           <FormField label="Aadhaar No." error={errors.aadharNo?.message}><Input {...register('aadharNo')} placeholder="1234 5678 9012" /></FormField>
           <FormField label="Bank Account" error={errors.bankAccount?.message}><Input {...register('bankAccount')} /></FormField>
           <FormField label="IFSC" error={errors.ifsc?.message}><Input {...register('ifsc')} placeholder="SBIN0001234" /></FormField>
+          <FormField label="Biometric ID" error={errors.biometricId?.message} hint="The number on the attendance machine, if not the employee ID"><Input {...register('biometricId')} maxLength={30} /></FormField>
         </div>
       </FormPage>
       {/* Shown once after adding an employee; closing it returns to the list */}

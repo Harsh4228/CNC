@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
-import { CalendarCheck, Clock, Tablet, UserX, Users } from 'lucide-react'
+import { CalendarCheck, Clock, Tablet, Upload, UserX, Users } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { KPICard } from '@/components/shared/KPICard'
@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { hrApi, type AttendanceEntryInput, type AttendanceStatus } from '@/lib/api'
+import { AttendanceImportDialog } from '@/components/hr/AttendanceImportDialog'
 import { usePermissions } from '@/hooks/usePermissions'
 
 const STATUS_LABEL: Record<AttendanceStatus, string> = {
@@ -89,13 +90,16 @@ const serverMessage = (e: unknown) =>
 export default function Attendance() {
   const { canEdit } = usePermissions()
   const editable = canEdit('hr')
+  const [importing, setImporting] = useState(false)
   return (
     <div className="space-y-6">
       <PageHeader
         title="Attendance"
         description="Who came to work each day, their in / out times and overtime — filled from the operators' tablet activity"
         breadcrumbs={[{ label: 'HR' }, { label: 'Attendance' }]}
+        actions={editable && <Button variant="outline" onClick={() => setImporting(true)}><Upload className="mr-2 h-4 w-4" />Import from machine</Button>}
       />
+      <AttendanceImportDialog open={importing} onClose={() => setImporting(false)} />
       <Tabs defaultValue="day">
         <TabsList>
           <TabsTrigger value="day">Day register</TabsTrigger>

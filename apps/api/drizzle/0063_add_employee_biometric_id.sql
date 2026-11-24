@@ -1,0 +1,2 @@
+ALTER TABLE "employees" ADD COLUMN "biometric_id" varchar(30);--> statement-breakpoint
+CREATE UNIQUE INDEX "employees_biometric_id_uq" ON "employees" USING btree ("biometric_id") WHERE "employees"."biometric_id" is not null;

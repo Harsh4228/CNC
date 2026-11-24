@@ -1575,6 +1575,12 @@ export const hrApi = {
     api.put('/hr/attendance', data).then((r) => r.data),
   getAttendanceSummary: (month: number, year: number) =>
     api.get('/hr/attendance/summary', { params: { month, year } }).then((r) => r.data),
+  /** Attendance-machine export: preview (commit false) or save (commit true) */
+  importAttendance: (file: File, opts: { commit: boolean; overwrite: boolean }) => {
+    const form = new FormData()
+    form.append('file', file)
+    return api.post('/hr/attendance/import', form, { params: { commit: opts.commit, overwrite: opts.overwrite } }).then((r) => r.data)
+  },
 }
 
 export type AttendanceStatus = 'PRESENT' | 'HALF_DAY' | 'ABSENT' | 'LEAVE' | 'WEEK_OFF' | 'HOLIDAY'

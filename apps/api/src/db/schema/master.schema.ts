@@ -143,8 +143,12 @@ export const employees = pgTable('employees', {
   ifsc: varchar('ifsc', { length: 20 }),
   isActive: boolean('is_active').notNull().default(true),
   tabletPin: varchar('tablet_pin', { length: 60 }),
+  /** The person's number on the attendance (biometric) machine, when it differs from the employee code */
+  biometricId: varchar('biometric_id', { length: 30 }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-})
+}, (t) => ({
+  biometricIdUq: uniqueIndex('employees_biometric_id_uq').on(t.biometricId).where(sql`${t.biometricId} is not null`),
+}))
 
 export const employeeCertifications = pgTable('employee_certifications', {
   id: uuid('id').primaryKey().defaultRandom(),

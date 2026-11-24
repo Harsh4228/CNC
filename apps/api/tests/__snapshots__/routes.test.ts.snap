@@ -232,6 +232,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /attendance  handlers=3",
     "PUT /attendance  handlers=3",
     "GET /attendance/summary  handlers=3",
+    "POST /attendance/import  handlers=6",
     "GET /certifications-expiring  handlers=3",
   ],
   "machineConnect/connector.routes.ts": [

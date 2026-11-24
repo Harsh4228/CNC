@@ -107,6 +107,8 @@ const employeeFields = {
   aadharNo: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().regex(/^\d{4} ?\d{4} ?\d{4}$/, 'Aadhaar must be 12 digits').nullable()),
   bankAccount: optText(50),
   ifsc: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Invalid IFSC').nullable()),
+  /** Number on the attendance machine (blank = the employee code is used) */
+  biometricId: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().max(30).nullable()).optional(),
 }
 
 export const employeeListQuery = listQuery
@@ -178,3 +180,7 @@ export const saveAttendanceSchema = z.object({
 
 export type AttendanceEntry = z.infer<typeof attendanceEntry>
 export type SaveAttendanceInput = z.infer<typeof saveAttendanceSchema>
+
+/** ?commit=true saves; ?overwrite=true also replaces days marked by hand */
+const flag = z.preprocess(v => v === 'true' || v === true, z.boolean())
+export const attendanceImportQuery = z.object({ commit: flag.default(false), overwrite: flag.default(false) })

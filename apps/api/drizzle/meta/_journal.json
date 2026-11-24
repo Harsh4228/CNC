@@ -442,6 +442,13 @@
       "when": 1795466318284,
       "tag": "0062_add_purchase_rfqs",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1795466892001,
+      "tag": "0063_add_employee_biometric_id",
+      "breakpoints": true
     }
   ]
 }

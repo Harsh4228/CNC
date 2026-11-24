@@ -27,6 +27,7 @@ export const baseSchema = z.object({
   aadharNo: z.string().trim().regex(/^(\d{4} ?\d{4} ?\d{4})?$/, 'Aadhaar must be 12 digits').optional(),
   bankAccount: z.string().optional(),
   ifsc: z.string().trim().toUpperCase().regex(/^([A-Z]{4}0[A-Z0-9]{6})?$/, 'Invalid IFSC').optional(),
+  biometricId: z.string().trim().max(30).optional(),
 })
 /** Operators sign in on the tablet with a PIN; every other role with a password */
 export const usesPin = (role?: string | null) => role === 'OPERATOR'
@@ -44,7 +45,7 @@ export type EmployeeFormData = z.infer<typeof baseSchema>
 
 export const blankEmployee: EmployeeFormData = {
   name: '', phone: '', role: '', password: '', tabletPin: '', department: '', designation: '', shiftId: '',
-  dateOfJoining: '', email: '', aadharNo: '', bankAccount: '', ifsc: '',
+  dateOfJoining: '', email: '', aadharNo: '', bankAccount: '', ifsc: '', biometricId: '',
 }
 
 /** Roles for the dropdown — static list from the API for now (GET /hr/roles). */
