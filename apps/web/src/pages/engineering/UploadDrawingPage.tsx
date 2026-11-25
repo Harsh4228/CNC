@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import type { Drawing, DrawingType } from '@/types'
+import { localDate } from '@/lib/utils'
 
 type Form = {
   isRevision: boolean
@@ -30,7 +31,7 @@ type Form = {
   file: FileList | null
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localDate()
 
 /**
  * Upload a drawing (was the "Upload Drawing" popup on the Drawings list).

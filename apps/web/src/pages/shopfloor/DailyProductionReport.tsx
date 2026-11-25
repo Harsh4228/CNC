@@ -10,8 +10,9 @@ import { MachineCombobox } from '@/components/shared/MachineCombobox'
 import { shopfloorApi } from '@/lib/api'
 
 import { LoadError } from '@/components/shopfloor/LoadError'
+import { localDate } from '@/lib/utils'
 export default function DailyProductionReport() {
-  const today = new Date().toISOString().split('T')[0]
+  const today = localDate()
   const [date, setDate] = useState(today)
   const [machineId, setMachineId] = useState('')
 

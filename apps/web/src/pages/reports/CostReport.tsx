@@ -12,7 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { financeApi, masterApi } from '@/lib/api'
 import { TrendingUp, DollarSign, BarChart3, Percent } from 'lucide-react'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, localDate } from '@/lib/utils'
 
 interface CostRow {
   soNo: string
@@ -32,9 +32,9 @@ interface CostRow {
 
 export default function CostReport() {
   const [dateFrom, setDateFrom] = useState(() => {
-    const d = new Date(); d.setMonth(d.getMonth() - 3); return d.toISOString().split('T')[0]
+    const d = new Date(); d.setMonth(d.getMonth() - 3); return localDate(d)
   })
-  const [dateTo, setDateTo] = useState(new Date().toISOString().split('T')[0])
+  const [dateTo, setDateTo] = useState(() => localDate())
   const [customerFilter, setCustomerFilter] = useState('ALL')
 
   const { data: customers } = useQuery({

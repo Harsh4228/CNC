@@ -9,18 +9,18 @@ import { KPICard } from '@/components/shared/KPICard'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { hrApi } from '@/lib/api'
-import { formatDate } from '@/lib/utils'
+import { formatDate, localDate } from '@/lib/utils'
 import { Users, TrendingUp, Clock, Award } from 'lucide-react'
 
 function getDateRange(period: string): { fromDate: string; toDate: string } {
   const now = new Date()
-  const toDate = now.toISOString().split('T')[0]
+  const toDate = localDate(now)
   let from = new Date()
   if (period === 'TODAY') { from = new Date(now.getFullYear(), now.getMonth(), now.getDate()) }
   else if (period === 'THIS_WEEK') { from.setDate(now.getDate() - now.getDay()) }
   else if (period === 'THIS_MONTH') { from = new Date(now.getFullYear(), now.getMonth(), 1) }
   else if (period === 'THIS_QUARTER') { from = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1) }
-  return { fromDate: from.toISOString().split('T')[0], toDate }
+  return { fromDate: localDate(from), toDate }
 }
 
 export default function EmployeeProductivity() {

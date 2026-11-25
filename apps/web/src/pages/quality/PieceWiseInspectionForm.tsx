@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
+import { localDate } from '@/lib/utils'
 import { JobCardCombobox } from '@/components/shared/JobCardCombobox'
 
 const INSPECTION_TYPES = ['FIRST_PIECE', 'PATROL', 'FINAL', 'INCOMING']
@@ -29,7 +30,11 @@ export default function PieceWiseInspectionForm() {
 
   const [jobCardId, setJobCardId] = useState('')
   const [inspectionType, setInspectionType] = useState('PATROL')
-  const [inspectedAt, setInspectedAt] = useState(new Date().toISOString().slice(0, 16))
+  // Now, as the plant's wall clock (datetime-local shows and returns local time, not UTC)
+  const [inspectedAt, setInspectedAt] = useState(() => {
+    const d = new Date()
+    return `${localDate(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  })
   const [notes, setNotes] = useState('')
   const [parameters, setParameters] = useState([{ ...EMPTY_PARAM }])
 

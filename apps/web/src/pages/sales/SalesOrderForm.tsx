@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
+import { localDate } from '@/lib/utils'
 
 const schema = z.object({
   customerId: z.string().min(1, 'Customer is required'),
@@ -29,7 +30,7 @@ export default function SalesOrderForm() {
   const { register, handleSubmit, control, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
-      soDate: new Date().toISOString().slice(0, 10),
+      soDate: localDate(),
     },
   })
 

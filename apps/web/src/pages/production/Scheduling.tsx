@@ -17,7 +17,7 @@ import { Label } from '@/components/ui/label'
 import { toast } from '@/components/ui/use-toast'
 import { productionApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
-import { cn, formatDate } from '@/lib/utils'
+import { cn, formatDate, localDate } from '@/lib/utils'
 import type { CanDeliver, ScheduleBar, ScheduleWorkOrder } from '@/types/schedule'
 
 const DAYS = 10
@@ -202,7 +202,7 @@ export default function Scheduling() {
 function CanDeliverCard() {
   const [itemId, setItemId] = useState('')
   const [qty, setQty] = useState('100')
-  const [by, setBy] = useState(() => new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10))
+  const [by, setBy] = useState(() => localDate(new Date(), 14))
   const [answer, setAnswer] = useState<CanDeliver | null>(null)
   const ask = useMutation({
     mutationFn: () => productionApi.canDeliver({ itemId, qty: Number(qty), by }),

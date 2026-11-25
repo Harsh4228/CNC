@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi, qualityApi } from '@/lib/api'
+import { localDate } from '@/lib/utils'
 
 const OBS = 8
 const EMPTY_MACHINE_PARAM = { seqNo: 1, tooling: '', rpm: '', feed: '', coolantRatio: '', checkPressure: '', remarks: '' }
@@ -24,7 +25,7 @@ function defaultProductParams(n = 5) {
 
 const blankForm = () => ({
   itemCode: '', itemName: '', partNo: '', material: '', heatNo: '', lotNo: '',
-  remarks: '', date: new Date().toISOString().split('T')[0],
+  remarks: '', date: localDate(),
   // Links set by the prefill (not typed)
   itemId: '', routingOperationId: '', jobCardId: '', operationId: '', machineId: '', operatorId: '',
 })

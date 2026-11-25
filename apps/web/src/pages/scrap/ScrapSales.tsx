@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { scrapApi } from '@/lib/api'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatCurrency, formatDate, localDate } from '@/lib/utils'
 import { kg } from './scrapUi'
 
 type Row = {
@@ -28,7 +28,7 @@ type Form = {
   scrapTypeId: string; customerId: string; buyerName: string; buyerPhone: string; vehicleNo: string
   qtyKg: string; ratePerKg: string; saleDate: string; notes: string
 }
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localDate()
 const EMPTY: Form = { scrapTypeId: '', customerId: '', buyerName: '', buyerPhone: '', vehicleNo: '', qtyKg: '', ratePerKg: '', saleDate: today(), notes: '' }
 
 /** Sell scrap — to a customer or to anyone who comes for it. The sale lowers the scrap stock; there is no GST on it. */

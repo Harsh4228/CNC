@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { MachineCombobox } from '@/components/shared/MachineCombobox'
 import { shopfloorApi } from '@/lib/api'
-import { formatDateTime } from '@/lib/utils'
+import { formatDateTime, localDate } from '@/lib/utils'
 import { LoadError } from '@/components/shopfloor/LoadError'
 const CATEGORY_LABELS: Record<string, string> = {
   BREAKDOWN: 'Breakdown',
@@ -45,7 +45,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 const CATEGORIES = ['BREAKDOWN', 'NO_MATERIAL', 'POWER_CUT', 'CHANGEOVER', 'WAITING_INSPECTION', 'NO_OPERATOR', 'PLANNED_MAINTENANCE', 'OTHER']
 
 export default function MachineDowntimeReport() {
-  const today = new Date().toISOString().split('T')[0]
+  const today = localDate()
   const [date, setDate] = useState(today)
   const [machineId, setMachineId] = useState('')
 

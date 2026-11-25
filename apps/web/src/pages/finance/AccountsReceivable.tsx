@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { financeApi } from '@/lib/api'
-import { formatDate, formatCurrency } from '@/lib/utils'
+import { formatDate, formatCurrency, localDate } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 const paymentSchema = z.object({
   invoiceId: z.string().min(1, 'Required'),
@@ -63,7 +63,7 @@ export default function AccountsReceivable() {
     setSelectedInvoice(invoice)
     setValue('invoiceId', invoice.id)
     setValue('amount', invoice.balanceDue)
-    setValue('paymentDate', new Date().toISOString().split('T')[0])
+    setValue('paymentDate', localDate())
     setPayModalOpen(true)
   }
 

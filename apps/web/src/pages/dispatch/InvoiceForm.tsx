@@ -7,12 +7,12 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { dispatchApi } from '@/lib/api'
-import { formatQty } from '@/lib/utils'
+import { formatQty, localDate } from '@/lib/utils'
 
 type NoteRow = { id: string; dnNo: string; status: string; customer?: { name?: string } | null; salesOrder?: { soNo?: string } | null }
 type NoteDetail = { items?: { id?: string; qty: string | number; item?: { code?: string; name?: string } | null }[] }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localDate()
 
 /** New invoice (/dispatch/invoices/new): from a dispatched note that has no invoice yet. Prices come from the sales order. */
 export default function InvoiceForm() {

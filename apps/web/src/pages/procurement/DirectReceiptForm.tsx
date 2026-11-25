@@ -8,7 +8,7 @@ import { FormField } from '@/components/shared/FormField'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
 import { MaterialCombobox } from '@/components/shared/MaterialCombobox'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
-import { cn } from '@/lib/utils'
+import { cn, localDate } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
@@ -38,7 +38,7 @@ type Form = {
 }
 
 const EMPTY_LINE: Line = { kind: 'MATERIAL', materialId: '', itemId: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', supplierLotNo: '', storageLocation: '' }
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localDate()
 
 /** Receive material that came on the vendor's challan with no purchase order. */
 export default function DirectReceiptForm() {

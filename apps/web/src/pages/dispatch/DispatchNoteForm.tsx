@@ -8,14 +8,14 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { dispatchApi, salesApi } from '@/lib/api'
-import { formatQty } from '@/lib/utils'
+import { formatQty, localDate } from '@/lib/utils'
 import type { FinishedGood } from '@/types'
 
 type OrderRow = { id: string; soNo: string; status: string; customer?: { name?: string } | null; customerName?: string | null }
 type OrderLine = { id: string; itemId: string; qty: string | number; qtyDispatched?: string | number; item?: { code?: string; name?: string; unit?: string } | null }
 
 const pendingOf = (l: OrderLine) => Math.max(Number(l.qty) - Number(l.qtyDispatched ?? 0), 0)
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localDate()
 
 /** New dispatch note (/dispatch/notes/new): pick the order, then how many of each line go from which finished goods lot. */
 export default function DispatchNoteForm() {

@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { storesApi } from '@/lib/api'
-import { formatQty, isPieceUnit } from '@/lib/utils'
+import { formatQty, isPieceUnit, localDate } from '@/lib/utils'
 
 type Line = { itemId: string; qtyReceived: string; qtyRejected: string; rejectionReason: string; storageLocation: string; supplierLotNo: string }
 type Form = {
@@ -29,7 +29,7 @@ type Form = {
 }
 
 const EMPTY_LINE: Line = { itemId: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', storageLocation: '', supplierLotNo: '' }
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localDate()
 
 /** Items arriving on a challan: from a vendor (your own stock) or from a customer (job work, the customer's stock). */
 export default function ItemInwardForm() {
