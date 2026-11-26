@@ -1,3 +1,4 @@
+import { usePermissions } from '@/hooks/usePermissions'
 /**
  * Dimensions tab: the item's dimensions with the drawing on top (primary drawing by default).
  * Three ways to fill it — read with AI, add manually, Excel. Edits are drafts (highlighted) until Save;
@@ -24,6 +25,7 @@ import { DIMENSION_TYPES, DefaultToleranceForm, type Dim, type Draft, DrawingVie
 export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string; onGoToDrawings: () => void }) {
   const qc = useQueryClient()
   const { editing, requestEdit, scoped } = useEditMode()
+  const canEditDims = usePermissions().can('engineering.edit')
   const [drawingId, setDrawingId] = useState<string | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [elapsed, setElapsed] = useState(0)
@@ -309,7 +311,19 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
           ) : sorted.length === 0 && newRows.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">
               <p>No dimensions yet.</p>
-              <p className="mt-1 text-xs">{editing ? 'Use "Read with AI", "Add dimension" or "Excel" above.' : 'Click "Edit" at the top to add them.'}</p>
+              {editing ? (
+                <p className="mt-1 text-xs">Use "Read with AI", "Add dimension" or "Excel" above.</p>
+              ) : canEditDims ? (
+                <>
+                  <p className="mt-1 text-xs">Read the drawing's balloons and tolerances with AI, then check each row.</p>
+                  {/* Not in Edit yet: this switches to Edit and reads at once (in Edit the button is in the toolbar above) */}
+                  <Button size="sm" className="mt-3" disabled={readAi.isPending || !fileUrl} onClick={() => { requestEdit(); readAi.mutate() }}>
+                    <RefreshCw className={`mr-1 h-3.5 w-3.5 ${readAi.isPending ? 'animate-spin' : ''}`} />Read with AI
+                  </Button>
+                </>
+              ) : (
+                <p className="mt-1 text-xs">Ask someone with engineering rights to read the drawing.</p>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">

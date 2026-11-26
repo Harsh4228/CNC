@@ -1,3 +1,4 @@
+import { usePermissions } from '@/hooks/usePermissions'
 /**
  * Drawings tab: the item's drawing PACKAGE — one row per finish-drawing revision with its 3D model and the casting /
  * forging drawing revision it is made from; approval (Admin can revert it); other documents. Dimensions: Dimensions tab.
@@ -26,7 +27,8 @@ import { AddDocumentForm, CastingCheckPanel, CastingForRevision } from './drawin
  * changes). Other documents of the item are listed below. Buttons appear only in Edit mode.
  */
 export function ItemDrawingFiles({ itemId }: { itemId: string }) {
-  const { editing } = useEditMode()
+  const { editing, requestEdit } = useEditMode()
+  const canUpload = usePermissions().can('engineering.edit')
   const qc = useQueryClient()
   const [dialog, setDialog] = useState<Dialog | null>(null)
   // A casting drawing / revision just uploaded: read it and compare weight / material with the item
@@ -127,9 +129,8 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
         </div>
         {editing && (
           <div className="flex flex-wrap gap-2">
-            {finish
-              ? <Button size="sm" onClick={() => setDialog({ type: 'revision' })}><Upload className="mr-1 h-3.5 w-3.5" />New revision</Button>
-              : <Button size="sm" onClick={() => setDialog({ type: 'finish' })}><Plus className="mr-1 h-3.5 w-3.5" />Upload finish drawing</Button>}
+            {/* No finish drawing yet: its upload button is in the box below, so there is one button for it */}
+            {finish && <Button size="sm" onClick={() => setDialog({ type: 'revision' })}><Upload className="mr-1 h-3.5 w-3.5" />New revision</Button>}
             <Button size="sm" variant="outline" onClick={() => setDialog({ type: 'document' })}><Plus className="mr-1 h-3.5 w-3.5" />Add document</Button>
           </div>
         )}
@@ -138,10 +139,20 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
       {/* ── One row per finish revision: finish drawing · 3D model · casting drawing ── */}
       {!finish && (
         <div className="rounded-md border px-4 py-3 text-sm">
-          <p className="font-medium">No finish drawing yet</p>
-          <p className="text-muted-foreground">
-            {editing ? 'Use "Upload finish drawing" — it becomes the item\'s primary drawing and is read for dimensions.' : 'Click "Edit" at the top to upload it.'}
-          </p>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-medium">No finish drawing yet</p>
+              <p className="text-muted-foreground">
+                The machining drawing (PDF or image) with its number and revision. It becomes the item's primary drawing and is read for
+                dimensions. Other files (photos, reports) go under "Add document"; the 3D model goes with the drawing's revision.
+              </p>
+            </div>
+            {canUpload && (
+              <Button size="sm" className="shrink-0" onClick={() => { if (!editing) requestEdit(); setDialog({ type: 'finish' }) }}>
+                <Plus className="mr-1 h-3.5 w-3.5" />Upload finish drawing
+              </Button>
+            )}
+          </div>
           {castingDrawing && (
             <p className="mt-2 flex flex-wrap items-center gap-2">
               <span className="text-muted-foreground">Casting / forging drawing:</span>
