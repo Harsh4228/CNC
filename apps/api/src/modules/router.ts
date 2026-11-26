@@ -30,6 +30,7 @@ import platformRoutes from '@/platform/platform.routes'
 import { connectorRoutes, machineConnectRoutes } from './machineConnect/machineConnect.routes'
 import machineStateRoutes from './machineState/machineState.routes'
 import { tenantContext, requireModule } from '@/platform/tenantMiddleware'
+import { announceChanges } from '@/middleware/liveChanges'
 import { loadCompanyClock } from '@/services/companyClock'
 
 const router = Router()
@@ -46,6 +47,8 @@ router.use('/platform', platformRoutes)
 router.use(tenantContext)
 // The company's own time zone (Admin → Settings), for every date / shift / month boundary below
 router.use(loadCompanyClock)
+// Everything live: every successful change is announced to the company's open screens (middleware/liveChanges)
+router.use(announceChanges)
 
 // Auth (no authenticate middleware on auth itself)
 router.use('/auth', authRoutes)

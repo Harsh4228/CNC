@@ -8,6 +8,7 @@ import { router } from '@/router'
 import { toast } from '@/components/ui/use-toast'
 import { reloadOnceForNewVersion } from '@/lib/chunkReload'
 import { startUpdateChecks, onUpdateFound, updatePending, applyUpdate } from '@/lib/appUpdate'
+import { startLiveData } from '@/lib/live'
 import { ToastAction } from '@/components/ui/toast'
 import { keepFocusedFieldVisible } from '@/lib/touchKeyboard'
 import { useAuthStore } from '@/stores/auth.store'
@@ -38,6 +39,8 @@ window.addEventListener('app:forbidden', () => {
 // A new version deployed while this page is open: switch to it at the next screen change (a half-typed form on
 // this screen is never lost), and offer it at once in a small note
 startUpdateChecks()
+// Everything live: one connection per tab as soon as someone is signed in (lib/live.ts)
+startLiveData()
 onUpdateFound(() => {
   toast({
     title: 'SpindleIQ was updated',

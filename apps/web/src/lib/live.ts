@@ -33,8 +33,8 @@ export interface LivePayload {
   downtimeId?: string
 }
 
-/** This browser tab, sent with timer taps so the tab can skip the live echo of its own tap (no crypto.randomUUID: tablets on plain http) */
-export const LIVE_CLIENT_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+export { LIVE_CLIENT_ID } from './liveClientId'
+import { LIVE_CLIENT_ID } from './liveClientId'
 
 /**
  * Where the sockets connect: VITE_SOCKET_URL; else the API's host when VITE_API_URL is a full URL; else this
@@ -77,12 +77,33 @@ const connect = () => {
     // Production / quality screens (work orders, first-off requests); a server without these rooms ignores them
     socket?.emit('join-production')
     socket?.emit('join-quality')
+    // Every screen: "data of an area changed" after any save, edit or delete in the company
+    socket?.emit('join-company')
     if (wasConnected) catchUp()
     wasConnected = true
   })
   // A drop shorter than the wait above: no reload yet — it comes after the next connect
   socket.on('disconnect', () => clearTimeout(catchUpTimer))
+  socket.on('data-changed', onDataChanged)
   return socket
+}
+
+/**
+ * Everything live: someone in the company saved, edited or deleted something (middleware/liveChanges on the API).
+ * The screen on display reads its data again ~1 s later; screens in the background are marked old and read when
+ * opened. A burst of changes gives one re-read. This tab's own changes are already on its screen.
+ */
+let changeTimer: ReturnType<typeof setTimeout> | undefined
+const onDataChanged = (data: { clientId?: string | null } | undefined) => {
+  if (data?.clientId && data.clientId === LIVE_CLIENT_ID) return
+  clearTimeout(changeTimer)
+  changeTimer = setTimeout(() => { void queryClient.invalidateQueries() }, 800)
+}
+
+/** Opens the live connection as soon as someone is signed in, on every screen (main.tsx) */
+export const startLiveData = () => {
+  if (useAuthStore.getState().isAuthenticated) connect()
+  useAuthStore.subscribe((s, prev) => { if (s.isAuthenticated && !prev.isAuthenticated) connect() })
 }
 
 // Signing out closes the connection; the next screen that needs it opens a fresh one

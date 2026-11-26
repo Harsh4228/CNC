@@ -27,6 +27,8 @@ const STAFF_ROOMS: Record<string, string> = {
   'join-maintenance': 'maintenance',
   'join-production': 'production',
   'join-quality': 'quality',
+  // Every staff screen: "data of this area changed" after any save, edit or delete (middleware/liveChanges.ts)
+  'join-company': 'company',
 }
 
 const userOf = (socket: Socket) => (socket.data as { user?: SocketUser }).user
@@ -160,6 +162,11 @@ const scoped = (name: string): string | null => {
 export const emitToRoom = (room: string, event: string, data: unknown): void => {
   const r = scoped(room)
   if (r) ioInstance?.to(r).emit(event, data)
+}
+
+/** To one company's room by its code — for code that runs after the request (the company context may be gone) */
+export const emitToCompanyRoom = (slug: string, room: string, event: string, data: unknown): void => {
+  ioInstance?.to(`${slug}:${room}`).emit(event, data)
 }
 
 export const emitToUser = (userId: string, event: string, data: unknown): void => {

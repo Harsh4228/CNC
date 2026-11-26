@@ -1,5 +1,6 @@
 // The API client: axios instance, sign-in renewal, retries, validation messages and AI job polling.
 // Screens import from '@/lib/api'.
+import { LIVE_CLIENT_ID } from '@/lib/liveClientId'
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import axiosRetry from 'axios-retry'
 import { useAuthStore } from '@/stores/auth.store'
@@ -91,6 +92,8 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
     }
     config.headers.Authorization = `Bearer ${token}`
   }
+  // Changes carry this tab's id: the live "data changed" echo of its own change is skipped (lib/live.ts)
+  if (config.method && config.method.toLowerCase() !== 'get') config.headers['X-Live-Client'] = LIVE_CLIENT_ID
 
   // The company to sign in to (signed-in requests carry it in their token; the server prefers that)
   const company = getCompanyCode()
