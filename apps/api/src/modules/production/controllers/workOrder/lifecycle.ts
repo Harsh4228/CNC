@@ -1,5 +1,7 @@
 // Work orders: release, cancel, hold, job cards, time analysis.
 import { versionsForSteps } from '@/modules/engineering/ncProgramVersions'
+import { releasedInstructionsForSteps } from '@/modules/engineering/workInstructions'
+import { controlDocRequired, controlDocMessage, stepsWithoutControlDoc } from '@/modules/engineering/controlDocuments'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, asc, notInArray, isNull } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -32,6 +34,8 @@ const lifecycleHandlers = {
     try {
       const woId = req.params.id
       const userId: string | null = req.user?.userId ?? null
+      // Company rule: every machining step needs a released NC program or work instruction (engineering/controlDocuments)
+      const needsControlDoc = await controlDocRequired()
       const result = await db.transaction(async (tx) => {
         const wo = await lockWorkOrder(tx, woId)
         if (wo.status !== 'PLANNED') throw new AppError(`Work order ${wo.woNo} is ${wo.status} — only a PLANNED work order can be released`, 400)
@@ -65,6 +69,7 @@ const lifecycleHandlers = {
             id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status,
             isExternal: jobCards.isExternal, vendorId: jobCards.vendorId,
             routingOperationId: jobCards.routingOperationId, ncProgramVersionId: jobCards.ncProgramVersionId,
+            workInstructionVersionId: jobCards.workInstructionVersionId, workType: jobCards.workType,
             operationType: operations.operationType,
             firstOffQty: routingOperations.firstOffQty,
             settingApprovalRequired: routingOperations.settingApprovalRequired,
@@ -81,11 +86,21 @@ const lifecycleHandlers = {
         if (existingJcs.length > 0) {
           // Manager already defined the operations at creation — use them as-is. The NC version each routing step
           // runs is fixed now, at release (a draft sent for prove-out before the released one), as on the classic path.
-          const stepPrograms = await versionsForSteps(tx, existingJcs.flatMap(j => (j.routingOperationId ? [j.routingOperationId] : [])))
+          const stepIds = existingJcs.flatMap(j => (j.routingOperationId ? [j.routingOperationId] : []))
+          const stepPrograms = await versionsForSteps(tx, stepIds)
+          const stepInstructions = await releasedInstructionsForSteps(tx, stepIds)
+          if (needsControlDoc) {
+            const missing = stepsWithoutControlDoc(existingJcs.map(j => ({ id: j.routingOperationId, sequence: j.sequence, kind: j.workType ?? 'MACHINE' })), stepPrograms, stepInstructions)
+            if (missing.length) throw new AppError(controlDocMessage(wo.woNo, missing), 422)
+          }
           for (const jc of existingJcs) {
             const program = jc.routingOperationId ? stepPrograms.get(jc.routingOperationId) : undefined
-            if (program && !jc.ncProgramVersionId) {
-              await tx.update(jobCards).set({ ncProgramVersionId: program.versionId }).where(eq(jobCards.id, jc.id))
+            const instruction = jc.routingOperationId ? stepInstructions.get(jc.routingOperationId) : undefined
+            if ((program && !jc.ncProgramVersionId) || (instruction && !jc.workInstructionVersionId)) {
+              await tx.update(jobCards).set({
+                ...(program && !jc.ncProgramVersionId ? { ncProgramVersionId: program.versionId } : {}),
+                ...(instruction && !jc.workInstructionVersionId ? { workInstructionVersionId: instruction } : {}),
+              }).where(eq(jobCards.id, jc.id))
             }
           }
           for (const jc of existingJcs) {
@@ -122,6 +137,11 @@ const lifecycleHandlers = {
 
           // The NC version each step runs (a draft sent for prove-out before the released one), kept on the job card
           const stepPrograms = await versionsForSteps(tx, steps.map(s => s.id))
+          const stepInstructions = await releasedInstructionsForSteps(tx, steps.map(s => s.id))
+          if (needsControlDoc) {
+            const missing = stepsWithoutControlDoc(steps.map(s => ({ id: s.id, sequence: s.sequence, kind: stepKind(s) })), stepPrograms, stepInstructions)
+            if (missing.length) throw new AppError(controlDocMessage(wo.woNo, missing), 422)
+          }
 
           for (const step of steps) {
             const jcNo = await generateNumber('JOB_CARD', tx)
@@ -130,7 +150,7 @@ const lifecycleHandlers = {
             const [jc] = await tx.insert(jobCards).values({
               jcNo, woId: wo.id, operationId: step.operationId, routingOperationId: step.id, sequence: step.sequence,
               plannedQty: wo.qty, status: 'PENDING', workType: stepKind(step), isExternal: stepKind(step) === 'OUTSIDE', vendorId: step.vendorId ?? null, qrCode,
-              ncProgramVersionId,
+              ncProgramVersionId, workInstructionVersionId: stepInstructions.get(step.id) ?? null,
             }).returning({ id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status })
             createdJobCards.push(jc)
             ops.push({ jobCardId: jc.id, sequence: step.sequence, workType: stepKind(step), isExternal: stepKind(step) === 'OUTSIDE', vendorId: step.vendorId ?? null, operationType: step.operationType, firstOffQty: step.firstOffQty, settingApprovalRequired: step.settingApprovalRequired })

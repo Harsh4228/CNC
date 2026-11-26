@@ -27,7 +27,7 @@ export const FEATURES: FeatureDef[] = [
   f('master', 'machines', 'Machines & cost heads', ['/master/machines', '/master/cost-heads'], ['/master/machines', '/master/cost-heads', '/master/machine-type-rates'], true),
   f('master', 'items', 'Items', ['/master/items'], ['/master/items'], true),
   f('master', 'operations', 'Operations', ['/master/operations']),
-  f('master', 'routings', 'Routings', ['/master/routings'], ['/master/routings', '/master/routing-operations']),
+  f('master', 'routings', 'Routings', ['/master/routings'], ['/master/routings', '/master/routing-operations', '/engineering/work-instructions']),
   f('master', 'materials', 'Materials', ['/master/materials']),
   f('master', 'tools', 'Tools', ['/master/tools']),
   f('master', 'gauges', 'Gauges', ['/master/gauges']),
@@ -42,7 +42,7 @@ export const FEATURES: FeatureDef[] = [
   f('sales', 'complaints', 'Customer complaints', ['/sales/complaints']),
 
   // Engineering
-  f('engineering', 'drawings', 'Drawings & dimensions', ['/engineering/drawings'], ['/engineering/drawings', '/engineering/items-from-drawing']),
+  f('engineering', 'drawings', 'Drawings & dimensions', ['/engineering/drawings'], ['/engineering/drawings', '/engineering/items-from-drawing', '/engineering/drawing-queries']),
   f('engineering', 'nc-programs', 'NC programs', ['/engineering/nc-programs']),
   f('engineering', 'ppap', 'PPAP', ['/engineering/ppap'], ['/engineering/ppap-documents']),
 

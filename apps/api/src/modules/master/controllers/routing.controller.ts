@@ -1,4 +1,5 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
+import { openQueryCount } from '@/modules/engineering/drawingQueries'
 import { stepFieldsFor, workTypeOf } from '../stepWork'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, asc, sql, inArray } from 'drizzle-orm'
@@ -320,6 +321,10 @@ export const routingController = {
         .from(drawingRevisions).where(eq(drawingRevisions.id, revisionId)).limit(1)
       if (!revision?.approvedAt) {
         throw new AppError(`Drawing revision ${revision?.revision ?? ''} is not approved yet. Approve it in Engineering → Drawings first`, 422)
+      }
+      const openQueries = await openQueryCount(db, revisionId)
+      if (openQueries) {
+        throw new AppError(`Drawing revision ${revision.revision} has ${openQueries} open customer ${openQueries === 1 ? 'query' : 'queries'}. Record the customer's answer on the Drawings tab first`, 422)
       }
 
       // Approval + a read-only snapshot of the approved steps (history without user-managed revisions)

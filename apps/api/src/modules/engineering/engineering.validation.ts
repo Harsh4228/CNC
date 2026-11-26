@@ -370,3 +370,32 @@ export const startNcWorkflowSchema = z.object({
   machineId: optUuid.optional(),
   controller: z.preprocess(v => (v === '' ? null : v), z.enum(CONTROLLERS).nullable().optional()),
 }).strict()
+
+// ── Customer queries on a drawing revision ───────────────────────────────────
+export const queryIdParams = uuidParams('id')
+export const createDrawingQuerySchema = z.object({
+  question: reqText(2000),
+  balloonNo: optText(20),
+})
+export const answerDrawingQuerySchema = z.object({ answer: reqText(4000) })
+
+// ── Work instructions ────────────────────────────────────────────────────────
+export const wiIdParams = uuidParams('id')
+export const wiVersionParams = uuidParams('id', 'vId')
+const wiStep = z.object({
+  text: reqText(500),
+  tool: optText(200),
+  speed: optText(60),
+  feed: optText(60),
+  depthOfCut: optText(60),
+  coolant: optText(60),
+  check: optText(300),
+})
+export const updateWorkInstructionSchema = z.object({
+  setupNotes: optText(4000),
+  inputCondition: optText(1000),
+  machineSettings: optText(2000),
+  safetyNotes: optText(2000),
+  changeNote: optText(500),
+  steps: z.array(wiStep).max(100),
+}).partial()

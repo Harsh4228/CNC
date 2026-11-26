@@ -15,7 +15,10 @@ import {
   dimensionBatchSchema,
   generateSetupPlanSchema, approveSetupPlanSchema, fillPlaceholderSchema, recordSimulationSchema, dncProgramNoSchema,
   saveVersionCodeSchema, fixtureOptionsQuery, analyzeDrawingSchema, startNcWorkflowSchema,
+  queryIdParams, createDrawingQuerySchema, answerDrawingQuerySchema, wiIdParams, wiVersionParams, updateWorkInstructionSchema,
 } from './engineering.validation'
+import { drawingQueryController as drawingQuery } from './drawingQueries'
+import { workInstructionController as workInstruction } from './workInstructions'
 import { drawingController as drawing } from './controllers/drawing.controller'
 import { flowController as flow } from './controllers/flow.controller'
 import { extractionController as extraction } from './controllers/extraction.controller'
@@ -142,5 +145,22 @@ router.get('/ppap-documents', requireInternal, validate({ query: listPpapQuery }
 router.post('/ppap-documents', approve, ...uploadFile, validate({ body: createPpapSchema }), ppap.create)
 // multipart (file re-upload) or JSON (status change)
 router.put('/ppap-documents/:id', approve, ...uploadFile, validate({ params: ppapIdParams, body: updatePpapSchema }), ppap.update)
+
+// ─── CUSTOMER QUERIES (drawing revision) ─────────────────────────────────────
+// An open query blocks approving the routing built for that revision
+router.get('/drawings/revisions/:revId/queries', requireInternal, validate({ params: revisionIdParams, query: emptyQuery }), drawingQuery.list)
+router.post('/drawings/revisions/:revId/queries', edit, validate({ params: revisionIdParams, body: createDrawingQuerySchema }), drawingQuery.create)
+router.post('/drawing-queries/:id/answer', edit, validate({ params: queryIdParams, body: answerDrawingQuerySchema }), drawingQuery.answer)
+router.post('/drawing-queries/:id/reopen', edit, validate({ params: queryIdParams, body: emptyBody }), drawingQuery.reopen)
+
+// ─── WORK INSTRUCTIONS (steps without an NC program) ─────────────────────────
+// Draft → Reviewed (engineering.approve) → Released (engineering.approve); a released version is never edited
+router.get('/routing-operations/:opId/work-instruction', requireInternal, validate({ params: opIdParams, query: emptyQuery }), workInstruction.get)
+router.post('/routing-operations/:opId/work-instruction', edit, validate({ params: opIdParams, body: emptyBody }), workInstruction.create)
+router.put('/work-instructions/:id/versions/:vId', edit, validate({ params: wiVersionParams, body: updateWorkInstructionSchema }), workInstruction.update)
+router.post('/work-instructions/:id/versions/:vId/review', approve, validate({ params: wiVersionParams, body: emptyBody }), workInstruction.review)
+router.post('/work-instructions/:id/versions/:vId/back-to-draft', edit, validate({ params: wiVersionParams, body: emptyBody }), workInstruction.backToDraft)
+router.post('/work-instructions/:id/versions/:vId/release', approve, validate({ params: wiVersionParams, body: emptyBody }), workInstruction.release)
+router.post('/work-instructions/:id/new-version', edit, validate({ params: wiIdParams, body: emptyBody }), workInstruction.newVersion)
 
 export default router

@@ -42,6 +42,8 @@ export const TENANT_SETTING_KEYS = {
   timezone: 'TIMEZONE',
   /** 'true' = an NC simulation PASS must be signed by someone other than the code's author (engineering/ncVerification) */
   nc_sim_second_person: 'NC_SIM_SECOND_PERSON',
+  /** 'true' = a work order is released only when every machining step has a released NC program or work instruction (engineering/controlDocuments) */
+  release_needs_control_doc: 'RELEASE_NEEDS_CONTROL_DOC',
 } as const
 
 export type TenantSettingField = keyof typeof TENANT_SETTING_KEYS
@@ -67,6 +69,7 @@ export const updateTenantSettingsSchema = z.object({
   timezone: z.preprocess(v => (v === null ? '' : v), z.string().trim().max(64)
     .refine(v => !v || isTimeZone(v), 'Pick a time zone from the list (e.g. Asia/Kolkata)')).optional(),
   nc_sim_second_person: z.enum(['true', 'false']).optional(),
+  release_needs_control_doc: z.enum(['true', 'false']).optional(),
 })
 
 // ── Module toggles ────────────────────────────────────────────────────────────

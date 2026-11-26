@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, varchar, boolean, timestamp, pgEnum, integer, text, jsonb, type AnyPgColumn,
+  pgTable, uuid, varchar, boolean, timestamp, pgEnum, integer, text, jsonb, index, uniqueIndex, type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { items, customers, machines, operations, routingOperations, gauges } from './master.schema'
@@ -256,6 +256,82 @@ export const ppapDocuments = pgTable('ppap_documents', {
   notes: text('notes'),
 })
 
+// ─── Customer queries on a drawing revision ──────────────────────────────────
+// A question to the customer about something unclear on the drawing (a missing tolerance, 2D vs 3D mismatch).
+// While any query on a revision is OPEN its routing cannot be approved, so the answer is never lost in a phone call.
+
+export const drawingQueries = pgTable('drawing_queries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  revisionId: uuid('revision_id').notNull().references(() => drawingRevisions.id, { onDelete: 'cascade' }),
+  /** The balloon (or area) the question is about, if any */
+  balloonNo: varchar('balloon_no', { length: 20 }),
+  question: text('question').notNull(),
+  raisedBy: uuid('raised_by'),
+  raisedAt: timestamp('raised_at').notNull().defaultNow(),
+  answer: text('answer'),
+  answeredBy: uuid('answered_by'),
+  answeredAt: timestamp('answered_at'),
+  /** OPEN | CLOSED */
+  status: varchar('status', { length: 10 }).notNull().default('OPEN'),
+}, (t) => ({
+  revisionIdx: index('drawing_queries_revision_idx').on(t.revisionId),
+}))
+
+// ─── Work instructions ───────────────────────────────────────────────────────
+// The controlling document of a step that has no NC program (conventional lathe, radial drill, grinder, deburr
+// bench…): numbered cuts with tool, speed, feed and the size to hit. Same release control as a program:
+// DRAFT → REVIEWED → RELEASED, the previous released version becomes SUPERSEDED; a released version is never edited.
+
+export const workInstructions = pgTable('work_instructions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  itemId: uuid('item_id').notNull().references(() => items.id),
+  routingOperationId: uuid('routing_operation_id').notNull().references(() => routingOperations.id, { onDelete: 'cascade' }),
+  /** WI-<item code>-<op> */
+  wiNo: varchar('wi_no', { length: 120 }).notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  stepIdx: uniqueIndex('work_instructions_step_uq').on(t.routingOperationId),
+  itemIdx: index('work_instructions_item_idx').on(t.itemId),
+}))
+
+export interface WorkInstructionStep {
+  text: string
+  tool?: string | null
+  speed?: string | null
+  feed?: string | null
+  depthOfCut?: string | null
+  coolant?: string | null
+  /** Size to hit and the gauge to check it with */
+  check?: string | null
+}
+
+export const workInstructionVersions = pgTable('work_instruction_versions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  workInstructionId: uuid('work_instruction_id').notNull().references(() => workInstructions.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  /** DRAFT | REVIEWED | RELEASED | SUPERSEDED */
+  status: varchar('status', { length: 12 }).notNull().default('DRAFT'),
+  /** Part orientation, locating and clamping points, jaws or fixture, where to set zero */
+  setupNotes: text('setup_notes'),
+  /** Size and condition of the part coming from the previous step */
+  inputCondition: text('input_condition'),
+  steps: jsonb('steps').$type<WorkInstructionStep[]>().notNull().default([]),
+  /** Gear / broaching / special machines: cutter, change gears, index plate, stroke */
+  machineSettings: text('machine_settings'),
+  safetyNotes: text('safety_notes'),
+  changeNote: text('change_note'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  reviewedBy: uuid('reviewed_by'),
+  reviewedAt: timestamp('reviewed_at'),
+  releasedBy: uuid('released_by'),
+  releasedAt: timestamp('released_at'),
+}, (t) => ({
+  wiIdx: index('work_instruction_versions_wi_idx').on(t.workInstructionId),
+  versionUq: uniqueIndex('work_instruction_versions_uq').on(t.workInstructionId, t.version),
+}))
+
 // ─── Relations ────────────────────────────────────────────────────────────────
 
 export const drawingsRelations = relations(drawings, ({ one, many }) => ({
@@ -292,3 +368,6 @@ export type DrawingDimension = typeof drawingDimensions.$inferSelect
 export type NcProgram = typeof ncPrograms.$inferSelect
 export type NcProgramVersion = typeof ncProgramVersions.$inferSelect
 export type PpapDocument = typeof ppapDocuments.$inferSelect
+export type DrawingQuery = typeof drawingQueries.$inferSelect
+export type WorkInstruction = typeof workInstructions.$inferSelect
+export type WorkInstructionVersion = typeof workInstructionVersions.$inferSelect

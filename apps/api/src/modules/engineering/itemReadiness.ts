@@ -6,6 +6,9 @@ import { db } from '@/config/database'
 import { items, itemRoutings, routingOperations, operations, drawingDimensions, ncPrograms, ncProgramVersions } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { findPrimaryRevision } from './drawingLinks'
+import { instructionStatesForSteps } from './workInstructions'
+import { openQueryCount } from './drawingQueries'
+import { controlDocRequired } from './controlDocuments'
 
 export type ReadinessTab = 'drawings' | 'details' | 'dimensions' | 'routing'
 export interface ReadinessStep {
@@ -20,7 +23,11 @@ export interface ReadinessStep {
   todo: string | null
   tab: ReadinessTab
 }
-export interface StepNc { sequence: number; name: string; state: 'NONE' | 'DRAFT' | 'PROVEN' | 'RELEASED' }
+export interface StepNc {
+  sequence: number; name: string; state: 'NONE' | 'DRAFT' | 'PROVEN' | 'RELEASED'
+  /** The step's work instruction (steps run without an NC program) */
+  instruction: 'NONE' | 'DRAFT' | 'REVIEWED' | 'RELEASED'
+}
 
 export async function itemReadiness(itemId: string): Promise<{ steps: ReadinessStep[]; nc: StepNc[]; released: boolean }> {
   const [item] = await db.select({
@@ -53,12 +60,15 @@ export async function itemReadiness(itemId: string): Promise<{ steps: ReadinessS
       .from(ncPrograms).innerJoin(ncProgramVersions, eq(ncProgramVersions.ncProgramId, ncPrograms.id))
       .where(inArray(ncPrograms.routingOperationId, machining.map(m => m.id)))
     : []
+  const instructions = await instructionStatesForSteps(db, machining.map(m => m.id))
   const rank = { NONE: 0, DRAFT: 1, PROVEN: 2, RELEASED: 3 } as const
   const nc: StepNc[] = machining.map(m => {
     let state: StepNc['state'] = 'NONE'
     for (const v of versions) if (v.opId === m.id && v.status in rank && rank[v.status as keyof typeof rank] > rank[state]) state = v.status as StepNc['state']
-    return { sequence: m.sequence, name: m.name ?? 'Operation', state }
+    return { sequence: m.sequence, name: m.name ?? 'Operation', state, instruction: instructions.get(m.id) ?? 'NONE' }
   })
+  const controlled = (s: StepNc) => s.state === 'RELEASED' || s.instruction === 'RELEASED'
+  const [queries, docRequired] = await Promise.all([primary ? openQueryCount(db, primary.id) : 0, controlDocRequired()])
 
   // BOUGHT = casting / blank bought per piece (its price), CUSTOMER = job work on the customer's material (no price),
   // BAR (or not set) = cut from bar in-house (the raw material)
@@ -99,15 +109,19 @@ export async function itemReadiness(itemId: string): Promise<{ steps: ReadinessS
     {
       key: 'approve-routing', label: 'Approve routing', tab: 'routing', done: !!routing?.approvedAt && !routing.needsReview,
       detail: routing?.approvedAt ? 'Approved' : 'Not approved',
-      todo: routing?.approvedAt && !routing.needsReview ? null : 'Approve the routing',
+      todo: routing?.approvedAt && !routing.needsReview ? null
+        : queries ? `Answer the ${queries} open customer ${queries === 1 ? 'query' : 'queries'} on the Drawings tab, then approve the routing`
+          : 'Approve the routing',
     },
     {
-      key: 'nc', label: 'Setups & NC programs', tab: 'routing', optional: true,
-      done: nc.length > 0 && nc.every(s => s.state === 'RELEASED'),
+      key: 'nc', label: 'Programs & work instructions', tab: 'routing', optional: !docRequired,
+      done: nc.length > 0 && nc.every(controlled),
       detail: nc.length
-        ? nc.map(s => `Op ${s.sequence} ${s.state === 'NONE' ? 'no program' : s.state.toLowerCase()}`).join(' · ')
+        ? nc.map(s => `Op ${s.sequence} ${s.instruction === 'RELEASED' && s.state !== 'RELEASED' ? 'work instruction released'
+          : s.state === 'NONE' ? (s.instruction === 'NONE' ? 'no program' : `work instruction ${s.instruction.toLowerCase()}`) : `program ${s.state.toLowerCase()}`}`).join(' · ')
         : 'No machining steps',
-      todo: nc.some(s => s.state !== 'RELEASED') ? 'Open each machining step → Setup & NC program: plan, code, simulate, prove, release' : null,
+      todo: nc.some(s => !controlled(s))
+        ? 'Open each machining step → Setup & NC program (CNC) or Work instruction (conventional machine), and release it' : null,
     },
     {
       key: 'released', label: 'Released', tab: 'details', done: item.status === 'RELEASED',

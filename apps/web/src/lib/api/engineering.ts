@@ -163,6 +163,28 @@ export const engineeringApi = {
   getToolOffsetSheet: (programId: string, versionId: string) =>
     api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/tool-offset-sheet`).then((r) => r.data),
   /** The full NC workflow of a routing step: its open draft, else a new empty draft (setup plan first) */
+  // Customer queries on a drawing revision (an open one blocks approving the routing)
+  getDrawingQueries: (revId: string) =>
+    api.get(`/engineering/drawings/revisions/${revId}/queries`).then((r) => r.data as DrawingQuery[]),
+  raiseDrawingQuery: (revId: string, data: { question: string; balloonNo?: string | null }) =>
+    api.post(`/engineering/drawings/revisions/${revId}/queries`, data, NO_RETRY).then((r) => r.data as DrawingQuery[]),
+  answerDrawingQuery: (id: string, answer: string) =>
+    api.post(`/engineering/drawing-queries/${id}/answer`, { answer }, NO_RETRY).then((r) => r.data as DrawingQuery[]),
+  reopenDrawingQuery: (id: string) =>
+    api.post(`/engineering/drawing-queries/${id}/reopen`, {}, NO_RETRY).then((r) => r.data as DrawingQuery[]),
+
+  // Work instructions (steps without an NC program): Draft → Reviewed → Released
+  getWorkInstruction: (opId: string) =>
+    api.get(`/engineering/routing-operations/${opId}/work-instruction`).then((r) => r.data as WorkInstruction | null),
+  startWorkInstruction: (opId: string) =>
+    api.post(`/engineering/routing-operations/${opId}/work-instruction`, {}, NO_RETRY).then((r) => r.data as WorkInstruction),
+  saveWorkInstruction: (id: string, vId: string, data: Partial<Pick<WorkInstructionVersion, 'setupNotes' | 'inputCondition' | 'machineSettings' | 'safetyNotes' | 'changeNote' | 'steps'>>) =>
+    api.put(`/engineering/work-instructions/${id}/versions/${vId}`, data, NO_RETRY).then((r) => r.data as WorkInstructionVersion),
+  workInstructionAction: (id: string, vId: string, action: 'review' | 'back-to-draft' | 'release') =>
+    api.post(`/engineering/work-instructions/${id}/versions/${vId}/${action}`, {}, NO_RETRY).then((r) => r.data as WorkInstruction),
+  newWorkInstructionVersion: (id: string) =>
+    api.post(`/engineering/work-instructions/${id}/new-version`, {}, NO_RETRY).then((r) => r.data as WorkInstruction),
+
   startNcWorkflow: (opId: string, data: { programNo: string; controller?: string | null; machineId?: string | null }) =>
     api.post(`/engineering/routing-operations/${opId}/nc-workflow`, data, NO_RETRY)
       .then((r) => r.data as { programId: string; versionId: string; version: number; reused: boolean }),
@@ -196,3 +218,20 @@ export const engineeringApi = {
     return api.put(`/engineering/ppap-documents/${id}`, data).then((r) => r.data)
   },
 }
+
+export interface DrawingQuery {
+  id: string; revisionId: string; balloonNo: string | null; question: string; raisedAt: string; raisedByName: string | null
+  answer: string | null; answeredAt: string | null; status: 'OPEN' | 'CLOSED'
+}
+
+export interface WorkInstructionStep {
+  text: string; tool?: string | null; speed?: string | null; feed?: string | null; depthOfCut?: string | null; coolant?: string | null; check?: string | null
+}
+
+export interface WorkInstructionVersion {
+  id: string; version: number; status: 'DRAFT' | 'REVIEWED' | 'RELEASED' | 'SUPERSEDED'
+  setupNotes: string | null; inputCondition: string | null; machineSettings: string | null; safetyNotes: string | null; changeNote: string | null
+  steps: WorkInstructionStep[]; createdAt: string; updatedAt: string; reviewedAt: string | null; releasedAt: string | null
+}
+
+export interface WorkInstruction { id: string; wiNo: string; routingOperationId: string; versions: WorkInstructionVersion[] }

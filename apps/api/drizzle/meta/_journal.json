@@ -491,6 +491,13 @@
       "when": 1795548288448,
       "tag": "0069_pm_running_hours",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1795672932012,
+      "tag": "0070_process_docs_queries_work_instructions",
+      "breakpoints": true
     }
   ]
 }

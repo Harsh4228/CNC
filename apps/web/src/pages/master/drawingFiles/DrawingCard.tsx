@@ -1,5 +1,6 @@
 // One drawing of an item with its revisions.
 import { DataTable } from '@/components/shared/DataTable'
+import { DrawingQueriesPanel } from '@/components/engineering/DrawingQueriesPanel'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Box, CheckCircle, ChevronDown, ChevronRight, Download, Eye, FileText, Star } from 'lucide-react'
@@ -178,6 +179,8 @@ export function DrawingCard({ drawing, itemId, kind, unused }: {
             ]} />
           </div>
         )}
+        {/* Questions to the customer on the current revision of the part drawing (open ones hold the routing approval) */}
+        {open && kind === 'FINISH' && current?.id && <DrawingQueriesPanel revisionId={current.id} revision={drawing.currentRevision ?? ""} />}
       </CardContent>
     </Card>
   )

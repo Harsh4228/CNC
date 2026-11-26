@@ -18,6 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { EDITABLE, useEditMode, useEditSection } from '@/components/shared/editModeContext'
 import { toast } from '@/components/ui/use-toast'
 import { StepNcPanel } from '@/components/engineering/StepNcPanel'
+import { StepWorkInstructionPanel } from '@/components/engineering/StepWorkInstructionPanel'
 import { CopyStepsDialog } from './routing/CopyStepsDialog'
 import { StepFilesTab } from './routing/StepFilesTab'
 import { StepTimingTab } from './routing/StepTimingTab'
@@ -468,6 +469,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   <TabsTrigger value="files">Files{fileCount ? ` (${fileCount})` : ''}</TabsTrigger>
                   {kind !== 'OUTSIDE' && <TabsTrigger value="process">{kind === 'MANUAL' ? 'Instructions' : 'Process'}</TabsTrigger>}
                   {kind === 'MACHINE' && <TabsTrigger value="nc"><FileCode className="mr-1 h-3.5 w-3.5" />Setup &amp; NC program</TabsTrigger>}
+                  {kind !== 'OUTSIDE' && <TabsTrigger value="wi">Work instruction</TabsTrigger>}
                 </TabsList>
 
                 {/* SETUP & NC PROGRAM: the step's whole NC workflow, here in the routing */}
@@ -476,6 +478,15 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                     {op.id
                       ? <StepNcPanel op={{ id: op.id, sequence: op.sequence, ncProgramRef: op.ncProgramRef }} itemCode={itemCode ?? routing.item?.code ?? 'ITEM'} />
                       : <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">Save the routing first — then this step gets its setup plan and NC program here.</p>}
+                  </TabsContent>
+                )}
+
+                {/* WORK INSTRUCTION: the controlling document of a machine without an NC program */}
+                {kind !== 'OUTSIDE' && (
+                  <TabsContent value="wi" className="mt-3">
+                    {op.id
+                      ? <StepWorkInstructionPanel opId={op.id} />
+                      : <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">Save the routing first — then this step gets its work instruction here.</p>}
                   </TabsContent>
                 )}
 
