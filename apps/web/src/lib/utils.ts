@@ -1,7 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 import { format, parseISO, isValid } from 'date-fns'
-import DOMPurify from 'dompurify'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -106,13 +105,6 @@ export function daysUntil(date: string | Date | null | undefined): number | null
   } catch {
     return null
   }
-}
-
-// ─── Security ─────────────────────────────────────────────────────────────────
-
-/** Sanitize any user-supplied HTML to prevent XSS */
-export function sanitize(html: string): string {
-  return DOMPurify.sanitize(html, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] })
 }
 
 // ─── File Utilities ───────────────────────────────────────────────────────────

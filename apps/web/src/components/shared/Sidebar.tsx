@@ -10,7 +10,6 @@ import {
   Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet, Monitor,
   PanelLeftClose, PanelLeftOpen, ClipboardList, X, CalendarCheck, Undo2, Download,
 } from 'lucide-react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
 import { storesApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -303,15 +302,8 @@ function NavItemComponent({
             </>
           )}
         </button>
-        <AnimatePresence initial={false}>
-          {expanded && !collapsed && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="overflow-hidden"
-            >
+        {expanded && !collapsed && (
+            <div className="nav-group-open overflow-hidden">
               <div className="ml-2.5 mt-0.5 mb-1 border-l border-white/12 pl-3 space-y-0.5">
                 {item.children.map((child) => (
                   <NavItemComponent
@@ -324,9 +316,8 @@ function NavItemComponent({
                   />
                 ))}
               </div>
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
       </div>
     )
   }

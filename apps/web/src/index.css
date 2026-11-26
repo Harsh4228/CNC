@@ -139,6 +139,19 @@ button:focus-visible .brand-logo-animated {
   animation: app-content-enter 180ms ease-out;
 }
 
+/* MachineLoader (plain CSS — no animation library in the first download) */
+@keyframes loader-spin { to { transform: rotate(360deg); } }
+@keyframes loader-spark { 0%, 100% { transform: translateX(-50%) scale(0.5); opacity: 0.4; } 50% { transform: translateX(-50%) scale(1.2); opacity: 1; } }
+@keyframes loader-scan { 0% { transform: translateX(-100%); } 80%, 100% { transform: translateX(100%); } }
+.loader-spin { animation: loader-spin 1.4s linear infinite; }
+.loader-orbit { animation: loader-spin 1.8s linear infinite; }
+.loader-spark { animation: loader-spark 1.8s ease-in-out infinite; }
+.loader-scan { animation: loader-scan 1.5s ease-in-out infinite; }
+
+/* Sidebar group opening */
+@keyframes nav-group-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.nav-group-open { animation: nav-group-open 180ms ease-out; }
+
 @keyframes app-content-enter {
   from { opacity: 0.65; }
   to { opacity: 1; }
@@ -153,7 +166,12 @@ button:focus-visible .brand-logo-animated {
 
   .app-page-enter,
   .app-panel-enter,
-  .app-state-enter {
+  .app-state-enter,
+  .loader-spin,
+  .loader-orbit,
+  .loader-spark,
+  .loader-scan,
+  .nav-group-open {
     animation: none !important;
   }
 }

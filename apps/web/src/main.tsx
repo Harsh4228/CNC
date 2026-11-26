@@ -7,6 +7,8 @@ import { queryClient } from '@/lib/queryClient'
 import { router } from '@/router'
 import { toast } from '@/components/ui/use-toast'
 import { reloadOnceForNewVersion } from '@/lib/chunkReload'
+import { startUpdateChecks, onUpdateFound, updatePending, applyUpdate } from '@/lib/appUpdate'
+import { ToastAction } from '@/components/ui/toast'
 import { keepFocusedFieldVisible } from '@/lib/touchKeyboard'
 import { useAuthStore } from '@/stores/auth.store'
 import { startOutbox, onOutboxDelivered } from '@/lib/outbox'
@@ -31,6 +33,24 @@ onOutboxDelivered((taskId) => {
 window.addEventListener('app:forbidden', () => {
   // Replace the refused page in the history, so "Go back" on the 403 page does not land on it again
   if (window.location.pathname !== '/403') router.navigate('/403', { replace: true })
+})
+
+// A new version deployed while this page is open: switch to it at the next screen change (a half-typed form on
+// this screen is never lost), and offer it at once in a small note
+startUpdateChecks()
+onUpdateFound(() => {
+  toast({
+    title: 'SpindleIQ was updated',
+    description: 'The new version opens on your next screen change.',
+    action: <ToastAction altText="Update now" onClick={applyUpdate}>Update now</ToastAction>,
+  })
+})
+let lastPath = window.location.pathname
+router.subscribe((state) => {
+  if (state.navigation.state !== 'idle') return
+  const path = state.location.pathname
+  if (path !== lastPath && updatePending()) applyUpdate()
+  lastPath = path
 })
 
 // Vite could not preload a screen's code (new version deployed since this tab opened): reload once. When it

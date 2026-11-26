@@ -12,3 +12,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** This build's version (vite.config.ts); the deployed one is in /version.json */
+declare const __APP_VERSION__: string

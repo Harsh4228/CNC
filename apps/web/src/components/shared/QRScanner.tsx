@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Html5Qrcode } from 'html5-qrcode'
+// The scanner library (~1 MB of source) loads only when the camera is started, not with the operator's screen
+import type { Html5Qrcode } from 'html5-qrcode'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Camera, CameraOff } from 'lucide-react'
@@ -26,7 +27,8 @@ export function QRScanner({ onScan, onError }: QRScannerProps) {
 
   const startScanning = async () => {
     try {
-      const scanner = new Html5Qrcode(containerId)
+      const { Html5Qrcode: Scanner } = await import('html5-qrcode')
+      const scanner = new Scanner(containerId)
       scannerRef.current = scanner
       await scanner.start(
         { facingMode: 'environment' },

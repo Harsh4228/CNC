@@ -1,4 +1,3 @@
-import { motion, useReducedMotion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import { BrandLogo } from './BrandLogo'
 
@@ -11,8 +10,6 @@ interface Props {
 }
 
 export function MachineLoader({ fullScreen, label, className, size = 'md' }: Props) {
-  const reducedMotion = useReducedMotion()
-
   return (
     <div
       role="status"
@@ -47,13 +44,7 @@ export function MachineLoader({ fullScreen, label, className, size = 'md' }: Pro
         </svg>
 
         {/* Spinning drill bit */}
-        <motion.svg
-          viewBox="0 0 100 100"
-          className="absolute inset-0 w-full h-full"
-          fill="none"
-          animate={{ rotate: reducedMotion ? 0 : 360 }}
-          transition={reducedMotion ? { duration: 0 } : { duration: 1.4, ease: 'linear', repeat: Infinity }}
-        >
+        <svg viewBox="0 0 100 100" className="loader-spin absolute inset-0 w-full h-full" fill="none">
           {/* Cross arms */}
           <line x1="50" y1="30" x2="50" y2="70" stroke="hsl(216 75% 29%)" strokeWidth="3" strokeLinecap="round" />
           <line x1="30" y1="50" x2="70" y2="50" stroke="hsl(216 75% 29%)" strokeWidth="3" strokeLinecap="round" />
@@ -61,7 +52,7 @@ export function MachineLoader({ fullScreen, label, className, size = 'md' }: Pro
           <line x1="64" y1="36" x2="36" y2="64" stroke="hsl(216 75% 29%)" strokeWidth="1.5" strokeLinecap="round" opacity="0.5" />
           {/* Center dot */}
           <circle cx="50" cy="50" r="4" fill="hsl(216 75% 29%)" />
-        </motion.svg>
+        </svg>
 
         <BrandLogo
           variant="mark"
@@ -74,21 +65,13 @@ export function MachineLoader({ fullScreen, label, className, size = 'md' }: Pro
 
         {/* Orbiting sparks */}
         {[0, 120, 240].map((deg, i) => (
-          <motion.div
-            key={i}
-            className="absolute inset-0"
-            animate={{ rotate: reducedMotion ? deg : [deg, deg + 360] }}
-            transition={reducedMotion ? { duration: 0 } : { duration: 1.8, ease: 'linear', repeat: Infinity, delay: i * 0.2 }}
-          >
-            <motion.div
-              className="absolute"
-              style={{ top: '4px', left: '50%', transform: 'translateX(-50%)' }}
-              animate={{ scale: reducedMotion ? 1 : [0.5, 1.2, 0.5], opacity: reducedMotion ? 0.7 : [0.4, 1, 0.4] }}
-              transition={reducedMotion ? { duration: 0 } : { duration: 1.8, repeat: Infinity, delay: i * 0.2 }}
-            >
-              <div className="h-2 w-2 rounded-full bg-amber-400" />
-            </motion.div>
-          </motion.div>
+          <div key={i} className="absolute inset-0" style={{ transform: `rotate(${deg}deg)` }}>
+            <div className="loader-orbit absolute inset-0" style={{ animationDelay: `${i * 0.2}s` }}>
+              <div className="loader-spark absolute" style={{ top: '4px', left: '50%', animationDelay: `${i * 0.2}s` }}>
+                <div className="h-2 w-2 rounded-full bg-amber-400" />
+              </div>
+            </div>
+          </div>
         ))}
       </div>
 
@@ -96,12 +79,7 @@ export function MachineLoader({ fullScreen, label, className, size = 'md' }: Pro
       <div className={cn('flex max-w-full flex-col gap-1.5', size === 'sm' ? 'w-16' : 'w-32')}>
         {[0, 0.25].map((delay, i) => (
           <div key={i} className="h-0.5 w-full rounded-full bg-muted overflow-hidden">
-            <motion.div
-              className="h-full rounded-full bg-primary/60"
-              initial={{ x: reducedMotion ? '0%' : '-100%' }}
-              animate={{ x: reducedMotion ? '0%' : '100%' }}
-              transition={reducedMotion ? { duration: 0 } : { duration: 1.2, ease: 'easeInOut', repeat: Infinity, repeatDelay: 0.3, delay }}
-            />
+            <div className="loader-scan h-full rounded-full bg-primary/60" style={{ animationDelay: `${delay}s` }} />
           </div>
         ))}
       </div>
