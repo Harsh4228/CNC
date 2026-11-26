@@ -194,8 +194,24 @@ export default function ItemForm() {
     setValue('description', [current, `${r.kind === 'FORGING' ? 'Forging' : 'Casting'}: ${parts.join(' · ')}`].filter(Boolean).join('\n').slice(0, 5000), { shouldDirty: true })
   }
 
+  /** The drawing number the new item's drawing will be saved under, and the item that already has it (if any) */
+  async function takenDrawingNo(): Promise<string | null> {
+    if (!drawingFile) return null
+    const no = (getValues('drawingNo')?.trim() || getValues('customerPartNo')?.trim() || '').toLowerCase()
+    if (!no) return null
+    const found = await engineeringApi.getDrawings({ search: no, pageSize: 20 }).catch(() => null)
+    const rows: { drawingNo?: string; item?: { code?: string; name?: string } | null; itemCode?: string; itemName?: string }[] = Array.isArray(found) ? found : found?.items ?? []
+    const hit = rows.find(r => (r.drawingNo ?? '').toLowerCase() === no)
+    if (!hit) return null
+    const owner = hit.item?.code ?? hit.itemCode
+    return `Drawing ${hit.drawingNo} already belongs to ${owner ? `${owner} ${hit.item?.name ?? hit.itemName ?? ''}`.trim() : 'another item'}. Give this drawing its own number (for example ${hit.drawingNo}-B), or add the file as a new revision on that item.`
+  }
+
   const mutation = useMutation({
     mutationFn: async (d: FormData) => {
+      // Checked before anything is saved: a taken number would leave an item without its drawing
+      const taken = await takenDrawingNo()
+      if (taken) throw new Error(taken)
       // items.drawing_no mirrors the item's primary drawing, so it is never saved on the item itself:
       // with a drawing upload it becomes that drawing's number; otherwise drawings are added in the Drawings tab
       const { revision, drawingNo, customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece, ...rest } = d
@@ -232,7 +248,7 @@ export default function ItemForm() {
         navigate(res?.id ? `/master/items/${res.id}` : '/master/items')
       }
     },
-    onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
+    onError: (error: unknown) => toast({ title: 'Not saved', description: apiMessage(error) ?? (error as Error)?.message, variant: 'destructive' }),
   })
 
   /** Table drawings: the size row gives the item code (SAP / part no.) and completes the name. */

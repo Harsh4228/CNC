@@ -32,8 +32,10 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
   const { data: drawings = [], isLoading: drawingsLoading } = useQuery({
     queryKey: ['item-drawings', itemId],
     queryFn: () => engineeringApi.getDrawings({ itemId }),
-    select: (d: any) => ((Array.isArray(d) ? d : d?.items ?? []) as DrawingRow[])
-      .slice().sort((a, b) => Number(!!b.isPrimary) - Number(!!a.isPrimary)),
+    // A 3D model has no dimensions to read: only drawings (part, casting…) are offered here
+    select: (d: any) => ((Array.isArray(d) ? d : d?.items ?? []) as (DrawingRow & { drawingType?: string | null })[])
+      .filter(x => x.drawingType !== 'MODEL_3D')
+      .sort((a, b) => Number(!!b.isPrimary) - Number(!!a.isPrimary)),
   })
   const drawing = drawings.find(d => d.id === drawingId) ?? drawings[0] ?? null
   const revId = drawing?.currentRevisionData?.id ?? null
@@ -166,7 +168,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
       <div className="flex flex-col items-center justify-center rounded-md border border-dashed py-12 text-center text-muted-foreground">
         <FileText className="mb-2 h-8 w-8 opacity-40" />
         <p className="text-sm font-medium text-foreground">Upload the drawing first</p>
-        <p className="mt-1 text-xs">Dimensions are read from (or entered for) the item's drawing.</p>
+        <p className="mt-1 text-xs">Dimensions are read from (or entered for) the item's drawing — a PDF or image, not the 3D model.</p>
         <Button size="sm" variant="outline" className="mt-3" onClick={onGoToDrawings}>Go to Drawings</Button>
       </div>
     )
