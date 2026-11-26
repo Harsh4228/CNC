@@ -256,6 +256,28 @@ export const ppapDocuments = pgTable('ppap_documents', {
   notes: text('notes'),
 })
 
+// ─── Re-read requests (the "chat" with the AI on the Dimensions tab) ──────────
+// Each reading the engineer asked for on a revision: their instructions, the balloons asked for (empty = all),
+// and what came back. Kept on its own table: drawing_extractions is rewritten by every reading.
+
+export const drawingReadRequests = pgTable('drawing_read_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  revisionId: uuid('revision_id').notNull().references(() => drawingRevisions.id, { onDelete: 'cascade' }),
+  instructions: text('instructions'),
+  /** "34-53" as typed; empty = the whole drawing */
+  balloons: varchar('balloons', { length: 300 }),
+  /** Balloons read in this reading, and the ones the drawing has that are still missing after it */
+  found: integer('found'),
+  stillMissing: varchar('still_missing', { length: 1000 }),
+  /** OK | FAILED (with the reason in error) */
+  status: varchar('status', { length: 10 }).notNull().default('OK'),
+  error: text('error'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  revisionIdx: index('drawing_read_requests_revision_idx').on(t.revisionId),
+}))
+
 // ─── Customer queries on a drawing revision ──────────────────────────────────
 // A question to the customer about something unclear on the drawing (a missing tolerance, 2D vs 3D mismatch).
 // While any query on a revision is OPEN its routing cannot be approved, so the answer is never lost in a phone call.

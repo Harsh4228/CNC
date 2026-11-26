@@ -399,3 +399,11 @@ export const updateWorkInstructionSchema = z.object({
   changeNote: optText(500),
   steps: z.array(wiStep).max(100),
 }).partial()
+
+// ── Re-read with instructions (Dimensions tab) ───────────────────────────────
+/** Empty body = read the whole drawing as before (older browsers send {}) */
+export const extractRequestSchema = z.object({
+  instructions: optText(2000).optional(),
+  balloons: z.preprocess(v => (typeof v === 'string' && !v.trim() ? null : v), z.string().trim().max(300)
+    .regex(/^[\d\s,;–-]+$/, 'Balloons as numbers and ranges, e.g. 34-53, 7').nullable()).optional(),
+})

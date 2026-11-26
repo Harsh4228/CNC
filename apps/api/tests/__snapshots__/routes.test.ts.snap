@@ -152,6 +152,7 @@ exports[`routes of every module stay the same 1`] = `
     "PUT /drawings/revisions/:revId/casting  handlers=3",
     "POST /items-from-drawing  handlers=3",
     "POST /drawings/revisions/:revId/extract  handlers=4",
+    "GET /drawings/revisions/:revId/read-requests  handlers=3",
     "PUT /drawings/revisions/:revId/variant  handlers=3",
     "PUT /drawings/revisions/:revId/default-tolerance  handlers=3",
     "GET /drawings/revisions/:revId/extraction  handlers=3",

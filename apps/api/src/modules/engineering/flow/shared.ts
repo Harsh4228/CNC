@@ -28,6 +28,7 @@ import type { PdfExtractResult } from '@/services/pdfExtract.service'
 import { AI_MODEL, CONTROLLERS, isAiConfigured, isAiReadableDrawing, extractDrawing, type AiExtractResult, supportBlock } from '@/services/ai.service'
 import { readModelGeometry, modelSummaryText, isReadableModel } from '@/services/model3d'
 import { tenantUploadDir } from '@/platform/uploads'
+import { balloonsInTextLayer } from '../readGuidance'
 import { resolveDrawing, resolveDimension, pickVariant, normalizeTable, type DefaultTolerances, type GaugeRow, type ResolvedDimension, type SizeTable } from '@/services/drawingNormalize'
 
 // pdfjs is loaded on demand: if it cannot load in this runtime, only the text-layer hint / text fallback is lost
@@ -204,7 +205,7 @@ function fromTextParser(r: PdfExtractResult): AiExtractResult {
  * EXTRACTION_PIPELINE=v2 → the provider-neutral pipeline (drawingPipeline/); its run (providers, prompt versions,
  * review flags) is returned for saving with the extraction.
  */
-export async function readDrawing(filePath: string, support?: string | null): Promise<{ result: AiExtractResult; method: 'AI' | 'TEXT'; run?: PipelineRun }> {
+export async function readDrawing(filePath: string, support?: string | null, guidance = ''): Promise<{ result: AiExtractResult; method: 'AI' | 'TEXT'; run?: PipelineRun; expectedBalloons: number | null }> {
   const isPdf = path.extname(filePath).toLowerCase() === '.pdf'
   const v2 = pipelineEnabled()
 
@@ -219,20 +220,22 @@ export async function readDrawing(filePath: string, support?: string | null): Pr
         return null
       })
       : null
+    // How many balloons the PDF itself shows (balloon tools write the numbers into it): a reading that stops early is caught
+    const expectedBalloons = balloonsInTextLayer(textLayer)
     if (v2) {
-      // The v2 prompts take one hint block: the casting / 3D model data rides after the text layer
-      const run = await runDrawingPipeline({ filePath, textLayer: [textLayer, supportBlock(support).trim()].filter(Boolean).join('\n\n') || null })
-      return { result: run.legacy, method: 'AI', run }
+      // The v2 prompts take one hint block: the casting / 3D model data and the engineer's request ride after the text layer
+      const run = await runDrawingPipeline({ filePath, textLayer: [textLayer, supportBlock(support).trim(), guidance.trim()].filter(Boolean).join('\n\n') || null })
+      return { result: run.legacy, method: 'AI', run, expectedBalloons }
     }
-    const result = await extractDrawing({ filePath, textLayer: textLayer?.slice(0, 40_000), support })
-    return { result, method: 'AI' }
+    const result = await extractDrawing({ filePath, textLayer: textLayer?.slice(0, 40_000), support, guidance })
+    return { result, method: 'AI', expectedBalloons }
   }
 
   if (!isPdf) {
     throw new AppError('Only PDF drawings can be read without AI. Images need the AI module.', 400)
   }
   const { extractFromPdf } = await pdfText()
-  return { result: fromTextParser(await extractFromPdf(filePath)), method: 'TEXT' }
+  return { result: fromTextParser(await extractFromPdf(filePath)), method: 'TEXT', expectedBalloons: null }
 }
 
 /**
@@ -240,7 +243,7 @@ export async function readDrawing(filePath: string, support?: string | null): Pr
  * Operation links survive a re-read / size change (matched on balloon + callout).
  * runId: the v2 pipeline run of this reading (null = none); undefined (re-resolve) keeps the stored one.
  */
-export async function saveExtraction(tx: Tx, revisionId: string, itemId: string | null, x: AiExtractResult, method: 'AI' | 'TEXT', opts: { variant?: string | null; defaults?: DefaultTolerances; runId?: string | null } = {}) {
+export async function saveExtraction(tx: Tx, revisionId: string, itemId: string | null, x: AiExtractResult, method: 'AI' | 'TEXT', opts: { variant?: string | null; defaults?: DefaultTolerances; runId?: string | null; expectedBalloons?: number | null } = {}) {
   const tb = x.titleBlock
   const p = x.part
 
@@ -296,7 +299,8 @@ export async function saveExtraction(tx: Tx, revisionId: string, itemId: string 
     company: cut(tb.customer ?? tb.company, 200),
     unit: cut(x.unit, 10) ?? 'mm',
     generalTolerance: cut(p.generalTolerance, 200),
-    balloonCount: x.dimensions.filter(d => d.balloonNo).length,
+    // The balloons the drawing really has when the PDF says so (a reading that stops early then shows the rest as missing)
+    balloonCount: Math.max(x.dimensions.filter(d => d.balloonNo).length, opts.expectedBalloons ?? 0),
     notes: x.notes.length ? JSON.stringify(x.notes) : null,
     pageCount: x.pageCount,
     method,

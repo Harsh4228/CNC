@@ -15,6 +15,7 @@ export {
 } from './flow/shared'
 export {
   extractRevision,
+  readRequests,
   analyzeUpload,
   reresolve,
   getRevisionExtraction,

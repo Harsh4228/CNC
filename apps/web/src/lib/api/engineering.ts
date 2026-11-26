@@ -70,8 +70,12 @@ export const engineeringApi = {
     return api.post(`/engineering/drawings/revisions/${revisionId}/model`, fd, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data)
   },
 
-  extractDrawingDimensions: (revId: string) =>
-    api.post(`/engineering/drawings/revisions/${revId}/extract`, undefined, NO_RETRY).then((r) => r.data as AiJobStart),
+  /** Read the drawing with AI — all of it, or only some balloons, following the engineer's instructions */
+  extractDrawingDimensions: (revId: string, request?: { instructions?: string | null; balloons?: string | null }) =>
+    api.post(`/engineering/drawings/revisions/${revId}/extract`, request ?? {}, NO_RETRY).then((r) => r.data as AiJobStart),
+  /** The re-read conversation of a revision (oldest first) */
+  getReadRequests: (revId: string) =>
+    api.get(`/engineering/drawings/revisions/${revId}/read-requests`).then((r) => r.data as ReadRequest[]),
   setDrawingVariant: (revId: string, size: string) =>
     api.put(`/engineering/drawings/revisions/${revId}/variant`, { size }).then((r) => r.data),
   setDrawingDefaultTolerance: (revId: string, data: { linear: string; angular: string }) =>
@@ -235,3 +239,8 @@ export interface WorkInstructionVersion {
 }
 
 export interface WorkInstruction { id: string; wiNo: string; routingOperationId: string; versions: WorkInstructionVersion[] }
+
+export interface ReadRequest {
+  id: string; instructions: string | null; balloons: string | null; found: number | null; stillMissing: string | null
+  status: 'OK' | 'FAILED'; error: string | null; createdAt: string; by: string | null
+}

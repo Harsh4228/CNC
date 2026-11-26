@@ -15,7 +15,7 @@ import {
   dimensionBatchSchema,
   generateSetupPlanSchema, approveSetupPlanSchema, fillPlaceholderSchema, recordSimulationSchema, dncProgramNoSchema,
   saveVersionCodeSchema, fixtureOptionsQuery, analyzeDrawingSchema, startNcWorkflowSchema,
-  queryIdParams, createDrawingQuerySchema, answerDrawingQuerySchema, wiIdParams, wiVersionParams, updateWorkInstructionSchema,
+  queryIdParams, createDrawingQuerySchema, extractRequestSchema, answerDrawingQuerySchema, wiIdParams, wiVersionParams, updateWorkInstructionSchema,
 } from './engineering.validation'
 import { drawingQueryController as drawingQuery } from './drawingQueries'
 import { workInstructionController as workInstruction } from './workInstructions'
@@ -72,7 +72,8 @@ router.put('/drawings/revisions/:revId/casting', edit, validate({ params: revisi
 router.post('/items-from-drawing', edit, validate({ body: createItemFromDrawingSchema }), extraction.createItemFromDrawing)
 
 // Extraction for an existing revision (re-runs; manually added dimensions are kept)
-router.post('/drawings/revisions/:revId/extract', ...ai, validate({ params: revisionIdParams, body: emptyBody }), extraction.extract)
+router.post('/drawings/revisions/:revId/extract', ...ai, validate({ params: revisionIdParams, body: extractRequestSchema }), extraction.extract)
+router.get('/drawings/revisions/:revId/read-requests', requireInternal, validate({ params: revisionIdParams, query: emptyQuery }), extraction.readRequests)
 // Table drawings: choose the size → values / limits re-resolved from the stored transcription (no AI call)
 router.put('/drawings/revisions/:revId/variant', edit, validate({ params: revisionIdParams, body: setVariantSchema }), extraction.setVariant)
 // Tolerance for dimensions the drawing gives none for → limits recomputed (no AI call)

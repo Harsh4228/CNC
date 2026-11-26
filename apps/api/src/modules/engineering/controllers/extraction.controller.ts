@@ -12,7 +12,7 @@ import { syncItemPrimary } from '../drawingLinks'
 import { nextItemCode } from '@/modules/master/itemCode'
 import { prepareNewItem } from '@/modules/master/itemRules'
 import {
-  extractRevision, analyzeUpload, reresolve, getRevisionExtraction, saveExtraction, resolveUploadedFile, cut,
+  extractRevision, readRequests, analyzeUpload, reresolve, getRevisionExtraction, saveExtraction, resolveUploadedFile, cut,
 } from '../engineeringFlow'
 import type { CreateItemFromDrawingData } from '../engineering.types'
 import { drawingSupportZ } from '../engineering.validation'
@@ -49,8 +49,14 @@ export const extractionController = {
   extract: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const revId = req.params.revId
-      success(res, startAiJob('extract', req.user!.userId, () => extractRevision(revId)), 'Extraction started', 202)
+      const { instructions, balloons } = (req.body ?? {}) as { instructions?: string | null; balloons?: string | null }
+      success(res, startAiJob('extract', req.user!.userId, () => extractRevision(revId, { instructions, balloons, userId: req.user!.userId })), 'Extraction started', 202)
     } catch (err) { next(err) }
+  },
+
+  /** GET /drawings/revisions/:revId/read-requests — the re-read conversation of a revision */
+  readRequests: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await readRequests(req.params.revId)) } catch (err) { next(err) }
   },
 
   /** Step 1 of "new item from drawing": read the drawing before the item exists, to prefill the form. */

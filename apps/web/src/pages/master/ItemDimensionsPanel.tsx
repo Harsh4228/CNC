@@ -19,6 +19,7 @@ import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, runAiJob } from '@/lib/api'
 import { getFileUrl } from '@/lib/utils'
 import { DimensionImportDialog } from './DimensionImportDialog'
+import { ReadChatPanel } from '@/components/engineering/ReadChatPanel'
 import type { DrawingRow } from './DrawingExtractionPanel'
 import { DIMENSION_TYPES, DefaultToleranceForm, type Dim, type Draft, DrawingViewer, type NewRow, ReviewFlags, RunInfo, SOURCE_LABEL, blankRow, errMsg, tableRange, toleranceText } from './dimensions/dimensionParts'
 
@@ -51,7 +52,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
   })
   const dims: Dim[] = useMemo(() => ext?.dimensions ?? [], [ext])
   const titleBlock = ext?.extraction
-  const checks: { total: number; verified: number; unverified: number; messages: string[]; readyForApproval: boolean } | undefined = ext?.checks
+  const checks: { total: number; verified: number; unverified: number; messages: string[]; readyForApproval: boolean; missingBalloons?: string[] } | undefined = ext?.checks
 
   // ── Drafts: edited rows, new rows, deleted rows — saved together ──
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
@@ -241,6 +242,12 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
             </Button>
           )}
         </div>
+      )}
+
+      {/* The "chat": instructions to the AI and a new reading (all or some balloons), with what was asked before */}
+      {(dims.length > 0 || (checks?.missingBalloons?.length ?? 0) > 0) && fileUrl && (
+        <ReadChatPanel revId={revId} missingBalloons={checks?.missingBalloons ?? []} canAsk={canEditDims}
+          onRead={() => { setTicks({}); invalidate() }} />
       )}
 
       {/* ── Size table: which size this item is — picking it fills every nominal and limit from the table ── */}

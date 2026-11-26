@@ -1,12 +1,13 @@
 import * as fs from 'fs'
 import * as path from 'path'
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { drawingExtractions, drawingExtractionRuns, drawingDimensions, operations, routingOperations, gauges } from '@/db/schema'
+import { drawingExtractions, drawingExtractionRuns, drawingDimensions, drawingReadRequests, operations, routingOperations, gauges, users } from '@/db/schema'
 import { keepTypedInstrument } from '../dimensionInstrument'
 import { saveRun } from '@/services/drawingPipeline/pipeline'
 import { AppError } from '@/middleware/errorHandler'
 import { revisionChecks } from '../drawingQuality'
+import { parseBalloonList, guidanceText } from '../readGuidance'
 import { type AiExtractResult } from '@/services/ai.service'
 import { type DefaultTolerances } from '@/services/drawingNormalize'
 import { type DimensionInput, type DimensionType, balloonOrder, dimensionColumns, loadRevision, readDrawing, recompute, saveExtraction } from './shared'
@@ -14,16 +15,58 @@ import { type DimensionInput, type DimensionType, balloonOrder, dimensionColumns
 // ═════════════════════════════════════════════════════════════════════════════
 // ─── 1. EXTRACTION ─────────────────────────────────────────────────────────
 
-export const extractRevision = async (revisionId: string) => {
+/**
+ * Reads the revision's drawing — the whole drawing, or only some balloons — following the engineer's
+ * instructions when given (the Dimensions tab's "chat"). A partial re-read replaces only the balloons asked for;
+ * every other row stays as it is. Manual / Excel rows are never touched. Each request is logged with what it found.
+ */
+export const extractRevision = async (revisionId: string, opts: { instructions?: string | null; balloons?: string | null; userId?: string | null } = {}) => {
   const rev = await loadRevision(revisionId)
   if (!rev.filePath) throw new AppError('No file attached to this revision', 400)
-  const { result, method, run } = await readDrawing(rev.filePath)
-  await db.transaction(async tx => {
-    const runId = run ? await saveRun(tx, run, { revisionId, fileName: path.basename(rev.filePath!) }) : null
-    await saveExtraction(tx, revisionId, rev.itemId, result, method, { runId })
-  })
-  return getRevisionExtraction(revisionId)
+  const only = parseBalloonList(opts.balloons)
+  const log = (values: Partial<typeof drawingReadRequests.$inferInsert>) => (opts.instructions?.trim() || only.length)
+    ? db.insert(drawingReadRequests).values({
+      revisionId, instructions: opts.instructions?.trim() || null, balloons: opts.balloons?.trim() || null, createdBy: opts.userId ?? null, ...values,
+    })
+    : Promise.resolve()
+  try {
+    const { result, method, run, expectedBalloons } = await readDrawing(rev.filePath, null, guidanceText(opts.instructions, only))
+    // Only some balloons asked for: they replace their rows in the last reading, the rest stays
+    let x: AiExtractResult = result
+    if (only.length) {
+      const [stored] = await db.select({ raw: drawingExtractions.rawResult }).from(drawingExtractions).where(eq(drawingExtractions.revisionId, revisionId)).limit(1)
+      const prev = stored?.raw as AiExtractResult | null
+      if (prev?.dimensions) {
+        const asked = new Set(only)
+        x = {
+          ...prev,
+          dimensions: [...prev.dimensions.filter(d => !asked.has(String(d.balloonNo ?? ''))), ...result.dimensions.filter(d => asked.has(String(d.balloonNo ?? '')))],
+          warnings: [...prev.warnings, ...result.warnings.map(w => `Re-read ${opts.balloons}: ${w}`)],
+        }
+      }
+    }
+    await db.transaction(async tx => {
+      const runId = run && !only.length ? await saveRun(tx, run, { revisionId, fileName: path.basename(rev.filePath!) }) : undefined
+      await saveExtraction(tx, revisionId, rev.itemId, x, method, { ...(runId !== undefined ? { runId } : {}), expectedBalloons })
+    })
+    const out = await getRevisionExtraction(revisionId)
+    const foundNow = new Set(result.dimensions.map(d => String(d.balloonNo ?? '')).filter(Boolean))
+    await log({ found: only.length ? only.filter(b => foundNow.has(b)).length : foundNow.size, stillMissing: out.checks.missingBalloons.join(', ').slice(0, 1000) || null })
+    return out
+  } catch (err) {
+    await log({ status: 'FAILED', error: (err as Error)?.message?.slice(0, 1000) ?? 'Reading failed' }).catch(() => {})
+    throw err
+  }
 }
+
+/** The re-read requests of a revision, oldest first (the Dimensions tab shows them as a conversation) */
+export const readRequests = (revisionId: string) =>
+  db.select({
+    id: drawingReadRequests.id, instructions: drawingReadRequests.instructions, balloons: drawingReadRequests.balloons,
+    found: drawingReadRequests.found, stillMissing: drawingReadRequests.stillMissing, status: drawingReadRequests.status,
+    error: drawingReadRequests.error, createdAt: drawingReadRequests.createdAt, by: users.username,
+  }).from(drawingReadRequests).leftJoin(users, eq(drawingReadRequests.createdBy, users.id))
+    .where(eq(drawingReadRequests.revisionId, revisionId)).orderBy(asc(drawingReadRequests.createdAt)).limit(200)
 
 /** Step 1 of "new item from drawing": read the drawing before the item exists, to prefill the form. */
 export const analyzeUpload = async (filePath: string, support?: string | null) => {
