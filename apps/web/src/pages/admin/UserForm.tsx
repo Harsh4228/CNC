@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -19,17 +19,28 @@ import type { User, UserRole, RoleInfo } from '@/types'
 import { PasswordInput } from '@/components/auth/PasswordInput'
 
 const NOT_LINKED = '__none'
-/** Editing keeps the login as it is (email cannot change), so only creating asks for email and password. */
+/**
+ * A new login is always for an employee (HR adds people; the username is their employee ID). Operators get a tablet
+ * PIN, everyone else a first password. Editing keeps the login as it is, so only creating asks for them.
+ */
 const schemaFor = (editing: boolean) => z.object({
-  email: editing ? z.string().optional() : z.string().trim().email('Valid email required'),
+  email: z.union([z.literal(''), z.string().trim().email('Valid email required')]).optional(),
   // Built-in or custom role (Admin → Roles & Permissions)
   role: z.string().min(1, 'Pick a role'),
-  employeeId: z.string().optional(),
-  password: editing ? z.string().optional() : z.string().min(8, 'Min 8 characters'),
+  employeeId: editing ? z.string().optional() : z.string().refine(v => !!v && v !== NOT_LINKED, 'Pick the employee this login is for'),
+  password: z.string().optional(),
+  tabletPin: z.string().optional(),
+}).superRefine((d, ctx) => {
+  if (editing) return
+  if (d.role === 'OPERATOR') {
+    if (!/^\d{4,6}$/.test(d.tabletPin ?? '')) ctx.addIssue({ code: 'custom', path: ['tabletPin'], message: 'Operators sign in with a tablet PIN: 4 to 6 digits' })
+  } else if ((d.password ?? '').length < 8) {
+    ctx.addIssue({ code: 'custom', path: ['password'], message: 'Min 8 characters' })
+  }
 })
 type FormData = z.infer<ReturnType<typeof schemaFor>>
 type ApiError = { response?: { data?: { message?: string } } }
-interface EmployeeOption { id: string; code: string; name: string }
+interface EmployeeOption { id: string; code: string; name: string; hasLogin?: boolean }
 
 /** New user (/admin/users/new) or edit user (/admin/users/:id/edit). */
 export default function UserForm() {
@@ -78,7 +89,11 @@ export default function UserForm() {
     navigate('/admin/users')
   }
   const onError = (e: ApiError) => toast({ title: 'Not saved', description: e?.response?.data?.message, variant: 'destructive' })
-  const createMutation = useMutation({ mutationFn: adminApi.createUser, onSuccess: () => saved('User created. They choose their own password at the first login.'), onError })
+  const createMutation = useMutation({
+    mutationFn: adminApi.createUser,
+    onSuccess: (u: { username?: string | null }) => saved(`Login created — username ${u?.username ?? ''}. ${role === 'OPERATOR' ? 'They sign in on the tablet with their PIN.' : 'They choose their own password at the first sign-in.'}`),
+    onError,
+  })
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: unknown }) => adminApi.updateUser(id, data),
     onSuccess: () => saved('User updated'),
@@ -88,7 +103,13 @@ export default function UserForm() {
   const linked = (v?: string) => (v && v !== NOT_LINKED ? v : null)
   const onSubmit = (d: FormData) => editUser
     ? updateMutation.mutate({ id: editUser.id, data: { role: d.role, employeeId: linked(d.employeeId) } })
-    : createMutation.mutate({ email: d.email, role: d.role, password: d.password, employeeId: linked(d.employeeId) ?? undefined })
+    : createMutation.mutate({
+      employeeId: linked(d.employeeId)!, role: d.role, email: d.email || undefined,
+      ...(d.role === 'OPERATOR' ? { tabletPin: d.tabletPin } : { password: d.password }),
+    })
+  // New login: only employees who have none yet; editing: those plus the one already linked
+  const employeeChoices = employees.filter(e => !e.hasLogin || e.id === editUser?.employeeId)
+  const chosen = employees.find(e => e.id === employeeId)
 
   /** After a photo change: the list, and the top bar when it is your own account */
   const photoChanged = (value: string | null) => {
@@ -122,12 +143,25 @@ export default function UserForm() {
           </div>
         )}
 
+        {!editUser && (
+          <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">
+            A login is always for an employee. Not in the list? Add the person in{' '}
+            <Link to="/hr/employees/new" className="font-medium text-primary underline-offset-2 hover:underline">HR → Employees</Link>{' '}
+            — that also creates their login.
+          </p>
+        )}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {!editUser && (
-            <FormField label="Email" required hint="They log in with this email" error={errors.email?.message} className="md:col-span-2">
-              <Input {...register('email')} type="email" />
-            </FormField>
-          )}
+          <FormField label="Employee" required={!editUser}
+            hint={editUser ? 'One login per employee' : chosen ? `Username will be ${chosen.code}` : 'Only employees without a login are listed'}
+            error={errors.employeeId?.message}>
+            <Select value={employeeId || NOT_LINKED} onValueChange={(v) => { if (v) setValue('employeeId', v, { shouldValidate: true }) }}>
+              <SelectTrigger aria-label="Employee"><SelectValue placeholder={editUser ? 'Not linked' : 'Select employee…'} /></SelectTrigger>
+              <SelectContent>
+                {editUser && <SelectItem value={NOT_LINKED}>Not linked</SelectItem>}
+                {employeeChoices.map((e) => <SelectItem key={e.id} value={e.id}>{e.code} · {e.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </FormField>
           <FormField label="Role" required error={errors.role?.message}>
             {/* Radix Select reports "" while its options are still loading: ignored, or the saved role would be wiped */}
             <Select value={role || undefined} onValueChange={(v) => { if (v) setValue('role', v as UserRole, { shouldValidate: true }) }}>
@@ -137,18 +171,19 @@ export default function UserForm() {
               </SelectContent>
             </Select>
           </FormField>
-          <FormField label="Employee" hint="Gives the user a name; one login per employee" error={errors.employeeId?.message}>
-            <Select value={employeeId || NOT_LINKED} onValueChange={(v) => { if (v) setValue('employeeId', v) }}>
-              <SelectTrigger aria-label="Employee"><SelectValue placeholder="Not linked" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NOT_LINKED}>Not linked</SelectItem>
-                {employees.map((e) => <SelectItem key={e.id} value={e.id}>{e.code} · {e.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </FormField>
-          {!editUser && (
-            <FormField label="First password" required hint="They choose their own at the first sign-in. Give it to them in person." error={errors.password?.message} className="md:col-span-2">
+          {!editUser && role === 'OPERATOR' && (
+            <FormField label="Tablet PIN" required hint="4 to 6 digits. Operators sign in on the tablet with this; they never use a password." error={errors.tabletPin?.message}>
+              <PasswordInput {...register('tabletPin')} noun="PIN" inputMode="numeric" maxLength={6} autoComplete="off" placeholder="e.g. 4821" />
+            </FormField>
+          )}
+          {!editUser && role && role !== 'OPERATOR' && (
+            <FormField label="First password" required hint="They choose their own at the first sign-in. Give it to them in person." error={errors.password?.message}>
               <PasswordInput {...register('password')} autoComplete="new-password" placeholder="At least 8 characters" />
+            </FormField>
+          )}
+          {!editUser && (
+            <FormField label="Email" hint="Optional: for password reset e-mails. They sign in with the username." error={errors.email?.message}>
+              <Input {...register('email')} type="email" />
             </FormField>
           )}
         </div>

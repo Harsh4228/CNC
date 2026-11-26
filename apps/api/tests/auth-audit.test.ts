@@ -106,8 +106,8 @@ describe('auth validators', () => {
   })
 
   test('user create / update schemas strip mass-assignment fields', () => {
-    const c = validators.createUserSchema.parse({ email: ' A@B.CO ', password: 'mill shift 7', role: 'OPERATOR', passwordHash: 'x', isActive: false, mustChangePassword: false })
-    expect(c).toEqual({ email: 'a@b.co', password: 'mill shift 7', role: 'OPERATOR' })
+    const c = validators.createUserSchema.parse({ employeeId: uuidA, email: ' A@B.CO ', password: 'mill shift 7', role: 'QUALITY', passwordHash: 'x', isActive: false, mustChangePassword: false })
+    expect(c).toEqual({ employeeId: uuidA, email: 'a@b.co', password: 'mill shift 7', role: 'QUALITY' })
     const u = validators.updateUserSchema.parse({ role: 'ADMIN', email: 'evil@x.co', passwordHash: 'x', mustChangePassword: false, isActive: 'false' })
     expect(u).toEqual({ role: 'ADMIN', isActive: false })
     expect(validators.userIdParams.safeParse({ id: 'not-a-uuid' }).success).toBe(false)

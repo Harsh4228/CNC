@@ -73,11 +73,22 @@ export const resetPasswordSchema = z.object({ token: resetToken, newPassword: ne
 /** Forced first-login change: only the new password (the initial one was proven at login). */
 export const setInitialPasswordSchema = z.object({ newPassword: password })
 
+/**
+ * Admin → User Management → New user: a login for an employee who has none yet (HR adds people; the username is
+ * their employee ID). Operators sign in on the tablet with a PIN, everyone else with an initial password.
+ */
 export const createUserSchema = z.object({
-  email,
-  password,
+  employeeId: z.string({ required_error: 'Pick the employee this login is for' }).uuid('Pick the employee this login is for'),
   role,
-  employeeId: optUuid.optional(),
+  email: z.preprocess(v => (typeof v === 'string' && !v.trim() ? undefined : v), email.optional()),
+  password: password.optional(),
+  tabletPin: z.string().regex(/^\d{4,6}$/, 'Use 4 to 6 digits').optional(),
+}).superRefine((v, ctx) => {
+  if (v.role === 'OPERATOR') {
+    if (!v.tabletPin) ctx.addIssue({ code: 'custom', path: ['tabletPin'], message: 'Operators sign in with a tablet PIN: enter 4 to 6 digits' })
+  } else if (!v.password) {
+    ctx.addIssue({ code: 'custom', path: ['password'], message: 'Enter the first password' })
+  }
 })
 
 // Only these fields may be changed through user update — never email or passwordHash.

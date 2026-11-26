@@ -2,9 +2,9 @@ import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 // Read-only employee lookup (pickers on production / quality / safety screens). Adding and editing employees,
 // their logins and passwords happens in HR → Employees (modules/hr/employee.controller.ts).
 import { Request, Response, NextFunction } from 'express'
-import { eq, asc } from 'drizzle-orm'
+import { eq, asc, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { employees, shifts } from '@/db/schema'
+import { employees, shifts, users } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { redact, type RedactRules } from '@/utils/visibility'
@@ -24,7 +24,8 @@ export const employeeController = {
         params.isActive !== undefined ? eq(employees.isActive, params.isActive) : undefined,
       ]))
       const result = await paginate(params, employees, where, (limit, offset) =>
-        db.select({ ...employeeCols, shiftName: shifts.name })
+        // hasLogin: Admin → New user offers only employees without a login
+        db.select({ ...employeeCols, shiftName: shifts.name, hasLogin: sql<boolean>`exists (select 1 from ${users} where ${users.employeeId} = ${employees.id})` })
           .from(employees)
           .leftJoin(shifts, eq(employees.shiftId, shifts.id))
           .where(where)

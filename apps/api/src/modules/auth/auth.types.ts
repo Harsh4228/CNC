@@ -8,11 +8,15 @@ export interface LoginInput {
   sharedDevice?: boolean
 }
 
+/** A login for an existing employee (Admin → User Management → New user) */
 export interface CreateUserInput {
-  email: string
-  password: string
+  employeeId: string
   role: Role
-  employeeId?: string | null
+  email?: string
+  /** Everyone but operators: initial password, changed at first sign-in */
+  password?: string
+  /** Operators: tablet PIN */
+  tabletPin?: string
 }
 
 export interface UpdateUserInput {

@@ -1,5 +1,6 @@
 // Account logic shared by the auth and user-management handlers (controllers/) and by other modules
 // (app.ts login rate limiter, HR employee logins).
+import crypto from 'crypto'
 import { and, eq, ne } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { users, employees } from '@/db/schema'
@@ -57,6 +58,28 @@ export const setInitialPassword = async (tx: Db, userId: string, password: strin
   if (!user) throw new AppError('User not found', 404)
   await revokeUserSessions(tx, userId, 'PASSWORD_RESET')
   return user
+}
+
+/**
+ * What a new login stores. An operator never uses a password (they sign in on the tablet with a PIN), so a random
+ * one nobody knows is kept and there is nothing to change; everyone else gets an initial password to change.
+ */
+export const loginSecrets = async (loginRole: string, password?: string, tabletPin?: string) => loginRole === 'OPERATOR'
+  ? {
+      passwordHash: await hashPassword(crypto.randomBytes(24).toString('base64url')),
+      mustChangePassword: false,
+      tabletPin: await hashPassword(tabletPin!),
+    }
+  : { passwordHash: await hashPassword(password!), mustChangePassword: true, tabletPin: undefined }
+
+/**
+ * The login ↔ employee link is kept on both rows (users.employee_id and employees.user_id — the tablet signs in
+ * through the second). Every place that links or unlinks a login calls this, so the two never disagree.
+ */
+export const linkEmployee = async (tx: Db, userId: string, employeeId: string | null) => {
+  await tx.update(employees).set({ userId: null })
+    .where(and(eq(employees.userId, userId), employeeId ? ne(employees.id, employeeId) : undefined))
+  if (employeeId) await tx.update(employees).set({ userId }).where(eq(employees.id, employeeId))
 }
 
 /** Who is managing accounts (Admin → Users) */

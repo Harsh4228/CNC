@@ -10,7 +10,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { forgetUser, revokeUserSessions } from '../session'
 import { auditSafely } from '../audit'
 import {
-  safeUserColumns, setInitialPassword, assertEmployeeFree, assertMayManageAccount, findUserById,
+  safeUserColumns, setInitialPassword, assertEmployeeFree, assertMayManageAccount, findUserById, linkEmployee, loginSecrets,
 } from '../accounts'
 import type { CreateUserInput, UpdateUserInput, ListUsersParams } from '../auth.types'
 import { assertUserSeat } from '@/platform/limits'
@@ -23,33 +23,48 @@ const accountActor = (req: Request) => ({ userId: req.user!.userId, role: req.us
 /** Admin → User Management (also reached through /auth/users). */
 export const userController = {
   /** Admin → User Management (email logins, e.g. office staff). The password is initial: changed at first login. */
+  /**
+   * A login for an employee who has none yet — the same login HR → Employees → Create Login makes: the username is
+   * the employee ID, operators get a tablet PIN, everyone else an initial password changed at first sign-in.
+   * People are added in HR first; a login never exists without its employee.
+   */
   createUser: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const input: CreateUserInput = req.body
       const actor = accountActor(req)
       await assertMayManageAccount(actor, undefined, input.role)
-      const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
-      if (existing) throw new AppError('Email already in use', 409)
-      await assertEmployeeFree(input.employeeId)
-      await assertUserSeat(db)
+      const [emp] = await db.select({ id: employees.id, code: employees.code, isActive: employees.isActive })
+        .from(employees).where(eq(employees.id, input.employeeId)).limit(1)
+      if (!emp) throw new AppError('Employee not found', 404)
+      if (!emp.isActive) throw new AppError('This employee is inactive — activate them in HR → Employees first', 422)
+      await assertEmployeeFree(emp.id)
+      const username = emp.code.trim().toUpperCase()
+      const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.username, username)).limit(1)
+      if (taken) throw new AppError(`Username ${username} is already used by another login`, 409)
+      if (input.email) {
+        const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
+        if (existing) throw new AppError('Email already in use', 409)
+      }
+      const secrets = await loginSecrets(input.role, input.password, input.tabletPin)
 
-      const passwordHash = await hashPassword(input.password)
-      const [user] = await db
-        .insert(users)
-        .values({
-          email: input.email,
-          passwordHash,
-          role: input.role,
-          employeeId: input.employeeId ?? null,
-          mustChangePassword: true,
-        })
-        .returning(safeUserColumns)
+      const user = await db.transaction(async (tx) => {
+        await assertUserSeat(tx)
+        const [created] = await tx.insert(users)
+          .values({
+            username, email: input.email ?? null, passwordHash: secrets.passwordHash, mustChangePassword: secrets.mustChangePassword,
+            role: input.role, employeeId: emp.id,
+          })
+          .returning(safeUserColumns)
+        await linkEmployee(tx, created.id, emp.id)
+        if (secrets.tabletPin) await tx.update(employees).set({ tabletPin: secrets.tabletPin }).where(eq(employees.id, emp.id))
+        return created
+      })
 
       await auditSafely({
         userId: actor.userId, action: 'USER_CREATED', entityType: 'user', entityId: user.id, ipAddress: actor.ip,
-        newValues: { email: user.email, role: user.role, employeeId: user.employeeId },
+        newValues: { username, email: user.email, role: user.role, employeeId: emp.id },
       })
-      success(res, user, 'User created', 201)
+      success(res, user, `Login created — username ${username}`, 201)
     } catch (err) { next(err) }
   },
 
@@ -115,11 +130,16 @@ export const userController = {
       // Re-activating a login takes a place of the plan's user limit
       if (data.isActive === true && before && !before.isActive) await assertUserSeat(db)
 
-      const [user] = await db
-        .update(users)
-        .set({ ...data, updatedAt: new Date() })
-        .where(eq(users.id, id))
-        .returning(safeUserColumns)
+      const [user] = await db.transaction(async (tx) => {
+        const rows = await tx
+          .update(users)
+          .set({ ...data, updatedAt: new Date() })
+          .where(eq(users.id, id))
+          .returning(safeUserColumns)
+        // Linking / unlinking an employee: both rows change together (the tablet signs in through employees.user_id)
+        if (rows[0] && data.employeeId !== undefined) await linkEmployee(tx, id, data.employeeId ?? null)
+        return rows
+      })
 
       if (!user) throw new AppError('User not found', 404)
       // A role change needs no sign-out: the next request sees it (middleware/auth.ts) and the browser renews its token

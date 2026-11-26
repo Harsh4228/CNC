@@ -5,7 +5,6 @@ import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 // Only an Admin may create, re-role, reset or deactivate Admin / HR accounts.
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, desc, asc, sql } from 'drizzle-orm'
-import crypto from 'crypto'
 import { db } from '@/config/database'
 import {
   employees, users, shifts, machines, operations, employeeCertifications, jobCards, routingOperations,
@@ -16,7 +15,7 @@ import { success } from '@/utils/response'
 import { redact, type RedactRules } from '@/utils/visibility'
 import { employeeCols, certCols, type CertificationInsert } from '@/modules/master/master.types'
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n, pct } from '@/modules/master/master.helpers'
-import { setInitialPassword } from '@/modules/auth/accounts'
+import { setInitialPassword, loginSecrets } from '@/modules/auth/accounts'
 import { revokeUserSessions, forgetUser } from '@/modules/auth/session'
 import { auditInTx, auditSafely } from '@/modules/auth/audit'
 import { hashPassword } from '@/utils/password'
@@ -35,17 +34,6 @@ const loginCols = {
   hasTabletPin: sql<boolean>`${employees.tabletPin} is not null`,
 }
 
-/**
- * What a new login stores. An operator never uses a password (they sign in on the tablet with a PIN), so a random
- * one nobody knows is kept and there is nothing to change; everyone else gets HR's initial password.
- */
-const loginSecrets = async (loginRole: string, password?: string, tabletPin?: string) => loginRole === 'OPERATOR'
-  ? {
-      passwordHash: await hashPassword(crypto.randomBytes(24).toString('base64url')),
-      mustChangePassword: false,
-      tabletPin: await hashPassword(tabletPin!),
-    }
-  : { passwordHash: await hashPassword(password!), mustChangePassword: true, tabletPin: undefined }
 
 const withLogin = <T extends { userId: string | null; username: string | null; role: Role | null; loginActive: boolean | null; mustChangePassword: boolean | null; hasTabletPin: boolean }>(row: T) => {
   const { userId, username, role: loginRole, loginActive, mustChangePassword, hasTabletPin, ...employee } = row

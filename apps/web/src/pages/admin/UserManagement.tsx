@@ -92,7 +92,7 @@ export default function UserManagement() {
       id: 'employee', header: 'Employee', size: 130, accessorFn: (u) => u.employeeCode ?? '',
       cell: ({ row: { original: u } }) => (u.employeeCode
         ? <span className="font-mono text-sm">{u.employeeCode}</span>
-        : <span className="text-xs text-muted-foreground">Not linked</span>),
+        : <Badge variant="warning" className="text-xs" title="Edit the login and pick the employee: every login belongs to an employee">No employee linked</Badge>),
     },
     {
       accessorKey: 'email', header: 'Email', size: 220,
