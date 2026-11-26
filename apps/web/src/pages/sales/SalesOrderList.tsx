@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -14,6 +15,7 @@ import { cn } from '@/lib/utils'
 import type { SalesOrder } from '@/types'
 
 export default function SalesOrderList() {
+  const del = usePermanentDelete('sales-orders', { document: true })
   const tableQuery = useTableQuery('pages-sales-sales-order-list')
 
 
@@ -114,7 +116,8 @@ export default function SalesOrderList() {
 
         searchPlaceholder="Search orders..."
         onRowClick={(row) => navigate(`/sales/orders/${row.id}`)}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

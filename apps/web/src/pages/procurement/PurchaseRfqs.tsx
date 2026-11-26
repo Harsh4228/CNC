@@ -1,4 +1,5 @@
 // Procurement → Purchase RFQs: requests for rates sent to several vendors; open one to enter answers and compare.
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -15,6 +16,7 @@ import { formatDate } from '@/lib/utils'
 interface Row { id: string; rfqNo: string; title: string; replyBy: string | null; status: string; createdAt: string; lineCount: number; vendorCount: number; repliedCount: number }
 
 export default function PurchaseRfqs() {
+  const del = usePermanentDelete('purchase-rfqs', { document: true })
   const navigate = useNavigate()
   const { canEdit } = usePermissions()
   const editable = canEdit('procurement')
@@ -54,7 +56,8 @@ export default function PurchaseRfqs() {
         searchable
         searchPlaceholder="Search RFQ…"
         emptyMessage={editable ? 'No RFQs yet. Press "New RFQ" at the top.' : 'No RFQs yet.'}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

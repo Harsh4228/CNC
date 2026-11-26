@@ -1,4 +1,5 @@
 // Procurement → Debit notes: notes to vendors for rejected material, short supply or a rate above the PO.
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -20,6 +21,7 @@ import { DEBIT_REASONS, serverMessage, type DebitReason } from '@/lib/gstNotes'
 interface Row { id: string; noteNo: string; noteDate: string; reason: DebitReason; totalAmount: string; status: string; vendorName: string; grnNo: string | null }
 
 export default function DebitNotes() {
+  const del = usePermanentDelete('debit-notes', { document: true })
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { can, canEdit } = usePermissions()
@@ -86,7 +88,8 @@ export default function DebitNotes() {
         searchable
         searchPlaceholder="Search note or vendor…"
         emptyMessage={editable ? 'No debit notes yet. Press "New debit note" at the top.' : 'No debit notes yet.'}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
       <ConfirmDialog
         open={!!issueRow}
         onOpenChange={(o) => !o && setIssueRow(null)}

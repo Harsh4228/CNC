@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useState } from 'react'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
@@ -17,6 +18,7 @@ import { Package, CheckCircle } from 'lucide-react'
 import { apiMessage } from '@/lib/errors'
 
 export default function FixtureAssets() {
+  const del = usePermanentDelete('fixtures')
   const tableQuery = useTableQuery('pages-toolroom-fixture-assets')
 
 
@@ -79,7 +81,7 @@ export default function FixtureAssets() {
         <KPICard title="In Maintenance" value={maintenance} icon={Wrench} color="yellow" />
       </div>
 
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => toolroomApi.getFixtures({ ...params }))}
+      <DataTable<any, unknown> error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => toolroomApi.getFixtures({ ...params }))}
         columns={columns}
         data={allItems}
         isLoading={isLoading}
@@ -88,7 +90,8 @@ export default function FixtureAssets() {
         searchable
 
         searchPlaceholder="Search fixtures..."
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
 
       <ConfirmDialog
         open={!!deleteId}

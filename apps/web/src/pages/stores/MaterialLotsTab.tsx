@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { LotCertificate } from '@/components/stores/LotCertificate'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
@@ -50,6 +51,7 @@ type StatusForm = { status: string }
 
 /** Material lots: receipts, status and adjustments. The "Material lots" tab of Stores → Stock. */
 export function MaterialLotsTab() {
+  const del = usePermanentDelete('material-lots', { document: true })
   const tableQuery = useTableQuery('pages-stores-material-lots-tab')
 
   const qc = useQueryClient()
@@ -210,7 +212,8 @@ export function MaterialLotsTab() {
         searchable
 
         searchPlaceholder="Search by lot no, material..."
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
 
       {/* Adjust Stock Modal */}
       <Modal

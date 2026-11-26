@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -70,6 +71,7 @@ type SelectedJc = {
 }
 
 export default function MaterialIssuance() {
+  const del = usePermanentDelete('material-issues', { document: true })
   const tableQuery = useTableQuery('pages-stores-material-issuance')
 
 
@@ -254,7 +256,8 @@ export default function MaterialIssuance() {
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
         {...tableQuery.tableProps}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
 
       {/* ── Issue Material Modal ─────────────────────────────────────────── */}
       <Modal

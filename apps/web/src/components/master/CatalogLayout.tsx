@@ -51,6 +51,8 @@ interface CatalogLayoutProps {
   /** Shown on the right while nothing is open */
   emptyDetail: React.ReactNode
   children?: React.ReactNode
+  /** Tick boxes on the cards (permanent delete, components/shared/PermanentDelete) and its button */
+  selection?: { isSelected: (id: string) => boolean; toggle: (id: string) => void; button: React.ReactNode }
 }
 
 const chipClass = (on: boolean) => cn(
@@ -59,7 +61,7 @@ const chipClass = (on: boolean) => cn(
 )
 
 export function CatalogLayout({
-  title, description, breadcrumbs, action, noun, basePath, entries, chips, isLoading, error, selectedId, detailOpen, emptyDetail, children,
+  title, description, breadcrumbs, action, noun, basePath, entries, chips, isLoading, error, selectedId, detailOpen, emptyDetail, children, selection,
 }: CatalogLayoutProps) {
   const [search, setSearch] = useState('')
   const [showInactive, setShowInactive] = useState(false)
@@ -156,7 +158,16 @@ export function CatalogLayout({
                 {entries.length === 0 ? `No ${noun}s yet.` : `No ${noun}s match the search and filters.`}
               </p>
             )}
-            {!isLoading && !error && visible.map((e) => <CatalogCard key={e.id} entry={e} basePath={basePath} selected={e.id === selectedId} />)}
+            {selection?.button && <div className="flex justify-end">{selection.button}</div>}
+            {!isLoading && !error && visible.map((e) => selection?.button
+              ? (
+                <div key={e.id} className="flex items-center gap-2">
+                  <input type="checkbox" className="h-4 w-4 shrink-0" aria-label={`Select ${e.code} ${e.name}`}
+                    checked={selection.isSelected(e.id)} onChange={() => selection.toggle(e.id)} />
+                  <div className="min-w-0 flex-1"><CatalogCard entry={e} basePath={basePath} selected={e.id === selectedId} /></div>
+                </div>
+              )
+              : <CatalogCard key={e.id} entry={e} basePath={basePath} selected={e.id === selectedId} />)}
           </div>
         </aside>
 

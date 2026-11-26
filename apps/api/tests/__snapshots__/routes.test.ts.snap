@@ -44,6 +44,8 @@ exports[`routes of every module stay the same 1`] = `
     "PUT /work-timers  handlers=3",
     "GET /modules  handlers=3",
     "PUT /modules  handlers=3",
+    "POST /permanent-delete/preview  handlers=3",
+    "POST /permanent-delete  handlers=4",
   ],
   "auth/auth.routes.ts": [
     "POST /login  handlers=2",

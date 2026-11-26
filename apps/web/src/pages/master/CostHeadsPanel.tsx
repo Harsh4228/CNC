@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { forwardRef, useImperativeHandle, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -21,6 +22,7 @@ export interface CostHeadsPanelHandle {
 
 /** Cost head list (add/edit open their own pages), shown as the "Cost Heads" tab on the Machines page. */
 export const CostHeadsPanel = forwardRef<CostHeadsPanelHandle>(function CostHeadsPanel(_props, ref) {
+  const del = usePermanentDelete('cost-heads')
   const tableQuery = useTableQuery('pages-master-cost-heads-panel')
 
   const qc = useQueryClient()
@@ -79,7 +81,8 @@ export const CostHeadsPanel = forwardRef<CostHeadsPanelHandle>(function CostHead
         searchable
 
         searchPlaceholder="Search cost heads..."
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
       <PasswordConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}

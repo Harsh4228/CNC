@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -18,6 +19,7 @@ import type { Customer } from '@/types'
 import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
 export default function Customers() {
+  const del = usePermanentDelete('customers')
   const tableQuery = useTableQuery('pages-master-customers')
 
 
@@ -129,7 +131,8 @@ export default function Customers() {
 
         searchPlaceholder="Search by name, code…"
         onRowClick={(row) => navigate(`/master/customers/${row.id}`)}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -17,6 +18,7 @@ const DISPOSITION_LABEL: Record<string, string> = {
 }
 
 export default function NCRList() {
+  const del = usePermanentDelete('ncrs', { document: true })
   const tableQuery = useTableQuery('pages-quality-ncrlist')
 
 
@@ -84,7 +86,7 @@ export default function NCRList() {
         breadcrumbs={[{ label: 'Quality' }, { label: 'NCR' }]}
         actions={<Button onClick={() => navigate('/quality/ncr/new')}><Plus className="mr-2 h-4 w-4" />New NCR</Button>}
       />
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => qualityApi.getNCRs({ ...params }))}
+      <DataTable<any, unknown> error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => qualityApi.getNCRs({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
@@ -93,7 +95,8 @@ export default function NCRList() {
         searchable
 
         searchPlaceholder="Search NCRs..."
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

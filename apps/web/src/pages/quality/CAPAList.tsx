@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -11,6 +12,7 @@ import { qualityApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 
 export default function CAPAList() {
+  const del = usePermanentDelete('capas', { document: true })
   const tableQuery = useTableQuery('pages-quality-capalist')
 
 
@@ -70,7 +72,7 @@ export default function CAPAList() {
         breadcrumbs={[{ label: 'Quality' }, { label: 'CAPA' }]}
         actions={<Button onClick={() => navigate('/quality/capa/new')}><Plus className="mr-2 h-4 w-4" />New CAPA</Button>}
       />
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => qualityApi.getCAPAs({ ...params }))}
+      <DataTable<any, unknown> error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => qualityApi.getCAPAs({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
@@ -79,7 +81,8 @@ export default function CAPAList() {
         searchable
 
         searchPlaceholder="Search CAPAs..."
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

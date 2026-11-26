@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -18,6 +19,7 @@ import type { Quotation, QuotationStatus } from '@/types'
 const QUOTATION_STATUSES: QuotationStatus[] = ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'SUPERSEDED']
 
 export default function QuotationList() {
+  const del = usePermanentDelete('quotations', { document: true })
   const tableQuery = useTableQuery('pages-sales-quotation-list')
 
 
@@ -109,7 +111,7 @@ export default function QuotationList() {
         searchable
 
         searchPlaceholder="Search quotations..."
-        toolbar={
+        toolbar={<>{
           <Select value={status} onValueChange={(v) => { setStatus(v); tableQuery.resetPage() }}>
             <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -117,9 +119,10 @@ export default function QuotationList() {
               {QUOTATION_STATUSES.map(s => <SelectItem key={s} value={s}>{s.charAt(0) + s.slice(1).toLowerCase()}</SelectItem>)}
             </SelectContent>
           </Select>
-        }
+        }{del.button}</>}
         onRowClick={(row) => navigate(`/sales/quotations/${row.id}`)}
-      />
+       {...del.tableProps}/>
+      {del.dialog}
       <QuoteSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   )

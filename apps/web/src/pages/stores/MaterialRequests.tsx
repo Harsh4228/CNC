@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 // Stores → Material Requests: what the shop floor asked for. Check it, change the material / quantity / lot if
 // needed and Issue (the stock comes out of the lot now), or Reject with a reason the operator sees.
 import { useEffect, useState } from 'react'
@@ -48,7 +49,8 @@ export default function MaterialRequests() {
     queryFn: () => storesApi.getMaterialRequests({ status: filter === 'ALL' ? undefined : filter, search: search || undefined, pageSize: 200 }),
     refetchInterval: 20_000,
   })
-  const rows = data?.items ?? []
+  const rows: MaterialRequest[] = data?.items ?? []
+  const del = usePermanentDelete<MaterialRequest>('material-requests', { document: true })
   const count = (f: Filter) => !summary ? null : f === 'ALL' ? Object.values(summary).reduce((a, b) => a + b, 0) : summary[f]
 
   return (
@@ -77,6 +79,7 @@ export default function MaterialRequests() {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Request no, material, WO, operator…" className="pl-9" />
         </div>
       </div>
+      {del.button && <div className="flex justify-end">{del.button}</div>}
 
       {isLoading ? <MachineLoader label="Loading requests..." />
         : isError && !data ? (
@@ -93,12 +96,20 @@ export default function MaterialRequests() {
           </div>
         ) : (
           <div className="grid gap-3 xl:grid-cols-2">
-            {rows.map((r) => (
-              <RequestRow key={r.id} r={r} canDecide={canDecide} onIssue={() => setIssueFor(r)} onReject={() => setRejectFor(r)} />
-            ))}
+            {rows.map((r) => {
+              const row = <RequestRow key={r.id} r={r} canDecide={canDecide} onIssue={() => setIssueFor(r)} onReject={() => setRejectFor(r)} />
+              return del.button ? (
+                <div key={r.id} className="flex items-start gap-2">
+                  <input type="checkbox" className="mt-5 h-4 w-4 shrink-0" aria-label={`Select ${r.requestNo}`}
+                    checked={del.selection.isSelected(r.id)} onChange={() => del.selection.toggle(r)} />
+                  <div className="min-w-0 flex-1">{row}</div>
+                </div>
+              ) : row
+            })}
           </div>
         )}
 
+      {del.dialog}
       {issueFor && <IssueDialog request={issueFor} onClose={() => setIssueFor(null)} />}
       {rejectFor && <RejectDialog request={rejectFor} onClose={() => setRejectFor(null)} />}
     </div>

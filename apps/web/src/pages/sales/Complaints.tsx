@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -12,6 +13,7 @@ import { salesApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 
 export default function Complaints() {
+  const del = usePermanentDelete('complaints', { document: true })
   const tableQuery = useTableQuery('pages-sales-complaints')
 
 
@@ -51,7 +53,7 @@ export default function Complaints() {
         breadcrumbs={[{ label: 'Sales' }, { label: 'Complaints' }]}
         actions={<Button onClick={() => navigate('/sales/complaints/new')}><Plus className="mr-2 h-4 w-4" />Report Complaint</Button>}
       />
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => salesApi.getComplaints({ ...params }))}
+      <DataTable<any, unknown> error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => salesApi.getComplaints({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}
@@ -59,7 +61,8 @@ export default function Complaints() {
         {...tableQuery.tableProps}
         searchable
 
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

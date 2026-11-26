@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useMemo } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -29,6 +30,7 @@ export default function CuttingInserts() {
   })
   const inserts = useMemo<CuttingInsert[]>(() => data?.items ?? [], [data])
 
+  const del = usePermanentDelete<CuttingInsert>('cutting-inserts')
   const entries = useMemo<CatalogEntry[]>(() => inserts.map((i) => ({
     id: i.id,
     code: i.code,
@@ -52,6 +54,7 @@ export default function CuttingInserts() {
       noun="insert"
       basePath="/master/cutting-inserts"
       entries={entries}
+      selection={{ isSelected: del.selection.isSelected, toggle: (rowId: string) => { const r = inserts.find((x) => x.id === rowId); if (r) del.selection.toggle(r) }, button: del.button }}
       chips={CHIPS}
       isLoading={isLoading}
       error={error ? 'Could not load the inserts.' : undefined}
@@ -62,6 +65,7 @@ export default function CuttingInserts() {
       {isNew && <InsertForm key="new" editing={null} />}
       {id && editing && <InsertForm key={editing.id} editing={editing} />}
       {id && !editing && (isLoading ? <MachineLoader label="Loading insert..." /> : <p className="p-6 text-sm text-muted-foreground">Insert not found.</p>)}
+      {del.dialog}
     </CatalogLayout>
   )
 }

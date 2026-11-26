@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
@@ -23,6 +24,7 @@ type Form = { name: string; ratePerKg: string; isActive: boolean }
 
 /** The kinds of scrap you keep (MS, SS, brass…) and the price per kg each one is worth. Materials point at one of these. */
 export default function ScrapTypes() {
+  const del = usePermanentDelete('scrap-types')
   const qc = useQueryClient()
   const canManage = usePermissions().can('scrap.manage')
   const [editing, setEditing] = useState<Row | 'new' | null>(null)
@@ -68,7 +70,8 @@ export default function ScrapTypes() {
         breadcrumbs={[{ label: 'Scrap' }, { label: 'Types' }]}
         actions={canManage && <Button onClick={() => open('new')}><Plus className="mr-2 h-4 w-4" />New scrap type</Button>}
       />
-      <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-scrap-scrap-types" columns={columns} data={data ?? []} isLoading={isLoading} />
+      <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-scrap-scrap-types" columns={columns} data={data ?? []} isLoading={isLoading}  {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
 
       <Modal
         open={!!editing}

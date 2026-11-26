@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useState } from 'react'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery } from '@tanstack/react-query'
@@ -28,6 +29,7 @@ type GrnRow = {
 }
 
 export default function GoodsReceipt() {
+  const del = usePermanentDelete('goods-receipts', { document: true })
   const tableQuery = useTableQuery('pages-procurement-goods-receipt')
 
 
@@ -118,7 +120,8 @@ export default function GoodsReceipt() {
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
         {...tableQuery.tableProps}
         searchPlaceholder="Search GRNs..."
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
 
       {/* GRN Detail Modal */}
       <Modal

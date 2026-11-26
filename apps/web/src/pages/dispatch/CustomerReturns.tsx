@@ -1,4 +1,5 @@
 // Dispatch → Customer returns: goods sent back by customers. Open = waiting for the inspection decision.
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -15,6 +16,7 @@ import { formatDate } from '@/lib/utils'
 interface Row { id: string; returnNo: string; receivedAt: string; status: string; customerRef: string | null; customerName: string; dnNo: string; pieces: number }
 
 export default function CustomerReturns() {
+  const del = usePermanentDelete('customer-returns', { document: true })
   const navigate = useNavigate()
   const { canEdit } = usePermissions()
   const editable = canEdit('dispatch')
@@ -61,7 +63,8 @@ export default function CustomerReturns() {
         searchable
         searchPlaceholder="Search return, customer or dispatch note…"
         emptyMessage={editable ? 'No returns. When a customer sends goods back, press "Receive return" at the top.' : 'No returns.'}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

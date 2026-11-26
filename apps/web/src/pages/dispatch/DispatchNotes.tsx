@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -16,6 +17,7 @@ import type { DispatchNote } from '@/types'
 import { apiMessage } from '@/lib/errors'
 
 export default function DispatchNotes() {
+  const del = usePermanentDelete('dispatch-notes', { document: true })
   const tableQuery = useTableQuery('pages-dispatch-dispatch-notes')
 
 
@@ -78,7 +80,8 @@ export default function DispatchNotes() {
         searchable
 
         searchPlaceholder="Search dispatch notes..."
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
 
       <ConfirmDialog
         open={!!dispatchId}

@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useMemo } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -25,6 +26,7 @@ export default function Tools() {
   })
   const tools = useMemo<Tool[]>(() => data?.items ?? [], [data])
 
+  const del = usePermanentDelete<Tool>('tools')
   const entries = useMemo<CatalogEntry[]>(() => tools.map((t) => ({
     id: t.id,
     code: t.code,
@@ -56,6 +58,7 @@ export default function Tools() {
       noun="tool"
       basePath="/master/tools"
       entries={entries}
+      selection={{ isSelected: del.selection.isSelected, toggle: (rowId: string) => { const r = tools.find((x) => x.id === rowId); if (r) del.selection.toggle(r) }, button: del.button }}
       chips={chips}
       isLoading={isLoading}
       error={error ? 'Could not load the tools.' : undefined}
@@ -66,6 +69,7 @@ export default function Tools() {
       {isNew && <ToolForm key="new" editing={null} typesInUse={typesInUse} />}
       {id && editing && <ToolForm key={editing.id} editing={editing} typesInUse={typesInUse} />}
       {id && !editing && (isLoading ? <MachineLoader label="Loading tool..." /> : <p className="p-6 text-sm text-muted-foreground">Tool not found.</p>)}
+      {del.dialog}
     </CatalogLayout>
   )
 }

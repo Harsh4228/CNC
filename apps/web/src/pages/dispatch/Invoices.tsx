@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useState } from 'react'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
@@ -22,6 +23,7 @@ import { apiMessage } from '@/lib/errors'
 type WithIrn = { irn?: string | null; irnCancelledAt?: string | null }
 
 export default function Invoices() {
+  const del = usePermanentDelete('invoices', { document: true })
   const tableQuery = useTableQuery('pages-dispatch-invoices')
 
 
@@ -126,7 +128,8 @@ export default function Invoices() {
         searchable
 
         searchPlaceholder="Search invoices..."
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
 
       <EinvoiceDialog target={einvoice} onClose={() => setEinvoice(null)} />
       <ConfirmDialog

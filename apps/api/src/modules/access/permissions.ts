@@ -200,6 +200,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: 'admin.users', label: 'Manage users (create, change role, reset password, deactivate)', defaults: [] },
       { key: 'admin.audit', label: 'View audit logs', defaults: [] },
       { key: 'admin.settings', label: 'System settings', defaults: [] },
+      { key: 'admin.permanentDelete', label: 'Delete records permanently (asks for the password; records in use stay)', defaults: [] },
       { key: 'access.manage', label: 'Manage roles & permissions', defaults: [] },
     ],
   },
@@ -212,4 +213,4 @@ export const PERMISSION_KEYS = new Set(ALL_PERMISSIONS.map(p => p.key))
  * A role holding any of these can create users or change roles / permissions. Only an Admin may assign such a
  * role or edit the accounts that have one — otherwise e.g. HR could make itself Admin.
  */
-export const PRIVILEGED_PERMISSIONS = ['admin.users', 'access.manage', 'hr.employees'] as const
+export const PRIVILEGED_PERMISSIONS = ['admin.users', 'access.manage', 'hr.employees', 'admin.permanentDelete'] as const

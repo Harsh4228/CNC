@@ -2,6 +2,7 @@
 // are sent from the work order board), what came back, and a warning when goods near the 1-year limit (after it they
 // count as supplied under GST s.143). "ITC-04": goods sent (table 4) and received back (table 5A) in a period, for the
 // return — export each table to CSV.
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -54,6 +55,7 @@ export default function JobWork() {
 }
 
 function ChallanList() {
+  const del = usePermanentDelete('job-work-challans', { document: true })
   const navigate = useNavigate()
   const { canEdit } = usePermissions()
   const editable = canEdit('production')
@@ -140,7 +142,8 @@ function ChallanList() {
         searchable
         searchPlaceholder="Search challan, vendor or item…"
         emptyMessage="No job-work challans yet. They are made when pieces are sent to a vendor from a work order's board."
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
       <EditChallanDialog challan={editing} onClose={() => setEditing(null)} />
       <OpeningChallanDialog open={adding} onClose={() => setAdding(false)} />
       <ReceiveChallanDialog challan={receiving} onClose={() => setReceiving(null)} />

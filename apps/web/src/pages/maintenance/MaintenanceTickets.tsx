@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -19,6 +20,7 @@ const TICKET_TYPE_LABELS: Record<string, string> = {
 }
 
 export default function MaintenanceTickets() {
+  const del = usePermanentDelete('maintenance-tickets', { document: true })
   const tableQuery = useTableQuery('pages-maintenance-maintenance-tickets')
 
 
@@ -99,7 +101,7 @@ export default function MaintenanceTickets() {
         <KPICard title="Critical Priority" value={critical} icon={AlertTriangle} color="red" />
       </div>
 
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => maintenanceApi.getTickets({ ...params }))}
+      <DataTable<any, unknown> error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => maintenanceApi.getTickets({ ...params }))}
         columns={columns}
         data={allTickets}
         isLoading={isLoading}
@@ -108,7 +110,8 @@ export default function MaintenanceTickets() {
         searchable
 
         searchPlaceholder="Search by ticket number..."
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

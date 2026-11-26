@@ -15,6 +15,8 @@ import { userPhoto } from '@/modules/auth/userPhoto'
 import { setupStatus } from './setupStatus'
 import { firstWeekStatus } from './firstWeek'
 import { loadSampleData, removeSampleData, sampleDataLoaded } from './sampleData'
+import { permanentDeleteController, permanentDeleteSchema } from './permanentDelete'
+import { requirePasswordConfirmation } from '@/middleware/confirmPassword'
 import { resetMfaForUser } from '@/modules/auth/mfa'
 import { assertMayManageAccount } from '@/modules/auth/accounts'
 import { validate } from '@/middleware/validate'
@@ -110,5 +112,9 @@ router.put('/work-timers', settings, validate({ body: saveWorkTimersSchema }), a
 // Module Toggles
 router.get('/modules', settings, validate({ query: emptyQuery }), modules.get)
 router.put('/modules', settings, validate({ body: updateModulesSchema }), modules.update)
+
+// Permanent delete of one or many records of a list (Admin; password again; records in use are kept)
+router.post('/permanent-delete/preview', requirePermission('admin.permanentDelete'), validate({ body: permanentDeleteSchema }), permanentDeleteController.preview)
+router.post('/permanent-delete', requirePermission('admin.permanentDelete'), requirePasswordConfirmation, validate({ body: permanentDeleteSchema }), permanentDeleteController.run)
 
 export default router

@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -17,6 +18,7 @@ import { apiMessage } from '@/lib/errors'
 
 
 export default function Vendors() {
+  const del = usePermanentDelete('vendors')
   const tableQuery = useTableQuery('pages-master-vendors')
 
 
@@ -125,7 +127,8 @@ export default function Vendors() {
 
         searchPlaceholder="Search vendors..."
         onRowClick={(row) => navigate(`/master/vendors/${row.id}`)}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

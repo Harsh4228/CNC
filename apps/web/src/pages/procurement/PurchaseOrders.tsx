@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -24,6 +25,7 @@ type PoRow = {
 }
 
 export default function PurchaseOrders() {
+  const del = usePermanentDelete('purchase-orders', { document: true })
   const tableQuery = useTableQuery('pages-procurement-purchase-orders')
 
 
@@ -111,7 +113,8 @@ export default function PurchaseOrders() {
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
         {...tableQuery.tableProps}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

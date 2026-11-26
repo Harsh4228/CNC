@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -58,6 +59,7 @@ export default function WorkOrders() {
   const [status, setStatus] = useState<Chip>('ALL')
   const [releasing, setReleasing] = useState<WORow | null>(null)
   const [planning, setPlanning] = useState<WORow | null>(null)
+  const del = usePermanentDelete<WORow>('work-orders', { document: true })
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
     queryKey: ['work-orders', status, ...tableQuery.queryKey],
@@ -122,9 +124,12 @@ export default function WorkOrders() {
         ))}
       </div>
 
-      <div className="relative max-w-md">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search WO no., item code or name…" className="pl-9" aria-label="Search work orders" />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="relative w-full max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search WO no., item code or name…" className="pl-9" aria-label="Search work orders" />
+        </div>
+        {del.button}
       </div>
 
       {isLoading && !data ? (
@@ -140,15 +145,24 @@ export default function WorkOrders() {
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {allWOs.map((wo) => (
-            <WorkOrderCard
-              key={wo.id}
-              wo={wo}
-              onOpen={() => navigate(`/production/work-orders/${wo.id}`)}
-              onRelease={canEdit && wo.status === 'PLANNED' ? () => setReleasing(wo) : undefined}
-              onPlan={canEdit && ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'].includes(wo.status) ? () => setPlanning(wo) : undefined}
-            />
-          ))}
+          {allWOs.map((wo) => {
+            const card = (
+              <WorkOrderCard
+                key={wo.id}
+                wo={wo}
+                onOpen={() => navigate(`/production/work-orders/${wo.id}`)}
+                onRelease={canEdit && wo.status === 'PLANNED' ? () => setReleasing(wo) : undefined}
+                onPlan={canEdit && ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'].includes(wo.status) ? () => setPlanning(wo) : undefined}
+              />
+            )
+            return del.button ? (
+              <div key={wo.id} className="flex items-start gap-2">
+                <input type="checkbox" className="mt-4 h-4 w-4 shrink-0" aria-label={`Select ${wo.woNo}`}
+                  checked={del.selection.isSelected(wo.id)} onChange={() => del.selection.toggle(wo)} />
+                <div className="min-w-0 flex-1">{card}</div>
+              </div>
+            ) : card
+          })}
         </div>
       )}
 
@@ -163,6 +177,7 @@ export default function WorkOrders() {
         </div>
       )}
 
+      {del.dialog}
       <PlanMachinesDialog woId={planning?.id ?? null} open={!!planning} onClose={() => setPlanning(null)} />
 
       <ConfirmDialog

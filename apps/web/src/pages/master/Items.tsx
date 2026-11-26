@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -14,6 +15,7 @@ import type { Item } from '@/types'
 import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
 export default function Items() {
+  const del = usePermanentDelete('items')
   const tableQuery = useTableQuery('pages-master-items')
 
 
@@ -72,7 +74,8 @@ export default function Items() {
 
         searchPlaceholder="Search items..."
         onRowClick={(row) => navigate(`/master/items/${row.id}`)}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

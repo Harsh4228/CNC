@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -14,6 +15,7 @@ import type { Gauge } from '@/types'
 import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
 export default function Gauges() {
+  const del = usePermanentDelete('gauges')
   const tableQuery = useTableQuery('pages-master-gauges')
 
 
@@ -59,7 +61,8 @@ export default function Gauges() {
         {...tableQuery.tableProps}
         searchable
 
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

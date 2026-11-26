@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 /**
  * Setting Approval Report (F-QA-11): first-off / setting approval before production.
@@ -64,6 +65,7 @@ async function printReport(sa: SADetail | null, ctx: PrintContext) {
 }
 
 export default function SettingApprovalReport() {
+  const del = usePermanentDelete('setting-approvals', { document: true })
   const tableQuery = useTableQuery('pages-quality-setting-approval-report')
   const { user } = useAuth()
   const printCtx: PrintContext = {
@@ -197,7 +199,8 @@ export default function SettingApprovalReport() {
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
         {...tableQuery.tableProps}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
 
       {/* View / Approval Modal */}
       <Modal open={!!viewItem} onOpenChange={(o) => !o && setViewItem(null)} title={`Setting Approval: ${viewItem?.approvalNo}`} size="lg">

@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -32,6 +33,7 @@ interface SafetyIncident {
 const INCIDENT_TYPES = ['INJURY', 'NEAR_MISS', 'PROPERTY_DAMAGE', 'FIRE', 'CHEMICAL']
 
 export default function SafetyIncidents() {
+  const del = usePermanentDelete('safety-incidents', { document: true })
   const tableQuery = useTableQuery('pages-safety-safety-incidents')
 
 
@@ -164,7 +166,8 @@ export default function SafetyIncidents() {
         isLoading={isLoading}
         pagination={{ page: data?.page ?? tableQuery.params.page, limit: data?.pageSize ?? 20, total: data?.total ?? 0, totalPages: Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 20)) }}
         {...tableQuery.tableProps}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

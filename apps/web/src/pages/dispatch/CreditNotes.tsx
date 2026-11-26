@@ -1,5 +1,6 @@
 // Dispatch → Credit notes: notes to customers against an invoice. Draft → Issue (the customer owes less on the
 // invoice) → Cancel if needed (the amount goes back on the invoice).
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -25,6 +26,7 @@ interface Row {
 }
 
 export default function CreditNotes() {
+  const del = usePermanentDelete('credit-notes', { document: true })
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { canEdit } = usePermissions()
@@ -105,7 +107,8 @@ export default function CreditNotes() {
         searchable
         searchPlaceholder="Search note, invoice or customer…"
         emptyMessage={editable ? 'No credit notes yet. Press "New credit note" at the top.' : 'No credit notes yet.'}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
       <EinvoiceDialog target={einvoice} onClose={() => setEinvoice(null)} />
       <ConfirmDialog
         open={!!issueRow}

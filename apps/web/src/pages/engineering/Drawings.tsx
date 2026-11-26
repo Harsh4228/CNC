@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useState } from 'react'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
@@ -22,6 +23,7 @@ import { apiMessage } from '@/lib/errors'
 const typeLabel = (t: string) => DRAWING_TYPES.find(x => x.value === t)?.label.split(' ')[0] ?? t
 
 export default function Drawings() {
+  const del = usePermanentDelete('drawings', { document: true })
   const tableQuery = useTableQuery('pages-engineering-drawings')
 
 
@@ -151,7 +153,8 @@ export default function Drawings() {
         searchable
 
         searchPlaceholder="Search by drawing no, title or item..."
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
 
       <UploadDrawingDialog open={!!revise} onOpenChange={(o) => { if (!o) setRevise(null) }} reviseDrawing={revise} />
 

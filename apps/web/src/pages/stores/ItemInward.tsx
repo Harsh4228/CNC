@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useState } from 'react'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
@@ -18,6 +19,7 @@ type Row = {
 }
 
 export default function ItemInward() {
+  const del = usePermanentDelete('item-receipts', { document: true })
   const tableQuery = useTableQuery('pages-stores-item-inward')
 
 
@@ -70,7 +72,8 @@ export default function ItemInward() {
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
         {...tableQuery.tableProps}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
       <Modal open={!!selected} onOpenChange={(o) => { if (!o) setSelected(null) }}
         title={detail ? `Receipt ${detail.receiptNo}` : 'Receipt'} description={detail ? `${detail.party ?? ''} · Challan ${detail.challanNo}` : ''}>
         {detail && (

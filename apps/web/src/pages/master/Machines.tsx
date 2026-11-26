@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { MachineRatesPanel } from './MachineRatesPanel'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useRef, useState } from 'react'
@@ -25,6 +26,7 @@ import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 type Tab = 'machines' | 'rates' | 'cost-heads'
 
 export default function Machines() {
+  const del = usePermanentDelete('machines')
   const tableQuery = useTableQuery('pages-master-machines')
 
 
@@ -107,7 +109,7 @@ export default function Machines() {
 
       searchPlaceholder="Search machines..."
       onRowClick={(row) => navigate(`/master/machines/${row.id}`)}
-    />
+     {...del.tableProps} toolbar={del.button}/>
   )
 
   const headerAction = tab === 'rates' ? undefined : tab === 'cost-heads'
@@ -116,6 +118,7 @@ export default function Machines() {
 
   return (
     <div>
+      {del.dialog}
       <PageHeader
         title="Machines"
         description="Manage machine master data, status and cost heads"

@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -12,6 +13,7 @@ import { formatDate } from '@/lib/utils'
 import type { RFQ } from '@/types'
 
 export default function RFQList() {
+  const del = usePermanentDelete('rfqs', { document: true })
   const tableQuery = useTableQuery('pages-sales-rfqlist')
 
 
@@ -100,7 +102,8 @@ export default function RFQList() {
 
         searchPlaceholder="Search RFQs..."
         onRowClick={(row) => navigate(`/sales/rfq/${row.id}`)}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

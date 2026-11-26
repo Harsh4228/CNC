@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -34,6 +35,7 @@ const EMPTY: Form = { scrapTypeId: '', customerId: '', buyerName: '', buyerPhone
 
 /** Sell scrap — to a customer or to anyone who comes for it. The sale lowers the scrap stock; there is no GST on it. */
 export default function ScrapSales() {
+  const del = usePermanentDelete('scrap-sales', { document: true })
   const tableQuery = useTableQuery('pages-scrap-scrap-sales')
 
 
@@ -94,7 +96,8 @@ export default function ScrapSales() {
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
         {...tableQuery.tableProps}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
 
       <Modal
         open={open}

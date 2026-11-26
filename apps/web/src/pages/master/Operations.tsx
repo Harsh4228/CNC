@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -15,6 +16,7 @@ import type { Operation } from '@/types'
 import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
 export default function Operations() {
+  const del = usePermanentDelete('operations')
   const tableQuery = useTableQuery('pages-master-operations')
 
 
@@ -69,7 +71,8 @@ export default function Operations() {
         {...tableQuery.tableProps}
         searchable
 
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
       <PasswordConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}

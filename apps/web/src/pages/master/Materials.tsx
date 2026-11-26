@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -29,6 +30,7 @@ type MaterialRow = {
 
 
 export default function Materials() {
+  const del = usePermanentDelete('materials')
   const tableQuery = useTableQuery('pages-master-materials')
 
 
@@ -129,7 +131,8 @@ export default function Materials() {
         searchable
 
         searchPlaceholder="Search by name or code..."
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }

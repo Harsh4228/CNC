@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { DataTable } from '@/components/shared/DataTable'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -41,16 +42,18 @@ export default function Shifts() {
   const { canEdit } = usePermissions()
   const mayEdit = canEdit('master/shifts')
   const [editing, setEditing] = useState<ShiftRow | 'new' | null>(null)
+  const del = usePermanentDelete('shifts')
 
   const { data, error: tableReadError0, refetch: retryReadTable0 } = useQuery({ queryKey: ['shifts'], queryFn: masterApi.getShifts })
   const shifts: ShiftRow[] = Array.isArray(data) ? data : (data as { items?: ShiftRow[] } | undefined)?.items ?? []
 
   return (
     <div>
+      {del.dialog}
       <PageHeader title="Shifts" description="The shifts of the plant and the scheduled break of each. The shift reports use these times."
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Shifts' }]}
         actions={mayEdit ? <Button onClick={() => setEditing('new')}><Plus className="mr-2 h-4 w-4" />Add shift</Button> : undefined} />
-      <DataTable<NonNullable<typeof shifts>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-master-shifts-detail-1" data={shifts ?? []} columns={[
+      <DataTable<NonNullable<typeof shifts>[number], unknown> {...del.tableProps} toolbar={del.button} error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-master-shifts-detail-1" data={shifts ?? []} columns={[
           {
               id: 'name', header: "Name", accessorFn: (s) => s?.name, cell: ({ row }) => {
                   const s = row.original;

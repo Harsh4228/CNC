@@ -1,3 +1,4 @@
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -16,6 +17,7 @@ import { useRoleOptions } from './EmployeeForm'
 
 /** HR → Employees: every employee with their login (username = employee ID). */
 export default function Employees() {
+  const del = usePermanentDelete('employees')
   const tableQuery = useTableQuery('pages-hr-employees')
 
 
@@ -84,7 +86,8 @@ export default function Employees() {
 
         searchPlaceholder="Search name, ID or mobile..."
         onRowClick={(row) => navigate(`/hr/employees/${row.id}`)}
-      />
+       {...del.tableProps} toolbar={del.button}/>
+      {del.dialog}
     </div>
   )
 }
