@@ -1,3 +1,4 @@
+import type { EmployeeDetails } from '@/modules/hr/employeeAccounts'
 import type { Role } from '@/db/schema'
 
 export interface LoginInput {
@@ -10,7 +11,8 @@ export interface LoginInput {
 
 /** A login for an existing employee (Admin → User Management → New user) */
 export interface CreateUserInput {
-  employeeId: string
+  employeeId?: string
+  newEmployee?: EmployeeDetails
   role: Role
   email?: string
   /** Everyone but operators: initial password, changed at first sign-in */
@@ -23,6 +25,7 @@ export interface UpdateUserInput {
   role?: Role
   employeeId?: string | null
   isActive?: boolean
+  employee?: Partial<EmployeeDetails>
 }
 
 export interface ListUsersParams {

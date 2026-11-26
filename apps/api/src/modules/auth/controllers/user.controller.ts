@@ -3,7 +3,10 @@ import { Request, Response, NextFunction } from 'express'
 import { and, count, desc, eq, ilike, or, sql, SQL } from 'drizzle-orm'
 import crypto from 'crypto'
 import { db } from '@/config/database'
-import { users, employees, userSessions } from '@/db/schema'
+import { users, employees, userSessions, shifts } from '@/db/schema'
+import { employeeCols } from '@/modules/master/master.types'
+import { createEmployeeWithLogin } from '@/modules/hr/employeeAccounts'
+import { assertEmployeeRole } from '@/modules/hr/roles'
 import { hashPassword, readableTempPassword } from '@/utils/password'
 import { success, paginated } from '@/utils/response'
 import { AppError } from '@/middleware/errorHandler'
@@ -24,28 +27,42 @@ const accountActor = (req: Request) => ({ userId: req.user!.userId, role: req.us
 export const userController = {
   /** Admin → User Management (email logins, e.g. office staff). The password is initial: changed at first login. */
   /**
-   * A login for an employee who has none yet — the same login HR → Employees → Create Login makes: the username is
-   * the employee ID, operators get a tablet PIN, everyone else an initial password changed at first sign-in.
-   * People are added in HR first; a login never exists without its employee.
+   * A login for an employee HR already added who has none yet, or for a new person (their employee record is made
+   * with the login — the same as HR → Add Employee). The username is the employee ID; operators get a tablet PIN,
+   * everyone else an initial password changed at first sign-in. A login never exists without its employee.
    */
   createUser: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const input: CreateUserInput = req.body
       const actor = accountActor(req)
       await assertMayManageAccount(actor, undefined, input.role)
+      if (input.email) {
+        const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
+        if (existing) throw new AppError('Email already in use', 409)
+      }
+      const secrets = await loginSecrets(input.role, input.password, input.tabletPin)
+
+      // New person: employee + login together
+      if (input.newEmployee) {
+        await assertEmployeeRole(db, input.role)
+        const created = await db.transaction(async (tx) => {
+          const r = await createEmployeeWithLogin(tx, input.newEmployee!, input.role, secrets, { userId: actor.userId, ip: actor.ip })
+          if (input.email) await tx.update(users).set({ email: input.email }).where(eq(users.id, r.userId))
+          return r
+        })
+        const user = await findUserById(created.userId)
+        success(res, user, `Employee and login created — username ${created.code}`, 201)
+        return
+      }
+
       const [emp] = await db.select({ id: employees.id, code: employees.code, isActive: employees.isActive })
-        .from(employees).where(eq(employees.id, input.employeeId)).limit(1)
+        .from(employees).where(eq(employees.id, input.employeeId!)).limit(1)
       if (!emp) throw new AppError('Employee not found', 404)
       if (!emp.isActive) throw new AppError('This employee is inactive — activate them in HR → Employees first', 422)
       await assertEmployeeFree(emp.id)
       const username = emp.code.trim().toUpperCase()
       const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.username, username)).limit(1)
       if (taken) throw new AppError(`Username ${username} is already used by another login`, 409)
-      if (input.email) {
-        const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
-        if (existing) throw new AppError('Email already in use', 409)
-      }
-      const secrets = await loginSecrets(input.role, input.password, input.tabletPin)
 
       const user = await db.transaction(async (tx) => {
         await assertUserSeat(tx)
@@ -110,14 +127,19 @@ export const userController = {
     try {
       const user = await findUserById(req.params.id)
       if (!user) throw new AppError('User not found', 404)
-      success(res, user)
+      // The person behind the login, in full (Admin → User Management → Edit shows and edits it)
+      const [employee] = user.employeeId
+        ? await db.select({ ...employeeCols, shiftName: shifts.name }).from(employees)
+          .leftJoin(shifts, eq(employees.shiftId, shifts.id)).where(eq(employees.id, user.employeeId)).limit(1)
+        : []
+      success(res, { ...user, employee: employee ?? null })
     } catch (err) { next(err) }
   },
 
   updateUser: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = req.params.id
-      const data: UpdateUserInput = req.body
+      const { employee: employeeDetails, ...data }: UpdateUserInput = req.body
       const actor = accountActor(req)
       // Guard against locking yourself out
       if (actor.userId === id && ((data.role && data.role !== actor.role) || data.isActive === false)) {
@@ -138,6 +160,16 @@ export const userController = {
           .returning(safeUserColumns)
         // Linking / unlinking an employee: both rows change together (the tablet signs in through employees.user_id)
         if (rows[0] && data.employeeId !== undefined) await linkEmployee(tx, id, data.employeeId ?? null)
+        // The person's details (name, mobile, department…) on the linked employee
+        if (rows[0] && employeeDetails && Object.keys(employeeDetails).length) {
+          const empId = data.employeeId !== undefined ? data.employeeId : before?.employeeId
+          if (!empId) throw new AppError('This login has no employee — link one before editing the person’s details', 422)
+          const { dateOfJoining, ...details } = employeeDetails
+          await tx.update(employees).set({
+            ...details,
+            ...(dateOfJoining !== undefined ? { dateOfJoining: dateOfJoining ? new Date(dateOfJoining) : null } : {}),
+          }).where(eq(employees.id, empId))
+        }
         return rows
       })
 
@@ -147,7 +179,7 @@ export const userController = {
       else if (data.role) forgetUser(id)
       await auditSafely({
         userId: actor.userId, action: data.isActive === false ? 'USER_DEACTIVATED' : 'USER_UPDATED', entityType: 'user', entityId: id,
-        ipAddress: actor.ip, oldValues: before ?? null, newValues: { ...data },
+        ipAddress: actor.ip, oldValues: before ?? null, newValues: { ...data, ...(employeeDetails ? { employeeFieldsChanged: Object.keys(employeeDetails) } : {}) },
       })
       success(res, user, 'User updated')
     } catch (err) { next(err) }

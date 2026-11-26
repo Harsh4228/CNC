@@ -13,6 +13,12 @@ export const hrApi = {
     api.get(`/hr/employees/${id}`).then((r) => r.data),
   createEmployee: (data: unknown) =>
     api.post('/hr/employees', data).then((r) => r.data),
+  /** Logins made in Admin → User Management that have no employee yet */
+  getLoginsWithoutEmployee: () =>
+    api.get('/hr/logins-without-employee').then((r) => r.data as { id: string; username: string | null; email: string | null; role: string }[]),
+  /** The employee record for one of those logins (the login keeps working) */
+  createEmployeeFromLogin: (data: unknown) =>
+    api.post('/hr/employees/from-login', data).then((r) => r.data),
   updateEmployee: (id: string, data: unknown) =>
     api.put(`/hr/employees/${id}`, data).then((r) => r.data),
   deactivateEmployee: (id: string) =>

@@ -2,6 +2,7 @@
 // Wire with validate() / validateQuery() / validateParams() from @/middleware/validate
 import { z } from 'zod'
 import { optUuid, bool, listQueryWith, idParams } from '@/utils/validation'
+import { employeeWorkFields } from '@/modules/hr/employeeFields'
 
 import { passwordProblem, PASSWORD_MIN, PASSWORD_MAX_BYTES } from '@/utils/passwordPolicy'
 export { PASSWORD_MIN, PASSWORD_MAX_BYTES }
@@ -74,16 +75,22 @@ export const resetPasswordSchema = z.object({ token: resetToken, newPassword: ne
 export const setInitialPasswordSchema = z.object({ newPassword: password })
 
 /**
- * Admin → User Management → New user: a login for an employee who has none yet (HR adds people; the username is
- * their employee ID). Operators sign in on the tablet with a PIN, everyone else with an initial password.
+ * Admin → User Management → New user: a login for an employee HR already added, or for a new person (their employee
+ * record is made with it). The username is the employee ID. Operators sign in on the tablet with a PIN, everyone
+ * else with an initial password.
  */
 export const createUserSchema = z.object({
-  employeeId: z.string({ required_error: 'Pick the employee this login is for' }).uuid('Pick the employee this login is for'),
+  /** An employee HR already added who has no login yet … */
+  employeeId: z.string().uuid('Pick the employee this login is for').optional(),
+  /** … or a new person: their employee record is made with the login (as HR → Add Employee does) */
+  newEmployee: z.object(employeeWorkFields).optional(),
   role,
   email: z.preprocess(v => (typeof v === 'string' && !v.trim() ? undefined : v), email.optional()),
   password: password.optional(),
   tabletPin: z.string().regex(/^\d{4,6}$/, 'Use 4 to 6 digits').optional(),
 }).superRefine((v, ctx) => {
+  if (!v.employeeId && !v.newEmployee) ctx.addIssue({ code: 'custom', path: ['employeeId'], message: 'Pick the employee this login is for, or enter a new person' })
+  if (v.employeeId && v.newEmployee) ctx.addIssue({ code: 'custom', path: ['employeeId'], message: 'Either an existing employee or a new person, not both' })
   if (v.role === 'OPERATOR') {
     if (!v.tabletPin) ctx.addIssue({ code: 'custom', path: ['tabletPin'], message: 'Operators sign in with a tablet PIN: enter 4 to 6 digits' })
   } else if (!v.password) {
@@ -96,6 +103,8 @@ export const updateUserSchema = z.object({
   role: role.optional(),
   employeeId: optUuid.optional(),
   isActive: bool.optional(),
+  /** The linked employee's details (name, mobile, department…), edited from Admin → User Management as well */
+  employee: z.object(employeeWorkFields).partial().optional(),
 })
 
 export const listUsersQuery = listQueryWith({ role: role.optional() })

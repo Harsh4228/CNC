@@ -41,6 +41,11 @@ export const createSchema = baseSchema.superRefine((d, ctx) => {
   }
 })
 
+// For a login made in Admin: its password stays; an operator still needs a tablet PIN for the tablet
+export const fromLoginSchema = baseSchema.superRefine((d, ctx) => {
+  if (usesPin(d.role) && !/^\d{4,6}$/.test(d.tabletPin)) ctx.addIssue({ code: 'custom', path: ['tabletPin'], message: '4 to 6 digits' })
+})
+
 export type EmployeeFormData = z.infer<typeof baseSchema>
 
 export const blankEmployee: EmployeeFormData = {

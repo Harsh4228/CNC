@@ -85,29 +85,11 @@ export type CreateTrainingInput = z.infer<typeof createTrainingSchema>
 export type UpdateTrainingInput = z.infer<typeof updateTrainingSchema>
 
 // ── Employees (HR → Employees) ───────────────────────────────────────────────
-const isBlank = (v: unknown) => v === '' || v === undefined || v === null
-const optEmail = z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().toLowerCase().email('Invalid email').max(255).nullable())
-/** Indian mobile: 10 digits starting 6-9, optional +91 / 0 prefix (spaces and dashes ignored). */
-const mobile = z.string().trim()
-  .transform(v => v.replace(/[\s-]/g, ''))
-  .refine(v => /^(\+91|0)?[6-9]\d{9}$/.test(v), 'Enter a valid 10-digit mobile number')
 // Built-in or custom role code — checked against the roles table in the controller
 const loginRole = z.string({ required_error: 'Pick a role' }).trim().min(1, 'Pick a role').max(30)
 
-const employeeFields = {
-  name: reqText(255),
-  phone: mobile,
-  department: optText(100),
-  designation: optText(100),
-  shiftId: optUuid,
-  dateOfJoining: optDate,
-  email: optEmail,
-  aadharNo: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().regex(/^\d{4} ?\d{4} ?\d{4}$/, 'Aadhaar must be 12 digits').nullable()),
-  bankAccount: optText(50),
-  ifsc: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Invalid IFSC').nullable()),
-  /** Number on the attendance machine (blank = the employee code is used) */
-  biometricId: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().max(30).nullable()).optional(),
-}
+export { employeeFields } from './employeeFields'
+import { employeeFields } from './employeeFields'
 
 export const employeeListQuery = listQuery
 export const certParams = uuidParams('id', 'certId')
@@ -133,6 +115,8 @@ export const createEmployeeSchema = z.object({ ...employeeFields, role: loginRol
 export const updateEmployeeSchema = z.object(employeeFields).partial()
   .extend({ role: loginRole.optional(), isActive: z.boolean().optional() })
 export const createEmployeeLoginSchema = z.object({ role: loginRole, ...loginSecret }).superRefine(secretFitsRole)
+/** HR → Add Employee → From an existing login: the person's details for a login made in Admin (operators: a PIN) */
+export const createEmployeeFromLoginSchema = z.object({ ...employeeFields, userId: z.string({ required_error: 'Pick the login' }).uuid('Pick the login'), tabletPin: loginSecret.tabletPin })
 export const setEmployeePasswordSchema = z.object({ password: newPasswordRule })
 
 export const createCertificationSchema = z.object({
@@ -146,6 +130,7 @@ export const createCertificationSchema = z.object({
 export type CreateEmployee = z.infer<typeof createEmployeeSchema>
 export type UpdateEmployee = z.infer<typeof updateEmployeeSchema>
 export type CreateEmployeeLogin = z.infer<typeof createEmployeeLoginSchema>
+export type CreateEmployeeFromLogin = z.infer<typeof createEmployeeFromLoginSchema>
 
 // ── Attendance ───────────────────────────────────────────────────────────────
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-11-23')

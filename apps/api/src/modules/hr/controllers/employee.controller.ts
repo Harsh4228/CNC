@@ -20,7 +20,8 @@ import { revokeUserSessions, forgetUser } from '@/modules/auth/session'
 import { auditInTx, auditSafely } from '@/modules/auth/audit'
 import { hashPassword } from '@/utils/password'
 import { employeeRoles, assertEmployeeRole, isPrivileged, generateEmployeeId } from '../roles'
-import type { CreateEmployee, UpdateEmployee, CreateEmployeeLogin } from '../hr.validation'
+import type { CreateEmployee, UpdateEmployee, CreateEmployeeLogin, CreateEmployeeFromLogin } from '../hr.validation'
+import { createEmployeeWithLogin, createEmployeeForLogin, loginsWithoutEmployee } from '../employeeAccounts'
 import { assertUserSeat } from '@/platform/limits'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
@@ -123,22 +124,27 @@ export const employeeController = {
       await assertEmployeeRole(db, loginRole)
       assertMayManage(req, loginRole)
       const secrets = await loginSecrets(loginRole, password, tabletPin)
-      const employeeId = await db.transaction(async (tx) => {
-        await assertUserSeat(tx)
-        const code = await generateEmployeeId(tx, loginRole)
-        const [emp] = await tx.insert(employees).values({ ...fields, code, tabletPin: secrets.tabletPin ?? null }).returning({ id: employees.id })
-        const [user] = await tx.insert(users)
-          .values({ username: code, passwordHash: secrets.passwordHash, mustChangePassword: secrets.mustChangePassword, role: loginRole, employeeId: emp.id })
-          .returning({ id: users.id })
-        await tx.update(employees).set({ userId: user.id }).where(eq(employees.id, emp.id))
-        await auditInTx(tx, {
-          userId: req.user?.userId, action: 'EMPLOYEE_CREATED', entityType: 'employee', entityId: emp.id, ipAddress: req.ip,
-          newValues: { code, role: loginRole, loginUserId: user.id },
-        })
-        return emp.id
-      })
+      const { employeeId } = await db.transaction(tx => createEmployeeWithLogin(tx, fields, loginRole, secrets, { userId: req.user?.userId, ip: req.ip }))
       const employee = await findEmployee(employeeId)
       success(res, redact(role(req), employee, employeeRules), `Employee created — username ${employee.code}`, 201)
+    } catch (err) { next(err) }
+  },
+
+  /** GET /hr/logins-without-employee — logins made in Admin that have no employee yet (Add Employee → From an existing login) */
+  loginsWithoutEmployee: async (_req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await loginsWithoutEmployee(db)) } catch (err) { next(err) }
+  },
+
+  /** POST /hr/employees/from-login — the employee record of a login made in Admin; the login keeps working */
+  createFromLogin: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { userId, tabletPin, ...fields } = req.body as CreateEmployeeFromLogin
+      const [login] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1)
+      if (!login) throw new AppError('Login not found', 404)
+      assertMayManage(req, login.role)
+      const { employeeId } = await db.transaction(tx => createEmployeeForLogin(tx, userId, fields, tabletPin, { userId: req.user?.userId, ip: req.ip }))
+      const employee = await findEmployee(employeeId)
+      success(res, redact(role(req), employee, employeeRules), `Employee created — ${employee.code}, linked to the existing login`, 201)
     } catch (err) { next(err) }
   },
 

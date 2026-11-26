@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
@@ -15,7 +15,7 @@ import type { Employee } from '@/types'
 import { PasswordInput } from '@/components/auth/PasswordInput'
 import { SearchPicker } from '@/components/production/board/pickers'
 import {
-  CredentialsModal, useRoleOptions, cleanEmployeePayload, baseSchema, createSchema, blankEmployee, usesPin, type EmployeeFormData, type Credentials,
+  CredentialsModal, useRoleOptions, cleanEmployeePayload, baseSchema, createSchema, fromLoginSchema, blankEmployee, usesPin, type EmployeeFormData, type Credentials,
 } from './EmployeeForm'
 import { apiMessage } from '@/lib/errors'
 
@@ -27,6 +27,13 @@ export default function EmployeeFormPage() {
   const { user } = useAuth()
   const roles = useRoleOptions()
   const [credentials, setCredentials] = useState<Credentials | null>(null)
+  // New employee: a brand-new person (with a new login), or the person behind a login made in Admin → User Management
+  const [mode, setMode] = useState<'new' | 'login'>('new')
+  const [loginId, setLoginId] = useState('')
+  const modeRef = useRef(mode)
+  modeRef.current = mode
+  const { data: freeLogins = [] } = useQuery({ queryKey: ['hr-logins-without-employee'], queryFn: hrApi.getLoginsWithoutEmployee, enabled: !id })
+  const chosenLogin = freeLogins.find((l) => l.id === loginId)
 
   const { data: editing, isLoading } = useQuery<Employee>({
     queryKey: ['hr-employee', id],
@@ -39,8 +46,9 @@ export default function EmployeeFormPage() {
   // Admin, and roles that can manage users / employees / roles: only an Admin gives them or edits their accounts
   const isPrivilegedRole = (role?: string | null) => role === 'ADMIN' || !!roles.find((r) => r.role === role)?.privileged
 
-  const { register, handleSubmit, reset, control, watch, formState: { errors } } = useForm<EmployeeFormData>({
-    resolver: zodResolver(id ? baseSchema : createSchema),
+  const { register, handleSubmit, reset, control, watch, setValue, formState: { errors } } = useForm<EmployeeFormData>({
+    // From an existing login: no password (the login has one); an operator still needs a tablet PIN
+    resolver: (values, ctx, opts) => zodResolver(id ? baseSchema : modeRef.current === 'login' ? fromLoginSchema : createSchema)(values, ctx, opts),
     defaultValues: blankEmployee,
   })
 
@@ -65,6 +73,11 @@ export default function EmployeeFormPage() {
 
   const mutation = useMutation({
     mutationFn: (d: EmployeeFormData) => {
+      if (!id && mode === 'login') {
+        if (!chosenLogin) throw new Error('Pick the login this employee is for')
+        const { role: _role, ...fields } = cleanEmployeePayload(d, { withPassword: false })
+        return hrApi.createEmployeeFromLogin({ ...fields, userId: chosenLogin.id, ...(usesPin(chosenLogin.role) ? { tabletPin: d.tabletPin } : {}) })
+      }
       if (!id) return hrApi.createEmployee(cleanEmployeePayload(d, { withPassword: true }))
       const payload = cleanEmployeePayload(d, { withPassword: false })
       // Only send the role when it changes (changing an Admin / HR role is Admin-only)
@@ -74,7 +87,12 @@ export default function EmployeeFormPage() {
     onSuccess: (emp: Employee, d) => {
       qc.invalidateQueries({ queryKey: ['hr-employees'] })
       qc.invalidateQueries({ queryKey: ['employees'] })
-      if (!id) setCredentials(usesPin(d.role)
+      if (!id && mode === 'login') {
+        qc.invalidateQueries({ queryKey: ['hr-logins-without-employee'] })
+        qc.invalidateQueries({ queryKey: ['admin-users'] })
+        toast({ title: `${emp.name} added — ${emp.code}`, description: 'Linked to the existing login; it keeps its password.' })
+        navigate(`/hr/employees/${emp.id}`)
+      } else if (!id) setCredentials(usesPin(d.role)
         ? { name: emp.name, username: emp.login?.username ?? emp.code, password: d.tabletPin, pin: true }
         : { name: emp.name, username: emp.login?.username ?? emp.code, password: d.password })
       else {
@@ -104,15 +122,38 @@ export default function EmployeeFormPage() {
         backTo={editing ? `/hr/employees/${id}` : '/hr/employees'}
         onSubmit={handleSubmit((d) => mutation.mutate(d))}
         saving={mutation.isPending}
-        submitLabel={editing ? 'Save' : 'Create Employee & Login'}
+        submitLabel={editing ? 'Save' : mode === 'login' ? 'Create Employee' : 'Create Employee & Login'}
       >
+        {!editing && freeLogins.length > 0 && (
+          <div className="mb-4 space-y-3 rounded-lg border bg-muted/30 p-3">
+            <div role="radiogroup" aria-label="Who is this employee" className="flex flex-wrap gap-2">
+              {([['new', 'New person (new login)'], ['login', `For an existing login (${freeLogins.length} without employee)`]] as const).map(([m, label]) => (
+                <button key={m} type="button" role="radio" aria-checked={mode === m}
+                  onClick={() => { setMode(m); if (m === 'new') setLoginId('') }}
+                  className={`rounded-md border px-3 py-1.5 text-sm ${mode === m ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {mode === 'login' && (
+              <FormField label="Login made in Admin → User Management" required hint="The person's details are added to it; the login keeps its password">
+                <Select value={loginId || undefined} onValueChange={(v) => { setLoginId(v); const l = freeLogins.find((x) => x.id === v); if (l) setValue('role', l.role, { shouldValidate: true }) }}>
+                  <SelectTrigger aria-label="Login"><SelectValue placeholder="Select login…" /></SelectTrigger>
+                  <SelectContent>
+                    {freeLogins.map((l) => <SelectItem key={l.id} value={l.id}>{l.username ?? l.email} · {l.role}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </FormField>
+            )}
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormField label="Full Name" required error={errors.name?.message}><Input {...register('name')} /></FormField>
           <FormField label="Mobile No." required error={errors.phone?.message}><Input {...register('phone')} inputMode="tel" placeholder="98765 43210" /></FormField>
 
           <FormField label="Role" required={!editing || !!editing.login} error={errors.role?.message}>
             <Controller name="role" control={control} render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange} disabled={roleLocked}>
+              <Select value={field.value} onValueChange={field.onChange} disabled={roleLocked || mode === 'login'}>
                 <SelectTrigger><SelectValue placeholder={editing && !editing.login ? 'No login yet' : 'Select role…'} /></SelectTrigger>
                 <SelectContent>
                   {roleChoices.map((r) => <SelectItem key={r.role} value={r.role}>{r.label} <span className="ml-1 font-mono text-xs text-muted-foreground">{r.prefix}…</span></SelectItem>)}
@@ -124,7 +165,11 @@ export default function EmployeeFormPage() {
             )}
           </FormField>
 
-          {!editing && usesPin(watch('role')) ? (
+          {!editing && mode === 'login' ? (usesPin(watch('role')) ? (
+            <FormField label="Tablet PIN" required hint="4 to 6 digits. Operators sign in on the tablet with this; they never use a password." error={errors.tabletPin?.message}>
+              <PasswordInput {...register('tabletPin')} noun="PIN" inputMode="numeric" maxLength={6} autoComplete="off" placeholder="e.g. 4821" />
+            </FormField>
+          ) : <div />) : !editing && usesPin(watch('role')) ? (
             <FormField label="Tablet PIN" required hint="4 to 6 digits. Operators sign in on the tablet with this; they never use a password." error={errors.tabletPin?.message}>
               <PasswordInput {...register('tabletPin')} noun="PIN" inputMode="numeric" maxLength={6} autoComplete="off" placeholder="e.g. 4821" />
             </FormField>
