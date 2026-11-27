@@ -99,6 +99,7 @@ router.get('/items/:id/routing', byId, item.getRouting)
 router.get('/items/:id/documents', byId, itemDocument.list)
 router.post('/items/:id/documents', requirePermission('items.edit'), ...uploadFile, validate({ params: v.idParams, body: v.itemDocumentSchema }), itemDocument.create)
 router.delete('/items/:id/documents/:docId', requirePermission('items.edit'), validate({ params: v.itemDocParams }), itemDocument.remove)
+router.put('/items/:id/documents/:docId/main', requirePermission('items.edit'), validate({ params: v.itemDocParams, body: v.emptyObject }), itemDocument.setMain)
 // Piece cost from the routing (machine time × rate, material, tooling, outsourcing) + suggested price
 router.get('/items/:id/cost', requirePermission('costing.view'), validate({ params: v.idParams, query: pieceCostQuery }), pieceCostController.pieceCost)
 router.post('/items/:id/release', requirePermission('items.edit'), noBody, item.release)

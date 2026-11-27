@@ -512,6 +512,13 @@
       "when": 1795725364933,
       "tag": "0072_drawing_read_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1795804918055,
+      "tag": "0073_item_main_photo",
+      "breakpoints": true
     }
   ]
 }

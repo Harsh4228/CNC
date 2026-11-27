@@ -34,6 +34,8 @@ export const masterApi = {
   addItemDocument: (itemId: string, data: FormData) =>
     api.post(`/master/items/${itemId}/documents`, data, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data),
   deleteItemDocument: (itemId: string, docId: string) => api.delete(`/master/items/${itemId}/documents/${docId}`).then((r) => r.data),
+  /** Makes this photo the item's main one (lists, beside the name) */
+  setMainItemPhoto: (itemId: string, docId: string) => api.put(`/master/items/${itemId}/documents/${docId}/main`, {}).then((r) => r.data),
   getCustomerSummary: (id: string) =>
     api.get(`/master/customers/${id}/summary`).then((r) => r.data),
 

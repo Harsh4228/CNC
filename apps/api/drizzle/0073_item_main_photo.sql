@@ -1,0 +1,1 @@
+ALTER TABLE "item_documents" ADD COLUMN "is_main" boolean DEFAULT false NOT NULL;

@@ -9,9 +9,12 @@ import { success } from '@/utils/response'
 // Item → Drawings → Other documents: files that belong to the part but are not drawings (material test certificate,
 // packing standard, customer specification, PO terms…) — a name, an optional reference, the file and notes.
 
+/** Image files (photos of the part) among the documents */
+export const isImagePath = (p: string | null | undefined) => /\.(jpe?g|png|webp|gif)$/i.test(p ?? '')
+
 const cols = {
   id: itemDocuments.id, itemId: itemDocuments.itemId, name: itemDocuments.name, refNo: itemDocuments.refNo,
-  filePath: itemDocuments.filePath, fileName: itemDocuments.fileName, notes: itemDocuments.notes,
+  filePath: itemDocuments.filePath, fileName: itemDocuments.fileName, notes: itemDocuments.notes, isMain: itemDocuments.isMain,
   uploadedBy: itemDocuments.uploadedBy, createdAt: itemDocuments.createdAt,
 }
 
@@ -19,7 +22,8 @@ export const itemDocumentController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const rows = await db.select(cols).from(itemDocuments)
-        .where(eq(itemDocuments.itemId, req.params.id)).orderBy(desc(itemDocuments.createdAt))
+        // The main photo first, then newest first
+        .where(eq(itemDocuments.itemId, req.params.id)).orderBy(desc(itemDocuments.isMain), desc(itemDocuments.createdAt))
       success(res, rows)
     } catch (err) { next(err) }
   },
@@ -35,6 +39,21 @@ export const itemDocumentController = {
         filePath: req.file.path, fileName: req.file.originalname.slice(0, 255), uploadedBy: req.user?.userId ?? null,
       }).returning(cols)
       success(res, doc, 'Document added', 201)
+    } catch (err) { next(err) }
+  },
+
+  /** Makes this photo the item's main one (shown in lists and beside the name); the others stop being main. */
+  setMain: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const [doc] = await db.select({ id: itemDocuments.id, filePath: itemDocuments.filePath }).from(itemDocuments)
+        .where(and(eq(itemDocuments.id, req.params.docId), eq(itemDocuments.itemId, req.params.id))).limit(1)
+      if (!doc) throw new AppError('Document not found', 404)
+      if (!isImagePath(doc.filePath)) throw new AppError('Only a photo can be the main picture', 400)
+      await db.transaction(async tx => {
+        await tx.update(itemDocuments).set({ isMain: false }).where(and(eq(itemDocuments.itemId, req.params.id), eq(itemDocuments.isMain, true)))
+        await tx.update(itemDocuments).set({ isMain: true }).where(eq(itemDocuments.id, doc.id))
+      })
+      success(res, null, 'Main photo set')
     } catch (err) { next(err) }
   },
 

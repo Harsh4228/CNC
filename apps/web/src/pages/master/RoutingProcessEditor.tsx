@@ -48,7 +48,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const { scoped } = useEditMode()
   const routingId: string = routing.id
   // The part's first photo in the "Part overview" box, so the setter sees what is being made
-  const partPhoto = useItemPhotos(routing.itemId ?? undefined)[0]
+  const partPhoto = useItemPhotos(routing.itemId ?? undefined).photos[0]
 
   const { data: allOperations = [], isLoading: opsLoading } = useQuery({
     queryKey: ['operations-all'],

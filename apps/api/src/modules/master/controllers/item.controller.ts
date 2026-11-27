@@ -152,7 +152,9 @@ export const itemController = {
           ...itemCols, customerName: customers.name,
           // The item's first photo (an image among its documents) for the list's picture column
           photoPath: sql<string | null>`(select d.file_path from item_documents d where d.item_id = ${items.id}
-            and d.file_path ~* '\\.(jpe?g|png|webp|gif)$' order by d.created_at limit 1)`,
+            and d.file_path ~* '\\.(jpe?g|png|webp|gif)$' order by d.is_main desc, d.created_at desc limit 1)`,
+          photoCount: sql<number>`(select count(*)::int from item_documents d where d.item_id = ${items.id}
+            and d.file_path ~* '\\.(jpe?g|png|webp|gif)$')`,
         })
           .from(items)
           .leftJoin(customers, eq(items.customerId, customers.id))

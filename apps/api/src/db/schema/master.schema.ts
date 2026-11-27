@@ -257,6 +257,8 @@ export const itemDocuments = pgTable('item_documents', {
   filePath: varchar('file_path', { length: 500 }).notNull(),
   fileName: varchar('file_name', { length: 255 }),
   notes: text('notes'),
+  /** The item's main photo (one image per item): shown in lists and beside the name */
+  isMain: boolean('is_main').notNull().default(false),
   uploadedBy: uuid('uploaded_by'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
