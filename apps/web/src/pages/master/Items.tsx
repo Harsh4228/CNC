@@ -3,7 +3,8 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Eye, Edit, MoreHorizontal } from 'lucide-react'
+import { Plus, Eye, Edit, ImageOff, MoreHorizontal } from 'lucide-react'
+import { getFileUrl } from '@/lib/utils'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -26,6 +27,16 @@ export default function Items() {
   })
 
   const columns: ColumnDef<Item>[] = [
+    {
+      id: 'photo', header: '', enableSorting: false, enableColumnFilter: false,
+      cell: ({ row }) => (
+        <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-md border bg-muted text-muted-foreground">
+          {row.original.photoPath
+            ? <img src={getFileUrl(row.original.photoPath) ?? undefined} alt="" className="h-full w-full object-cover" loading="lazy" />
+            : <ImageOff className="h-4 w-4 opacity-40" />}
+        </span>
+      ),
+    },
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     {
       accessorKey: 'itemType', header: 'Type',

@@ -241,6 +241,8 @@ export type ItemType = 'IN_HOUSE' | 'JOB_WORK'
 export interface Item {
   id: string
   code: string
+  /** The item's first photo (an image among its documents) — the list's picture column */
+  photoPath?: string | null
   /** IN_HOUSE (GI####) or JOB_WORK (GJ####, customer-supplied material). Fixed at creation. */
   itemType?: ItemType
   /** JOB_WORK only: ₹ per piece charged instead of material */
