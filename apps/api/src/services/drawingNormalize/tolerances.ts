@@ -86,6 +86,27 @@ export const toNum = (s: string | null | undefined): number | null => {
   const m = String(s).replace(/\s/g, '').match(NUM)
   return m ? parseFloat(m[0].replace(',', '.')) : null
 }
+/**
+ * A thread's designation, the same however it is written: "6-15/16 - 12 UN-2A" and "Thread ring 6-15/16-12 UN-2A"
+ * → "6-15/16-12UN2A"; "M10 x 1.5 - 6H" → "M10X1.5". Null when the text has none.
+ */
+export const threadKey = (text: string | null | undefined): string | null => {
+  const t = (text ?? '').toUpperCase().replace(/\s+/g, '')
+  const un = t.match(/(\d+-\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)-(\d+)(UNC|UNF|UNEF|UNS|UN)(?:-?(\d[AB]))?/)
+  if (un) return `${un[1]}-${un[2]}${un[3]}${un[4] ?? ''}`
+  const m = (text ?? '').toUpperCase().match(/\bM\s*(\d+(?:\.\d+)?)\s*(?:[X×]\s*(\d+(?:\.\d+)?))?/)
+  return m ? `M${m[1]}${m[2] ? `X${m[2]}` : ''}` : null
+}
+/** Same thread: same designation; the class (2A / 2B) is compared only when both state it */
+export const sameThread = (a: string | null, b: string | null) => {
+  if (!a || !b) return false
+  if (a === b) return true
+  const cls = /\d[AB]$/
+  return (!cls.test(a) || !cls.test(b)) && a.replace(cls, '') === b.replace(cls, '')
+}
+/** Internal thread by its class: 2B / 3B (unified) or 6H / 7H (metric) */
+export const isInternalThread = (text: string) => /\d\s*B\b|\d\s*H\b/i.test(text.replace(/\s+/g, ' '))
+
 export const decimals = (s: string) => (s.match(/[.,](\d+)/)?.[1].length ?? 0)
 export const fmt = (v: number, d: number) => v.toFixed(Math.min(Math.max(d, 0), 4))
 export const signed = (v: number, d: number) => (v >= 0 ? '+' : '-') + fmt(Math.abs(v), d)

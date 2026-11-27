@@ -59,3 +59,19 @@ describe('isoInsertCodes', () => {
     expect(isoInsertCodes('Twist drill Ø19')).toEqual([])
   })
 })
+
+describe('thread gauges from the resolver (PI-1729: every thread got the first ring / plug)', () => {
+  it('each thread gets its own gauge; an internal 2B thread gets a plug, never a ring', async () => {
+    const { suggestInstrument, matchGauge } = await import('@/services/drawingNormalize/resolve')
+    const crib = [...GAUGES, g('tp516', 'Thread plug 5/16-18 UNC-2B (GO/NO-GO)', 'THREAD PLUG')]
+    const inst = (name: string) => suggestInstrument({ dimensionType: 'THREAD', dimensionName: name, gdtSymbol: null, featureKind: null, limitType: 'NONE', fitClass: null, nominal: null, band: null, surfaceFinishRa: null })
+    expect(inst('4-7/8 - 12 UN-2B')).toContain('plug')
+    expect(inst('6-15/16 - 12 UN-2A')).toContain('ring')
+    expect(matchGauge(inst('4-7/8 - 12 UN-2B'), null, crib)).toBe('tp')
+    expect(matchGauge(inst('6-15/16 - 12 UN-2A'), null, crib)).toBe('tr')
+    expect(matchGauge(inst('5/16-18 UNC-2B'), null, crib)).toBe('tp516')
+    expect(matchGauge(inst('3/8-16 UNC - 2B THRU'), null, crib)).toBe('tp38')
+    // No gauge of that size: none, not another size's
+    expect(matchGauge(inst('1/2-13 UNC-2B'), null, crib)).toBeNull()
+  })
+})

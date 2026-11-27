@@ -1,5 +1,5 @@
 // Measuring instrument, one dimension, the whole drawing.
-import { type DefaultTolerances, type GaugeRow, type LimitType, type RawDimension, type ResolvedDimension, type SizeTable, type ToleranceSource, colKey, decimals, fmt, generalStandardName, iso2768, iso2768Angle, iso2768Class, isoFit, parseTolerance, signed, sizeKey, titleBlockTolerance, toNum } from './tolerances'
+import { type DefaultTolerances, type GaugeRow, type LimitType, type RawDimension, type ResolvedDimension, type SizeTable, type ToleranceSource, colKey, decimals, fmt, generalStandardName, iso2768, iso2768Angle, iso2768Class, isoFit, parseTolerance, signed, sizeKey, titleBlockTolerance, toNum, threadKey, sameThread, isInternalThread } from './tolerances'
 
 // ── Measuring instrument ──────────────────────────────────────────────────────
 
@@ -22,7 +22,8 @@ export function suggestInstrument(d: {
     return 'Ultrasonic thickness gauge / vernier caliper'
   }
   switch (d.dimensionType) {
-    case 'THREAD': return internal ? `Thread plug gauge ${d.dimensionName} (GO/NO-GO)` : `Thread ring gauge ${d.dimensionName} (GO/NO-GO)`
+    // The class tells which side: 2B / 6H internal (plug), 2A / 6g external (ring)
+    case 'THREAD': return internal || isInternalThread(d.dimensionName) ? `Thread plug gauge ${d.dimensionName} (GO/NO-GO)` : `Thread ring gauge ${d.dimensionName} (GO/NO-GO)`
     case 'GDT': {
       const g = (d.gdtSymbol ?? '').toUpperCase()
       if (/RUNOUT|CONCENTRIC|COAXIAL/.test(g)) return 'Dial indicator — part on V-blocks / between centres'
@@ -78,9 +79,13 @@ export function matchGauge(instrument: string | null, nominal: number | null, ga
   if (!instrument || !gauges.length) return null
   const kinds = GAUGE_KEYWORDS.filter(([want]) => want.test(instrument)).map(([, has]) => has)
   if (!kinds.length) return null
+  // A thread gauge fits one thread only: the designation must be the same (never the plug of another size)
+  const thread = /THREAD/i.test(instrument) ? threadKey(instrument) : null
+  if (/THREAD/i.test(instrument) && !thread) return null
   const candidates = gauges.filter(g => {
     const label = `${g.gaugeType ?? ''} ${g.name}`
     if (!kinds.some(k => k.test(label))) return false
+    if (thread) return sameThread(threadKey(g.name), thread)
     if (nominal == null) return true
     const lo = toNum(g.rangeMin); const hi = toNum(g.rangeMax)
     return (lo == null || nominal >= lo) && (hi == null || nominal <= hi)

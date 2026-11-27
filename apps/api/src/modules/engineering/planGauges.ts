@@ -12,16 +12,8 @@ export interface DimForGauge {
   nominalValue: string | null; upperLimit: string | null; lowerLimit: string | null
 }
 
-const flat = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/\s+/g, '')
-
-/** "6-15/16 - 12 UN-2A" → "6-15/16-12UN2A"; "M10 x 1.5 - 6H" → "M10X1.5" (+ class when given) */
-export const threadKey = (text: string | null | undefined): string | null => {
-  const t = flat(text)
-  const un = t.match(/(\d+-\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)-(\d+)(UNC|UNF|UNEF|UNS|UN)(?:-?(\d[AB]))?/)
-  if (un) return `${un[1]}-${un[2]}${un[3]}${un[4] ?? ''}`
-  const m = t.match(/\bM(\d+(?:\.\d+)?)(?:X(\d+(?:\.\d+)?))?/) ?? t.match(/^M(\d+(?:\.\d+)?)(?:X(\d+(?:\.\d+)?))?/)
-  return m ? `M${m[1]}${m[2] ? `X${m[2]}` : ''}` : null
-}
+import { threadKey, sameThread } from '@/services/drawingNormalize/tolerances'
+export { threadKey }
 
 const INSTRUMENTS: [RegExp, RegExp][] = [
   [/micrometer|\bmic\b/i, /micrometer/i],
@@ -55,9 +47,7 @@ export const pickGauge = (d: DimForGauge, gauges: GaugeRow[]): string | null => 
   // Threads: the gauge with the same designation (ring for external, plug for internal — the designation's class tells)
   const key = d.dimensionType === 'THREAD' || /\bUN|\bM\d/i.test(d.dimensionName) ? threadKey(d.dimensionName) : null
   if (key) {
-    const exact = pool.find(g => threadKey(g.name) === key)
-    const loose = exact ?? pool.find(g => { const k = threadKey(g.name); return !!k && (k.startsWith(key) || key.startsWith(k)) })
-    return loose?.id ?? null
+    return pool.find(g => sameThread(threadKey(g.name), key))?.id ?? null
   }
   const mm = sizeMm(d)
   const wanted = INSTRUMENTS.find(([ask]) => ask.test(d.measuringInstrument ?? ''))
