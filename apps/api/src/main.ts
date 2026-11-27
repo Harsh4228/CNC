@@ -7,6 +7,7 @@ import { startSignalSweep } from '@/modules/machineState/sweep'
 import { startWhatsAppJobs } from '@/services/whatsappAlerts'
 import { migratePlatform, migrateAllTenants } from '@/platform/migrate'
 import { recoverInterruptedProvisioning } from '@/platform/tenants.service'
+import { recountAllStorage } from '@/platform/storage'
 
 // Start server
 const PORT = env.PORT
@@ -34,6 +35,9 @@ httpServer.listen(PORT, () => {
   console.log(` Health  : http://localhost:${PORT}/api/v1/health`)
   console.log(`==================================\n`)
 })
+
+// Storage used per company, counted again from disk (files from before the running counter, or changed by hand)
+recountAllStorage().catch(e => console.error('[storage] recount at start failed:', e))
 
 // Forgotten shop-floor timers are closed at the cap (TIMER_MAX_HOURS) every 5 minutes
 const stopTimerJanitor = startTimerJanitor()

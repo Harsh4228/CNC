@@ -12,21 +12,19 @@
 //   bun run platform admin-password-reset <email>  super admin locked out: new password printed once
 //   bun run platform admins                      super admin e-mails
 //   bun run platform run <code> <script.ts>       run a script (seed, demo data…) against that company's database
-//   bun run platform recalc-storage              recount every company's upload folder and update storageUsedBytes
+//   bun run platform recalc-storage              recount every company's stored files and update storageUsedBytes
 import crypto from 'crypto'
 import { spawnSync } from 'child_process'
-import * as fs from 'fs/promises'
 import { eq, sql } from 'drizzle-orm'
 import { platformDb, closeAllPools, databaseUrl, maintenanceConnection } from './db'
 import { tenants, platformAdmins, platformAudit } from './schema'
 import { MODULES } from './modules'
-import { SLUG_RE, normalizeSlug, activeTenants } from './registry'
-import { runInTenant } from './context'
+import { SLUG_RE, normalizeSlug } from './registry'
 import { migratePlatform, migrateAllTenants, migrateTenant } from './migrate'
 import { hashPassword } from '@/utils/password'
 import { resetAdminMfa } from './adminMfa'
 import { env } from '@/config/env'
-import { tenantUploadDir } from './uploads'
+import { recountAllStorage } from './storage'
 
 const [cmd, ...args] = process.argv.slice(2)
 
@@ -152,36 +150,9 @@ const main = async () => {
       process.exit(r.status ?? 1)
     }
     case 'recalc-storage': {
-      /** Recursively sum file sizes under a directory. */
-      const sumDir = async (dir: string): Promise<number> => {
-        let total = 0
-        let entries: string[]
-        try { entries = await fs.readdir(dir) } catch { return 0 }
-        for (const entry of entries) {
-          const full = `${dir}/${entry}`
-          try {
-            const stat = await fs.stat(full)
-            if (stat.isDirectory()) {
-              total += await sumDir(full)
-            } else {
-              total += stat.size
-            }
-          } catch { /* skip inaccessible entry */ }
-        }
-        return total
-      }
-
-      const tenantList = await activeTenants()
-      for (const tenant of tenantList) {
-        await runInTenant(tenant, async () => {
-          const dir = tenantUploadDir()
-          const totalBytes = await sumDir(dir)
-          await platformDb.update(tenants).set({ storageUsedBytes: totalBytes }).where(eq(tenants.id, tenant.id))
-          const usedGb = (totalBytes / (1024 * 1024 * 1024)).toFixed(3)
-          console.log(`Tenant ${tenant.slug}: ${usedGb} GB`)
-        })
-      }
-      console.log(`✔ Storage recalculated for ${tenantList.length} tenant(s).`)
+      const list = await recountAllStorage()
+      for (const t of list) console.log(`${t.slug}: ${(t.bytes / (1024 * 1024)).toFixed(1)} MB`)
+      console.log(`✔ Storage recalculated for ${list.length} company(ies).`)
       return
     }
     // eslint-disable-next-line no-fallthrough

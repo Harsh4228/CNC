@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/use-toast'
-import { cn } from '@/lib/utils'
+import { cn, formatBytes } from '@/lib/utils'
 import { StatusBadge, fmtDate, periodText, ACTION_LABELS } from './shared'
 import { PlanForm, type PlanState, limitOf, stateFrom } from './company/PlanForm'
 
@@ -83,6 +83,11 @@ export default function CompanyDetail() {
       notes: plan!.notes.trim() || null,
     }),
     onSuccess: () => { toast({ title: 'Saved', description: 'The company sees the change within a few seconds.' }); refresh() },
+    onError,
+  })
+  const recount = useMutation({
+    mutationFn: () => platformApi.recountStorage(id),
+    onSuccess: (r) => { toast({ title: 'Storage recounted', description: `${formatBytes(r.storageUsedBytes)} of files stored.` }); refresh() },
     onError,
   })
   const statusAction = useMutation({
@@ -204,11 +209,16 @@ export default function CompanyDetail() {
                 ? 'Approving creates the company\'s own database and its first Admin login, then e-mails them how to sign in.'
                 : live && t.usage
                   ? (() => {
-                      const usedGb = (t.storageUsedBytes / (1024 * 1024 * 1024)).toFixed(2)
-                      const storageStr = t.storageLimitGb ? `${usedGb} GB of ${t.storageLimitGb} GB` : `${usedGb} GB`
+                      const used = formatBytes(t.storageUsedBytes)
+                      const storageStr = t.storageLimitGb ? `${used} of ${t.storageLimitGb} GB` : used
                       return `${t.usage.activeUsers} active user${t.usage.activeUsers === 1 ? '' : 's'}${t.maxUsers ? ` of ${t.maxUsers}` : ''} · ${t.usage.activeMachines} machine${t.usage.activeMachines === 1 ? '' : 's'}${t.maxMachines ? ` of ${t.maxMachines}` : ''} · ${storageStr} storage · ${periodText(t.accessEndsAt)} · last used ${fmtDate(t.usage.lastActivityAt, true)}`
                     })()
                   : 'Changes apply to the company within a few seconds.'}
+              {live && (
+                <Button variant="link" size="sm" className="ml-1 h-auto p-0 text-xs" disabled={recount.isPending} onClick={() => recount.mutate()}>
+                  {recount.isPending ? 'Recounting storage…' : 'Recount storage'}
+                </Button>
+              )}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

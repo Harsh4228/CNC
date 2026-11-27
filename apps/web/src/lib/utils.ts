@@ -76,6 +76,17 @@ export function formatPercent(value: number | null | undefined): string {
   return `${value.toFixed(1)}%`
 }
 
+/** File / storage size in the unit that suits it: 512 B, 68 KB, 8.7 MB, 1.25 GB */
+export function formatBytes(bytes: number | null | undefined): string {
+  const b = Math.max(0, bytes ?? 0)
+  if (b < 1024) return `${b} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let v = b / 1024
+  let i = 0
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++ }
+  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(v >= 10 ? 1 : 2)} ${units[i]}`
+}
+
 export function formatDuration(minutes: number): string {
   if (!minutes) return '0m'
   const h = Math.floor(minutes / 60)

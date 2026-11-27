@@ -162,6 +162,7 @@ export const platformApi = {
   reject: (id: string, reason: string) => d<Tenant>(http.post(`/tenants/${id}/reject`, { reason })),
   suspend: (id: string, reason: string) => d<Tenant>(http.post(`/tenants/${id}/suspend`, { reason })),
   reactivate: (id: string) => d<Tenant>(http.post(`/tenants/${id}/reactivate`, {})),
+  recountStorage: (id: string) => d<{ storageUsedBytes: number }>(http.post(`/tenants/${id}/recount-storage`, {})),
   update: (id: string, input: PlanInput & Partial<Pick<Tenant, 'name' | 'contactName' | 'contactEmail' | 'contactPhone' | 'gstNumber' | 'address' | 'city' | 'state' | 'notes'>>) =>
     d<Tenant>(http.patch(`/tenants/${id}`, input)),
   companyAdmins: (id: string) => d<{ id: string; username: string | null; email: string | null; isActive: boolean; name: string | null; mfaEnabledAt: string | null }[]>(http.get(`/tenants/${id}/admins`)),

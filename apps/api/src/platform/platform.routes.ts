@@ -23,6 +23,7 @@ import platformDefaultsRoutes from './platformDefaults'
 import { getHelpVideos, saveHelpVideos, VIDEO_KEYS } from '@/modules/admin/firstWeek'
 import { subdomainTenant } from './tenantMiddleware'
 import * as svc from './tenants.service'
+import { recountTenantStorage } from './storage'
 import { passwordProblem, assertPasswordAllowed } from '@/utils/passwordPolicy'
 import {
   issueAdminMfaToken, readAdminMfaToken, checkAdminSecondFactor, adminMfaStatus, startAdminMfaSetup, enableAdminMfa,
@@ -304,6 +305,7 @@ const planFields = {
   disabledFeatures: z.array(z.string().max(60)).max(200).optional(),
   maxUsers: limit.optional(),
   maxMachines: limit.optional(),
+  storageLimitGb: limit.optional(),
   accessEndsAt: z.coerce.date().nullable().optional(),
 }
 
@@ -336,6 +338,15 @@ router.patch('/tenants/:id', validate({
   }),
 }), async (req, res, next) => {
   try { success(res, await svc.editTenant(req.params.id, req.body, actor(req)), 'Saved') } catch (err) { next(err) }
+})
+
+/** Recount the company's stored files from disk (older files, files changed outside the app) */
+router.post('/tenants/:id/recount-storage', validate({ params: idParams }), async (req, res, next) => {
+  try {
+    const bytes = await recountTenantStorage(req.params.id)
+    if (bytes == null) throw new AppError('Company not found', 404)
+    success(res, { storageUsedBytes: bytes }, 'Storage recounted')
+  } catch (err) { next(err) }
 })
 
 router.get('/tenants/:id/admins', validate({ params: idParams }), async (req, res, next) => {

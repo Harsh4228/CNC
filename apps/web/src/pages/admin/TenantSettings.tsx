@@ -16,6 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { toast } from '@/components/ui/use-toast'
 import { adminApi } from '@/lib/api'
+import { formatBytes } from '@/lib/utils'
 import { StopReasonsCard } from './StopReasonsCard'
 import { WorkTimersCard } from './WorkTimersCard'
 import { WhatsAppCard } from './WhatsAppCard'
@@ -282,6 +283,8 @@ export default function TenantSettings() {
         const limitGb = storage.storageLimitGb ?? null
         const usedGb = usedBytes / (1024 * 1024 * 1024)
         const pct = limitGb ? Math.min(100, (usedGb / limitGb) * 100) : null
+        // A sliver stays visible once anything is stored, however small next to the limit
+        const barPct = pct == null ? null : usedBytes > 0 ? Math.max(pct, 1) : 0
         const color = pct == null ? '' : pct >= 95 ? 'bg-destructive' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'
         return (
           <Card>
@@ -293,13 +296,13 @@ export default function TenantSettings() {
             </CardHeader>
             <CardContent className="space-y-2">
               <p className="text-sm text-muted-foreground">
-                {limitGb
-                  ? <><span className="font-semibold text-foreground">{usedGb.toFixed(2)} GB</span> used of {limitGb} GB</>
-                  : <><span className="font-semibold text-foreground">{usedGb.toFixed(2)} GB</span> used</>}
+                {limitGb && pct != null
+                  ? <><span className="font-semibold text-foreground">{formatBytes(usedBytes)}</span> used of {limitGb} GB ({pct < 0.1 && usedBytes > 0 ? '<0.1' : pct.toFixed(1)}%)</>
+                  : <><span className="font-semibold text-foreground">{formatBytes(usedBytes)}</span> used</>}
               </p>
-              {pct != null && (
+              {barPct != null && (
                 <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-muted">
-                  <div className={`h-full rounded-full transition-all ${color}`} style={{ width: `${pct}%` }} />
+                  <div className={`h-full rounded-full transition-all ${color}`} style={{ width: `${barPct}%` }} />
                 </div>
               )}
             </CardContent>
