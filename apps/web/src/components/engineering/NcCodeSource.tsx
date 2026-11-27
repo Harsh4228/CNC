@@ -27,6 +27,17 @@ interface NcCodeDraft {
   setupNotes: string[]
 }
 
+/**
+ * Fanuc controls save programs without an extension ("O1729", "PI 1729 1ST SETUP"): a small text file with no
+ * extension that holds G-code goes up as "<name>.nc" (the server only takes NC extensions). Anything else as it is.
+ */
+export async function asNcFile(f: File): Promise<File> {
+  if (/\.[a-z0-9]{1,5}$/i.test(f.name) || f.size > 5 * 1024 * 1024) return f
+  const text = await f.text()
+  if (!/^\s*%|\bO\d{3,5}\b|\b[GM]\d{1,3}\b/m.test(text)) return f
+  return new File([text], `${f.name.trim().replace(/\s+/g, '_')}.nc`, { type: 'text/plain' })
+}
+
 export function NcCodeSource({ programId, versionId, routingOperationId, programNo, controller, hasCode, hasPlan, planApproved, currentCode }: {
   programId: string
   versionId: string
@@ -65,9 +76,9 @@ export function NcCodeSource({ programId, versionId, routingOperationId, program
   const failed = (title: string) => (e: unknown) => toast({ title, description: errorMessage(e), variant: 'destructive' })
 
   const upload = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const fd = new FormData()
-      fd.append('file', file!)
+      fd.append('file', await asNcFile(file!))
       return engineeringApi.uploadVersionFile(programId, versionId, fd)
     },
     onSuccess: () => done('CAM file attached'),

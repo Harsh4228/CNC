@@ -20,6 +20,7 @@ import { UploadForm } from './DrawingExtractionPanel'
 import { Modal } from '@/components/shared/Modal'
 import { type Dialog, DrawingCard, FINISH_TYPES, type ItemDocument, LEGACY_DOC_TYPES, type PackageDrawing, type Revision, errMsg } from './drawingFiles/DrawingCard'
 import { AddDocumentForm, CastingCheckPanel, CastingForRevision } from './drawingFiles/CastingParts'
+import { AddPhotosButton, isImageFile } from '@/components/master/ItemPhotos'
 
 /**
  * Drawings tab = the item's drawing PACKAGE, one row per finish-drawing revision: the finish drawing, its 3D model and
@@ -258,7 +259,21 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
 
       {/* ── Other documents of the item (not drawings) ── */}
       <div className="space-y-2">
-        <h3 className="text-sm font-semibold">Other documents</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">Other documents</h3>
+          {editing && <AddPhotosButton itemId={itemId} />}
+        </div>
+        {/* Photos of the part, as pictures (they are also listed below) */}
+        {documents.some(d => isImageFile(d.filePath)) && (
+          <div className="flex flex-wrap gap-2">
+            {documents.filter(d => isImageFile(d.filePath)).map(d => (
+              <a key={d.id} href={getFileUrl(d.filePath) ?? undefined} target="_blank" rel="noreferrer" title={d.name}
+                className="h-24 w-24 overflow-hidden rounded-md border hover:ring-2 hover:ring-primary/40">
+                <img src={getFileUrl(d.filePath) ?? undefined} alt={d.name} className="h-full w-full object-cover" loading="lazy" />
+              </a>
+            ))}
+          </div>
+        )}
         {documents.length === 0 && legacyDocs.length === 0 && <p className="text-sm text-muted-foreground">No documents.</p>}
         {documents.length > 0 && (
           <div className="overflow-x-auto rounded-md border">

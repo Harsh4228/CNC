@@ -29,7 +29,8 @@ import type { CuttingInsert, RoutingOperation, Tool } from '@/types'
 import { MACHINE_TYPES } from '@/lib/machineCost'
 import { formatStepTime } from '@/lib/stepTime'
 import { usePermissions } from '@/hooks/usePermissions'
-import { cn } from '@/lib/utils'
+import { cn, getFileUrl } from '@/lib/utils'
+import { useItemPhotos } from '@/components/master/ItemPhotos'
 import { WORK_KINDS, WORK_TYPE_ORDER, defaultWorkTypeFor, workTypeOf, type WorkType } from '@/lib/workType'
 import { SearchPicker as RoutingPicker } from './routing/SearchPicker'
 import { type EditableOp, NONE, blankGauge, blankOp, fromRouting, num, tempId, toolProblem } from './routing/editableOps'
@@ -46,6 +47,8 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const qc = useQueryClient()
   const { scoped } = useEditMode()
   const routingId: string = routing.id
+  // The part's first photo in the "Part overview" box, so the setter sees what is being made
+  const partPhoto = useItemPhotos(routing.itemId ?? undefined)[0]
 
   const { data: allOperations = [], isLoading: opsLoading } = useQuery({
     queryKey: ['operations-all'],
@@ -283,7 +286,11 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
           <aside className="min-w-0 space-y-2 rounded-lg border p-2">
             {routing.itemId && (
               <Link to={`/master/items/${routing.itemId}`} className="flex items-center gap-3 rounded-md p-2 transition-colors hover:bg-muted/60">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted"><LayoutGrid className="h-4 w-4" /></span>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
+                  {partPhoto
+                    ? <img src={getFileUrl(partPhoto.filePath) ?? undefined} alt="Part photo" className="h-full w-full object-cover" />
+                    : <LayoutGrid className="h-4 w-4" />}
+                </span>
                 <span className="min-w-0">
                   <span className="block text-sm font-medium">Part overview</span>
                   <span className="block truncate text-xs text-muted-foreground">Drawing, picture, details, revisions</span>

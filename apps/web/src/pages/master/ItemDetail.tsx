@@ -30,6 +30,7 @@ import { useEditMode, useEditSection, EDITABLE } from '@/components/shared/EditM
 import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
 import { ItemExtraFields, DuplicateItemWarning, extraPayload, STOCK_SHAPE_LABEL, ScrapSummary, type DrawingWeight } from './ItemExtraFields'
 import { ItemReleaseBar, DrawingConflictsCard } from './ItemQualityCards'
+import { ItemPhotoThumb } from '@/components/master/ItemPhotos'
 import { ItemNcPrograms, ItemPpapDocuments, ItemProductionHistory } from './itemDetail/ItemRecordTabs'
 
 // ── Item edit schema ──────────────────────────────────────────────────────────
@@ -71,7 +72,8 @@ export default function ItemDetail() {
 
 function ItemDetailPage() {
   // Piece cost shows prices and rates: only for roles that may see costs
-  const canSeeCosts = usePermissions().can('costing.view')
+  const perms = usePermissions()
+  const canSeeCosts = perms.can('costing.view')
   const { id = '' } = useParams<{ id: string }>()
   const qc = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -169,6 +171,8 @@ function ItemDetailPage() {
           breadcrumbs={[{ label: 'Master Data' }, { label: 'Items', href: '/master/items' }, { label: (item as any)?.name ?? '' }]}
           title={(item as any)?.name ?? ''}
           badges={<>
+            {/* The part's photo (Drawings tab → Other documents, or added here) */}
+            {id && <ItemPhotoThumb itemId={id} canAdd={perms.can('items.edit')} size={32} />}
             {(item as any)?.itemType && (
               <Badge variant={(item as any).itemType === 'JOB_WORK' ? 'info' : 'outline'} className="text-xs">
                 {(item as any).itemType === 'JOB_WORK' ? 'Job work' : 'In-house'}
