@@ -18,6 +18,8 @@ export const TOOL_TYPES = [
 const plannedToolZ = z.object({
   position: nullableStr,
   existingToolCode: nullableStr,
+  /** The INSERT MASTER entry this tool carries (null = none / not in the master) */
+  existingInsertCode: nullableStr,
   name: z.string(),
   toolType: z.enum(TOOL_TYPES),
   specification: nullableStr,
@@ -36,6 +38,8 @@ const plannedOperationZ = z.object({
   operationType: z.enum(OPERATION_TYPES),
   machineType: z.enum(MACHINE_TYPES),
   isExternal: z.boolean(),
+  /** Outside steps: the VENDORS entry that does it */
+  vendorCode: nullableStr,
   setupTimeMin: z.number(),
   cycleTimeMin: z.number(),
   dimensionRefs: z.array(z.string()),
@@ -73,6 +77,7 @@ const processPlanJsonSchema = S.obj({
     operationType: S.enum(OPERATION_TYPES),
     machineType: S.enum(MACHINE_TYPES),
     isExternal: S.bool,
+    vendorCode: S.nstr,
     setupTimeMin: S.num,
     cycleTimeMin: S.num,
     dimensionRefs: S.strArr,
@@ -88,6 +93,7 @@ const processPlanJsonSchema = S.obj({
     tools: S.arr(S.obj({
       position: S.nstr,
       existingToolCode: S.nstr,
+      existingInsertCode: S.nstr,
       name: S.str,
       toolType: S.enum(TOOL_TYPES),
       specification: S.nstr,
@@ -106,7 +112,8 @@ const processPlanJsonSchema = S.obj({
 const PLANNING_SYSTEM = `You are a senior CNC process-planning engineer. You turn a customer drawing into the routing a job shop will actually run: the sequence of operations (each one machine setup), what each achieves, how long it takes, and how it is checked.
 
 Rules:
-- Plan for the machines this shop has (listed below). Prefer the fewest setups that still hold the tolerances. Use machine types from the list; if a step genuinely needs a capability the shop lacks (heat treatment, plating, cylindrical grinding without a grinder), make it an external operation (isExternal true, operationType EXTERNAL).
+- Plan for the machines this shop has (listed below). Prefer the fewest setups that still hold the tolerances. Pick the smallest machine type that fits the part: a turning center / CNC lathe for parts within its turning diameter; a VTL only for large or heavy parts beyond the lathes (roughly over Ø400 mm) or when the engineer asks for it. Use machine types from the list; if a step genuinely needs a capability the shop lacks (heat treatment, plating, cylindrical grinding without a grinder), make it an external operation (isExternal true, operationType EXTERNAL).
+- Outside work (isExternal true): set vendorCode to the VENDORS entry that does it when one fits (or the engineer names it), otherwise null. Each machine setup at a vendor is its own operation (e.g. "VMC setup 1" and "VMC setup 2" are two steps). Outside steps have no tools, cutting data or times of ours (setupTimeMin and cycleTimeMin 0).
 - Start with raw-material preparation when needed (sawing/facing), end with deburring and final inspection.
 - Rough before finish; finish critical fits last in their setup; plan datum features first so later setups locate on them.
 - Limits are already computed from the drawing; do not reinterpret tolerances. REF dimensions are not produced to size; MIN / MAX dimensions (e.g. casting wall thickness) are checks, usually on the as-cast / as-forged surface — assign them to inspection unless they are machined.
@@ -118,14 +125,16 @@ Rules:
 - qualityCheckType: 100% for operations producing critical characteristics, otherwise FIRST_PIECE or SAMPLING with inspectionFrequency (every N pieces).
 - tools: the CUTTING tools of the operation only — never measuring instruments (CMM, vernier, micrometer, gauges: those are checks, not tools). One entry per tool:
   position: turret / magazine position (T01, T02, … continuing across operations), null for manual tools;
-  existingToolCode: the code of the TOOL MASTER entry that is the same tool (same type and size / insert), otherwise null (a new master entry is then created from this tool);
+  existingToolCode: the code of the TOOL MASTER entry that is the same tool (same type and size / holder), otherwise null (a new master entry is then created from this tool);
+  existingInsertCode: for an insert tool, the code of the INSERT MASTER entry it carries (same ISO shape / size / radius, e.g. CNMG 120408), otherwise null; a holder from the TOOL MASTER plus an insert from the INSERT MASTER is the preferred pair;
   name: short master name, e.g. "CNMG 120408 turning insert", "Twist drill Ø19", "End mill Ø12 4F carbide";
   toolType: from the list; specification: ISO insert code / diameter / holder, e.g. "CNMG 120408 + PCLNR 2525"; insertGrade: e.g. "P25", "K20" (null when not an insert);
-  quantity: tools of this kind used; expectedLifePieces: realistic parts one tool makes for this material and cut, counting all the edges of an insert;
+  quantity: tools of this kind used; expectedLifePieces: with an insert, the parts ONE cutting edge makes for this material and cut; without an insert, the parts one tool makes;
   cuttingSpeedMmin / feedMmRev: this tool's cutting data (feed per rev; for milling cutters the feed per rev of the cutter).
 - workInstructions: numbered step-by-step instructions an operator can follow at the machine: clamping/datum, sequence of cuts, in-process checks with the gauge to use, deburr and handling notes.
 - reasoning: one or two sentences on why this grouping and machine.
-- assumptions: anything you had to assume (stock size, batch size, missing tolerances).`
+- assumptions: anything you had to assume (stock size, batch size, missing tolerances).
+- When the engineer gives instructions, follow them: they know the shop, the customer and the vendors. Where they disagree with the drawing, the drawing wins and you say so in assumptions. When an earlier plan is given, improve that plan: change what the instructions ask for and keep the rest unless it is wrong.`
 
 /** A reviewed, resolved drawing dimension as stored in drawing_dimensions. */
 export interface ProcessDimension {
@@ -185,6 +194,12 @@ export async function planProcess(params: {
   dimensions: Array<{ ref: string } & ProcessDimension>
   operationMaster: Array<{ code: string; name: string; operationType: string }>
   toolMaster: Array<{ code: string; name: string; toolType: string | null; specification: string | null }>
+  insertMaster?: Array<{ code: string; name: string; grade: string | null; cuttingEdges: number }>
+  vendors?: Array<{ code: string; name: string; vendorType: string }>
+  /** What the engineer asked for this plan ("re-plan with instructions") */
+  instructions?: string | null
+  /** The plan being improved (the saved routing, or the plan under review), as text */
+  previousPlan?: string | null
   machines: Array<{ code: string; name: string; machineType: string; controllerMake: string | null; axes: number | null; maxRpm: number | null; maxTurningDiaMm: string | null; travels: string | null }>
   /** Measured from the part's 3D model (services/model3d) — helps choose stock, setups and workholding */
   modelSummary?: string | null
@@ -202,6 +217,14 @@ export async function planProcess(params: {
   const toolLines = params.toolMaster.length
     ? params.toolMaster.map(t => `- ${t.code}: ${t.name}${t.toolType ? ` (${t.toolType})` : ''}${t.specification ? ` — ${t.specification}` : ''}`).join('\n')
     : '(empty)'
+
+  const insertLines = params.insertMaster?.length
+    ? params.insertMaster.map(t => `- ${t.code}: ${t.name}${t.grade ? `, grade ${t.grade}` : ''}, ${t.cuttingEdges} edges`).join('\n')
+    : '(empty)'
+  const vendorLines = params.vendors?.length
+    ? params.vendors.map(v => `- ${v.code}: ${v.name} (${v.vendorType})`).join('\n')
+    : '(none registered)'
+  const ins = params.instructions?.trim()
 
   const text = `PART: ${params.itemName}
 PART TYPE: ${params.partType ?? 'unknown'}
@@ -225,7 +248,20 @@ ${opLines}
 TOOL MASTER:
 ${toolLines}
 
-Create the process plan.`
+INSERT MASTER:
+${insertLines}
+
+VENDORS (for outside work):
+${vendorLines}
+${params.previousPlan?.trim() ? `
+EARLIER PLAN (improve it):
+${params.previousPlan.trim()}
+` : ''}${ins ? `
+<engineer_instructions>
+${ins}
+</engineer_instructions>
+` : ''}
+${params.previousPlan?.trim() || ins ? 'Create the improved process plan.' : 'Create the process plan.'}`
 
   const content: ContentBlock[] = []
   if (params.filePath) content.push(await drawingBlock(params.filePath))

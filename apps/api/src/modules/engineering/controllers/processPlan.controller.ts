@@ -2,7 +2,7 @@
 import { Request, Response, NextFunction } from 'express'
 import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { drawingDimensions, operations, itemRoutings, routingOperations, operationGauges, operationTools } from '@/db/schema'
+import { drawingDimensions, operations, itemRoutings, routingOperations, operationGauges, operationTools, vendors, gauges } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { startAiJob } from '@/services/aiJobs'
@@ -13,13 +13,16 @@ import { planProcessForRevision, loadRevision, assertPlanSource, dimensionColumn
 import type { ConfirmPlanBody } from '../engineering.types'
 import { resolvePlanTools } from '../planTools'
 import { stepFieldsFor, workTypeOf } from '@/modules/master/stepWork'
+import { pickGauge } from '../planGauges'
+import type { PreviousStep } from '../flow/planning'
 
 export const processPlanController = {
   /** AI step: runs as a background job — the response is { jobId }, poll GET /ai-jobs/:jobId. */
   plan: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const revId = req.params.revId
-      success(res, startAiJob('plan', req.user!.userId, () => planProcessForRevision(revId)), 'Planning started', 202)
+      const body = (req.body ?? {}) as { instructions?: string | null; previousPlan?: PreviousStep[] }
+      success(res, startAiJob('plan', req.user!.userId, () => planProcessForRevision(revId, body)), 'Planning started', 202)
     } catch (err) { next(err) }
   },
 
@@ -68,6 +71,9 @@ export const processPlanController = {
         await tx.update(itemRoutings).set({ needsReview: false, drawingRevisionId: builtFor }).where(eq(itemRoutings.id, routing.id))
 
         const num = (v: number | null | undefined) => (v == null || !isFinite(v) ? null : String(v))
+        // Outside steps: the vendor the plan named
+        const vendorRows = await tx.select({ id: vendors.id, code: vendors.code }).from(vendors)
+        const vendorIdOf = (code: string | null | undefined) => (code ? vendorRows.find(v => v.code.toUpperCase() === code.trim().toUpperCase())?.id ?? null : null)
         // Planned cutting tools → tool master (matched or created) → each step's tool list
         // Outsourced steps are the vendor's work: no tools, machine or cutting data
         const planTools = await resolvePlanTools(tx, body.operations.map(op => (op.isExternal ? { ...op, tools: [] } : op)))
@@ -83,6 +89,7 @@ export const processPlanController = {
             operationId: operationIds[i],
             machineType: op.machineType,
             isExternal: op.isExternal,
+            vendorId: op.isExternal ? vendorIdOf(op.vendorCode) : null,
             setupTimeMin: num(op.setupTimeMin),
             cycleTimeMin: num(op.cycleTimeMin),
             cuttingSpeedMmin: op.isExternal ? null : num(op.cuttingSpeedMmin),
@@ -120,24 +127,29 @@ export const processPlanController = {
         const linked = await tx.select(dimensionColumns).from(drawingDimensions)
           .where(and(eq(drawingDimensions.revisionId, revisionId), inArray(drawingDimensions.routingOperationId, inserted.map(o => o.id))))
         const toNumber = (v: string | null) => (v != null && v.trim() !== '' && !isNaN(parseFloat(v)) ? parseFloat(v) : null)
+        const gaugeMaster = await tx.select({ id: gauges.id, code: gauges.code, name: gauges.name, gaugeType: gauges.gaugeType, rangeMin: gauges.rangeMin, rangeMax: gauges.rangeMax, calibrationStatus: gauges.calibrationStatus })
+          .from(gauges).where(eq(gauges.isActive, true))
+        const fmt = (v: number) => String(+v.toFixed(5))
         const gaugeRows = linked
           .filter(d => d.limitType !== 'REF')
           .sort(balloonOrder)
           .map(d => {
             const opIdx = inserted.findIndex(o => o.id === d.routingOperationId)
             const op = body.operations[opIdx]
-            const nominal = toNumber(d.nominalValue)
             const upper = toNumber(d.upperLimit)
             const lower = toNumber(d.lowerLimit)
+            // A size given as limits (Ø4.804-4.808) has no nominal: the middle of the limits, ± half the band
+            const nominal = toNumber(d.nominalValue) ?? (upper != null && lower != null ? (upper + lower) / 2 : null)
             const freq = op.qualityCheckType === '100%' || d.isCritical ? '1' : op.inspectionFrequency ? String(op.inspectionFrequency) : null
             return {
               routingOperationId: d.routingOperationId!,
-              gaugeId: d.gaugeId,
+              gaugeId: d.gaugeId ?? pickGauge(d, gaugeMaster),
               // Quantity in the parameter so the inspector checks every one of the identical features
               parameter: `${d.balloonNo ? `#${d.balloonNo} ` : ''}${d.quantity > 1 ? `${d.quantity}X ` : ''}${d.dimensionName}${d.featureDescription ? ` — ${d.featureDescription}` : ''}`.slice(0, 255),
-              nominalMm: nominal != null && d.unit === 'mm' ? String(nominal) : null,
-              tolerancePlusMm: nominal != null && upper != null && d.unit === 'mm' ? String(+(upper - nominal).toFixed(4)) : null,
-              toleranceMinusMm: nominal != null && lower != null && d.unit === 'mm' ? String(+(nominal - lower).toFixed(4)) : null,
+              // In the drawing's own unit (the row's unit says which) — an inch drawing is checked in inches
+              nominalMm: nominal != null ? fmt(nominal) : null,
+              tolerancePlusMm: nominal != null && upper != null ? fmt(upper - nominal) : null,
+              toleranceMinusMm: nominal != null && lower != null ? fmt(nominal - lower) : null,
               unit: d.unit.slice(0, 20),
               checkFrequency: freq,
               notes: [d.measuringInstrument, d.limitType === 'MIN' ? `min ${d.lowerLimit}` : d.limitType === 'MAX' ? `max ${d.upperLimit}` : null, d.isCritical ? 'CRITICAL' : null]

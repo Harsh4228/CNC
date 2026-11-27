@@ -2,7 +2,7 @@
 import * as fs from 'fs'
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { drawings, drawingRevisions, drawingExtractions, drawingDimensions, items, machines, operations, itemRoutings, routingOperations, tools, ncPrograms, ncProgramVersions, operationTools, fixtureAssets } from '@/db/schema'
+import { drawings, drawingRevisions, drawingExtractions, drawingDimensions, items, machines, operations, itemRoutings, routingOperations, tools, ncPrograms, ncProgramVersions, operationTools, fixtureAssets, cuttingInserts, vendors } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { isAiConfigured, isAiReadableDrawing, planProcess, generateNcCode, generateSetupPlan, ensureNcPlaceholders, type SetupPlan } from '@/services/ai.service'
 import { addNcVersion } from '../ncProgramVersions'
@@ -10,7 +10,52 @@ import { type MachineRow, assertPlanSource, balloonOrder, controllerFor, dimensi
 
 // ─── 2. PROCESS PLAN ───────────────────────────────────────────────────────
 
-export const planProcessForRevision = async (revisionId: string) => {
+/** One step of a plan being improved — the plan under review (sent by the screen) or the saved routing */
+export interface PreviousStep {
+  sequence: number; operationName: string; machineType?: string | null; isExternal?: boolean; vendorCode?: string | null
+  setupTimeMin?: number | null; cycleTimeMin?: number | null; balloons?: string[]; tools?: string[]
+}
+
+/** The earlier plan as the AI reads it */
+export const previousPlanText = (steps: PreviousStep[]) => [...steps].sort((a, b) => a.sequence - b.sequence).map(s => [
+  `- Step ${s.sequence}: ${s.operationName}`,
+  s.isExternal ? ` [OUTSIDE${s.vendorCode ? `, vendor ${s.vendorCode}` : ''}]` : s.machineType ? ` [${s.machineType}]` : '',
+  s.setupTimeMin || s.cycleTimeMin ? `; setup ${s.setupTimeMin ?? 0} min, cycle ${s.cycleTimeMin ?? 0} min` : '',
+  s.balloons?.length ? `; makes balloons ${s.balloons.join(', ')}` : '; no drawing dimensions',
+  s.tools?.length ? `; tools: ${s.tools.join(' | ')}` : '',
+].join('')).join('\n')
+
+/** The item's saved routing steps, in the shape of a previous plan (null when it has none) */
+const savedRouting = async (itemId: string): Promise<PreviousStep[] | null> => {
+  const [routing] = await db.select({ id: itemRoutings.id }).from(itemRoutings)
+    .where(and(eq(itemRoutings.itemId, itemId), eq(itemRoutings.isActive, true))).limit(1)
+  if (!routing) return null
+  const steps = await db.select({
+    id: routingOperations.id, sequence: routingOperations.sequence, name: operations.name, machineType: routingOperations.machineType,
+    isExternal: routingOperations.isExternal, vendorCode: vendors.code, setup: routingOperations.setupTimeMin, cycle: routingOperations.cycleTimeMin,
+  }).from(routingOperations)
+    .leftJoin(operations, eq(routingOperations.operationId, operations.id))
+    .leftJoin(vendors, eq(routingOperations.vendorId, vendors.id))
+    .where(eq(routingOperations.routingId, routing.id)).orderBy(asc(routingOperations.sequence))
+  if (!steps.length) return null
+  const ids = steps.map(s => s.id)
+  const [stepTools, dims] = await Promise.all([
+    db.select({ op: operationTools.routingOperationId, pos: operationTools.toolPosition, tool: tools.code, insert: cuttingInserts.code, life: operationTools.expectedLifePieces })
+      .from(operationTools).innerJoin(tools, eq(operationTools.toolId, tools.id)).leftJoin(cuttingInserts, eq(operationTools.insertId, cuttingInserts.id))
+      .where(inArray(operationTools.routingOperationId, ids)),
+    db.select({ op: drawingDimensions.routingOperationId, balloon: drawingDimensions.balloonNo, name: drawingDimensions.dimensionName })
+      .from(drawingDimensions).where(inArray(drawingDimensions.routingOperationId, ids)),
+  ])
+  const num = (v: string | null) => (v == null ? null : Number(v))
+  return steps.map(s => ({
+    sequence: s.sequence, operationName: s.name ?? 'Step', machineType: s.machineType, isExternal: s.isExternal, vendorCode: s.vendorCode,
+    setupTimeMin: num(s.setup), cycleTimeMin: num(s.cycle),
+    balloons: dims.filter(d => d.op === s.id).map(d => (d.balloon ? `#${d.balloon}` : d.name)),
+    tools: stepTools.filter(t => t.op === s.id).map(t => [t.pos, t.tool, t.insert && `+ ${t.insert}`, t.life && `(${t.life} pcs${t.insert ? '/edge' : ''})`].filter(Boolean).join(' ')),
+  }))
+}
+
+export const planProcessForRevision = async (revisionId: string, opts: { instructions?: string | null; previousPlan?: PreviousStep[] | null } = {}) => {
   if (!isAiConfigured()) throw new AppError('AI is not available for your company. Ask SpindleIQ support to switch it on.', 503)
   const rev = await loadRevision(revisionId)
   await assertPlanSource(rev, 'plan the process')
@@ -18,13 +63,19 @@ export const planProcessForRevision = async (revisionId: string) => {
   const dims = (await db.select(dimensionColumns).from(drawingDimensions).where(eq(drawingDimensions.revisionId, revisionId))).sort(balloonOrder)
   if (!dims.length) throw new AppError('No dimensions on this drawing yet. Extract the drawing (or add dimensions) first.', 400)
 
-  const [opMaster, shopMachines, toolMaster] = await Promise.all([
+  const [opMaster, shopMachines, toolMaster, insertMaster, vendorList] = await Promise.all([
     db.select({ code: operations.code, name: operations.name, operationType: operations.operationType })
       .from(operations).where(eq(operations.isActive, true)).orderBy(asc(operations.code)),
     db.select(machineInfoColumns).from(machines).where(eq(machines.isActive, true)).orderBy(asc(machines.code)),
     db.select({ code: tools.code, name: tools.name, toolType: tools.toolType, specification: tools.specification })
       .from(tools).where(eq(tools.isActive, true)).orderBy(asc(tools.code)),
+    db.select({ code: cuttingInserts.code, name: cuttingInserts.name, grade: cuttingInserts.grade, cuttingEdges: cuttingInserts.cuttingEdges })
+      .from(cuttingInserts).where(eq(cuttingInserts.isActive, true)).orderBy(asc(cuttingInserts.code)),
+    db.select({ code: vendors.code, name: vendors.name, vendorType: vendors.vendorType })
+      .from(vendors).where(eq(vendors.isActive, true)).orderBy(asc(vendors.code)),
   ])
+  // The plan being improved: the one under review, else the routing saved for the item
+  const previous = opts.previousPlan?.length ? opts.previousPlan : rev.itemId ? await savedRouting(rev.itemId) : null
 
   const refs = dims.map((d, i) => ({ ref: `D${i + 1}`, dim: d }))
   const byRef = new Map(refs.map(r => [r.ref, r.dim]))
@@ -44,6 +95,10 @@ export const planProcessForRevision = async (revisionId: string) => {
     dimensions: refs.map(({ ref, dim }) => ({ ref, ...dim })),
     operationMaster: opMaster,
     toolMaster,
+    insertMaster,
+    vendors: vendorList.map(v => ({ ...v, vendorType: String(v.vendorType) })),
+    instructions: opts.instructions ?? null,
+    previousPlan: previous ? previousPlanText(previous) : null,
     machines: shopMachines.map(machineForAi),
     modelSummary: await itemModelSummary(rev.itemId),
   })
@@ -60,8 +115,14 @@ export const planProcessForRevision = async (revisionId: string) => {
       })
       const matched = opMaster.find(m => m.code === op.existingOperationCode)
       const toolCodes = new Set(toolMaster.map(t => t.code.toUpperCase()))
-      const opTools = op.tools.map(t => ({ ...t, existingToolCode: t.existingToolCode && toolCodes.has(t.existingToolCode.toUpperCase()) ? t.existingToolCode : null }))
-      return { ...op, tools: opTools, existingOperationCode: matched ? matched.code : null, dimensionIds }
+      const insertCodes = new Set(insertMaster.map(t => t.code.toUpperCase()))
+      const opTools = op.tools.map(t => ({
+        ...t,
+        existingToolCode: t.existingToolCode && toolCodes.has(t.existingToolCode.toUpperCase()) ? t.existingToolCode : null,
+        existingInsertCode: t.existingInsertCode && insertCodes.has(t.existingInsertCode.toUpperCase()) ? t.existingInsertCode : null,
+      }))
+      const vendor = op.isExternal && op.vendorCode ? vendorList.find(v => v.code.toUpperCase() === op.vendorCode!.trim().toUpperCase()) : undefined
+      return { ...op, tools: op.isExternal ? [] : opTools, vendorCode: vendor?.code ?? null, existingOperationCode: matched ? matched.code : null, dimensionIds }
     })
   const unassigned = refs.filter(r => !assigned.has(r.dim.id))
 
@@ -70,6 +131,9 @@ export const planProcessForRevision = async (revisionId: string) => {
     itemId: rev.itemId,
     summary: plan.summary,
     rawMaterial: plan.rawMaterial,
+    instructions: opts.instructions?.trim() || null,
+    improvedFrom: previous ? (opts.previousPlan?.length ? 'review' : 'saved') : null,
+    vendors: vendorList.map(v => ({ code: v.code, name: v.name })),
     assumptions: [
       ...plan.assumptions,
       ...(unassigned.length ? [`Not assigned to any operation: ${unassigned.map(r => r.dim.balloonNo ? `#${r.dim.balloonNo}` : r.dim.dimensionName).join(', ')} — assign them after confirming.`] : []),

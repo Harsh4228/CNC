@@ -15,7 +15,7 @@ import {
   dimensionBatchSchema,
   generateSetupPlanSchema, approveSetupPlanSchema, fillPlaceholderSchema, recordSimulationSchema, dncProgramNoSchema,
   saveVersionCodeSchema, fixtureOptionsQuery, analyzeDrawingSchema, startNcWorkflowSchema,
-  queryIdParams, createDrawingQuerySchema, extractRequestSchema, answerDrawingQuerySchema, wiIdParams, wiVersionParams, updateWorkInstructionSchema,
+  queryIdParams, createDrawingQuerySchema, extractRequestSchema, planProcessRequestSchema, answerDrawingQuerySchema, wiIdParams, wiVersionParams, updateWorkInstructionSchema,
 } from './engineering.validation'
 import { drawingQueryController as drawingQuery } from './drawingQueries'
 import { workInstructionController as workInstruction } from './workInstructions'
@@ -93,7 +93,7 @@ router.get('/items/:itemId/drawing-conflicts', requireInternal, validate({ param
 router.post('/items/:itemId/drawing-conflicts/apply', edit, validate({ params: itemIdParams, body: applyDrawingFieldsSchema }), drawingConflict.apply)
 
 // Process plan: AI proposal → engineer edits → confirm creates the routing and links dimensions
-router.post('/drawings/revisions/:revId/plan-process', ...ai, validate({ params: revisionIdParams, body: emptyBody }), processPlan.plan)
+router.post('/drawings/revisions/:revId/plan-process', ...ai, validate({ params: revisionIdParams, body: planProcessRequestSchema }), processPlan.plan)
 router.post('/drawings/revisions/:revId/confirm-plan', edit, validate({ params: revisionIdParams, body: confirmPlanSchema }), processPlan.confirm)
 
 // NC program per routing operation: AI draft → review → save as a versioned program

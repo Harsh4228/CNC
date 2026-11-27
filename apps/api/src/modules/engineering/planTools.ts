@@ -3,7 +3,7 @@
 // created there, then linked to its step. Measuring instruments are not tools (they belong to gauges).
 import { asc } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { tools, operationTools } from '@/db/schema'
+import { tools, operationTools, cuttingInserts } from '@/db/schema'
 import type { PlannedTool } from '@/services/ai.service'
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -19,12 +19,21 @@ export const legacyTool = (line: string): PlannedTool => {
   const m = line.trim().match(/^(T\d{1,3})\b[\s:.-]*(.*)$/i)
   const name = (m ? m[2] : line).trim() || line.trim()
   return {
-    position: m ? m[1].toUpperCase() : null, existingToolCode: null, name, toolType: 'OTHER', specification: null,
+    position: m ? m[1].toUpperCase() : null, existingToolCode: null, existingInsertCode: null, name, toolType: 'OTHER', specification: null,
     insertGrade: null, quantity: 1, expectedLifePieces: null, cuttingSpeedMmin: null, feedMmRev: null,
   }
 }
 
 const norm = (v: string | null | undefined) => (v ?? '').toUpperCase().replace(/[^A-Z0-9.]+/g, '')
+
+/** ISO insert codes in a text: "CNMG 120408", "CCMT 09T308", "16ER 12UN" → CNMG120408, CCMT09T308, 16ER12UN */
+export const isoInsertCodes = (text: string | null | undefined): string[] => {
+  const t = (text ?? '').toUpperCase().replace(/[\s-]+/g, '')
+  return [...new Set([
+    ...[...t.matchAll(/[A-Z]{4}\d{2}[0-9T]\d{3}/g)].map(m => m[0]),
+    ...[...t.matchAll(/\d{2}[EI][RL](?:\d+(?:\.\d+)?)?(?:UN|ISO|NPT|BSPT|W)?/g)].map(m => m[0]).filter(c => c.length > 4),
+  ])]
+}
 const str = (v: number | null | undefined) => (v == null || !isFinite(v) ? null : String(v))
 
 /** Next free TOOLnnn code (TOOL001, TOOL002, …). */
@@ -40,6 +49,17 @@ const nextCodes = (existing: string[]) => {
 export const resolvePlanTools = async (tx: Tx, plannedOps: { tools: PlannedTool[] }[]) => {
   const master = await tx.select({ id: tools.id, code: tools.code, name: tools.name, specification: tools.specification })
     .from(tools).orderBy(asc(tools.code))
+  const inserts = await tx.select({ id: cuttingInserts.id, code: cuttingInserts.code, name: cuttingInserts.name })
+    .from(cuttingInserts).orderBy(asc(cuttingInserts.code))
+  // The insert the tool carries: the code the AI picked, else the same ISO code in the tool's text
+  const findInsert = (t: PlannedTool) => {
+    if (t.existingInsertCode) {
+      const byCode = inserts.find(i => i.code.toUpperCase() === t.existingInsertCode!.trim().toUpperCase())
+      if (byCode) return byCode
+    }
+    const codes = isoInsertCodes(`${t.specification ?? ''} ${t.name}`)
+    return codes.length ? inserts.find(i => codes.some(c => norm(`${i.code} ${i.name}`).includes(c))) : undefined
+  }
   const nextCode = nextCodes(master.map(t => t.code))
   const created: string[] = []
 
@@ -66,10 +86,13 @@ export const resolvePlanTools = async (tx: Tx, plannedOps: { tools: PlannedTool[
         master.push(tool)
         created.push(`${tool.code} ${tool.name}`)
       }
+      const insert = findInsert(t)
       rows.push({
         toolId: tool.id,
+        insertId: insert?.id ?? null,
         toolPosition: t.position?.trim().slice(0, 20) || null,
-        insertGrade: [t.specification, t.insertGrade].filter(Boolean).join(' ').slice(0, 100) || null,
+        // Text only when no insert of the master is linked (the screen shows "was typed as")
+        insertGrade: insert ? null : [t.specification, t.insertGrade].filter(Boolean).join(' ').slice(0, 100) || null,
         quantity: Math.max(1, Math.round(t.quantity || 1)),
         expectedLifePieces: t.expectedLifePieces && t.expectedLifePieces > 0 ? Math.round(t.expectedLifePieces) : null,
         cuttingSpeedMmin: str(t.cuttingSpeedMmin),

@@ -15,6 +15,8 @@ export type PlanOp = {
   operationType: string
   machineType: string
   isExternal: boolean
+  /** Outside step: the vendor that does it */
+  vendorCode?: string | null
   setupTimeMin: number | null
   cycleTimeMin: number | null
   dimensionIds: string[]
@@ -29,7 +31,7 @@ export type PlanOp = {
   inspectionFrequency: number | null
   /** Cutting tools; matched to / added to the tool master when the routing is created (plain text in older plans) */
   tools: Array<string | {
-    position: string | null; existingToolCode: string | null; name: string; toolType: string; specification: string | null
+    position: string | null; existingToolCode: string | null; existingInsertCode?: string | null; name: string; toolType: string; specification: string | null
     insertGrade: string | null; quantity: number; expectedLifePieces: number | null; cuttingSpeedMmin: number | null; feedMmRev: number | null
   }>
   workInstructions: string
@@ -40,6 +42,11 @@ export type Plan = {
   rawMaterial: string
   assumptions: string[]
   operations: PlanOp[]
+  /** What the engineer asked for this plan */
+  instructions?: string | null
+  /** 'review' = improved the plan under review, 'saved' = improved the saved routing */
+  improvedFrom?: 'review' | 'saved' | null
+  vendors?: Array<{ code: string; name: string }>
   dimensions: Array<{ id: string; ref: string; balloonNo: string | null; dimensionName: string; isCritical: boolean }>
 }
 
@@ -77,7 +84,13 @@ export function PlanReview({ plan, onChange }: { plan: Plan; onChange: (ops: Pla
               <label className="text-xs text-muted-foreground">Cycle
                 <Input type="number" value={op.cycleTimeMin ?? ''} onChange={e => update(i, { cycleTimeMin: num(e.target.value) })} className="ml-1 inline-flex h-7 w-16 text-xs" />
               </label>
-              {op.isExternal && <Badge variant="secondary" className="text-xs">External</Badge>}
+              {op.isExternal && (
+                <select value={op.vendorCode ?? ''} onChange={e => update(i, { vendorCode: e.target.value || null })}
+                  className="h-7 rounded-md border bg-background px-1 text-xs" title="Vendor that does this outside step">
+                  <option value="">Outside — vendor not set</option>
+                  {(plan.vendors ?? []).map(v => <option key={v.code} value={v.code}>Outside — {v.name}</option>)}
+                </select>
+              )}
               {op.existingOperationCode
                 ? <Badge variant="outline" className="text-2xs">master: {op.existingOperationCode}</Badge>
                 : <Badge variant="outline" className="text-2xs text-purple-700 border-purple-200">new master entry</Badge>}
@@ -122,7 +135,8 @@ export function PlanReview({ plan, onChange }: { plan: Plan; onChange: (ops: Pla
                         <span className="font-mono">{t.position ?? '—'}</span>
                         <span className="font-medium">{t.name}</span>
                         {(t.specification || t.insertGrade) && <span className="text-muted-foreground">{[t.specification, t.insertGrade].filter(Boolean).join(' · ')}</span>}
-                        {t.expectedLifePieces != null && <span className="text-muted-foreground">life {t.expectedLifePieces} pcs</span>}
+                        {t.existingInsertCode && <Badge variant="outline" className="text-2xs">insert {t.existingInsertCode}</Badge>}
+                        {t.expectedLifePieces != null && <span className="text-muted-foreground">{t.existingInsertCode ? `${t.expectedLifePieces} pcs / edge` : `life ${t.expectedLifePieces} pcs`}</span>}
                         {t.existingToolCode
                           ? <Badge variant="outline" className="text-2xs">{t.existingToolCode}</Badge>
                           : <Badge variant="info" className="text-2xs">new tool</Badge>}

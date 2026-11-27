@@ -113,8 +113,9 @@ export const engineeringApi = {
   applyDrawingFields: (itemId: string, fields: string[]) =>
     api.post(`/engineering/items/${itemId}/drawing-conflicts/apply`, { fields }).then((r) => r.data),
 
-  planProcess: (revId: string) =>
-    api.post(`/engineering/drawings/revisions/${revId}/plan-process`, undefined, NO_RETRY).then((r) => r.data as AiJobStart),
+  /** Plan the process; with instructions and/or the plan under review it improves that plan (else the saved routing) */
+  planProcess: (revId: string, data?: { instructions?: string; previousPlan?: PreviousPlanStep[] }) =>
+    api.post(`/engineering/drawings/revisions/${revId}/plan-process`, data ?? {}, NO_RETRY).then((r) => r.data as AiJobStart),
   confirmPlan: (revId: string, data: unknown) =>
     api.post(`/engineering/drawings/revisions/${revId}/confirm-plan`, data, NO_RETRY).then((r) => r.data),
   generateNcCode: (routingOpId: string, data: { machineId?: string | null; controller?: string | null; programRef?: string | null; ncVersionId?: string | null }) =>
@@ -243,4 +244,10 @@ export interface WorkInstruction { id: string; wiNo: string; routingOperationId:
 export interface ReadRequest {
   id: string; instructions: string | null; balloons: string | null; found: number | null; stillMissing: string | null
   status: 'OK' | 'FAILED'; error: string | null; createdAt: string; by: string | null
+}
+
+/** One step of the plan the AI is asked to improve */
+export type PreviousPlanStep = {
+  sequence: number; operationName: string; machineType?: string | null; isExternal?: boolean; vendorCode?: string | null
+  setupTimeMin?: number | null; cycleTimeMin?: number | null; balloons?: string[]; tools?: string[]
 }

@@ -168,6 +168,7 @@ export const confirmPlanSchema = z.object({
     operationType: z.enum(OPERATION_TYPES),
     machineType: z.enum(MACHINE_TYPES),
     isExternal: z.boolean().default(false),
+    vendorCode: z.string().max(50).nullable().default(null),
     setupTimeMin: nullNum,
     cycleTimeMin: nullNum,
     dimensionIds: z.array(uuid).max(500).default([]),
@@ -185,6 +186,7 @@ export const confirmPlanSchema = z.object({
       z.object({
         position: z.string().max(20).nullable().default(null),
         existingToolCode: z.string().max(50).nullable().default(null),
+        existingInsertCode: z.string().max(100).nullable().default(null),
         name: z.string().trim().min(1).max(255),
         toolType: z.enum(TOOL_TYPES).catch('OTHER'),
         specification: z.string().max(255).nullable().default(null),
@@ -406,4 +408,20 @@ export const extractRequestSchema = z.object({
   instructions: optText(2000).optional(),
   balloons: z.preprocess(v => (typeof v === 'string' && !v.trim() ? null : v), z.string().trim().max(300)
     .regex(/^[\d\s,;–-]+$/, 'Balloons as numbers and ranges, e.g. 34-53, 7').nullable()).optional(),
+})
+
+/** Plan / re-plan the process: the engineer's instructions and the plan being improved (the one under review) */
+export const planProcessRequestSchema = z.object({
+  instructions: optText(4000).optional(),
+  previousPlan: z.array(z.object({
+    sequence: z.coerce.number().int().min(0).max(9999),
+    operationName: z.string().trim().min(1).max(255),
+    machineType: z.string().max(40).nullable().optional(),
+    isExternal: z.boolean().optional(),
+    vendorCode: z.string().max(50).nullable().optional(),
+    setupTimeMin: z.number().finite().min(0).nullable().optional(),
+    cycleTimeMin: z.number().finite().min(0).nullable().optional(),
+    balloons: z.array(z.string().max(30)).max(500).optional(),
+    tools: z.array(z.string().max(300)).max(60).optional(),
+  })).max(60).optional(),
 })
