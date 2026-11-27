@@ -157,6 +157,9 @@ DIMENSIONS — one entry per balloon / inspected characteristic
 - tableColumn: when the value comes from the size table, the column header exactly as in sizeTable.columns (e.g. "ØE", "PCD", "K (Min)"); otherwise null.
 - nominalValue: the number printed in the view for fixed dimensions ("6", "R2" → "2", "90°" → "90"); null when the value comes from the table.
 - toleranceText: the tolerance EXACTLY as printed next to that dimension: "±0.5", "-1.0", "-0.0", "+0.2/-0.1", "+0.000/-0.013", "h6", "H7", "25.02/25.00". For GD&T frames the tolerance value ("1.0", "0.3"). For "min"/"max" callouts write "min"/"max"; for reference dimensions "Ref". null if nothing is printed (a general tolerance may apply — do NOT copy it here).
+- Numbers with a leading decimal point (inch drawings: ".250", ".06", "R.03") keep the point exactly: nominalValue ".250", never "250" or "06".
+- Limit dimensions: two sizes printed one ABOVE the other at one dimension (e.g. "6.9980" over "6.9955"), or "4.804-4.808" on one line, are ONE characteristic with ONE balloon: dimensionName "6.9955-6.9980" style (lower-upper), nominalValue null, toleranceText "6.9980/6.9955" (upper/lower). Never make two entries for them.
+- A GD&T frame printed beside a size (e.g. "⌖ .003 A" or "◎ .003 A") is its own GDT entry with its own balloon; never copy its value into the size's toleranceText. A depth or second size printed after a callout (".25" after "6X Ø.250") is the depth of that feature: put it in featureDescription, not in toleranceText.
 - limitType: BILATERAL for normal toleranced sizes, MIN / MAX for min / max callouts, REF for reference / basic / "(Ref)" dimensions, NONE when no tolerance is printed.
 - appliesToSizes: when a view or detail is only for some sizes (e.g. "Detail 'A' for 2\\" to 6\\"") list those sizes exactly as the table labels them (["2\\"","3\\"","4\\"","6\\""]); [] when it applies to all.
 - quantity: number of identical features (4X → 4); for a "No. of holes L x Ød" table column use 1 (the system reads the count from the table).
@@ -165,7 +168,7 @@ DIMENSIONS — one entry per balloon / inspected characteristic
 - Threads: dimensionType THREAD, dimensionName the full thread callout, toleranceText the class ("6g", "6H") if printed.
 - surfaceFinishRa: an Ra value tied to that feature. A standalone surface-finish callout is its own entry (dimensionType OTHER).
 - markedSpecial: true only when the drawing marks it as a special / critical / key characteristic (◇, ◆, <>, CC, SC, KC, "critical").
-- measuringInstrument: the instrument a quality inspector would use for THIS feature at its size and tolerance, specific enough to pick from a gauge crib: e.g. "Outside micrometer 25-50 mm", "Vernier caliper 0-300 mm", "Plug gauge Ø25 H7 GO/NO-GO", "Thread ring gauge M16x1.5-6g", "Dial indicator on V-blocks", "Height gauge on surface plate", "Universal bevel protractor", "Radius gauge", "Surface roughness tester", "CMM". Use "Not inspected (reference)" for Ref dimensions.
+- measuringInstrument: the instrument a quality inspector would use for THIS feature at its size and tolerance, specific enough to pick from a gauge crib: e.g. "Outside micrometer 25-50 mm", "Vernier caliper 0-300 mm", "Plug gauge Ø25 H7 GO/NO-GO", "Thread ring gauge M16x1.5-6g", "Dial indicator on V-blocks", "Height gauge on surface plate", "Universal bevel protractor", "Radius gauge", "Surface roughness tester", "CMM". Use "Not inspected (reference)" for Ref dimensions. On inch drawings convert the size to mm before choosing a range (Ø4.93" = 125 mm → "Outside micrometer 125-150 mm").
 - unit: "mm", "inch" or "deg".
 
 PART

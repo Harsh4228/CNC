@@ -125,6 +125,11 @@ export const planProcessForRevision = async (revisionId: string, opts: { instruc
       return { ...op, tools: op.isExternal ? [] : opTools, vendorCode: vendor?.code ?? null, existingOperationCode: matched ? matched.code : null, dimensionIds }
     })
   const unassigned = refs.filter(r => !assigned.has(r.dim.id))
+  // The engineer listed the steps ("Op 1: …", "Step 2 – …"): say so when the plan has a different number
+  const listed = (opts.instructions ?? '').split(/\r?\n/).filter(l => /^\s*[-*•]?\s*(op(eration)?|step|setup)\s*\.?\s*\d+\s*[:.)–-]/i.test(l)).length
+  const countWarning = listed && listed !== ops.length
+    ? [`You listed ${listed} steps; this plan has ${ops.length}. Check which one is ${ops.length < listed ? 'missing' : 'extra'} and tell the AI again, or fix it here.`]
+    : []
 
   return {
     revisionId,
@@ -135,6 +140,7 @@ export const planProcessForRevision = async (revisionId: string, opts: { instruc
     improvedFrom: previous ? (opts.previousPlan?.length ? 'review' : 'saved') : null,
     vendors: vendorList.map(v => ({ code: v.code, name: v.name })),
     assumptions: [
+      ...countWarning,
       ...plan.assumptions,
       ...(unassigned.length ? [`Not assigned to any operation: ${unassigned.map(r => r.dim.balloonNo ? `#${r.dim.balloonNo}` : r.dim.dimensionName).join(', ')} — assign them after confirming.`] : []),
     ],

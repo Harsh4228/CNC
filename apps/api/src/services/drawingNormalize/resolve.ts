@@ -104,7 +104,8 @@ export function resolveDimension(d: RawDimension, ctx: {
   let quantity = d.quantity > 0 ? d.quantity : 1
 
   // 1. Nominal from the size table (by column name — never by position)
-  const printed = d.dimensionName.replace(/,/g, '.').match(/(\d+(?:\.\d+)?)/)?.[1] ?? null
+  // The first number of the callout, a leading decimal point kept (inch: "R.06" → ".06", "6X Ø.250" → ".250")
+  const printed = d.dimensionName.replace(/,/g, '.').replace(/^\s*\d+\s*[xX×]\s+/, '').match(/(\d*\.\d+|\d+)/)?.[1] ?? null
   let tableColumn = d.tableColumn
   if (tableColumn && printed && d.dimensionType !== 'THREAD' && !colKey(d.dimensionName).includes(colKey(tableColumn))) {
     // e.g. a printed "90°" wrongly tied to a table column: the printed value wins
@@ -215,7 +216,13 @@ export function resolveDimension(d: RawDimension, ctx: {
   const isCritical = d.markedSpecial || !!fitClass
     || (band != null && band > 0 && band <= 0.02 + 1e-9 && ['DIAMETER', 'LENGTH', 'DEPTH', 'GDT'].includes(dimensionType))
 
-  const ruled = suggestInstrument({ dimensionType, dimensionName: d.dimensionName, gdtSymbol: d.gdtSymbol, featureKind, limitType, fitClass, nominal, band, surfaceFinishRa: d.surfaceFinishRa })
+  // Instruments and gauge ranges are in mm: an inch drawing's sizes are converted for choosing them
+  const toMm = /^(in|inch|inches|")$/i.test((d.unit ?? '').trim()) && dimensionType !== 'ANGLE' ? 25.4 : 1
+  const sizeMm = (() => {
+    const v = nominal ?? (upper != null && lower != null ? (upper + lower) / 2 : null)
+    return v == null ? null : v * toMm
+  })()
+  const ruled = suggestInstrument({ dimensionType, dimensionName: d.dimensionName, gdtSymbol: d.gdtSymbol, featureKind, limitType, fitClass, nominal: sizeMm, band: band == null ? null : band * toMm, surfaceFinishRa: d.surfaceFinishRa })
   const generic = /^(CMM|Visual)/.test(ruled)
   const instrument = generic && d.measuringInstrument?.trim() ? d.measuringInstrument.trim() : ruled
 
@@ -251,7 +258,7 @@ export function resolveDimension(d: RawDimension, ctx: {
     surfaceFinishRa: d.surfaceFinishRa,
     isCritical,
     measuringInstrument: instrument,
-    gaugeId: matchGauge(instrument, nominal, ctx.gauges),
+    gaugeId: matchGauge(instrument, sizeMm, ctx.gauges),
     notes: d.notes,
   }
 }
@@ -301,6 +308,38 @@ export function normalizeTable(t: any): SizeTable {
   }
 }
 
+/**
+ * Limits printed one above the other ("6.9980" over "6.9955") are one dimension, but a reading can return them as
+ * two rows, each then given a general / default tolerance it does not have. Two neighbouring rows that are bare
+ * sizes with the same 3+ decimals, a hair apart and without a printed tolerance get the pair's limits, and a
+ * warning says to keep one of them.
+ */
+export function stackedLimits(dims: ResolvedDimension[], warnings: string[]) {
+  const bare = (d: ResolvedDimension) => d.dimensionName.trim().match(/^[Ø⌀∅]?\s*(\d*\.\d{3,})$/)?.[1] ?? null
+  const unprinted = (d: ResolvedDimension) => d.toleranceSource !== 'DRAWING' && d.toleranceSource !== 'ISO286'
+  for (let i = 0; i + 1 < dims.length; i++) {
+    const a = dims[i], b = dims[i + 1]
+    const va = bare(a), vb = bare(b)
+    if (!va || !vb || decimals(va) !== decimals(vb) || a.dimensionType !== b.dimensionType || !unprinted(a) || !unprinted(b)) continue
+    const x = +va, y = +vb
+    if (x === y || Math.abs(x - y) > 0.005 * Math.max(x, y)) continue
+    const hi = Math.max(x, y), lo = Math.min(x, y), dec = decimals(va)
+    for (const d of [a, b]) {
+      const n = toNum(d.nominalValue) ?? +bare(d)!
+      d.limitType = 'BILATERAL'
+      d.toleranceSource = 'DRAWING'
+      d.toleranceText = `${fmt(hi, dec)}/${fmt(lo, dec)} (stacked limits)`
+      d.upperLimit = fmt(hi, dec)
+      d.lowerLimit = fmt(lo, dec)
+      d.tolerancePlus = signed(hi - n, dec)
+      d.toleranceMinus = signed(lo - n, dec)
+      d.isCritical = d.isCritical || hi - lo <= 0.02 + 1e-9
+    }
+    warnings.push(`${a.balloonNo ? `Balloons ${a.balloonNo} and ${b.balloonNo}` : `${a.dimensionName} and ${b.dimensionName}`}: ${fmt(hi, dec)} over ${fmt(lo, dec)} look like ONE size printed as upper / lower limits — both rows now carry ${fmt(lo, dec)}…${fmt(hi, dec)}; keep one and delete the other.`)
+    i++
+  }
+}
+
 export function resolveDrawing(x: {
   sizeTable: SizeTable
   dimensions: RawDimension[]
@@ -314,6 +353,7 @@ export function resolveDrawing(x: {
 
   const applies = (d: RawDimension) => !row || !d.appliesToSizes?.length || d.appliesToSizes.some(s => sizeKey(s) === sizeKey(row.size))
   const dims = x.dimensions.filter(applies).map(d => resolveDimension(d, { row, table, generalTolerance: x.generalTolerance, defaults: opts.defaults, gauges: opts.gauges, warnings }))
+  stackedLimits(dims, warnings)
 
   // Balloon sequence check: 1..max should all be present
   const nums = new Set(x.dimensions.map(d => parseInt(d.balloonNo ?? '', 10)).filter(n => n > 0))

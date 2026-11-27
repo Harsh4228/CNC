@@ -76,7 +76,9 @@ export const processPlanController = {
         const vendorIdOf = (code: string | null | undefined) => (code ? vendorRows.find(v => v.code.toUpperCase() === code.trim().toUpperCase())?.id ?? null : null)
         // Planned cutting tools → tool master (matched or created) → each step's tool list
         // Outsourced steps are the vendor's work: no tools, machine or cutting data
-        const planTools = await resolvePlanTools(tx, body.operations.map(op => (op.isExternal ? { ...op, tools: [] } : op)))
+        // Hand work in-house (inspection, washing, packing) has no tools either
+        const planTools = await resolvePlanTools(tx, body.operations.map((op, i) => (
+          workTypeOf({ isExternal: op.isExternal }, master.find(m => m.id === operationIds[i])?.operationType) === 'MACHINE' ? op : { ...op, tools: [] })))
         // Steps are numbered 1, 2, 3 in the plan's order (the AI may number them 10, 20, 30)
         const stepNo = new Map(body.operations.map((op, i) => [i, op.sequence] as const)
           .sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([i], rank) => [i, rank + 1]))
@@ -139,7 +141,9 @@ export const processPlanController = {
             const upper = toNumber(d.upperLimit)
             const lower = toNumber(d.lowerLimit)
             // A size given as limits (Ø4.804-4.808) has no nominal: the middle of the limits, ± half the band
-            const nominal = toNumber(d.nominalValue) ?? (upper != null && lower != null ? (upper + lower) / 2 : null)
+            // A thread is checked GO / NO-GO: no number to measure ("6-15/16" is not a size of 6)
+            const nominal = d.dimensionType === 'THREAD' ? null
+              : toNumber(d.nominalValue) ?? (upper != null && lower != null ? (upper + lower) / 2 : null)
             const freq = op.qualityCheckType === '100%' || d.isCritical ? '1' : op.inspectionFrequency ? String(op.inspectionFrequency) : null
             return {
               routingOperationId: d.routingOperationId!,

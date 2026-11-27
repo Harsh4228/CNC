@@ -167,3 +167,40 @@ test('inch title block with the ± drawn as a symbol (PI-1729): .XX .02 .XXX .00
   expect(titleBlockTolerance('2X 45° 6X 60°', 'LENGTH', 0)).toBeNull()
   expect(titleBlockTolerance('SHAFT 2X 12.5', 'LENGTH', 1)).toBeNull()
 })
+
+test('PI-1729 inch drawing: leading-point sizes, limits in the callout, stacked limits, instruments in mm', () => {
+  const note = 'INTERPRET DIM AND TOLERANCES PER BREAK EDGES .005-.015 RADIUS OR CHAMFER .XX .02 .XXX .005 ANGLES 1'
+  const base = { featureDescription: null, tableColumn: null, toleranceText: null, limitType: null, appliesToSizes: [] as string[], quantity: 1, featureKind: null, unit: 'inch', gdtSymbol: null, datumReference: null, surfaceFinishRa: null, markedSpecial: false, measuringInstrument: null, notes: null }
+  const dims = [
+    { ...base, balloonNo: '1', dimensionName: '6X Ø.250', dimensionType: 'DIAMETER', nominalValue: '.250', toleranceText: '.25' },
+    { ...base, balloonNo: '2', dimensionName: '.62', dimensionType: 'LENGTH', nominalValue: null },
+    { ...base, balloonNo: '3', dimensionName: 'R.06 MAX', dimensionType: 'RADIUS', nominalValue: null, toleranceText: 'MAX' },
+    { ...base, balloonNo: '4', dimensionName: 'Ø4.804-4.808', dimensionType: 'DIAMETER', nominalValue: '4.804', toleranceText: '.88' },
+    { ...base, balloonNo: '5', dimensionName: 'Ø6.9980', dimensionType: 'DIAMETER', nominalValue: '6.9980', toleranceText: null },
+    { ...base, balloonNo: '6', dimensionName: 'Ø6.9955', dimensionType: 'DIAMETER', nominalValue: '6.9955', toleranceText: null },
+    { ...base, balloonNo: '7', dimensionName: 'Ø4.93', dimensionType: 'DIAMETER', nominalValue: '4.93', featureKind: 'EXTERNAL' },
+  ]
+  const res = resolveDrawing({ sizeTable: { isParametric: false, columns: [], rows: [] }, dimensions: dims as any, generalTolerance: note },
+    { variant: null, gauges: [], defaults: { linear: '+0.3/-0.4', angular: null } })
+  const by = (b: string) => res.dimensions.find(d => d.balloonNo === b)!
+  // .250 is a quarter inch, not 250
+  expect([by('1').upperLimit, by('1').lowerLimit]).toEqual(['0.255', '0.245'])
+  expect([by('2').nominalValue, by('2').upperLimit, by('2').lowerLimit]).toEqual(['.62', '0.64', '0.60'])
+  expect([by('3').nominalValue, by('3').limitType, by('3').upperLimit]).toEqual(['.06', 'MAX', '0.06'])
+  // The limits printed in the callout win over a stray number read beside it
+  expect([by('4').upperLimit, by('4').lowerLimit, by('4').toleranceSource]).toEqual(['4.808', '4.804', 'DRAWING'])
+  // 6.9980 over 6.9955: one size — no made-up default tolerance on either row
+  for (const b of ['5', '6']) expect([by(b).upperLimit, by(b).lowerLimit, by(b).toleranceSource]).toEqual(['6.9980', '6.9955', 'DRAWING'])
+  expect(res.warnings.some(w => w.includes('Balloons 5 and 6'))).toBe(true)
+  // Ø4.93" = 125 mm: a 125-150 micrometer, not 0-25
+  expect(by('7').measuringInstrument).not.toContain('0-25 mm')
+})
+
+test('limits and deviations with a leading decimal point', () => {
+  expect(parseTolerance('±.005')).toMatchObject({ plus: 0.005, minus: -0.005 })
+  expect(parseTolerance('+.002/-.001')).toMatchObject({ plus: 0.002, minus: -0.001 })
+  expect(parseTolerance('.250/.245')).toMatchObject({ upperAbs: 0.25, lowerAbs: 0.245 })
+  expect(parseTolerance(null, 'Ø.245-.250')).toMatchObject({ upperAbs: 0.25, lowerAbs: 0.245 })
+  // Threads are not limits
+  expect(parseTolerance(null, '5/16-18 UNC-2B')?.upperAbs).toBeUndefined()
+})

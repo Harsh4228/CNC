@@ -79,7 +79,8 @@ export interface ResolvedDimension {
 
 // ── Small helpers ─────────────────────────────────────────────────────────────
 
-const NUM = /[-+]?\d+(?:[.,]\d+)?/
+// A leading decimal point is part of the number (inch drawings: .250, .06)
+const NUM = /[-+]?(?:\d+(?:[.,]\d+)?|[.,]\d+)/
 export const toNum = (s: string | null | undefined): number | null => {
   if (s == null) return null
   const m = String(s).replace(/\s/g, '').match(NUM)
@@ -309,9 +310,19 @@ export function parseTolerance(textIn: string | null | undefined, dimensionName 
   if (/\bMIN\b/i.test(text) || /\bMIN\.?$/i.test(name.trim())) return { limitType: 'MIN', decimals: 0 }
   if (/\bMAX\b/i.test(text) || /\bMAX\.?$/i.test(name.trim())) return { limitType: 'MAX', decimals: 0 }
 
+  // Limits written as the callout itself: "Ø4.804-4.808", "3.499/3.501" — they win over whatever was read beside it
+  const inName = name.replace(/^\s*\d+\s*[xX×]\s*/, '').replace(/\s+(THRU|DEEP|TYP\.?)\b.*$/i, '').trim()
+    .match(/^[ØR⌀∅]?\s*(\d*\.\d+)\s*[/-]\s*(\d*\.\d+)$/)
+  if (inName && decimals(inName[1]) === decimals(inName[2]) && decimals(inName[1]) >= 2) {
+    const x = +inName[1]; const y = +inName[2]
+    if (x !== y && Math.abs(x - y) <= 0.05 * Math.max(x, y)) {
+      return { limitType: 'BILATERAL', upperAbs: Math.max(x, y), lowerAbs: Math.min(x, y), decimals: decimals(inName[1]) }
+    }
+  }
+
   const source = text || name
-  // ±x
-  let m = source.match(/±\s*(\d+(?:\.\d+)?)/) ?? source.match(/\+\s*\/\s*-\s*(\d+(?:\.\d+)?)/)
+  // ±x (".005" = 0.005 on inch drawings)
+  let m = source.match(/±\s*(\d*\.?\d+)/) ?? source.match(/\+\s*\/\s*-\s*(\d*\.?\d+)/)
   if (m) return { limitType: 'BILATERAL', plus: +m[1], minus: -m[1], decimals: decimals(m[1]) }
   // ISO fit code (h6, H7, js6) — only as the whole tolerance text or after the nominal in the callout
   // Fit letters only (x/y/z left out so thread pitches like "M16x1.5" are not read as fits)
@@ -319,14 +330,17 @@ export function parseTolerance(textIn: string | null | undefined, dimensionName 
     ?? name.match(/\d(?:\.\d+)?\s*((?:js|JS|[a-hkmnp-u]|[A-HKMNP-U])\d{1,2})(?![\d.x×])/)
   const fit = m?.[1]
   // two signed deviations: +0.2/-0.1, +0.2 -0.1, -0.1/-0.3, +0.000/-0.013
-  const devs = [...text.matchAll(/([+-])\s*(\d+(?:\.\d+)?)/g)]
+  const devs = [...text.matchAll(/([+-])\s*(\d*\.?\d+)/g)]
   if (devs.length >= 2) {
     const a = +(devs[0][1] + devs[0][2]); const b = +(devs[1][1] + devs[1][2])
     return { limitType: 'BILATERAL', plus: Math.max(a, b), minus: Math.min(a, b), fit, decimals: Math.max(decimals(devs[0][2]), decimals(devs[1][2])) }
   }
   // limit pair: 25.02/25.00 or 25.00-25.02 (both numbers large relative to a tolerance)
-  const pair = text.match(/^(\d+(?:\.\d+)?)\s*[/-]\s*(\d+(?:\.\d+)?)$/)
-  if (pair && +pair[1] > 1 && +pair[2] > 1) {
+  const pair = text.match(/^(\d*\.?\d+)\s*[/-]\s*(\d*\.?\d+)$/)
+  // Small inch sizes (.250/.245) count when the two are close; "0.2/0.1" stays a pair of deviations
+  const closePair = pair && decimals(pair[1]) === decimals(pair[2]) && +pair[1] !== +pair[2]
+    && Math.abs(+pair[1] - +pair[2]) <= 0.05 * Math.max(+pair[1], +pair[2])
+  if (pair && ((+pair[1] > 1 && +pair[2] > 1) || closePair)) {
     const x = +pair[1]; const y = +pair[2]
     return { limitType: 'BILATERAL', upperAbs: Math.max(x, y), lowerAbs: Math.min(x, y), decimals: Math.max(decimals(pair[1]), decimals(pair[2])) }
   }
