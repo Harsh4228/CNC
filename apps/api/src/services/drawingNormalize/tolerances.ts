@@ -253,13 +253,21 @@ export function titleBlockTolerance(text: string | null | undefined, dimensionTy
   const t = text.toUpperCase().replace(/,/g, ' ').replace(/[–—]/g, '-').replace(/\+\s*\/\s*-/g, '±')
   const num = (s: string) => Number(s.replace(/^\./, '0.'))
   if (dimensionType === 'ANGLE') {
-    const a = t.match(/ANGL(?:ES|E|ULAR)[^±\d]{0,15}±\s*(\d+(?:\.\d+)?)\s*(?:°|DEG)?(?:\s*(\d+)\s*['′])?/)
+    // "ANGLES ±1°" — or "ANGLES 1" when the ± is drawn as a symbol and missing from the PDF's text
+    const a = t.match(/ANGL(?:ES|E|ULAR)[^±\d]{0,15}±?\s*(\d+(?:\.\d+)?)\s*(?:°|DEG)?(?:\s*(\d+)\s*['′])?/)
     return a ? num(a[1]) + (a[2] ? Number(a[2]) / 60 : 0) : null
   }
   const byPlaces = new Map<number, number>()
   // "X ±0.5", "X.XX ±0.05", ".XX ±0.05" (not the X of MAX / BOX: nothing but a space or bracket before it)
   for (const m of t.matchAll(/(?<![A-Z0-9])(X*\.X+|\.X+|X+)\s*[:=]?\s*±\s*(\.?\d+(?:\.\d+)?)/g)) {
     byPlaces.set(m[1].includes('.') ? m[1].split('.')[1].length : 0, num(m[2]))
+  }
+  // Inch title blocks whose ± is a drawn symbol (absent from the PDF's text): ".XX .02 .XXX .005" — only the
+  // ".X…" form, and only a value smaller than 1, so "2X 45°" or a bare X never matches
+  if (!byPlaces.size) {
+    for (const m of t.matchAll(/(?<![A-Z0-9.])(X*\.X+)\s*[:=]?\s+(\.\d+|0\.\d+)(?![\d.])/g)) {
+      byPlaces.set(m[1].split('.')[1].length, num(m[2]))
+    }
   }
   // "0 DEC ±0.5" / "1 PLACE ±0.1" / "2 DECIMAL ±0.05"
   for (const m of t.matchAll(/(\d)\s*(?:DEC(?:IMALS?)?|PLACES?|DP)\.?\s*[:=]?\s*±\s*(\.?\d+(?:\.\d+)?)/g)) byPlaces.set(Number(m[1]), num(m[2]))

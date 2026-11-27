@@ -94,10 +94,12 @@ const TOL_NUMBER = /^[+-]?\d+(?:[.,]\d+)?$/
  * Tolerance for dimensions the drawing gives none for: pick Length or Angle, enter the upper and / or lower
  * deviation, Apply. Only the chosen type changes; an empty side stays 0 (e.g. upper 0.5 only → +0.5 / −0).
  */
-export function DefaultToleranceForm({ linear, angular, generalTolerance, disabled, onApply }: {
+export function DefaultToleranceForm({ linear, angular, generalTolerance, disabled, onApply, drawingUnit = 'mm' }: {
   linear: string | null
   angular: string | null
   generalTolerance: string | null
+  /** The drawing's unit (mm / in): the default is entered in it */
+  drawingUnit?: string | null
   disabled: boolean
   onApply: (kind: 'linear' | 'angular', text: string) => void
 }) {
@@ -114,7 +116,7 @@ export function DefaultToleranceForm({ linear, angular, generalTolerance, disabl
   const bad = [up, low].some(v => v.trim() !== '' && !TOL_NUMBER.test(v.trim()))
   const text = joinTolerance(up, low)
   const current = kind === 'linear' ? linear : angular
-  const unit = kind === 'angular' ? '°' : ' mm'
+  const unit = kind === 'angular' ? '°' : ` ${drawingUnit || 'mm'}`
   const show = (t: string | null) => t || 'none'
   // "+0.5/-0" → "nominal − 0 … nominal + 0.5"
   const [upPart = '', lowPart = ''] = text.split('/')
@@ -138,7 +140,7 @@ export function DefaultToleranceForm({ linear, angular, generalTolerance, disabl
       <label className="space-y-0.5">
         <span className="block text-muted-foreground">For</span>
         <select value={kind} onChange={e => setKind(e.target.value as 'linear' | 'angular')} className={`h-8 rounded-md border px-2 text-xs ${EDITABLE}`}>
-          <option value="linear">Length (mm)</option>
+          <option value="linear">Length ({drawingUnit || 'mm'})</option>
           <option value="angular">Angle (°)</option>
         </select>
       </label>

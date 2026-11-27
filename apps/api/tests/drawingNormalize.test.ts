@@ -157,3 +157,13 @@ test('a drawing with a title-block tolerance table and an angle', () => {
   expect([by('2').upperLimit, by('2').lowerLimit]).toEqual(['45.55', '45.45'])
   expect([by('3').upperLimit, by('3').lowerLimit]).toEqual(['31.00', '29.00'])
 })
+
+test('inch title block with the ± drawn as a symbol (PI-1729): .XX .02 .XXX .005 ANGLES 1', () => {
+  const note = 'INTERPRET DIM AND TOLERANCES PER BREAK EDGES .005-.015 RADIUS OR CHAMFER .XX .02 .XXX .005 ANGLES 1'
+  expect(titleBlockTolerance(note, 'DIAMETER', 2)).toBe(0.02)
+  expect(titleBlockTolerance(note, 'LENGTH', 3)).toBe(0.005)
+  expect(titleBlockTolerance(note, 'ANGLE', 0)).toBe(1)
+  // Not a title-block table: counts and angles in callouts never match
+  expect(titleBlockTolerance('2X 45° 6X 60°', 'LENGTH', 0)).toBeNull()
+  expect(titleBlockTolerance('SHAFT 2X 12.5', 'LENGTH', 1)).toBeNull()
+})

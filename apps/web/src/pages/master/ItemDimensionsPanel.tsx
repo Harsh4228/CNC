@@ -299,6 +299,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
         <DefaultToleranceForm
           key={revId}
           linear={titleBlock?.defaultTolerance ?? null}
+          drawingUnit={titleBlock?.unit ?? null}
           angular={titleBlock?.defaultAngleTolerance ?? null}
           generalTolerance={titleBlock?.generalTolerance ?? null}
           disabled={defaultTol.isPending || changeCount > 0}
