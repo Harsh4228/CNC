@@ -22,6 +22,7 @@ import { DimensionImportDialog } from './DimensionImportDialog'
 import { ReadChatPanel } from '@/components/engineering/ReadChatPanel'
 import type { DrawingRow } from './DrawingExtractionPanel'
 import { ConvertUnitsDialog } from './dimensions/ConvertUnitsDialog'
+import { UnitSelect } from './dimensions/UnitSelect'
 import { DIMENSION_TYPES, DefaultToleranceForm, type Dim, type Draft, DrawingViewer, type NewRow, ReviewFlags, RunInfo, SOURCE_LABEL, blankRow, errMsg, tableRange, toleranceText } from './dimensions/dimensionParts'
 
 export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string; onGoToDrawings: () => void }) {
@@ -53,6 +54,12 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
     retry: false,
   })
   const dims: Dim[] = useMemo(() => ext?.dimensions ?? [], [ext])
+  // A new row starts in the unit most of the drawing's lengths use (an inch drawing → inch)
+  const mainUnit = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const d of dims) if (d.unit && d.unit !== 'deg') n.set(d.unit, (n.get(d.unit) ?? 0) + 1)
+    return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'mm'
+  }, [dims])
   const titleBlock = ext?.extraction
   const checks: { total: number; verified: number; unverified: number; messages: string[]; readyForApproval: boolean; missingBalloons?: string[] } | undefined = ext?.checks
 
@@ -112,7 +119,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
       return engineeringApi.saveDimensionBatch(revId!, {
         updates: Object.entries(drafts).filter(([id]) => !deleted.has(id)).map(([id, data]) => ({ id, data: clean(data) })),
         creates: newRows.map(({ tempId: _t, tolerancePlus, toleranceMinus, ...r }) => ({
-          ...clean(r), quantity: Number(r.quantity) || 1, toleranceText: toleranceText(tolerancePlus, toleranceMinus),
+          ...clean(r), unit: r.unit ?? (r.dimensionType === 'ANGLE' ? 'deg' : mainUnit), quantity: Number(r.quantity) || 1, toleranceText: toleranceText(tolerancePlus, toleranceMinus),
         })),
         deletes: [...deleted],
         verify: Object.entries(ticks).filter(([, v]) => v).map(([id]) => id),
@@ -418,7 +425,9 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                               ? <span className="block px-1 text-right text-2xs italic text-indigo-700" title={`From the size table, column ${d.tableColumn} — choose the size`}>{sizeHint(d)}</span>
                               : text(d.nominalValue, 'right')}
                           {/* The unit of the size (an inch drawing stays in inch until converted) */}
-                          {valueOf(d, 'unit') && <span className={`absolute right-0 top-full px-1 text-2xs leading-4 ${changed('unit') ? 'italic text-sky-700' : 'text-muted-foreground'}`}>{valueOf(d, 'unit')}</span>}
+                          {editable
+                            ? <UnitSelect value={valueOf(d, 'unit')} changed={changed('unit')} onChange={v => setField(d, 'unit', v)} />
+                            : valueOf(d, 'unit') && <span className="absolute right-0 top-full px-1 text-2xs leading-4 text-muted-foreground">{valueOf(d, 'unit')}</span>}
                         </div></td>
                         {/* Each tolerance with the limit it gives just below it (calculated when the row is saved) */}
                         <td className="px-2 py-3.5 font-mono"><div className="relative">
@@ -469,7 +478,10 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                         </select>
                       </td>
                       <td className="px-2 py-1">{cellInput(r.quantity, v => setNewField(r.tempId, 'quantity', v), { width: 'w-12', align: 'right' })}</td>
-                      <td className="px-2 py-1">{cellInput(r.nominalValue, v => setNewField(r.tempId, 'nominalValue', v), { align: 'right' })}</td>
+                      <td className="px-2 py-3.5"><div className="relative">
+                        {cellInput(r.nominalValue, v => setNewField(r.tempId, 'nominalValue', v), { align: 'right' })}
+                        <UnitSelect value={r.unit ?? mainUnit} onChange={v => setNewField(r.tempId, 'unit', v)} />
+                      </div></td>
                       <td className="px-2 py-1">{cellInput(r.tolerancePlus, v => setNewField(r.tempId, 'tolerancePlus', v), { align: 'right', placeholder: '+0.1' })}</td>
                       <td className="px-2 py-1">{cellInput(r.toleranceMinus, v => setNewField(r.tempId, 'toleranceMinus', v), { align: 'right', placeholder: '-0.1' })}</td>
                       <td className="px-2 py-1">{cellInput(r.measuringInstrument, v => setNewField(r.tempId, 'measuringInstrument', v))}</td>
