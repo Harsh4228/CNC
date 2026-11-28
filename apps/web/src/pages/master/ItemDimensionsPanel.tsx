@@ -345,9 +345,8 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                     <th className="px-2 py-1.5 font-medium">Type</th>
                     <th className="w-14 px-2 py-1.5 text-right font-medium">Qty</th>
                     <th className="w-20 px-2 py-1.5 text-right font-medium">Nominal</th>
-                    <th className="w-20 px-2 py-1.5 text-right font-medium text-green-700">Upper tol</th>
-                    <th className="w-20 px-2 py-1.5 text-right font-medium text-red-700">Lower tol</th>
-                    <th className="px-2 py-1.5 font-medium">Limits</th>
+                    <th className="w-20 px-2 py-1.5 text-right font-medium text-green-700" title="Tolerance, with the upper limit it gives below">Upper tol<span className="block text-2xs font-normal">upper limit</span></th>
+                    <th className="w-20 px-2 py-1.5 text-right font-medium text-red-700" title="Tolerance, with the lower limit it gives below">Lower tol<span className="block text-2xs font-normal">lower limit</span></th>
                     <th className="px-2 py-1.5 font-medium">Instrument</th>
                     <th className="w-16 px-2 py-1.5 font-medium">Ra</th>
                     <th className="px-2 py-1.5 font-medium">Source</th>
@@ -359,6 +358,12 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                     const isDeleted = deleted.has(d.id)
                     const changed = (f: string) => !!drafts[d.id] && f in drafts[d.id]
                     const rowDirty = !!drafts[d.id]
+                    const limitLine = (dim: Dim, side: 'upper' | 'lower') => {
+                      if (dim.limitType === 'REF') return side === 'upper' ? <span className="block px-1 text-right text-2xs text-muted-foreground">REF</span> : null
+                      if (rowDirty) return <span className="block px-1 text-right text-2xs italic text-sky-700">on save</span>
+                      const v = side === 'upper' ? dim.upperLimit : dim.lowerLimit
+                      return v ? <span className={`block px-1 text-right text-2xs ${side === 'upper' ? 'text-green-700' : 'text-red-700'}`}>{v}</span> : null
+                    }
                     const editable = editing && !isDeleted
                     return (
                       <tr key={d.id} className={`${isDeleted ? 'bg-red-50/60 line-through opacity-60' : rowDirty || d.id in ticks ? 'bg-sky-50/70' : valueOf(d, 'isCritical') ? 'bg-amber-50/40' : ''}`}>
@@ -408,12 +413,14 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                               ? <span className="block px-1 text-right text-2xs italic text-indigo-700" title={`From the size table, column ${d.tableColumn} — choose the size`}>{sizeHint(d)}</span>
                               : text(d.nominalValue, 'right')}
                         </td>
-                        <td className="px-2 py-1 font-mono">{editable ? cellInput(valueOf(d, 'tolerancePlus'), v => setField(d, 'tolerancePlus', v), { align: 'right', placeholder: d.toleranceText ?? '+0', changed: changed('tolerancePlus') }) : text(d.tolerancePlus ?? (d.toleranceText && !d.toleranceMinus ? d.toleranceText : null), 'right')}</td>
-                        <td className="px-2 py-1 font-mono">{editable ? cellInput(valueOf(d, 'toleranceMinus'), v => setField(d, 'toleranceMinus', v), { align: 'right', placeholder: '-0', changed: changed('toleranceMinus') }) : text(d.toleranceMinus, 'right')}</td>
-                        <td className="whitespace-nowrap px-2 py-1 font-mono text-2xs">
-                          {rowDirty ? <span className="italic text-sky-700">on save</span> : d.limitType === 'REF' ? 'REF' : (
-                            <>{d.upperLimit && <span className="block text-green-700">{d.upperLimit}</span>}{d.lowerLimit && <span className="block text-red-700">{d.lowerLimit}</span>}</>
-                          )}
+                        {/* Each tolerance with the limit it gives just below it (calculated when the row is saved) */}
+                        <td className="px-2 py-1 align-top font-mono">
+                          {editable ? cellInput(valueOf(d, 'tolerancePlus'), v => setField(d, 'tolerancePlus', v), { align: 'right', placeholder: d.toleranceText ?? '+0', changed: changed('tolerancePlus') }) : text(d.tolerancePlus ?? (d.toleranceText && !d.toleranceMinus ? d.toleranceText : null), 'right')}
+                          {limitLine(d, 'upper')}
+                        </td>
+                        <td className="px-2 py-1 align-top font-mono">
+                          {editable ? cellInput(valueOf(d, 'toleranceMinus'), v => setField(d, 'toleranceMinus', v), { align: 'right', placeholder: '-0', changed: changed('toleranceMinus') }) : text(d.toleranceMinus, 'right')}
+                          {limitLine(d, 'lower')}
                         </td>
                         <td className="min-w-[130px] px-2 py-1">{editable ? cellInput(valueOf(d, 'measuringInstrument'), v => setField(d, 'measuringInstrument', v), { changed: changed('measuringInstrument') }) : text(d.measuringInstrument)}</td>
                         <td className="px-2 py-1">{editable ? cellInput(valueOf(d, 'surfaceFinishRa'), v => setField(d, 'surfaceFinishRa', v), { width: 'w-14', changed: changed('surfaceFinishRa') }) : text(d.surfaceFinishRa)}</td>
@@ -458,7 +465,6 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                       <td className="px-2 py-1">{cellInput(r.nominalValue, v => setNewField(r.tempId, 'nominalValue', v), { align: 'right' })}</td>
                       <td className="px-2 py-1">{cellInput(r.tolerancePlus, v => setNewField(r.tempId, 'tolerancePlus', v), { align: 'right', placeholder: '+0.1' })}</td>
                       <td className="px-2 py-1">{cellInput(r.toleranceMinus, v => setNewField(r.tempId, 'toleranceMinus', v), { align: 'right', placeholder: '-0.1' })}</td>
-                      <td className="px-2 py-1 text-2xs italic text-muted-foreground">on save</td>
                       <td className="px-2 py-1">{cellInput(r.measuringInstrument, v => setNewField(r.tempId, 'measuringInstrument', v))}</td>
                       <td className="px-2 py-1">{cellInput(r.surfaceFinishRa, v => setNewField(r.tempId, 'surfaceFinishRa', v), { width: 'w-14' })}</td>
                       <td className="px-2 py-1 text-2xs text-muted-foreground">Manual</td>
