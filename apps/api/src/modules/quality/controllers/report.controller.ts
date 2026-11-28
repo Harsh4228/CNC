@@ -5,7 +5,7 @@ import { db } from '@/config/database'
 import {
   ncr, employees, jobCards, workOrders, machines,
   pieceLogs, pieceRejectLog, rejectReasons,
-  salesOrders, customers,
+  salesOrders, vendors,
   materialLots,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -74,10 +74,10 @@ const findTrace = async ({ search, type }: TraceabilityParams) => {
         id: salesOrders.id,
         soNo: salesOrders.soNo,
         status: salesOrders.status,
-        customerName: customers.name,
+        customerName: vendors.name,
       })
       .from(salesOrders)
-      .leftJoin(customers, eq(salesOrders.customerId, customers.id))
+      .leftJoin(vendors, eq(salesOrders.customerId, vendors.id))
       .where(eq(salesOrders.soNo, search))
       .limit(1)
 

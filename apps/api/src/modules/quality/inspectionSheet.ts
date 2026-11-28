@@ -8,7 +8,7 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  jobCards, workOrders, productionLots, productionPieces, pieceMeasurements, items, machines, customers,
+  jobCards, workOrders, productionLots, productionPieces, pieceMeasurements, items, machines, vendors,
   itemRoutings, routingOperations, operations,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -27,8 +27,8 @@ async function loadWorkOrder(woId: string) {
   const [wo] = await db.select({
     id: workOrders.id, woNo: workOrders.woNo, qty: workOrders.qty, lotNo: workOrders.lotNo, status: workOrders.status,
     createdAt: workOrders.createdAt, itemId: items.id, itemCode: items.code, itemName: items.name, partNo: items.customerPartNo,
-    material: items.materialSpec, itemDrawingNo: items.drawingNo, customer: customers.name,
-  }).from(workOrders).innerJoin(items, eq(workOrders.itemId, items.id)).leftJoin(customers, eq(items.customerId, customers.id))
+    material: items.materialSpec, itemDrawingNo: items.drawingNo, customer: vendors.name,
+  }).from(workOrders).innerJoin(items, eq(workOrders.itemId, items.id)).leftJoin(vendors, eq(items.customerId, vendors.id))
     .where(eq(workOrders.id, woId)).limit(1)
   if (!wo) throw new AppError('Work order not found', 404)
   return wo

@@ -2,7 +2,7 @@
 // Projections are runtime objects (Drizzle column refs), so this is a .ts file, not a .d.ts.
 import type { z } from 'zod'
 import {
-  customers, vendors, employees, machines, items, operations,
+  vendors, employees, machines, items, operations,
   itemRoutings, materials, itemBom, tools, gauges,
   shifts, rejectReasons, employeeCertifications, machinePmSchedules,
   costHeads, costBasisEnum, cuttingInserts,
@@ -21,7 +21,7 @@ export interface ListParams {
 
 export type Page<T = unknown> = { items: T[]; total: number; page: number; pageSize: number }
 
-export type CustomerInsert = typeof customers.$inferInsert
+export type CustomerInsert = typeof vendors.$inferInsert
 export type VendorInsert = typeof vendors.$inferInsert
 export type EmployeeInsert = typeof employees.$inferInsert
 export type CertificationInsert = typeof employeeCertifications.$inferInsert
@@ -89,18 +89,20 @@ export interface MachineRate {
 export type CalculateRateInput = MachineRateInput & { costs: { costHeadId: string; amount: string }[] }
 
 // ── Column projections (only what the web pages use) ─────────────────────────
+/** A vendor as the sales screens show it (customers and vendors are one table) */
 export const customerCols = {
-  id: customers.id, code: customers.code, name: customers.name, contactPerson: customers.contactPerson,
-  phone: customers.phone, email: customers.email, address: customers.address, city: customers.city,
-  state: customers.state, pincode: customers.pincode, gstNumber: customers.gstNumber, creditTermsDays: customers.creditTermsDays,
-  notes: customers.notes, isActive: customers.isActive,
+  id: vendors.id, code: vendors.code, name: vendors.name, contactPerson: vendors.contactPerson,
+  phone: vendors.phone, email: vendors.email, address: vendors.address, city: vendors.city,
+  state: vendors.state, pincode: vendors.pincode, gstNumber: vendors.gstNumber, creditTermsDays: vendors.creditTermsDays,
+  notes: vendors.notes, isActive: vendors.isActive,
 }
 
 export const vendorCols = {
   id: vendors.id, code: vendors.code, name: vendors.name, contactPerson: vendors.contactPerson,
-  phone: vendors.phone, email: vendors.email, address: vendors.address, gstNumber: vendors.gstNumber,
+  phone: vendors.phone, email: vendors.email, address: vendors.address, city: vendors.city, state: vendors.state,
+  pincode: vendors.pincode, gstNumber: vendors.gstNumber,
   vendorType: vendors.vendorType, rating: vendors.rating, leadTimeDays: vendors.leadTimeDays,
-  paymentTerms: vendors.paymentTerms, isActive: vendors.isActive,
+  paymentTerms: vendors.paymentTerms, creditTermsDays: vendors.creditTermsDays, notes: vendors.notes, isActive: vendors.isActive,
 }
 
 export const employeeCols = {

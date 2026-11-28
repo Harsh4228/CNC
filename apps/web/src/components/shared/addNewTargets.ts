@@ -18,7 +18,8 @@ export interface AddTarget {
 export const ADD_TARGETS: Record<AddEntity, AddTarget> = {
   vendor: { to: '/master/vendors/new', module: 'master/vendors', label: 'vendor', queryStem: 'vendor' },
   item: { to: '/master/items/new', module: 'master/items', label: 'item', queryStem: 'item' },
-  customer: { to: '/master/customers/new', module: 'master/customers', label: 'customer', queryStem: 'customer' },
+  // Customers are vendors (one list): a new customer is a new vendor
+  customer: { to: '/master/vendors/new', module: 'master/vendors', label: 'customer', queryStem: 'customer' },
   machine: { to: '/master/machines/new', module: 'master/machines', label: 'machine', queryStem: 'machine' },
   material: { to: '/master/materials/new', module: 'master/materials', label: 'material', queryStem: 'material' },
   employee: { to: '/hr/employees/new', module: 'hr/employees', label: 'employee', queryStem: 'employee' },

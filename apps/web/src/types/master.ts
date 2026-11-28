@@ -29,11 +29,17 @@ export interface Vendor {
   phone?: string
   email?: string
   address?: string
+  city?: string
+  state?: string
+  pincode?: string
   gstNumber?: string
   vendorType: string
   rating?: number
   leadTimeDays?: number
   paymentTerms?: string
+  /** Days they have to pay our invoices (customers and vendors are one record) */
+  creditTermsDays: number
+  notes?: string
   isActive: boolean
   createdAt: string
 }

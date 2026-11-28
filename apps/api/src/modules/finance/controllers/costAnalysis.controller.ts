@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, gte, lte, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  invoices, salesOrders, customers,
+  invoices, salesOrders, vendors,
   materialIssues, materials, jobCards, workOrders,
   quotationItems,
 } from '@/db/schema'
@@ -116,11 +116,11 @@ export const costAnalysisController = {
           invoiceDate: invoices.invoiceDate,
           totalAmount: invoices.totalAmount,
           soNo: salesOrders.soNo,
-          customerName: customers.name,
+          customerName: vendors.name,
         })
         .from(invoices)
         .leftJoin(salesOrders, eq(invoices.soId, salesOrders.id))
-        .leftJoin(customers, eq(invoices.customerId, customers.id))
+        .leftJoin(vendors, eq(invoices.customerId, vendors.id))
         .where(where)
         .orderBy(desc(invoices.invoiceDate))
 

@@ -34,7 +34,7 @@ const LABEL: Record<MasterImportKey, string> = {
 }
 // The permission the import needs (the same as adding one by hand) — the button hides without it
 const PERMISSION: Record<MasterImportKey, string> = {
-  items: 'items.edit', customers: 'customers.edit', vendors: 'vendors.edit', machines: 'machines.edit', materials: 'materials.edit',
+  items: 'items.edit', customers: 'vendors.edit', vendors: 'vendors.edit', machines: 'machines.edit', materials: 'materials.edit',
   tools: 'tools.edit', 'cutting-inserts': 'tools.edit', gauges: 'gauges.edit', operations: 'operations.edit',
 }
 const STATUS = {

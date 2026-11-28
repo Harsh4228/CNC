@@ -1,7 +1,7 @@
 // Portal access / identity — used by middleware/auth.ts (portalAccessLive) and every portal controller (resolveCustomerId).
 import { eq, and, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { portalAccess, customers } from '@/db/schema'
+import { portalAccess, vendors } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { JwtPayload } from '@/utils/jwt'
 import { currentTenant } from '@/platform/context'
@@ -32,8 +32,8 @@ export const portalAccessLive = async (accessId: string | undefined, customerId?
 }
 
 const findActiveCustomer = async (customerId: string) => {
-  const [c] = await db.select({ id: customers.id, isActive: customers.isActive })
-    .from(customers).where(eq(customers.id, customerId)).limit(1)
+  const [c] = await db.select({ id: vendors.id, isActive: vendors.isActive })
+    .from(vendors).where(eq(vendors.id, customerId)).limit(1)
   return c?.isActive ? c.id : null
 }
 
@@ -56,8 +56,8 @@ export const resolveCustomerId = async (user: PortalJwt | undefined, previewCust
     return id
   }
   if (!user.email) throw new AppError('No customer account is linked to this login', 403)
-  const matches = await db.select({ id: customers.id }).from(customers)
-    .where(and(sql`lower(${customers.email}) = ${user.email.toLowerCase()}`, eq(customers.isActive, true)))
+  const matches = await db.select({ id: vendors.id }).from(vendors)
+    .where(and(sql`lower(${vendors.email}) = ${user.email.toLowerCase()}`, eq(vendors.isActive, true)))
     .limit(2)
   if (matches.length !== 1) throw new AppError('No customer account is linked to this login', 403)
   return matches[0].id

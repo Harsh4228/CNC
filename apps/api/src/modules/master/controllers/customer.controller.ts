@@ -3,7 +3,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  customers, items, salesOrders, customerComplaints, invoices, quotations, dispatchNotes, workOrders,
+  vendors, items, salesOrders, customerComplaints, invoices, quotations, dispatchNotes, workOrders,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
@@ -39,21 +39,21 @@ const findInvoices = async (customerId: string) => {
 export const customerController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const tq = tableQueryFor(req, res, tableColumns(customers, ['id', 'code', 'name', 'contactPerson', 'phone', 'email', 'address', 'city', 'state', 'gstNumber', 'creditTermsDays', 'notes', 'isActive']), customers.id)
+      const tq = tableQueryFor(req, res, tableColumns(vendors, ['id', 'code', 'name', 'contactPerson', 'phone', 'email', 'address', 'city', 'state', 'gstNumber', 'creditTermsDays', 'notes', 'isActive']), vendors.id)
       const params = listParams(req)
       const where = tq.whereWith(whereAll([
-        searchOn(params.search, customers.name, customers.code),
-        params.isActive !== undefined ? eq(customers.isActive, params.isActive) : undefined,
+        searchOn(params.search, vendors.name, vendors.code),
+        params.isActive !== undefined ? eq(vendors.isActive, params.isActive) : undefined,
       ]))
-      const result = await paginate(params, customers, where, (limit, offset) =>
-        db.select(customerCols).from(customers).where(where).orderBy(...tq.orderBy(asc(customers.name))).limit(limit).offset(offset))
+      const result = await paginate(params, vendors, where, (limit, offset) =>
+        db.select(customerCols).from(vendors).where(where).orderBy(...tq.orderBy(asc(vendors.name))).limit(limit).offset(offset))
       sendPage(res, result)
     } catch (err) { next(err) }
   },
 
   get: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const [customer] = await db.select(customerCols).from(customers).where(eq(customers.id, req.params.id)).limit(1)
+      const [customer] = await db.select(customerCols).from(vendors).where(eq(vendors.id, req.params.id)).limit(1)
       if (!customer) throw new AppError('Customer not found', 404)
       success(res, customer)
     } catch (err) { next(err) }
@@ -62,7 +62,7 @@ export const customerController = {
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = req.body as CustomerInsert
-      const [customer] = await db.insert(customers).values(data).returning(customerCols)
+      const [customer] = await db.insert(vendors).values(data).returning(customerCols)
       success(res, customer, 'Customer created', 201)
     } catch (err) { next(err) }
   },
@@ -71,9 +71,9 @@ export const customerController = {
     try {
       const data = req.body as Partial<CustomerInsert>
       const [customer] = await db
-        .update(customers)
+        .update(vendors)
         .set({ ...data, updatedAt: new Date() })
-        .where(eq(customers.id, req.params.id))
+        .where(eq(vendors.id, req.params.id))
         .returning(customerCols)
       if (!customer) throw new AppError('Customer not found', 404)
       success(res, customer, 'Customer updated')
@@ -82,7 +82,7 @@ export const customerController = {
 
   remove: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await db.update(customers).set({ isActive: false, updatedAt: new Date() }).where(eq(customers.id, req.params.id))
+      await db.update(vendors).set({ isActive: false, updatedAt: new Date() }).where(eq(vendors.id, req.params.id))
       success(res, null, 'Customer deactivated')
     } catch (err) { next(err) }
   },

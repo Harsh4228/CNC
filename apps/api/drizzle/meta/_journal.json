@@ -519,6 +519,13 @@
       "when": 1795804918055,
       "tag": "0073_item_main_photo",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1795847497846,
+      "tag": "0074_merge_customers_into_vendors",
+      "breakpoints": true
     }
   ]
 }

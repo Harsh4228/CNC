@@ -6,7 +6,7 @@ import type { PgTable } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  machines, machineCosts, items, operations, itemRoutings, shifts, users, shopCosts, customers, vendors, materials,
+  machines, machineCosts, items, operations, itemRoutings, shifts, users, shopCosts, vendors, materials,
   tools, cuttingInserts, gauges,
 } from '@/db/schema'
 import { currentTenant } from '@/platform/context'
@@ -51,7 +51,7 @@ export const setupStatus = async (): Promise<{ steps: SetupStep[]; done: number;
     exists(machines, eq(machines.isActive, true)),
     exists(machineCosts, gt(machineCosts.amount, '0')),
     on('finance', 'finance.shop-costs') ? exists(shopCosts, eq(shopCosts.isActive, true)) : false,
-    exists(customers, eq(customers.isActive, true)),
+    exists(vendors, eq(vendors.isActive, true)),
     exists(vendors, eq(vendors.isActive, true)),
     exists(operations, eq(operations.isActive, true)),
     exists(materials, eq(materials.isActive, true)),

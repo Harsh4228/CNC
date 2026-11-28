@@ -1,6 +1,6 @@
 import { pgTable, uuid, varchar, timestamp, pgEnum, numeric, text, uniqueIndex, index } from 'drizzle-orm/pg-core'
 import { relations, sql } from 'drizzle-orm'
-import { items, vendors, customers } from './master.schema'
+import { items, vendors } from './master.schema'
 import { workOrders } from './production.schema'
 import { lotStatusEnum } from './stores.schema'
 
@@ -17,7 +17,7 @@ export const itemReceipts = pgTable('item_receipts', {
   source: itemReceiptSourceEnum('source').notNull(),
   // VENDOR receipts carry the vendor, CUSTOMER receipts the customer (exactly one of the two)
   vendorId: uuid('vendor_id').references(() => vendors.id),
-  customerId: uuid('customer_id').references(() => customers.id),
+  customerId: uuid('customer_id').references(() => vendors.id),
   challanNo: varchar('challan_no', { length: 100 }).notNull(),
   challanDate: timestamp('challan_date').notNull(),
   vehicleNo: varchar('vehicle_no', { length: 50 }),
@@ -47,7 +47,7 @@ export const itemLots = pgTable('item_lots', {
   lotNo: varchar('lot_no', { length: 50 }).notNull().unique(),
   itemId: uuid('item_id').notNull().references(() => items.id),
   ownerType: itemOwnerEnum('owner_type').notNull(),
-  customerId: uuid('customer_id').references(() => customers.id),
+  customerId: uuid('customer_id').references(() => vendors.id),
   receiptId: uuid('receipt_id').notNull().references(() => itemReceipts.id),
   qtyReceived: numeric('qty_received', { precision: 12, scale: 3 }).notNull(),
   qtyAvailable: numeric('qty_available', { precision: 12, scale: 3 }).notNull(),
@@ -84,7 +84,7 @@ export const itemStockLedger = pgTable('item_stock_ledger', {
   itemId: uuid('item_id').notNull().references(() => items.id),
   lotId: uuid('lot_id').references(() => itemLots.id),
   ownerType: itemOwnerEnum('owner_type').notNull(),
-  customerId: uuid('customer_id').references(() => customers.id),
+  customerId: uuid('customer_id').references(() => vendors.id),
   txnType: itemTxnTypeEnum('txn_type').notNull(),
   qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
   balanceAfter: numeric('balance_after', { precision: 12, scale: 3 }).notNull(),
@@ -104,7 +104,7 @@ export const itemStockLedger = pgTable('item_stock_ledger', {
 
 export const itemReceiptsRelations = relations(itemReceipts, ({ one, many }) => ({
   vendor: one(vendors, { fields: [itemReceipts.vendorId], references: [vendors.id] }),
-  customer: one(customers, { fields: [itemReceipts.customerId], references: [customers.id] }),
+  customer: one(vendors, { fields: [itemReceipts.customerId], references: [vendors.id] }),
   lines: many(itemReceiptLines),
 }))
 

@@ -3,7 +3,7 @@ import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, asc, sql, ilike, or, inArray, notInArray, lt, lte, gte, SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { workOrders, jobCards, machines, employees, items, salesOrders, operations, customers } from '@/db/schema'
+import { workOrders, jobCards, machines, employees, items, salesOrders, operations, vendors } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { inspectionSheet, workOrderSetups } from '@/modules/quality/inspectionSheet'
@@ -110,12 +110,12 @@ export const readHandlers = {
           itemName: items.name,
           itemCode: items.code,
           soNo: salesOrders.soNo,
-          customerName: customers.name,
+          customerName: vendors.name,
         })
         .from(workOrders)
         .leftJoin(items, eq(workOrders.itemId, items.id))
         .leftJoin(salesOrders, eq(workOrders.soId, salesOrders.id))
-        .leftJoin(customers, eq(salesOrders.customerId, customers.id))
+        .leftJoin(vendors, eq(salesOrders.customerId, vendors.id))
         .where(tq.whereWith(where(conditions)))
         .limit(pageSize)
         .offset(offset)
@@ -181,13 +181,13 @@ export const readHandlers = {
           status: workOrders.status,
           itemName: items.name,
           itemCode: items.code,
-          customerId: customers.id,
-          customerName: customers.name,
+          customerId: vendors.id,
+          customerName: vendors.name,
         })
         .from(workOrders)
         .leftJoin(items, eq(workOrders.itemId, items.id))
         .leftJoin(salesOrders, eq(workOrders.soId, salesOrders.id))
-        .leftJoin(customers, eq(salesOrders.customerId, customers.id))
+        .leftJoin(vendors, eq(salesOrders.customerId, vendors.id))
         .where(eq(workOrders.id, id))
         .limit(1)
 

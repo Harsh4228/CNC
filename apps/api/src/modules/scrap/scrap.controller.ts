@@ -3,7 +3,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, desc, count, sql, asc } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  scrapTypes, scrapLedger, scrapSales, customers, users, employees, numberSequences, materials, workOrders, items, salesOrders, soItems,
+  scrapTypes, scrapLedger, scrapSales, vendors, users, employees, numberSequences, materials, workOrders, items, salesOrders, soItems,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { generateNumber } from '@/utils/numberSequence'
@@ -162,9 +162,9 @@ export const scrapController = {
       const rows = await db.select({
         id: scrapSales.id, saleNo: scrapSales.saleNo, saleDate: scrapSales.saleDate, buyerName: scrapSales.buyerName, buyerPhone: scrapSales.buyerPhone,
         vehicleNo: scrapSales.vehicleNo, qtyKg: scrapSales.qtyKg, ratePerKg: scrapSales.ratePerKg, amount: scrapSales.amount, notes: scrapSales.notes,
-        scrapTypeName: scrapTypes.name, customerName: customers.name, doneBy: who,
+        scrapTypeName: scrapTypes.name, customerName: vendors.name, doneBy: who,
       }).from(scrapSales)
-        .innerJoin(scrapTypes, eq(scrapSales.scrapTypeId, scrapTypes.id)).leftJoin(customers, eq(scrapSales.customerId, customers.id))
+        .innerJoin(scrapTypes, eq(scrapSales.scrapTypeId, scrapTypes.id)).leftJoin(vendors, eq(scrapSales.customerId, vendors.id))
         .leftJoin(users, eq(scrapSales.createdBy, users.id)).leftJoin(employees, eq(users.employeeId, employees.id))
         .where(where).orderBy(...tq.orderBy(desc(scrapSales.saleDate), desc(scrapSales.createdAt))).limit(pageSize).offset(offset)
       const [{ total }] = await db.select({ total: count() }).from(scrapSales).where(where)
@@ -184,7 +184,7 @@ export const scrapController = {
 
         let buyerName = (d.buyerName ?? '').trim()
         if (d.customerId) {
-          const [c] = await tx.select({ name: customers.name }).from(customers).where(eq(customers.id, d.customerId)).limit(1)
+          const [c] = await tx.select({ name: vendors.name }).from(vendors).where(eq(vendors.id, d.customerId)).limit(1)
           if (!c) throw new AppError('Customer not found', 404)
           buyerName = buyerName || c.name
         }

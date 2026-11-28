@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, asc, gte, lte, lt, sql, inArray, SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { workOrders, jobCards, invoices, pieceLogs, salesOrders, customers, items, operations } from '@/db/schema'
+import { workOrders, jobCards, invoices, pieceLogs, salesOrders, vendors, items, operations } from '@/db/schema'
 import { success } from '@/utils/response'
 import { canSeeCosts } from '@/utils/visibility'
 import { DAY_MS, OPEN_WO, startOfToday, machineStatusCounts, outstandingAmount } from '../dashboard.helpers'
@@ -51,13 +51,13 @@ export const ownerController = {
           dueDate: workOrders.dueDate,
           itemCode: items.code,
           itemName: items.name,
-          customerName: customers.name,
+          customerName: vendors.name,
           soNo: salesOrders.soNo,
         })
         .from(workOrders)
         .leftJoin(items, eq(workOrders.itemId, items.id))
         .leftJoin(salesOrders, eq(workOrders.soId, salesOrders.id))
-        .leftJoin(customers, eq(salesOrders.customerId, customers.id))
+        .leftJoin(vendors, eq(salesOrders.customerId, vendors.id))
         .where(and(...conditions))
         .orderBy(asc(workOrders.dueDate))
 

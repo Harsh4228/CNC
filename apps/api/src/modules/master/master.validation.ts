@@ -30,7 +30,7 @@ export { listQuery, emptyObject }
 // Routings list can filter by item
 export const routingListQuery = listQueryWith({ itemId: uuid.optional() })
 
-// ── CUSTOMERS ────────────────────────────────────────────────────────────────
+// ── CUSTOMERS (= vendors: one table; the sales screens add and edit them with these fields) ─────────
 const customerFields = {
   code: reqText(50),
   name: reqText(255),
@@ -49,20 +49,14 @@ const customerFields = {
 export const createCustomerSchema = z.object(customerFields)
 export const updateCustomerSchema = z.object(customerFields).partial()
 
-// ── VENDORS ──────────────────────────────────────────────────────────────────
+// ── VENDORS (customers are the same records: the customer fields plus what we buy from them) ─────────────
 const vendorFields = {
-  code: reqText(50),
-  name: reqText(255),
-  contactPerson: optText(255),
-  phone: optText(20),
-  email: optEmail,
-  address: optText(2000),
-  gstNumber: optGstin,
-  vendorType: z.enum(vendorTypeEnum.enumValues),
-  rating: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().int().min(1).max(5).nullable()),
+  ...customerFields,
+  /** Not given = BOTH (a firm added from a sales screen) */
+  vendorType: z.enum(vendorTypeEnum.enumValues).optional(),
+  rating: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().int().min(1).max(5).nullable()).optional(),
   leadTimeDays: optPosInt,
   paymentTerms: optText(100),
-  isActive: bool.optional(),
 }
 export const createVendorSchema = z.object(vendorFields)
 export const updateVendorSchema = z.object(vendorFields).partial()

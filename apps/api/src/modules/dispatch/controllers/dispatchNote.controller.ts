@@ -5,7 +5,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, or, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  finishedGoods, dispatchNotes, dispatchItems, soItems, salesOrders, customers, items,
+  finishedGoods, dispatchNotes, dispatchItems, soItems, salesOrders, vendors, items,
 } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { AppError } from '@/middleware/errorHandler'
@@ -24,7 +24,7 @@ export const dispatchNoteController = {
         id: dispatchNotes.id, dnNo: dispatchNotes.dnNo, soId: dispatchNotes.soId, customerId: dispatchNotes.customerId,
         dispatchDate: dispatchNotes.dispatchDate, transporter: dispatchNotes.transporter, vehicleNo: dispatchNotes.vehicleNo,
         lrNo: dispatchNotes.lrNo, status: dispatchNotes.status, totalQty: dispatchNotes.totalQty, createdAt: dispatchNotes.createdAt,
-        'customer.name': customers.name, 'salesOrder.soNo': salesOrders.soNo,
+        'customer.name': vendors.name, 'salesOrder.soNo': salesOrders.soNo,
       }, dispatchNotes.id)
       const params = req.query as unknown as DispatchNoteListQuery
       const { page, pageSize, offset } = pageOf(params)
@@ -37,7 +37,7 @@ export const dispatchNoteController = {
             ilike(dispatchNotes.dnNo, `%${params.search}%`),
             ilike(dispatchNotes.vehicleNo, `%${params.search}%`),
             ilike(dispatchNotes.lrNo, `%${params.search}%`),
-            ilike(customers.name, `%${params.search}%`),
+            ilike(vendors.name, `%${params.search}%`),
             ilike(salesOrders.soNo, `%${params.search}%`),
           )
           : undefined,
@@ -57,11 +57,11 @@ export const dispatchNoteController = {
           totalQty: dispatchNotes.totalQty,
           createdAt: dispatchNotes.createdAt,
           soNo: salesOrders.soNo,
-          customerName: customers.name,
+          customerName: vendors.name,
         })
         .from(dispatchNotes)
         .leftJoin(salesOrders, eq(dispatchNotes.soId, salesOrders.id))
-        .leftJoin(customers, eq(dispatchNotes.customerId, customers.id))
+        .leftJoin(vendors, eq(dispatchNotes.customerId, vendors.id))
         .where(where)
         .limit(pageSize)
         .offset(offset)
@@ -71,7 +71,7 @@ export const dispatchNoteController = {
         .select({ total: count() })
         .from(dispatchNotes)
         .leftJoin(salesOrders, eq(dispatchNotes.soId, salesOrders.id))
-        .leftJoin(customers, eq(dispatchNotes.customerId, customers.id))
+        .leftJoin(vendors, eq(dispatchNotes.customerId, vendors.id))
         .where(where)
 
       const itemsOut = rows.map(({ soNo, customerName, ...r }) => ({
@@ -151,11 +151,11 @@ export const dispatchNoteController = {
           notes: dispatchNotes.notes,
           createdAt: dispatchNotes.createdAt,
           soNo: salesOrders.soNo,
-          customerName: customers.name,
+          customerName: vendors.name,
         })
         .from(dispatchNotes)
         .leftJoin(salesOrders, eq(dispatchNotes.soId, salesOrders.id))
-        .leftJoin(customers, eq(dispatchNotes.customerId, customers.id))
+        .leftJoin(vendors, eq(dispatchNotes.customerId, vendors.id))
         .where(eq(dispatchNotes.id, id))
         .limit(1)
       if (!dn) throw new AppError('Dispatch note not found', 404)

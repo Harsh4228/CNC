@@ -163,7 +163,7 @@ describe('row checks', () => {
       spec: MASTER_SPECS.vendors, headerKeys: allKeys(MASTER_SPECS.vendors), refs, existing: none, mode: 'create',
       rows: [row(2, { code: 'V2', name: 'X', vendorType: 'Goods', isActive: 'maybe' })],
     })
-    expect(bad.errors).toEqual(['Vendor type: "GOODS" is not one of MATERIAL, SERVICE, BOTH', 'Active (Y/N): Use Y or N'])
+    expect(bad.errors).toEqual(['Active (Y/N): Use Y or N', 'Supplies: "GOODS" is not one of MATERIAL, SERVICE, BOTH'])
   })
 
   test('tool: full life remaining is left to the create rules; cost must be more than 0', () => {

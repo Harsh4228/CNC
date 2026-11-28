@@ -24,7 +24,9 @@ export const itemStartFromEnum = pgEnum('item_start_from', ['BAR', 'BOUGHT', 'CU
 export const toolLifeUnitEnum = pgEnum('tool_life_unit', ['HOURS', 'PIECES'])
 export const calibrationStatusEnum = pgEnum('calibration_status', ['VALID', 'OVERDUE', 'IN_CALIBRATION'])
 
-export const customers = pgTable('customers', {
+// One list of business parties: the firms we sell to (customers) and the firms we buy from (vendors) are the
+// same table since 0074 — a firm that is both is one record. Every customerId and vendorId points here.
+export const vendors = pgTable('vendors', {
   id: uuid('id').primaryKey().defaultRandom(),
   code: varchar('code', { length: 50 }).notNull().unique(),
   name: varchar('name', { length: 255 }).notNull(),
@@ -37,28 +39,17 @@ export const customers = pgTable('customers', {
   /** 6-digit PIN code: needed on e-invoices and e-way bills */
   pincode: varchar('pincode', { length: 6 }),
   gstNumber: varchar('gst_number', { length: 20 }),
+  /** What we buy from them (purchase orders filter on it); a firm we only sell to is BOTH */
+  vendorType: vendorTypeEnum('vendor_type').notNull().default('BOTH'),
+  rating: integer('rating'),
+  leadTimeDays: integer('lead_time_days'),
+  paymentTerms: varchar('payment_terms', { length: 100 }),
+  /** Days they have to pay our invoices */
   creditTermsDays: integer('credit_terms_days').notNull().default(30),
   isActive: boolean('is_active').notNull().default(true),
   notes: text('notes'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
-})
-
-export const vendors = pgTable('vendors', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  code: varchar('code', { length: 50 }).notNull().unique(),
-  name: varchar('name', { length: 255 }).notNull(),
-  contactPerson: varchar('contact_person', { length: 255 }),
-  phone: varchar('phone', { length: 20 }),
-  email: varchar('email', { length: 255 }),
-  address: text('address'),
-  gstNumber: varchar('gst_number', { length: 20 }),
-  vendorType: vendorTypeEnum('vendor_type').notNull(),
-  rating: integer('rating'),
-  leadTimeDays: integer('lead_time_days'),
-  paymentTerms: varchar('payment_terms', { length: 100 }),
-  isActive: boolean('is_active').notNull().default(true),
-  createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
 export const shifts = pgTable('shifts', {
@@ -228,7 +219,7 @@ export const items = pgTable('items', {
   materialSpec: varchar('material_spec', { length: 255 }),
   weightKg: numeric('weight_kg', { precision: 10, scale: 3 }),              // finish weight per piece
   unit: varchar('unit', { length: 20 }).notNull().default('pcs'),
-  customerId: uuid('customer_id').references(() => customers.id),
+  customerId: uuid('customer_id').references(() => vendors.id),
   // The customer's own part number (they quote / order with it)
   customerPartNo: varchar('customer_part_no', { length: 100 }),
   // Raw stock per piece: ROUND_BAR | HEX_BAR | SQUARE_BAR | FLAT_BAR | PLATE | TUBE | CASTING | FORGING | OTHER
@@ -502,7 +493,7 @@ export const cuttingInserts = pgTable('cutting_inserts', {
 })
 
 // Relations
-export const customersRelations = relations(customers, ({ many }) => ({
+export const vendorsRelations = relations(vendors, ({ many }) => ({
   items: many(items),
 }))
 
@@ -523,7 +514,7 @@ export const employeesRelations = relations(employees, ({ one, many }) => ({
 }))
 
 export const itemsRelations = relations(items, ({ one, many }) => ({
-  customer: one(customers, { fields: [items.customerId], references: [customers.id] }),
+  customer: one(vendors, { fields: [items.customerId], references: [vendors.id] }),
   routings: many(itemRoutings),
   bom: many(itemBom),
 }))
@@ -546,8 +537,9 @@ export const operationGaugesRelations = relations(operationGauges, ({ one }) => 
   gauge: one(gauges, { fields: [operationGauges.gaugeId], references: [gauges.id] }),
 }))
 
-export type Customer = typeof customers.$inferSelect
-export type NewCustomer = typeof customers.$inferInsert
+/** A vendor seen as a customer (same table) */
+export type Customer = typeof vendors.$inferSelect
+export type NewCustomer = typeof vendors.$inferInsert
 export type Vendor = typeof vendors.$inferSelect
 export type Employee = typeof employees.$inferSelect
 export type Machine = typeof machines.$inferSelect

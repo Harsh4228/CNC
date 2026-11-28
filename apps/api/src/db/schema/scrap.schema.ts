@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { pgTable, uuid, varchar, timestamp, pgEnum, numeric, text, boolean, index, uniqueIndex } from 'drizzle-orm/pg-core'
-import { items, customers } from './master.schema'
+import { items, vendors } from './master.schema'
 import { workOrders } from './production.schema'
 import { salesOrders } from './sales.schema'
 
@@ -49,7 +49,7 @@ export const scrapSales = pgTable('scrap_sales', {
   id: uuid('id').primaryKey().defaultRandom(),
   saleNo: varchar('sale_no', { length: 50 }).notNull().unique(),
   scrapTypeId: uuid('scrap_type_id').notNull().references(() => scrapTypes.id),
-  customerId: uuid('customer_id').references(() => customers.id),
+  customerId: uuid('customer_id').references(() => vendors.id),
   buyerName: varchar('buyer_name', { length: 255 }).notNull(),
   buyerPhone: varchar('buyer_phone', { length: 20 }),
   buyerAddress: text('buyer_address'),

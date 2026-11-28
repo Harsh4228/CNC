@@ -1,9 +1,10 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, desc, count, sql, inArray } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { db } from '@/config/database'
 import {
-  items, vendors, customers, workOrders, itemReceipts, itemReceiptLines, itemLots, itemIssues, itemStockLedger, users, employees,
+  items, vendors, workOrders, itemReceipts, itemReceiptLines, itemLots, itemIssues, itemStockLedger, users, employees,
   productionLots, productionPieces,
 } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
@@ -12,6 +13,9 @@ import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
 import type { ReceiveItemsInput, IssueItemInput, ReturnItemInput, AdjustItemLotInput, ItemLotListQuery, ItemReceiptListQuery, ItemLedgerQuery } from '../itemStock.validation'
 import { pageOf, whereOf, round3 } from '../stores.helpers'
+
+/** Customers and vendors are one table: a receipt names its supplier and its customer through two joins of it */
+const customerParty = alias(vendors, 'customer_party')
 import type { Tx } from '../stores.types'
 import { recordItemMovement, issuedQtyForWo } from '../itemStockLedger'
 
@@ -82,12 +86,12 @@ export const itemStockController = {
           balanceAfter: itemStockLedger.balanceAfter, ownerType: itemStockLedger.ownerType, referenceType: itemStockLedger.referenceType,
           referenceNo: itemStockLedger.referenceNo, challanNo: itemStockLedger.challanNo, notes: itemStockLedger.notes,
           itemId: itemStockLedger.itemId, itemCode: items.code, itemName: items.name, unit: items.unit,
-          customerName: customers.name, lotNo: itemLots.lotNo,
+          customerName: vendors.name, lotNo: itemLots.lotNo,
           doneBy: sql<string | null>`coalesce(${employees.name}, ${users.username})`, doneByCode: users.username,
         })
         .from(itemStockLedger)
         .innerJoin(items, eq(itemStockLedger.itemId, items.id))
-        .leftJoin(customers, eq(itemStockLedger.customerId, customers.id))
+        .leftJoin(vendors, eq(itemStockLedger.customerId, vendors.id))
         .leftJoin(itemLots, eq(itemStockLedger.lotId, itemLots.id))
         .leftJoin(users, eq(itemStockLedger.createdBy, users.id))
         .leftJoin(employees, eq(users.employeeId, employees.id))
@@ -110,13 +114,13 @@ export const itemStockController = {
       const issues = await db
         .select({
           id: itemIssues.id, lotId: itemIssues.lotId, qty: itemIssues.qty, issuedAt: itemIssues.issuedAt, lotNo: itemLots.lotNo, ownerType: itemLots.ownerType,
-          customerName: customers.name, challanNo: itemReceipts.challanNo,
+          customerName: vendors.name, challanNo: itemReceipts.challanNo,
           doneBy: sql<string | null>`coalesce(${employees.name}, ${users.username})`,
         })
         .from(itemIssues)
         .innerJoin(itemLots, eq(itemIssues.lotId, itemLots.id))
         .innerJoin(itemReceipts, eq(itemLots.receiptId, itemReceipts.id))
-        .leftJoin(customers, eq(itemLots.customerId, customers.id))
+        .leftJoin(vendors, eq(itemLots.customerId, vendors.id))
         .leftJoin(users, eq(itemIssues.issuedBy, users.id))
         .leftJoin(employees, eq(users.employeeId, employees.id))
         .where(eq(itemIssues.woId, wo.id)).orderBy(desc(itemIssues.issuedAt))
@@ -148,7 +152,7 @@ export const itemStockController = {
       const isCustomer = data.source === 'CUSTOMER'
 
       if (isCustomer) {
-        const [c] = await db.select({ id: customers.id, isActive: customers.isActive }).from(customers).where(eq(customers.id, data.customerId!)).limit(1)
+        const [c] = await db.select({ id: vendors.id, isActive: vendors.isActive }).from(vendors).where(eq(vendors.id, data.customerId!)).limit(1)
         if (!c) throw new AppError('Customer not found', 404)
         if (!c.isActive) throw new AppError('Customer is inactive', 400)
       } else {
@@ -238,13 +242,13 @@ export const itemStockController = {
         .select({
           id: itemReceipts.id, receiptNo: itemReceipts.receiptNo, source: itemReceipts.source, challanNo: itemReceipts.challanNo,
           challanDate: itemReceipts.challanDate, vehicleNo: itemReceipts.vehicleNo, createdAt: itemReceipts.createdAt,
-          vendorName: vendors.name, customerName: customers.name,
+          vendorName: vendors.name, customerName: customerParty.name,
           lineCount: sql<number>`(select count(*)::int from ${itemReceiptLines} l where l.receipt_id = ${itemReceipts.id})`,
           totalQty: sql<string>`(select coalesce(sum(l.qty_accepted), 0)::text from ${itemReceiptLines} l where l.receipt_id = ${itemReceipts.id})`,
         })
         .from(itemReceipts)
         .leftJoin(vendors, eq(itemReceipts.vendorId, vendors.id))
-        .leftJoin(customers, eq(itemReceipts.customerId, customers.id))
+        .leftJoin(customerParty, eq(itemReceipts.customerId, customerParty.id))
         .where(where).orderBy(...tq.orderBy(desc(itemReceipts.createdAt))).limit(pageSize).offset(offset)
       const [{ total }] = await db.select({ total: count() }).from(itemReceipts).where(where)
       paginated(res, rows.map(({ vendorName, customerName, ...r }) => ({ ...r, party: customerName ?? vendorName ?? null })), Number(total), page, pageSize)
@@ -258,11 +262,11 @@ export const itemStockController = {
         .select({
           id: itemReceipts.id, receiptNo: itemReceipts.receiptNo, source: itemReceipts.source, challanNo: itemReceipts.challanNo,
           challanDate: itemReceipts.challanDate, vehicleNo: itemReceipts.vehicleNo, notes: itemReceipts.notes, createdAt: itemReceipts.createdAt,
-          vendorName: vendors.name, customerName: customers.name,
+          vendorName: vendors.name, customerName: customerParty.name,
         })
         .from(itemReceipts)
         .leftJoin(vendors, eq(itemReceipts.vendorId, vendors.id))
-        .leftJoin(customers, eq(itemReceipts.customerId, customers.id))
+        .leftJoin(customerParty, eq(itemReceipts.customerId, customerParty.id))
         .where(eq(itemReceipts.id, req.params.id)).limit(1)
       if (!r) throw new AppError('Receipt not found', 404)
       const lines = await db
@@ -293,7 +297,7 @@ export const itemStockController = {
       const rows = await db
         .select({
           id: itemLots.id, lotNo: itemLots.lotNo, itemId: itemLots.itemId, itemCode: items.code, itemName: items.name, unit: items.unit,
-          ownerType: itemLots.ownerType, customerId: itemLots.customerId, customerName: customers.name,
+          ownerType: itemLots.ownerType, customerId: itemLots.customerId, customerName: vendors.name,
           qtyReceived: itemLots.qtyReceived, qtyAvailable: itemLots.qtyAvailable, status: itemLots.status,
           storageLocation: itemLots.storageLocation, supplierLotNo: itemLots.supplierLotNo, certificateFile: itemLots.certificateFile, receiptNo: itemReceipts.receiptNo, challanNo: itemReceipts.challanNo,
           challanDate: itemReceipts.challanDate, createdAt: itemLots.createdAt,
@@ -310,7 +314,7 @@ export const itemStockController = {
         .from(itemLots)
         .innerJoin(items, eq(itemLots.itemId, items.id))
         .innerJoin(itemReceipts, eq(itemLots.receiptId, itemReceipts.id))
-        .leftJoin(customers, eq(itemLots.customerId, customers.id))
+        .leftJoin(vendors, eq(itemLots.customerId, vendors.id))
         .where(where).orderBy(...tq.orderBy(desc(itemLots.createdAt))).limit(pageSize).offset(offset)
       const [{ total }] = await db.select({ total: count() }).from(itemLots)
         .innerJoin(items, eq(itemLots.itemId, items.id)).where(where)
@@ -389,7 +393,7 @@ export const itemStockController = {
   customerLedger: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const customerId = req.params.id
-      const [cust] = await db.select({ id: customers.id, name: customers.name, code: customers.code }).from(customers).where(eq(customers.id, customerId)).limit(1)
+      const [cust] = await db.select({ id: vendors.id, name: vendors.name, code: vendors.code }).from(vendors).where(eq(vendors.id, customerId)).limit(1)
       if (!cust) throw new AppError('Customer not found', 404)
       const rows = await db
         .select({

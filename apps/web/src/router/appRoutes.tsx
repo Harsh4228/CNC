@@ -4,7 +4,7 @@ import type { RouteObject } from 'react-router-dom'
 import { Navigate } from 'react-router-dom'
 import { ProtectedRoute } from '@/components/shared/ProtectedRoute'
 import { lp } from './lazyPage'
-import { LotsRedirect } from './RouteParts'
+import { LotsRedirect, CustomerRedirect, ProcurementVendorRedirect } from './RouteParts'
 
 export const appRoutes: RouteObject[] = [
     // Profile (any authenticated user)
@@ -29,18 +29,9 @@ export const appRoutes: RouteObject[] = [
     },
 
     // ── Master Data ────────────────────────────────────────────────
-    {
-      path: 'master/customers',
-      element: <ProtectedRoute module="master/customers">{lp(() => import('@/pages/master/Customers'))}</ProtectedRoute>,
-    },
-    {
-      path: 'master/customers/new',
-      element: <ProtectedRoute module="master/customers">{lp(() => import('@/pages/master/CustomerForm'))}</ProtectedRoute>,
-    },
-    {
-      path: 'master/customers/:id',
-      element: <ProtectedRoute module="master/customers">{lp(() => import('@/pages/master/CustomerDetail'))}</ProtectedRoute>,
-    },
+    // Customers and vendors are one list (Vendors): old customer addresses open the same page there
+    { path: 'master/customers/*', element: <CustomerRedirect /> },
+    { path: 'master/customers', element: <CustomerRedirect /> },
     {
       path: 'master/vendors',
       element: <ProtectedRoute module="master/vendors">{lp(() => import('@/pages/master/Vendors'))}</ProtectedRoute>,
@@ -219,9 +210,9 @@ export const appRoutes: RouteObject[] = [
     { path: 'procurement/rfqs/:id',            element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/PurchaseRfqDetail'))}</ProtectedRoute> },
     { path: 'procurement/debit-notes',         element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/DebitNotes'))}</ProtectedRoute> },
     { path: 'procurement/debit-notes/new',     element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/DebitNoteForm'))}</ProtectedRoute> },
-    { path: 'procurement/vendors',             element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/Vendors'))}</ProtectedRoute> },
-    { path: 'procurement/vendors/new',         element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/VendorForm'))}</ProtectedRoute> },
-    { path: 'procurement/vendors/:id/edit',    element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/VendorForm'))}</ProtectedRoute> },
+    // Vendors are kept in Master → Vendors only (one list, customers included)
+    { path: 'procurement/vendors/*',           element: <ProcurementVendorRedirect /> },
+    { path: 'procurement/vendors',             element: <ProcurementVendorRedirect /> },
 
     // ── Stores ─────────────────────────────────────────────────────
     { path: 'stores/stock',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/Stock'))}</ProtectedRoute> },

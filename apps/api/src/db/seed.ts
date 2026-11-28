@@ -136,7 +136,7 @@ async function seedAll() {
 
   // ── 3. Customers ───────────────────────────────────────────────────────────
   log('Seeding customers...')
-  const existingCustomers = await db.select().from(schema.customers)
+  const existingCustomers = await db.select().from(schema.vendors)
   const customerMap: Record<string, string> = {}
 
   if (existingCustomers.length === 0) {
@@ -180,7 +180,7 @@ async function seedAll() {
     ]
 
     for (const c of customerDefs) {
-      const [created] = await db.insert(schema.customers).values({ ...c, isActive: true }).returning()
+      const [created] = await db.insert(schema.vendors).values({ ...c, isActive: true }).returning()
       customerMap[c.code] = created.id
     }
     log(`  Created ${customerDefs.length} customers.`)

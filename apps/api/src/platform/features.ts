@@ -22,8 +22,8 @@ const f = (module: string, key: string, label: string, web: string[], api: strin
 
 export const FEATURES: FeatureDef[] = [
   // Master data
-  f('master', 'customers', 'Customers', ['/master/customers']),
-  f('master', 'vendors', 'Vendors', ['/master/vendors']),
+  // Customers and vendors are one list: /master/customers is the sales screens' view of the same records
+  f('master', 'vendors', 'Vendors (customers and suppliers)', ['/master/vendors', '/master/customers']),
   f('master', 'machines', 'Machines & cost heads', ['/master/machines', '/master/cost-heads'], ['/master/machines', '/master/cost-heads', '/master/machine-type-rates'], true),
   f('master', 'items', 'Items', ['/master/items'], ['/master/items'], true),
   f('master', 'operations', 'Operations', ['/master/operations']),
@@ -49,7 +49,6 @@ export const FEATURES: FeatureDef[] = [
   // Procurement
   f('procurement', 'purchase-orders', 'Purchase orders', ['/procurement/purchase-orders']),
   f('procurement', 'grn', 'Goods receipt (GRN)', ['/procurement/grn']),
-  f('procurement', 'vendors', 'Vendor follow-up', ['/procurement/vendors']),
   f('procurement', 'debit-notes', 'Debit notes', ['/procurement/debit-notes']),
   f('procurement', 'rfqs', 'Purchase RFQs', ['/procurement/rfqs']),
 

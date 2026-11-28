@@ -4,7 +4,7 @@
 // A dry run writes nothing. Any error on a real run rolls everything back.
 import { count, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { customers, vendors, machines, items, materials, tools, cuttingInserts, gauges, operations, scrapTypes } from '@/db/schema'
+import { vendors, machines, items, materials, tools, cuttingInserts, gauges, operations, scrapTypes } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { currentTenant } from '@/platform/context'
 import { auditInTx } from '@/modules/auth/audit'
@@ -19,7 +19,7 @@ import { insertItem, insertMachine, insertMaterial, itemUpdateValues, materialUp
 import type { ItemType } from './itemCode'
 
 type Row = Record<string, unknown>
-type CodeTable = typeof customers | typeof vendors | typeof machines | typeof items | typeof materials | typeof tools
+type CodeTable = typeof vendors | typeof vendors | typeof machines | typeof items | typeof materials | typeof tools
   | typeof cuttingInserts | typeof gauges | typeof operations
 
 interface Writer {
@@ -41,7 +41,7 @@ const plain = <T extends CodeTable>(table: T, stampUpdatedAt = false): Writer =>
 })
 
 const WRITERS: Record<MasterKey, Writer> = {
-  customers: plain(customers, true),
+  customers: plain(vendors, true),
   vendors: plain(vendors),
   gauges: plain(gauges),
   operations: plain(operations),
@@ -84,8 +84,8 @@ const WRITERS: Record<MasterKey, Writer> = {
   },
 }
 
-const REF_TABLES: Record<RefKind, typeof customers | typeof materials | typeof scrapTypes> = {
-  customer: customers, material: materials, scrapType: scrapTypes,
+const REF_TABLES: Record<RefKind, typeof vendors | typeof materials | typeof scrapTypes> = {
+  customer: vendors, material: materials, scrapType: scrapTypes,
 }
 
 /** Only the reference lists the file actually uses */

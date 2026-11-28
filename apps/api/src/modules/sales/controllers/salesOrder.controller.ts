@@ -2,7 +2,7 @@ import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, or, inArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { quotations, salesOrders, soItems, items, customers } from '@/db/schema'
+import { quotations, salesOrders, soItems, items, vendors } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { assertItemsForCustomer } from '@/modules/master/itemRules'
 import { AppError } from '@/middleware/errorHandler'
@@ -39,7 +39,7 @@ export const salesOrderController = {
     try {
       const tq = tableQueryFor(req, res, {
         ...tableColumns(salesOrders, ['id', 'soNo', 'customerId', 'quotationId', 'customerPoNo', 'soDate', 'deliveryDate', 'status', 'createdAt']),
-        'customer.name': customers.name, 'customer.code': customers.code,
+        'customer.name': vendors.name, 'customer.code': vendors.code,
       }, salesOrders.id)
       const params = req.query as unknown as ListParams
       const { page, pageSize, offset } = pageOf(params)
@@ -50,7 +50,7 @@ export const salesOrderController = {
           ? or(
             ilike(salesOrders.soNo, `%${params.search}%`),
             ilike(salesOrders.customerPoNo, `%${params.search}%`),
-            ilike(customers.name, `%${params.search}%`),
+            ilike(vendors.name, `%${params.search}%`),
           )
           : undefined,
       ]))
@@ -66,11 +66,11 @@ export const salesOrderController = {
           deliveryDate: salesOrders.deliveryDate,
           status: salesOrders.status,
           createdAt: salesOrders.createdAt,
-          customerName: customers.name,
-          customerCode: customers.code,
+          customerName: vendors.name,
+          customerCode: vendors.code,
         })
         .from(salesOrders)
-        .leftJoin(customers, eq(salesOrders.customerId, customers.id))
+        .leftJoin(vendors, eq(salesOrders.customerId, vendors.id))
         .where(where)
         .limit(pageSize)
         .offset(offset)
@@ -80,7 +80,7 @@ export const salesOrderController = {
       const [{ total }] = await db
         .select({ total: count() })
         .from(salesOrders)
-        .leftJoin(customers, eq(salesOrders.customerId, customers.id))
+        .leftJoin(vendors, eq(salesOrders.customerId, vendors.id))
         .where(where)
 
       const itemsOut = rows.map(({ customerName, customerCode, ...s }) => {
@@ -113,11 +113,11 @@ export const salesOrderController = {
           status: salesOrders.status,
           notes: salesOrders.notes,
           createdAt: salesOrders.createdAt,
-          customerName: customers.name,
-          customerGstNumber: customers.gstNumber,
+          customerName: vendors.name,
+          customerGstNumber: vendors.gstNumber,
         })
         .from(salesOrders)
-        .leftJoin(customers, eq(salesOrders.customerId, customers.id))
+        .leftJoin(vendors, eq(salesOrders.customerId, vendors.id))
         .where(eq(salesOrders.id, id))
         .limit(1)
       if (!so) throw new AppError('Sales order not found', 404)

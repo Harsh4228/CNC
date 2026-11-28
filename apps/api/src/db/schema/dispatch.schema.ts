@@ -3,7 +3,7 @@ import {
   numeric, integer, text, boolean, index
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
-import { items, customers } from './master.schema'
+import { items, vendors } from './master.schema'
 import { salesOrders, soItems } from './sales.schema'
 import { workOrders, jobCards } from './production.schema'
 import { inspections } from './quality.schema'
@@ -30,7 +30,7 @@ export const dispatchNotes = pgTable('dispatch_notes', {
   id: uuid('id').primaryKey().defaultRandom(),
   dnNo: varchar('dn_no', { length: 50 }).notNull().unique(),
   soId: uuid('so_id').notNull().references(() => salesOrders.id),
-  customerId: uuid('customer_id').notNull().references(() => customers.id),
+  customerId: uuid('customer_id').notNull().references(() => vendors.id),
   dispatchDate: timestamp('dispatch_date'),
   transporter: varchar('transporter', { length: 255 }),
   vehicleNo: varchar('vehicle_no', { length: 50 }),
@@ -63,7 +63,7 @@ export const invoices = pgTable('invoices', {
   invNo: varchar('inv_no', { length: 50 }).notNull().unique(),
   soId: uuid('so_id').notNull().references(() => salesOrders.id),
   dnId: uuid('dn_id').references(() => dispatchNotes.id),
-  customerId: uuid('customer_id').notNull().references(() => customers.id),
+  customerId: uuid('customer_id').notNull().references(() => vendors.id),
   invoiceDate: timestamp('invoice_date').notNull(),
   dueDate: timestamp('due_date'),
   subtotal: numeric('subtotal', { precision: 14, scale: 2 }).notNull(),
@@ -116,13 +116,13 @@ export const payments = pgTable('payments', {
 
 export const dispatchNotesRelations = relations(dispatchNotes, ({ one, many }) => ({
   salesOrder: one(salesOrders, { fields: [dispatchNotes.soId], references: [salesOrders.id] }),
-  customer: one(customers, { fields: [dispatchNotes.customerId], references: [customers.id] }),
+  customer: one(vendors, { fields: [dispatchNotes.customerId], references: [vendors.id] }),
   items: many(dispatchItems),
 }))
 
 export const invoicesRelations = relations(invoices, ({ one, many }) => ({
   salesOrder: one(salesOrders, { fields: [invoices.soId], references: [salesOrders.id] }),
-  customer: one(customers, { fields: [invoices.customerId], references: [customers.id] }),
+  customer: one(vendors, { fields: [invoices.customerId], references: [vendors.id] }),
   items: many(invoiceItems),
   payments: many(payments),
 }))
@@ -143,7 +143,7 @@ export const customerReturnStatusEnum = pgEnum('customer_return_status', ['OPEN'
 export const customerReturns = pgTable('customer_returns', {
   id: uuid('id').primaryKey().defaultRandom(),
   returnNo: varchar('return_no', { length: 50 }).notNull().unique(),
-  customerId: uuid('customer_id').notNull().references(() => customers.id),
+  customerId: uuid('customer_id').notNull().references(() => vendors.id),
   dnId: uuid('dn_id').notNull().references(() => dispatchNotes.id),
   complaintId: uuid('complaint_id'),
   receivedAt: timestamp('received_at').notNull(),

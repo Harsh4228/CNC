@@ -43,12 +43,12 @@ for (const key of MASTER_KEYS) {
   router.post(`/${key}/import`, perm, ...uploadFile, validate({ query: v.masterImportQuery, body: v.emptyObject }), ctl.import)
 }
 
-// CUSTOMERS
+// CUSTOMERS — the same records as /vendors (one table): the sales screens' view of a vendor
 router.get('/customers', list, customer.list)
 router.get('/customers/:id', byId, customer.get)
-router.post('/customers', requirePermission('customers.edit'), validate({ body: v.createCustomerSchema }), customer.create)
-router.put('/customers/:id', requirePermission('customers.edit'), validate({ params: v.idParams, body: v.updateCustomerSchema }), customer.update)
-router.delete('/customers/:id', requirePermission('customers.delete'), requirePasswordConfirmation, byId, customer.remove)
+router.post('/customers', requirePermission('vendors.edit'), validate({ body: v.createCustomerSchema }), customer.create)
+router.put('/customers/:id', requirePermission('vendors.edit'), validate({ params: v.idParams, body: v.updateCustomerSchema }), customer.update)
+router.delete('/customers/:id', requirePermission('vendors.delete'), requirePasswordConfirmation, byId, customer.remove)
 router.get('/customers/:id/summary', byId, customer.getSummary)
 router.get('/customers/:id/orders', byId, customer.getOrders)
 router.get('/customers/:id/complaints', byId, customer.getComplaints)

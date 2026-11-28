@@ -2,7 +2,7 @@ import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, asc, count, desc, ilike, or, inArray, isNull, gte, lt, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { rfqs, rfqItems, quotations, quotationItems, salesOrders, soItems, items, customers } from '@/db/schema'
+import { rfqs, rfqItems, quotations, quotationItems, salesOrders, soItems, items, vendors } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
@@ -155,14 +155,14 @@ export const quotationController = {
       const tq = tableQueryFor(req, res, {
         ...tableColumns(quotations, ['id', 'quotNo', 'rfqId', 'customerId', 'validUntil', 'revisionNo', 'totalAmount', 'createdAt']),
         status: { kind: 'text', expression: sql`case when ${quotations.status} in ('DRAFT', 'SENT') and ${quotations.validUntil} < ${startOfToday()} then 'EXPIRED' else ${quotations.status}::text end` },
-        'customer.name': customers.name, 'customer.code': customers.code,
+        'customer.name': vendors.name, 'customer.code': vendors.code,
       }, quotations.id)
       const params = req.query as unknown as ListParams
       const { page, pageSize, offset } = pageOf(params)
       const where = tq.whereWith(whereOf([
         quotationStatusWhere(params.status),
         params.customerId ? eq(quotations.customerId, params.customerId) : undefined,
-        params.search ? or(ilike(quotations.quotNo, `%${params.search}%`), ilike(customers.name, `%${params.search}%`)) : undefined,
+        params.search ? or(ilike(quotations.quotNo, `%${params.search}%`), ilike(vendors.name, `%${params.search}%`)) : undefined,
       ]))
 
       const rows = await db
@@ -176,11 +176,11 @@ export const quotationController = {
           revisionNo: quotations.revisionNo,
           totalAmount: quotations.totalAmount,
           createdAt: quotations.createdAt,
-          customerName: customers.name,
-          customerCode: customers.code,
+          customerName: vendors.name,
+          customerCode: vendors.code,
         })
         .from(quotations)
-        .leftJoin(customers, eq(quotations.customerId, customers.id))
+        .leftJoin(vendors, eq(quotations.customerId, vendors.id))
         .where(where)
         .limit(pageSize)
         .offset(offset)
@@ -189,7 +189,7 @@ export const quotationController = {
       const [{ total }] = await db
         .select({ total: count() })
         .from(quotations)
-        .leftJoin(customers, eq(quotations.customerId, customers.id))
+        .leftJoin(vendors, eq(quotations.customerId, vendors.id))
         .where(where)
 
       const itemsOut = rows.map(({ customerName, customerCode, ...q }) => ({
@@ -226,11 +226,11 @@ export const quotationController = {
           lostNote: quotations.lostNote,
           competitorPrice: quotations.competitorPrice,
           createdAt: quotations.createdAt,
-          customerName: customers.name,
-          customerCode: customers.code,
+          customerName: vendors.name,
+          customerCode: vendors.code,
         })
         .from(quotations)
-        .leftJoin(customers, eq(quotations.customerId, customers.id))
+        .leftJoin(vendors, eq(quotations.customerId, vendors.id))
         .where(eq(quotations.id, id))
         .limit(1)
       if (!quot) throw new AppError('Quotation not found', 404)
@@ -549,12 +549,12 @@ export const quotationController = {
           paymentTerms: quotations.paymentTerms, deliveryTerms: quotations.deliveryTerms,
           freightTerms: quotations.freightTerms, otherTerms: quotations.otherTerms,
           rfqNo: rfqs.rfqNo,
-          customerName: customers.name, customerCode: customers.code, customerAddress: customers.address,
-          customerState: customers.state, customerGst: customers.gstNumber,
-          customerContact: customers.contactPerson, customerPhone: customers.phone, customerEmail: customers.email,
+          customerName: vendors.name, customerCode: vendors.code, customerAddress: vendors.address,
+          customerState: vendors.state, customerGst: vendors.gstNumber,
+          customerContact: vendors.contactPerson, customerPhone: vendors.phone, customerEmail: vendors.email,
         })
         .from(quotations)
-        .innerJoin(customers, eq(quotations.customerId, customers.id))
+        .innerJoin(vendors, eq(quotations.customerId, vendors.id))
         .leftJoin(rfqs, eq(quotations.rfqId, rfqs.id))
         .where(eq(quotations.id, id))
         .limit(1)

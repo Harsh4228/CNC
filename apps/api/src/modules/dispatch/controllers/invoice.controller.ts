@@ -6,7 +6,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, or, ne, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  dispatchNotes, dispatchItems, invoices, invoiceItems, payments, soItems, salesOrders, customers, items,
+  dispatchNotes, dispatchItems, invoices, invoiceItems, payments, soItems, salesOrders, vendors, items,
 } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { AppError } from '@/middleware/errorHandler'
@@ -66,7 +66,7 @@ export const invoiceController = {
       const lines = dnLines.map(l => ({ ...l, taxPct, amount: round(num(l.qty) * num(l.unitPrice)) }))
       const totals = computeInvoiceTotals(lines, data.discountAmount ?? 0)
 
-      const [customer] = await db.select({ creditTermsDays: customers.creditTermsDays, gstNumber: customers.gstNumber, state: customers.state }).from(customers).where(eq(customers.id, dn.customerId)).limit(1)
+      const [customer] = await db.select({ creditTermsDays: vendors.creditTermsDays, gstNumber: vendors.gstNumber, state: vendors.state }).from(vendors).where(eq(vendors.id, dn.customerId)).limit(1)
       const invoiceDate = data.invoiceDate ?? new Date()
       const dueDate = data.dueDate ?? new Date(invoiceDate.getTime() + (customer?.creditTermsDays ?? 30) * DAY_MS)
 
@@ -110,14 +110,14 @@ export const invoiceController = {
         id: invoices.id, invNo: invoices.invNo, soId: invoices.soId, dnId: invoices.dnId, customerId: invoices.customerId,
         invoiceDate: invoices.invoiceDate, dueDate: invoices.dueDate, subtotal: invoices.subtotal, taxAmount: invoices.taxAmount,
         discountAmount: invoices.discountAmount, totalAmount: invoices.totalAmount, paidAmount: invoices.paidAmount, creditedAmount: invoices.creditedAmount,
-        status: invoices.status, createdAt: invoices.createdAt, 'customer.name': customers.name,
+        status: invoices.status, createdAt: invoices.createdAt, 'customer.name': vendors.name,
       }, invoices.id)
       const params = req.query as unknown as InvoiceListQuery
       const { page, pageSize, offset } = pageOf(params)
       const where = tq.whereWith(whereOf([
         params.status ? eq(invoices.status, params.status as InvoiceStatus) : undefined,
         params.customerId ? eq(invoices.customerId, params.customerId) : undefined,
-        params.search ? or(ilike(invoices.invNo, `%${params.search}%`), ilike(customers.name, `%${params.search}%`)) : undefined,
+        params.search ? or(ilike(invoices.invNo, `%${params.search}%`), ilike(vendors.name, `%${params.search}%`)) : undefined,
       ]))
 
       const rows = await db
@@ -139,11 +139,11 @@ export const invoiceController = {
           irnCancelledAt: invoices.irnCancelledAt,
           status: invoices.status,
           createdAt: invoices.createdAt,
-          customerName: customers.name,
+          customerName: vendors.name,
           dnNo: dispatchNotes.dnNo,
         })
         .from(invoices)
-        .leftJoin(customers, eq(invoices.customerId, customers.id))
+        .leftJoin(vendors, eq(invoices.customerId, vendors.id))
         .leftJoin(dispatchNotes, eq(invoices.dnId, dispatchNotes.id))
         .where(where)
         .limit(pageSize)
@@ -153,7 +153,7 @@ export const invoiceController = {
       const [{ total: totalRows }] = await db
         .select({ total: count() })
         .from(invoices)
-        .leftJoin(customers, eq(invoices.customerId, customers.id))
+        .leftJoin(vendors, eq(invoices.customerId, vendors.id))
         .where(where)
 
       // KPI cards: computed across all invoices (not just this page)
@@ -203,15 +203,15 @@ export const invoiceController = {
           status: invoices.status,
           notes: invoices.notes,
           createdAt: invoices.createdAt,
-          customerName: customers.name,
-          customerAddress: customers.address, customerCity: customers.city, customerState: customers.state,
+          customerName: vendors.name,
+          customerAddress: vendors.address, customerCity: vendors.city, customerState: vendors.state,
           vehicleNo: dispatchNotes.vehicleNo, transporter: dispatchNotes.transporter, lrNo: dispatchNotes.lrNo, ewayBillNo: dispatchNotes.ewayBillNo,
-          customerGstNumber: customers.gstNumber,
+          customerGstNumber: vendors.gstNumber,
           dnNo: dispatchNotes.dnNo,
           soNo: salesOrders.soNo,
         })
         .from(invoices)
-        .leftJoin(customers, eq(invoices.customerId, customers.id))
+        .leftJoin(vendors, eq(invoices.customerId, vendors.id))
         .leftJoin(dispatchNotes, eq(invoices.dnId, dispatchNotes.id))
         .leftJoin(salesOrders, eq(invoices.soId, salesOrders.id))
         .where(eq(invoices.id, id))
@@ -279,7 +279,7 @@ export const invoiceController = {
         const lines = await db.select({ amount: invoiceItems.amount, taxPct: invoiceItems.taxPct })
           .from(invoiceItems).where(eq(invoiceItems.invoiceId, id))
         const t = computeInvoiceTotals(lines.map(l => ({ amount: num(l.amount), taxPct: l.taxPct == null ? LEGACY_TAX_PCT : num(l.taxPct) })), discountAmount)
-        const [buyer] = await db.select({ gstNumber: customers.gstNumber, state: customers.state }).from(invoices).innerJoin(customers, eq(invoices.customerId, customers.id)).where(eq(invoices.id, id)).limit(1)
+        const [buyer] = await db.select({ gstNumber: vendors.gstNumber, state: vendors.state }).from(invoices).innerJoin(vendors, eq(invoices.customerId, vendors.id)).where(eq(invoices.id, id)).limit(1)
         totals = { ...gstColumns(t.taxAmount, (await companyDetails()).gstNumber, buyer?.gstNumber, buyer?.state), subtotal: money(t.subtotal), taxAmount: money(t.taxAmount), discountAmount: money(t.discountAmount), totalAmount: money(t.totalAmount) }
       }
 

@@ -4,7 +4,7 @@
 import { Request, Response, NextFunction } from 'express'
 import { and, eq, gte, inArray, lt, notInArray } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { invoices, customers, creditNotes, payments, debitNotes, vendors, systemConfigs } from '@/db/schema'
+import { invoices, creditNotes, payments, debitNotes, vendors, systemConfigs } from '@/db/schema'
 import { currentTenant } from '@/platform/context'
 import { getTenantSettings } from '@/modules/admin/tenantSettings'
 import { upsertConfig } from '@/modules/admin/admin.helpers'
@@ -74,10 +74,10 @@ export const tallyExportController = {
 
       if (include.sales) {
         const rows = await db.select({
-          invNo: invoices.invNo, date: invoices.invoiceDate, customerId: invoices.customerId, party: customers.name,
+          invNo: invoices.invNo, date: invoices.invoiceDate, customerId: invoices.customerId, party: vendors.name,
           subtotal: invoices.subtotal, discount: invoices.discountAmount, cgst: invoices.cgstAmount, sgst: invoices.sgstAmount,
           igst: invoices.igstAmount, total: invoices.totalAmount, notes: invoices.notes,
-        }).from(invoices).innerJoin(customers, eq(invoices.customerId, customers.id))
+        }).from(invoices).innerJoin(vendors, eq(invoices.customerId, vendors.id))
           .where(and(gte(invoices.invoiceDate, from), lt(invoices.invoiceDate, end), notInArray(invoices.status, ['DRAFT', 'CANCELLED'])))
           .orderBy(invoices.invoiceDate).limit(20_000)
         for (const r of rows) {
@@ -88,10 +88,10 @@ export const tallyExportController = {
       }
       if (include.creditNotes) {
         const rows = await db.select({
-          noteNo: creditNotes.noteNo, date: creditNotes.noteDate, customerId: creditNotes.customerId, party: customers.name,
+          noteNo: creditNotes.noteNo, date: creditNotes.noteDate, customerId: creditNotes.customerId, party: vendors.name,
           subtotal: creditNotes.subtotal, cgst: creditNotes.cgstAmount, sgst: creditNotes.sgstAmount, igst: creditNotes.igstAmount,
           total: creditNotes.totalAmount, invNo: invoices.invNo, reason: creditNotes.reason,
-        }).from(creditNotes).innerJoin(customers, eq(creditNotes.customerId, customers.id))
+        }).from(creditNotes).innerJoin(vendors, eq(creditNotes.customerId, vendors.id))
           .innerJoin(invoices, eq(creditNotes.invoiceId, invoices.id))
           .where(and(gte(creditNotes.noteDate, from), lt(creditNotes.noteDate, end), eq(creditNotes.status, 'ISSUED')))
           .orderBy(creditNotes.noteDate).limit(20_000)
@@ -104,9 +104,9 @@ export const tallyExportController = {
       if (include.receipts) {
         const rows = await db.select({
           id: payments.id, date: payments.paymentDate, amount: payments.amount, mode: payments.paymentMode, ref: payments.referenceNo,
-          invNo: invoices.invNo, customerId: invoices.customerId, party: customers.name,
+          invNo: invoices.invNo, customerId: invoices.customerId, party: vendors.name,
         }).from(payments).innerJoin(invoices, eq(payments.invoiceId, invoices.id))
-          .innerJoin(customers, eq(invoices.customerId, customers.id))
+          .innerJoin(vendors, eq(invoices.customerId, vendors.id))
           .where(and(gte(payments.paymentDate, from), lt(payments.paymentDate, end)))
           .orderBy(payments.paymentDate).limit(20_000)
         for (const r of rows) {
@@ -132,8 +132,8 @@ export const tallyExportController = {
       const parties: PartyLedger[] = []
       if (include.parties) {
         if (customerIds.size) {
-          const cs = await db.select({ name: customers.name, gstin: customers.gstNumber, state: customers.state, address: customers.address })
-            .from(customers).where(inArray(customers.id, [...customerIds]))
+          const cs = await db.select({ name: vendors.name, gstin: vendors.gstNumber, state: vendors.state, address: vendors.address })
+            .from(vendors).where(inArray(vendors.id, [...customerIds]))
           parties.push(...cs.map(c => ({ name: c.name, group: 'Sundry Debtors' as const, gstin: c.gstin, state: stateOf(c.gstin, c.state), address: c.address })))
         }
         if (vendorIds.size) {

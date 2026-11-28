@@ -3,7 +3,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, asc, sql, ilike, or, ne, lte } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { invoices, payments, customers } from '@/db/schema'
+import { invoices, payments, vendors } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import type { ArListQuery, RecordPaymentInput } from '../finance.validation'
@@ -66,7 +66,7 @@ export const receivableController = {
     try {
       const tq = tableQueryFor(req, res, {
         ...tableColumns(invoices, ['id', 'invNo', 'invoiceDate', 'dueDate', 'totalAmount', 'paidAmount', 'status']),
-        customerName: customers.name, balanceDue: { kind: 'number', expression: balanceSql },
+        customerName: vendors.name, balanceDue: { kind: 'number', expression: balanceSql },
       }, invoices.id)
       const params = req.query as unknown as ArListQuery
       const page = params.page ?? 1
@@ -77,7 +77,7 @@ export const receivableController = {
       const filters = tq.whereWith(whereOf([
         params.status ? eq(invoices.status, params.status) : undefined,
         params.customerId ? eq(invoices.customerId, params.customerId) : undefined,
-        s ? or(ilike(invoices.invNo, s), ilike(customers.name, s)) : undefined,
+        s ? or(ilike(invoices.invNo, s), ilike(vendors.name, s)) : undefined,
       ]))
 
       const rows = await db
@@ -90,10 +90,10 @@ export const receivableController = {
           paidAmount: invoices.paidAmount,
           creditedAmount: invoices.creditedAmount,
           status: invoices.status,
-          customerName: customers.name,
+          customerName: vendors.name,
         })
         .from(invoices)
-        .leftJoin(customers, eq(invoices.customerId, customers.id))
+        .leftJoin(vendors, eq(invoices.customerId, vendors.id))
         .where(filters)
         .orderBy(...tq.orderBy(desc(invoices.invoiceDate)))
         .limit(pageSize)
@@ -102,7 +102,7 @@ export const receivableController = {
       const [agg] = await db
         .select({ total: count(), ...receivableAggregates })
         .from(invoices)
-        .leftJoin(customers, eq(invoices.customerId, customers.id))
+        .leftJoin(vendors, eq(invoices.customerId, vendors.id))
         .where(filters)
 
       const now = new Date()
@@ -195,7 +195,7 @@ export const receivableController = {
           id: invoices.id,
           invNo: invoices.invNo,
           customerId: invoices.customerId,
-          customerName: customers.name,
+          customerName: vendors.name,
           invoiceDate: invoices.invoiceDate,
           dueDate: invoices.dueDate,
           totalAmount: invoices.totalAmount,
@@ -204,7 +204,7 @@ export const receivableController = {
           status: invoices.status,
         })
         .from(invoices)
-        .leftJoin(customers, eq(invoices.customerId, customers.id))
+        .leftJoin(vendors, eq(invoices.customerId, vendors.id))
         .where(overdueWhere)
         .orderBy(asc(invoices.dueDate))
       const now = new Date()

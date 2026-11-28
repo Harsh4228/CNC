@@ -31,12 +31,10 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
   {
     module: 'master', label: 'Master data',
     permissions: [
-      { key: 'customers.view', label: 'View customers', defaults: [M, F] },
-      { key: 'customers.edit', label: 'Add / edit customers', defaults: [M] },
-      { key: 'customers.delete', label: 'Delete customers', defaults: [] },
-      { key: 'vendors.view', label: 'View vendors', defaults: [M, SK] },
-      { key: 'vendors.edit', label: 'Add / edit vendors', defaults: [M] },
-      { key: 'vendors.delete', label: 'Delete vendors', defaults: [] },
+      // Customers are vendors (one list since migration 0074): these cover both
+      { key: 'vendors.view', label: 'View vendors (customers and suppliers)', defaults: [M, SK, F] },
+      { key: 'vendors.edit', label: 'Add / edit vendors (customers and suppliers)', defaults: [M] },
+      { key: 'vendors.delete', label: 'Delete vendors (customers and suppliers)', defaults: [] },
       { key: 'machines.view', label: 'View machines', defaults: [M, OP, F] },
       { key: 'machines.edit', label: 'Add / edit machines & their PM schedules', defaults: [M] },
       { key: 'machines.delete', label: 'Delete machines', defaults: [] },

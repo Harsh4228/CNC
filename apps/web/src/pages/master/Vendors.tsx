@@ -41,10 +41,10 @@ export default function Vendors() {
       header: 'Code',
       cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() as string}</span>,
     },
-    { accessorKey: 'name', header: 'Vendor Name' },
+    { accessorKey: 'name', header: 'Name' },
     {
       accessorKey: 'vendorType',
-      header: 'Type',
+      header: 'Supplies',
       cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' }},
     {
       accessorKey: 'contactPerson',
@@ -55,6 +55,16 @@ export default function Vendors() {
       accessorKey: 'phone',
       header: 'Phone',
       cell: ({ getValue }) => <PhoneLink phone={getValue() as string} />,
+    },
+    {
+      accessorKey: 'city',
+      header: 'City',
+      cell: ({ getValue }) => getValue() as string || '-',
+    },
+    {
+      accessorKey: 'gstNumber',
+      header: 'GST',
+      cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() as string || '-'}</span>,
     },
     {
       accessorKey: 'email',
@@ -74,6 +84,10 @@ export default function Vendors() {
         const v = getValue() as number
         return v != null ? `${v}d` : '-'
       }, meta: { filterType: 'number' }},
+    {
+      accessorKey: 'creditTermsDays',
+      header: 'Credit Days',
+      cell: ({ getValue }) => `${getValue() as number ?? 30}d`, meta: { filterType: 'number' }},
     {
       accessorKey: 'isActive',
       header: 'Status',
@@ -112,7 +126,7 @@ export default function Vendors() {
     <div>
       <PageHeader
         title="Vendors"
-        description="Manage vendor master data"
+        description="Every firm you buy from or sell to — one record each, picked on sales and on purchase screens"
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Vendors' }]}
         actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="vendors" /><Button onClick={() => navigate('/master/vendors/new')}><Plus className="mr-2 h-4 w-4" />New Vendor</Button></div>}
       />
@@ -125,7 +139,7 @@ export default function Vendors() {
         {...tableQuery.tableProps}
         searchable
 
-        searchPlaceholder="Search vendors..."
+        searchPlaceholder="Search by name or code..."
         onRowClick={(row) => navigate(`/master/vendors/${row.id}`)}
        {...del.tableProps} toolbar={del.button}/>
       {del.dialog}

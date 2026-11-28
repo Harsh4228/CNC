@@ -2,7 +2,7 @@ import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, desc, and, count } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { ppapDocuments, items, customers } from '@/db/schema'
+import { ppapDocuments, items, vendors } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { ppapColumns, type ListPpapParams, type CreatePpapData, type UpdatePpapData } from '../engineering.types'
@@ -35,12 +35,12 @@ export const ppapController = {
           notes: ppapDocuments.notes,
           itemName: items.name,
           itemCode: items.code,
-          customerName: customers.name,
-          customerCode: customers.code,
+          customerName: vendors.name,
+          customerCode: vendors.code,
         })
         .from(ppapDocuments)
         .leftJoin(items, eq(ppapDocuments.itemId, items.id))
-        .leftJoin(customers, eq(ppapDocuments.customerId, customers.id))
+        .leftJoin(vendors, eq(ppapDocuments.customerId, vendors.id))
         .where(tq.whereWith(conditions.length ? and(...conditions) : undefined))
         .orderBy(...tq.orderBy(desc(ppapDocuments.id)))
         .limit(pageSize)

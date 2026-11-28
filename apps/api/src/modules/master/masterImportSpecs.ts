@@ -82,7 +82,7 @@ const generatedCode = (what: string, example: string): ImportColumn => ({
 
 const SPECS: MasterSpec[] = [
   {
-    key: 'customers', singular: 'customer', plural: 'customers', sheet: 'Customers', permission: 'customers.edit',
+    key: 'customers', singular: 'customer', plural: 'customers', sheet: 'Customers', permission: 'vendors.edit',
     schema: createCustomerSchema, codeGenerated: false, notInSheet: [],
     columns: [
       code('Your short code for the customer, unique', 'C001'),
@@ -110,11 +110,16 @@ const SPECS: MasterSpec[] = [
       { key: 'phone', header: 'Phone', help: 'Up to 20 characters', example: '9812345678' },
       { key: 'email', header: 'Email', help: '', example: 'sales@example.com' },
       { key: 'address', header: 'Address', help: '', example: 'Aji GIDC, Rajkot' },
+      { key: 'city', header: 'City', help: '', example: 'Rajkot' },
+      { key: 'state', header: 'State', help: '', example: 'Gujarat' },
+      { key: 'pincode', header: 'PIN code', help: '6 digits: needed on e-invoices and e-way bills', example: '360003' },
       { key: 'gstNumber', header: 'GST number', help: 'GSTIN: 15 characters, checked for typos', example: '24ABCDE1234F1Z6' },
-      { key: 'vendorType', header: 'Vendor type', help: `One of: ${list(vendorTypeEnum.enumValues)}`, example: 'MATERIAL', type: 'enum', options: vendorTypeEnum.enumValues },
+      { key: 'vendorType', header: 'Supplies', help: `One of: ${list(vendorTypeEnum.enumValues)} (empty = BOTH)`, example: 'MATERIAL', type: 'enum', options: vendorTypeEnum.enumValues },
       { key: 'rating', header: 'Rating (1-5)', help: 'Whole number 1 to 5', example: '4', type: 'number' },
       { key: 'leadTimeDays', header: 'Lead time (days)', help: 'Whole days', example: '7', type: 'number' },
-      { key: 'paymentTerms', header: 'Payment terms', help: '', example: '30 days' },
+      { key: 'paymentTerms', header: 'Payment terms', help: 'How you pay them', example: '30 days' },
+      { key: 'creditTermsDays', header: 'Credit days', help: 'Days they have to pay your invoices, 0 to 365', example: '30', type: 'number' },
+      { key: 'notes', header: 'Notes', help: '', example: '' },
       isActive,
     ],
   },

@@ -8,7 +8,7 @@ import { Request, Response, NextFunction } from 'express'
 import { and, eq } from 'drizzle-orm'
 import QRCode from 'qrcode'
 import { db } from '@/config/database'
-import { invoices, invoiceItems, customers, items, dispatchNotes, creditNotes, creditNoteItems } from '@/db/schema'
+import { invoices, invoiceItems, vendors, items, dispatchNotes, creditNotes, creditNoteItems } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { auditInTx } from '@/modules/auth/audit'
@@ -40,12 +40,12 @@ const invoiceDoc = async (invoiceId: string) => {
     subtotal: invoices.subtotal, discountAmount: invoices.discountAmount, taxAmount: invoices.taxAmount,
     cgst: invoices.cgstAmount, sgst: invoices.sgstAmount, igst: invoices.igstAmount, total: invoices.totalAmount,
     irn: invoices.irn, irnCancelledAt: invoices.irnCancelledAt,
-    cName: customers.name, cGstin: customers.gstNumber, cAddress: customers.address, cCity: customers.city,
-    cPin: customers.pincode, cState: customers.state, cPhone: customers.phone, cEmail: customers.email,
+    cName: vendors.name, cGstin: vendors.gstNumber, cAddress: vendors.address, cCity: vendors.city,
+    cPin: vendors.pincode, cState: vendors.state, cPhone: vendors.phone, cEmail: vendors.email,
     vehicleNo: dispatchNotes.vehicleNo, transporter: dispatchNotes.transporter, transporterId: dispatchNotes.transporterId,
     lrNo: dispatchNotes.lrNo, dispatchDate: dispatchNotes.dispatchDate, distanceKm: dispatchNotes.distanceKm, dnId: dispatchNotes.id,
   }).from(invoices)
-    .innerJoin(customers, eq(invoices.customerId, customers.id))
+    .innerJoin(vendors, eq(invoices.customerId, vendors.id))
     .leftJoin(dispatchNotes, eq(invoices.dnId, dispatchNotes.id))
     .where(eq(invoices.id, invoiceId)).limit(1)
   if (!inv) throw new AppError('Invoice not found', 404)
@@ -78,11 +78,11 @@ const creditNoteDoc = async (noteId: string) => {
     id: creditNotes.id, noteNo: creditNotes.noteNo, noteDate: creditNotes.noteDate, status: creditNotes.status,
     subtotal: creditNotes.subtotal, taxAmount: creditNotes.taxAmount, cgst: creditNotes.cgstAmount, sgst: creditNotes.sgstAmount,
     igst: creditNotes.igstAmount, total: creditNotes.totalAmount, invNo: invoices.invNo, invoiceDate: invoices.invoiceDate,
-    cName: customers.name, cGstin: customers.gstNumber, cAddress: customers.address, cCity: customers.city,
-    cPin: customers.pincode, cState: customers.state, cPhone: customers.phone, cEmail: customers.email,
+    cName: vendors.name, cGstin: vendors.gstNumber, cAddress: vendors.address, cCity: vendors.city,
+    cPin: vendors.pincode, cState: vendors.state, cPhone: vendors.phone, cEmail: vendors.email,
   }).from(creditNotes)
     .innerJoin(invoices, eq(creditNotes.invoiceId, invoices.id))
-    .innerJoin(customers, eq(creditNotes.customerId, customers.id))
+    .innerJoin(vendors, eq(creditNotes.customerId, vendors.id))
     .where(eq(creditNotes.id, noteId)).limit(1)
   if (!n) throw new AppError('Credit note not found', 404)
   if (n.status !== 'ISSUED') throw new AppError('Only an issued credit note can be e-invoiced', 400)

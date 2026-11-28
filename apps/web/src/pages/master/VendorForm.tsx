@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
@@ -18,29 +19,38 @@ const schema = z.object({
   phone: z.string().optional(),
   email: z.string().email('Invalid email').or(z.literal('')).optional(),
   address: z.string().optional(),
+  city: z.string().optional(),
+  state: z.string().optional(),
+  pincode: z.string().regex(/^([1-9]\d{5})?$/, 'PIN code is 6 digits').optional(),
   gstNumber: z.string().optional(),
-  vendorType: z.enum(['MATERIAL', 'SERVICE', 'BOTH'], { required_error: 'Required' }),
+  vendorType: z.enum(['MATERIAL', 'SERVICE', 'BOTH']),
   rating: z.coerce.number().min(1).max(5).optional(),
   leadTimeDays: z.coerce.number().min(0).optional(),
   paymentTerms: z.string().optional(),
+  creditTermsDays: z.coerce.number().min(0).default(30),
+  notes: z.string().optional(),
 })
 
 type FormData = z.infer<typeof schema>
 
-/** New vendor. An existing vendor is edited on its own page (Edit → ?mode=edit). */
+/**
+ * New vendor. Customers and vendors are one list: the same record is picked on sales orders and invoices and on
+ * purchase orders and job work. An existing vendor is edited on its own page (Edit → ?mode=edit).
+ */
 export default function VendorForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
 
   const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: {},
+    defaultValues: { vendorType: 'BOTH', creditTermsDays: 30 },
   })
 
   const mutation = useMutation({
     mutationFn: (d: FormData) => masterApi.createVendor(d),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['vendors'] })
+      qc.invalidateQueries({ queryKey: ['customers'] })
       toast({ title: 'Vendor created successfully' })
       navigate('/master/vendors')
     },
@@ -52,7 +62,7 @@ export default function VendorForm() {
   return (
     <FormPage
       title="New Vendor"
-      description="Vendor master data"
+      description="One record for a firm you buy from, sell to, or both"
       breadcrumbs={[{ label: 'Master Data' }, { label: 'Vendors', href: '/master/vendors' }, { label: 'New' }]}
       backTo="/master/vendors"
       onSubmit={handleSubmit((d) => mutation.mutate(d))}
@@ -65,7 +75,7 @@ export default function VendorForm() {
         <FormField label="Name" required error={errors.name?.message}>
           <Input {...register('name')} />
         </FormField>
-        <FormField label="Vendor Type" required error={errors.vendorType?.message}>
+        <FormField label="Supplies" hint="What you buy from them — a firm you only sell to can stay on Material & Service">
           <Select value={watchedType} onValueChange={(v) => setValue('vendorType', v as FormData['vendorType'])}>
             <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
             <SelectContent>
@@ -87,7 +97,19 @@ export default function VendorForm() {
         <FormField label="GST Number" error={errors.gstNumber?.message}>
           <Input {...register('gstNumber')} placeholder="22AAAAA0000A1Z5" />
         </FormField>
-        <FormField label="Payment Terms" error={errors.paymentTerms?.message}>
+        <FormField label="City" error={errors.city?.message}>
+          <Input {...register('city')} placeholder="Ahmedabad" />
+        </FormField>
+        <FormField label="State" error={errors.state?.message}>
+          <Input {...register('state')} placeholder="Gujarat" />
+        </FormField>
+        <FormField label="PIN code" error={errors.pincode?.message} hint="Needed on e-invoices and e-way bills">
+          <Input {...register('pincode')} inputMode="numeric" maxLength={6} placeholder="382445" />
+        </FormField>
+        <FormField label="Credit Terms (days)" error={errors.creditTermsDays?.message} hint="Days they have to pay your invoices">
+          <Input {...register('creditTermsDays')} type="number" min={0} placeholder="30" />
+        </FormField>
+        <FormField label="Payment Terms" error={errors.paymentTerms?.message} hint="How you pay their bills">
           <Input {...register('paymentTerms')} placeholder="Net 30" />
         </FormField>
         <FormField label="Lead Time (days)" error={errors.leadTimeDays?.message}>
@@ -97,7 +119,10 @@ export default function VendorForm() {
           <Input {...register('rating')} type="number" min={1} max={5} />
         </FormField>
         <FormField label="Address" error={errors.address?.message} className="md:col-span-2">
-          <Input {...register('address')} />
+          <Textarea {...register('address')} rows={2} />
+        </FormField>
+        <FormField label="Notes" error={errors.notes?.message} className="md:col-span-2">
+          <Textarea {...register('notes')} rows={2} />
         </FormField>
       </div>
     </FormPage>

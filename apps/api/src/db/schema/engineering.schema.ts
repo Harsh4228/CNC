@@ -2,7 +2,7 @@ import {
   pgTable, uuid, varchar, boolean, timestamp, pgEnum, integer, text, jsonb, index, uniqueIndex, type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
-import { items, customers, machines, operations, routingOperations, gauges } from './master.schema'
+import { items, vendors, machines, operations, routingOperations, gauges } from './master.schema'
 
 export const ppapStatusEnum = pgEnum('ppap_status', ['PENDING', 'SUBMITTED', 'APPROVED', 'REJECTED'])
 
@@ -238,7 +238,7 @@ export const ncProgramVersions = pgTable('nc_program_versions', {
 
 export const ppapRequirements = pgTable('ppap_requirements', {
   id: uuid('id').primaryKey().defaultRandom(),
-  customerId: uuid('customer_id').notNull().references(() => customers.id),
+  customerId: uuid('customer_id').notNull().references(() => vendors.id),
   itemId: uuid('item_id').references(() => items.id),
   docType: varchar('doc_type', { length: 100 }).notNull(),
   isRequired: boolean('is_required').notNull().default(true),
@@ -247,7 +247,7 @@ export const ppapRequirements = pgTable('ppap_requirements', {
 export const ppapDocuments = pgTable('ppap_documents', {
   id: uuid('id').primaryKey().defaultRandom(),
   itemId: uuid('item_id').notNull().references(() => items.id),
-  customerId: uuid('customer_id').notNull().references(() => customers.id),
+  customerId: uuid('customer_id').notNull().references(() => vendors.id),
   docType: varchar('doc_type', { length: 100 }).notNull(),
   filePath: varchar('file_path', { length: 500 }),
   status: ppapStatusEnum('status').notNull().default('PENDING'),

@@ -2,7 +2,7 @@ import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, or, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { rfqs, rfqItems, items, customers } from '@/db/schema'
+import { rfqs, rfqItems, items, vendors } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
@@ -16,14 +16,14 @@ export const rfqController = {
     try {
       const tq = tableQueryFor(req, res, {
         ...tableColumns(rfqs, ['id', 'rfqNo', 'customerId', 'receivedDate', 'requiredBy', 'status', 'createdAt']),
-        'customer.name': customers.name, 'customer.code': customers.code,
+        'customer.name': vendors.name, 'customer.code': vendors.code,
       }, rfqs.id)
       const params = req.query as unknown as ListParams
       const { page, pageSize, offset } = pageOf(params)
       const where = tq.whereWith(whereOf([
         params.status ? eq(rfqs.status, params.status as RfqStatus) : undefined,
         params.customerId ? eq(rfqs.customerId, params.customerId) : undefined,
-        params.search ? or(ilike(rfqs.rfqNo, `%${params.search}%`), ilike(customers.name, `%${params.search}%`)) : undefined,
+        params.search ? or(ilike(rfqs.rfqNo, `%${params.search}%`), ilike(vendors.name, `%${params.search}%`)) : undefined,
       ]))
 
       const rows = await db
@@ -35,11 +35,11 @@ export const rfqController = {
           requiredBy: rfqs.requiredBy,
           status: rfqs.status,
           createdAt: rfqs.createdAt,
-          customerName: customers.name,
-          customerCode: customers.code,
+          customerName: vendors.name,
+          customerCode: vendors.code,
         })
         .from(rfqs)
-        .leftJoin(customers, eq(rfqs.customerId, customers.id))
+        .leftJoin(vendors, eq(rfqs.customerId, vendors.id))
         .where(where)
         .limit(pageSize)
         .offset(offset)
@@ -54,7 +54,7 @@ export const rfqController = {
       const [{ total }] = await db
         .select({ total: count() })
         .from(rfqs)
-        .leftJoin(customers, eq(rfqs.customerId, customers.id))
+        .leftJoin(vendors, eq(rfqs.customerId, vendors.id))
         .where(where)
 
       const itemsOut = rows.map(({ customerName, customerCode, ...r }) => ({
@@ -79,11 +79,11 @@ export const rfqController = {
           status: rfqs.status,
           notes: rfqs.notes,
           createdAt: rfqs.createdAt,
-          customerName: customers.name,
-          customerCode: customers.code,
+          customerName: vendors.name,
+          customerCode: vendors.code,
         })
         .from(rfqs)
-        .leftJoin(customers, eq(rfqs.customerId, customers.id))
+        .leftJoin(vendors, eq(rfqs.customerId, vendors.id))
         .where(eq(rfqs.id, id))
         .limit(1)
       if (!rfq) throw new AppError('RFQ not found', 404)

@@ -5,7 +5,7 @@ import { Request, Response, NextFunction } from 'express'
 import { and, count, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  creditNotes, creditNoteItems, invoices, invoiceItems, customers, items, customerReturns,
+  creditNotes, creditNoteItems, invoices, invoiceItems, vendors, items, customerReturns,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
@@ -70,7 +70,7 @@ const noteHeader = {
   placeOfSupply: creditNotes.placeOfSupply, status: creditNotes.status, notes: creditNotes.notes,
   issuedAt: creditNotes.issuedAt, cancelledAt: creditNotes.cancelledAt, createdAt: creditNotes.createdAt,
   irn: creditNotes.irn, ackNo: creditNotes.ackNo, ackDate: creditNotes.ackDate,
-  invNo: invoices.invNo, invoiceDate: invoices.invoiceDate, customerName: customers.name,
+  invNo: invoices.invNo, invoiceDate: invoices.invoiceDate, customerName: vendors.name,
 }
 
 /** Lock the invoice, then move its credited amount by `delta` and recompute its status. */
@@ -92,7 +92,7 @@ export const creditNoteController = {
     try {
       const tq = tableQueryFor(req, res, {
         id: creditNotes.id, noteNo: creditNotes.noteNo, noteDate: creditNotes.noteDate, reason: creditNotes.reason,
-        totalAmount: creditNotes.totalAmount, status: creditNotes.status, invNo: invoices.invNo, customerName: customers.name,
+        totalAmount: creditNotes.totalAmount, status: creditNotes.status, invNo: invoices.invNo, customerName: vendors.name,
       }, creditNotes.id)
       const q = req.query as unknown as CreditNoteListQuery
       const { page, pageSize, offset } = pageOf(q)
@@ -100,15 +100,15 @@ export const creditNoteController = {
         q.status ? eq(creditNotes.status, q.status) : undefined,
         q.invoiceId ? eq(creditNotes.invoiceId, q.invoiceId) : undefined,
         q.customerId ? eq(creditNotes.customerId, q.customerId) : undefined,
-        q.search ? or(ilike(creditNotes.noteNo, `%${q.search}%`), ilike(invoices.invNo, `%${q.search}%`), ilike(customers.name, `%${q.search}%`)) : undefined,
+        q.search ? or(ilike(creditNotes.noteNo, `%${q.search}%`), ilike(invoices.invNo, `%${q.search}%`), ilike(vendors.name, `%${q.search}%`)) : undefined,
       ]))
       const base = () => db.select(noteHeader).from(creditNotes)
         .innerJoin(invoices, eq(creditNotes.invoiceId, invoices.id))
-        .innerJoin(customers, eq(creditNotes.customerId, customers.id))
+        .innerJoin(vendors, eq(creditNotes.customerId, vendors.id))
       const rows = await base().where(where).orderBy(...tq.orderBy(desc(creditNotes.createdAt))).limit(pageSize).offset(offset)
       const [{ total }] = await db.select({ total: count() }).from(creditNotes)
         .innerJoin(invoices, eq(creditNotes.invoiceId, invoices.id))
-        .innerJoin(customers, eq(creditNotes.customerId, customers.id))
+        .innerJoin(vendors, eq(creditNotes.customerId, vendors.id))
         .where(where)
       const t = Number(total)
       const { einvoiceMode } = await rulesOf('invoicing')
@@ -122,8 +122,8 @@ export const creditNoteController = {
       const invoiceId = String(req.query.invoiceId)
       const [inv] = await db.select({
         id: invoices.id, invNo: invoices.invNo, status: invoices.status, totalAmount: invoices.totalAmount,
-        creditedAmount: invoices.creditedAmount, customerName: customers.name, igstAmount: invoices.igstAmount,
-      }).from(invoices).innerJoin(customers, eq(invoices.customerId, customers.id)).where(eq(invoices.id, invoiceId)).limit(1)
+        creditedAmount: invoices.creditedAmount, customerName: vendors.name, igstAmount: invoices.igstAmount,
+      }).from(invoices).innerJoin(vendors, eq(invoices.customerId, vendors.id)).where(eq(invoices.id, invoiceId)).limit(1)
       if (!inv) throw new AppError('Invoice not found', 404)
       const lines = await invoiceLinesWithRoom(db, invoiceId)
       success(res, { invoice: { ...inv, interState: num(inv.igstAmount) > 0 }, lines })
@@ -134,10 +134,10 @@ export const creditNoteController = {
     try {
       const [note] = await db.select({
         ...noteHeader,
-        customerGstNumber: customers.gstNumber, customerAddress: customers.address, customerCity: customers.city, customerState: customers.state,
+        customerGstNumber: vendors.gstNumber, customerAddress: vendors.address, customerCity: vendors.city, customerState: vendors.state,
       }).from(creditNotes)
         .innerJoin(invoices, eq(creditNotes.invoiceId, invoices.id))
-        .innerJoin(customers, eq(creditNotes.customerId, customers.id))
+        .innerJoin(vendors, eq(creditNotes.customerId, vendors.id))
         .where(eq(creditNotes.id, req.params.id)).limit(1)
       if (!note) throw new AppError('Credit note not found', 404)
       const lines = await db.select({

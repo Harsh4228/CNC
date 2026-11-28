@@ -7,7 +7,7 @@
 import { and, eq, gte, inArray, lt, notInArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  machines, dispatchNotes, dispatchItems, customers, invoices, pieceLogs, maintenanceTickets,
+  machines, dispatchNotes, dispatchItems, vendors, invoices, pieceLogs, maintenanceTickets,
 } from '@/db/schema'
 import { activeTenants } from '@/platform/registry'
 import { runInTenant } from '@/platform/context'
@@ -36,8 +36,8 @@ export const alertBreakdown = async (b: { machineId: string; refNo: string; tick
 
 export const alertDispatch = async (dnId: string) => {
   if (!whatsappModuleOn()) return
-  const [dn] = await db.select({ dnNo: dispatchNotes.dnNo, vehicleNo: dispatchNotes.vehicleNo, customerName: customers.name, phone: customers.phone })
-    .from(dispatchNotes).innerJoin(customers, eq(dispatchNotes.customerId, customers.id)).where(eq(dispatchNotes.id, dnId)).limit(1)
+  const [dn] = await db.select({ dnNo: dispatchNotes.dnNo, vehicleNo: dispatchNotes.vehicleNo, customerName: vendors.name, phone: vendors.phone })
+    .from(dispatchNotes).innerJoin(vendors, eq(dispatchNotes.customerId, vendors.id)).where(eq(dispatchNotes.id, dnId)).limit(1)
   if (!dn?.phone) return
   const [items] = await db.select({ lines: sql<number>`count(*)::int`, qty: sql<string>`coalesce(sum(${dispatchItems.qty}), 0)` }).from(dispatchItems).where(eq(dispatchItems.dnId, dnId))
   queueWhatsApp({
@@ -68,8 +68,8 @@ export const runScheduledAlerts = async (now = new Date()) => {
     const due = new Date(now.getTime() - s.reminderAfterDays * 86_400_000)
     const rows = await db.select({
       id: invoices.id, invNo: invoices.invNo, dueDate: invoices.dueDate, total: invoices.totalAmount, paid: invoices.paidAmount,
-      credited: invoices.creditedAmount, customerName: customers.name, phone: customers.phone,
-    }).from(invoices).innerJoin(customers, eq(invoices.customerId, customers.id))
+      credited: invoices.creditedAmount, customerName: vendors.name, phone: vendors.phone,
+    }).from(invoices).innerJoin(vendors, eq(invoices.customerId, vendors.id))
       .where(and(notInArray(invoices.status, ['DRAFT', 'PAID', 'CANCELLED']), lt(invoices.dueDate, due)))
       .limit(500)
     for (const r of rows) {

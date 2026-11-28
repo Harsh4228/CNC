@@ -12,7 +12,7 @@ import { eq, inArray, sql } from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import { db } from '@/config/database'
 import {
-  customers, vendors, machines, items, materials, tools, cuttingInserts, gauges, operations, shifts, scrapTypes,
+  vendors, machines, items, materials, tools, cuttingInserts, gauges, operations, shifts, scrapTypes,
   costHeads, fixtureAssets, fixtureMaintenanceLog, employees, users, machineCosts, machinePmSchedules,
   employeeCertifications, employeePay, trainingRecords, itemDocuments, itemBom, itemRoutings, routingOperations,
   routingSnapshots, drawings, drawingRevisions, ncPrograms, ncProgramVersions, workInstructions, ppapDocuments,
@@ -82,7 +82,7 @@ const itemCleanup: Cleanup = async (tx, id) => {
 }
 
 export const ENTITIES = {
-  customers: { label: 'Customer', table: customers, idCol: customers.id, nameCols: { code: customers.code, name: customers.name } },
+  customers: { label: 'Customer', table: vendors, idCol: vendors.id, nameCols: { code: vendors.code, name: vendors.name } },
   vendors: { label: 'Vendor', table: vendors, idCol: vendors.id, nameCols: { code: vendors.code, name: vendors.name } },
   machines: {
     label: 'Machine', table: machines, idCol: machines.id, nameCols: { code: machines.code, name: machines.name },

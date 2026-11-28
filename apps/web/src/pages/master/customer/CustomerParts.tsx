@@ -1,4 +1,4 @@
-// Customer detail: edit form schema, priority badge and the record-payment dialog.
+// Vendor page (customers and vendors are one record): edit form schema, priority badge and the record-payment dialog.
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -16,8 +16,8 @@ import { apiMessage } from '@/lib/errors'
 export const schema = z.object({
   code:            z.string().min(1, 'Required'),
   name:            z.string().min(1, 'Required'),
-  contactPerson:   z.string().min(1, 'Required'),
-  phone:           z.string().min(1, 'Required'),
+  contactPerson:   z.string().optional(),
+  phone:           z.string().optional(),
   email:           z.string().email('Enter a valid email').or(z.literal('')).optional(),
   address:         z.string().optional(),
   city:            z.string().optional(),
@@ -26,6 +26,10 @@ export const schema = z.object({
   gstNumber:       z.string().optional(),
   creditTermsDays: z.coerce.number().min(0).default(30),
   notes:           z.string().optional(),
+  vendorType:      z.enum(['MATERIAL', 'SERVICE', 'BOTH']),
+  rating:          z.preprocess(v => (v === '' || v == null ? undefined : v), z.coerce.number().int().min(1, '1 to 5').max(5, '1 to 5').optional()),
+  leadTimeDays:    z.preprocess(v => (v === '' || v == null ? undefined : v), z.coerce.number().int().min(0).optional()),
+  paymentTerms:    z.string().optional(),
 })
 export type FormData = z.infer<typeof schema>
 
@@ -34,6 +38,8 @@ export const customerValues = (c: any): FormData => ({
   phone: c.phone ?? '', email: c.email ?? '', address: c.address ?? '',
   city: c.city ?? '', state: c.state ?? '', pincode: c.pincode ?? '', gstNumber: c.gstNumber ?? '',
   creditTermsDays: c.creditTermsDays ?? 30, notes: c.notes ?? '',
+  vendorType: c.vendorType ?? 'BOTH', rating: c.rating ?? undefined, leadTimeDays: c.leadTimeDays ?? undefined,
+  paymentTerms: c.paymentTerms ?? '',
 })
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

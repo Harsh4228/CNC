@@ -3,7 +3,7 @@ import { Request, Response, NextFunction } from 'express'
 import path from 'path'
 import { eq, desc, and, count, ilike, or, sql, isNull, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { drawings, drawingRevisions, items, customers, itemRoutings, routingOperations, ncPrograms } from '@/db/schema'
+import { drawings, drawingRevisions, items, vendors, itemRoutings, routingOperations, ncPrograms } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { writeAudit } from '@/services/auditLog'
@@ -31,10 +31,10 @@ const assertItemExists = async (itemId: string) => {
 /** A drawing with its item (and its customer) and every revision. */
 const findDrawing = async (id: string) => {
   const [drawing] = await db
-    .select({ ...drawingColumns, itemCode: items.code, itemName: items.name, customerName: customers.name })
+    .select({ ...drawingColumns, itemCode: items.code, itemName: items.name, customerName: vendors.name })
     .from(drawings)
     .leftJoin(items, eq(drawings.itemId, items.id))
-    .leftJoin(customers, eq(items.customerId, customers.id))
+    .leftJoin(vendors, eq(items.customerId, vendors.id))
     .where(eq(drawings.id, id))
     .limit(1)
   if (!drawing) throw new AppError('Drawing not found', 404)
@@ -80,7 +80,7 @@ export const drawingController = {
           ...drawingColumns,
           itemCode: items.code,
           itemName: items.name,
-          customerName: customers.name,
+          customerName: vendors.name,
           revisionId: drawingRevisions.id,
           filePath: drawingRevisions.filePath,
           modelFilePath: drawingRevisions.modelFilePath,
@@ -91,7 +91,7 @@ export const drawingController = {
         })
         .from(drawings)
         .leftJoin(items, eq(drawings.itemId, items.id))
-        .leftJoin(customers, eq(items.customerId, customers.id))
+        .leftJoin(vendors, eq(items.customerId, vendors.id))
         .leftJoin(drawingRevisions, and(eq(drawingRevisions.drawingId, drawings.id), eq(drawingRevisions.isCurrent, true)))
         .where(where)
         .orderBy(...tq.orderBy(desc(drawings.createdAt)))

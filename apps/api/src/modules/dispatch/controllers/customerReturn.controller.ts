@@ -8,7 +8,7 @@ import { Request, Response, NextFunction } from 'express'
 import { and, count, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  customerReturns, customerReturnItems, dispatchNotes, dispatchItems, finishedGoods, soItems, customers, items,
+  customerReturns, customerReturnItems, dispatchNotes, dispatchItems, finishedGoods, soItems, vendors, items,
   invoices, creditNotes, creditNoteItems, customerComplaints,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -55,7 +55,7 @@ export const creditRoomOfReturn = async (tx: Db, returnId: string, exceptNoteId?
 
 const listColumns = {
   id: customerReturns.id, returnNo: customerReturns.returnNo, receivedAt: customerReturns.receivedAt,
-  status: customerReturns.status, customerRef: customerReturns.customerRef, customerName: customers.name, dnNo: dispatchNotes.dnNo,
+  status: customerReturns.status, customerRef: customerReturns.customerRef, customerName: vendors.name, dnNo: dispatchNotes.dnNo,
 }
 
 export const customerReturnController = {
@@ -67,16 +67,16 @@ export const customerReturnController = {
       const where = tq.whereWith(whereOf([
         q.status ? eq(customerReturns.status, q.status) : undefined,
         q.customerId ? eq(customerReturns.customerId, q.customerId) : undefined,
-        q.search ? or(ilike(customerReturns.returnNo, `%${q.search}%`), ilike(customers.name, `%${q.search}%`), ilike(dispatchNotes.dnNo, `%${q.search}%`)) : undefined,
+        q.search ? or(ilike(customerReturns.returnNo, `%${q.search}%`), ilike(vendors.name, `%${q.search}%`), ilike(dispatchNotes.dnNo, `%${q.search}%`)) : undefined,
       ]))
       const pieces = sql<string>`(select coalesce(sum(i.qty_received), 0) from customer_return_items i where i.return_id = "customer_returns"."id")`
       const rows = await db.select({ ...listColumns, pieces })
         .from(customerReturns)
-        .innerJoin(customers, eq(customerReturns.customerId, customers.id))
+        .innerJoin(vendors, eq(customerReturns.customerId, vendors.id))
         .innerJoin(dispatchNotes, eq(customerReturns.dnId, dispatchNotes.id))
         .where(where).orderBy(...tq.orderBy(desc(customerReturns.createdAt))).limit(pageSize).offset(offset)
       const [{ total }] = await db.select({ total: count() }).from(customerReturns)
-        .innerJoin(customers, eq(customerReturns.customerId, customers.id))
+        .innerJoin(vendors, eq(customerReturns.customerId, vendors.id))
         .innerJoin(dispatchNotes, eq(customerReturns.dnId, dispatchNotes.id))
         .where(where)
       const t = Number(total)
@@ -88,8 +88,8 @@ export const customerReturnController = {
   dispatchLines: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const dnId = String(req.query.dnId)
-      const [dn] = await db.select({ id: dispatchNotes.id, dnNo: dispatchNotes.dnNo, status: dispatchNotes.status, customerId: dispatchNotes.customerId, customerName: customers.name })
-        .from(dispatchNotes).innerJoin(customers, eq(dispatchNotes.customerId, customers.id)).where(eq(dispatchNotes.id, dnId)).limit(1)
+      const [dn] = await db.select({ id: dispatchNotes.id, dnNo: dispatchNotes.dnNo, status: dispatchNotes.status, customerId: dispatchNotes.customerId, customerName: vendors.name })
+        .from(dispatchNotes).innerJoin(vendors, eq(dispatchNotes.customerId, vendors.id)).where(eq(dispatchNotes.id, dnId)).limit(1)
       if (!dn) throw new AppError('Dispatch note not found', 404)
       const lines = await db.select({ id: dispatchItems.id, itemId: dispatchItems.itemId, qty: dispatchItems.qty, itemCode: items.code, itemName: items.name, unit: items.unit })
         .from(dispatchItems).innerJoin(items, eq(dispatchItems.itemId, items.id)).where(eq(dispatchItems.dnId, dnId))
@@ -112,7 +112,7 @@ export const customerReturnController = {
         vehicleNo: customerReturns.vehicleNo, notes: customerReturns.notes, closedAt: customerReturns.closedAt,
         complaintNo: customerComplaints.complaintNo,
       }).from(customerReturns)
-        .innerJoin(customers, eq(customerReturns.customerId, customers.id))
+        .innerJoin(vendors, eq(customerReturns.customerId, vendors.id))
         .innerJoin(dispatchNotes, eq(customerReturns.dnId, dispatchNotes.id))
         .leftJoin(customerComplaints, eq(customerReturns.complaintId, customerComplaints.id))
         .where(eq(customerReturns.id, req.params.id)).limit(1)

@@ -3,7 +3,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  items, customers, itemBom, materials, scrapTypes, workOrders, drawings, drawingRevisions, drawingExtractions,
+  items, vendors, itemBom, materials, scrapTypes, workOrders, drawings, drawingRevisions, drawingExtractions,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
@@ -66,14 +66,14 @@ const findDrawings = async (itemId: string) => {
 const findItem = async (id: string) => {
   const [row] = await db
     .select({
-      ...itemCols, boughtPricePerPiece: items.boughtPricePerPiece, description: items.description, weightKg: items.weightKg, customerName: customers.name,
+      ...itemCols, boughtPricePerPiece: items.boughtPricePerPiece, description: items.description, weightKg: items.weightKg, customerName: vendors.name,
       stockShape: items.stockShape, stockSizeMm: items.stockSizeMm, stockWidthMm: items.stockWidthMm,
       stockLengthMm: items.stockLengthMm, stockWeightKg: items.stockWeightKg, releasedAt: items.releasedAt,
       rawMaterialId: items.rawMaterialId, rmCode: materials.code, rmName: materials.name, rmUnit: materials.unit,
       rmUnitCost: materials.unitCost, rmScrapRate: scrapTypes.ratePerKg, rmScrapType: scrapTypes.name,
     })
     .from(items)
-    .leftJoin(customers, eq(items.customerId, customers.id))
+    .leftJoin(vendors, eq(items.customerId, vendors.id))
     .leftJoin(materials, eq(items.rawMaterialId, materials.id))
     .leftJoin(scrapTypes, eq(materials.scrapTypeId, scrapTypes.id))
     .where(eq(items.id, id))
@@ -149,7 +149,7 @@ export const itemController = {
       ]))
       const result = await paginate(params, items, where, (limit, offset) =>
         db.select({
-          ...itemCols, customerName: customers.name,
+          ...itemCols, customerName: vendors.name,
           // The item's first photo (an image among its documents) for the list's picture column
           photoPath: sql<string | null>`(select d.file_path from item_documents d where d.item_id = ${items.id}
             and d.file_path ~* '\\.(jpe?g|png|webp|gif)$' order by d.is_main desc, d.created_at desc limit 1)`,
@@ -157,7 +157,7 @@ export const itemController = {
             and d.file_path ~* '\\.(jpe?g|png|webp|gif)$')`,
         })
           .from(items)
-          .leftJoin(customers, eq(items.customerId, customers.id))
+          .leftJoin(vendors, eq(items.customerId, vendors.id))
           .where(where)
           // Newest first (code as a tie-breaker so paging stays stable)
           .orderBy(...tq.orderBy(desc(items.createdAt), asc(items.code)))

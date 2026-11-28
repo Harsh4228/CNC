@@ -5,8 +5,7 @@ import { findPrimaryRevision } from '@/modules/engineering/drawingLinks'
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  workOrders, jobCards, routingOperations, operations, machines, employees, vendors, users, items, salesOrders, customers,
-  productionLots, productionPieces, pieceOperations, lotTasks, jobTimeLogs, jobCardLogs, employeeCertifications,
+  workOrders, jobCards, routingOperations, operations, machines, employees, vendors, users, items, salesOrders, productionLots, productionPieces, pieceOperations, lotTasks, jobTimeLogs, jobCardLogs, employeeCertifications,
   operationTools, operationGauges, tools, gauges, settingApprovals, cuttingInserts, ncProgramVersions,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -130,12 +129,12 @@ const loadWorkOrder = async (woId: string) => {
       startDate: workOrders.startDate, dueDate: workOrders.dueDate, notes: workOrders.notes,
       soId: workOrders.soId, soItemId: workOrders.soItemId, soNo: salesOrders.soNo,
       itemId: workOrders.itemId, itemCode: items.code, itemName: items.name, drawingNo: items.drawingNo,
-      customerId: customers.id, customerName: customers.name,
+      customerId: vendors.id, customerName: vendors.name,
     })
     .from(workOrders)
     .leftJoin(items, eq(workOrders.itemId, items.id))
     .leftJoin(salesOrders, eq(workOrders.soId, salesOrders.id))
-    .leftJoin(customers, eq(salesOrders.customerId, customers.id))
+    .leftJoin(vendors, eq(salesOrders.customerId, vendors.id))
     .where(eq(workOrders.id, woId))
     .limit(1)
   if (!wo) throw new AppError('Work order not found', 404)

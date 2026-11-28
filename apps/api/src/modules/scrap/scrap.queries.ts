@@ -3,7 +3,7 @@
 // ledger says was booked against the order. Nothing here writes.
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { salesOrders, soItems, items, materials, itemBom, customers, scrapTypes, scrapLedger } from '@/db/schema'
+import { salesOrders, soItems, items, materials, itemBom, vendors, scrapTypes, scrapLedger } from '@/db/schema'
 import { scrapPerPiece, expectedForLine, soScrapStatus, remainingKg, scrapValue, type SoScrapStatus } from './scrap.rules'
 
 const num = (v: unknown) => Number(v ?? 0) || 0
@@ -103,8 +103,8 @@ export const orderScrap = async (opts: { soIds?: string[] } = {}): Promise<Order
   const ids = [...new Set([...lines.map(l => l.soId), ...produced.map(p => p.soId!).filter(Boolean)])]
   if (!ids.length) return []
   const sos = await db
-    .select({ id: salesOrders.id, soNo: salesOrders.soNo, status: salesOrders.status, customer: customers.name })
-    .from(salesOrders).leftJoin(customers, eq(salesOrders.customerId, customers.id)).where(inArray(salesOrders.id, ids))
+    .select({ id: salesOrders.id, soNo: salesOrders.soNo, status: salesOrders.status, customer: vendors.name })
+    .from(salesOrders).leftJoin(vendors, eq(salesOrders.customerId, vendors.id)).where(inArray(salesOrders.id, ids))
   const rates = new Map((await db.select({ id: scrapTypes.id, rate: scrapTypes.ratePerKg }).from(scrapTypes)).map(t => [t.id, t.rate === null ? null : Number(t.rate)]))
   return sos.map((so): OrderScrap => {
     const mine = lines.filter(l => l.soId === so.id)

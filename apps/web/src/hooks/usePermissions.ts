@@ -8,7 +8,8 @@ import { useAuth } from './useAuth'
 const VIEW: Record<string, string | string[]> = {
   dashboard: 'dashboard.view',
   'dashboard/owner': 'dashboard.owner',
-  'master/customers': 'customers.view',
+  // Customers are vendors (one list)
+  'master/customers': 'vendors.view',
   'master/vendors': 'vendors.view',
   'master/machines': 'machines.view',
   'master/cost-heads': 'costing.view',
@@ -20,7 +21,7 @@ const VIEW: Record<string, string | string[]> = {
   'master/gauges': 'gauges.view',
   'master/shifts': 'shifts.edit',
   /** The "Master Data" menu group: open when any of its screens is */
-  master: ['customers.view', 'vendors.view', 'machines.view', 'items.view', 'operations.view', 'routings.view',
+  master: ['vendors.view', 'machines.view', 'items.view', 'operations.view', 'routings.view',
     'materials.view', 'tools.view', 'gauges.view', 'costing.view', 'shifts.edit'],
   sales: 'sales.view',
   'sales/complaints': 'complaints.view',
@@ -53,7 +54,7 @@ const VIEW: Record<string, string | string[]> = {
 
 /** Module → permission(s) needed to change things in it */
 const EDIT: Record<string, string | string[]> = {
-  'master/customers': 'customers.edit',
+  'master/customers': 'vendors.edit',
   'master/vendors': 'vendors.edit',
   'master/machines': 'machines.edit',
   'master/cost-heads': 'costing.edit',

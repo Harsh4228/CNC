@@ -63,7 +63,7 @@ const TOOL_TYPES = ['Holder', 'Endmill', 'Drill', 'Tap', 'Reamer', 'Boring bar',
 
 export const QUICK_ENTITIES: Record<QuickEntityKey, QuickEntity> = {
   customer: {
-    key: 'customer', label: 'customer', permission: 'customers.edit', fullFormPath: '/master/customers/new', nameField: 'name',
+    key: 'customer', label: 'customer', permission: 'vendors.edit', fullFormPath: '/master/vendors/new', nameField: 'name',
     fields: [
       { name: 'name', label: 'Customer name', type: 'text', required: true },
       { name: 'code', label: 'Code', type: 'text', required: true, hint: 'Short code used on documents' },
@@ -71,7 +71,8 @@ export const QUICK_ENTITIES: Record<QuickEntityKey, QuickEntity> = {
       { name: 'phone', label: 'Phone', type: 'text', inputMode: 'numeric' },
     ],
     suggestCode: { field: 'code', prefix: 'CUST-', list: () => listOf(masterApi.getCustomers({ pageSize: 500 })) },
-    create: (b) => masterApi.createCustomer(b), queryStems: ['customer'], display: nameCode,
+    // Customers and vendors are one list: the new firm shows in both pickers
+    create: (b) => masterApi.createCustomer(b), queryStems: ['customer', 'vendor'], display: nameCode,
   },
   vendor: {
     key: 'vendor', label: 'vendor', permission: 'vendors.edit', fullFormPath: '/master/vendors/new', nameField: 'name',
@@ -84,7 +85,7 @@ export const QUICK_ENTITIES: Record<QuickEntityKey, QuickEntity> = {
     defaults: { vendorType: 'MATERIAL' },
     suggestCode: { field: 'code', prefix: 'VEND-', list: () => listOf(masterApi.getVendors({ pageSize: 500 })) },
     toBody: (v) => ({ ...v, rating: null }),
-    create: (b) => masterApi.createVendor(b), queryStems: ['vendor'], display: nameCode,
+    create: (b) => masterApi.createVendor(b), queryStems: ['vendor', 'customer'], display: nameCode,
   },
   item: {
     key: 'item', label: 'item', permission: 'items.edit', fullFormPath: '/master/items/new', nameField: 'name',

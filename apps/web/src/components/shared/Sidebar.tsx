@@ -44,7 +44,6 @@ const navGroups: NavGroup[] = [
       {
         label: 'Master Data', icon: Settings2, module: 'master',
         children: [
-          { label: 'Customers',       href: '/master/customers',      icon: Users,         module: 'master/customers' },
           { label: 'Vendors',         href: '/master/vendors',        icon: Truck,         module: 'master/vendors' },
           { label: 'Machines',        href: '/master/machines',       icon: Cpu,           module: 'master/machines' },
           { label: 'Items',           href: '/master/items',          icon: Package,       module: 'master/items' },
@@ -87,7 +86,6 @@ const navGroups: NavGroup[] = [
           { label: 'Purchase Orders', href: '/procurement/purchase-orders', icon: ReceiptText, module: 'procurement' },
           { label: 'Goods Receipt',   href: '/procurement/grn',             icon: Truck,       module: 'procurement' },
           { label: 'Debit Notes',     href: '/procurement/debit-notes',     icon: FileText,    module: 'procurement' },
-          { label: 'Vendors',         href: '/procurement/vendors',         icon: Users,       module: 'procurement' },
         ],
       },
     ],

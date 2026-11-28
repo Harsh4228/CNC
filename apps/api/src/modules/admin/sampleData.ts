@@ -5,7 +5,7 @@
 // company's database).
 import { eq, inArray, like } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { machines, customers, vendors, materials, operations, items, itemRoutings, routingOperations, systemConfigs } from '@/db/schema'
+import { machines, vendors, materials, operations, items, itemRoutings, routingOperations, systemConfigs } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { writeAudit } from '@/services/auditLog'
 import { currentTenant } from '@/platform/context'
@@ -31,7 +31,7 @@ export const loadSampleData = async (userId?: string) => {
     const active = (await tx.select({ id: machines.id }).from(machines).where(eq(machines.isActive, true))).length
     const room = max == null ? machineDefs.length : Math.max(0, max - active)
     const ms = room ? await tx.insert(machines).values(machineDefs.slice(0, room).map(m => ({ ...m, currentStatus: 'IDLE' as const, isActive: true, shiftCapacityHours: '8.00' }))).returning({ id: machines.id, code: machines.code }) : []
-    await tx.insert(customers).values({ code: 'SMP-CUST', name: 'Sample Auto Parts (sample)', contactPerson: 'Ravi Shah', city: 'Rajkot', state: 'Gujarat', creditTermsDays: 30 })
+    await tx.insert(vendors).values({ code: 'SMP-CUST', name: 'Sample Auto Parts (sample)', contactPerson: 'Ravi Shah', city: 'Rajkot', state: 'Gujarat', creditTermsDays: 30 })
     await tx.insert(vendors).values({ code: 'SMP-VEND', name: 'Sample Steels (sample)', vendorType: 'MATERIAL', leadTimeDays: 5, rating: 4 })
     await tx.insert(materials).values([
       { code: 'SMP-EN8', name: 'EN8 round bar Ø40 (sample)', materialType: 'RAW_MATERIAL', unit: 'kg', unitCost: '82.00' },
@@ -85,7 +85,7 @@ export const removeSampleData = async (userId?: string) => {
   const masters = [
     { del: () => db.delete(operations).where(like(operations.code, `${SAMPLE_PREFIX}%`)).returning({ id: operations.id }), off: () => db.update(operations).set({ isActive: false }).where(like(operations.code, `${SAMPLE_PREFIX}%`)).returning({ id: operations.id }) },
     { del: () => db.delete(machines).where(like(machines.code, `${SAMPLE_PREFIX}%`)).returning({ id: machines.id }), off: () => db.update(machines).set({ isActive: false }).where(like(machines.code, `${SAMPLE_PREFIX}%`)).returning({ id: machines.id }) },
-    { del: () => db.delete(customers).where(like(customers.code, `${SAMPLE_PREFIX}%`)).returning({ id: customers.id }), off: () => db.update(customers).set({ isActive: false }).where(like(customers.code, `${SAMPLE_PREFIX}%`)).returning({ id: customers.id }) },
+    { del: () => db.delete(vendors).where(like(vendors.code, `${SAMPLE_PREFIX}%`)).returning({ id: vendors.id }), off: () => db.update(vendors).set({ isActive: false }).where(like(vendors.code, `${SAMPLE_PREFIX}%`)).returning({ id: vendors.id }) },
     { del: () => db.delete(vendors).where(like(vendors.code, `${SAMPLE_PREFIX}%`)).returning({ id: vendors.id }), off: () => db.update(vendors).set({ isActive: false }).where(like(vendors.code, `${SAMPLE_PREFIX}%`)).returning({ id: vendors.id }) },
     { del: () => db.delete(materials).where(like(materials.code, `${SAMPLE_PREFIX}%`)).returning({ id: materials.id }), off: () => db.update(materials).set({ isActive: false }).where(like(materials.code, `${SAMPLE_PREFIX}%`)).returning({ id: materials.id }) },
   ]

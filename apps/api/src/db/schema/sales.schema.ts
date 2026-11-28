@@ -3,7 +3,7 @@ import {
   integer, numeric, text, jsonb, date, index
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
-import { customers, items } from './master.schema'
+import { vendors, items } from './master.schema'
 
 export const rfqStatusEnum = pgEnum('rfq_status', ['OPEN', 'QUOTED', 'ACCEPTED', 'REJECTED', 'CANCELLED'])
 // SUPERSEDED = replaced by a newer revision (R1, R2 …). EXPIRED is derived from valid_until on read.
@@ -15,7 +15,7 @@ export const complaintStatusEnum = pgEnum('complaint_status', ['OPEN', 'IN_PROGR
 export const rfqs = pgTable('rfqs', {
   id: uuid('id').primaryKey().defaultRandom(),
   rfqNo: varchar('rfq_no', { length: 50 }).notNull().unique(),
-  customerId: uuid('customer_id').notNull().references(() => customers.id),
+  customerId: uuid('customer_id').notNull().references(() => vendors.id),
   receivedDate: timestamp('received_date').notNull(),
   requiredBy: timestamp('required_by'),
   status: rfqStatusEnum('status').notNull().default('OPEN'),
@@ -39,7 +39,7 @@ export const quotations = pgTable('quotations', {
   id: uuid('id').primaryKey().defaultRandom(),
   quotNo: varchar('quot_no', { length: 50 }).notNull().unique(),
   rfqId: uuid('rfq_id').references(() => rfqs.id),
-  customerId: uuid('customer_id').notNull().references(() => customers.id),
+  customerId: uuid('customer_id').notNull().references(() => vendors.id),
   validUntil: timestamp('valid_until'),
   status: quotationStatusEnum('status').notNull().default('DRAFT'),
   totalAmount: numeric('total_amount', { precision: 14, scale: 2 }),
@@ -106,7 +106,7 @@ export const quotationItems = pgTable('quotation_items', {
 export const salesOrders = pgTable('sales_orders', {
   id: uuid('id').primaryKey().defaultRandom(),
   soNo: varchar('so_no', { length: 50 }).notNull().unique(),
-  customerId: uuid('customer_id').notNull().references(() => customers.id),
+  customerId: uuid('customer_id').notNull().references(() => vendors.id),
   quotationId: uuid('quotation_id').references(() => quotations.id),
   customerPoNo: varchar('customer_po_no', { length: 100 }),
   soDate: timestamp('so_date').notNull(),
@@ -134,7 +134,7 @@ export const soItems = pgTable('so_items', {
 export const customerComplaints = pgTable('customer_complaints', {
   id: uuid('id').primaryKey().defaultRandom(),
   complaintNo: varchar('complaint_no', { length: 50 }).notNull().unique(),
-  customerId: uuid('customer_id').notNull().references(() => customers.id),
+  customerId: uuid('customer_id').notNull().references(() => vendors.id),
   soId: uuid('so_id').references(() => salesOrders.id),
   dispatchNoteId: uuid('dispatch_note_id'),
   complaintDate: timestamp('complaint_date').notNull(),
@@ -148,18 +148,18 @@ export const customerComplaints = pgTable('customer_complaints', {
 })
 
 export const rfqsRelations = relations(rfqs, ({ one, many }) => ({
-  customer: one(customers, { fields: [rfqs.customerId], references: [customers.id] }),
+  customer: one(vendors, { fields: [rfqs.customerId], references: [vendors.id] }),
   items: many(rfqItems),
 }))
 
 export const quotationsRelations = relations(quotations, ({ one, many }) => ({
-  customer: one(customers, { fields: [quotations.customerId], references: [customers.id] }),
+  customer: one(vendors, { fields: [quotations.customerId], references: [vendors.id] }),
   rfq: one(rfqs, { fields: [quotations.rfqId], references: [rfqs.id] }),
   items: many(quotationItems),
 }))
 
 export const salesOrdersRelations = relations(salesOrders, ({ one, many }) => ({
-  customer: one(customers, { fields: [salesOrders.customerId], references: [customers.id] }),
+  customer: one(vendors, { fields: [salesOrders.customerId], references: [vendors.id] }),
   quotation: one(quotations, { fields: [salesOrders.quotationId], references: [quotations.id] }),
   items: many(soItems),
 }))

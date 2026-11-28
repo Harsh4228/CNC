@@ -2,7 +2,7 @@
 // dates and the cost-field redaction rules.
 import { eq, and, SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { customers } from '@/db/schema'
+import { vendors } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import type { RedactRules } from '@/utils/visibility'
 import { companyDay, companyDayStart } from '@/services/companyClock'
@@ -38,8 +38,8 @@ export const customerRef = (id: string | null, name: string | null, code: string
 export const itemRef = (name: string | null, code: string | null) => (name ? { name, code } : null)
 
 export const assertActiveCustomer = async (customerId: string) => {
-  const [customer] = await db.select({ id: customers.id, isActive: customers.isActive })
-    .from(customers).where(eq(customers.id, customerId)).limit(1)
+  const [customer] = await db.select({ id: vendors.id, isActive: vendors.isActive })
+    .from(vendors).where(eq(vendors.id, customerId)).limit(1)
   if (!customer) throw new AppError('Customer not found', 404)
   if (!customer.isActive) throw new AppError('Customer is inactive', 400)
 }

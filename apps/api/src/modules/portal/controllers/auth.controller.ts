@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, sql } from 'drizzle-orm'
 import crypto from 'crypto'
 import { db } from '@/config/database'
-import { portalAccess, customers } from '@/db/schema'
+import { portalAccess, vendors } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { generatePortalToken } from '@/utils/jwt'
 import { success } from '@/utils/response'
@@ -18,9 +18,9 @@ export const authController = {
       const customerCode: string = req.body.customerCode
       const accessToken: string = req.body.accessToken
       const [customer] = await db
-        .select({ id: customers.id, code: customers.code, name: customers.name, email: customers.email, isActive: customers.isActive })
-        .from(customers)
-        .where(sql`upper(${customers.code}) = ${customerCode.toUpperCase()}`)
+        .select({ id: vendors.id, code: vendors.code, name: vendors.name, email: vendors.email, isActive: vendors.isActive })
+        .from(vendors)
+        .where(sql`upper(${vendors.code}) = ${customerCode.toUpperCase()}`)
         .limit(1)
       if (!customer || !customer.isActive) throw new AppError(INVALID_LOGIN, 401)
 

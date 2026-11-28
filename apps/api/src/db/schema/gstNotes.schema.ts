@@ -4,7 +4,7 @@
 import {
   pgTable, uuid, varchar, timestamp, pgEnum, numeric, text, index, integer,
 } from 'drizzle-orm/pg-core'
-import { customers, vendors, items, materials } from './master.schema'
+import { vendors, items, materials } from './master.schema'
 import { invoices, invoiceItems } from './dispatch.schema'
 import { goodsReceipts, grItems } from './procurement.schema'
 
@@ -22,7 +22,7 @@ export const creditNotes = pgTable('credit_notes', {
   id: uuid('id').primaryKey().defaultRandom(),
   noteNo: varchar('note_no', { length: 50 }).notNull().unique(),
   invoiceId: uuid('invoice_id').notNull().references(() => invoices.id),
-  customerId: uuid('customer_id').notNull().references(() => customers.id),
+  customerId: uuid('customer_id').notNull().references(() => vendors.id),
   /** The customer return the goods came back on (Dispatch → Customer returns), when there is one */
   customerReturnId: uuid('customer_return_id'),
   noteDate: timestamp('note_date').notNull(),

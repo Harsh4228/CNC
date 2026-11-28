@@ -3,7 +3,7 @@
 import { Request, Response, NextFunction } from 'express'
 import { and, asc, eq, inArray, lte, notInArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { soDeliverySchedules, soItems, salesOrders, customers, items, finishedGoods } from '@/db/schema'
+import { soDeliverySchedules, soItems, salesOrders, vendors, items, finishedGoods } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { auditInTx } from '@/modules/auth/audit'
@@ -92,9 +92,9 @@ export const deliveryScheduleController = {
       if (!ids.length) { success(res, { until, rows: [] }); return }
       const lines = await db.select({
         id: soItems.id, itemId: soItems.itemId, qtyDispatched: soItems.qtyDispatched, soId: salesOrders.id, soNo: salesOrders.soNo,
-        customerName: customers.name, itemCode: items.code, itemName: items.name, unit: items.unit,
+        customerName: vendors.name, itemCode: items.code, itemName: items.name, unit: items.unit,
       }).from(soItems).innerJoin(salesOrders, eq(soItems.soId, salesOrders.id))
-        .innerJoin(customers, eq(salesOrders.customerId, customers.id))
+        .innerJoin(vendors, eq(salesOrders.customerId, vendors.id))
         .innerJoin(items, eq(soItems.itemId, items.id))
         .where(inArray(soItems.id, ids))
       const sched = await linesOf(ids)

@@ -3,7 +3,7 @@ import {
   numeric, integer, text, boolean, index
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
-import { tools, gauges, employees, customers, cuttingInserts, vendors } from './master.schema'
+import { tools, gauges, employees, cuttingInserts, vendors } from './master.schema'
 import { jobCards } from './production.schema'
 import { inspections } from './quality.schema'
 
@@ -82,7 +82,7 @@ export const fixtureAssets = pgTable('fixture_assets', {
   name: varchar('name', { length: 255 }).notNull(),
   assetType: fixtureAssetTypeEnum('asset_type').notNull(),
   ownership: fixtureOwnershipEnum('ownership').notNull().default('INTERNAL'),
-  customerId: uuid('customer_id').references(() => customers.id),
+  customerId: uuid('customer_id').references(() => vendors.id),
   currentLocation: varchar('current_location', { length: 255 }),
   status: fixtureStatusEnum('status').notNull().default('AVAILABLE'),
   lastUsedAt: timestamp('last_used_at'),

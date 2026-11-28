@@ -2,7 +2,7 @@ import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, ilike, or } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { salesOrders, customerComplaints, customers } from '@/db/schema'
+import { salesOrders, customerComplaints, vendors } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
@@ -17,7 +17,7 @@ export const complaintController = {
     try {
       const tq = tableQueryFor(req, res, {
         ...tableColumns(customerComplaints, ['id', 'complaintNo', 'customerId', 'soId', 'complaintDate', 'description', 'severity', 'status']),
-        'customer.name': customers.name, 'customer.code': customers.code,
+        'customer.name': vendors.name, 'customer.code': vendors.code,
       }, customerComplaints.id)
       const params = req.query as unknown as ListParams
       const { page, pageSize, offset } = pageOf(params)
@@ -29,7 +29,7 @@ export const complaintController = {
           ? or(
             ilike(customerComplaints.complaintNo, `%${params.search}%`),
             ilike(customerComplaints.description, `%${params.search}%`),
-            ilike(customers.name, `%${params.search}%`),
+            ilike(vendors.name, `%${params.search}%`),
           )
           : undefined,
       ]))
@@ -44,11 +44,11 @@ export const complaintController = {
           description: customerComplaints.description,
           severity: customerComplaints.severity,
           status: customerComplaints.status,
-          customerName: customers.name,
-          customerCode: customers.code,
+          customerName: vendors.name,
+          customerCode: vendors.code,
         })
         .from(customerComplaints)
-        .leftJoin(customers, eq(customerComplaints.customerId, customers.id))
+        .leftJoin(vendors, eq(customerComplaints.customerId, vendors.id))
         .where(where)
         .limit(pageSize)
         .offset(offset)
@@ -57,7 +57,7 @@ export const complaintController = {
       const [{ total }] = await db
         .select({ total: count() })
         .from(customerComplaints)
-        .leftJoin(customers, eq(customerComplaints.customerId, customers.id))
+        .leftJoin(vendors, eq(customerComplaints.customerId, vendors.id))
         .where(where)
 
       const itemsOut = rows.map(({ customerName, customerCode, ...c }) => ({
@@ -86,11 +86,11 @@ export const complaintController = {
           correctiveAction: customerComplaints.correctiveAction,
           closedAt: customerComplaints.closedAt,
           createdAt: customerComplaints.createdAt,
-          customerName: customers.name,
-          customerCode: customers.code,
+          customerName: vendors.name,
+          customerCode: vendors.code,
         })
         .from(customerComplaints)
-        .leftJoin(customers, eq(customerComplaints.customerId, customers.id))
+        .leftJoin(vendors, eq(customerComplaints.customerId, vendors.id))
         .where(eq(customerComplaints.id, id))
         .limit(1)
       if (!row) throw new AppError('Complaint not found', 404)

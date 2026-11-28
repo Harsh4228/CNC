@@ -35,7 +35,7 @@ const findPurchaseOrders = async (vendorId: string) => {
 export const vendorController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const tq = tableQueryFor(req, res, tableColumns(vendors, ['id', 'code', 'name', 'contactPerson', 'phone', 'email', 'address', 'gstNumber', 'vendorType', 'rating', 'leadTimeDays', 'paymentTerms', 'isActive']), vendors.id)
+      const tq = tableQueryFor(req, res, tableColumns(vendors, ['id', 'code', 'name', 'contactPerson', 'phone', 'email', 'address', 'city', 'state', 'pincode', 'gstNumber', 'vendorType', 'rating', 'leadTimeDays', 'paymentTerms', 'creditTermsDays', 'isActive']), vendors.id)
       const params = listParams(req)
       const where = tq.whereWith(whereAll([
         searchOn(params.search, vendors.name, vendors.code),
@@ -66,7 +66,7 @@ export const vendorController = {
   update: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = req.body as Partial<VendorInsert>
-      const [vendor] = await db.update(vendors).set(data).where(eq(vendors.id, req.params.id)).returning(vendorCols)
+      const [vendor] = await db.update(vendors).set({ ...data, updatedAt: new Date() }).where(eq(vendors.id, req.params.id)).returning(vendorCols)
       if (!vendor) throw new AppError('Vendor not found', 404)
       success(res, vendor, 'Vendor updated')
     } catch (err) { next(err) }

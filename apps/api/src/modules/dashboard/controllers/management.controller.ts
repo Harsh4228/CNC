@@ -3,7 +3,7 @@ import { eq, and, count, asc, gte, lt, lte, sql, isNull, isNotNull, inArray } fr
 import { db } from '@/config/database'
 import {
   workOrders, maintenanceTickets, items, machines, pieceOperations, downtimeLogs, dispatchNotes, lotTasks, jobCards,
-  materialRequests, ncr, customers,
+  materialRequests, ncr, vendors,
 } from '@/db/schema'
 import { success } from '@/utils/response'
 import { canSeeCosts } from '@/utils/visibility'
@@ -116,7 +116,7 @@ export const managementController = {
           woNo: workOrders.woNo,
           itemCode: items.code,
           itemName: items.name,
-          customer: customers.name,
+          customer: vendors.name,
           qty: workOrders.qty,
           qtyCompleted: workOrders.qtyCompleted,
           dueDate: workOrders.dueDate,
@@ -125,7 +125,7 @@ export const managementController = {
         })
         .from(workOrders)
         .leftJoin(items, eq(workOrders.itemId, items.id))
-        .leftJoin(customers, eq(items.customerId, customers.id))
+        .leftJoin(vendors, eq(items.customerId, vendors.id))
         .where(and(lte(workOrders.dueDate, new Date(Date.now() + 5 * DAY_MS)), OPEN_WO))
         .orderBy(asc(workOrders.dueDate))
         .limit(50)
