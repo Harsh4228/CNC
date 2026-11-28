@@ -9,7 +9,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { startAiJob } from '@/services/aiJobs'
 import { syncItemPrimary } from '../drawingLinks'
-import { nextItemCode } from '@/modules/master/itemCode'
+import { newItemCode } from '@/modules/master/itemCode'
 import { prepareNewItem } from '@/modules/master/itemRules'
 import {
   extractRevision, readRequests, analyzeUpload, reresolve, getRevisionExtraction, saveExtraction, resolveUploadedFile, cut,
@@ -121,8 +121,8 @@ export const extractionController = {
       const [dup] = await db.select({ id: drawings.id }).from(drawings).where(eq(drawings.drawingNo, drawingNo)).limit(1)
       if (dup) throw new AppError(`Drawing ${drawingNo} already exists. Upload it as a revision of that drawing, or change the drawing no`, 409)
       const created = await db.transaction(async tx => {
-        const { bom: _bom, ...itemFields } = data.item
-        const code = await nextItemCode(data.item.itemType, tx)
+        const { bom: _bom, code: typedCode, ...itemFields } = data.item
+        const code = await newItemCode(data.item.itemType, typedCode, tx)
         const [item] = await tx.insert(items).values({ ...itemFields, code, handlingCharge }).returning({ id: items.id, code: items.code, name: items.name })
         // The item's first (and primary) drawing; items.drawing_no is copied from it by syncItemPrimary
         const [drawing] = await tx.insert(drawings).values({

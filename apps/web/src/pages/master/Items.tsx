@@ -32,7 +32,7 @@ export default function Items() {
       // Main photo; a click opens all the item's photos (to look at — they are changed on the item page)
       cell: ({ row }) => <ItemPhotoCell itemId={row.original.id} photoPath={row.original.photoPath} photoCount={row.original.photoCount} itemName={row.original.name} />,
     },
-    { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
+    { accessorKey: 'code', header: 'Part code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     {
       accessorKey: 'itemType', header: 'Type',
       cell: ({ getValue }) => (getValue() as string) === 'JOB_WORK'
@@ -41,7 +41,7 @@ export default function Items() {
     { accessorKey: 'category', header: 'Category', cell: ({ getValue }) => (getValue() as string) || '-' , meta: { filterType: 'select' }},
     { accessorKey: 'drawingNo', header: 'Drawing No', cell: ({ getValue }) => (getValue() as string) || '-' },
     { accessorKey: 'materialSpec', header: 'Material Spec', cell: ({ getValue }) => (getValue() as string) || '-' },
-    { accessorKey: 'customerPartNo', header: 'Customer Part No', cell: ({ getValue }) => (getValue() as string) || '-' },
+    { accessorKey: 'customerPartNo', header: 'Customer part code', cell: ({ getValue }) => (getValue() as string) || '-' },
     {
       accessorKey: 'status', header: 'Status',
       // Only RELEASED items can be quoted / produced

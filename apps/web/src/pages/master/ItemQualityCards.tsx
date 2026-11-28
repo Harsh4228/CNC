@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle, Rocket, FileSearch } from 'lucide-react'
+import { AlertTriangle, CheckCircle, Rocket, FileSearch, EyeOff } from 'lucide-react'
 import { RevertButton, useEditMode } from '@/components/shared/EditMode'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -88,7 +88,22 @@ export function DrawingConflictsCard({ itemId }: { itemId: string }) {
   })
 
   const conflicts = data?.conflicts ?? []
+  // "Hide": kept on this device until the drawing or one of the differences changes
+  const hideKey = `drawing-conflicts-hidden:${itemId}`
+  const signature = JSON.stringify([data?.drawing, conflicts.map(c => [c.field, c.drawingValue, c.itemValue])])
+  const [hiddenSig, setHiddenSig] = useState<string | null>(() => { try { return localStorage.getItem(hideKey) } catch { return null } })
+  const setHidden = (hide: boolean) => {
+    try { if (hide) localStorage.setItem(hideKey, signature); else localStorage.removeItem(hideKey) } catch { /* not kept: hidden for now only */ }
+    setHiddenSig(hide ? signature : null)
+  }
   if (!data?.hasReading || conflicts.length === 0) return null
+  if (hiddenSig === signature) {
+    return (
+      <button type="button" className="text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => setHidden(false)}>
+        Drawing vs Item: {conflicts.length} difference{conflicts.length === 1 ? '' : 's'} hidden — show
+      </button>
+    )
+  }
   const toggle = (f: string) => setPicked(prev => {
     const next = new Set(prev)
     if (next.has(f)) next.delete(f)
@@ -103,6 +118,9 @@ export function DrawingConflictsCard({ itemId }: { itemId: string }) {
           <FileSearch className="h-4 w-4 text-amber-600" />
           Drawing vs Item
           {data.drawing && <span className="text-sm font-normal text-muted-foreground">— primary drawing {data.drawing.drawingNo} Rev {data.drawing.revision}</span>}
+          <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1 text-xs font-normal text-muted-foreground" title="Hide until the drawing or a difference changes" onClick={() => setHidden(true)}>
+            <EyeOff className="h-3.5 w-3.5" />Hide
+          </Button>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">

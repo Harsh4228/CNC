@@ -17,13 +17,15 @@ test('codes are four digits and simply grow past 9999', () => {
   expect(ITEM_PREFIX).toEqual({ IN_HOUSE: 'GI', JOB_WORK: 'GJ' })
 })
 
-test('a new item must say whether it is in-house or job work, and never carries a code', () => {
+test('a new item must say whether it is in-house or job work; its part code is typed or left empty (generated)', () => {
   expect(createItemSchema.safeParse({ name: 'Shaft' }).success).toBe(false)
   expect(createItemSchema.safeParse({ name: 'Shaft', itemType: 'OUTSOURCED' }).success).toBe(false)
-  const ok = createItemSchema.safeParse({ name: 'Shaft', itemType: 'IN_HOUSE', code: 'MY-OWN-CODE' })
+  const ok = createItemSchema.safeParse({ name: 'Shaft', itemType: 'IN_HOUSE', code: '  MY-OWN-CODE ' })
   expect(ok.success).toBe(true)
-  // a typed code is dropped, not accepted
-  expect((ok as { data: Record<string, unknown> }).data.code).toBeUndefined()
+  // the typed part code is kept (trimmed)
+  expect((ok as { data: Record<string, unknown> }).data.code).toBe('MY-OWN-CODE')
+  expect(createItemSchema.safeParse({ name: 'Shaft', itemType: 'IN_HOUSE', code: '' }).success).toBe(true)
+  expect(createItemSchema.safeParse({ name: 'Shaft', itemType: 'IN_HOUSE', code: '#bad' }).success).toBe(false)
 })
 
 test('the type cannot be changed once the item exists', () => {

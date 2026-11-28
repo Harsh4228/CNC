@@ -189,7 +189,7 @@ function ItemDetailPage() {
           </>}
           subtitle={<>
             Item code <span className="font-mono text-foreground">{(item as any)?.code ?? ''}</span>
-            {(item as any)?.customerPartNo && <> · Product number <span className="font-mono text-foreground">{(item as any).customerPartNo}</span></>}
+            {(item as any)?.customerPartNo && <> · Customer part code <span className="font-mono text-foreground">{(item as any).customerPartNo}</span></>}
             {(item as any)?.drawingNo && <> · Drawing ID <span className="font-mono text-foreground">{(item as any).drawingNo}</span></>}
           </>}
           backTo="/master/items"
@@ -223,13 +223,13 @@ function ItemDetailPage() {
                   <FormField label="Item type">
                     <Input value={(item as any)?.itemType === 'JOB_WORK' ? 'Job work' : 'In-house'} disabled readOnly />
                   </FormField>
-                  <FormField label="Code">
-                    <Input value={(item as any)?.code ?? ''} disabled readOnly className="font-mono" />
-                  </FormField>
                   <FormField label="Product name" required error={itemErrors.name?.message}>
                     <Input {...regItem('name')} className={EDITABLE} />
                   </FormField>
-                  <FormField label="Product number" hint="The customer's part number" error={itemErrors.customerPartNo?.message}>
+                  <FormField label="Part code" hint="Fixed once the item is created">
+                    <Input value={(item as any)?.code ?? ''} disabled readOnly className="font-mono" />
+                  </FormField>
+                  <FormField label="Customer part code" hint="The customer's own part number" error={itemErrors.customerPartNo?.message}>
                     <Input {...regItem('customerPartNo')} placeholder="Customer's own number" className={EDITABLE} />
                   </FormField>
                   <FormField label="Drawing ID" hint={hasPrimaryDrawing ? 'From the primary drawing — change it in the Drawings tab' : undefined} error={itemErrors.drawingNo?.message}>
@@ -282,19 +282,19 @@ function ItemDetailPage() {
             ) : (
             <CardContent className="grid grid-cols-2 gap-x-8 gap-y-4">
               <div>
-                <p className="text-sm text-muted-foreground">Code</p>
-                <p className="font-mono font-medium">{(item as any)?.code}</p>
+                <p className="text-sm text-muted-foreground">Product name</p>
+                <p className="font-medium">{(item as any)?.name}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Item type</p>
                 <p className="font-medium">{(item as any)?.itemType === 'JOB_WORK' ? 'Job work (customer-supplied material)' : 'In-house'}</p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Product name</p>
-                <p className="font-medium">{(item as any)?.name}</p>
+                <p className="text-sm text-muted-foreground">Part code</p>
+                <p className="font-mono font-medium">{(item as any)?.code}</p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Product number</p>
+                <p className="text-sm text-muted-foreground">Customer part code</p>
                 <p className="font-mono font-medium">{(item as any)?.customerPartNo || '-'}</p>
               </div>
               <div>

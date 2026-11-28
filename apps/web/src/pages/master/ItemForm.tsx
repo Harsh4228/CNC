@@ -33,6 +33,8 @@ const schema = z.object({
   description: z.string().optional(),
   revision: z.string().optional(),
   customerPartNo: z.string().optional(),
+  // Our part code: typed, or empty → numbered automatically (GI#### / GJ####)
+  code: z.string().max(50, 'At most 50 characters').regex(/^$|^[A-Za-z0-9][A-Za-z0-9 ._/-]*$/, 'Use letters, digits, space, - _ . /').optional(),
   stockShape: z.string().optional(),
   stockSizeMm: z.string().optional(),
   stockWidthMm: z.string().optional(),
@@ -215,6 +217,7 @@ export default function ItemForm() {
       // With a drawing upload the Drawing ID becomes that drawing's number (items.drawing_no mirrors the primary
       // drawing); without one it is kept on the item until a drawing is added in the Drawings tab
       const { revision, drawingNo, customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece, ...rest } = d
+      rest.code = rest.code?.trim() || undefined
       const item = { ...rest, ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece }) }
       if (analysis) {
         return engineeringApi.createItemFromDrawing({
@@ -538,7 +541,10 @@ export default function ItemForm() {
               </FormField>
             </div>
             {/* The fields that identify the part, then whose part it is */}
-            <FormField label="Product number" hint="The customer's part number" error={errors.customerPartNo?.message}>
+            <FormField label="Part code" hint={`Your own code for this part. Leave empty to number it automatically (${watch('itemType') === 'JOB_WORK' ? 'GJ' : 'GI'}0001…). It cannot be changed later.`} error={errors.code?.message}>
+              <Input {...register('code')} autoComplete="off" placeholder={`Automatic (${watch('itemType') === 'JOB_WORK' ? 'GJ' : 'GI'}…)`} className="font-mono" />
+            </FormField>
+            <FormField label="Customer part code" hint="The customer's own part number" error={errors.customerPartNo?.message}>
               <Input {...register('customerPartNo')} placeholder="Customer's own number" />
             </FormField>
             <FormField label="Drawing ID" error={errors.drawingNo?.message}><Input {...register('drawingNo')} placeholder="Drawing number" /></FormField>

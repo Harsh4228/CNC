@@ -7,7 +7,7 @@ import { assertMachineSlot } from '@/platform/limits'
 import { isPieceUnit } from '@/utils/units'
 import type { Db } from '@/modules/engineering/drawingLinks'
 import type { ItemInsert, MachineCostInput, MachineInsert, MaterialInsert, ToolInsert } from './master.types'
-import { nextItemCode, type ItemType } from './itemCode'
+import { newItemCode, type ItemType } from './itemCode'
 import { nextMaterialCode } from './materialCode'
 import { normaliseHandling, prepareNewItem } from './itemRules'
 import { normaliseStartFrom } from './itemStart'
@@ -56,14 +56,15 @@ export const newToolValues = (data: ToolInsert): ToolInsert =>
   ({ ...data, currentLifeRemaining: data.currentLifeRemaining ?? data.totalLife ?? null })
 
 // ── Items ────────────────────────────────────────────────────────────────────
-type NewItemFields = Omit<ItemInsert, 'code' | 'itemType'> & { itemType: ItemType }
+type NewItemFields = Omit<ItemInsert, 'code' | 'itemType'> & { itemType: ItemType; code?: string | null }
 
 /** Inserts an item with its generated code (GI#### / GJ####) and the type rules applied. Returns its id and code. */
 export const insertItem = async (tx: Db, fields: NewItemFields) => {
   const { handlingCharge, startFrom, boughtPricePerPiece } = await prepareNewItem(fields)
-  const code = await nextItemCode(fields.itemType, tx)
+  const { code: typed, ...rest } = fields
+  const code = await newItemCode(fields.itemType, typed, tx)
   const [item] = await tx.insert(items)
-    .values({ ...fields, code, handlingCharge, startFrom, boughtPricePerPiece })
+    .values({ ...rest, code, handlingCharge, startFrom, boughtPricePerPiece })
     .returning({ id: items.id, code: items.code })
   return item
 }

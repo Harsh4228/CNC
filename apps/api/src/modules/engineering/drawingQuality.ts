@@ -16,7 +16,7 @@ export const DRAWING_ITEM_FIELDS = {
   weightKg: 'Finish weight (kg)',
   description: 'Description',
   name: 'Name (drawing title)',
-  customerPartNo: 'Customer part no.',
+  customerPartNo: 'Customer part code',
 } as const
 export type DrawingItemField = keyof typeof DRAWING_ITEM_FIELDS
 

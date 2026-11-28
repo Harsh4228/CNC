@@ -315,6 +315,9 @@ const itemFieldsNoDrawingNo = itemFields
 // item is created, and cannot be changed afterwards (it is not part of the update schema).
 export const createItemSchema = z.object({
   itemType: z.enum(itemTypeEnum.enumValues, { errorMap: () => ({ message: 'Choose In-house or Job work' }) }),
+  // Part code: typed by the user, or empty → generated. Never changed after creation.
+  code: z.preprocess(v => (typeof v === 'string' ? v.trim() : v), z.string().max(50)
+    .regex(/^[A-Za-z0-9][A-Za-z0-9 ._/-]*$/, 'Use letters, digits, space, - _ . /').nullable().optional().or(z.literal(''))),
   ...itemFieldsNoDrawingNo, bom: itemBom.optional(), drawingIds: itemDrawingIds.optional(), primaryDrawingId: optUuid.optional(),
 })
 /** A job-work item belongs to the customer who supplies its material — applied by every route that creates an item. */

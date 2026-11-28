@@ -170,7 +170,7 @@ const SPECS: MasterSpec[] = [
   },
   {
     key: 'items', singular: 'item', plural: 'items', sheet: 'Items', permission: 'items.edit',
-    schema: createItemSchema, codeGenerated: true, notInSheet: ['bom', 'drawingIds', 'primaryDrawingId', 'hsnCode'],
+    schema: createItemSchema, codeGenerated: true, notInSheet: ['bom', 'drawingIds', 'primaryDrawingId', 'hsnCode', 'code'],
     extraErrors: d => (jobWorkNeedsCustomer(d as { itemType: string; customerId?: string | null }) ? [] : [`Customer: ${JOB_WORK_CUSTOMER_MSG}`]),
     columns: [
       generatedCode('item', 'GI0001'),
