@@ -1,0 +1,167 @@
+// Photos of a record shown big beside its fields: the chosen photo large, the others as thumbnails below. With edit
+// rights: add (button or drop pictures on the big box), make one the main photo (lists show it), remove one.
+// Used for items, tools, cutting inserts and vendors (RecordPhotoPanel / ItemPhotoPanel adapt their data).
+import { useEffect, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Camera, ImagePlus, Loader2, Maximize2, Star, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { toast } from '@/components/ui/use-toast'
+import { masterApi, type PhotoEntity, type RecordPhoto } from '@/lib/api'
+import { errorText } from '@/lib/errors'
+import { cn, getFileUrl } from '@/lib/utils'
+
+export interface PanelPhoto { id: string; filePath: string; name: string; isMain: boolean }
+
+const ACCEPT = '.jpg,.jpeg,.png,.webp'
+const isImage = (f: File) => /\.(jpe?g|png|webp)$/i.test(f.name)
+
+export function PhotoPanel({ title = 'Photos', photos, isLoading, canEdit, onAdd, onSetMain, onRemove, className }: {
+  title?: string
+  photos: PanelPhoto[]
+  isLoading?: boolean
+  canEdit: boolean
+  onAdd: (files: File[]) => Promise<unknown>
+  onSetMain: (id: string) => Promise<unknown>
+  onRemove: (id: string) => Promise<unknown>
+  className?: string
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const shown = photos.find(p => p.id === selectedId) ?? photos.find(p => p.isMain) ?? photos[0]
+  // A removed / replaced photo: fall back to the main one
+  useEffect(() => { if (selectedId && !photos.some(p => p.id === selectedId)) setSelectedId(null) }, [photos, selectedId])
+  useEffect(() => setConfirmRemove(false), [shown?.id])
+
+  const fail = (what: string) => (e: unknown) => toast({ title: what, description: errorText(e), variant: 'destructive' })
+  const add = useMutation({
+    mutationFn: onAdd,
+    onSuccess: (_r, files) => toast({ title: files.length === 1 ? 'Photo added' : `${files.length} photos added` }),
+    onError: fail('Could not add the photo'),
+  })
+  const main = useMutation({ mutationFn: onSetMain, onSuccess: () => toast({ title: 'Main photo set' }), onError: fail('Could not set the main photo') })
+  const remove = useMutation({
+    mutationFn: onRemove,
+    onSuccess: () => { setSelectedId(null); toast({ title: 'Photo removed' }) },
+    onError: fail('Could not remove the photo'),
+  })
+  const busy = add.isPending || main.isPending || remove.isPending
+  const addFiles = (list: FileList | File[] | null | undefined) => {
+    const files = [...(list ?? [])].filter(isImage)
+    if (list && [...list].length && !files.length) toast({ title: 'Use JPG, PNG or WebP pictures', variant: 'destructive' })
+    if (files.length) add.mutate(files)
+  }
+  const url = shown ? getFileUrl(shown.filePath) ?? undefined : undefined
+
+  return (
+    <Card className={className}>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+        <CardTitle className="flex items-center gap-2 text-base"><Camera className="h-4 w-4" />{title}
+          {photos.length > 0 && <span className="text-xs font-normal text-muted-foreground">{photos.length}</span>}
+        </CardTitle>
+        {canEdit && (
+          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
+            {add.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <ImagePlus className="mr-1.5 h-4 w-4" />}Add photos
+          </Button>
+        )}
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {/* The big picture (drop pictures here to add them) */}
+        <div
+          onDragOver={(e) => { if (canEdit) { e.preventDefault(); setDragging(true) } }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => { if (!canEdit) return; e.preventDefault(); setDragging(false); addFiles(e.dataTransfer.files) }}
+          className={cn('group relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border bg-muted/40',
+            dragging && 'border-2 border-dashed border-primary bg-primary/5')}>
+          {isLoading ? <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            : url ? (
+              <>
+                <img src={url} alt={shown!.name} className="h-full w-full object-contain" />
+                {shown!.isMain && (
+                  <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-2xs font-medium text-white">
+                    <Star className="h-3 w-3 fill-yellow-400 text-yellow-400" />Main
+                  </span>
+                )}
+                <a href={url} target="_blank" rel="noreferrer" title="Open full size" aria-label="Open full size"
+                  className="absolute right-2 top-2 rounded bg-black/60 p-1.5 text-white opacity-80 hover:opacity-100">
+                  <Maximize2 className="h-3.5 w-3.5" />
+                </a>
+              </>
+            ) : canEdit ? (
+              <button type="button" onClick={() => input.current?.click()} disabled={busy}
+                className="flex h-full w-full flex-col items-center justify-center gap-2 text-sm text-muted-foreground hover:bg-muted/60">
+                <ImagePlus className="h-8 w-8" />
+                <span>Drop pictures here, or click to choose</span>
+                <span className="text-xs">JPG, PNG or WebP · up to 10 MB each</span>
+              </button>
+            ) : (
+              <span className="flex flex-col items-center gap-2 text-sm text-muted-foreground"><Camera className="h-8 w-8 opacity-40" />No photo yet</span>
+            )}
+        </div>
+
+        {/* Actions on the photo shown */}
+        {canEdit && shown && (
+          <div className="flex flex-wrap items-center gap-2">
+            {!shown.isMain && (
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => main.mutate(shown.id)}>
+                <Star className="mr-1.5 h-3.5 w-3.5" />Make main
+              </Button>
+            )}
+            {confirmRemove ? (
+              <span className="flex items-center gap-2 text-sm">
+                Remove this photo?
+                <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => remove.mutate(shown.id)}>Remove</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmRemove(false)}>Keep</Button>
+              </span>
+            ) : (
+              <Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => setConfirmRemove(true)}>
+                <Trash2 className="mr-1.5 h-3.5 w-3.5" />Remove
+              </Button>
+            )}
+          </div>
+        )}
+
+        {/* All photos */}
+        {photos.length > 1 && (
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {photos.map((p) => (
+              <button key={p.id} type="button" onClick={() => setSelectedId(p.id)} title={p.isMain ? `${p.name} (main)` : p.name}
+                aria-label={`Show ${p.name}`} aria-pressed={p.id === shown?.id}
+                className={cn('relative h-16 w-16 shrink-0 overflow-hidden rounded-md border-2', p.id === shown?.id ? 'border-primary' : 'border-transparent hover:border-muted-foreground/40')}>
+                <img src={getFileUrl(p.filePath) ?? undefined} alt="" className="h-full w-full object-cover" loading="lazy" />
+                {p.isMain && <Star className="absolute right-0.5 top-0.5 h-3.5 w-3.5 fill-yellow-400 text-yellow-500" />}
+              </button>
+            ))}
+          </div>
+        )}
+        <input ref={input} type="file" accept={ACCEPT} multiple className="hidden"
+          onChange={(e) => { const files = e.target.files; addFiles(files ? [...files] : []); e.target.value = '' }} />
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Photos of a tool, cutting insert or vendor */
+export function RecordPhotoPanel({ entity, id, canEdit, title, className, onChanged }: {
+  entity: PhotoEntity; id: string; canEdit: boolean; title?: string; className?: string
+  /** After a change, e.g. to re-read the record (tools / inserts show the main photo in their lists) */
+  onChanged?: () => void
+}) {
+  const qc = useQueryClient()
+  const key = ['record-photos', entity, id]
+  const { data = [], isLoading } = useQuery<RecordPhoto[]>({ queryKey: key, queryFn: () => masterApi.getRecordPhotos(entity, id) })
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: key })
+    void qc.invalidateQueries({ queryKey: [entity === 'tool' ? 'tools' : entity === 'insert' ? 'cutting-inserts' : 'vendors'] })
+    onChanged?.()
+  }
+  const photos = data.map(p => ({ id: p.id, filePath: p.filePath, name: p.fileName ?? 'Photo', isMain: p.isMain }))
+  return (
+    <PhotoPanel title={title} photos={photos} isLoading={isLoading} canEdit={canEdit} className={className}
+      onAdd={async (files) => { try { for (const f of files) await masterApi.addRecordPhoto(entity, id, f) } finally { refresh() } }}
+      onSetMain={async (photoId) => { await masterApi.setMainRecordPhoto(entity, id, photoId); refresh() }}
+      onRemove={async (photoId) => { await masterApi.deleteRecordPhoto(entity, id, photoId); refresh() }} />
+  )
+}

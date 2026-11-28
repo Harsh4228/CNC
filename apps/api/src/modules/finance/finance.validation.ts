@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { invoiceStatusEnum, paymentModeEnum } from '@/db/schema/dispatch.schema'
 import { uuid, optText, reqText, reqDate, uuidParams, idParams, listQueryWith, emptyObject } from '@/utils/validation'
-import { SHOP_COST_CATEGORIES, SHOP_COST_FREQUENCIES } from '@/services/shopOverhead'
+import { SHOP_COST_FREQUENCIES } from '@/services/shopOverhead'
 
 /** Query-string date: blank → undefined, otherwise coerced to Date. */
 const queryDate = z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.date().optional())
@@ -54,9 +54,11 @@ export const tallyExportSchema = z
 export const noQuery = emptyObject
 
 // ── Shop costs (salaries, rent, power… → overhead) ───────────────────────────
+// A built-in category (SALARY, RENT…) or the company's own name for one ("Security", "Canteen")
+const shopCostCategory = z.string().trim().min(1).max(30)
 const shopCostFields = {
   name: reqText(255),
-  category: z.enum(SHOP_COST_CATEGORIES).default('OTHER'),
+  category: shopCostCategory.default('OTHER'),
   amount: z.coerce.number().min(0).max(1_000_000_000).transform(String),
   frequency: z.enum(SHOP_COST_FREQUENCIES).default('MONTHLY'),
   notes: optText(2000),
@@ -64,7 +66,7 @@ const shopCostFields = {
 }
 export const createShopCostSchema = z.object(shopCostFields)
 export const updateShopCostSchema = z.object({
-  ...shopCostFields, category: z.enum(SHOP_COST_CATEGORIES), frequency: z.enum(SHOP_COST_FREQUENCIES),
+  ...shopCostFields, category: shopCostCategory, frequency: z.enum(SHOP_COST_FREQUENCIES),
 }).partial()
 export const shopCostIdParams = idParams
 export const shopCalendarSchema = z.object({

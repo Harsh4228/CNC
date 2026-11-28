@@ -23,7 +23,7 @@ import { rejectReasonController as rejectReason } from './controllers/rejectReas
 import { itemDocumentController as itemDocument } from './controllers/itemDocument.controller'
 import { cuttingInsertsController as cuttingInsert } from './controllers/cuttingInserts.controller'
 import { uploadFile } from '@/middleware/upload'
-import { toolPhoto, insertPhoto } from './masterPhoto'
+import { recordPhotoController as recordPhoto, photoParams, photoIdParams, requirePhotoEdit } from './recordPhotos'
 import { routingFilesController as routingFiles } from './routingFiles'
 import { requirePasswordConfirmation } from '@/middleware/confirmPassword'
 import { masterImportController } from './controllers/masterImport.controller'
@@ -75,6 +75,12 @@ router.get('/employees', list, employee.list)
 router.get('/employees/:id', byId, employee.get)
 
 // MACHINES — reads open to all roles (machine pickers); cost fields are redacted per role
+// PHOTOS of tools, cutting inserts and vendors — several each, one main (record_photos)
+router.get('/photos/:entity/:id', validate({ params: photoParams, query: v.emptyObject }), recordPhoto.list)
+router.post('/photos/:entity/:id', validate({ params: photoParams }), requirePhotoEdit, ...uploadFile, validate({ params: photoParams, body: v.emptyObject }), recordPhoto.add)
+router.put('/photos/:entity/:id/:photoId/main', validate({ params: photoIdParams, body: v.emptyObject }), requirePhotoEdit, recordPhoto.setMain)
+router.delete('/photos/:entity/:id/:photoId', validate({ params: photoIdParams }), requirePhotoEdit, recordPhoto.remove)
+
 // MACHINE TYPES — the company's own list; lists open to all staff, changes need machines.edit
 router.get('/machine-types', validate({ query: v.emptyObject }), machineType.list)
 router.post('/machine-types', requirePermission('machines.edit'), validate({ body: v.createMachineTypeSchema }), machineType.create)
@@ -154,8 +160,6 @@ router.get('/tools', list, tool.list)
 router.post('/tools', requirePermission('tools.edit'), validate({ body: v.createToolSchema }), tool.create)
 router.put('/tools/:id', requirePermission('tools.edit'), validate({ params: v.idParams, body: v.updateToolSchema }), tool.update)
 router.delete('/tools/:id', requirePermission('tools.delete'), requirePasswordConfirmation, byId, tool.remove)
-router.post('/tools/:id/photo', requirePermission('tools.edit'), ...uploadFile, validate({ params: v.idParams }), toolPhoto.upload)
-router.delete('/tools/:id/photo', requirePermission('tools.edit'), byId, toolPhoto.remove)
 
 // GAUGES
 router.get('/gauges', list, gauge.list)
@@ -177,8 +181,6 @@ router.get('/cutting-inserts', list, cuttingInsert.list)
 router.get('/cutting-inserts/:id', byId, cuttingInsert.get)
 router.post('/cutting-inserts', requirePermission('tools.edit'), validate({ body: v.createInsertSchema }), cuttingInsert.create)
 router.put('/cutting-inserts/:id', requirePermission('tools.edit'), validate({ params: v.idParams, body: v.updateInsertSchema }), cuttingInsert.update)
-router.post('/cutting-inserts/:id/photo', requirePermission('tools.edit'), ...uploadFile, validate({ params: v.idParams }), insertPhoto.upload)
-router.delete('/cutting-inserts/:id/photo', requirePermission('tools.edit'), byId, insertPhoto.remove)
 router.post('/cutting-inserts/:id/stock', requirePermission('stores.edit'), validate({ params: v.idParams, body: v.adjustInsertStockSchema }), cuttingInsert.adjustStock)
 
 export default router

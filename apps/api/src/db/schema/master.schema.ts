@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, boolean, timestamp, pgEnum,
-  integer, numeric, text, time, json, jsonb, unique, uniqueIndex, type AnyPgColumn,
+  integer, numeric, text, time, json, jsonb, unique, uniqueIndex, index, type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { relations, sql } from 'drizzle-orm'
 
@@ -569,3 +569,18 @@ export type Shift = typeof shifts.$inferSelect
 export type OperationGauge = typeof operationGauges.$inferSelect
 export type CuttingInsert = typeof cuttingInserts.$inferSelect
 export type NewCuttingInsert = typeof cuttingInserts.$inferInsert
+
+// Photos of tools, cutting inserts and vendors (items keep theirs among their documents). One per record is the
+// MAIN photo; for tools and inserts its path is also on the row (image_url), which lists and the shop floor show.
+export const RECORD_PHOTO_ENTITIES = ['TOOL', 'INSERT', 'VENDOR'] as const
+export const recordPhotos = pgTable('record_photos', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  entityType: varchar('entity_type', { length: 20 }).notNull(),
+  entityId: uuid('entity_id').notNull(),
+  filePath: varchar('file_path', { length: 500 }).notNull(),
+  fileName: varchar('file_name', { length: 255 }),
+  isMain: boolean('is_main').notNull().default(false),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  recordIdx: index('record_photos_record_idx').on(t.entityType, t.entityId),
+}))

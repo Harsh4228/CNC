@@ -36,6 +36,14 @@ export const masterApi = {
   deleteItemDocument: (itemId: string, docId: string) => api.delete(`/master/items/${itemId}/documents/${docId}`).then((r) => r.data),
   /** Makes this photo the item's main one (lists, beside the name) */
   setMainItemPhoto: (itemId: string, docId: string) => api.put(`/master/items/${itemId}/documents/${docId}/main`, {}).then((r) => r.data),
+  /** Photos of a tool, cutting insert or vendor (several, one main) */
+  getRecordPhotos: (entity: PhotoEntity, id: string): Promise<RecordPhoto[]> =>
+    api.get(`/master/photos/${entity}/${id}`).then((r) => r.data),
+  addRecordPhoto: (entity: PhotoEntity, id: string, file: File) => uploadPhoto(`/master/photos/${entity}/${id}`, file),
+  setMainRecordPhoto: (entity: PhotoEntity, id: string, photoId: string) =>
+    api.put(`/master/photos/${entity}/${id}/${photoId}/main`, {}).then((r) => r.data),
+  deleteRecordPhoto: (entity: PhotoEntity, id: string, photoId: string) =>
+    api.delete(`/master/photos/${entity}/${id}/${photoId}`).then((r) => r.data),
   getCustomerSummary: (id: string) =>
     api.get(`/master/customers/${id}/summary`).then((r) => r.data),
 
@@ -186,8 +194,6 @@ export const masterApi = {
     api.put(`/master/tools/${id}`, data).then((r) => r.data),
   deleteTool: (id: string, password: string) =>
     api.delete(`/master/tools/${id}`, confirmWith(password)).then((r) => r.data),
-  uploadToolPhoto: (id: string, file: File) => uploadPhoto(`/master/tools/${id}/photo`, file),
-  removeToolPhoto: (id: string) => api.delete(`/master/tools/${id}/photo`).then((r) => r.data),
 
   // Gauges
   getGauges: (params?: Record<string, unknown>) =>
@@ -214,8 +220,9 @@ export const masterApi = {
     api.post('/master/cutting-inserts', data).then((r) => r.data),
   updateCuttingInsert: (id: string, data: unknown) =>
     api.put(`/master/cutting-inserts/${id}`, data).then((r) => r.data),
-  uploadInsertPhoto: (id: string, file: File) => uploadPhoto(`/master/cutting-inserts/${id}/photo`, file),
-  removeInsertPhoto: (id: string) => api.delete(`/master/cutting-inserts/${id}/photo`).then((r) => r.data),
   adjustInsertStock: (id: string, delta: number, reason: string) =>
     api.post(`/master/cutting-inserts/${id}/stock`, { delta, reason }).then((r) => r.data),
 }
+
+export type PhotoEntity = 'tool' | 'insert' | 'vendor'
+export interface RecordPhoto { id: string; filePath: string; fileName: string | null; isMain: boolean; createdAt: string }

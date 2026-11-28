@@ -5,7 +5,8 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AlertTriangle, CircleDot, Layers, PackageOpen, Save } from 'lucide-react'
-import { FormSection, PhotoAfterSaving, PhotoSection } from '@/components/master/CatalogForm'
+import { FormSection, PhotoAfterSaving } from '@/components/master/CatalogForm'
+import { RecordPhotoPanel } from '@/components/shared/PhotoPanel'
 import { FormField } from '@/components/shared/FormField'
 import { Modal } from '@/components/shared/Modal'
 import { Button } from '@/components/ui/button'
@@ -98,6 +99,8 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
 
   return (
     <form onSubmit={handleSubmit((d) => save.mutate(d))} className="space-y-4" noValidate>
+      {/* Fields beside the photos (photos on top on a phone) */}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <fieldset disabled={!editable} className="min-w-0 space-y-4">
         <FormSection icon={Layers} title="Identity" description="Insert code, name, make and grade.">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -156,17 +159,12 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
           </FormSection>
         )}
       </fieldset>
-
-      {editing
-        ? <PhotoSection
-            noun="insert"
-            photo={editing.imageUrl}
-            canEdit={editable}
-            upload={(file) => masterApi.uploadInsertPhoto(editing.id, file)}
-            remove={() => masterApi.removeInsertPhoto(editing.id)}
-            onChanged={refresh}
-          />
-        : <PhotoAfterSaving noun="insert" />}
+      <div className="order-first lg:order-last lg:sticky lg:top-20">
+        {editing
+          ? <RecordPhotoPanel entity="insert" id={editing.id} canEdit={editable} onChanged={refresh} />
+          : <PhotoAfterSaving noun="insert" />}
+      </div>
+      </div>
 
       {editable && (
         <div className="flex flex-wrap items-center justify-between gap-3">

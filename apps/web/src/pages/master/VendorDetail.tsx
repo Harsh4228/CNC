@@ -24,6 +24,8 @@ import { formatDate, formatCurrency, cn } from '@/lib/utils'
 import { ColumnDef } from '@tanstack/react-table'
 import { type FormData, PriorityBadge, RecordPaymentModal, customerValues, schema } from './customer/CustomerParts'
 import { useVendorPurchases, VendorPurchaseTabs, VENDOR_TYPE_LABELS } from './vendor/VendorPurchases'
+import { RecordPhotoPanel } from '@/components/shared/PhotoPanel'
+import { usePermissions } from '@/hooks/usePermissions'
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
@@ -55,6 +57,7 @@ function VendorDetailPage() {
     enabled: !!id,
   })
   const purchases = useVendorPurchases(id)
+  const { can } = usePermissions()
   const { data: ordersRaw , error: tableReadError2, refetch: retryReadTable2 }     = useQuery({ queryKey: ['customer-orders', id],      queryFn: () => masterApi.getCustomerOrders(id),           enabled: !!id })
   const { data: complaintsRaw , error: tableReadError5, refetch: retryReadTable5 } = useQuery({ queryKey: ['customer-complaints', id],  queryFn: () => masterApi.getCustomerComplaints(id),       enabled: !!id })
   const { data: invoicesRaw , error: tableReadError6, refetch: retryReadTable6 }   = useQuery({ queryKey: ['customer-payments', id],    queryFn: () => masterApi.getCustomerPayments(id),         enabled: !!id })
@@ -328,10 +331,12 @@ function VendorDetailPage() {
 
         {/* ── OVERVIEW ── (kept mounted so unsaved detail changes survive switching tabs) */}
         <TabsContent value="overview" forceMount className="mt-4 data-[state=inactive]:hidden">
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {/* The firm's details beside its photos (shop front, products, visiting card…) */}
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="grid gap-4 md:grid-cols-2">
             {/* Details: the fields themselves in edit mode, read-only contact card in view mode */}
             {editing ? (
-            <Card className="md:col-span-2 xl:col-span-4">
+            <Card className="md:col-span-2">
               <CardHeader className="flex flex-row items-center justify-between pb-3">
                 <CardTitle className="text-sm">Vendor Details</CardTitle>
                 <span className="text-xs text-indigo-700">Edit the fields below · saved with <b>Save</b> at the top</span>
@@ -524,6 +529,8 @@ function VendorDetailPage() {
                 </div>
               </CardContent>
             </Card>
+          </div>
+          {id && <RecordPhotoPanel entity="vendor" id={id} canEdit={can('vendors.edit')} className="order-first lg:order-last lg:sticky lg:top-20" />}
           </div>
         </TabsContent>
 

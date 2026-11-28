@@ -540,6 +540,13 @@
       "when": 1795852204758,
       "tag": "0076_machine_carries_shop_cost",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1795858136324,
+      "tag": "0077_record_photos",
+      "breakpoints": true
     }
   ]
 }

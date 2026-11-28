@@ -12,6 +12,7 @@ import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { getFileUrl } from '@/lib/utils'
 import { errorText } from '@/lib/errors'
+import { PhotoPanel } from '@/components/shared/PhotoPanel'
 
 export type ItemPhoto = { id: string; name: string; filePath: string; fileName: string | null; isMain?: boolean }
 
@@ -180,5 +181,29 @@ export function ItemPhotoCell({ itemId, photoPath, photoCount, itemName }: { ite
       </button>
       {open && <ItemPhotoGallery itemId={itemId} open={open} onOpenChange={setOpen} title={itemName ? `Photos — ${itemName}` : undefined} />}
     </span>
+  )
+}
+
+/** The item's photos, large, beside its details (Details tab) */
+export function ItemPhotoPanel({ itemId, canEdit, className }: { itemId: string; canEdit: boolean; className?: string }) {
+  const { photos, isLoading } = useItemPhotos(itemId)
+  const refresh = usePhotoRefresh(itemId)
+  // Main = marked main, else the newest (first)
+  const anyMain = photos.some(p => p.isMain)
+  const panelPhotos = photos.map((p, i) => ({ id: p.id, filePath: p.filePath, name: p.name, isMain: !!p.isMain || (!anyMain && i === 0) }))
+  return (
+    <PhotoPanel title="Photos of the part" photos={panelPhotos} isLoading={isLoading} canEdit={canEdit} className={className}
+      onAdd={async (files) => {
+        try {
+          for (const file of files) {
+            const fd = new FormData()
+            fd.append('name', `Photo – ${file.name.replace(/\.[^.]+$/, '')}`.slice(0, 255))
+            fd.append('file', file)
+            await masterApi.addItemDocument(itemId, fd)
+          }
+        } finally { refresh() }
+      }}
+      onSetMain={async (docId) => { await masterApi.setMainItemPhoto(itemId, docId); refresh() }}
+      onRemove={async (docId) => { await masterApi.deleteItemDocument(itemId, docId); refresh() }} />
   )
 }

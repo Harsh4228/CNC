@@ -30,7 +30,7 @@ import { useEditMode, useEditSection, EDITABLE } from '@/components/shared/EditM
 import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
 import { ItemExtraFields, DuplicateItemWarning, extraPayload, STOCK_SHAPE_LABEL, ScrapSummary, type DrawingWeight } from './ItemExtraFields'
 import { ItemReleaseBar, DrawingConflictsCard } from './ItemQualityCards'
-import { ItemPhotoThumb } from '@/components/master/ItemPhotos'
+import { ItemPhotoPanel } from '@/components/master/ItemPhotos'
 import { ItemNcPrograms, ItemPpapDocuments, ItemProductionHistory } from './itemDetail/ItemRecordTabs'
 
 // ── Item edit schema ──────────────────────────────────────────────────────────
@@ -171,8 +171,6 @@ function ItemDetailPage() {
           breadcrumbs={[{ label: 'Master Data' }, { label: 'Items', href: '/master/items' }, { label: (item as any)?.name ?? '' }]}
           title={(item as any)?.name ?? ''}
           badges={<>
-            {/* The part's photo (Drawings tab → Other documents, or added here) */}
-            {id && <ItemPhotoThumb itemId={id} canAdd={perms.can('items.edit')} size={32} />}
             {(item as any)?.itemType && (
               <Badge variant={(item as any).itemType === 'JOB_WORK' ? 'info' : 'outline'} className="text-xs">
                 {(item as any).itemType === 'JOB_WORK' ? 'Job work' : 'In-house'}
@@ -207,6 +205,8 @@ function ItemDetailPage() {
         {/* Kept mounted (hidden) so unsaved changes survive switching tabs */}
         <TabsContent value="details" forceMount className="mt-4 space-y-4 data-[state=inactive]:hidden">
           {id && <DrawingConflictsCard itemId={id} />}
+          {/* Details beside the part's photos (large; added, made main and removed here) */}
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Item Details</CardTitle>
@@ -361,6 +361,8 @@ function ItemDetailPage() {
             </CardContent>
             )}
           </Card>
+          {id && <ItemPhotoPanel itemId={id} canEdit={perms.can('items.edit')} className="lg:sticky lg:top-20" />}
+          </div>
         </TabsContent>
 
         {/* ── Routing (kept mounted so unsaved step changes survive switching tabs) ── */}

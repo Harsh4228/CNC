@@ -22,6 +22,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { writeAudit } from '@/services/auditLog'
 import { deleteTrackedFile } from '@/platform/uploads'
+import { deleteRecordPhotos } from '@/modules/master/recordPhotos'
 import type { Db } from '@/modules/engineering/drawingLinks'
 import { DOCUMENTS, DOCUMENT_KEYS, planDocumentDelete, planSummary, executeDocumentDelete, type DocumentKey } from './documentDelete'
 
@@ -82,8 +83,8 @@ const itemCleanup: Cleanup = async (tx, id) => {
 }
 
 export const ENTITIES = {
-  customers: { label: 'Customer', table: vendors, idCol: vendors.id, nameCols: { code: vendors.code, name: vendors.name } },
-  vendors: { label: 'Vendor', table: vendors, idCol: vendors.id, nameCols: { code: vendors.code, name: vendors.name } },
+  customers: { label: 'Customer', table: vendors, idCol: vendors.id, nameCols: { code: vendors.code, name: vendors.name }, cleanup: (tx, id) => deleteRecordPhotos(tx, 'vendor', id) },
+  vendors: { label: 'Vendor', table: vendors, idCol: vendors.id, nameCols: { code: vendors.code, name: vendors.name }, cleanup: (tx, id) => deleteRecordPhotos(tx, 'vendor', id) },
   machines: {
     label: 'Machine', table: machines, idCol: machines.id, nameCols: { code: machines.code, name: machines.name },
     cleanup: async (tx, id) => {
@@ -95,8 +96,8 @@ export const ENTITIES = {
   },
   items: { label: 'Item', table: items, idCol: items.id, nameCols: { code: items.code, name: items.name }, cleanup: itemCleanup },
   materials: { label: 'Material', table: materials, idCol: materials.id, nameCols: { code: materials.code, name: materials.name } },
-  tools: { label: 'Tool', table: tools, idCol: tools.id, nameCols: { code: tools.code, name: tools.name } },
-  'cutting-inserts': { label: 'Cutting insert', table: cuttingInserts, idCol: cuttingInserts.id, nameCols: { code: cuttingInserts.code, name: cuttingInserts.name } },
+  tools: { label: 'Tool', table: tools, idCol: tools.id, nameCols: { code: tools.code, name: tools.name }, cleanup: (tx, id) => deleteRecordPhotos(tx, 'tool', id) },
+  'cutting-inserts': { label: 'Cutting insert', table: cuttingInserts, idCol: cuttingInserts.id, nameCols: { code: cuttingInserts.code, name: cuttingInserts.name }, cleanup: (tx, id) => deleteRecordPhotos(tx, 'insert', id) },
   gauges: { label: 'Gauge', table: gauges, idCol: gauges.id, nameCols: { code: gauges.code, name: gauges.name } },
   operations: {
     label: 'Operation', table: operations, idCol: operations.id, nameCols: { code: operations.code, name: operations.name },

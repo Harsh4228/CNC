@@ -5,7 +5,8 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Circle, CircleDot, Drill, Hammer, Layers, Plus, Save, Scissors, Tag, Wrench, type LucideIcon } from 'lucide-react'
-import { FormSection, PhotoAfterSaving, PhotoSection } from '@/components/master/CatalogForm'
+import { FormSection, PhotoAfterSaving } from '@/components/master/CatalogForm'
+import { RecordPhotoPanel } from '@/components/shared/PhotoPanel'
 import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -126,6 +127,8 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
 
   return (
     <form onSubmit={handleSubmit((d) => mutation.mutate(d))} className="space-y-4" noValidate>
+      {/* Fields beside the photos (photos on top on a phone) */}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <fieldset disabled={!editable} className="min-w-0 space-y-4">
         <FormSection icon={Wrench} title="Identity" description="A short code, plus a name people can read.">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -216,17 +219,12 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
           )}
         </FormSection>
       </fieldset>
-
-      {editing
-        ? <PhotoSection
-            noun="tool"
-            photo={editing.imageUrl}
-            canEdit={editable}
-            upload={(file) => masterApi.uploadToolPhoto(editing.id, file)}
-            remove={() => masterApi.removeToolPhoto(editing.id)}
-            onChanged={refresh}
-          />
-        : <PhotoAfterSaving noun="tool" />}
+      <div className="order-first lg:order-last lg:sticky lg:top-20">
+        {editing
+          ? <RecordPhotoPanel entity="tool" id={editing.id} canEdit={editable} onChanged={refresh} />
+          : <PhotoAfterSaving noun="tool" />}
+      </div>
+      </div>
 
       {editable && (
         <div className="flex flex-wrap items-center justify-between gap-3">

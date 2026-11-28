@@ -23,8 +23,10 @@ export const SHOP_COST_CATEGORY_LABEL: Record<string, string> = {
 }
 const FREQUENCY_LABEL: Record<ShopCostFrequency, string> = { DAILY: 'per day', MONTHLY: 'per month', YEARLY: 'per year' }
 
-type Draft = { name: string; category: string; amount: string; frequency: ShopCostFrequency; notes: string }
+type Draft = { name: string; category: string; amount: string; frequency: ShopCostFrequency; notes: string; newCategory?: string }
 const EMPTY: Draft = { name: '', category: 'SALARY', amount: '', frequency: 'MONTHLY', notes: '' }
+/** The "+ Add new category" choice in the list: a box opens for the company's own name */
+const NEW_CATEGORY = '__new__'
 
 const selectCls = 'h-9 w-full rounded-md border bg-background px-2 text-sm'
 
@@ -56,7 +58,11 @@ export default function ShopCosts() {
     void qc.invalidateQueries({ queryKey: ['item-cost'] })
   }
   const errorToast = (e: unknown) => toast({ title: 'Could not save', description: apiMessage(e), variant: 'destructive' })
-  const payload = (d: Draft) => ({ ...d, notes: d.notes.trim() || null })
+  const payload = ({ newCategory, ...d }: Draft) => ({
+    ...d, category: d.category === NEW_CATEGORY ? (newCategory ?? '').trim() : d.category, notes: d.notes.trim() || null,
+  })
+  // The built-in categories, then the company's own ones already used on a cost line
+  const ownCategories = [...new Set(items.map(c => c.category))].filter(c => !(c in SHOP_COST_CATEGORY_LABEL)).sort()
 
   const create = useMutation({
     mutationFn: (d: Draft) => financeApi.createShopCost(payload(d)),
@@ -76,6 +82,7 @@ export default function ShopCosts() {
 
   const days = s?.workingDaysPerMonth ?? 26
   const valid = (d: Draft) => d.name.trim() && Number(d.amount) >= 0 && d.amount !== ''
+    && (d.category !== NEW_CATEGORY || !!d.newCategory?.trim())
 
   const draftRow = (d: Draft, set: (d: Draft) => void, onSave: () => void, onCancel: () => void, saving: boolean) => (
     <tr className="bg-muted/30 align-top">
@@ -83,7 +90,13 @@ export default function ShopCosts() {
       <td className="p-2">
         <select className={selectCls} value={d.category} onChange={e => set({ ...d, category: e.target.value })}>
           {Object.entries(SHOP_COST_CATEGORY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          {ownCategories.map(c => <option key={c} value={c}>{c}</option>)}
+          <option value={NEW_CATEGORY}>+ Add new category…</option>
         </select>
+        {d.category === NEW_CATEGORY && (
+          <Input autoFocus maxLength={30} value={d.newCategory ?? ''} onChange={e => set({ ...d, newCategory: e.target.value })}
+            placeholder="New category, e.g. Security" className="mt-1 h-9" />
+        )}
       </td>
       <td className="p-2">
         <div className="flex gap-1">
