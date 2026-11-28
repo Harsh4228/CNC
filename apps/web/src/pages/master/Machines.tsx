@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Eye, Edit, MoreHorizontal, Trash2, Tags } from 'lucide-react'
+import { Plus, Eye, Edit, MoreHorizontal, Trash2, Tags, LayoutGrid, List } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -23,6 +23,9 @@ import { PasswordConfirmDialog } from '@/components/shared/PasswordConfirmDialog
 import { toast } from '@/components/ui/use-toast'
 import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 import { MachineTypesDialog } from './MachineTypesDialog'
+import { MachineCards } from './MachineCards'
+
+const VIEW_KEY = 'machines.view'
 
 type Tab = 'machines' | 'rates' | 'cost-heads'
 
@@ -40,6 +43,24 @@ export default function Machines() {
   const [searchParams, setSearchParams] = useSearchParams()
   const costHeadsRef = useRef<CostHeadsPanelHandle>(null)
   const [typesOpen, setTypesOpen] = useState(false)
+  // Cards (default) or the table (export, column filters, bulk delete); remembered on this browser
+  const [view, setViewState] = useState<'cards' | 'table'>(() => {
+    try { return localStorage.getItem(VIEW_KEY) === 'table' ? 'table' : 'cards' } catch { return 'cards' }
+  })
+  const setView = (v: 'cards' | 'table') => {
+    setViewState(v)
+    try { localStorage.setItem(VIEW_KEY, v) } catch { /* private window: not remembered */ }
+  }
+  const viewSwitch = (
+    <div className="inline-flex rounded-md border p-0.5" role="group" aria-label="Show machines as">
+      {(['cards', 'table'] as const).map((v) => (
+        <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
+          className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-sm ${view === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}>
+          {v === 'cards' ? <LayoutGrid className="h-4 w-4" /> : <List className="h-4 w-4" />}{v === 'cards' ? 'Cards' : 'Table'}
+        </button>
+      ))}
+    </div>
+  )
 
   // Cost heads are cost data: the tab is only offered to cost roles (backend enforces the same)
   const showCostHeads = canAccess('master/cost-heads')
@@ -100,7 +121,9 @@ export default function Machines() {
       : { title: `${m.code} deactivated`, description: 'It has production or maintenance history, so it was kept (inactive) to keep those records right.' })
   }
 
-  const machinesTable = (
+  const machinesTable = view === 'cards' ? (
+    <MachineCards canDelete={can('machines.delete')} onDelete={setDeleting} />
+  ) : (
     <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Machine>(params => masterApi.getMachines({ ...params }))}
       columns={showRate ? columns : columns.filter((c) => (c as { accessorKey?: string }).accessorKey !== 'hourlyRate')}
       data={data?.items || []}
@@ -117,6 +140,7 @@ export default function Machines() {
   const headerAction = tab === 'rates' ? undefined : tab === 'cost-heads'
     ? <Button onClick={() => costHeadsRef.current?.openCreate()}><Plus className="mr-2 h-4 w-4" />New Cost Head</Button>
     : <div className="flex flex-wrap gap-2">
+        {viewSwitch}
         {can('machines.edit') && <Button variant="outline" onClick={() => setTypesOpen(true)}><Tags className="mr-2 h-4 w-4" />Machine types</Button>}
         <MasterImportButton master="machines" />
         <Button onClick={() => navigate('/master/machines/new')}><Plus className="mr-2 h-4 w-4" />New Machine</Button>

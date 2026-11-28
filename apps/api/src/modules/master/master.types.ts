@@ -116,7 +116,7 @@ export const employeeCols = {
 
 export const machineListCols = {
   id: machines.id, code: machines.code, name: machines.name, machineType: machines.machineType,
-  controlType: machines.controlType, manufacturer: machines.manufacturer, location: machines.location,
+  controlType: machines.controlType, manufacturer: machines.manufacturer, model: machines.model, location: machines.location,
   currentStatus: machines.currentStatus, hourlyRate: machines.hourlyRate, isActive: machines.isActive,
   carriesShopCost: machines.carriesShopCost,
   // Routing pockets and work order machines follow it
