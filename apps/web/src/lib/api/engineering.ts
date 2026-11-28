@@ -62,7 +62,7 @@ export const engineeringApi = {
     api.post(`/engineering/drawings/revisions/${revisionId}/read-casting`, {}, NO_RETRY).then((r) => r.data as AiJobStart),
   /** Deletes a revision uploaded by mistake (refused once approved or used on a quote / order) */
   deleteDrawingRevision: (revisionId: string) =>
-    api.delete(`/engineering/drawings/revisions/${revisionId}`).then((r) => r.data as { message?: string; data: { drawingDeleted: boolean } }),
+    api.delete(`/engineering/drawings/revisions/${revisionId}`).then((r) => r.data as { drawingDeleted: boolean; currentRevision: string | null }),
   /** Package link: the casting / forging revision a finish revision is made from (null = none) */
   setRevisionCasting: (revisionId: string, castingRevisionId: string | null) =>
     api.put(`/engineering/drawings/revisions/${revisionId}/casting`, { castingRevisionId }).then((r) => r.data),
@@ -91,6 +91,10 @@ export const engineeringApi = {
     api.get(`/engineering/drawings/revisions/${revId}/extraction`).then((r) => r.data),
   createDimension: (revId: string, data: Record<string, unknown>) =>
     api.post(`/engineering/drawings/revisions/${revId}/dimensions`, data).then((r) => r.data),
+  /** Several dimensions onto one routing step (null = off their step): linked and added to the step's checks */
+  assignDimensions: (revisionId: string, dimensionIds: string[], routingOperationId: string | null) =>
+    api.post(`/engineering/drawings/revisions/${revisionId}/dimensions/assign`, { dimensionIds, routingOperationId })
+      .then((r) => r.data as { linked: number; checksAdded: number }),
   updateDimension: (dimId: string, data: Record<string, unknown>) =>
     api.put(`/engineering/drawings/dimensions/${dimId}`, data).then((r) => r.data),
   deleteDimension: (dimId: string) =>

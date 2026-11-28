@@ -14,7 +14,7 @@ import { planProcessForRevision, loadRevision, assertPlanSource, dimensionColumn
 import type { ConfirmPlanBody } from '../engineering.types'
 import { resolvePlanTools } from '../planTools'
 import { stepFieldsFor, workTypeOf } from '@/modules/master/stepWork'
-import { pickGauge } from '../planGauges'
+import { checkRowFor } from '../planGauges'
 import type { PreviousStep } from '../flow/planning'
 
 export const processPlanController = {
@@ -131,37 +131,14 @@ export const processPlanController = {
         // Inspection plan per operation: every inspected dimension with its limits, instrument and gauge
         const linked = await tx.select(dimensionColumns).from(drawingDimensions)
           .where(and(eq(drawingDimensions.revisionId, revisionId), inArray(drawingDimensions.routingOperationId, inserted.map(o => o.id))))
-        const toNumber = (v: string | null) => (v != null && v.trim() !== '' && !isNaN(parseFloat(v)) ? parseFloat(v) : null)
         const gaugeMaster = await tx.select({ id: gauges.id, code: gauges.code, name: gauges.name, gaugeType: gauges.gaugeType, rangeMin: gauges.rangeMin, rangeMax: gauges.rangeMax, calibrationStatus: gauges.calibrationStatus })
           .from(gauges).where(eq(gauges.isActive, true))
-        const fmt = (v: number) => String(+v.toFixed(5))
         const gaugeRows = linked
           .filter(d => d.limitType !== 'REF')
           .sort(balloonOrder)
           .map(d => {
-            const opIdx = inserted.findIndex(o => o.id === d.routingOperationId)
-            const op = body.operations[opIdx]
-            const upper = toNumber(d.upperLimit)
-            const lower = toNumber(d.lowerLimit)
-            // A size given as limits (Ø4.804-4.808) has no nominal: the middle of the limits, ± half the band
-            // A thread is checked GO / NO-GO: no number to measure ("6-15/16" is not a size of 6)
-            const nominal = d.dimensionType === 'THREAD' ? null
-              : toNumber(d.nominalValue) ?? (upper != null && lower != null ? (upper + lower) / 2 : null)
-            const freq = op.qualityCheckType === '100%' || d.isCritical ? '1' : op.inspectionFrequency ? String(op.inspectionFrequency) : null
-            return {
-              routingOperationId: d.routingOperationId!,
-              gaugeId: d.gaugeId ?? pickGauge(d, gaugeMaster),
-              // Quantity in the parameter so the inspector checks every one of the identical features
-              parameter: `${d.balloonNo ? `#${d.balloonNo} ` : ''}${d.quantity > 1 ? `${d.quantity}X ` : ''}${d.dimensionName}${d.featureDescription ? ` — ${d.featureDescription}` : ''}`.slice(0, 255),
-              // In the drawing's own unit (the row's unit says which) — an inch drawing is checked in inches
-              nominalMm: nominal != null ? fmt(nominal) : null,
-              tolerancePlusMm: nominal != null && upper != null ? fmt(upper - nominal) : null,
-              toleranceMinusMm: nominal != null && lower != null ? fmt(nominal - lower) : null,
-              unit: d.unit.slice(0, 20),
-              checkFrequency: freq,
-              notes: [d.measuringInstrument, d.limitType === 'MIN' ? `min ${d.lowerLimit}` : d.limitType === 'MAX' ? `max ${d.upperLimit}` : null, d.isCritical ? 'CRITICAL' : null]
-                .filter(Boolean).join(' · ') || null,
-            }
+            const op = body.operations[inserted.findIndex(o => o.id === d.routingOperationId)]
+            return { routingOperationId: d.routingOperationId!, ...checkRowFor(d, { qualityCheckType: op.qualityCheckType, inspectionFrequency: op.inspectionFrequency ?? null }, gaugeMaster) }
           })
         if (gaugeRows.length) await tx.insert(operationGauges).values(gaugeRows)
         return { routingId: routing.id, createdTools: planTools.created }

@@ -57,3 +57,38 @@ export const pickGauge = (d: DimForGauge, gauges: GaugeRow[]): string | null => 
   if (['LINEAR', 'DIAMETER', 'RADIUS', 'DEPTH', 'LENGTH'].includes(d.dimensionType)) return match(/vernier|calip|calliper/i)[0]?.id ?? null
   return null
 }
+
+/** A linked drawing dimension as it comes from the database (the fields its inspection row needs) */
+export interface DimForCheck extends DimForGauge {
+  balloonNo: string | null; quantity: number; featureDescription: string | null; limitType: string | null
+  isCritical: boolean; gaugeId: string | null
+}
+
+/** What the step's check list calls this dimension ("#12 2X Ø6.35 — bore") — also how its row is found again */
+export const checkParameter = (d: Pick<DimForCheck, 'balloonNo' | 'quantity' | 'dimensionName' | 'featureDescription'>) =>
+  `${d.balloonNo ? `#${d.balloonNo} ` : ''}${d.quantity > 1 ? `${d.quantity}X ` : ''}${d.dimensionName}${d.featureDescription ? ` — ${d.featureDescription}` : ''}`.slice(0, 255)
+
+/**
+ * The inspection row of a step for one drawing dimension: limits in the drawing's own unit, the gauge from the master,
+ * how often (every piece for a critical size or a 100% step).
+ */
+export const checkRowFor = (d: DimForCheck, step: { qualityCheckType: string | null; inspectionFrequency: number | null }, gaugeMaster: GaugeRow[]) => {
+  const upper = n(d.upperLimit)
+  const lower = n(d.lowerLimit)
+  // A size given as limits (Ø4.804-4.808) has no nominal: the middle of the limits, ± half the band
+  // A thread is checked GO / NO-GO: no number to measure ("6-15/16" is not a size of 6)
+  const nominal = d.dimensionType === 'THREAD' ? null : n(d.nominalValue) ?? (upper != null && lower != null ? (upper + lower) / 2 : null)
+  const fmt = (v: number) => String(+v.toFixed(5))
+  return {
+    gaugeId: d.gaugeId ?? pickGauge(d, gaugeMaster),
+    // Quantity in the parameter so the inspector checks every one of the identical features
+    parameter: checkParameter(d),
+    nominalMm: nominal != null ? fmt(nominal) : null,
+    tolerancePlusMm: nominal != null && upper != null ? fmt(upper - nominal) : null,
+    toleranceMinusMm: nominal != null && lower != null ? fmt(nominal - lower) : null,
+    unit: d.unit.slice(0, 20),
+    checkFrequency: step.qualityCheckType === '100%' || d.isCritical ? '1' : step.inspectionFrequency ? String(step.inspectionFrequency) : null,
+    notes: [d.measuringInstrument, d.limitType === 'MIN' ? `min ${d.lowerLimit}` : d.limitType === 'MAX' ? `max ${d.upperLimit}` : null, d.isCritical ? 'CRITICAL' : null]
+      .filter(Boolean).join(' · ') || null,
+  }
+}

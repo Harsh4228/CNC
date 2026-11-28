@@ -202,49 +202,106 @@ export function DimensionLinksCard({ itemId, ops }: { itemId: string; ops: any[]
   const dims: any[] = [...(ext?.dimensions ?? [])].sort((a, b) =>
     String(a.balloonNo ?? '~').localeCompare(String(b.balloonNo ?? '~'), undefined, { numeric: true }))
 
-  const link = useMutation({
-    mutationFn: ({ dimId, opId }: { dimId: string; opId: string | null }) => engineeringApi.updateDimension(dimId, { routingOperationId: opId }),
-    onSuccess: () => {
+  // Edit: tick dimensions, pick the setup, "Add" — they are linked and become that step's checks
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [target, setTarget] = useState('')
+  const [show, setShow] = useState<string>('ALL') // ALL | NONE (not linked) | a step id
+  const [tall, setTall] = useState(false)
+
+  const assign = useMutation({
+    mutationFn: ({ ids, opId }: { ids: string[]; opId: string | null }) => engineeringApi.assignDimensions(revId!, ids, opId),
+    onSuccess: (r, v) => {
       qc.invalidateQueries({ queryKey: ['item-dimensions', revId] })
       qc.invalidateQueries({ queryKey: ['routing-full-bulk'] })
+      setPicked(new Set())
+      const op = ops.find(o => o.id === v.opId)
+      toast({
+        title: op ? `${r.linked} dimension${r.linked === 1 ? '' : 's'} added to Op ${op.sequence}` : `${r.linked} dimension${r.linked === 1 ? '' : 's'} taken off their step`,
+        description: op ? `${r.checksAdded} check${r.checksAdded === 1 ? '' : 's'} added to its Quality tab.` : undefined,
+      })
     },
     onError: (e) => toast({ title: 'Could not link', description: errMsg(e), variant: 'destructive' }),
   })
 
   if (!revId || !dims.length || !ops.length) return null
   const linked = dims.filter(d => d.routingOperationId).length
+  const opLabel = (o: any) => `Op ${o.sequence} — ${o.operation?.name ?? '?'}${o.machineType ? ` (${o.machineType})` : ''}`
+  const shown = dims.filter(d => show === 'ALL' || (show === 'NONE' ? !d.routingOperationId : d.routingOperationId === show))
+  const allShownPicked = shown.length > 0 && shown.every(d => picked.has(d.id))
+  const toggle = (id: string) => setPicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const toggleAll = () => setPicked(prev => {
+    const n = new Set(prev)
+    for (const d of shown) { if (allShownPicked) n.delete(d.id); else n.add(d.id) }
+    return n
+  })
+  const countOn = (id: string) => dims.filter(d => d.routingOperationId === id).length
+
   return (
     <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-base">
+      <CardHeader className="space-y-2 pb-2">
+        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
           <Link2 className="h-4 w-4" />Dimensions → operations
           <Badge variant={linked === dims.length ? 'success' : 'warning'} className="text-xs">{linked}/{dims.length} linked</Badge>
+          <div className="ml-auto flex items-center gap-2 text-xs font-normal">
+            <select value={show} onChange={e => setShow(e.target.value)} className="h-7 rounded-md border bg-background px-1 text-xs" title="Which dimensions to show">
+              <option value="ALL">All dimensions ({dims.length})</option>
+              <option value="NONE">Not linked ({dims.length - linked})</option>
+              {ops.map(o => <option key={o.id} value={o.id}>{opLabel(o)} ({countOn(o.id)})</option>)}
+            </select>
+            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setTall(v => !v)}>{tall ? 'Shorter list' : 'Show all rows'}</Button>
+          </div>
         </CardTitle>
+        {editing && (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs">
+            <span className="font-medium">{picked.size ? `${picked.size} ticked —` : 'Tick dimensions below, then'}</span>
+            <span className="text-muted-foreground">add to</span>
+            <select value={target} onChange={e => setTarget(e.target.value)} className={`h-7 max-w-[260px] rounded-md border px-1 text-xs ${EDITABLE}`}>
+              <option value="">— choose the setup —</option>
+              {ops.map(o => <option key={o.id} value={o.id}>{opLabel(o)}</option>)}
+            </select>
+            <Button size="sm" className="h-7 text-xs" disabled={!picked.size || !target || assign.isPending}
+              onClick={() => assign.mutate({ ids: [...picked], opId: target })}>
+              Add {picked.size || ''} to setup
+            </Button>
+            <Button size="sm" variant="outline" className="h-7 text-xs" disabled={!picked.size || assign.isPending}
+              onClick={() => assign.mutate({ ids: [...picked], opId: null })}>
+              Take off their setup
+            </Button>
+            <span className="text-muted-foreground">Each one becomes a check on that setup's Quality tab (limits, gauge, how often).</span>
+          </div>
+        )}
       </CardHeader>
       <CardContent className="p-0">
-        <div className="max-h-96 overflow-auto">
+        <div className={tall ? '' : 'max-h-96 overflow-auto'}>
           <table className="w-full text-xs">
             <thead className="sticky top-0 bg-muted"><tr className="text-left text-muted-foreground">
+              {editing && (
+                <th className="w-8 px-3 py-1.5">
+                  <input type="checkbox" checked={allShownPicked} onChange={toggleAll} title="Tick every dimension shown" />
+                </th>
+              )}
               <th className="px-3 py-1.5 font-medium">Bal</th>
               <th className="px-3 py-1.5 font-medium">Dimension</th>
               <th className="px-3 py-1.5 font-medium">Nominal / tolerance</th>
               <th className="px-3 py-1.5 font-medium">Made / checked in</th>
             </tr></thead>
             <tbody className="divide-y">
-              {dims.map(d => {
+              {shown.map(d => {
                 const op = ops.find(o => o.id === d.routingOperationId)
                 return (
-                  <tr key={d.id} className={d.isCritical ? 'bg-amber-50/40' : ''}>
+                  <tr key={d.id} className={`${picked.has(d.id) ? 'bg-primary/5' : d.isCritical ? 'bg-amber-50/40' : ''} ${editing ? 'cursor-pointer' : ''}`}
+                    onClick={editing ? (e) => { if (!(e.target as HTMLElement).closest('select,input')) toggle(d.id) } : undefined}>
+                    {editing && <td className="px-3 py-1.5"><input type="checkbox" checked={picked.has(d.id)} onChange={() => toggle(d.id)} /></td>}
                     <td className="px-3 py-1.5 font-mono font-semibold">{d.balloonNo ?? '—'}{d.isCritical && <span className="ml-1 text-amber-500">★</span>}</td>
                     <td className="px-3 py-1.5">{d.dimensionName}</td>
-                    <td className="px-3 py-1.5 font-mono">{d.nominalValue ?? ''} {d.toleranceText ?? ''}</td>
+                    <td className="px-3 py-1.5 font-mono">{d.nominalValue ?? ''} {d.toleranceText ?? ''}{d.unit && d.unit !== 'mm' ? <span className="ml-1 text-muted-foreground">{d.unit}</span> : null}</td>
                     <td className="px-3 py-1.5">
                       {editing ? (
-                        <select value={d.routingOperationId ?? ''} disabled={link.isPending}
-                          onChange={e => link.mutate({ dimId: d.id, opId: e.target.value || null })}
+                        <select value={d.routingOperationId ?? ''} disabled={assign.isPending}
+                          onChange={e => assign.mutate({ ids: [d.id], opId: e.target.value || null })}
                           className={`h-7 max-w-[240px] rounded-md border px-1 text-xs ${EDITABLE}`}>
                           <option value="">— not linked —</option>
-                          {ops.map(o => <option key={o.id} value={o.id}>Op {o.sequence} — {o.operation?.name ?? '?'}{o.machineType ? ` (${o.machineType})` : ''}</option>)}
+                          {ops.map(o => <option key={o.id} value={o.id}>{opLabel(o)}</option>)}
                         </select>
                       ) : op
                         ? <span>Op {op.sequence} — {op.operation?.name ?? '?'}</span>
@@ -253,6 +310,7 @@ export function DimensionLinksCard({ itemId, ops }: { itemId: string; ops: any[]
                   </tr>
                 )
               })}
+              {!shown.length && <tr><td colSpan={editing ? 5 : 4} className="px-3 py-4 text-center text-muted-foreground">No dimension here.</td></tr>}
             </tbody>
           </table>
         </div>

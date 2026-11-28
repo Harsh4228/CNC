@@ -94,7 +94,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
   const [deletingRev, setDeletingRev] = useState<{ id: string; label: string } | null>(null)
   const deleteRev = useMutation({
     mutationFn: (revId: string) => engineeringApi.deleteDrawingRevision(revId),
-    onSuccess: (res) => { refresh(); setDeletingRev(null); toast({ title: res?.message ?? 'Revision deleted' }) },
+    onSuccess: (res) => { refresh(); setDeletingRev(null); toast({ title: res?.drawingDeleted ? 'Revision deleted — the drawing had no other revision, so it is removed too' : `Revision deleted${res?.currentRevision ? ` — Rev ${res.currentRevision} is current again` : ''}` }) },
     onError: (e: unknown) => { setDeletingRev(null); onError(e) },
   })
   const approve = useMutation({

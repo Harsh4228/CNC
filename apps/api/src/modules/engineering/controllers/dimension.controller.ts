@@ -7,6 +7,7 @@ import { createDimension, updateDimension, deleteDimension } from '../engineerin
 import { verifyDimensions, unverifyDimensions } from '../drawingQuality'
 import { buildDimensionTemplate, importDimensions } from '../dimensionExcel'
 import { saveDimensionBatch } from '../dimensionBatch'
+import { assignDimensions } from '../dimensionAssign'
 
 export const dimensionController = {
   /** Entered by a person → counts as verified. */
@@ -35,6 +36,15 @@ export const dimensionController = {
     try {
       const result = await saveDimensionBatch(req.params.revId, req.body, req.user!.userId)
       success(res, result, 'Dimensions saved')
+    } catch (err) { next(err) }
+  },
+
+  /** Routing tab: several dimensions onto one step — linked and added to its checks */
+  assign: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { dimensionIds, routingOperationId } = req.body as { dimensionIds: string[]; routingOperationId: string | null }
+      const result = await assignDimensions(req.params.revId, dimensionIds, routingOperationId)
+      success(res, result, routingOperationId ? `${result.linked} dimension(s) added to the step` : `${result.linked} dimension(s) taken off their step`)
     } catch (err) { next(err) }
   },
 
