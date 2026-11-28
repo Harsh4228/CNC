@@ -31,9 +31,10 @@ type State = 'done' | 'current' | 'open' | 'locked'
 /**
  * "Set up your workspace": every step a shop needs before its first job, one after another in the order of the user
  * guide. Each step turns green by itself when its data exists (the API checks). Only the current step can be
- * started; the steps after it unlock in turn. The card stays on the dashboard until every required step is done.
+ * started; the steps after it unlock in turn. Shown in the dashboard's "Getting started" panel (GettingStarted.tsx)
+ * until every required step is done. Null for users who cannot change company settings.
  */
-export function SetupChecklist() {
+export function useSetupStatus() {
   const { can } = usePermissions()
   const allowed = can('admin.settings')
   const { data } = useQuery({
@@ -42,13 +43,11 @@ export function SetupChecklist() {
     enabled: allowed,
     staleTime: 60_000,
   })
-
-  if (!allowed || !data || data.done === data.total) return null
-  return <SetupChecklistView data={data} />
+  return allowed ? data ?? null : null
 }
 
-/** The card itself, from the API's answer */
-export function SetupChecklistView({ data }: { data: SetupStatus }) {
+/** The steps, from the API's answer; `bare` inside a panel that has its own title */
+export function SetupChecklistView({ data, bare }: { data: SetupStatus; bare?: boolean }) {
   const currentIdx = data.steps.findIndex((s) => !s.done && !s.optional)
   const current = data.steps[currentIdx]
   const stateOf = (s: SetupStep, i: number): State =>
@@ -80,9 +79,9 @@ export function SetupChecklistView({ data }: { data: SetupStatus }) {
   )
 
   return (
-    <section aria-labelledby="setup-title" className="rounded-xl border bg-card p-4">
+    <section aria-labelledby="setup-title" className={bare ? undefined : 'rounded-xl border bg-card p-4'}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h2 id="setup-title" className="font-semibold">Set up your workspace</h2>
+        <h2 id="setup-title" className={bare ? 'sr-only' : 'font-semibold'}>Set up your workspace</h2>
         <div className="flex min-w-[10rem] flex-1 items-center gap-3">
           <Progress value={(data.done / data.total) * 100} className="h-2 flex-1" />
           <span className="shrink-0 text-sm font-medium tabular-nums">{data.done} of {data.total} done</span>

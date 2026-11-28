@@ -22,8 +22,7 @@ import { ACTIVITY_LABEL } from '@/components/shopfloor/task/taskUi'
 import type { ActivityType, ShopOverhead } from '@/types'
 import type { MachineLiveSnapshot } from '@/types/production'
 import { formatCurrency, formatDate, cn } from '@/lib/utils'
-import { SetupChecklist } from '@/components/dashboard/SetupChecklist'
-import { FirstWeekChecklist } from '@/components/dashboard/FirstWeekChecklist'
+import { GettingStarted } from '@/components/dashboard/GettingStarted'
 
 interface Management {
   activeWorkOrders: number
@@ -122,6 +121,8 @@ export default function ManagementDashboard() {
         breadcrumbs={[{ label: 'Dashboard' }]}
         actions={
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            {/* Set-up and first-week steps: a small button that opens them (not a card taking the page) */}
+            <GettingStarted />
             <span className="hidden items-center gap-1.5 sm:flex">
               <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" /></span>
               Live · updated {dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'}
@@ -133,8 +134,6 @@ export default function ManagementDashboard() {
         }
       />
 
-      <SetupChecklist />
-      <FirstWeekChecklist />
 
       {isError && !data && (
         <div role="alert" className="rounded-lg border border-destructive/30 p-4">

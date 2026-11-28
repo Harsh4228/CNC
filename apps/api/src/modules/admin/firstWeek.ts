@@ -41,7 +41,7 @@ export const firstWeekStatus = async () => {
   ])
   const v = (k: string) => videos[k] ?? null
   const steps: FirstWeekStep[] = [
-    { key: 'quote', label: 'Send a quotation', hint: 'Material on full input weight, machine time and overhead in ₹', href: '/sales/quotations', done: quote, videoUrl: v('quote') },
+    { key: 'quote', label: 'Send a quotation', hint: 'Material on full input weight and machine time (machine rates include shop cost)', href: '/sales/quotations', done: quote, videoUrl: v('quote') },
     { key: 'order', label: 'Book a sales order', hint: 'From the accepted quotation', href: '/sales/orders', done: order, videoUrl: v('order') },
     { key: 'workorder', label: 'Release a work order', hint: 'Issue material and release: job cards and tasks are made', href: '/production/work-orders', done: wo, videoUrl: v('workorder') },
     { key: 'tablet', label: 'Run a job on the tablet', hint: operators ? 'An operator signs in with machine PIN + own PIN and starts the task' : 'Add an operator with a tablet PIN first (HR → Employees)', href: '/shopfloor', done: tablet, videoUrl: v('tablet') },
