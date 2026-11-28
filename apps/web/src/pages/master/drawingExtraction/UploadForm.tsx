@@ -12,6 +12,7 @@ import { AiProgress } from '@/components/shared/AiProgress'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, runAiJob } from '@/lib/api'
 import { errMsg } from './helpers'
+import { FileViewer, ViewChosenFile } from '@/components/shared/FileViewer'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -177,7 +178,11 @@ export function UploadForm({ itemId, drawingId, newDrawing, title, defaultRevisi
     },
   })
   const castingMode = watch('castingMode')
-  const needsCastingFile = castingMode === 'CHANGED' || castingMode === 'ADD'
+  const showCastingFile = castingMode === 'CHANGED' || castingMode === 'ADD'
+  // A new casting revision needs its file; a first casting drawing is optional — its drawing no is asked only
+  // when its file is chosen
+  const castingChosen = !!watch('castingFile')?.[0]
+  const [viewing, setViewing] = useState<File | null>(null)
   const { mutation, phase, elapsed } = useUploadAndExtract(itemId, { drawingId, newDrawing, drawingType, kind, casting }, (res) => { reset(); onDone?.(res) })
   const accept = kind === 'FINISH' ? '.pdf,.png,.jpg,.jpeg,.webp' : '.pdf,.png,.jpg,.jpeg,.webp,.dxf,.dwg'
 
@@ -195,8 +200,8 @@ export function UploadForm({ itemId, drawingId, newDrawing, title, defaultRevisi
       {/* Every new drawing (first or additional) needs its drawing no; a revision keeps the drawing's */}
       {!drawingId && (
         <div className="grid grid-cols-2 gap-3">
-          <FormField label="Drawing No." required hint="Unique; shown on quotes and job cards">
-            <Input {...register('drawingNo')} placeholder="e.g. MC-198" className="h-8 text-sm" />
+          <FormField label="Drawing No." required hint="Unique; shown on quotes and job cards" error={errors.drawingNo?.message}>
+            <Input {...register('drawingNo', { validate: v => !!drawingId || !!v.trim() || 'Enter the drawing no' })} placeholder="e.g. MC-198" className="h-8 text-sm" />
           </FormField>
           <FormField label="Drawing title" hint="e.g. Casting drawing, Machining drawing">
             <Input {...register('title')} className="h-8 text-sm" />
@@ -209,10 +214,12 @@ export function UploadForm({ itemId, drawingId, newDrawing, title, defaultRevisi
         </FormField>
         <FormField label={kind === 'FINISH' ? 'Drawing File (PDF / PNG / JPG)' : 'Drawing File (PDF / image / DXF / DWG)'} required error={errors.file?.message as string | undefined}>
           <Input type="file" accept={accept} {...register('file', { required: 'Choose the drawing file' })} className="h-8 text-sm" />
+          <ViewChosenFile file={watch('file')?.[0]} onView={setViewing} />
         </FormField>
       </div>
       <FormField label="3D model of this revision (optional)" hint="STEP, IGES, STL, Parasolid, SolidWorks… — kept with this revision">
         <Input type="file" accept={MODEL_3D_ACCEPT} {...register('model')} className="h-8 text-sm" />
+        <ViewChosenFile file={watch('model')?.[0]} onView={setViewing} />
       </FormField>
       {kind === 'FINISH' && casting !== undefined && (
         <fieldset className="space-y-2 rounded-md border p-3">
@@ -227,27 +234,29 @@ export function UploadForm({ itemId, drawingId, newDrawing, title, defaultRevisi
               </label>
             ))}
           </div>
-          {needsCastingFile && (
+          {showCastingFile && (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {castingMode === 'ADD' && (
-                <FormField label="Casting drawing no" required error={errors.castingNo?.message}>
-                  <Input {...register('castingNo', { validate: v => castingMode !== 'ADD' || !!v.trim() || 'Enter the casting drawing no' })} placeholder="As printed" className="h-8 text-sm" />
+                <FormField label="Casting drawing no" required={castingChosen} hint={castingChosen ? undefined : 'Needed once a casting file is chosen'} error={errors.castingNo?.message}>
+                  <Input {...register('castingNo', { validate: v => castingMode !== 'ADD' || !castingChosen || !!v.trim() || 'Enter the casting drawing no' })} placeholder="As printed" className="h-8 text-sm" />
                 </FormField>
               )}
               <FormField label={castingMode === 'CHANGED' ? `New revision of ${casting?.drawingNo ?? ''}` : 'Revision'}>
                 <Input {...register('castingRevision')} className="h-8 text-sm" />
               </FormField>
-              <FormField label="Casting drawing file" required className={castingMode === 'CHANGED' ? 'col-span-2' : ''} error={errors.castingFile?.message as string | undefined}>
-                <Input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.dxf,.dwg" {...register('castingFile', { validate: v => !needsCastingFile || !!v?.[0] || 'Choose the casting drawing file' })} className="h-8 text-sm" />
+              <FormField label="Casting drawing file" required={castingMode === 'CHANGED'} className={castingMode === 'CHANGED' ? 'col-span-2' : ''} error={errors.castingFile?.message as string | undefined}>
+                <Input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.dxf,.dwg" {...register('castingFile', { validate: v => castingMode !== 'CHANGED' || !!v?.[0] || 'Choose the casting drawing file' })} className="h-8 text-sm" />
+                <ViewChosenFile file={watch('castingFile')?.[0]} onView={setViewing} />
               </FormField>
             </div>
           )}
-          {needsCastingFile && <p className="text-xs text-muted-foreground">It is read too — weight and material are compared with the item.</p>}
+          {showCastingFile && <p className="text-xs text-muted-foreground">It is read too — weight and material are compared with the item.</p>}
         </fieldset>
       )}
       <FormField label="Change Notes">
         <Textarea {...register('changeNotes')} rows={2} placeholder="What changed in this revision?" className="text-sm" />
       </FormField>
+      <FileViewer source={viewing ? { name: viewing.name, file: viewing } : null} onClose={() => setViewing(null)} />
       <div className="flex gap-2 justify-end">
         {onCancel && <Button variant="outline" size="sm" onClick={() => { onCancel(); reset() }}>Cancel</Button>}
         <Button size="sm" onClick={handleSubmit(d => mutation.mutate(d))} disabled={mutation.isPending}>

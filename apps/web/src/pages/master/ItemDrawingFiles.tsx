@@ -18,6 +18,7 @@ import { engineeringApi, masterApi } from '@/lib/api'
 import { formatDate, getFileUrl } from '@/lib/utils'
 import { UploadForm } from './DrawingExtractionPanel'
 import { Modal } from '@/components/shared/Modal'
+import { FileViewer, ViewFileLink, type ViewSource } from '@/components/shared/FileViewer'
 import { type Dialog, DrawingCard, FINISH_TYPES, type ItemDocument, LEGACY_DOC_TYPES, type PackageDrawing, type Revision, errMsg } from './drawingFiles/DrawingCard'
 import { AddDocumentForm, CastingCheckPanel, CastingForRevision } from './drawingFiles/CastingParts'
 import { AddPhotosButton, isImageFile } from '@/components/master/ItemPhotos'
@@ -34,6 +35,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
   const [dialog, setDialog] = useState<Dialog | null>(null)
   // A casting drawing / revision just uploaded: read it and compare weight / material with the item
   const [castingCheck, setCastingCheck] = useState<{ revisionId: string; label: string } | null>(null)
+  const [viewing, setViewing] = useState<ViewSource | null>(null)
   const close = () => setDialog(null)
 
   const { data: drawings = [], isLoading } = useQuery({
@@ -109,9 +111,11 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
     onError,
   })
 
-  const link = (path: string | null | undefined, label: ReactNode, icon: ReactNode) => path
-    ? <a href={getFileUrl(path) ?? undefined} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">{icon}{label}</a>
-    : null
+  // Drawings, casting drawings and 3D models open in the viewer on this page (FileViewer), not in a new tab
+  const link = (path: string | null | undefined, label: ReactNode, icon: ReactNode) => {
+    const url = getFileUrl(path)
+    return path && url ? <ViewFileLink path={path} url={url} label={label} icon={icon} onView={setViewing} /> : null
+  }
   const dash = <span className="text-muted-foreground">—</span>
 
   if (isLoading) return <MachineLoader label="Loading drawings..." size="sm" />
@@ -184,7 +188,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
                   id: 'modelFilePath', header: "3D model", accessorFn: (r) => r?.modelFilePath ? 'Replace' : 'Attach', cell: ({ row: tableRow }) => {
                       const r = tableRow.original;
                       return <div className="px-3 py-2.5"><div className="flex flex-col items-start gap-1">
-                                  {link(r.modelFilePath, 'Download', <Box className="h-3.5 w-3.5"/>) ?? dash}
+                                  {link(r.modelFilePath, 'View', <Box className="h-3.5 w-3.5"/>) ?? dash}
                                   {editing && (<label className="cursor-pointer text-xs text-primary hover:underline">
                                       {r.modelFilePath ? 'Replace' : 'Attach'}
                                       <input type="file" className="hidden" accept={MODEL_3D_ACCEPT} onChange={e => { const f = e.target.files?.[0]; if (f)
@@ -239,6 +243,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
         </div>
       )}
 
+      <FileViewer source={viewing} onClose={() => setViewing(null)} />
       {castingCheck && (
         <CastingCheckPanel itemId={itemId} revisionId={castingCheck.revisionId} label={castingCheck.label} onClose={() => setCastingCheck(null)} />
       )}
