@@ -41,6 +41,12 @@ window.addEventListener('app:forbidden', () => {
 startUpdateChecks()
 // Everything live: one connection per tab as soon as someone is signed in (lib/live.ts)
 startLiveData()
+// Scrolling the page over a number box being typed in must never change its value (the browser does that on
+// a focused number input): the box lets go of the focus and the page scrolls on
+document.addEventListener('wheel', (e) => {
+  const el = document.activeElement
+  if (el instanceof HTMLInputElement && el.type === 'number' && e.target === el) el.blur()
+}, { passive: true, capture: true })
 onUpdateFound(() => {
   toast({
     title: 'SpindleIQ was updated',
