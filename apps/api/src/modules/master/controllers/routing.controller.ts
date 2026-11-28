@@ -1,4 +1,5 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
+import { knownMachineTypes } from '../machineTypes'
 import { openQueryCount } from '@/modules/engineering/drawingQueries'
 import { stepFieldsFor, workTypeOf } from '../stepWork'
 import { Request, Response, NextFunction } from 'express'
@@ -215,6 +216,11 @@ export const routingController = {
       const removed = current.filter(c => !keep.has(c.id))
       await assertStepsRemovable(db, removed)
       const primary = await findPrimaryRevision(db, routing.itemId)
+
+      // Every step names one of the company's machine types (or none)
+      const knownTypes = await knownMachineTypes()
+      const unknownType = ops.map(o => o.machineType).find(t => t && !knownTypes.has(t))
+      if (unknownType) throw new AppError(`Machine type ${unknownType} is not in your list — add it under Master → Machines → Machine types`, 422)
 
       await db.transaction(async (tx) => {
         await markRoutingEdited(tx, routingId)

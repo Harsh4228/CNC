@@ -11,10 +11,12 @@ import { nextItemCode, type ItemType } from './itemCode'
 import { nextMaterialCode } from './materialCode'
 import { normaliseHandling, prepareNewItem } from './itemRules'
 import { normaliseStartFrom } from './itemStart'
+import { assertMachineType } from './machineTypes'
 
 // ── Machines ─────────────────────────────────────────────────────────────────
 /** A new active machine takes a place of the plan's machine limit (checked in the same transaction). */
 export const insertMachine = async (tx: Db, fields: MachineInsert, costs?: MachineCostInput[]) => {
+  await assertMachineType(tx, fields.machineType)
   if (fields.isActive !== false) await assertMachineSlot(tx)
   const [machine] = await tx.insert(machines).values(fields).returning({ id: machines.id })
   if (costs?.length) await tx.insert(machineCosts).values(costs.map(c => ({ ...c, machineId: machine.id })))
@@ -23,6 +25,7 @@ export const insertMachine = async (tx: Db, fields: MachineInsert, costs?: Machi
 
 /** Switching a machine back on takes a place of the plan's machine limit. Returns null when there is no such machine. */
 export const updateMachineFields = async (tx: Db, id: string, fields: Partial<MachineInsert>) => {
+  await assertMachineType(tx, fields.machineType)
   if (fields.isActive === true) {
     const [was] = await tx.select({ isActive: machines.isActive }).from(machines).where(eq(machines.id, id)).limit(1)
     if (was && !was.isActive) await assertMachineSlot(tx)

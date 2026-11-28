@@ -13,7 +13,7 @@ import { masterApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
 
 const schema = z.object({
-  code: z.string().min(1, 'Required'),
+  code: z.string().optional(),
   name: z.string().min(1, 'Required'),
   contactPerson: z.string().optional(),
   phone: z.string().optional(),
@@ -24,8 +24,6 @@ const schema = z.object({
   pincode: z.string().regex(/^([1-9]\d{5})?$/, 'PIN code is 6 digits').optional(),
   gstNumber: z.string().optional(),
   vendorType: z.enum(['MATERIAL', 'SERVICE', 'BOTH']),
-  rating: z.coerce.number().min(1).max(5).optional(),
-  leadTimeDays: z.coerce.number().min(0).optional(),
   paymentTerms: z.string().optional(),
   creditTermsDays: z.coerce.number().min(0).default(30),
   notes: z.string().optional(),
@@ -47,7 +45,8 @@ export default function VendorForm() {
   })
 
   const mutation = useMutation({
-    mutationFn: (d: FormData) => masterApi.createVendor(d),
+    // An empty code is left out: the server gives the next V####
+    mutationFn: (d: FormData) => masterApi.createVendor({ ...d, code: d.code?.trim() || undefined }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['vendors'] })
       qc.invalidateQueries({ queryKey: ['customers'] })
@@ -69,8 +68,8 @@ export default function VendorForm() {
       saving={mutation.isPending}
     >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FormField label="Code" required error={errors.code?.message}>
-          <Input {...register('code')} placeholder="VEND-001" />
+        <FormField label="Code" error={errors.code?.message} hint="Leave empty: the next code (V0001…) is given when you save. You can change it later.">
+          <Input {...register('code')} placeholder="Given automatically" />
         </FormField>
         <FormField label="Name" required error={errors.name?.message}>
           <Input {...register('name')} />
@@ -111,12 +110,6 @@ export default function VendorForm() {
         </FormField>
         <FormField label="Payment Terms" error={errors.paymentTerms?.message} hint="How you pay their bills">
           <Input {...register('paymentTerms')} placeholder="Net 30" />
-        </FormField>
-        <FormField label="Lead Time (days)" error={errors.leadTimeDays?.message}>
-          <Input {...register('leadTimeDays')} type="number" min={0} />
-        </FormField>
-        <FormField label="Rating (1–5)" error={errors.rating?.message}>
-          <Input {...register('rating')} type="number" min={1} max={5} />
         </FormField>
         <FormField label="Address" error={errors.address?.message} className="md:col-span-2">
           <Textarea {...register('address')} rows={2} />

@@ -4,7 +4,7 @@
 // Pure (no database): masterImport.ts loads the references and writes.
 import { z } from 'zod'
 import {
-  vendorTypeEnum, machineTypeEnum, machineControlTypeEnum, machineStatusEnum, operationTypeEnum, materialTypeEnum,
+  vendorTypeEnum, machineStatusEnum, operationTypeEnum, materialTypeEnum,
   itemTypeEnum, toolLifeUnitEnum, calibrationStatusEnum,
 } from '@/db/schema/master.schema'
 import {
@@ -85,7 +85,7 @@ const SPECS: MasterSpec[] = [
     key: 'customers', singular: 'customer', plural: 'customers', sheet: 'Customers', permission: 'vendors.edit',
     schema: createCustomerSchema, codeGenerated: false, notInSheet: [],
     columns: [
-      code('Your short code for the customer, unique', 'C001'),
+      code('Leave empty: the next code (V0001…) is given. Or your own code, unique; an existing code updates that customer', 'C001'),
       { key: 'name', header: 'Name', help: 'Company name', example: 'Precision Pumps Pvt Ltd' },
       { key: 'contactPerson', header: 'Contact person', help: '', example: 'R. Mehta' },
       { key: 'phone', header: 'Phone', help: 'Up to 20 characters', example: '9876543210' },
@@ -104,7 +104,7 @@ const SPECS: MasterSpec[] = [
     key: 'vendors', singular: 'vendor', plural: 'vendors', sheet: 'Vendors', permission: 'vendors.edit',
     schema: createVendorSchema, codeGenerated: false, notInSheet: [],
     columns: [
-      code('Your short code for the vendor, unique', 'V001'),
+      code('Leave empty: the next code (V0001…) is given. Or your own code, unique; an existing code updates that vendor', 'V001'),
       { key: 'name', header: 'Name', help: 'Company name', example: 'Shree Steels' },
       { key: 'contactPerson', header: 'Contact person', help: '', example: 'A. Patel' },
       { key: 'phone', header: 'Phone', help: 'Up to 20 characters', example: '9812345678' },
@@ -125,12 +125,11 @@ const SPECS: MasterSpec[] = [
   },
   {
     key: 'machines', singular: 'machine', plural: 'machines', sheet: 'Machines', permission: 'machines.edit',
-    schema: createMachineSchema, codeGenerated: false, notInSheet: ['costs'],
+    schema: createMachineSchema, codeGenerated: false, notInSheet: ['costs', 'controlType'],
     columns: [
       code('Your machine number, unique', 'VMC-01'),
       { key: 'name', header: 'Name', help: '', example: 'VMC 850' },
-      { key: 'machineType', header: 'Machine type', help: `One of: ${list(machineTypeEnum.enumValues)}`, example: 'VMC', type: 'enum', options: machineTypeEnum.enumValues },
-      { key: 'controlType', header: 'Control type', help: `One of: ${list(machineControlTypeEnum.enumValues)} (empty = CNC)`, example: 'CNC', type: 'enum', options: machineControlTypeEnum.enumValues },
+      { key: 'machineType', header: 'Machine type', help: 'A type from Master → Machines → Machine types, e.g. VMC or TURNING_CENTER', example: 'VMC' },
       { key: 'controllerMake', header: 'Controller', help: 'e.g. Fanuc, Siemens', example: 'Fanuc 0i-MF' },
       { key: 'manufacturer', header: 'Manufacturer', help: '', example: 'BFW' },
       { key: 'model', header: 'Model', help: '', example: 'BMV 45' },

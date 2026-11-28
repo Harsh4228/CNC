@@ -526,6 +526,13 @@
       "when": 1795847497846,
       "tag": "0074_merge_customers_into_vendors",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1795849149479,
+      "tag": "0075_editable_machine_types",
+      "breakpoints": true
     }
   ]
 }

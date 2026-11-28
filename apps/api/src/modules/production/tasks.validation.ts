@@ -1,7 +1,7 @@
 // Request validation for task-based production (docs/production-tasks.md §4) — planner (production) and
 // operator (shopfloor) endpoints. Wire with validate() from @/middleware/validate.
 import { z } from 'zod'
-import { downtimeReasonEnum, activityTypeEnum, machineTypeEnum } from '@/db/schema'
+import { downtimeReasonEnum, activityTypeEnum } from '@/db/schema'
 import { uuid, optUuid, optText, optDate, bool, idParams } from '@/utils/validation'
 
 const MAX_PIECES = 5000
@@ -56,7 +56,7 @@ export const planMachinesBody = z.object({
 export const movePiecesBody = z.object({ pieceIds, toTaskId: uuid })
 export const mergeTaskBody = z.object({ fromTaskId: uuid })
 
-export const machineQueuesQuery = z.object({ machineType: z.enum(machineTypeEnum.enumValues).optional() })
+export const machineQueuesQuery = z.object({ machineType: z.string().trim().max(30).optional() })
 export const reorderQueueBody = z.object({ machineId: uuid, taskIds: z.array(uuid).min(1).max(1000) })
 
 /** Omitted qty = every piece available */

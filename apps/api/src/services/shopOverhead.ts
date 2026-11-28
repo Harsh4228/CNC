@@ -75,3 +75,14 @@ export const shopOverhead = async (): Promise<ShopOverhead> => {
       .sort((a, b) => b.monthly - a.monthly),
   }
 }
+
+/**
+ * Shop cost in machine rates (Master → Machines → Apply shop cost): what every machine adds per productive hour —
+ * the shop's monthly cost spread over the productive hours of all active machines. 0 when not applied or there is
+ * nothing to spread. Quotes then charge it through the machine time and add no separate overhead.
+ */
+export const machineShopShare = async (): Promise<number> => {
+  const settings = await getCostingSettings()
+  if (!settings.shopCostInMachineRate) return 0
+  return (await shopOverhead()).perMachineHour ?? 0
+}

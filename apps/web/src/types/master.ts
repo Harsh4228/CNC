@@ -102,9 +102,8 @@ export interface Certification {
 
 export type MachineStatus = 'RUNNING' | 'IDLE' | 'BREAKDOWN' | 'MAINTENANCE' | 'OFFLINE'
 
-export type MachineType =
-  | 'VMC' | 'HMC' | 'VTL' | 'LATHE' | 'TURNING_CENTER' | 'TURN_MILL' | 'MILLING' | 'BORING'
-  | 'DRILLING' | 'TAPPING' | 'GRINDING' | 'EDM' | 'WIRE_CUT' | 'SAWING' | 'WELDING' | 'INSPECTION' | 'OTHER'
+/** A code from the company's machine types (Master → Machines → Machine types), e.g. VMC or TURN_MILL */
+export type MachineType = string
 
 export type MachineControlType = 'CNC' | 'CONVENTIONAL' | 'SEMI_AUTOMATIC' | 'MANUAL'
 
@@ -141,6 +140,8 @@ export interface MachineCost {
 export interface MachineRate {
   running: number
   depreciation: number
+  /** Share of the shop's fixed costs per hour (0 unless shop cost is applied to machine rates) */
+  shopOverhead?: number
   total: number
   hoursPerMonth: number
   /** Productive share of available hours used for the rate */

@@ -5,10 +5,11 @@ import {
 import { relations, sql } from 'drizzle-orm'
 
 export const vendorTypeEnum = pgEnum('vendor_type', ['MATERIAL', 'SERVICE', 'BOTH'])
-export const machineTypeEnum = pgEnum('machine_type', [
+/** The machine types every company starts with (migration 0075 seeds them); each company adds or removes its own */
+export const DEFAULT_MACHINE_TYPES = [
   'VMC', 'HMC', 'VTL', 'LATHE', 'TURNING_CENTER', 'TURN_MILL', 'MILLING', 'BORING',
   'DRILLING', 'TAPPING', 'GRINDING', 'EDM', 'WIRE_CUT', 'SAWING', 'WELDING', 'INSPECTION', 'OTHER',
-])
+] as const
 export const machineControlTypeEnum = pgEnum('machine_control_type', ['CNC', 'CONVENTIONAL', 'SEMI_AUTOMATIC', 'MANUAL'])
 export const costHeadCategoryEnum = pgEnum('cost_head_category', ['ENERGY', 'MAINTENANCE', 'LUBRICATION', 'CONSUMABLE', 'LABOUR', 'OVERHEAD', 'INSURANCE', 'OTHER'])
 export const costBasisEnum = pgEnum('cost_basis', ['PER_HOUR', 'PER_KWH', 'PER_MONTH', 'PER_YEAR'])
@@ -64,11 +65,20 @@ export const shifts = pgTable('shifts', {
   isActive: boolean('is_active').notNull().default(true),
 })
 
+// Machine types of this company (Master → Machines → Machine types): the code is stored on machines, routing steps
+// and type rates; the name is what the screens show. A type in use cannot be removed.
+export const machineTypes = pgTable('machine_types', {
+  code: varchar('code', { length: 30 }).primaryKey(),
+  name: varchar('name', { length: 60 }).notNull(),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
 export const machines = pgTable('machines', {
   id: uuid('id').primaryKey().defaultRandom(),
   code: varchar('code', { length: 50 }).notNull().unique(),
   name: varchar('name', { length: 255 }).notNull(),
-  machineType: machineTypeEnum('machine_type').notNull(),
+  machineType: varchar('machine_type', { length: 30 }).notNull().references(() => machineTypes.code),
   controlType: machineControlTypeEnum('control_type').notNull().default('CNC'),
   controllerMake: varchar('controller_make', { length: 100 }),
   manufacturer: varchar('manufacturer', { length: 255 }),
@@ -170,7 +180,7 @@ export const machinePmSchedules = pgTable('machine_pm_schedules', {
 // Quoting rate per machine type (routing steps name a type, not a machine). Without a row the rate is
 // the average of the active machines of that type; a row fixes it.
 export const machineTypeRates = pgTable('machine_type_rates', {
-  machineType: machineTypeEnum('machine_type').primaryKey(),
+  machineType: varchar('machine_type', { length: 30 }).primaryKey().references(() => machineTypes.code, { onDelete: 'cascade' }),
   // Fixed run rate; null = the average of the type's machines
   hourlyRate: numeric('hourly_rate', { precision: 10, scale: 2 }),
   // Rate for setup time; null = the same rate as running

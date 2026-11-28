@@ -2,7 +2,7 @@
 // quotes, orders, dispatches, invoices) is on the same page — customers and vendors are one record.
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { StatusBadge, StarRating } from '@/components/shared/StatusBadge'
+import { StatusBadge } from '@/components/shared/StatusBadge'
 import { DataTable } from '@/components/shared/DataTable'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { TabsContent } from '@/components/ui/tabs'
@@ -85,7 +85,7 @@ const pendingColumns: ColumnDef<any>[] = [
 ]
 
 /** The purchase tabs' contents; rendered inside the page's <Tabs> */
-export function VendorPurchaseTabs({ p, rating, leadTimeDays }: { p: VendorPurchases; rating?: number | null; leadTimeDays?: number | null }) {
+export function VendorPurchaseTabs({ p }: { p: VendorPurchases }) {
   const { po, grn, pos, grns, pendingPos, onTimeDeliveryPct, onTimeCount, deliveredCount, statusCounts, totalSpend } = p
   return (
     <>
@@ -105,7 +105,7 @@ export function VendorPurchaseTabs({ p, rating, leadTimeDays }: { p: VendorPurch
       </TabsContent>
 
       <TabsContent value="supplier" className="mt-4">
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 md:grid-cols-3">
           <Card>
             <CardContent className="pt-6 text-center">
               <p className={`text-4xl font-bold ${onTimeDeliveryPct >= 90 ? 'text-green-600' : onTimeDeliveryPct >= 70 ? 'text-amber-600' : 'text-red-600'}`}>
@@ -126,13 +126,6 @@ export function VendorPurchaseTabs({ p, rating, leadTimeDays }: { p: VendorPurch
             <CardContent className="pt-6 text-center">
               <p className="text-4xl font-bold text-primary">{money(totalSpend)}</p>
               <p className="text-sm text-muted-foreground mt-1">Total Spend</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-6 text-center">
-              <p className="text-4xl font-bold">{leadTimeDays != null ? `${leadTimeDays}d` : '-'}</p>
-              <p className="text-sm text-muted-foreground mt-1">Promised Lead Time</p>
-              <div className="mt-2"><StarRating value={rating ?? undefined} /></div>
             </CardContent>
           </Card>
         </div>

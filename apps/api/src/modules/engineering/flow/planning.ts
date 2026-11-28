@@ -1,5 +1,6 @@
 // Process plan, NC programs and setup plans from AI.
 import * as fs from 'fs'
+import { listMachineTypes } from '@/modules/master/machineTypes'
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { drawings, drawingRevisions, drawingExtractions, drawingDimensions, items, machines, operations, itemRoutings, routingOperations, tools, ncPrograms, ncProgramVersions, operationTools, fixtureAssets, cuttingInserts, vendors } from '@/db/schema'
@@ -83,6 +84,7 @@ export const planProcessForRevision = async (revisionId: string, opts: { instruc
   try { notes = extraction?.notes ? JSON.parse(extraction.notes) : [] } catch { /* legacy plain text */ }
 
   const plan = await planProcess({
+    machineTypes: await listMachineTypes(),
     filePath: rev.filePath && isAiReadableDrawing(rev.filePath) && fs.existsSync(rev.filePath) ? rev.filePath : null,
     itemName: `${rev.itemName} (${rev.itemCode})`,
     material: rev.material ?? extraction?.material ?? null,

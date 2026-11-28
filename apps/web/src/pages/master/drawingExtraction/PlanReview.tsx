@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { MACHINE_TYPES } from './helpers'
+import { useMachineTypes } from '@/hooks/useMachineTypes'
 
 // ── AI process plan review ────────────────────────────────────────────────────
 
@@ -52,6 +52,7 @@ export type Plan = {
 
 export function PlanReview({ plan, onChange }: { plan: Plan; onChange: (ops: PlanOp[]) => void }) {
   const [open, setOpen] = useState<number | null>(null)
+  const { types: machineTypes } = useMachineTypes()
   const dimById = new Map(plan.dimensions.map(d => [d.id, d]))
   const update = (i: number, patch: Partial<PlanOp>) => onChange(plan.operations.map((op, j) => (j === i ? { ...op, ...patch } : op)))
   const num = (v: string) => (v.trim() === '' ? null : Number(v))
@@ -76,7 +77,8 @@ export function PlanReview({ plan, onChange }: { plan: Plan; onChange: (ops: Pla
               <Input type="number" value={op.sequence} onChange={e => update(i, { sequence: Number(e.target.value) })} className="h-7 w-16 font-mono text-xs" />
               <Input value={op.operationName} onChange={e => update(i, { operationName: e.target.value, existingOperationCode: null })} className="h-7 w-48 text-xs font-semibold" />
               <select value={op.machineType} onChange={e => update(i, { machineType: e.target.value })} className="h-7 rounded-md border bg-background px-1 text-xs">
-                {MACHINE_TYPES.map(m => <option key={m} value={m}>{m}</option>)}
+                {!machineTypes.some(t => t.code === op.machineType) && <option value={op.machineType}>{op.machineType}</option>}
+                {machineTypes.map(t => <option key={t.code} value={t.code}>{t.name}</option>)}
               </select>
               <label className="text-xs text-muted-foreground">Setup
                 <Input type="number" value={op.setupTimeMin ?? ''} onChange={e => update(i, { setupTimeMin: num(e.target.value) })} className="ml-1 inline-flex h-7 w-16 text-xs" />

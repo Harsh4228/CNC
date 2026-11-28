@@ -361,7 +361,9 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
   const shop = opts.overhead ?? await shopOverhead()
   const minutesPerPiece = operationLines.filter(o => !o.isExternal)
     .reduce((s, o) => s + o.cycleMin + (o.loadUnloadMin ?? 0) + (lotSize > 0 ? o.setupMin / lotSize : 0), 0)
-  const overhead = shop.monthly > 0 && shop.perMachineMinute !== null && minutesPerPiece > 0
+  // Shop costs applied to machine rates: the machine cost above already carries them — no second overhead line
+  const inMachineRate = !!settings.shopCostInMachineRate
+  const overhead = !inMachineRate && shop.monthly > 0 && shop.perMachineMinute !== null && minutesPerPiece > 0
     ? { perMachineHour: shop.perMachineHour!, minutesPerPiece: round(minutesPerPiece, 3), cost: round(minutesPerPiece * shop.perMachineMinute, 4) }
     : null
   // Overhead comes only from Shop costs — never a guessed %; missing shop costs are a gap on the quote

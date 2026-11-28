@@ -36,7 +36,8 @@ const plannedOperationZ = z.object({
   operationName: z.string(),
   existingOperationCode: nullableStr,
   operationType: z.enum(OPERATION_TYPES),
-  machineType: z.enum(MACHINE_TYPES),
+  // One of the company's machine types (the JSON schema below limits it to them)
+  machineType: z.string(),
   isExternal: z.boolean(),
   /** Outside steps: the VENDORS entry that does it */
   vendorCode: nullableStr,
@@ -67,7 +68,8 @@ const processPlanZ = z.object({
 export type PlannedOperation = z.infer<typeof plannedOperationZ>
 export type ProcessPlanResult = z.infer<typeof processPlanZ>
 
-const processPlanJsonSchema = S.obj({
+/** The plan's JSON schema; machineType is limited to the company's own machine types */
+const processPlanJsonSchema = (machineTypes: readonly string[]) => S.obj({
   summary: S.str,
   rawMaterial: S.str,
   operations: S.arr(S.obj({
@@ -75,7 +77,7 @@ const processPlanJsonSchema = S.obj({
     operationName: S.str,
     existingOperationCode: S.nstr,
     operationType: S.enum(OPERATION_TYPES),
-    machineType: S.enum(MACHINE_TYPES),
+    machineType: S.enum(machineTypes.length ? [...machineTypes] : [...MACHINE_TYPES]),
     isExternal: S.bool,
     vendorCode: S.nstr,
     setupTimeMin: S.num,
@@ -201,10 +203,13 @@ export async function planProcess(params: {
   /** The plan being improved (the saved routing, or the plan under review), as text */
   previousPlan?: string | null
   machines: Array<{ code: string; name: string; machineType: string; controllerMake: string | null; axes: number | null; maxRpm: number | null; maxTurningDiaMm: string | null; travels: string | null }>
+  /** The company's machine types (Master → Machines → Machine types); without them the standard list */
+  machineTypes?: Array<{ code: string; name: string }>
   /** Measured from the part's 3D model (services/model3d) — helps choose stock, setups and workholding */
   modelSummary?: string | null
 }): Promise<ProcessPlanResult> {
   const dimLines = params.dimensions.map(d => dimensionLine(d, `${d.ref}: `)).join('\n')
+  const typeList = params.machineTypes?.length ? params.machineTypes : MACHINE_TYPES.map(code => ({ code, name: code }))
 
   const machineLines = params.machines.length
     ? params.machines.map(m => `- ${m.code} ${m.name}: ${m.machineType}${m.controllerMake ? `, ${m.controllerMake} control` : ''}${m.axes ? `, ${m.axes}-axis` : ''}${m.maxRpm ? `, max ${m.maxRpm} rpm` : ''}${m.maxTurningDiaMm ? `, max turning Ø${m.maxTurningDiaMm}` : ''}${m.travels ? `, travels ${m.travels}` : ''}`).join('\n')
@@ -242,6 +247,9 @@ ${dimLines}
 SHOP MACHINES:
 ${machineLines}
 
+MACHINE TYPES (machineType must be one of these codes):
+${typeList.map(t => `- ${t.code}: ${t.name}`).join('\n')}
+
 OPERATION MASTER:
 ${opLines}
 
@@ -271,7 +279,7 @@ ${params.previousPlan?.trim() || ins ? 'Create the improved process plan.' : 'Cr
     task: 'process planning',
     system: PLANNING_SYSTEM,
     content,
-    jsonSchema: processPlanJsonSchema,
+    jsonSchema: processPlanJsonSchema(typeList.map(t => t.code)),
     zod: processPlanZ,
     maxTokens: 48000,
     effort: 'high',

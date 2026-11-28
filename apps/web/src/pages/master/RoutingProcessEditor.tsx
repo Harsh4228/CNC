@@ -26,7 +26,7 @@ import { StepVendorTab, StepQualityTab, StepProcessTab } from './routing/StepDet
 import { pocketsOf, StepToolsTab } from './routing/StepToolsTab'
 import { masterApi } from '@/lib/api'
 import type { CuttingInsert, RoutingOperation, Tool } from '@/types'
-import { MACHINE_TYPES } from '@/lib/machineCost'
+import { useMachineTypes } from '@/hooks/useMachineTypes'
 import { formatStepTime } from '@/lib/stepTime'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn, getFileUrl } from '@/lib/utils'
@@ -44,6 +44,8 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   /** For NC program numbers (default: the routing's item) */
   itemCode?: string
 }) {
+  // The company's machine types (Master → Machines → Machine types)
+  const { types: machineTypes } = useMachineTypes()
   const qc = useQueryClient()
   const { scoped } = useEditMode()
   const routingId: string = routing.id
@@ -457,7 +459,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                       <SelectTrigger className={`h-9 w-44 text-foreground ${ed}`} aria-label="Runs on"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value={NONE}>Any machine</SelectItem>
-                        {MACHINE_TYPES.map(t => <SelectItem key={t} value={t}>{t.replace(/_/g, ' ')}</SelectItem>)}
+                        {machineTypes.map(t => <SelectItem key={t.code} value={t.code}>{t.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </label>

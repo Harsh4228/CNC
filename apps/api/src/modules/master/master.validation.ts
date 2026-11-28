@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { optGstin } from '@/utils/gstin'
 import {
-  vendorTypeEnum, machineTypeEnum, machineControlTypeEnum, machineStatusEnum, costHeadCategoryEnum,
+  vendorTypeEnum, machineControlTypeEnum, machineStatusEnum, costHeadCategoryEnum,
   costBasisEnum, operationTypeEnum, materialTypeEnum, materialOwnerEnum, itemTypeEnum, toolLifeUnitEnum, calibrationStatusEnum,
 } from '@/db/schema/master.schema'
 import {
@@ -30,9 +30,20 @@ export { listQuery, emptyObject }
 // Routings list can filter by item
 export const routingListQuery = listQueryWith({ itemId: uuid.optional() })
 
+// ── MACHINE TYPES (each company's own list: machine_types) ───────────────────
+/** "Turn mill" / "turn-mill" → TURN_MILL: the code stored on machines and routing steps */
+export const MACHINE_TYPE_CODE_RE = /^[A-Z0-9][A-Z0-9_]{0,29}$/
+export const toMachineTypeCode = (v: string) => v.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30)
+export const machineTypeCode = z.preprocess(v => (typeof v === 'string' ? toMachineTypeCode(v) : v),
+  z.string().regex(MACHINE_TYPE_CODE_RE, 'Pick a machine type from the list'))
+export const createMachineTypeSchema = z.object({ name: reqText(60) })
+export const machineShopCostSchema = z.object({ apply: z.boolean() })
+export const machineTypeCodeParams = z.object({ code: machineTypeCode })
+
 // ── CUSTOMERS (= vendors: one table; the sales screens add and edit them with these fields) ─────────
 const customerFields = {
-  code: reqText(50),
+  /** Empty on a new vendor = the next V#### is given (vendorCode.ts); can be changed later */
+  code: z.preprocess(v => (isBlank(v) ? undefined : v), z.string().trim().min(1).max(50).optional()),
   name: reqText(255),
   contactPerson: optText(255),
   phone: optText(20),
@@ -93,7 +104,7 @@ const machineRateFields = {
 const machineFields = {
   code: reqText(50),
   name: reqText(255),
-  machineType: z.enum(machineTypeEnum.enumValues),
+  machineType: machineTypeCode,
   controlType: z.enum(machineControlTypeEnum.enumValues).default('CNC'),
   controllerMake: optText(100),
   manufacturer: optText(255),
@@ -232,7 +243,7 @@ export const routingOperationLine = z.object({
   // A machine TYPE (the job runs on whichever machine of the type is free); its rate prices the quote
   machineType: z.preprocess(
     v => (isBlank(v) ? null : typeof v === 'string' ? v.trim().toUpperCase().replace(/[\s-]+/g, '_') : v),
-    z.enum(machineTypeEnum.enumValues, { errorMap: () => ({ message: 'Pick a machine type from the list' }) }).nullable(),
+    z.string().regex(MACHINE_TYPE_CODE_RE, 'Pick a machine type from the list').nullable(),
   ).optional(),
   setupTimeMin: optNum,
   cycleTimeMin: optNum,
@@ -442,7 +453,7 @@ export const createRejectReasonSchema = z.object({
 })
 
 // ── MACHINE TYPE RATES (quoting rate per machine type) ───────────────────────
-export const machineTypeParams = z.object({ machineType: z.enum(machineTypeEnum.enumValues) })
+export const machineTypeParams = z.object({ machineType: machineTypeCode })
 /** null / blank = no fixed rate → the average of the type's machines is used */
 export const setMachineTypeRateSchema = z.object({
   hourlyRate: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().min(0).nullable()),

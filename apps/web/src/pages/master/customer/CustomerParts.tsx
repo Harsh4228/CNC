@@ -27,8 +27,6 @@ export const schema = z.object({
   creditTermsDays: z.coerce.number().min(0).default(30),
   notes:           z.string().optional(),
   vendorType:      z.enum(['MATERIAL', 'SERVICE', 'BOTH']),
-  rating:          z.preprocess(v => (v === '' || v == null ? undefined : v), z.coerce.number().int().min(1, '1 to 5').max(5, '1 to 5').optional()),
-  leadTimeDays:    z.preprocess(v => (v === '' || v == null ? undefined : v), z.coerce.number().int().min(0).optional()),
   paymentTerms:    z.string().optional(),
 })
 export type FormData = z.infer<typeof schema>
@@ -38,7 +36,7 @@ export const customerValues = (c: any): FormData => ({
   phone: c.phone ?? '', email: c.email ?? '', address: c.address ?? '',
   city: c.city ?? '', state: c.state ?? '', pincode: c.pincode ?? '', gstNumber: c.gstNumber ?? '',
   creditTermsDays: c.creditTermsDays ?? 30, notes: c.notes ?? '',
-  vendorType: c.vendorType ?? 'BOTH', rating: c.rating ?? undefined, leadTimeDays: c.leadTimeDays ?? undefined,
+  vendorType: c.vendorType ?? 'BOTH',
   paymentTerms: c.paymentTerms ?? '',
 })
 

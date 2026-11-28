@@ -5,6 +5,7 @@
 import { count, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { vendors, machines, items, materials, tools, cuttingInserts, gauges, operations, scrapTypes } from '@/db/schema'
+import { insertVendor } from '@/modules/master/vendorCode'
 import { AppError } from '@/middleware/errorHandler'
 import { currentTenant } from '@/platform/context'
 import { auditInTx } from '@/modules/auth/audit'
@@ -41,8 +42,9 @@ const plain = <T extends CodeTable>(table: T, stampUpdatedAt = false): Writer =>
 })
 
 const WRITERS: Record<MasterKey, Writer> = {
-  customers: plain(vendors, true),
-  vendors: plain(vendors),
+  // Customers are vendors (one table); a row without a code gets the next V####
+  customers: { ...plain(vendors, true), create: async (tx, data) => (await insertVendor(tx, data as never)).code },
+  vendors: { ...plain(vendors, true), create: async (tx, data) => (await insertVendor(tx, data as never)).code },
   gauges: plain(gauges),
   operations: plain(operations),
   'cutting-inserts': plain(cuttingInserts, true),

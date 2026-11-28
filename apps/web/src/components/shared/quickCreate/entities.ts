@@ -2,7 +2,7 @@
 // record usable at once), the call that creates it, and the permission that call needs. Add a kind here and every
 // picker of that kind can create it — see docs/quick-create.md.
 import { masterApi, hrApi, scrapApi } from '@/lib/api'
-import { MACHINE_TYPES, COST_HEAD_CATEGORIES, COST_BASES, COST_BASIS_LABEL, enumLabel } from '@/lib/machineCost'
+import { COST_HEAD_CATEGORIES, COST_BASES, COST_BASIS_LABEL, enumLabel } from '@/lib/machineCost'
 
 export type QuickEntityKey =
   | 'customer' | 'vendor' | 'item' | 'material' | 'machine' | 'operation' | 'employee'
@@ -66,11 +66,10 @@ export const QUICK_ENTITIES: Record<QuickEntityKey, QuickEntity> = {
     key: 'customer', label: 'customer', permission: 'vendors.edit', fullFormPath: '/master/vendors/new', nameField: 'name',
     fields: [
       { name: 'name', label: 'Customer name', type: 'text', required: true },
-      { name: 'code', label: 'Code', type: 'text', required: true, hint: 'Short code used on documents' },
+      { name: 'code', label: 'Code', type: 'text', hint: 'Leave empty: the next code (V0001…) is given' },
       { name: 'contactPerson', label: 'Contact person', type: 'text' },
       { name: 'phone', label: 'Phone', type: 'text', inputMode: 'numeric' },
     ],
-    suggestCode: { field: 'code', prefix: 'CUST-', list: () => listOf(masterApi.getCustomers({ pageSize: 500 })) },
     // Customers and vendors are one list: the new firm shows in both pickers
     create: (b) => masterApi.createCustomer(b), queryStems: ['customer', 'vendor'], display: nameCode,
   },
@@ -78,13 +77,11 @@ export const QUICK_ENTITIES: Record<QuickEntityKey, QuickEntity> = {
     key: 'vendor', label: 'vendor', permission: 'vendors.edit', fullFormPath: '/master/vendors/new', nameField: 'name',
     fields: [
       { name: 'name', label: 'Vendor name', type: 'text', required: true },
-      { name: 'code', label: 'Code', type: 'text', required: true },
+      { name: 'code', label: 'Code', type: 'text', hint: 'Leave empty: the next code (V0001…) is given' },
       { name: 'vendorType', label: 'Vendor type', type: 'select', required: true, options: VENDOR_TYPES },
       { name: 'phone', label: 'Phone', type: 'text', inputMode: 'numeric' },
     ],
     defaults: { vendorType: 'MATERIAL' },
-    suggestCode: { field: 'code', prefix: 'VEND-', list: () => listOf(masterApi.getVendors({ pageSize: 500 })) },
-    toBody: (v) => ({ ...v, rating: null }),
     create: (b) => masterApi.createVendor(b), queryStems: ['vendor', 'customer'], display: nameCode,
   },
   item: {
@@ -118,9 +115,10 @@ export const QUICK_ENTITIES: Record<QuickEntityKey, QuickEntity> = {
     fields: [
       { name: 'name', label: 'Machine name', type: 'text', required: true, placeholder: 'e.g. CNC Turning Centre 3' },
       { name: 'code', label: 'Machine code', type: 'text', required: true, placeholder: 'e.g. CNC-03' },
-      { name: 'machineType', label: 'Machine type', type: 'select', required: true, options: opts(MACHINE_TYPES) },
+      // The company's own machine types
+      { name: 'machineType', label: 'Machine type', type: 'select', required: true,
+        loadOptions: async () => (await masterApi.getMachineTypes()).map(t => ({ value: t.code, label: t.name })) },
     ],
-    defaults: { machineType: 'TURNING_CENTER' },
     create: (b) => masterApi.createMachine(b), queryStems: ['machine'], display: nameCode,
   },
   operation: {

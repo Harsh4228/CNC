@@ -27,6 +27,11 @@ export interface CostingSettings {
   /** Shop calendar for Shop costs: working days a month and hours a working day */
   shopWorkingDaysPerMonth: number
   shopHoursPerDay: number
+  /**
+   * 1 = Shop costs are part of every machine hour rate (Master → Machines → Apply shop cost): each machine carries
+   * the shop's monthly cost per productive machine hour, and quotes add no separate overhead. 0 = quotes add it.
+   */
+  shopCostInMachineRate: number
 }
 
 export const COSTING_DEFAULTS: CostingSettings = {
@@ -41,6 +46,7 @@ export const COSTING_DEFAULTS: CostingSettings = {
   freightPerKg: 0,
   shopWorkingDaysPerMonth: 26,
   shopHoursPerDay: 8,
+  shopCostInMachineRate: 0,
 }
 
 const key = (field: keyof CostingSettings) => `costing.${field}`

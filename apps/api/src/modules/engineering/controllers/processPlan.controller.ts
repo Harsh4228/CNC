@@ -1,5 +1,6 @@
 // Process plan: AI proposal → engineer edits → confirm creates the routing and links dimensions.
 import { Request, Response, NextFunction } from 'express'
+import { knownMachineTypes } from '@/modules/master/machineTypes'
 import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { drawingDimensions, operations, itemRoutings, routingOperations, operationGauges, operationTools, vendors, gauges } from '@/db/schema'
@@ -82,6 +83,8 @@ export const processPlanController = {
         // Steps are numbered 1, 2, 3 in the plan's order (the AI may number them 10, 20, 30)
         const stepNo = new Map(body.operations.map((op, i) => [i, op.sequence] as const)
           .sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([i], rank) => [i, rank + 1]))
+        // A type the company does not have (e.g. removed since the plan was made) is left empty for the engineer
+        const knownTypes = await knownMachineTypes(tx)
         const inserted = await tx.insert(routingOperations).values(body.operations.map((op, i) => {
           const fixtureLong = op.fixtureNote && op.fixtureNote.length > 100
           const kind = workTypeOf({ isExternal: op.isExternal }, master.find(m => m.id === operationIds[i])?.operationType)
@@ -89,7 +92,7 @@ export const processPlanController = {
             routingId: routing.id,
             sequence: stepNo.get(i)!,
             operationId: operationIds[i],
-            machineType: op.machineType,
+            machineType: op.machineType && knownTypes.has(op.machineType) ? op.machineType : null,
             isExternal: op.isExternal,
             vendorId: op.isExternal ? vendorIdOf(op.vendorCode) : null,
             setupTimeMin: num(op.setupTimeMin),

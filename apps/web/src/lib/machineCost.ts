@@ -1,11 +1,4 @@
-import type { CostBasis, CostHeadCategory, MachineControlType, MachineType } from '@/types'
-
-export const MACHINE_TYPES: MachineType[] = [
-  'VMC', 'HMC', 'VTL', 'LATHE', 'TURNING_CENTER', 'TURN_MILL', 'MILLING', 'BORING',
-  'DRILLING', 'TAPPING', 'GRINDING', 'EDM', 'WIRE_CUT', 'SAWING', 'WELDING', 'INSPECTION', 'OTHER',
-]
-
-export const MACHINE_CONTROL_TYPES: MachineControlType[] = ['CNC', 'CONVENTIONAL', 'SEMI_AUTOMATIC', 'MANUAL']
+import type { CostBasis, CostHeadCategory } from '@/types'
 
 export const COST_HEAD_CATEGORIES: CostHeadCategory[] = [
   'ENERGY', 'MAINTENANCE', 'LUBRICATION', 'CONSUMABLE', 'LABOUR', 'OVERHEAD', 'INSURANCE', 'OTHER',

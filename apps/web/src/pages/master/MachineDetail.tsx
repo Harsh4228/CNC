@@ -19,6 +19,7 @@ import { masterApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { COST_BASIS_LABEL, enumLabel } from '@/lib/machineCost'
+import { useMachineTypes } from '@/hooks/useMachineTypes'
 import { useEditMode, useEditSection } from '@/components/shared/EditMode'
 import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
 import {
@@ -43,6 +44,7 @@ export default function MachineDetail() {
 
 function MachineDetailPage() {
   const { id = '' } = useParams<{ id: string }>()
+  const { label: typeLabel } = useMachineTypes()
   const qc = useQueryClient()
   const { editing } = useEditMode()
   const [tab, setTab] = useState('details')
@@ -121,7 +123,7 @@ function MachineDetailPage() {
           </>}
           subtitle={machine && <>
             Machine code <span className="font-mono text-foreground">{machine.code}</span>
-            {' · '}{enumLabel(machine.controlType)} {enumLabel(machine.machineType)}
+            {' · '}{typeLabel(machine.machineType)}
             {(machine.manufacturer || machine.model) && <> · {[machine.manufacturer, machine.model].filter(Boolean).join(' ')}</>}
             {machine.location && <> · {machine.location}</>}
           </>}
@@ -188,11 +190,7 @@ function MachineDetailPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Type</span>
-                  <span>{enumLabel(machine?.machineType)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Control</span>
-                  <span>{enumLabel(machine?.controlType)}</span>
+                  <span>{typeLabel(machine?.machineType)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Controller</span>
@@ -308,6 +306,7 @@ function MachineDetailPage() {
             {[
               { label: 'Running cost / hr', value: rate?.running },
               { label: 'Depreciation / hr', value: rate?.depreciation },
+              ...(rate?.shopOverhead ? [{ label: 'Shop overhead / hr (Shop costs)', value: rate.shopOverhead }] : []),
               { label: 'Machine hour rate (computed)', value: rate?.total },
               { label: 'Fixed hourly rate', value: machine?.hourlyRate != null ? Number(machine.hourlyRate) : null },
             ].map(({ label, value }) => (

@@ -68,13 +68,18 @@ const rawDepreciationPerHour = (m: MachineRateInput): number => {
 
 export const depreciationPerHour = (m: MachineRateInput): number => money(rawDepreciationPerHour(m))
 
-export const machineHourRate = (m: MachineRateInput, lines: CostLineInput[]): MachineRate => {
+/**
+ * `shopPerHour`: the machine's share of the shop's fixed costs (Finance → Shop costs) per productive hour, when the
+ * company applies shop cost to machine rates (services/shopOverhead.ts machineShopShare); 0 otherwise.
+ */
+export const machineHourRate = (m: MachineRateInput, lines: CostLineInput[], shopPerHour = 0): MachineRate => {
   const running = lines.reduce((sum, l) => sum + rawLineCostPerHour(l, m), 0)
   const depreciation = rawDepreciationPerHour(m)
   const rate = {
     running: money(running),
     depreciation: money(depreciation),
-    total: money(running + depreciation),
+    shopOverhead: money(shopPerHour),
+    total: money(running + depreciation + shopPerHour),
     hoursPerMonth: monthlyHours(m),
     utilizationPercent: utilizationPercent(m),
     productiveHoursPerMonth: money(productiveHours(m)),
@@ -102,8 +107,8 @@ const apportion = (raw: number[], total: number): number[] => {
 }
 
 /** Adds `perHour` to every cost line and returns the machine-level breakdown. */
-export const withRate = <L extends CostLineInput>(m: MachineRateInput, lines: L[]) => {
-  const rate = machineHourRate(m, lines)
+export const withRate = <L extends CostLineInput>(m: MachineRateInput, lines: L[], shopPerHour = 0) => {
+  const rate = machineHourRate(m, lines, shopPerHour)
   // The breakdown shown on the machine adds up to the running cost shown with it
   const perHour = apportion(lines.map(l => rawLineCostPerHour(l, m)), rate.running)
   const costs = lines.map((l, i) => ({ ...l, perHour: perHour[i] }))

@@ -7,7 +7,7 @@ import { isAfter } from 'date-fns'
 import { Mail, Phone, CreditCard, Building, FileText, AlertTriangle, Receipt, TrendingUp, Factory, ShoppingCart, Plus, AlertCircle, DollarSign, ChevronRight, ExternalLink, FilePlus, BadgeAlert, Package } from 'lucide-react'
 import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
 import { useEditMode, useEditSection, EDITABLE } from '@/components/shared/EditMode'
-import { StatusBadge, StarRating } from '@/components/shared/StatusBadge'
+import { StatusBadge } from '@/components/shared/StatusBadge'
 import { DataTable } from '@/components/shared/DataTable'
 import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
@@ -359,8 +359,6 @@ function VendorDetailPage() {
                     </Select>
                   </FormField>
                   <FormField label="Payment Terms" error={errors.paymentTerms?.message} hint="How you pay their bills"><Input {...register('paymentTerms')} placeholder="Net 30" className={EDITABLE} /></FormField>
-                  <FormField label="Lead Time (days)" error={errors.leadTimeDays?.message}><Input {...register('leadTimeDays')} type="number" min={0} className={EDITABLE} /></FormField>
-                  <FormField label="Rating (1–5)" error={errors.rating?.message}><Input {...register('rating')} type="number" min={1} max={5} className={EDITABLE} /></FormField>
                   <FormField label="Address" error={errors.address?.message} className="col-span-2"><Textarea {...register('address')} rows={2} className={EDITABLE} /></FormField>
                   <FormField label="Notes" error={errors.notes?.message} className="col-span-2"><Textarea {...register('notes')} rows={2} className={EDITABLE} /></FormField>
                 </form>
@@ -517,8 +515,6 @@ function VendorDetailPage() {
               <CardHeader className="pb-3"><CardTitle className="text-sm flex items-center gap-2"><Package className="h-4 w-4" />Purchasing</CardTitle></CardHeader>
               <CardContent className="space-y-3 text-sm">
                 <div className="flex justify-between"><span className="text-muted-foreground">Supplies</span><span className="font-medium">{VENDOR_TYPE_LABELS[customer?.vendorType ?? ''] ?? '—'}</span></div>
-                <div className="flex justify-between items-center"><span className="text-muted-foreground">Rating</span><StarRating value={customer?.rating ?? undefined} /></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Lead Time</span><span className="font-medium">{customer?.leadTimeDays != null ? `${customer.leadTimeDays} days` : '—'}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Payment Terms</span><span className="font-medium">{customer?.paymentTerms || '—'}</span></div>
                 <div className="border-t pt-3 space-y-2">
                   <div className="flex justify-between"><span className="text-muted-foreground">Purchase Orders</span><span className="font-semibold">{purchases.pos.length}</span></div>
@@ -619,7 +615,7 @@ function VendorDetailPage() {
         </TabsContent>
 
         {/* ── PURCHASES: pending POs, PO / GRN history, supplier performance ── */}
-        <VendorPurchaseTabs p={purchases} rating={customer?.rating} leadTimeDays={customer?.leadTimeDays} />
+        <VendorPurchaseTabs p={purchases} />
       </Tabs>
 
       {/* Record Payment Modal */}

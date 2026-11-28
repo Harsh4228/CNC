@@ -16,11 +16,6 @@ export const TYPE_COLORS: Record<string, string> = {
 }
 export const DIMENSION_TYPES = Object.keys(TYPE_COLORS)
 
-export const MACHINE_TYPES = [
-  'VMC', 'HMC', 'VTL', 'LATHE', 'TURNING_CENTER', 'TURN_MILL', 'MILLING', 'BORING',
-  'DRILLING', 'TAPPING', 'GRINDING', 'EDM', 'WIRE_CUT', 'SAWING', 'WELDING', 'INSPECTION', 'OTHER',
-]
-
 export const PART_TYPE_LABEL: Record<string, string> = {
   TURNED: 'Turned', PRISMATIC: 'Milled / prismatic', TURN_MILL: 'Turn-mill', CASTING: 'Casting', FORGING: 'Forging', SHEET_METAL: 'Sheet metal', OTHER: 'Other',
 }

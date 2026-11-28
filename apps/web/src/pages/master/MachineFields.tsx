@@ -17,9 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { masterApi } from '@/lib/api'
 import { formatCurrency } from '@/lib/utils'
 import { useDebounce } from '@/hooks/useDebounce'
-import {
-  MACHINE_TYPES, MACHINE_CONTROL_TYPES, COST_BASIS_LABEL, enumLabel,
-} from '@/lib/machineCost'
+import { COST_BASIS_LABEL, enumLabel } from '@/lib/machineCost'
+import { useMachineTypes } from '@/hooks/useMachineTypes'
 import type { CostHead, CostBasis, Machine, MachineRatePreview, MachineStatus } from '@/types'
 import { SearchPicker } from '@/components/production/board/pickers'
 
@@ -40,7 +39,6 @@ export const machineSchema = z.object({
   code: z.string().trim().min(1, 'Required'),
   name: z.string().trim().min(1, 'Required'),
   machineType: z.string().min(1, 'Required'),
-  controlType: z.string().min(1, 'Required'),
   currentStatus: z.string(),
   controllerMake: z.string(),
   manufacturer: z.string(),
@@ -86,7 +84,7 @@ const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 const dateStr = (v: unknown) => (v ? String(v).slice(0, 10) : '')
 
 export const EMPTY_MACHINE: MachineFormData = {
-  code: '', name: '', machineType: '', controlType: 'CNC', currentStatus: 'IDLE',
+  code: '', name: '', machineType: '', currentStatus: 'IDLE',
   controllerMake: '', manufacturer: '', model: '', serialNo: '', yearOfManufacture: '', location: '',
   numberOfAxes: '', spindleMaxRpm: '', spindlePowerKw: '', energyRatingKw: '', toolMagazineCapacity: '',
   xTravelMm: '', yTravelMm: '', zTravelMm: '', tableSize: '', maxJobWeightKg: '', maxTurningDiaMm: '',
@@ -98,7 +96,7 @@ export const EMPTY_MACHINE: MachineFormData = {
 
 export function machineToForm(m: Machine): MachineFormData {
   return {
-    code: m.code, name: m.name, machineType: m.machineType, controlType: m.controlType ?? 'CNC',
+    code: m.code, name: m.name, machineType: m.machineType,
     currentStatus: m.currentStatus, controllerMake: str(m.controllerMake), manufacturer: str(m.manufacturer),
     model: str(m.model), serialNo: str(m.serialNo), yearOfManufacture: str(m.yearOfManufacture), location: str(m.location),
     numberOfAxes: str(m.numberOfAxes), spindleMaxRpm: str(m.spindleMaxRpm), spindlePowerKw: str(m.spindlePowerKw),
@@ -163,12 +161,14 @@ export function MachineFields({ form, showCosts, part = 'all' }: { form: Form; s
   const details = part !== 'costs'
   const costs = showCosts && part !== 'details'
 
-  const selectField = (name: 'machineType' | 'controlType' | 'currentStatus', options: string[], placeholder: string) => (
+  // The company's own machine types (Master → Machines → Machine types)
+  const { types: machineTypes } = useMachineTypes()
+  const selectField = (name: 'machineType' | 'currentStatus', options: { value: string; label: string }[], placeholder: string) => (
     <Controller name={name} control={control} render={({ field }) => (
       <Select value={field.value || ''} onValueChange={field.onChange}>
         <SelectTrigger className={cls}><SelectValue placeholder={placeholder} /></SelectTrigger>
         <SelectContent>
-          {options.map((o) => <SelectItem key={o} value={o}>{enumLabel(o)}</SelectItem>)}
+          {options.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
         </SelectContent>
       </Select>
     )} />
@@ -186,8 +186,7 @@ export function MachineFields({ form, showCosts, part = 'all' }: { form: Form; s
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <FormField label="Code" required error={errors.code?.message}><Input {...register('code')} placeholder="VMC-001" className={cls} /></FormField>
           <FormField label="Name" required error={errors.name?.message}><Input {...register('name')} placeholder="Makino V56i" className={cls} /></FormField>
-          <FormField label="Control Type" required error={errors.controlType?.message}>{selectField('controlType', MACHINE_CONTROL_TYPES, 'Select...')}</FormField>
-          <FormField label="Machine Type" required error={errors.machineType?.message}>{selectField('machineType', MACHINE_TYPES, 'Select type...')}</FormField>
+          <FormField label="Machine Type" required error={errors.machineType?.message}>{selectField('machineType', machineTypes.map(t => ({ value: t.code, label: t.name })), 'Select type...')}</FormField>
           <FormField label="Controller Make">
             <Input {...register('controllerMake')} list="controller-makes" placeholder="Fanuc 0i-MF" className={cls} />
             <datalist id="controller-makes">{CONTROLLER_MAKES.map((c) => <option key={c} value={c} />)}</datalist>
@@ -197,7 +196,7 @@ export function MachineFields({ form, showCosts, part = 'all' }: { form: Form; s
           <FormField label="Serial No."><Input {...register('serialNo')} className={cls} /></FormField>
           <FormField label="Year of Manufacture">{numInput('yearOfManufacture', '2022', '1')}</FormField>
           <FormField label="Location"><Input {...register('location')} placeholder="Bay A" className={cls} /></FormField>
-          <FormField label="Status">{selectField('currentStatus', MACHINE_STATUSES, 'Select...')}</FormField>
+          <FormField label="Status">{selectField('currentStatus', MACHINE_STATUSES.map(s => ({ value: s, label: enumLabel(s) })), 'Select...')}</FormField>
         </CardContent>
       </Card>}
 
@@ -383,6 +382,7 @@ function RunningCostsCard({ form, cls, numInput }: {
           <div>
             <p className="text-xs text-muted-foreground">Depreciation / hr</p>
             <p className="font-mono text-lg">{rate ? formatCurrency(rate.depreciation) : '—'}</p>
+            {!!rate?.shopOverhead && <p className="text-xs text-muted-foreground">+ shop overhead {formatCurrency(rate.shopOverhead)} / hr</p>}
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Machine hour rate (computed)</p>

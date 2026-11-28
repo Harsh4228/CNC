@@ -80,6 +80,8 @@ export interface CostLineInput {
 export interface MachineRate {
   running: number
   depreciation: number
+  /** Share of the shop's fixed costs per productive hour (0 unless shop cost is applied to machine rates) */
+  shopOverhead: number
   total: number
   hoursPerMonth: number
   utilizationPercent: number

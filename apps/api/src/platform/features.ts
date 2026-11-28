@@ -24,7 +24,7 @@ export const FEATURES: FeatureDef[] = [
   // Master data
   // Customers and vendors are one list: /master/customers is the sales screens' view of the same records
   f('master', 'vendors', 'Vendors (customers and suppliers)', ['/master/vendors', '/master/customers']),
-  f('master', 'machines', 'Machines & cost heads', ['/master/machines', '/master/cost-heads'], ['/master/machines', '/master/cost-heads', '/master/machine-type-rates'], true),
+  f('master', 'machines', 'Machines & cost heads', ['/master/machines', '/master/cost-heads'], ['/master/machines', '/master/cost-heads', '/master/machine-type-rates', '/master/machine-types', '/master/machine-shop-cost'], true),
   f('master', 'items', 'Items', ['/master/items'], ['/master/items'], true),
   f('master', 'operations', 'Operations', ['/master/operations']),
   f('master', 'routings', 'Routings', ['/master/routings'], ['/master/routings', '/master/routing-operations', '/engineering/work-instructions']),

@@ -6,7 +6,7 @@ import { ColumnDef } from '@tanstack/react-table'
 import { Plus, Eye, Edit, MoreHorizontal } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
-import { StarRating, PhoneLink, EmailLink, StatusBadge } from '@/components/shared/StatusBadge'
+import { PhoneLink, EmailLink, StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
@@ -72,18 +72,6 @@ export default function Vendors() {
       size: 240,
       cell: ({ getValue }) => <EmailLink email={getValue() as string} />,
     },
-    {
-      accessorKey: 'rating',
-      header: 'Rating',
-      cell: ({ getValue }) => <StarRating value={getValue() as number} />,
-    },
-    {
-      accessorKey: 'leadTimeDays',
-      header: 'Lead Time',
-      cell: ({ getValue }) => {
-        const v = getValue() as number
-        return v != null ? `${v}d` : '-'
-      }, meta: { filterType: 'number' }},
     {
       accessorKey: 'creditTermsDays',
       header: 'Credit Days',

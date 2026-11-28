@@ -9,6 +9,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { redact, type RedactRules } from '@/utils/visibility'
 import { customerCols, type CustomerInsert } from '../master.types'
+import { insertVendor } from '../vendorCode'
 import {
   listParams, role, sendPage, paginate, whereAll, searchOn, n, pct, money, daysBetween, agingBucket,
 } from '../master.helpers'
@@ -61,8 +62,9 @@ export const customerController = {
 
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = req.body as CustomerInsert
-      const [customer] = await db.insert(vendors).values(data).returning(customerCols)
+      const data = req.body as Omit<CustomerInsert, 'code'> & { code?: string }
+      const { id } = await db.transaction(tx => insertVendor(tx, data))
+      const [customer] = await db.select(customerCols).from(vendors).where(eq(vendors.id, id)).limit(1)
       success(res, customer, 'Customer created', 201)
     } catch (err) { next(err) }
   },

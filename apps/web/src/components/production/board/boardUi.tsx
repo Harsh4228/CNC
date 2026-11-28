@@ -13,11 +13,6 @@ export const errMsg = (e: unknown): string => errorText(e) ?? 'Something went wr
 export const WO_LIVE: WoStatus[] = ['RELEASED', 'IN_PROGRESS']
 export const TASK_CLOSED: TaskStatus[] = ['DONE', 'CANCELLED']
 
-export const MACHINE_TYPES = [
-  'VMC', 'HMC', 'VTL', 'LATHE', 'TURNING_CENTER', 'TURN_MILL', 'MILLING', 'BORING', 'DRILLING', 'TAPPING',
-  'GRINDING', 'EDM', 'WIRE_CUT', 'SAWING', 'WELDING', 'INSPECTION', 'OTHER',
-] as const
-
 /** VMC, TURNING_CENTER → "Turning center" */
 export const humanize = (s: string | null | undefined) => {
   if (!s) return ''

@@ -6,7 +6,7 @@ import { SIM_CHECKS, type SimCheckKey } from './ncVerification'
 import { ppapStatusEnum, drawingTypeEnum } from '@/db/schema'
 import { uuid, optUuid, reqText, optText, optDate, bool, idParams, uuidParams, listQueryWith, emptyObject } from '@/utils/validation'
 import { createItemSchema } from '@/modules/master/master.validation'
-import { CONTROLLERS, MACHINE_TYPES, OPERATION_TYPES, TOOL_TYPES, drawingExtractionZ } from '@/services/ai.service'
+import { CONTROLLERS, OPERATION_TYPES, TOOL_TYPES, drawingExtractionZ } from '@/services/ai.service'
 import { legacyTool } from './planTools'
 import { DRAWING_ITEM_FIELDS, type DrawingItemField } from './drawingQuality'
 
@@ -166,7 +166,8 @@ export const confirmPlanSchema = z.object({
     operationName: reqText(255),
     existingOperationCode: z.string().max(50).nullable().optional().transform(v => v ?? null),
     operationType: z.enum(OPERATION_TYPES),
-    machineType: z.enum(MACHINE_TYPES),
+    // A type the company does not have is saved empty (processPlan.controller)
+    machineType: z.string().trim().max(30),
     isExternal: z.boolean().default(false),
     vendorCode: z.string().max(50).nullable().default(null),
     setupTimeMin: nullNum,

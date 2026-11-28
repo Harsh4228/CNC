@@ -3,6 +3,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, asc, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { vendors, purchaseOrders, goodsReceipts } from '@/db/schema'
+import { insertVendor } from '@/modules/master/vendorCode'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { redact, type RedactRules } from '@/utils/visibility'
@@ -57,8 +58,9 @@ export const vendorController = {
 
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = req.body as VendorInsert
-      const [vendor] = await db.insert(vendors).values(data).returning(vendorCols)
+      const data = req.body as Omit<VendorInsert, 'code'> & { code?: string }
+      const { id } = await db.transaction(tx => insertVendor(tx, data))
+      const [vendor] = await db.select(vendorCols).from(vendors).where(eq(vendors.id, id)).limit(1)
       success(res, vendor, 'Vendor created', 201)
     } catch (err) { next(err) }
   },

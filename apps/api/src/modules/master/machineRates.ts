@@ -3,16 +3,20 @@
 // else the average hour rate of the active machines of that type that HAVE a rate — a machine whose costs were
 // never entered (rate 0) must not pull the average down, or quotes come out too cheap. A machine's own hourly_rate override
 // counts as its rate; otherwise its rate is calculated from cost heads + depreciation (machineCost.ts).
-import { eq, inArray } from 'drizzle-orm'
+import { asc, eq, inArray } from 'drizzle-orm'
+import { machineShopShare } from '@/services/shopOverhead'
 import { db } from '@/config/database'
-import { machines, machineCosts, costHeads, machineTypeRates, machineTypeEnum } from '@/db/schema'
+import { machines, machineCosts, costHeads, machineTypeRates, machineTypes } from '@/db/schema'
 import { getCostingSettings } from '@/services/costingSettings'
 import { machineHourRate } from './machineCost'
 
-export type MachineType = (typeof machineTypeEnum.enumValues)[number]
+/** A code from the company's machine types (machine_types) */
+export type MachineType = string
 
 export interface MachineTypeRate {
   machineType: MachineType
+  /** The type's name as the company calls it */
+  name: string
   /** Rate the quote uses (₹ per productive hour) or null when the type has no machines and no fixed rate */
   rate: number | null
   source: 'FIXED' | 'AVERAGE' | 'NONE'
@@ -30,7 +34,7 @@ const money = (v: number) => Math.round(v * 100) / 100
 
 /** Hour rate of every active machine (own fixed rate, else calculated). */
 export const activeMachineRates = async () => {
-  const { defaultUtilizationPercent } = await getCostingSettings()
+  const [{ defaultUtilizationPercent }, shopPerHour] = await Promise.all([getCostingSettings(), machineShopShare()])
   const rows = await db.select().from(machines).where(eq(machines.isActive, true))
   const ids = rows.map(m => m.id)
   const lines = ids.length
@@ -42,22 +46,23 @@ export const activeMachineRates = async () => {
     : []
   const rates = rows.map(m => {
     const own = m.hourlyRate === null ? null : Number(m.hourlyRate)
-    const computed = machineHourRate({ ...m, defaultUtilizationPercent }, lines.filter(l => l.machineId === m.id)).total
+    const computed = machineHourRate({ ...m, defaultUtilizationPercent }, lines.filter(l => l.machineId === m.id), shopPerHour).total
     return { id: m.id, code: m.code, name: m.name, machineType: m.machineType, rate: own ?? computed }
   })
   return rates
 }
 
-/** One row per machine type (all enum values), with the rate quotes will use. */
+/** One row per machine type of the company, with the rate quotes will use. */
 export const getMachineTypeRates = async (): Promise<MachineTypeRate[]> => {
-  const [perMachine, fixed] = await Promise.all([
+  const [perMachine, fixed, types] = await Promise.all([
     activeMachineRates(),
     db.select({ machineType: machineTypeRates.machineType, hourlyRate: machineTypeRates.hourlyRate, setupHourlyRate: machineTypeRates.setupHourlyRate }).from(machineTypeRates),
+    db.select({ code: machineTypes.code, name: machineTypes.name }).from(machineTypes).orderBy(asc(machineTypes.sortOrder), asc(machineTypes.name)),
   ])
   const num = (v: string | null | undefined) => (v === null || v === undefined ? null : Number(v))
   const fixedByType = new Map(fixed.map(f => [f.machineType, num(f.hourlyRate)]))
   const setupByType = new Map(fixed.map(f => [f.machineType, num(f.setupHourlyRate)]))
-  const typeRates = machineTypeEnum.enumValues.map((machineType): MachineTypeRate => {
+  const typeRates = types.map(({ code: machineType, name }): MachineTypeRate => {
     const ofType = perMachine.filter(m => m.machineType === machineType)
     const rated = ofType.filter(m => m.rate > 0)
     const averageRate = rated.length ? money(rated.reduce((s, m) => s + m.rate, 0) / rated.length) : null
@@ -65,6 +70,7 @@ export const getMachineTypeRates = async (): Promise<MachineTypeRate[]> => {
     const rate = fixedRate ?? averageRate
     return {
       machineType,
+      name,
       rate,
       source: fixedRate !== null ? 'FIXED' : averageRate !== null ? 'AVERAGE' : 'NONE',
       averageRate,

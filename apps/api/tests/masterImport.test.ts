@@ -36,7 +36,7 @@ describe('template columns follow the create schemas', () => {
 
   test('required columns are marked with *', () => {
     const c = MASTER_SPECS.customers
-    expect(c.columns.map(col => headerText(c, col)).slice(0, 3)).toEqual(['Code *', 'Name *', 'Contact person'])
+    expect(c.columns.map(col => headerText(c, col)).slice(0, 3)).toEqual(['Code', 'Name *', 'Contact person'])
     const items = MASTER_SPECS.items
     // Item codes are generated: the Code column only finds an item to update
     expect(headerText(items, items.columns[0])).toBe('Code')
@@ -75,7 +75,7 @@ describe('reading the Excel file', () => {
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(buffer as unknown as ArrayBuffer)
     expect(wb.worksheets.map(w => w.name)).toEqual(['Vendors', 'Instructions'])
-    expect(wb.getWorksheet('Vendors')!.getRow(1).getCell(1).value).toBe('Code *')
+    expect(wb.getWorksheet('Vendors')!.getRow(1).getCell(1).value).toBe('Code')
     expect(wb.getWorksheet('Vendors')!.getRow(2).getCell(1).value).toBe('V001')
   })
 
@@ -125,7 +125,8 @@ describe('row checks', () => {
 
   test('missing required fields are reported', () => {
     const [r] = checkRows({ spec: customers, headerKeys: keys, refs, existing: none, mode: 'create', rows: [row(2, { city: 'Rajkot' })] })
-    expect(r.errors).toEqual(['Code: Required', 'Name: Required'])
+    // The code may be left empty: the next V#### is given
+    expect(r.errors).toEqual(['Name: Required'])
   })
 
   test('existing code: error in create-only mode, UPDATE of the file\'s columns in upsert mode', () => {
