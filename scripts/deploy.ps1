@@ -34,6 +34,14 @@ Write-Host 'Uploading code...' -ForegroundColor Cyan
 cmd /c "git archive --format=tar HEAD | ssh -o BatchMode=yes $Server ""tar -x -C /opt/cnc && echo $sha > /opt/cnc/DEPLOYED_VERSION"""
 if ($LASTEXITCODE) { throw 'Upload failed' }
 
+# tar only adds and overwrites: a source file deleted from git would stay on the server and still be compiled (a
+# deleted page that no longer type-checks breaks the build). Remove the server's source files that HEAD does not
+# have — only inside the source folders, never deploy/.env, uploads or backups.
+Write-Host 'Removing files deleted from the code...' -ForegroundColor Cyan
+$srcDirs = 'apps/api/src apps/api/drizzle apps/web/src'
+cmd /c "git ls-files $srcDirs | ssh -o BatchMode=yes $Server ""cd /opt/cnc && sort > /tmp/cnc-head-files && find $srcDirs -type f | sort | comm -23 - /tmp/cnc-head-files | xargs -r rm -v; rm -f /tmp/cnc-head-files"""
+if ($LASTEXITCODE) { throw 'Removing stale files failed' }
+
 Write-Host 'Building and restarting on the server...' -ForegroundColor Cyan
 # Sent through stdin with Windows line endings removed (a carriage return after each command breaks bash)
 $remote = @'
