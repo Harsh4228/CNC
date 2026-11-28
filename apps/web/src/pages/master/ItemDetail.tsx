@@ -45,6 +45,7 @@ const itemSchema = z.object({
   description: z.string().optional(),
   isActive: z.boolean().default(true),
   customerPartNo: z.string().optional(),
+  drawingNo: z.string().optional(),
   stockShape: z.string().optional(),
   stockSizeMm: z.string().optional(),
   stockWidthMm: z.string().optional(),
@@ -108,6 +109,7 @@ function ItemDetailPage() {
     formState: { errors: itemErrors, isDirty: detailsDirty },
   } = useForm<ItemFormData>({ resolver: zodResolver(itemSchema) })
 
+  const hasPrimaryDrawing = !!(item as any)?.drawings?.some((d: any) => d.isPrimary)
   const itemValues = (it: any): ItemFormData => ({
     name: it.name ?? '',
     category: it.category ?? '',
@@ -118,6 +120,7 @@ function ItemDetailPage() {
     description: it.description ?? '',
     isActive: it.isActive ?? true,
     customerPartNo: it.customerPartNo ?? '',
+    drawingNo: it.drawingNo ?? '',
     stockShape: it.stockShape ?? '',
     stockSizeMm: it.stockSizeMm ?? '',
     stockWidthMm: it.stockWidthMm ?? '',
@@ -136,8 +139,10 @@ function ItemDetailPage() {
   }, [item, editing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateItemMutation = useMutation({
-    mutationFn: ({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece, ...d }: ItemFormData) => masterApi.updateItem(id, {
+    mutationFn: ({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece, drawingNo, ...d }: ItemFormData) => masterApi.updateItem(id, {
       ...d,
+      // With a primary drawing the Drawing ID is that drawing's number (Drawings tab)
+      ...(hasPrimaryDrawing ? {} : { drawingNo: drawingNo?.trim() || null }),
       ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece }),
     }),
     onSuccess: () => {
@@ -184,8 +189,8 @@ function ItemDetailPage() {
           </>}
           subtitle={<>
             Item code <span className="font-mono text-foreground">{(item as any)?.code ?? ''}</span>
-            {(item as any)?.customerPartNo && <> · Customer part <span className="font-mono text-foreground">{(item as any).customerPartNo}</span></>}
-            {(item as any)?.drawingNo && <> · Drawing <span className="font-mono text-foreground">{(item as any).drawingNo}</span></>}
+            {(item as any)?.customerPartNo && <> · Product number <span className="font-mono text-foreground">{(item as any).customerPartNo}</span></>}
+            {(item as any)?.drawingNo && <> · Drawing ID <span className="font-mono text-foreground">{(item as any).drawingNo}</span></>}
           </>}
           backTo="/master/items"
           // Same order as the engineering flow: drawing → dimensions → material → routing → NC programs
@@ -221,11 +226,25 @@ function ItemDetailPage() {
                   <FormField label="Code">
                     <Input value={(item as any)?.code ?? ''} disabled readOnly className="font-mono" />
                   </FormField>
-                  <FormField label="Name" required error={itemErrors.name?.message}>
+                  <FormField label="Customer ID" required={(item as any)?.itemType === 'JOB_WORK'} error={itemErrors.customerId?.message}>
+                    <Controller
+                      name="customerId"
+                      control={ctrlItem}
+                      render={({ field }) => (
+                        <CustomerCombobox addNew value={field.value} onChange={field.onChange} placeholder={(item as any)?.itemType === 'JOB_WORK' ? 'Select the customer…' : 'Link to customer (optional)…'} />
+                      )}
+                    />
+                  </FormField>
+                  <FormField label="Product name" required error={itemErrors.name?.message}>
                     <Input {...regItem('name')} className={EDITABLE} />
                   </FormField>
-                  <FormField label="Category" error={itemErrors.category?.message}>
-                    <Input {...regItem('category')} placeholder="MACHINED_PART" className={EDITABLE} />
+                  <FormField label="Product number" hint="The customer's part number" error={itemErrors.customerPartNo?.message}>
+                    <Input {...regItem('customerPartNo')} placeholder="Customer's own number" className={EDITABLE} />
+                  </FormField>
+                  <FormField label="Drawing ID" hint={hasPrimaryDrawing ? 'From the primary drawing — change it in the Drawings tab' : undefined} error={itemErrors.drawingNo?.message}>
+                    {hasPrimaryDrawing
+                      ? <Input value={(item as any)?.drawingNo ?? ''} disabled readOnly className="font-mono" />
+                      : <Input {...regItem('drawingNo')} placeholder="Drawing number" className={`font-mono ${EDITABLE}`} />}
                   </FormField>
                   <FormField label="Unit" error={itemErrors.unit?.message}>
                     <Input {...regItem('unit')} className={EDITABLE} />
@@ -248,15 +267,6 @@ function ItemDetailPage() {
                       )}
                     />
                   </FormField>
-                  <FormField label="Customer" required={(item as any)?.itemType === 'JOB_WORK'} error={itemErrors.customerId?.message}>
-                    <Controller
-                      name="customerId"
-                      control={ctrlItem}
-                      render={({ field }) => (
-                        <CustomerCombobox addNew value={field.value} onChange={field.onChange} placeholder={(item as any)?.itemType === 'JOB_WORK' ? 'Select the customer…' : 'Link to customer (optional)…'} />
-                      )}
-                    />
-                  </FormField>
                   <FormField label="Description" error={itemErrors.description?.message} className="col-span-2">
                     <Input {...regItem('description')} placeholder="Brief description…" className={EDITABLE} />
                   </FormField>
@@ -264,6 +274,9 @@ function ItemDetailPage() {
                     rawMaterial={(item as any)?.rawMaterial} drawingWeights={drawingWeights} showCost={canSeeCosts}
                     jobWork={(item as any)?.itemType === 'JOB_WORK'} />
                   <DuplicateItemWarning customerPartNo={watchItem('customerPartNo')} excludeId={id} />
+                  <FormField label="Category" hint="Optional grouping, e.g. Shafts" error={itemErrors.category?.message}>
+                    <Input {...regItem('category')} placeholder="MACHINED_PART" className={EDITABLE} />
+                  </FormField>
                 </form>
               </CardContent>
             ) : (
@@ -277,28 +290,28 @@ function ItemDetailPage() {
                 <p className="font-medium">{(item as any)?.itemType === 'JOB_WORK' ? 'Job work (customer-supplied material)' : 'In-house'}</p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Name</p>
+                <p className="text-sm text-muted-foreground">Customer ID</p>
+                <p className="font-medium">{(item as any)?.customer?.name || '-'}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Product name</p>
                 <p className="font-medium">{(item as any)?.name}</p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Category</p>
-                <p>{(item as any)?.category || '-'}</p>
+                <p className="text-sm text-muted-foreground">Product number</p>
+                <p className="font-mono font-medium">{(item as any)?.customerPartNo || '-'}</p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Unit</p>
-                <p>{(item as any)?.unit}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Drawing No.</p>
-                <p className="font-mono">{(item as any)?.drawingNo || '-'}</p>
+                <p className="text-sm text-muted-foreground">Drawing ID</p>
+                <p className="font-mono font-medium">{(item as any)?.drawingNo || '-'}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Material Spec</p>
                 <p>{(item as any)?.materialSpec || '-'}</p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Customer</p>
-                <p>{(item as any)?.customer?.name || '-'}</p>
+                <p className="text-sm text-muted-foreground">Unit</p>
+                <p>{(item as any)?.unit}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Starts from</p>
@@ -315,14 +328,6 @@ function ItemDetailPage() {
                   <p>{(item as any)?.handlingCharge != null ? `₹${Number((item as any).handlingCharge).toFixed(2)} / pc` : '-'}</p>
                 </div>
               )}
-              <div>
-                <p className="text-sm text-muted-foreground">HSN code</p>
-                <p className="font-mono">{(item as any)?.hsnCode || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Customer Part No.</p>
-                <p className="font-mono">{(item as any)?.customerPartNo || '-'}</p>
-              </div>
               <div>
                 <p className="text-sm text-muted-foreground">Status</p>
                 <StatusBadge status={(item as any)?.isActive ? 'ACTIVE' : 'INACTIVE'} />
@@ -356,6 +361,12 @@ function ItemDetailPage() {
                 <div className="col-span-2">
                   <p className="text-sm text-muted-foreground">Description</p>
                   <p className="mt-1 text-sm">{(item as any).description}</p>
+                </div>
+              )}
+              {(item as any)?.category && (
+                <div>
+                  <p className="text-sm text-muted-foreground">Category</p>
+                  <p>{(item as any).category}</p>
                 </div>
               )}
             </CardContent>

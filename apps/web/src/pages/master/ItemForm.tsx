@@ -102,7 +102,7 @@ export default function ItemForm() {
   const itemType = watch('itemType')
   const jobWork = itemType === 'JOB_WORK'
   const customerField = (
-    <FormField label="Customer" required={jobWork} error={errors.customerId?.message} className={jobWork || !analysis ? 'md:col-span-2' : ''}>
+    <FormField label="Customer ID" required={jobWork} error={errors.customerId?.message}>
       <Controller
         name="customerId"
         control={control}
@@ -212,8 +212,8 @@ export default function ItemForm() {
       // Checked before anything is saved: a taken number would leave an item without its drawing
       const taken = await takenDrawingNo()
       if (taken) throw new Error(taken)
-      // items.drawing_no mirrors the item's primary drawing, so it is never saved on the item itself:
-      // with a drawing upload it becomes that drawing's number; otherwise drawings are added in the Drawings tab
+      // With a drawing upload the Drawing ID becomes that drawing's number (items.drawing_no mirrors the primary
+      // drawing); without one it is kept on the item until a drawing is added in the Drawings tab
       const { revision, drawingNo, customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece, ...rest } = d
       const item = { ...rest, ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece }) }
       if (analysis) {
@@ -229,7 +229,8 @@ export default function ItemForm() {
           runId: analysis.runId ?? null,
         })
       }
-      return masterApi.createItem(item)
+      // No drawing uploaded: the Drawing ID typed here is kept on the item
+      return masterApi.createItem({ ...item, drawingNo: drawingNo?.trim() || null })
     },
     onSuccess: async (res: any) => {
       qc.invalidateQueries({ queryKey: ['items'] })
@@ -532,30 +533,29 @@ export default function ItemForm() {
                   )}
                 />
               </FormField>
-              <FormField label="Name" required error={errors.name?.message} className="md:flex-1">
-                <Input {...register('name')} autoComplete="off" />
-              </FormField>
+              <div className="md:flex-1">{customerField}</div>
             </div>
-            {jobWork && customerField}
-            <FormField label="Category" error={errors.category?.message}><Input {...register('category')} placeholder="MACHINED_PART" /></FormField>
+            {/* The fields that identify the part, most important first */}
+            <FormField label="Product name" required error={errors.name?.message}>
+              <Input {...register('name')} autoComplete="off" placeholder="e.g. Pump shaft" />
+            </FormField>
+            <FormField label="Product number" hint="The customer's part number" error={errors.customerPartNo?.message}>
+              <Input {...register('customerPartNo')} placeholder="Customer's own number" />
+            </FormField>
+            <FormField label="Drawing ID" error={errors.drawingNo?.message}><Input {...register('drawingNo')} placeholder="Drawing number" /></FormField>
+            {drawingFile
+              ? <FormField label="Drawing Revision" error={errors.revision?.message}><Input {...register('revision')} placeholder="A" /></FormField>
+              : <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>}
+            {drawingFile && <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>}
             <FormField label="Unit" error={errors.unit?.message}><Input {...register('unit')} defaultValue="PCS" /></FormField>
-            {drawingFile && (
-              <FormField label="Drawing No" error={errors.drawingNo?.message}><Input {...register('drawingNo')} /></FormField>
-            )}
-            <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>
-            {drawingFile && (
-              <FormField label="Drawing Revision" error={errors.revision?.message}><Input {...register('revision')} placeholder="A" /></FormField>
-            )}
             <ItemExtraFields register={register} watch={watch} setValue={setValue} showCost={canSeeCosts} jobWork={itemType === 'JOB_WORK'}
               rawMaterial={matchedMaterial} requireMaterial
               drawingWeights={analysis?.extraction.part.estimatedWeightKg ? [{ label: 'Drawing', weightKg: Math.round(analysis.extraction.part.estimatedWeightKg * 1000) / 1000 }] : []} />
             <DuplicateItemWarning customerPartNo={watch('customerPartNo')} excludeId={undefined} />
-            {!jobWork && customerField}
-            {(
-              <FormField label="Description" error={errors.description?.message} className="md:col-span-2">
-                <Input {...register('description')} placeholder="Brief description…" />
-              </FormField>
-            )}
+            <FormField label="Description" error={errors.description?.message} className="md:col-span-2">
+              <Input {...register('description')} placeholder="Brief description…" />
+            </FormField>
+            <FormField label="Category" hint="Optional grouping, e.g. Shafts" error={errors.category?.message}><Input {...register('category')} placeholder="MACHINED_PART" /></FormField>
           </div>
     </FormPage>
   )

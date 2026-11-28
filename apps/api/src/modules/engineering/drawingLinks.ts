@@ -14,7 +14,7 @@ export const NEVER_PRIMARY: string[] = ['CASTING', 'MODEL_3D']
 
 /**
  * Makes sure the item has exactly one primary drawing (the requested one, else the current one, else its oldest)
- * and copies its drawing no onto items.drawing_no. No drawings → drawing_no is cleared.
+ * and copies its drawing no onto items.drawing_no. No drawings → the Drawing ID typed on the item stays.
  * A casting drawing or 3D model is never the primary (the primary is the drawing the part is made and quoted to).
  */
 export const syncItemPrimary = async (tx: Db, itemId: string, preferredPrimaryId?: string | null) => {
@@ -32,7 +32,7 @@ export const syncItemPrimary = async (tx: Db, itemId: string, preferredPrimaryId
   // Clear first so the one-primary-per-item unique index never sees two
   await tx.update(drawings).set({ isPrimary: false }).where(and(eq(drawings.itemId, itemId), eq(drawings.isPrimary, true)))
   if (primary) await tx.update(drawings).set({ isPrimary: true }).where(eq(drawings.id, primary.id))
-  await tx.update(items).set({ drawingNo: primary?.drawingNo ?? null }).where(eq(items.id, itemId))
+  if (primary) await tx.update(items).set({ drawingNo: primary.drawingNo }).where(eq(items.id, itemId))
   return primary?.id ?? null
 }
 

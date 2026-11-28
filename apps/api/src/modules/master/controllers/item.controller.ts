@@ -201,7 +201,12 @@ export const itemController = {
       const materialIds = [...(bom ?? []).map(b => b.materialId), ...(rest.rawMaterialId ? [rest.rawMaterialId] : [])]
       await assertMaterialsExist(materialIds)
       // Neither the code nor the type can be changed after creation
-      const fields = itemUpdateValues(current, rest)
+      const fields = itemUpdateValues(current, rest) as Record<string, unknown>
+      // With a primary drawing the Drawing ID is that drawing's number (Drawings tab), not a typed one
+      if ('drawingNo' in fields) {
+        const [primary] = await db.select({ id: drawings.id }).from(drawings).where(and(eq(drawings.itemId, id), eq(drawings.isPrimary, true))).limit(1)
+        if (primary) delete fields.drawingNo
+      }
       await db.transaction(async (tx) => {
         const [item] = Object.keys(fields).length
           ? await tx.update(items).set(fields).where(eq(items.id, id)).returning({ id: items.id })

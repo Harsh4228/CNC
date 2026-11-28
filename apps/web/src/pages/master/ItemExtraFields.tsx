@@ -161,12 +161,6 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
 
   return (
     <>
-      <FormField label="Customer Part No.">
-        <Input {...reg('customerPartNo')} placeholder="Customer's own number" />
-      </FormField>
-      <FormField label="HSN code" hint="4 to 8 digits. Printed on the tax invoice.">
-        <Input {...reg('hsnCode')} inputMode="numeric" maxLength={8} className="font-mono" placeholder="e.g. 8481" />
-      </FormField>
       {!jobWork && (
         <div className="col-span-2 grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3 sm:grid-cols-2">
           <FormField

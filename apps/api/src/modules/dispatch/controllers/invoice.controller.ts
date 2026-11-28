@@ -1,4 +1,5 @@
 import { splitGst } from '../gst'
+import { getHsnDefaults, hsnFor } from '@/services/hsnDefaults'
 import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
 import { syncSalesOrderStatus } from '@/modules/sales/salesOrderStatus'
 import { tableQueryFor } from '@/utils/tableQuery'
@@ -54,12 +55,14 @@ export const invoiceController = {
 
       // Prices come from the sales order lines, not from the client.
       const dnLines = await db
-        .select({ hsnCode: items.hsnCode, soItemId: dispatchItems.soItemId, itemId: dispatchItems.itemId, qty: dispatchItems.qty, unitPrice: soItems.unitPrice })
+        .select({ hsnCode: items.hsnCode, itemType: items.itemType, soItemId: dispatchItems.soItemId, itemId: dispatchItems.itemId, qty: dispatchItems.qty, unitPrice: soItems.unitPrice })
         .from(dispatchItems)
         .innerJoin(soItems, eq(dispatchItems.soItemId, soItems.id))
         .leftJoin(items, eq(dispatchItems.itemId, items.id))
         .where(eq(dispatchItems.dnId, data.dnId))
       if (!dnLines.length) throw new AppError('Dispatch note has no items to invoice', 400)
+      // HSN / SAC: the item's own (older items), else the company default for in-house parts / job work
+      const hsnDefaults = await getHsnDefaults()
 
       // Nobody chose a rate: the company's default (Company rules → Invoicing)
       const taxPct = data.taxPct ?? (await rulesOf('invoicing')).defaultGstRate
@@ -93,7 +96,7 @@ export const invoiceController = {
         invoiceId: invoice.id,
         soItemId: l.soItemId,
         itemId: l.itemId,
-        hsnCode: l.hsnCode,
+        hsnCode: hsnFor(l, hsnDefaults),
         qty: l.qty,
         unitPrice: l.unitPrice,
         taxPct: String(l.taxPct),

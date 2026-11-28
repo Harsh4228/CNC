@@ -54,6 +54,8 @@ const schema = z.object({
   address: z.string().optional(),
   city: z.string().optional(),
   pincode: z.string().regex(/^([1-9]\d{5})?$/, 'PIN code is 6 digits').optional(),
+  default_hsn: z.string().regex(/^(\d{4,8})?$/, 'HSN is 4 to 8 digits').optional(),
+  job_work_sac: z.string().regex(/^(\d{4,8})?$/, 'SAC is 4 to 8 digits').optional(),
   phone: z.string().optional(),
   email: z.string().email('Invalid email').optional().or(z.literal('')),
 })
@@ -97,6 +99,8 @@ export default function TenantSettings() {
         address: settings.address || '',
         city: settings.city || '',
         pincode: settings.pincode || '',
+        default_hsn: settings.default_hsn || '',
+        job_work_sac: settings.job_work_sac || '',
         phone: settings.phone || '',
         email: settings.email || '',
       })
@@ -197,6 +201,15 @@ export default function TenantSettings() {
               <FormField label="Address" error={errors.address?.message}>
                 <Input {...register('address')} />
               </FormField>
+              {/* Printed on every tax invoice line (an older item with its own code keeps it) */}
+              <div className="grid grid-cols-2 gap-3">
+                <FormField label="HSN for your parts" hint="Invoices of in-house items" error={errors.default_hsn?.message}>
+                  <Input {...register('default_hsn')} inputMode="numeric" maxLength={8} className="font-mono" placeholder="e.g. 8483" />
+                </FormField>
+                <FormField label="SAC for job work" hint="Invoices of job-work items" error={errors.job_work_sac?.message}>
+                  <Input {...register('job_work_sac')} inputMode="numeric" maxLength={8} className="font-mono" placeholder="e.g. 998898" />
+                </FormField>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <FormField label="Phone" error={errors.phone?.message}>
                   <Input {...register('phone')} />

@@ -5,6 +5,7 @@
 // 3. An IRN cancelled on the portal (within 24 h) is marked here; only then can the invoice itself be cancelled.
 // Formats and checks: ../einvoice.ts.
 import { Request, Response, NextFunction } from 'express'
+import { getHsnDefaults, hsnFor } from '@/services/hsnDefaults'
 import { and, eq } from 'drizzle-orm'
 import QRCode from 'qrcode'
 import { db } from '@/config/database'
@@ -53,14 +54,15 @@ const invoiceDoc = async (invoiceId: string) => {
   if (inv.status === 'CANCELLED') throw new AppError('This invoice is cancelled', 400)
   const lines = await db.select({
     qty: invoiceItems.qty, unitPrice: invoiceItems.unitPrice, amount: invoiceItems.amount, taxPct: invoiceItems.taxPct,
-    hsn: invoiceItems.hsnCode, description: invoiceItems.description, code: items.code, name: items.name, unit: items.unit, itemHsn: items.hsnCode,
+    hsn: invoiceItems.hsnCode, description: invoiceItems.description, code: items.code, name: items.name, unit: items.unit, itemHsn: items.hsnCode, itemType: items.itemType,
   }).from(invoiceItems).innerJoin(items, eq(invoiceItems.itemId, items.id)).where(eq(invoiceItems.invoiceId, invoiceId))
+  const hsnDefaults = await getHsnDefaults()
   const doc: GstDoc = {
     kind: 'INV', no: inv.invNo, date: plantDay(inv.invoiceDate), seller: await sellerParty(),
     buyer: { gstin: inv.cGstin, legalName: inv.cName, address: inv.cAddress, city: inv.cCity, pincode: inv.cPin, stateName: inv.cState, phone: inv.cPhone, email: inv.cEmail },
     interState: num(inv.igst) > 0,
     lines: lines.map(l => ({
-      description: [l.code, l.name, l.description].filter(Boolean).join(' '), hsn: l.hsn ?? l.itemHsn, qty: num(l.qty), unit: l.unit,
+      description: [l.code, l.name, l.description].filter(Boolean).join(' '), hsn: l.hsn ?? hsnFor({ hsnCode: l.itemHsn, itemType: l.itemType }, hsnDefaults), qty: num(l.qty), unit: l.unit,
       unitPrice: num(l.unitPrice), amount: num(l.amount), taxPct: l.taxPct == null ? 18 : num(l.taxPct),
     })),
     discount: num(inv.discountAmount),
@@ -88,14 +90,15 @@ const creditNoteDoc = async (noteId: string) => {
   if (n.status !== 'ISSUED') throw new AppError('Only an issued credit note can be e-invoiced', 400)
   const lines = await db.select({
     qty: creditNoteItems.qty, unitPrice: creditNoteItems.unitPrice, amount: creditNoteItems.amount, taxPct: creditNoteItems.taxPct,
-    hsn: creditNoteItems.hsnCode, code: items.code, name: items.name, unit: items.unit, itemHsn: items.hsnCode,
+    hsn: creditNoteItems.hsnCode, code: items.code, name: items.name, unit: items.unit, itemHsn: items.hsnCode, itemType: items.itemType,
   }).from(creditNoteItems).innerJoin(items, eq(creditNoteItems.itemId, items.id)).where(eq(creditNoteItems.creditNoteId, noteId))
+  const hsnDefaults = await getHsnDefaults()
   const doc: GstDoc = {
     kind: 'CRN', no: n.noteNo, date: plantDay(n.noteDate), seller: await sellerParty(),
     buyer: { gstin: n.cGstin, legalName: n.cName, address: n.cAddress, city: n.cCity, pincode: n.cPin, stateName: n.cState, phone: n.cPhone, email: n.cEmail },
     interState: num(n.igst) > 0,
     lines: lines.map(l => ({
-      description: [l.code, l.name].filter(Boolean).join(' '), hsn: l.hsn ?? l.itemHsn, qty: num(l.qty), unit: l.unit,
+      description: [l.code, l.name].filter(Boolean).join(' '), hsn: l.hsn ?? hsnFor({ hsnCode: l.itemHsn, itemType: l.itemType }, hsnDefaults), qty: num(l.qty), unit: l.unit,
       unitPrice: num(l.unitPrice), amount: num(l.amount), taxPct: num(l.taxPct),
     })),
     discount: 0,

@@ -116,7 +116,7 @@ export const einvoiceProblems = (doc: GstDoc): string[] => {
   ]
   if (!/^[A-Za-z1-9][A-Za-z0-9/-]{0,15}$/.test(doc.no)) out.push(`Document number ${doc.no} is not allowed on an e-invoice (max 16 letters, digits, / or -)`)
   doc.lines.forEach((l, i) => {
-    if (!l.hsn || !/^\d{4,8}$/.test(l.hsn)) out.push(`Line ${i + 1} (${l.description.slice(0, 40)}) has no HSN code — set it on the item`)
+    if (!l.hsn || !/^\d{4,8}$/.test(l.hsn)) out.push(`Line ${i + 1} (${l.description.slice(0, 40)}) has no HSN code — set the default HSN / job-work SAC in Admin → Company settings`)
   })
   if (doc.kind === 'CRN' && !doc.refInvoice) out.push('The credit note has no original invoice')
   const check = roundOff(doc)
@@ -172,7 +172,7 @@ export const ewayBillProblems = (doc: GstDoc): string[] => {
   ]
   if (!doc.buyer.gstin && !doc.buyer.stateName) out.push('The customer has no GSTIN and no state')
   doc.lines.forEach((l, i) => {
-    if (!l.hsn || !/^\d{4,8}$/.test(l.hsn)) out.push(`Line ${i + 1} (${l.description.slice(0, 40)}) has no HSN code — set it on the item`)
+    if (!l.hsn || !/^\d{4,8}$/.test(l.hsn)) out.push(`Line ${i + 1} (${l.description.slice(0, 40)}) has no HSN code — set the default HSN / job-work SAC in Admin → Company settings`)
   })
   if (!doc.transport?.vehicleNo && !doc.transport?.transporterId) out.push('Enter the vehicle number or the transporter ID on the dispatch note')
   return out

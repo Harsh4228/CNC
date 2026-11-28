@@ -44,6 +44,10 @@ export const TENANT_SETTING_KEYS = {
   nc_sim_second_person: 'NC_SIM_SECOND_PERSON',
   /** 'true' = a work order is released only when every machining step has a released NC program or work instruction (engineering/controlDocuments) */
   release_needs_control_doc: 'RELEASE_NEEDS_CONTROL_DOC',
+  /** HSN printed for in-house parts (items have no HSN field of their own any more; an older item's code still wins) */
+  default_hsn: 'DEFAULT_HSN',
+  /** SAC printed for job work (the shop machines the customer's material: a service), e.g. 998898 */
+  job_work_sac: 'JOB_WORK_SAC',
 } as const
 
 export type TenantSettingField = keyof typeof TENANT_SETTING_KEYS
@@ -70,6 +74,8 @@ export const updateTenantSettingsSchema = z.object({
     .refine(v => !v || isTimeZone(v), 'Pick a time zone from the list (e.g. Asia/Kolkata)')).optional(),
   nc_sim_second_person: z.enum(['true', 'false']).optional(),
   release_needs_control_doc: z.enum(['true', 'false']).optional(),
+  default_hsn: z.union([z.literal(''), z.string().trim().regex(/^\d{4,8}$/, 'HSN is 4 to 8 digits')]).optional(),
+  job_work_sac: z.union([z.literal(''), z.string().trim().regex(/^\d{4,8}$/, 'SAC is 4 to 8 digits')]).optional(),
 })
 
 // ── Module toggles ────────────────────────────────────────────────────────────
