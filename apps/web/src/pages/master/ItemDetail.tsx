@@ -174,7 +174,12 @@ function ItemDetailPage() {
       <Tabs value={tab} onValueChange={setTab}>
         <DetailHeader
           breadcrumbs={[{ label: 'Master Data' }, { label: 'Items', href: '/master/items' }, { label: (item as any)?.name ?? '' }]}
-          title={(item as any)?.name ?? ''}
+          // The codes the shop talks in are the big line; the part name sits under them
+          title={<span className="inline-flex flex-wrap items-baseline gap-x-4 gap-y-1 font-mono">
+            <span><span className="mr-1 font-sans text-xs font-normal text-muted-foreground">Part code</span>{(item as any)?.code ?? ''}</span>
+            {(item as any)?.customerPartNo && <span><span className="mr-1 font-sans text-xs font-normal text-muted-foreground">Customer part code</span>{(item as any).customerPartNo}</span>}
+            {(item as any)?.drawingNo && <span><span className="mr-1 font-sans text-xs font-normal text-muted-foreground">Drawing ID</span>{(item as any).drawingNo}</span>}
+          </span>}
           badges={<>
             {(item as any)?.itemType && (
               <Badge variant={(item as any).itemType === 'JOB_WORK' ? 'info' : 'outline'} className="text-xs">
@@ -187,11 +192,7 @@ function ItemDetailPage() {
               </Badge>
             )}
           </>}
-          subtitle={<>
-            Item code <span className="font-mono text-foreground">{(item as any)?.code ?? ''}</span>
-            {(item as any)?.customerPartNo && <> · Customer part code <span className="font-mono text-foreground">{(item as any).customerPartNo}</span></>}
-            {(item as any)?.drawingNo && <> · Drawing ID <span className="font-mono text-foreground">{(item as any).drawingNo}</span></>}
-          </>}
+          subtitle={<span className="text-sm font-medium text-foreground">{(item as any)?.name ?? ''}</span>}
           backTo="/master/items"
           // Same order as the engineering flow: drawing → dimensions → material → routing → NC programs
           tabs={[
