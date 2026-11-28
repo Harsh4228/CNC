@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { Outlet, Navigate, NavLink } from 'react-router-dom'
+import { OperatorHeaderSlot } from './operatorHeader'
 import { useAuth } from '@/hooks/useAuth'
 import { LogOut, LayoutDashboard, Package, ShieldCheck, Wrench, Cpu } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -18,6 +20,8 @@ const navItems: { to: string; label: MessageKey; icon: typeof Wrench; end: boole
 export function OperatorLayout() {
   const { isAuthenticated, user, logout } = useAuth()
   const t = useT()
+  // A page (the job screen) puts its status here, next to the machine (operatorHeader.ts)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
 
   if (!isAuthenticated) return <Navigate to="/t/login" replace />
   if (user?.mustChangePassword) return <Navigate to="/change-password" replace />
@@ -51,6 +55,7 @@ export function OperatorLayout() {
               <p className="text-base font-bold text-foreground sm:text-lg">{t('nav.shopFloor')}</p>
             )}
           </div>
+          <div ref={setSlot} className="flex min-w-0 items-center gap-2" />
         </div>
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <LanguageSwitch />
@@ -75,7 +80,9 @@ export function OperatorLayout() {
         <PlanBanner className="m-3 mb-0" />
         {/* Actions saved on this tablet while the network is down (lib/outbox) */}
         <OutboxBanner />
-        <Outlet />
+        <OperatorHeaderSlot.Provider value={slot}>
+          <Outlet />
+        </OperatorHeaderSlot.Provider>
         {askStopReasons && machineId && <StopReasonPrompt machineId={machineId} />}
       </main>
 

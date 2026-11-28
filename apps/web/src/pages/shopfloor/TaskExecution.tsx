@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useHotkeys } from '@/hooks/useHotkeys'
 import { useNavigate, useParams } from 'react-router-dom'
+import { createPortal } from 'react-dom'
+import { useOperatorHeaderSlot } from '@/layouts/operatorHeader'
 import { onlineManager, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import {
@@ -122,6 +124,9 @@ function useElapsedTimer(startedAt: string | null | undefined, active: boolean):
 // ── Main component ────────────────────────────────────────────────────────────
 
 function TaskScreen({ id }: { id: string }) {
+  // The operator layout's top header: the task's status (and the machine, when the tablet is not signed in at one) goes there
+  const headerSlot = useOperatorHeaderSlot()
+  const tabletMachine = (() => { try { return !!sessionStorage.getItem('tablet-machine-code') } catch { return false } })()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { user, logout } = useAuth()
@@ -758,6 +763,16 @@ function TaskScreen({ id }: { id: string }) {
     '?': () => setKeysOpen(true),
   }
 
+  const statusBadge = (
+    <span className={cn(
+      'shrink-0 rounded-full px-2 py-0.5 text-xs font-bold',
+      running ? 'bg-emerald-100 text-emerald-700' : task.status === 'PAUSED' ? 'bg-amber-100 text-amber-800' : 'bg-muted text-muted-foreground',
+    )}>
+      {running ? `● ${t('status.running')}` : task.status === 'PAUSED' ? `⏸ ${t('status.paused')}` : t(`taskStatus.${task.status}`)}
+    </span>
+  )
+  // The piece in the machine: the one the running timer is on, else the one picked on the screen
+  const loadedPiece = pieces.find((p) => p.id === data.timeline.current?.pieceId) ?? (selPieces.length === 1 ? selPieces[0] : null)
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
       {/* ── Thin top header strip ── */}
@@ -766,13 +781,19 @@ function TaskScreen({ id }: { id: string }) {
           aria-label={t('task.backToWork')} onClick={() => navigate('/shopfloor')}>
           <ArrowLeft className="h-4 w-4" />
         </button>
-        <span className="font-mono text-sm font-semibold text-foreground">{machineText}</span>
-        <span className={cn(
-          'rounded-full px-2 py-0.5 text-xs font-bold',
-          running ? 'bg-emerald-100 text-emerald-700' : task.status === 'PAUSED' ? 'bg-amber-100 text-amber-800' : 'bg-muted text-muted-foreground',
-        )}>
-          {running ? `● ${t('status.running')}` : task.status === 'PAUSED' ? `⏸ ${t('status.paused')}` : t(`taskStatus.${task.status}`)}
-        </span>
+        {/* Machine and status are in the top header; this line says what is being made: drawing, lot, setup, piece */}
+        {headerSlot && createPortal(
+          <span className="flex min-w-0 items-center gap-2">
+            {!tabletMachine && <span className="truncate font-mono text-sm font-semibold text-foreground">{machineText}</span>}
+            {statusBadge}
+          </span>, headerSlot)}
+        {!headerSlot && <><span className="font-mono text-sm font-semibold text-foreground">{machineText}</span>{statusBadge}</>}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
+          {(data.item.drawingNo ?? operation?.drawingNo) && <span><span className="text-2xs font-bold uppercase text-muted-foreground">Drg </span><b className="font-mono">{data.item.drawingNo ?? operation?.drawingNo}</b></span>}
+          {task.lotNo && <span><span className="text-2xs font-bold uppercase text-muted-foreground">Lot </span><b className="font-mono">{task.lotNo}</b></span>}
+          <span className="truncate"><span className="text-2xs font-bold uppercase text-muted-foreground">Setup </span><b>{t('common.op')} {task.sequence}{task.operationName ? ` · ${task.operationName}` : ''}</b></span>
+          {loadedPiece && <span className="rounded-md bg-primary/10 px-1.5 py-0.5"><span className="text-2xs font-bold uppercase text-primary">Piece </span><b className="font-mono text-primary">{loadedPiece.pieceNo}</b></span>}
+        </div>
         {/* Progress dots */}
         <div className="ml-1 hidden items-center gap-1 md:flex">
           {Array.from({ length: 5 }).map((_, i) => (
@@ -935,6 +956,8 @@ function TaskScreen({ id }: { id: string }) {
             canStop={mayAct && !closed}
             hasMachine={!!task.machine || manual}
             idleSince={task.startedAt}
+            loadPieces={pieces.filter((p) => SELECTABLE.includes(p.state) && !p.lockedReason)}
+            onPiecePicked={(p) => setSelected([p.id])}
             onChanged={() => void qc.invalidateQueries({ queryKey: ['task', id] })}
           />
         </div>

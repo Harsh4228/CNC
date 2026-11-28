@@ -5,6 +5,7 @@ import {
   Ruler, Scissors, Square, Timer, Wrench,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Modal } from '@/components/shared/Modal'
 import { toast } from '@/components/ui/use-toast'
 import { shopfloorApi } from '@/lib/api'
 import { isQueued, type Queued } from '@/lib/outbox'
@@ -57,6 +58,10 @@ interface Props {
   idleSince?: string | null
   /** Strip: the timer buttons as set up in Admin → Work timers (default: Setup, Load, Cycle, Unload, QC, Tool) */
   timers?: WorkTimer[]
+  /** Pieces that can go into the machine: Load asks which one (its number is booked with the load, cycle, unload…) */
+  loadPieces?: TaskPiece[]
+  /** The piece picked for Load becomes the selected piece on the screen */
+  onPiecePicked?: (piece: TaskPiece) => void
 }
 
 /** Clock for the narrow timer column: m:ss under an hour, "2h 05m" from an hour */
@@ -92,7 +97,7 @@ const STRIP: { key: ActivityType; label: string; icon: typeof Wrench; perPiece?:
  * A tap shows at once (the clock runs from the tap) while the server books it in the background; the server's
  * answer then replaces it. Clocks count on the server's clock (lib/serverClock), like the start times they show.
  */
-export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop = canAct, hasMachine = true, onChanged, variant = 'card', idleSince, timers }: Props) {
+export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop = canAct, hasMachine = true, onChanged, variant = 'card', idleSince, timers, loadPieces, onPiecePicked }: Props) {
   const qc = useQueryClient()
   const current = timeline.current
   const runningSec = useElapsedSec(current?.startedAt)
@@ -100,6 +105,8 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
   const lastEnd = timeline.recent.find((r) => !r.running && r.endedAt)?.endedAt ?? null
   const idleSec = useElapsedSec(current ? null : lastEnd ?? idleSince ?? null)
   const [showLog, setShowLog] = useState(false)
+  // Load: "Which piece are you loading?" — the label of the Load button that asked
+  const [askLoad, setAskLoad] = useState<string | null>(null)
 
   const setTimeline = (fn: (t: TaskDetail['timeline']) => TaskDetail['timeline']) =>
     qc.setQueryData<TaskDetail>(['task', taskId], (d) => d && { ...d, timeline: fn(d.timeline) })
@@ -173,6 +180,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
     if (runningNow) { if (canStop) tap(null, null); return }
     if (!canAct) return
     const why = !started ? 'Start the task first' : blockOf(x.category, x.perPiece)
+    if (x.category === 'LOADING' && loadPieces?.length) { if (started) setAskLoad(x.label); else explain('Start the task first'); return }
     if (why) { explain(why); return }
     tap(x.category, x.perPiece ? piece : null, x.label)
   }])), variant === 'strip', { skipWhenDialog: true })
@@ -185,6 +193,21 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
     const tone = runningBtn ? TIMER_TONE[runningBtn.color] : current ? TONE[current.activity] : started ? 'bg-slate-500' : 'bg-slate-300'
     return (
       <div className="flex min-w-0 gap-1.5 lg:h-full lg:min-h-0 lg:flex-col">
+        <Modal open={!!askLoad} onOpenChange={(o) => { if (!o) setAskLoad(null) }} title="Which piece are you loading?"
+          description="Tap the piece number. Load, cycle, unload and checks are then booked on that piece.">
+          <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+            {(loadPieces ?? []).map((p) => (
+              <button key={p.id} type="button"
+                onClick={() => { const label = askLoad; setAskLoad(null); onPiecePicked?.(p); tap('LOADING', p, label) }}
+                className={cn('flex h-16 flex-col items-center justify-center rounded-lg border-2 text-lg font-black tabular-nums',
+                  p.id === piece?.id ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card hover:bg-muted',
+                  p.state === 'REWORK' && 'border-amber-400')}>
+                {p.pieceNo}
+                <span className="text-2xs font-medium text-muted-foreground">{p.state === 'REWORK' ? 'rework' : p.serialNo}</span>
+              </button>
+            ))}
+          </div>
+        </Modal>
         {/* What is being timed now (idle when nothing is) */}
         <div className={cn('flex w-24 shrink-0 flex-col items-center justify-center rounded-lg px-1 py-1.5 text-center text-white lg:w-auto', tone)}>
           <span className="w-full truncate text-2xs font-bold uppercase tracking-wider opacity-90">
@@ -204,7 +227,9 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
             const off = running ? !canStop : !canAct
             return (
               <button key={x.label} type="button" disabled={off} aria-disabled={off || !!block} title={block ?? (running ? `Stop ${x.label}` : x.label)}
-                onClick={() => (running ? tap(null, null) : block ? explain(block) : tap(x.category, x.perPiece ? piece : null, x.label))}
+                onClick={() => (running ? tap(null, null)
+                  : x.category === 'LOADING' && started && loadPieces?.length ? setAskLoad(x.label)
+                  : block ? explain(block) : tap(x.category, x.perPiece ? piece : null, x.label))}
                 className={cn('relative flex h-14 min-w-[4.25rem] shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border px-1 py-1.5 text-xs font-semibold leading-tight transition-colors disabled:cursor-not-allowed lg:h-auto lg:min-h-[3.5rem] lg:min-w-0 lg:flex-1 lg:basis-0',
                   running ? `${TIMER_TONE[x.color]} border-transparent text-white shadow-md` : 'border-border bg-card text-foreground hover:bg-muted',
                   (off || block) && !running && 'opacity-40')}>
