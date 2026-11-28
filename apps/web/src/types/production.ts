@@ -311,7 +311,7 @@ export interface TaskDetail {
     }[]
     gauges: {
       parameter: string; nominalMm: string | null; tolerancePlusMm: string | null; toleranceMinusMm: string | null
-      unit: string; checkFrequency: string | null; gaugeCode: string | null; gaugeName: string | null
+      unit: string; checkFrequency: string | null; gaugeCode: string | null; gaugeName: string | null; notes?: string | null
     }[]
   } | null
   firstOff: {

@@ -1,6 +1,7 @@
 // Tabs of one routing operation: Vendor (outside work), Quality checks, Process (cutting data and instructions).
 // The operation is edited on screen; the routing editor saves it.
 import { Plus, Trash2 } from 'lucide-react'
+import { FIRST_PIECE, frequencyKind } from '@/lib/checkFrequency'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -73,8 +74,8 @@ export function StepQualityTab({ op, readOnly, editClass, update, gauges, addGau
               <th className="px-2 py-2 text-left font-medium">+Tol</th>
               <th className="px-2 py-2 text-left font-medium">-Tol</th>
               <th className="px-2 py-2 text-left font-medium">Unit</th>
-              <th className="px-2 py-2 text-left font-medium">Gauge</th>
-              <th className="px-2 py-2 text-left font-medium">Frequency</th>
+              <th className="px-2 py-2 text-left font-medium" title="From the drawing reading; pick the gauge from your gauge master">Instrument / gauge</th>
+              <th className="px-2 py-2 text-left font-medium" title="First piece only, every piece, or every N pieces">How often</th>
               {!readOnly && <th className="px-2 py-2"></th>}
             </tr>
           </thead>
@@ -86,13 +87,15 @@ export function StepQualityTab({ op, readOnly, editClass, update, gauges, addGau
                 <td className="px-2 py-1"><Input className={`h-7 w-14 text-xs ${editClass}`} type="number" step="0.001" value={g.tolerancePlusMm ?? ''} onChange={e => updateGauge(gi, 'tolerancePlusMm', e.target.value)} placeholder="0.02" disabled={readOnly} /></td>
                 <td className="px-2 py-1"><Input className={`h-7 w-14 text-xs ${editClass}`} type="number" step="0.001" value={g.toleranceMinusMm ?? ''} onChange={e => updateGauge(gi, 'toleranceMinusMm', e.target.value)} placeholder="0.02" disabled={readOnly} /></td>
                 <td className="px-2 py-1"><Input className={`h-7 w-14 text-xs ${editClass}`} value={g.unit ?? 'mm'} onChange={e => updateGauge(gi, 'unit', e.target.value)} disabled={readOnly} /></td>
-                <td className="px-2 py-1">
+                <td className="space-y-1 px-2 py-1">
+                  {/* The instrument the drawing reading named (kept in the notes) — shown even before a gauge is picked */}
+                  <Input className={`h-7 w-40 text-xs ${editClass}`} value={g.notes ?? ''} onChange={e => updateGauge(gi, 'notes', e.target.value)} placeholder="Instrument, e.g. Vernier 0-150" title="Instrument / notes" disabled={readOnly} />
                   <RoutingPicker
                     ariaLabel={`Gauge of check ${gi + 1}`}
                     value={g.gaugeId}
                     disabled={readOnly}
                     createEntity="gauge"
-                    placeholder="— None —"
+                    placeholder="— Gauge: none —"
                     clearLabel="— None —"
                     emptyText="No gauge matches"
                     className={`h-7 w-40 text-xs ${editClass}`}
@@ -100,7 +103,18 @@ export function StepQualityTab({ op, readOnly, editClass, update, gauges, addGau
                     onChange={v => updateGauge(gi, 'gaugeId', v || null)}
                   />
                 </td>
-                <td className="px-2 py-1"><Input className={`h-7 w-24 text-xs ${editClass}`} value={g.checkFrequency ?? ''} onChange={e => updateGauge(gi, 'checkFrequency', e.target.value)} placeholder="1st + every 10" disabled={readOnly} /></td>
+                <td className="space-y-1 px-2 py-1">
+                  <select className={`h-7 w-28 rounded-md border bg-background px-1 text-xs ${editClass}`} disabled={readOnly}
+                    value={frequencyKind(g.checkFrequency)}
+                    onChange={e => updateGauge(gi, 'checkFrequency', e.target.value === 'FIRST' ? FIRST_PIECE : e.target.value === 'EVERY' ? '1' : String(Number(op.inspectionFrequency) > 1 ? op.inspectionFrequency : 10))}>
+                    <option value="FIRST">First piece</option>
+                    <option value="EVERY">Every piece</option>
+                    <option value="N">Every N pcs</option>
+                  </select>
+                  {frequencyKind(g.checkFrequency) === 'N' && (
+                    <Input className={`h-7 w-28 text-xs ${editClass}`} type="number" min={2} value={g.checkFrequency ?? ''} onChange={e => updateGauge(gi, 'checkFrequency', e.target.value)} placeholder="N pcs" title="Every how many pieces" disabled={readOnly} />
+                  )}
+                </td>
                 {!readOnly && (
                   <td className="px-2 py-1"><Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive" aria-label="Remove check" onClick={() => removeGauge(gi)}><Trash2 className="h-3 w-3" /></Button></td>
                 )}

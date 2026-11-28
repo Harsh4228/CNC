@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { frequencyText } from '@/lib/checkFrequency'
 import { ChevronDown, ChevronUp, FileText } from 'lucide-react'
 import { cn, getFileUrl } from '@/lib/utils'
 import { formatStepTime } from '@/lib/stepTime'
@@ -155,7 +156,7 @@ export function JobInfoPanel({ operation, drawingNo }: { operation: Operation | 
                       {g.nominalMm ?? ''}{g.tolerancePlusMm ? ` +${g.tolerancePlusMm}` : ''}{g.toleranceMinusMm ? ` −${String(g.toleranceMinusMm).replace(/^-/, '')}` : ''} {g.unit}
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      {[g.gaugeCode ?? g.gaugeName, g.checkFrequency].filter(Boolean).join(' · ')}
+                      {[g.gaugeCode ?? g.gaugeName ?? g.notes, frequencyText(g.checkFrequency)].filter(Boolean).join(' · ')}
                     </span>
                   </li>
                 ))}

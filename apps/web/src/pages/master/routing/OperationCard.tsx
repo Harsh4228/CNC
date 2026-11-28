@@ -1,4 +1,5 @@
 // One routing operation as a read-only card.
+import { frequencyText } from '@/lib/checkFrequency'
 import { DataTable } from '@/components/shared/DataTable'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -403,9 +404,9 @@ export function OperationCard({
                         }
                     },
                     {
-                        id: 'checkFrequency', header: "Check Freq.", accessorFn: (g) => `Every ${g?.checkFrequency} pcs`, cell: ({ row }) => {
+                        id: 'checkFrequency', header: "Check Freq.", accessorFn: (g) => frequencyText(g?.checkFrequency), cell: ({ row }) => {
                             const g = row.original;
-                            return <div className="py-1">{g.checkFrequency ? `Every ${g.checkFrequency} pcs` : '—'}</div>;
+                            return <div className="py-1">{frequencyText(g.checkFrequency)}</div>;
                         }
                     }
                 ]} />

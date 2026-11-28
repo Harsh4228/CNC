@@ -87,7 +87,8 @@ export const checkRowFor = (d: DimForCheck, step: { qualityCheckType: string | n
     tolerancePlusMm: nominal != null && upper != null ? fmt(upper - nominal) : null,
     toleranceMinusMm: nominal != null && lower != null ? fmt(nominal - lower) : null,
     unit: d.unit.slice(0, 20),
-    checkFrequency: step.qualityCheckType === '100%' || d.isCritical ? '1' : step.inspectionFrequency ? String(step.inspectionFrequency) : null,
+    // Every piece (critical size / 100% step), every N pieces (the step's inspection frequency), else the first piece
+    checkFrequency: step.qualityCheckType === '100%' || d.isCritical ? '1' : step.inspectionFrequency ? String(step.inspectionFrequency) : 'FIRST_PIECE',
     notes: [d.measuringInstrument, d.limitType === 'MIN' ? `min ${d.lowerLimit}` : d.limitType === 'MAX' ? `max ${d.upperLimit}` : null, d.isCritical ? 'CRITICAL' : null]
       .filter(Boolean).join(' · ') || null,
   }

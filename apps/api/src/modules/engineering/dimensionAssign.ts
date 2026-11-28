@@ -7,7 +7,7 @@ import { drawingDimensions, gauges, operationGauges, routingOperations } from '@
 import { AppError } from '@/middleware/errorHandler'
 import { markRoutingEdited } from '@/modules/master/itemRouting'
 import { loadRevision, dimensionColumns, balloonOrder } from './engineeringFlow'
-import { checkParameter, checkRowFor } from './planGauges'
+import { checkParameter, checkRowFor, pickGauge } from './planGauges'
 
 export const assignDimensions = async (revisionId: string, dimensionIds: string[], stepId: string | null) => {
   const rev = await loadRevision(revisionId)
@@ -34,10 +34,17 @@ export const assignDimensions = async (revisionId: string, dimensionIds: string[
 
     let added = 0
     if (step) {
-      const existing = new Set((await tx.select({ parameter: operationGauges.parameter }).from(operationGauges)
-        .where(eq(operationGauges.routingOperationId, step.id))).map(r => r.parameter))
+      const current = await tx.select({ id: operationGauges.id, parameter: operationGauges.parameter, gaugeId: operationGauges.gaugeId }).from(operationGauges)
+        .where(eq(operationGauges.routingOperationId, step.id))
+      const existing = new Set(current.map(r => r.parameter))
       const gaugeMaster = await tx.select({ id: gauges.id, code: gauges.code, name: gauges.name, gaugeType: gauges.gaugeType, rangeMin: gauges.rangeMin, rangeMax: gauges.rangeMax, calibrationStatus: gauges.calibrationStatus })
         .from(gauges).where(eq(gauges.isActive, true))
+      // Added again (e.g. after gauges were entered in the master): a check still without a gauge gets one now
+      for (const d of dims) {
+        const row = current.find(r => r.parameter === checkParameter(d) && !r.gaugeId)
+        const gaugeId = row ? d.gaugeId ?? pickGauge(d, gaugeMaster) : null
+        if (row && gaugeId) await tx.update(operationGauges).set({ gaugeId }).where(eq(operationGauges.id, row.id))
+      }
       const rows = dims
         .filter(d => d.limitType !== 'REF' && !existing.has(checkParameter(d)))
         .sort(balloonOrder)

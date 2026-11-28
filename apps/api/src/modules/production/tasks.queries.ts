@@ -413,7 +413,7 @@ export const taskDetail = async (taskId: string) => {
       ? db.select({
         parameter: operationGauges.parameter, nominalMm: operationGauges.nominalMm, tolerancePlusMm: operationGauges.tolerancePlusMm,
         toleranceMinusMm: operationGauges.toleranceMinusMm, unit: operationGauges.unit, checkFrequency: operationGauges.checkFrequency,
-        gaugeCode: gauges.code, gaugeName: gauges.name,
+        gaugeCode: gauges.code, gaugeName: gauges.name, notes: operationGauges.notes,
       }).from(operationGauges).leftJoin(gauges, eq(operationGauges.gaugeId, gauges.id)).where(eq(operationGauges.routingOperationId, op.routingOperationId))
       : Promise.resolve([]),
   ]))
