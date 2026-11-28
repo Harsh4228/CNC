@@ -20,11 +20,15 @@ const OPERATION_TYPES: OperationType[] = [
 ]
 
 const schema = z.object({
-  code: z.string().min(1, 'Required'),
+  /** New operation: empty = the server gives the next OP-#### */
+  code: z.string().trim().optional(),
   name: z.string().min(1, 'Required'),
   operationType: z.string().min(1, 'Required'),
   description: z.string().optional(),
 })
+
+/** Editing: the code stays required */
+const editSchema = schema.extend({ code: z.string().trim().min(1, 'Required') })
 
 type FormData = z.infer<typeof schema>
 
@@ -42,7 +46,7 @@ export default function OperationForm() {
   })
   const editing: Operation | null = id ? ((listData?.items as Operation[] | undefined)?.find((o) => o.id === id) ?? null) : null
 
-  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
+  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(id ? editSchema : schema) })
 
   useEffect(() => {
     if (!editing) return
@@ -50,8 +54,13 @@ export default function OperationForm() {
   }, [editing, reset])
 
   const mutation = useMutation({
-    mutationFn: (d: FormData) => id ? masterApi.updateOperation(id, d) : masterApi.createOperation(d),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['operations'] }); toast({ title: 'Operation saved' }); navigate('/master/operations') },
+    mutationFn: (d: FormData) => id ? masterApi.updateOperation(id, d) : masterApi.createOperation({ ...d, code: d.code || undefined }),
+    onSuccess: (res: { data?: { code?: string } } | undefined) => {
+      qc.invalidateQueries({ queryKey: ['operations'] })
+      const code = res?.data?.code
+      toast({ title: id || !code ? 'Operation saved' : `Operation ${code} created` })
+      navigate('/master/operations')
+    },
     onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
@@ -68,7 +77,9 @@ export default function OperationForm() {
       saving={mutation.isPending}
     >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FormField label="Code" required error={errors.code?.message}><Input {...register('code')} placeholder="OP-001" /></FormField>
+        <FormField label="Code" required={!!id} error={errors.code?.message}>
+          <Input {...register('code')} placeholder={id ? 'OP-0001' : 'Automatic (OP-0001…)'} />
+        </FormField>
         <FormField label="Name" required error={errors.name?.message}><Input {...register('name')} placeholder="Turning" /></FormField>
         <FormField label="Operation Type" required error={errors.operationType?.message}>
           <Select value={watch('operationType')} onValueChange={(v) => setValue('operationType', v)}>

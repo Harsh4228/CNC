@@ -267,7 +267,7 @@ const SPECS: MasterSpec[] = [
     key: 'operations', singular: 'operation', plural: 'operations', sheet: 'Operations', permission: 'operations.edit',
     schema: createOperationSchema, codeGenerated: false, notInSheet: [],
     columns: [
-      code('Short code, unique', 'OP-TURN'),
+      code('Leave empty: the next code (OP-0001…) is given. Or your own short code, unique; an existing code updates that operation', 'OP-TURN'),
       { key: 'name', header: 'Name', help: '', example: 'CNC turning' },
       { key: 'description', header: 'Description', help: '', example: '' },
       { key: 'operationType', header: 'Operation type', help: `One of: ${list(operationTypeEnum.enumValues)}`, example: 'MACHINING', type: 'enum', options: operationTypeEnum.enumValues },

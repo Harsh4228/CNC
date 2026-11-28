@@ -335,7 +335,11 @@ const operationFields = {
   operationType: z.enum(operationTypeEnum.enumValues),
   isActive: bool.optional(),
 }
-export const createOperationSchema = z.object(operationFields)
+export const createOperationSchema = z.object({
+  ...operationFields,
+  /** Empty on a new operation = the next OP-#### is given (operationCode.ts) */
+  code: z.preprocess(v => (isBlank(v) ? undefined : v), z.string().trim().min(1).max(50).optional()),
+})
 export const updateOperationSchema = z.object(operationFields).partial()
 
 // ── COST HEADS ───────────────────────────────────────────────────────────────

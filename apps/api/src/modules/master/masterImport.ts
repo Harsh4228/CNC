@@ -6,6 +6,7 @@ import { count, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { vendors, machines, items, materials, tools, cuttingInserts, gauges, operations, scrapTypes } from '@/db/schema'
 import { insertVendor } from '@/modules/master/vendorCode'
+import { newOperationValues } from '@/modules/master/operationCode'
 import { AppError } from '@/middleware/errorHandler'
 import { currentTenant } from '@/platform/context'
 import { auditInTx } from '@/modules/auth/audit'
@@ -46,7 +47,14 @@ const WRITERS: Record<MasterKey, Writer> = {
   customers: { ...plain(vendors, true), create: async (tx, data) => (await insertVendor(tx, data as never)).code },
   vendors: { ...plain(vendors, true), create: async (tx, data) => (await insertVendor(tx, data as never)).code },
   gauges: plain(gauges),
-  operations: plain(operations),
+  // A row without a code gets the next OP-####
+  operations: {
+    ...plain(operations),
+    create: async (tx, data) => {
+      const [r] = await tx.insert(operations).values(await newOperationValues(tx, data as never)).returning({ code: operations.code })
+      return r.code
+    },
+  },
   'cutting-inserts': plain(cuttingInserts, true),
   tools: {
     table: tools,

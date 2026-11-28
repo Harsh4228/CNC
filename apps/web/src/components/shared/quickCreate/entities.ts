@@ -125,7 +125,7 @@ export const QUICK_ENTITIES: Record<QuickEntityKey, QuickEntity> = {
     key: 'operation', label: 'operation', permission: 'operations.edit', fullFormPath: '/master/operations/new', nameField: 'name',
     fields: [
       { name: 'name', label: 'Operation name', type: 'text', required: true, placeholder: 'e.g. CNC Turning – 1st Side' },
-      { name: 'code', label: 'Code', type: 'text', required: true, placeholder: 'e.g. OP-CNC-T1' },
+      { name: 'code', label: 'Code', type: 'text', placeholder: 'Automatic (OP-0001…)', hint: 'Leave empty: the next code (OP-0001…) is given' },
       { name: 'operationType', label: 'Type', type: 'select', required: true, options: opts(OPERATION_TYPES) },
     ],
     defaults: { operationType: 'MACHINING' },
