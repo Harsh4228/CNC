@@ -1,71 +1,153 @@
 import { usePermanentDelete } from '@/components/shared/PermanentDelete'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, CircleDot, ImageOff, Plus } from 'lucide-react'
-import { CatalogLayout, type CatalogChip, type CatalogEntry } from '@/components/master/CatalogLayout'
+import type { ColumnDef } from '@tanstack/react-table'
+import { AlertTriangle, CircleDot, Plus } from 'lucide-react'
+import { RecordThumb } from '@/components/master/CatalogForm'
+import { DataTable } from '@/components/shared/DataTable'
 import { MachineLoader } from '@/components/shared/MachineLoader'
+import { PageHeader } from '@/components/shared/PageHeader'
+import { StatusBadge } from '@/components/shared/StatusBadge'
+import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { masterApi } from '@/lib/api'
+import { formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { InsertForm } from './InsertForm'
 import type { CuttingInsert } from '@/types'
-import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
-const CHIPS: CatalogChip[] = [
-  { key: 'low-stock', label: 'Low stock', group: 'stock', icon: AlertTriangle },
-  { key: 'no-photo', label: 'No photo', group: 'photo', icon: ImageOff },
-]
+type StatusFilter = 'active' | 'inactive' | 'all'
+const BREADCRUMB = { label: 'Master Data' }
+const isLow = (i: CuttingInsert) => i.currentStock <= i.minStockQty
 
-/** All three insert routes: the list alone, a new insert (/new) or one insert (/:id/edit). */
+/** All three insert routes: the list (/master/cutting-inserts), a new insert (/new) or one insert (/:id/edit). */
 export default function CuttingInserts() {
   const { id } = useParams<{ id: string }>()
   const isNew = useLocation().pathname.endsWith('/new')
   const navigate = useNavigate()
-  const editable = usePermissions().can('tools.edit')
+  const { can } = usePermissions()
+  const editable = can('tools.edit')
+  const costVisible = can('costing.view')
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['cutting-inserts', 'catalog'],
     queryFn: () => masterApi.getCuttingInserts({ page: 1, limit: 500 }),
   })
   const inserts = useMemo<CuttingInsert[]>(() => data?.items ?? [], [data])
 
   const del = usePermanentDelete<CuttingInsert>('cutting-inserts')
-  const entries = useMemo<CatalogEntry[]>(() => inserts.map((i) => ({
-    id: i.id,
-    code: i.code,
-    name: i.name,
-    subtitle: [i.grade, `${i.cuttingEdges} edge${i.cuttingEdges === 1 ? '' : 's'}`].filter(Boolean).join(' · '),
-    badge: i.make,
-    photo: i.imageUrl,
-    icon: CircleDot,
-    inactive: !i.isActive,
-    tags: [...(i.imageUrl ? [] : ['no-photo']), ...(i.currentStock <= i.minStockQty ? ['low-stock'] : [])],
-  })), [inserts])
+  const [status, setStatus] = useState<StatusFilter>('active')
+  const [lowOnly, setLowOnly] = useState(false)
 
-  const editing = id ? inserts.find((i) => i.id === id) : undefined
+  const rows = useMemo(() => inserts.filter((i) =>
+    (status === 'all' || (status === 'active') === i.isActive) && (!lowOnly || isLow(i))), [inserts, status, lowOnly])
+
+  // One insert, or a new one, on its own page
+  if (isNew || id) {
+    const editing = id ? inserts.find((i) => i.id === id) : undefined
+    return (
+      <div>
+        <PageHeader
+          title={isNew ? 'New insert' : editing ? `${editing.code} · ${editing.name}` : 'Insert'}
+          description={isNew ? 'Code, grade, edges and cost of the new insert' : editing ? [editing.make, editing.grade].filter(Boolean).join(' · ') || undefined : undefined}
+          breadcrumbs={[BREADCRUMB, { label: 'Cutting Inserts', href: '/master/cutting-inserts' }, { label: isNew ? 'New' : editing?.code ?? 'Insert' }]}
+          backHref="/master/cutting-inserts"
+        />
+        {isNew && <InsertForm key="new" editing={null} />}
+        {id && editing && <InsertForm key={editing.id} editing={editing} />}
+        {id && !editing && (isLoading
+          ? <MachineLoader label="Loading insert..." />
+          : error
+            ? <div className="space-y-3 py-6 text-sm"><p className="text-destructive">Could not load the insert.</p><Button variant="outline" size="sm" onClick={() => { void refetch() }}>Try again</Button></div>
+            : <p className="py-6 text-sm text-muted-foreground">Insert not found. It may have been deleted.</p>)}
+      </div>
+    )
+  }
+
+  const columns: ColumnDef<CuttingInsert>[] = [
+    {
+      id: 'photo', header: '', enableSorting: false, meta: { label: 'Photo' },
+      cell: ({ row }) => <RecordThumb photo={row.original.imageUrl} icon={CircleDot} />,
+    },
+    { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
+    { accessorKey: 'name', header: 'Name' },
+    { accessorKey: 'make', header: 'Make', cell: ({ getValue }) => (getValue() as string) || '—', meta: { filterType: 'select' } },
+    { accessorKey: 'grade', header: 'Grade', cell: ({ getValue }) => (getValue() as string) || '—', meta: { filterType: 'select' } },
+    { accessorKey: 'notes', header: 'Description', cell: ({ getValue }) => (getValue() as string) || '—' },
+    { accessorKey: 'cuttingEdges', header: 'Edges', meta: { filterType: 'number' } },
+    {
+      id: 'radius', header: 'Nose R (mm)', accessorFn: (i) => (i.cornerRadiusMm != null && i.cornerRadiusMm !== '' ? Number(i.cornerRadiusMm) : null),
+      cell: ({ getValue }) => { const v = getValue() as number | null; return v != null ? v : '—' }, meta: { filterType: 'number' },
+    },
+    ...(costVisible ? [{
+      id: 'price', header: 'Cost (₹)', accessorFn: (i: CuttingInsert) => (i.pricePerInsert != null && i.pricePerInsert !== '' ? Number(i.pricePerInsert) : null),
+      cell: ({ getValue }) => { const v = getValue() as number | null; return v != null ? formatCurrency(v) : '—' }, meta: { filterType: 'number' },
+    }] as ColumnDef<CuttingInsert>[] : []),
+    {
+      id: 'stock', header: 'In stock', accessorFn: (i) => i.currentStock, meta: { filterType: 'number' },
+      cell: ({ row }) => {
+        const i = row.original
+        return (
+          <span className="whitespace-nowrap">
+            {i.currentStock}
+            <span className="text-xs text-muted-foreground"> / min {i.minStockQty}</span>
+            {isLow(i) && <span className="ml-1.5 inline-flex items-center gap-1 text-xs font-medium text-destructive"><AlertTriangle className="h-3 w-3" />Low</span>}
+          </span>
+        )
+      },
+    },
+    {
+      id: 'isActive', header: 'Status', accessorFn: (i) => (i.isActive ? 'Active' : 'Inactive'), meta: { filterType: 'select' },
+      cell: ({ row }) => <StatusBadge status={row.original.isActive ? 'ACTIVE' : 'INACTIVE'} />,
+    },
+  ]
+
+  const emptyMessage = inserts.length === 0
+    ? editable ? 'No inserts yet. Press New Insert at the top to add the first one, or Import from Excel.' : 'No inserts yet.'
+    : 'No inserts match the filters.'
+  const hiddenInactive = status === 'active' && !lowOnly ? inserts.length - rows.length : 0
 
   return (
-    <CatalogLayout
-      title="Cutting Inserts"
-      description="Your insert catalog and stock"
-      breadcrumbs={[{ label: 'Master Data' }, { label: 'Cutting Inserts' }]}
-      action={editable ? <div className="flex flex-wrap gap-2"><MasterImportButton master="cutting-inserts" /><Button onClick={() => navigate('/master/cutting-inserts/new')}><Plus className="mr-2 h-4 w-4" />New Insert</Button></div> : undefined}
-      noun="insert"
-      basePath="/master/cutting-inserts"
-      entries={entries}
-      selection={{ isSelected: del.selection.isSelected, toggle: (rowId: string) => { const r = inserts.find((x) => x.id === rowId); if (r) del.selection.toggle(r) }, button: del.button }}
-      chips={CHIPS}
-      isLoading={isLoading}
-      error={error ? 'Could not load the inserts.' : undefined}
-      selectedId={id}
-      detailOpen={isNew || !!id}
-      emptyDetail={editable ? <>Pick an insert from the list, or press <b>New Insert</b> at the top.</> : 'Pick an insert from the list.'}
-    >
-      {isNew && <InsertForm key="new" editing={null} />}
-      {id && editing && <InsertForm key={editing.id} editing={editing} />}
-      {id && !editing && (isLoading ? <MachineLoader label="Loading insert..." /> : <p className="p-6 text-sm text-muted-foreground">Insert not found.</p>)}
+    <div>
+      <PageHeader
+        title="Cutting Inserts"
+        description="Your insert catalog and stock"
+        breadcrumbs={[BREADCRUMB, { label: 'Cutting Inserts' }]}
+        actions={editable ? <div className="flex flex-wrap gap-2"><MasterImportButton master="cutting-inserts" /><Button onClick={() => navigate('/master/cutting-inserts/new')}><Plus className="mr-2 h-4 w-4" />New Insert</Button></div> : undefined}
+      />
+      <DataTable
+        tableId="master-cutting-inserts"
+        columns={columns}
+        data={rows}
+        isLoading={isLoading}
+        error={error ? 'Could not load the inserts.' : undefined}
+        onRetry={() => { void refetch() }}
+        searchable
+        searchPlaceholder="Search code, name, make, grade..."
+        emptyMessage={emptyMessage}
+        onRowClick={(i) => navigate(`/master/cutting-inserts/${i.id}/edit`)}
+        toolbar={<>
+          <Select value={status} onValueChange={(v) => setStatus(v as StatusFilter)}>
+            <SelectTrigger className="h-9 w-36" aria-label="Show"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="inactive">Inactive</SelectItem>
+              <SelectItem value="all">Active and inactive</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button type="button" variant={lowOnly ? 'default' : 'outline'} size="sm" aria-pressed={lowOnly} onClick={() => setLowOnly((v) => !v)}>
+            <AlertTriangle className="mr-1.5 h-4 w-4" />Low stock{inserts.some(isLow) ? ` (${inserts.filter((i) => isLow(i) && (status === 'all' || (status === 'active') === i.isActive)).length})` : ''}
+          </Button>
+          {del.selection.count > 0 && del.button}
+        </>}
+        {...del.tableProps}
+      />
+      {hiddenInactive > 0 && (
+        <p className="mt-2 text-xs text-muted-foreground">{hiddenInactive} inactive not shown. Choose Inactive above to see them.</p>
+      )}
       {del.dialog}
-    </CatalogLayout>
+    </div>
   )
 }

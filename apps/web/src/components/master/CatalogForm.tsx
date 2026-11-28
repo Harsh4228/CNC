@@ -110,3 +110,16 @@ export function PhotoSection({ noun, photo, canEdit, upload, remove, onChanged, 
     </FormSection>
   )
 }
+
+/** Small photo for a list row (Tools, Cutting Inserts); the icon when there is no photo or it does not load. */
+export function RecordThumb({ photo, icon: Icon }: { photo?: string | null; icon: LucideIcon }) {
+  const url = getFileUrl(photo)
+  const [failed, setFailed] = useState<string | null>(null)
+  return (
+    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-primary/10 text-primary">
+      {url && failed !== url
+        ? <img src={url} alt="" className="h-full w-full object-cover" onError={() => setFailed(url)} />
+        : <Icon className="h-4 w-4" />}
+    </span>
+  )
+}

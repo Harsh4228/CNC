@@ -7,9 +7,8 @@ editable grids separate.
 The migration covers 136 table instances across 91 consumer files. Remaining
 native tables are print documents and specialized editable grids (including
 dimension/routing editors, machine costs, shop costs, drawing conflicts, and the
-piece matrix). Tools and Cutting Inserts are also not tables: they use the catalog
-layout in `apps/web/src/components/master/CatalogLayout.tsx`, a card list beside the
-selected record's form.
+piece matrix). Tools and Cutting Inserts are full-width local tables (the whole
+catalogue is loaded); a row opens the record's form on its own page.
 
 ## Columns and local data
 
