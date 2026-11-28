@@ -184,3 +184,10 @@ export const saveIrnSchema = z.object({
   ewbValidUntil: optDate,
 }).refine(v => !!v.response || !!v.irn, { message: 'Paste the portal answer or enter the IRN', path: ['response'] })
 export type SaveIrn = z.infer<typeof saveIrnSchema>
+
+// ── INVOICE PDF ──────────────────────────────────────────────────────────────
+/** E-mail the invoice PDF: to the customer's address on file unless another one is typed in */
+export const emailInvoiceSchema = z.object({
+  to: z.string().trim().email('Enter a valid e-mail address').max(255).optional(),
+})
+export type EmailInvoice = z.infer<typeof emailInvoiceSchema>

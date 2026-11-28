@@ -7,7 +7,7 @@ import {
   invoiceListQuery, createInvoiceSchema, updateInvoiceSchema, cancelInvoiceSchema,
   recordPaymentSchema, recordPaymentWithInvoiceSchema,
   creditNoteListQuery, creditNoteInvoiceQuery, createCreditNoteSchema, cancelNoteSchema,
-  customerReturnListQuery, returnDispatchQuery, createCustomerReturnSchema, decideCustomerReturnSchema, saveIrnSchema,
+  customerReturnListQuery, returnDispatchQuery, createCustomerReturnSchema, decideCustomerReturnSchema, saveIrnSchema, emailInvoiceSchema,
 } from './dispatch.validation'
 import { finishedGoodsController as fg } from './controllers/finishedGoods.controller'
 import { dispatchNoteController as dispatchNote } from './controllers/dispatchNote.controller'
@@ -50,6 +50,8 @@ router.post('/invoices', FINANCE_WRITE, validate({ body: createInvoiceSchema }),
 router.get('/invoices', FINANCE, validate({ query: invoiceListQuery }), invoice.list)
 router.post('/invoices/payments', FINANCE_WRITE, validate({ body: recordPaymentWithInvoiceSchema }), invoice.recordPayment)
 router.get('/invoices/:id', FINANCE, validate({ params: idParams }), invoice.get)
+router.get('/invoices/:id/pdf', FINANCE, validate({ params: idParams }), invoice.pdf)
+router.post('/invoices/:id/email', FINANCE_WRITE, validate({ params: idParams, body: emailInvoiceSchema }), invoice.emailPdf)
 router.put('/invoices/:id', FINANCE_WRITE, validate({ params: idParams, body: updateInvoiceSchema }), invoice.update)
 router.post('/invoices/:id/send', FINANCE_WRITE, validate({ params: idParams, body: emptyObject }), invoice.send)
 router.post('/invoices/:id/cancel', FINANCE_WRITE, validate({ params: idParams, body: cancelInvoiceSchema }), invoice.cancel)

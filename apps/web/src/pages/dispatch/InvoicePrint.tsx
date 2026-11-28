@@ -1,11 +1,14 @@
 import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Printer } from 'lucide-react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { ArrowLeft, Download, Mail, Printer } from 'lucide-react'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/use-toast'
 import { inWords } from '@/lib/amountInWords'
 import { dispatchApi } from '@/lib/api'
+import { apiMessage } from '@/lib/errors'
+import { saveBlob } from '@/lib/shiftReportFormat'
 import { EinvoiceBlock } from '@/components/shared/GstDocumentPrint'
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 })
@@ -18,7 +21,7 @@ interface PrintInvoice {
   subtotal: string; discountAmount: string; taxAmount: string; cgstAmount: string; sgstAmount: string; igstAmount: string; totalAmount: string
   placeOfSupply: string | null
   company: { name: string | null; gstNumber: string | null; address: string | null; phone: string | null; email: string | null } | null
-  customer: { name: string | null; gstNumber: string | null } | null
+  customer: { name: string | null; gstNumber: string | null; email: string | null } | null
   salesOrder: { soNo: string } | null
   dispatchNote: { dnNo: string } | null
   customerAddress: string | null; customerCity: string | null; customerState: string | null
@@ -40,6 +43,22 @@ export default function InvoicePrint() {
 
   useEffect(() => { if (inv) document.title = `Invoice ${inv.invNo}` }, [inv])
 
+  const download = useMutation({
+    mutationFn: () => dispatchApi.getInvoicePdf(id),
+    onSuccess: (blob) => saveBlob(blob, `Invoice-${inv?.invNo ?? id}.pdf`),
+    onError: (e: unknown) => toast({ title: 'Could not make the PDF', description: apiMessage(e), variant: 'destructive' }),
+  })
+  const email = useMutation({
+    mutationFn: () => {
+      // The customer's address on file is used; without one the user types it in
+      const typed = inv?.customer?.email ? undefined : window.prompt('This customer has no e-mail address on file. Send the invoice to:')?.trim()
+      if (!inv?.customer?.email && !typed) return Promise.reject(new Error('No e-mail address entered'))
+      return dispatchApi.emailInvoice(id, typed)
+    },
+    onSuccess: (r: { message?: string }) => toast({ title: r.message ?? 'Invoice sent' }),
+    onError: (e: unknown) => toast({ title: 'Invoice not sent', description: apiMessage(e), variant: 'destructive' }),
+  })
+
   if (isLoading) return <MachineLoader label="Loading invoice..." />
   if (error || !inv) return <div className="p-10 text-center text-destructive">Unable to load the invoice.</div>
 
@@ -57,7 +76,15 @@ export default function InvoicePrint() {
       <style>{'@page { size: A4; margin: 12mm; } @media print { .no-print { display: none !important; } }'}</style>
       <div className="no-print mx-auto mb-4 flex max-w-4xl justify-between gap-2 px-4">
         <Button variant="outline" onClick={() => navigate('/dispatch/invoices')}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
-        <Button onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Print / Save PDF</Button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" disabled={email.isPending || inv.status === 'CANCELLED'} onClick={() => email.mutate()}>
+            <Mail className="mr-2 h-4 w-4" />{email.isPending ? 'Sending...' : 'E-mail to customer'}
+          </Button>
+          <Button variant="outline" disabled={download.isPending} onClick={() => download.mutate()}>
+            <Download className="mr-2 h-4 w-4" />{download.isPending ? 'Making PDF...' : 'Download PDF'}
+          </Button>
+          <Button onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Print</Button>
+        </div>
       </div>
       {!company?.gstNumber && <p role="alert" className="no-print mx-auto mb-4 max-w-4xl rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">Your company GSTIN is not set, so the tax split cannot be trusted. Add it in Admin → Settings.</p>}
       {missingHsn && <p role="alert" className="no-print mx-auto mb-4 max-w-4xl rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">Some lines have no HSN code. Set it on the item (Details) before the next invoice. This invoice keeps what it had when created.</p>}

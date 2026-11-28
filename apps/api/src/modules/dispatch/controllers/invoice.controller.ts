@@ -12,12 +12,15 @@ import {
 import { generateNumber } from '@/utils/numberSequence'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
-import type { InvoiceListQuery, CreateInvoice, UpdateInvoice, RecordPayment } from '../dispatch.validation'
+import type { InvoiceListQuery, CreateInvoice, UpdateInvoice, RecordPayment, EmailInvoice } from '../dispatch.validation'
 import { invoiceRef, type InvoiceStatus } from '../dispatch.types'
 import { round, num, money, pageOf, whereOf, nonEmpty } from '../dispatch.helpers'
 import { computeInvoiceTotals } from '../invoiceTotals'
 import { issuedCreditNotesOn } from './creditNote.controller'
-import { qrImageOf } from './einvoice.controller'
+import { invoiceComputed, loadInvoiceDetail } from '../invoiceDetail'
+import { buildInvoicePdf, pdfFileName } from '../invoicePdf'
+import { sendMail, mailConfigured } from '@/platform/mailer'
+import { writeAudit } from '@/services/auditLog'
 import { rulesOf } from '@/services/companySettings'
 
 // Invoice routes are limited to roles with finance.view / finance.edit, so prices and totals
@@ -26,11 +29,6 @@ import { rulesOf } from '@/services/companySettings'
 /** Invoice lines saved before per-line rates existed carry no rate: they were charged 18 % */
 const LEGACY_TAX_PCT = 18
 const DAY_MS = 24 * 60 * 60 * 1000
-
-const invoiceComputed = (inv: { totalAmount: string; paidAmount: string; creditedAmount: string; dueDate: Date | null; status: InvoiceStatus }) => ({
-  balanceDue: round(num(inv.totalAmount) - num(inv.paidAmount) - num(inv.creditedAmount)),
-  isOverdue: !!inv.dueDate && inv.dueDate.getTime() < Date.now() && !['PAID', 'CANCELLED'].includes(inv.status),
-})
 
 /** The invoice's tax columns; they always add up to the tax. */
 const gstColumns = (tax: number, seller: string | null | undefined, buyer: string | null | undefined, buyerState?: string | null) => {
@@ -184,87 +182,48 @@ export const invoiceController = {
 
   get: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const id = req.params.id
-      const [invoice] = await db
-        .select({
-          id: invoices.id,
-          invNo: invoices.invNo,
-          soId: invoices.soId,
-          dnId: invoices.dnId,
-          customerId: invoices.customerId,
-          invoiceDate: invoices.invoiceDate,
-          dueDate: invoices.dueDate,
-          subtotal: invoices.subtotal,
-          taxAmount: invoices.taxAmount,
-          cgstAmount: invoices.cgstAmount, sgstAmount: invoices.sgstAmount, igstAmount: invoices.igstAmount, placeOfSupply: invoices.placeOfSupply,
-          discountAmount: invoices.discountAmount,
-          totalAmount: invoices.totalAmount,
-          paidAmount: invoices.paidAmount,
-          creditedAmount: invoices.creditedAmount,
-          irn: invoices.irn, ackNo: invoices.ackNo, ackDate: invoices.ackDate, signedQrCode: invoices.signedQrCode, irnCancelledAt: invoices.irnCancelledAt,
-          ewayBillDate: dispatchNotes.ewayBillDate, ewayBillValidUntil: dispatchNotes.ewayBillValidUntil,
-          status: invoices.status,
-          notes: invoices.notes,
-          createdAt: invoices.createdAt,
-          customerName: vendors.name,
-          customerAddress: vendors.address, customerCity: vendors.city, customerState: vendors.state,
-          vehicleNo: dispatchNotes.vehicleNo, transporter: dispatchNotes.transporter, lrNo: dispatchNotes.lrNo, ewayBillNo: dispatchNotes.ewayBillNo,
-          customerGstNumber: vendors.gstNumber,
-          dnNo: dispatchNotes.dnNo,
-          soNo: salesOrders.soNo,
-        })
-        .from(invoices)
-        .leftJoin(vendors, eq(invoices.customerId, vendors.id))
-        .leftJoin(dispatchNotes, eq(invoices.dnId, dispatchNotes.id))
-        .leftJoin(salesOrders, eq(invoices.soId, salesOrders.id))
-        .where(eq(invoices.id, id))
-        .limit(1)
-      if (!invoice) throw new AppError('Invoice not found', 404)
+      success(res, await loadInvoiceDetail(req.params.id))
+    } catch (err) { next(err) }
+  },
 
-      const lines = await db
-        .select({
-          id: invoiceItems.id,
-          itemId: invoiceItems.itemId,
-          description: invoiceItems.description,
-          qty: invoiceItems.qty,
-          unitPrice: invoiceItems.unitPrice,
-          taxPct: invoiceItems.taxPct,
-          amount: invoiceItems.amount,
-          hsnCode: invoiceItems.hsnCode,
-          unit: items.unit,
-          itemCode: items.code,
-          itemName: items.name,
-        })
-        .from(invoiceItems)
-        .leftJoin(items, eq(invoiceItems.itemId, items.id))
-        .where(eq(invoiceItems.invoiceId, id))
+  /** The tax invoice as a PDF download (the same data as the print page). */
+  pdf: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const inv = await loadInvoiceDetail(req.params.id)
+      const file = await buildInvoicePdf(inv)
+      res.setHeader('Content-Type', 'application/pdf')
+      res.setHeader('Content-Disposition', `attachment; filename="${pdfFileName(inv.invNo)}"`)
+      res.send(file)
+    } catch (err) { next(err) }
+  },
 
-      const paymentList = await db
-        .select({
-          id: payments.id,
-          paymentDate: payments.paymentDate,
-          amount: payments.amount,
-          paymentMode: payments.paymentMode,
-          referenceNo: payments.referenceNo,
-          notes: payments.notes,
-        })
-        .from(payments)
-        .where(eq(payments.invoiceId, id))
-        .orderBy(desc(payments.paymentDate))
-
-      const { customerName, customerGstNumber, dnNo, soNo, signedQrCode, ...rest } = invoice
-      success(res, {
-        ...rest,
-        // The signed QR as an image for the print (a live IRN only)
-        qrImage: invoice.irnCancelledAt ? null : await qrImageOf(signedQrCode),
-        ...invoiceComputed(invoice),
-        company: await companyDetails(),
-        customer: { id: invoice.customerId, name: customerName, gstNumber: customerGstNumber },
-        dispatchNote: dnNo ? { dnNo } : null,
-        salesOrder: soNo ? { soNo } : null,
-        items: lines.map(({ itemCode, itemName, ...l }) => ({ ...l, item: itemName ? { code: itemCode, name: itemName } : null })),
-        payments: paymentList,
+  /** E-mails the PDF to the customer (or the address typed in) and writes who sent it to the audit log. */
+  emailPdf: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { to: typed } = req.body as EmailInvoice
+      const inv = await loadInvoiceDetail(req.params.id)
+      if (inv.status === 'CANCELLED') throw new AppError('A cancelled invoice cannot be sent', 409)
+      const to = typed ?? inv.customer.email
+      if (!to) throw new AppError('The customer has no e-mail address. Add one in the customer master, or type an address here.', 400)
+      if (!mailConfigured()) throw new AppError('E-mail is not set up on this server, so nothing was sent. Ask your administrator to set the SMTP settings.', 409)
+      const company = inv.company?.name ?? 'Our company'
+      const sent = await sendMail({
+        to,
+        subject: `Tax invoice ${inv.invNo} from ${company}`,
+        lines: [
+          `Dear ${inv.customer.name ?? 'customer'},`,
+          `Please find attached tax invoice ${inv.invNo} dated ${inv.invoiceDate.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })} for Rs. ${num(inv.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}.`,
+          ...(inv.dueDate ? [`Payment is due by ${inv.dueDate.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}.`] : []),
+          `Regards, ${company}`,
+        ],
+        attachments: [{ filename: pdfFileName(inv.invNo), content: await buildInvoicePdf(inv), contentType: 'application/pdf' }],
       })
+      if (!sent) throw new AppError('The mail server did not accept the e-mail. Check the address and try again, or ask your administrator to check the SMTP settings.', 502)
+      await writeAudit(db, {
+        userId: req.user!.userId, action: 'INVOICE_EMAILED', entityType: 'invoice', entityId: inv.id, ipAddress: req.ip ?? null,
+        newValues: { invNo: inv.invNo, to },
+      })
+      success(res, { to }, `Invoice ${inv.invNo} sent to ${to}`)
     } catch (err) { next(err) }
   },
 
