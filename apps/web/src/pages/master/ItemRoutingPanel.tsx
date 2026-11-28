@@ -25,7 +25,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { RoutingHistoryDialog } from './RoutingHistoryDialog'
-import { PlanWithAiButton, DimensionLinksCard } from './RoutingPlanAndLinks'
+import { PlanWithAiButton, DimensionLinksCard, useLinksPlace } from './RoutingPlanAndLinks'
 import { RevertButton, useEditMode } from '@/components/shared/EditMode'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { RoutingProcessEditor } from './RoutingProcessEditor'
@@ -65,6 +65,7 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
   }
 
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [linksPlace, setLinksPlace] = useLinksPlace()
   // Unsaved changes in the process sheet: approve / AI planning wait until they are saved or discarded
   const [opsDirty, setOpsDirty] = useState(false)
 
@@ -106,6 +107,7 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
 
   return (
     <div className="space-y-4">
+      {!opsDirty && linksPlace === 'top' && <DimensionLinksCard itemId={itemId} ops={ops} place="top" onPlace={setLinksPlace} />}
       {routing.needsReview && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-900">
           <span>
@@ -216,8 +218,9 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
           )}
         </CardContent>
       </Card>
-      {/* Which operation makes / checks each dimension of the primary drawing (saved steps only) */}
-      {!opsDirty && <DimensionLinksCard itemId={itemId} ops={ops} />}
+      {/* Which operation makes / checks each dimension of the primary drawing (saved steps only) — below the
+          routing, above it, or in a window beside the setups */}
+      {!opsDirty && linksPlace !== 'top' && <DimensionLinksCard itemId={itemId} ops={ops} place={linksPlace} onPlace={setLinksPlace} />}
 
       <RoutingHistoryDialog routingId={routing.id} open={historyOpen} onOpenChange={setHistoryOpen} />
     </div>
