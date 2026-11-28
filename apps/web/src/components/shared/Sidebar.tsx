@@ -282,19 +282,19 @@ function NavItemComponent({
           aria-expanded={!collapsed && expanded}
           title={collapsed ? item.label : undefined}
           className={cn(
-            'flex w-full items-center gap-2.5 px-2.5 py-2 text-sm rounded-lg transition-all duration-150',
+            'flex w-full items-center gap-2.5 px-2.5 py-2 text-[15px] 2xl:text-base font-medium rounded-lg transition-all duration-150',
             isChildActive
               ? 'text-white bg-white/15'
-              : 'text-white/60 hover:text-white hover:bg-white/10',
+              : 'text-white hover:bg-white/10',
             collapsed && 'justify-center px-0',
           )}
         >
-          <item.icon className={cn('h-[18px] w-[18px] shrink-0', isChildActive ? 'opacity-100' : 'opacity-60')} />
+          <item.icon className="h-[19px] w-[19px] shrink-0" />
           {!collapsed && (
             <>
-              <span className="flex-1 text-left text-sm">{item.label}</span>
+              <span className="flex-1 text-left">{item.label}</span>
               <ChevronDown className={cn(
-                'h-3.5 w-3.5 text-white/30 transition-transform duration-200',
+                'h-4 w-4 text-white/80 transition-transform duration-200',
                 expanded && '-rotate-180',
               )} />
             </>
@@ -326,12 +326,12 @@ function NavItemComponent({
         to={item.href!}
         title={collapsed ? item.label : undefined}
         className={cn(
-          'flex items-center gap-2.5 px-2.5 py-2 text-sm font-medium rounded-lg transition-all duration-150',
-          isActive ? 'bg-white/20 text-white' : 'text-white/60 hover:text-white hover:bg-white/10',
+          'flex items-center gap-2.5 px-2.5 py-2 text-[15px] 2xl:text-base font-medium rounded-lg transition-all duration-150',
+          isActive ? 'bg-white/20 text-white' : 'text-white hover:bg-white/10',
           collapsed && 'justify-center px-0',
         )}
       >
-        <item.icon className={cn('h-[18px] w-[18px] shrink-0', isActive ? 'opacity-100' : 'opacity-60')} />
+        <item.icon className="h-[19px] w-[19px] shrink-0" />
         {!collapsed && <span>{item.label}</span>}
       </Link>
     )
@@ -341,13 +341,13 @@ function NavItemComponent({
     <Link
       to={item.href!}
       className={cn(
-        'flex items-center gap-2 py-1.5 pl-1.5 pr-2 text-xs rounded-md transition-all duration-150',
+        'flex items-center gap-2 py-1.5 pl-1.5 pr-2 text-sm 2xl:text-[15px] rounded-md transition-all duration-150',
         isActive
-          ? 'bg-white/15 text-white font-medium border-l-2 border-white/80'
-          : 'text-white/55 hover:text-white hover:bg-white/8',
+          ? 'bg-white/15 text-white font-semibold border-l-2 border-white'
+          : 'text-white/90 hover:text-white hover:bg-white/10',
       )}
     >
-      <item.icon className={cn('h-3.5 w-3.5 shrink-0', isActive ? 'opacity-90' : 'opacity-40')} />
+      <item.icon className={cn('h-4 w-4 shrink-0', isActive ? 'opacity-100' : 'opacity-80')} />
       <span className="flex-1">{item.label}</span>
       {item.badge === 'material-requests' && <PendingRequestsBadge />}
     </Link>
@@ -405,8 +405,8 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
           <BrandLogo variant="mark" src={logoUrl ?? null} name={displayName} className="h-9 w-9 rounded-lg bg-white p-1" />
           {!collapsed && (
             <div className="leading-tight min-w-0">
-              <p className="text-sm font-semibold text-white truncate">{displayName}</p>
-              <p className="text-2xs text-white/45 tracking-wider uppercase">Manufacturing ERP</p>
+              <p className="text-[15px] font-semibold text-white truncate">{displayName}</p>
+              <p className="text-2xs text-white/75 tracking-wider uppercase">Manufacturing ERP</p>
             </div>
           )}
         </Link>
@@ -415,7 +415,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
         {!collapsed && (
           <button
             onClick={onToggle}
-            className="shrink-0 p-1.5 rounded-md text-white/40 hover:text-white hover:bg-white/10 transition-colors"
+            className="shrink-0 p-1.5 rounded-md text-white/80 hover:text-white hover:bg-white/10 transition-colors"
             title={mobileOpen ? 'Close navigation' : 'Collapse sidebar'}
             aria-controls="app-sidebar"
             aria-expanded={true}
@@ -429,7 +429,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
       {collapsed && (
         <button
           onClick={onToggle}
-          className="mx-auto mt-2 p-2 rounded-md text-white/40 hover:text-white hover:bg-white/10 transition-colors"
+          className="mx-auto mt-2 p-2 rounded-md text-white/80 hover:text-white hover:bg-white/10 transition-colors"
           title="Expand sidebar"
           aria-controls="app-sidebar"
           aria-expanded={false}
@@ -449,7 +449,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
           return (
             <div key={group.label}>
               {group.label && !collapsed && (
-                <p className="px-3 mb-1.5 text-2xs font-semibold text-white/25 uppercase tracking-widest">
+                <p className="px-3 mb-1.5 text-xs font-semibold text-white/75 uppercase tracking-widest">
                   {group.label}
                 </p>
               )}
