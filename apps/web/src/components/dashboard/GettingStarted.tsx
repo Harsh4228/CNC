@@ -1,11 +1,11 @@
-// Dashboard header: a small "Getting started" button with the progress (e.g. 5/12). It opens a panel with the
-// workspace set-up steps and the first-week steps; ✕, Esc or a click anywhere else closes it. Gone once both
+// Dashboard header: a small "Getting started" button with the progress (e.g. 5/12). It opens a window with the
+// workspace set-up steps and the first-week steps — moved and resized like a window; ✕, Esc or a click outside closes it. Gone once both
 // lists are done, and for users who cannot change company settings.
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Rocket, X } from 'lucide-react'
+import { Rocket } from 'lucide-react'
 import api from '@/lib/api'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { MovableWindow } from '@/components/shared/MovableWindow'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/shared/Modal'
 import { toast } from '@/components/ui/use-toast'
@@ -55,57 +55,48 @@ export function GettingStarted() {
 
   return (
     <>
-      {/* modal: a click outside only closes the panel (it does not also press what is under it) */}
-      <Popover open={open} onOpenChange={setOpen} modal>
-        <PopoverTrigger asChild>
-          <Button variant="outline" size="sm" className="gap-2" aria-label={`Getting started: ${done} of ${total} steps done`}>
-            <span className="relative grid h-6 w-6 place-items-center">
-              <svg viewBox="0 0 24 24" className="absolute inset-0 -rotate-90" aria-hidden>
-                <circle cx="12" cy="12" r={R} fill="none" strokeWidth="2.5" className="stroke-muted" />
-                <circle cx="12" cy="12" r={R} fill="none" strokeWidth="2.5" strokeLinecap="round" className="stroke-primary"
-                  strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
-              </svg>
-              <Rocket className="h-3 w-3 text-primary" />
-            </span>
-            <span className="hidden sm:inline">Getting started</span>
-            <span className="tabular-nums text-muted-foreground">{done}/{total}</span>
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-[min(30rem,calc(100vw-1rem))] p-0">
-          <div className="sticky top-0 z-10 border-b bg-popover px-4 pt-3">
-            <div className="flex items-center justify-between gap-2">
-              <p className="font-semibold">Getting started</p>
-              <button type="button" aria-label="Close" onClick={() => setOpen(false)}
-                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            {setup && firstWeek && (
-              <div className="mt-2 flex gap-4 text-sm" role="tablist">
-                {([['setup', 'Set up', setup], ['first-week', 'First week', firstWeek]] as const).map(([key, label, d]) => (
-                  <button key={key} type="button" role="tab" aria-selected={shownTab === key} onClick={() => setTab(key)}
-                    className={cn('-mb-px border-b-2 pb-2 font-medium', shownTab === key ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
-                    {label} <span className="tabular-nums text-xs">{d.done}/{d.total}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            {!(setup && firstWeek) && <div className="h-3" />}
-          </div>
-          <div className="p-4">
-            {shownTab === 'setup' && setup ? (
-              setupLeft ? <SetupChecklistView data={setup} bare />
-                : <p className="py-6 text-center text-sm text-emerald-700">Your workspace is set up.</p>
-            ) : firstWeek ? (
-              <FirstWeekView data={firstWeek} busy={load.isPending || remove.isPending}
-                onLoadSample={() => load.mutate()}
-                onRemoveSample={() => { setOpen(false); setConfirmRemove(true) }} />
-            ) : null}
-          </div>
-        </PopoverContent>
-      </Popover>
+      <Button variant="outline" size="sm" className="gap-2" onClick={() => setOpen(o => !o)} aria-expanded={open}
+        aria-label={`Getting started: ${done} of ${total} steps done`}>
+        <span className="relative grid h-6 w-6 place-items-center">
+          <svg viewBox="0 0 24 24" className="absolute inset-0 -rotate-90" aria-hidden>
+            <circle cx="12" cy="12" r={R} fill="none" strokeWidth="2.5" className="stroke-muted" />
+            <circle cx="12" cy="12" r={R} fill="none" strokeWidth="2.5" strokeLinecap="round" className="stroke-primary"
+              strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
+          </svg>
+          <Rocket className="h-3 w-3 text-primary" />
+        </span>
+        <span className="hidden sm:inline">Getting started</span>
+        <span className="tabular-nums text-muted-foreground">{done}/{total}</span>
+      </Button>
 
-      {/* Outside the panel: the panel closes when the dialog takes the focus */}
+      {/* A window: drag by its title bar, resize from any edge or corner, fill the screen; remembers its place */}
+      <MovableWindow open={open} onClose={() => setOpen(false)} storageKey="getting-started.window"
+        title="Getting started"
+        defaultBox={() => {
+          const w = Math.min(480, window.innerWidth - 16)
+          return { w, h: Math.min(620, window.innerHeight - 96), x: window.innerWidth - w - 24, y: 72 }
+        }}
+        headerExtra={setup && firstWeek ? (
+          <div className="flex gap-4 text-sm" role="tablist">
+            {([['setup', 'Set up', setup], ['first-week', 'First week', firstWeek]] as const).map(([key, label, d]) => (
+              <button key={key} type="button" role="tab" aria-selected={shownTab === key} onClick={() => setTab(key)}
+                className={cn('-mb-px border-b-2 pb-2 font-medium', shownTab === key ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
+                {label} <span className="tabular-nums text-xs">{d.done}/{d.total}</span>
+              </button>
+            ))}
+          </div>
+        ) : undefined}>
+        {shownTab === 'setup' && setup ? (
+          setupLeft ? <SetupChecklistView data={setup} bare />
+            : <p className="py-6 text-center text-sm text-emerald-700">Your workspace is set up.</p>
+        ) : firstWeek ? (
+          <FirstWeekView data={firstWeek} busy={load.isPending || remove.isPending}
+            onLoadSample={() => load.mutate()}
+            onRemoveSample={() => { setOpen(false); setConfirmRemove(true) }} />
+        ) : null}
+      </MovableWindow>
+
+      {/* Outside the window: it closes when the dialog opens */}
       <Modal open={confirmRemove} onOpenChange={setConfirmRemove} size="sm" title="Remove the sample data?"
         footer={<>
           <Button variant="outline" onClick={() => setConfirmRemove(false)} disabled={remove.isPending}>Keep it</Button>
