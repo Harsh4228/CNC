@@ -359,10 +359,10 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                     const changed = (f: string) => !!drafts[d.id] && f in drafts[d.id]
                     const rowDirty = !!drafts[d.id]
                     const limitLine = (dim: Dim, side: 'upper' | 'lower') => {
-                      if (dim.limitType === 'REF') return side === 'upper' ? <span className="block px-1 text-right text-2xs text-muted-foreground">REF</span> : null
-                      if (rowDirty) return <span className="block px-1 text-right text-2xs italic text-sky-700">on save</span>
+                      if (dim.limitType === 'REF') return side === 'upper' ? <span className="absolute right-0 top-full px-1 text-2xs leading-4 text-muted-foreground">REF</span> : null
+                      if (rowDirty) return <span className="absolute right-0 top-full whitespace-nowrap px-1 text-2xs italic leading-4 text-sky-700">on save</span>
                       const v = side === 'upper' ? dim.upperLimit : dim.lowerLimit
-                      return v ? <span className={`block px-1 text-right text-2xs ${side === 'upper' ? 'text-green-700' : 'text-red-700'}`}>{v}</span> : null
+                      return v ? <span className={`absolute right-0 top-full px-1 text-2xs leading-4 ${side === 'upper' ? 'text-green-700' : 'text-red-700'}`}>{v}</span> : null
                     }
                     const editable = editing && !isDeleted
                     return (
@@ -414,14 +414,14 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                               : text(d.nominalValue, 'right')}
                         </td>
                         {/* Each tolerance with the limit it gives just below it (calculated when the row is saved) */}
-                        <td className="px-2 py-1 align-top font-mono">
+                        <td className="px-2 py-3.5 font-mono"><div className="relative">
                           {editable ? cellInput(valueOf(d, 'tolerancePlus'), v => setField(d, 'tolerancePlus', v), { align: 'right', placeholder: d.toleranceText ?? '+0', changed: changed('tolerancePlus') }) : text(d.tolerancePlus ?? (d.toleranceText && !d.toleranceMinus ? d.toleranceText : null), 'right')}
                           {limitLine(d, 'upper')}
-                        </td>
-                        <td className="px-2 py-1 align-top font-mono">
+                        </div></td>
+                        <td className="px-2 py-3.5 font-mono"><div className="relative">
                           {editable ? cellInput(valueOf(d, 'toleranceMinus'), v => setField(d, 'toleranceMinus', v), { align: 'right', placeholder: '-0', changed: changed('toleranceMinus') }) : text(d.toleranceMinus, 'right')}
                           {limitLine(d, 'lower')}
-                        </td>
+                        </div></td>
                         <td className="min-w-[130px] px-2 py-1">{editable ? cellInput(valueOf(d, 'measuringInstrument'), v => setField(d, 'measuringInstrument', v), { changed: changed('measuringInstrument') }) : text(d.measuringInstrument)}</td>
                         <td className="px-2 py-1">{editable ? cellInput(valueOf(d, 'surfaceFinishRa'), v => setField(d, 'surfaceFinishRa', v), { width: 'w-14', changed: changed('surfaceFinishRa') }) : text(d.surfaceFinishRa)}</td>
                         <td className="px-2 py-1 text-2xs text-muted-foreground">{SOURCE_LABEL[d.source] ?? d.source}</td>
