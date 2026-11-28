@@ -18,7 +18,8 @@ import { computeQuotationLine, type PricingDefaults } from './quotationLine'
 export const pricingDefaults = async (): Promise<PricingDefaults> => {
   const s = await getCostingSettings()
   return {
-    overheadPct: s.defaultOverheadPercent, marginPct: s.defaultMarginPercent, scrapPct: s.defaultScrapPercent,
+    // Shop cost is in the machine rates: no overhead % on top
+    overheadPct: 0, marginPct: s.defaultMarginPercent, scrapPct: s.defaultScrapPercent,
     packingPct: s.packingPercent, freightPerKg: s.freightPerKg,
   }
 }

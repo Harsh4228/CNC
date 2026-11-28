@@ -302,11 +302,17 @@ function MachineDetailPage() {
               <MachineFields form={form} showCosts={withCosts} part="costs" />
             </form>
           ) : <>
-          <div className="grid gap-4 sm:grid-cols-4">
+          <p className="text-sm text-muted-foreground">
+            {machine?.carriesShopCost === false
+              ? 'Does not carry shop cost: its rate has no share of Finance → Shop costs (the other machines carry it).'
+              : <>Carries shop cost: its rate includes a share of Finance → Shop costs{rate?.shopOverhead ? <> ({formatCurrency(rate.shopOverhead)} / hr)</> : ' (none entered yet)'}, charged through its machine time.</>}
+            {machine?.hourlyRate != null && ' The fixed hourly rate below is charged as typed.'}
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {[
               { label: 'Running cost / hr', value: rate?.running },
               { label: 'Depreciation / hr', value: rate?.depreciation },
-              ...(rate?.shopOverhead ? [{ label: 'Shop overhead / hr (Shop costs)', value: rate.shopOverhead }] : []),
+              { label: 'Shop cost / hr', value: machine?.carriesShopCost === false ? null : rate?.shopOverhead ?? 0 },
               { label: 'Machine hour rate (computed)', value: rate?.total },
               { label: 'Fixed hourly rate', value: machine?.hourlyRate != null ? Number(machine.hourlyRate) : null },
             ].map(({ label, value }) => (

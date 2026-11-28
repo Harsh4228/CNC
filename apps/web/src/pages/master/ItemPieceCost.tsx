@@ -92,14 +92,13 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
                 <div className="rounded-lg border p-4">
                   <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Cost to make one piece</p>
                   <Row label="Material (input weight × price)" value={p.materialCost} missing={b.material.length === 0} />
-                  <Row label="Machining & hand work" value={machining} hint={`${b.operations.filter((o) => !o.isExternal).length} steps`} />
+                  <Row label="Machining & hand work" value={machining} hint={`${b.operations.filter((o) => !o.isExternal).length} steps · machine rates include shop cost`} />
                   <Row label="Tooling wear" value={p.toolingCost} />
                   <Row label="Outsourced processes" value={p.outsourcingCost} />
                   <Row label="Direct cost" value={p.baseCost} strong />
                   <Row label={`Rejection allowance (${rejectionText(p.scrapPct)}${b.scrap.source === 'HISTORY' ? `, from ${b.scrap.pieces} pcs made` : ', shop default'})`} value={p.scrapAmount} />
-                  <Row label={b.overhead
-                    ? `Shop overhead (${b.overhead.minutesPerPiece} machine min × ₹${b.overhead.perMachineHour}/hr)`
-                    : 'Shop overhead (no shop costs entered)'} value={p.overheadAmount} missing={!b.overhead} />
+                  {/* Shop costs are in the machine hour rates (machines that carry shop cost) — no separate overhead */}
+                  {p.overheadAmount > 0 && <Row label="Overhead" value={p.overheadAmount} />}
                   <Row label="Cost per piece" value={manufacturingCost} strong big />
                   {b.metalScrap && (
                     <div className="mt-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">

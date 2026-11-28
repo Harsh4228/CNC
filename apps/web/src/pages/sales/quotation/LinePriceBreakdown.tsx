@@ -44,7 +44,8 @@ export function LinePriceBreakdown({ item }: { item: QuotationItem }) {
         {n(item.otherCost) > 0 && row('Other', n(item.otherCost))}
         {row('Direct cost', direct, { strong: true })}
         {row(`Rejection allowance (${rejectionText(item.scrapPct)})`, rejection, { sign: '+ ' })}
-        {row(ohRupees
+        {/* Shop cost is in the machine rates; only older lines still carry a separate overhead */}
+        {overhead > 0 && row(ohRupees
           ? `Shop overhead${ohInfo ? ` (${ohInfo.minutesPerPiece} machine min × ₹${ohInfo.perMachineHour}/hr)` : ''}`
           : `Overhead (${n(item.overheadPct)}%)`, overhead, { sign: '+ ' })}
         {row('Cost per piece', cost, { strong: true })}

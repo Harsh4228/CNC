@@ -4,7 +4,7 @@
 // never entered (rate 0) must not pull the average down, or quotes come out too cheap. A machine's own hourly_rate override
 // counts as its rate; otherwise its rate is calculated from cost heads + depreciation (machineCost.ts).
 import { asc, eq, inArray } from 'drizzle-orm'
-import { machineShopShare } from '@/services/shopOverhead'
+import { shopSharePerHour, shareFor } from '@/services/shopOverhead'
 import { db } from '@/config/database'
 import { machines, machineCosts, costHeads, machineTypeRates, machineTypes } from '@/db/schema'
 import { getCostingSettings } from '@/services/costingSettings'
@@ -34,7 +34,7 @@ const money = (v: number) => Math.round(v * 100) / 100
 
 /** Hour rate of every active machine (own fixed rate, else calculated). */
 export const activeMachineRates = async () => {
-  const [{ defaultUtilizationPercent }, shopPerHour] = await Promise.all([getCostingSettings(), machineShopShare()])
+  const [{ defaultUtilizationPercent }, shopPerHour] = await Promise.all([getCostingSettings(), shopSharePerHour()])
   const rows = await db.select().from(machines).where(eq(machines.isActive, true))
   const ids = rows.map(m => m.id)
   const lines = ids.length
@@ -46,7 +46,7 @@ export const activeMachineRates = async () => {
     : []
   const rates = rows.map(m => {
     const own = m.hourlyRate === null ? null : Number(m.hourlyRate)
-    const computed = machineHourRate({ ...m, defaultUtilizationPercent }, lines.filter(l => l.machineId === m.id), shopPerHour).total
+    const computed = machineHourRate({ ...m, defaultUtilizationPercent }, lines.filter(l => l.machineId === m.id), shareFor(m, shopPerHour)).total
     return { id: m.id, code: m.code, name: m.name, machineType: m.machineType, rate: own ?? computed }
   })
   return rates

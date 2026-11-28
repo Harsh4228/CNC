@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Eye, Edit, MoreHorizontal, Trash2, Calculator, Tags } from 'lucide-react'
+import { Plus, Eye, Edit, MoreHorizontal, Trash2, Tags } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -23,7 +23,6 @@ import { PasswordConfirmDialog } from '@/components/shared/PasswordConfirmDialog
 import { toast } from '@/components/ui/use-toast'
 import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 import { MachineTypesDialog } from './MachineTypesDialog'
-import { ShopCostDialog, useMachineShopCost } from './ShopCostDialog'
 
 type Tab = 'machines' | 'rates' | 'cost-heads'
 
@@ -41,8 +40,6 @@ export default function Machines() {
   const [searchParams, setSearchParams] = useSearchParams()
   const costHeadsRef = useRef<CostHeadsPanelHandle>(null)
   const [typesOpen, setTypesOpen] = useState(false)
-  const [shopCostOpen, setShopCostOpen] = useState(false)
-  const { data: shopCost } = useMachineShopCost(can('costing.view'))
 
   // Cost heads are cost data: the tab is only offered to cost roles (backend enforces the same)
   const showCostHeads = canAccess('master/cost-heads')
@@ -120,11 +117,6 @@ export default function Machines() {
   const headerAction = tab === 'rates' ? undefined : tab === 'cost-heads'
     ? <Button onClick={() => costHeadsRef.current?.openCreate()}><Plus className="mr-2 h-4 w-4" />New Cost Head</Button>
     : <div className="flex flex-wrap gap-2">
-        {can('costing.view') && (
-          <Button variant="outline" onClick={() => setShopCostOpen(true)}>
-            <Calculator className="mr-2 h-4 w-4" />{shopCost?.applied ? 'Shop cost applied' : 'Apply shop cost'}
-          </Button>
-        )}
         {can('machines.edit') && <Button variant="outline" onClick={() => setTypesOpen(true)}><Tags className="mr-2 h-4 w-4" />Machine types</Button>}
         <MasterImportButton master="machines" />
         <Button onClick={() => navigate('/master/machines/new')}><Plus className="mr-2 h-4 w-4" />New Machine</Button>
@@ -135,7 +127,7 @@ export default function Machines() {
       {del.dialog}
       <PageHeader
         title="Machines"
-        description="Machines, their cost heads and hour rates — shop costs can be applied to the rates"
+        description="Machines, their cost heads and hour rates (each machine can carry a share of the shop costs)"
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Machines' }]}
         actions={headerAction}
       />
@@ -153,7 +145,6 @@ export default function Machines() {
       ) : machinesTable}
 
       <MachineTypesDialog open={typesOpen} onOpenChange={setTypesOpen} />
-      <ShopCostDialog open={shopCostOpen} onOpenChange={setShopCostOpen} />
       <PasswordConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => { if (!o) setDeleting(null) }}

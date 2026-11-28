@@ -34,7 +34,7 @@ const perMonth = (c: { amount: string | number; frequency: string }, days: numbe
 
 /**
  * Finance → Shop costs: salaries, rent, office power… — everything that runs the shop but no machine carries.
- * Shows what the shop costs per month / day / hour / minute and per machine hour (the overhead quotes charge).
+ * Shows what the shop costs per month / day / hour / minute and per machine hour (added to the hour rate of every machine that carries shop cost).
  */
 export default function ShopCosts() {
   const qc = useQueryClient()
@@ -202,7 +202,7 @@ export default function ShopCosts() {
   )
 }
 
-/** What running the shop costs per month / day / hour / minute, and per machine hour (what quotes charge). */
+/** What running the shop costs per month / day / hour / minute, and per machine hour (in the rate of every machine that carries shop cost). */
 export function OverheadSummary({ s }: { s: ShopOverhead }) {
   const tile = (label: string, value: string, hint?: string, strong?: boolean) => (
     <div className={`rounded-lg border p-3 ${strong ? 'border-primary/40 bg-primary/5' : 'bg-card'}`}>
@@ -220,14 +220,14 @@ export function OverheadSummary({ s }: { s: ShopOverhead }) {
         {tile('Per hour', formatCurrency(s.perHour), `${s.hoursPerDay} h / day`)}
         {tile('Per minute', `₹${s.perMinute.toFixed(2)}`)}
         {tile('Per machine hour', s.perMachineHour !== null ? formatCurrency(s.perMachineHour) : '—',
-          s.perMachineHour !== null ? `₹${s.perMachineMinute!.toFixed(2)}/min · used in quotes` : 'Add machines first', true)}
+          s.perMachineHour !== null ? `₹${s.perMachineMinute!.toFixed(2)}/min · in each machine's hour rate` : 'No machine carries shop cost', true)}
       </div>
       {s.perMachineHour !== null && s.monthly > 0 && (
         <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          Your {s.machineCount} machines give {s.machineHoursPerMonth.toLocaleString()} productive hours a month, so each machine hour carries{' '}
+          Your {s.machineCount} machines that carry shop cost give {s.machineHoursPerMonth.toLocaleString()} productive hours a month, so each machine hour carries{' '}
           {formatCurrency(s.monthly)} ÷ {s.machineHoursPerMonth.toLocaleString()} = {formatCurrency(s.perMachineHour)} of these costs.
-          A quote adds this for the part's machine time (instead of an overhead %).
+          It is part of each such machine's hour rate, so quotes charge it through the part's machine time — no separate overhead.
         </p>
       )}
       {s.byCategory.length > 0 && (

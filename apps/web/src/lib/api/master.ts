@@ -95,11 +95,6 @@ export const masterApi = {
     api.post('/master/machine-types', { name }).then((r) => r.data),
   deleteMachineType: (code: string) =>
     api.delete(`/master/machine-types/${encodeURIComponent(code)}`).then((r) => r.data),
-  /** Shop costs (Finance → Shop costs) in every machine hour rate: state, and switch on / off */
-  getMachineShopCost: (): Promise<MachineShopCost> =>
-    api.get('/master/machine-shop-cost').then((r) => r.data),
-  setMachineShopCost: (apply: boolean): Promise<MachineShopCost> =>
-    api.put('/master/machine-shop-cost', { apply }).then((r) => r.data),
 
   // Items
   getItems: (params?: Record<string, unknown>) =>
@@ -223,16 +218,4 @@ export const masterApi = {
   removeInsertPhoto: (id: string) => api.delete(`/master/cutting-inserts/${id}/photo`).then((r) => r.data),
   adjustInsertStock: (id: string, delta: number, reason: string) =>
     api.post(`/master/cutting-inserts/${id}/stock`, { delta, reason }).then((r) => r.data),
-}
-
-export interface MachineShopCost {
-  applied: boolean
-  monthly: number
-  perMachineHour: number | null
-  machineCount: number
-  machineHoursPerMonth: number
-  /** Machines with their own fixed hourly rate (charged as typed, without the shop share) */
-  fixedRateMachines: string[]
-  /** Machine types with a fixed quoting rate (used as typed, without the shop share) */
-  fixedRateTypes: string[]
 }

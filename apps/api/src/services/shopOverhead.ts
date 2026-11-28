@@ -1,6 +1,8 @@
 // Shop costs (Finance → Shop costs) turned into rates: what running the shop costs per month, day, hour and
-// minute, and per productive machine hour — the overhead a quote charges for the machine time of a part.
-import { asc, eq } from 'drizzle-orm'
+// minute, and per productive machine hour. The shop earns through machine time, so this per-hour share is part of
+// the hour rate of every machine that carries shop cost (machines.carries_shop_cost) — quotes charge it through the
+// machine time of a part, never as a separate overhead.
+import { and, asc, eq } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { machines, shopCosts } from '@/db/schema'
 import { productiveHours } from '@/modules/master/machineCost'
@@ -27,10 +29,10 @@ export interface ShopOverhead {
   /** Per hour the shop is open (calendar) */
   perHour: number
   perMinute: number
-  /** Productive hours a month of all active machines (their shifts × utilization) */
+  /** Productive hours a month of the active machines that carry shop cost (their shifts × utilization) */
   machineHoursPerMonth: number
   machineCount: number
-  /** Overhead per productive machine hour / minute — shared by the machines; null without machines */
+  /** Shop cost per productive hour of a carrying machine (added to its hour rate); null without such machines */
   perMachineHour: number | null
   perMachineMinute: number | null
   byCategory: { category: string; monthly: number; count: number }[]
@@ -41,7 +43,8 @@ export const shopOverhead = async (): Promise<ShopOverhead> => {
     getCostingSettings(),
     db.select({ category: shopCosts.category, amount: shopCosts.amount, frequency: shopCosts.frequency })
       .from(shopCosts).where(eq(shopCosts.isActive, true)),
-    db.select().from(machines).where(eq(machines.isActive, true)).orderBy(asc(machines.code)),
+    // Compressors, welding sets… that do not carry shop cost leave it to the other machines
+    db.select().from(machines).where(and(eq(machines.isActive, true), eq(machines.carriesShopCost, true))).orderBy(asc(machines.code)),
   ])
   const days = settings.shopWorkingDaysPerMonth > 0 ? settings.shopWorkingDaysPerMonth : 26
   const hours = settings.shopHoursPerDay > 0 ? settings.shopHoursPerDay : 8
@@ -76,13 +79,8 @@ export const shopOverhead = async (): Promise<ShopOverhead> => {
   }
 }
 
-/**
- * Shop cost in machine rates (Master → Machines → Apply shop cost): what every machine adds per productive hour —
- * the shop's monthly cost spread over the productive hours of all active machines. 0 when not applied or there is
- * nothing to spread. Quotes then charge it through the machine time and add no separate overhead.
- */
-export const machineShopShare = async (): Promise<number> => {
-  const settings = await getCostingSettings()
-  if (!settings.shopCostInMachineRate) return 0
-  return (await shopOverhead()).perMachineHour ?? 0
-}
+/** What a machine that carries shop cost adds to its hour rate (₹ per productive hour); 0 when nothing to spread */
+export const shopSharePerHour = async (): Promise<number> => (await shopOverhead()).perMachineHour ?? 0
+
+/** The share for one machine: only machines that carry shop cost get it */
+export const shareFor = (m: { carriesShopCost?: boolean | null }, perHour: number) => (m.carriesShopCost === false ? 0 : perHour)

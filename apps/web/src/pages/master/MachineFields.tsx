@@ -14,6 +14,8 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { AddMachineTypeDialog } from './MachineTypesDialog'
 import { masterApi } from '@/lib/api'
 import { formatCurrency } from '@/lib/utils'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -22,6 +24,8 @@ import { useMachineTypes } from '@/hooks/useMachineTypes'
 import type { CostHead, CostBasis, Machine, MachineRatePreview, MachineStatus } from '@/types'
 import { SearchPicker } from '@/components/production/board/pickers'
 
+/** The dropdown entry that opens "add a machine type" (never stored) */
+const ADD_NEW = '__add_new_type__'
 const MACHINE_STATUSES: MachineStatus[] = ['IDLE', 'RUNNING', 'BREAKDOWN', 'MAINTENANCE', 'OFFLINE']
 const CONTROLLER_MAKES = ['Fanuc', 'Siemens', 'Mitsubishi', 'Heidenhain', 'Haas', 'Mazatrol', 'Fagor', 'GSK', 'Syntec']
 
@@ -74,6 +78,8 @@ export const machineSchema = z.object({
   amcExpiry: z.string(),
 
   hourlyRate: z.string(),
+  /** Carries a share of Finance → Shop costs in its hour rate (off for compressors, welding sets…) */
+  carriesShopCost: z.boolean(),
   notes: z.string(),
   costs: z.array(costLineSchema),
 })
@@ -91,7 +97,7 @@ export const EMPTY_MACHINE: MachineFormData = {
   shiftCapacityHours: '', shiftsPerDay: '', workingDaysPerMonth: '',
   purchaseCost: '0', installationCost: '0', salvageValue: '0', usefulLifeYears: '', depreciationRate: '',
   purchaseDate: '', installationDate: '', warrantyExpiry: '', amcExpiry: '',
-  hourlyRate: '', notes: '', costs: [],
+  hourlyRate: '', carriesShopCost: true, notes: '', costs: [],
 }
 
 export function machineToForm(m: Machine): MachineFormData {
@@ -109,7 +115,7 @@ export function machineToForm(m: Machine): MachineFormData {
     usefulLifeYears: str(m.usefulLifeYears), depreciationRate: str(m.depreciationRate),
     purchaseDate: dateStr(m.purchaseDate), installationDate: dateStr(m.installationDate),
     warrantyExpiry: dateStr(m.warrantyExpiry), amcExpiry: dateStr(m.amcExpiry),
-    hourlyRate: str(m.hourlyRate), notes: str(m.notes),
+    hourlyRate: str(m.hourlyRate), carriesShopCost: m.carriesShopCost !== false, notes: str(m.notes),
     costs: (m.costs ?? []).map((c) => ({
       costHeadId: c.costHeadId, name: c.costHeadName, category: c.category, basis: c.basis,
       amount: str(c.amount), notes: str(c.notes),
@@ -123,7 +129,7 @@ export function machinePayload(d: MachineFormData, withCosts: boolean) {
     // Cost fields were never loaded for this role — leave them untouched on the server
     const {
       purchaseCost: _pc, installationCost: _ic, salvageValue: _sv, usefulLifeYears: _ul,
-      depreciationRate: _dr, hourlyRate: _hr, ...rest
+      depreciationRate: _dr, hourlyRate: _hr, carriesShopCost: _cs, ...rest
     } = fields
     return rest
   }
@@ -161,14 +167,16 @@ export function MachineFields({ form, showCosts, part = 'all' }: { form: Form; s
   const details = part !== 'costs'
   const costs = showCosts && part !== 'details'
 
-  // The company's own machine types (Master → Machines → Machine types)
+  // The company's own machine types (Master → Machines → Machine types); a new one is added from the dropdown
   const { types: machineTypes } = useMachineTypes()
-  const selectField = (name: 'machineType' | 'currentStatus', options: { value: string; label: string }[], placeholder: string) => (
+  const [addingType, setAddingType] = useState(false)
+  const selectField = (name: 'machineType' | 'currentStatus', options: { value: string; label: string }[], placeholder: string, addNew?: () => void) => (
     <Controller name={name} control={control} render={({ field }) => (
-      <Select value={field.value || ''} onValueChange={field.onChange}>
+      <Select value={field.value || ''} onValueChange={(v) => (v === ADD_NEW ? addNew?.() : field.onChange(v))}>
         <SelectTrigger className={cls}><SelectValue placeholder={placeholder} /></SelectTrigger>
         <SelectContent>
           {options.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+          {addNew && <SelectItem value={ADD_NEW} className="font-medium text-primary">+ Add new type…</SelectItem>}
         </SelectContent>
       </Select>
     )} />
@@ -186,7 +194,10 @@ export function MachineFields({ form, showCosts, part = 'all' }: { form: Form; s
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <FormField label="Code" required error={errors.code?.message}><Input {...register('code')} placeholder="VMC-001" className={cls} /></FormField>
           <FormField label="Name" required error={errors.name?.message}><Input {...register('name')} placeholder="Makino V56i" className={cls} /></FormField>
-          <FormField label="Machine Type" required error={errors.machineType?.message}>{selectField('machineType', machineTypes.map(t => ({ value: t.code, label: t.name })), 'Select type...')}</FormField>
+          <FormField label="Machine Type" required error={errors.machineType?.message}>{selectField('machineType', machineTypes.map(t => ({ value: t.code, label: t.name })), 'Select type...', () => setAddingType(true))}
+            <AddMachineTypeDialog open={addingType} onOpenChange={setAddingType}
+              onAdded={(t) => form.setValue('machineType', t.code, { shouldDirty: true, shouldValidate: true })} />
+          </FormField>
           <FormField label="Controller Make">
             <Input {...register('controllerMake')} list="controller-makes" placeholder="Fanuc 0i-MF" className={cls} />
             <datalist id="controller-makes">{CONTROLLER_MAKES.map((c) => <option key={c} value={c} />)}</datalist>
@@ -287,6 +298,7 @@ function RunningCostsCard({ form, cls, numInput }: {
   // (serialised so the debounced value is compared by content, not object identity)
   const rateInput = useDebounce(JSON.stringify({
     ...Object.fromEntries(RATE_FIELDS.map((k) => [k, values[k] ?? ''])),
+    carriesShopCost: values.carriesShopCost !== false,
     costs: (values.costs ?? []).map((c) => ({ costHeadId: c?.costHeadId ?? '', amount: c?.amount ?? '' })),
   }), 300)
   const { data: preview } = useQuery<MachineRatePreview>({
@@ -389,10 +401,25 @@ function RunningCostsCard({ form, cls, numInput }: {
             <p className="font-mono text-lg font-semibold">{rate ? formatCurrency(rate.total) : '—'}</p>
             <p className="text-xs text-muted-foreground">on {rate?.hoursPerMonth ?? '—'} hrs / month</p>
           </div>
-          <FormField label="Fixed Hourly Rate (₹)" hint="Optional; overrides the computed rate for quoting">
+          <FormField label="Fixed Hourly Rate (₹)" hint="Optional; overrides the computed rate for quoting (shop cost included or not, as you type it)">
             {numInput('hourlyRate', rate?.total.toFixed(2))}
           </FormField>
         </div>
+
+        {/* Shop cost (Finance → Shop costs) is earned through machine time: this machine carries its share or not */}
+        <Controller name="carriesShopCost" control={control} render={({ field }) => (
+          <label className="flex items-start gap-3 rounded-md border p-3">
+            <Switch checked={field.value !== false} onCheckedChange={field.onChange} className="mt-0.5" />
+            <span className="text-sm">
+              <span className="font-medium">Carries shop cost</span>
+              <span className="block text-xs text-muted-foreground">
+                {field.value !== false
+                  ? <>Its hour rate includes a share of Finance → Shop costs{rate?.shopOverhead ? <> — {formatCurrency(rate.shopOverhead)} / hr</> : null}. Quotes charge it through this machine&apos;s time.</>
+                  : 'Off: no shop cost in its rate (compressor, welding set…) — the other machines carry it.'}
+              </span>
+            </span>
+          </label>
+        )} />
       </CardContent>
     </Card>
   )

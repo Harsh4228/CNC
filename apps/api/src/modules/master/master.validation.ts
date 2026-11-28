@@ -37,7 +37,6 @@ export const toMachineTypeCode = (v: string) => v.trim().toUpperCase().replace(/
 export const machineTypeCode = z.preprocess(v => (typeof v === 'string' ? toMachineTypeCode(v) : v),
   z.string().regex(MACHINE_TYPE_CODE_RE, 'Pick a machine type from the list'))
 export const createMachineTypeSchema = z.object({ name: reqText(60) })
-export const machineShopCostSchema = z.object({ apply: z.boolean() })
 export const machineTypeCodeParams = z.object({ code: machineTypeCode })
 
 // ── CUSTOMERS (= vendors: one table; the sales screens add and edit them with these fields) ─────────
@@ -99,6 +98,8 @@ const machineRateFields = {
   depreciationRate: optNum,
   // Productive share of available hours; blank = shop default
   utilizationPercent: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().min(1).max(100).nullable().transform(v => (v === null ? null : String(v)))),
+  /** Carries a share of the shop's fixed costs in its hour rate (off for compressors, welding sets…) */
+  carriesShopCost: bool.optional(),
 }
 
 const machineFields = {

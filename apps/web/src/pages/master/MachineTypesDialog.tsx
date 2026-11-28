@@ -58,3 +58,31 @@ export function MachineTypesDialog({ open, onOpenChange }: { open: boolean; onOp
     </Modal>
   )
 }
+
+/** "+ Add new type…" in a machine type dropdown: name it, it is added to the list and chosen */
+export function AddMachineTypeDialog({ open, onOpenChange, onAdded }: {
+  open: boolean; onOpenChange: (v: boolean) => void; onAdded: (t: { code: string; name: string }) => void
+}) {
+  const qc = useQueryClient()
+  const [name, setName] = useState('')
+  const add = useMutation({
+    mutationFn: () => masterApi.createMachineType(name.trim()),
+    onSuccess: (t) => {
+      void qc.invalidateQueries({ queryKey: ['machine-types'] })
+      void qc.invalidateQueries({ queryKey: ['machine-type-rates'] })
+      toast({ title: `${t.name} added` })
+      onAdded(t)
+      setName('')
+      onOpenChange(false)
+    },
+    onError: (e) => toast({ title: 'Could not add the type', description: apiMessage(e), variant: 'destructive' }),
+  })
+  return (
+    <Modal open={open} onOpenChange={onOpenChange} title="New machine type" size="sm"
+      footer={<Button disabled={!name.trim() || add.isPending} onClick={() => add.mutate()}>{add.isPending ? 'Adding…' : 'Add type'}</Button>}>
+      <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) add.mutate() }}>
+        <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. 5-Axis VMC" maxLength={60} />
+      </form>
+    </Modal>
+  )
+}

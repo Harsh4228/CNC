@@ -121,6 +121,11 @@ export const machines = pgTable('machines', {
   utilizationPercent: numeric('utilization_percent', { precision: 5, scale: 2 }),
   // Fixed rate charged to customers; null = use the computed machine hour rate
   hourlyRate: numeric('hourly_rate', { precision: 10, scale: 2 }),
+  /**
+   * Carries a share of the shop's fixed costs (Finance → Shop costs) in its hour rate. Off for helpers that do not
+   * earn by the hour on their own (compressor, welding set…): the shop cost is then spread over the other machines.
+   */
+  carriesShopCost: boolean('carries_shop_cost').notNull().default(true),
 
   notes: text('notes'),
   isActive: boolean('is_active').notNull().default(true),

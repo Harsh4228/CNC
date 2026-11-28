@@ -88,7 +88,7 @@ export interface MachineRate {
   productiveHoursPerMonth: number
 }
 
-export type CalculateRateInput = MachineRateInput & { costs: { costHeadId: string; amount: string }[] }
+export type CalculateRateInput = MachineRateInput & { carriesShopCost?: boolean; costs: { costHeadId: string; amount: string }[] }
 
 // ── Column projections (only what the web pages use) ─────────────────────────
 /** A vendor as the sales screens show it (customers and vendors are one table) */
@@ -118,6 +118,7 @@ export const machineListCols = {
   id: machines.id, code: machines.code, name: machines.name, machineType: machines.machineType,
   controlType: machines.controlType, manufacturer: machines.manufacturer, location: machines.location,
   currentStatus: machines.currentStatus, hourlyRate: machines.hourlyRate, isActive: machines.isActive,
+  carriesShopCost: machines.carriesShopCost,
   // Routing pockets and work order machines follow it
   toolMagazineCapacity: machines.toolMagazineCapacity,
 }

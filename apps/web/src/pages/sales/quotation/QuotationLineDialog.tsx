@@ -13,10 +13,10 @@ import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
-import { salesApi, financeApi } from '@/lib/api'
+import { salesApi } from '@/lib/api'
 import { formatCurrency } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
-import type { CostingSettings, ItemCostEstimate, QuotationItem, ShopOverhead } from '@/types'
+import type { CostingSettings, ItemCostEstimate, QuotationItem } from '@/types'
 
 type ItemFormData = {
   id?: string
@@ -43,7 +43,7 @@ type ItemFormData = {
 /** Costs that come from the routing when a line is costed automatically */
 const ROUTING_COSTS = ['materialCost', 'machineCost', 'toolingCost', 'outsourcingCost', 'handlingCost'] as const
 
-export function QuotationLineDialog({ quotationId, line, items, settings, showCosts, onClose }: {
+export function QuotationLineDialog({ quotationId, line, items, settings, onClose }: {
   quotationId: string
   /** 'new' = add a line; a line = edit it; null = closed */
   line: QuotationItem | 'new' | null
@@ -54,7 +54,8 @@ export function QuotationLineDialog({ quotationId, line, items, settings, showCo
 }) {
   const qc = useQueryClient()
   const open = line !== null
-  const defaultOh = String(settings?.defaultOverheadPercent ?? 15)
+  // Shop cost is in the machine hour rates (machines that carry it): a new line has no separate overhead
+  const defaultOh = '0'
   const defaultMargin = String(settings?.defaultMarginPercent ?? 20)
   // Line form: costs from the routing (auto) vs typed in; recost = re-read the routing on save
   const [autoCost, setAutoCost] = useState(true)
@@ -83,11 +84,12 @@ export function QuotationLineDialog({ quotationId, line, items, settings, showCo
     staleTime: 30_000,
   })
   const routingValues = wantEstimate && estimate ? estimate : null
-  // Overhead in ₹/pc once Shop costs exist (Finance → Shop costs), else the old %
-  const { data: shopOh } = useQuery<ShopOverhead>({ queryKey: ['shop-overhead'], queryFn: financeApi.getShopOverhead, enabled: open && showCosts, staleTime: 60_000 })
+  // Shop cost reaches a piece only through machine time (machine hour rates). A line saved before that may still
+  // carry a separate overhead (₹/pc or %): it is shown so it can be kept or set to 0; new lines have none.
   const editingLine = form.id ? items.find(i => i.id === form.id) : undefined
-  const overheadInRupees = (shopOh?.monthly ?? 0) > 0 || routingValues?.overheadCost != null || (editingLine?.overheadCost ?? null) !== null
-  const autoOverhead = routingValues?.overheadCost ?? null
+  const legacyOverhead = !!editingLine && (Number(editingLine.overheadCost ?? 0) > 0
+    || (editingLine.overheadCost == null && Number(editingLine.overheadPct ?? 0) > 0))
+  const overheadInRupees = editingLine?.overheadCost != null
   // Freight from the finished weight when the shop quotes freight per kg (the server applies the same default)
   const weightKg = estimate?.breakdown?.weightKg ?? null
   const autoFreight = !form.id && settings?.freightPerKg && weightKg ? Math.round(settings.freightPerKg * weightKg * 100) / 100 : undefined
@@ -104,7 +106,7 @@ export function QuotationLineDialog({ quotationId, line, items, settings, showCo
     scrapPct: form.scrapPct !== '' ? form.scrapPct : routingValues?.scrapPct,
     nreCost: form.nreCost,
     overheadPct: form.overheadPct,
-    overheadCost: !overheadInRupees ? undefined : form.overheadCost !== '' ? form.overheadCost : autoOverhead ?? undefined,
+    overheadCost: !legacyOverhead ? 0 : !overheadInRupees ? undefined : form.overheadCost !== '' ? form.overheadCost : undefined,
     marginPct: form.marginPct,
     packingPct: form.packingPct,
     freightCost: form.freightCost !== '' ? form.freightCost : autoFreight,
@@ -167,7 +169,9 @@ export function QuotationLineDialog({ quotationId, line, items, settings, showCo
         return salesApi.updateQuotationItem(quotationId, data.id, { ...changed, qty: data.qty, unitPrice: data.unitPrice, ...(recost && { recost: true }) })
       }
       const { id: _id, overheadCost: ohCost, ...rest } = data
-      const line = { ...rest, overheadCost: ohCost === '' || !overheadInRupees ? undefined : ohCost }
+      // New line: no separate overhead (0, so no % is added either)
+      void ohCost
+      const line = { ...rest, overheadPct: '0', overheadCost: '0' }
       const payload = autoCost
         ? { ...line, materialCost: undefined, machineCost: undefined, toolingCost: undefined, outsourcingCost: undefined, handlingCost: undefined, autoCost: true }
         : { ...line, autoCost: false }
@@ -298,18 +302,15 @@ export function QuotationLineDialog({ quotationId, line, items, settings, showCo
             </div>
 
             <div className="grid gap-3 sm:grid-cols-3">
-              {overheadInRupees ? (
-                <FormField label="Overhead (₹/pc)" hint={autoOverhead != null && routingValues?.breakdown?.overhead
-                  ? `${routingValues.breakdown.overhead.minutesPerPiece} machine min × ₹${routingValues.breakdown.overhead.perMachineHour}/hr`
-                  : 'Shop costs × machine time'}>
-                  <Input {...register('overheadCost')} type="number" step="0.01" min="0"
-                    placeholder={autoOverhead != null ? `${autoOverhead.toFixed(2)} (auto)` : '0'} />
+              {legacyOverhead && (overheadInRupees ? (
+                <FormField label="Overhead (₹/pc)" hint="Saved on this older line — shop cost is now in the machine rates; set 0 to drop it">
+                  <Input {...register('overheadCost')} type="number" step="0.01" min="0" placeholder="0" />
                 </FormField>
               ) : (
-                <FormField label="Overhead %" hint="Enter Shop costs to charge overhead in ₹">
-                  <Input {...register('overheadPct')} type="number" step="0.1" min="0" max="100" placeholder={defaultOh} />
+                <FormField label="Overhead %" hint="Saved on this older line — shop cost is now in the machine rates; set 0 to drop it">
+                  <Input {...register('overheadPct')} type="number" step="0.1" min="0" max="100" placeholder="0" />
                 </FormField>
-              )}
+              ))}
               <FormField label="Margin %">
                 <Input {...register('marginPct')} type="number" step="0.1" min="0" max="100" placeholder={defaultMargin} />
               </FormField>

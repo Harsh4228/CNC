@@ -1,5 +1,5 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
-import { machineShopShare } from '@/services/shopOverhead'
+import { shopSharePerHour, shareFor } from '@/services/shopOverhead'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, desc, asc, isNotNull, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -39,8 +39,8 @@ const findMachine = async (id: string) => {
     .innerJoin(costHeads, eq(machineCosts.costHeadId, costHeads.id))
     .where(eq(machineCosts.machineId, id))
     .orderBy(asc(costHeads.category), asc(costHeads.name))
-  const [{ defaultUtilizationPercent }, shopPerHour] = await Promise.all([getCostingSettings(), machineShopShare()])
-  const machineWithRate = { ...machine, ...withRate({ ...machine, defaultUtilizationPercent }, lines, shopPerHour) }
+  const [{ defaultUtilizationPercent }, shopPerHour] = await Promise.all([getCostingSettings(), shopSharePerHour()])
+  const machineWithRate = { ...machine, ...withRate({ ...machine, defaultUtilizationPercent }, lines, shareFor(machine, shopPerHour)) }
   return machineWithRate
 }
 
@@ -78,8 +78,8 @@ export const machineController = {
       const missing = ids.filter(id => !basisById.has(id))
       if (missing.length) throw new AppError(`Cost head not found: ${missing.join(', ')}`, 422)
       const lines = input.costs.map(c => ({ ...c, basis: basisById.get(c.costHeadId)! }))
-      const [{ defaultUtilizationPercent }, shopPerHour] = await Promise.all([getCostingSettings(), machineShopShare()])
-      const { costs, rate } = withRate({ ...input, defaultUtilizationPercent }, lines, shopPerHour)
+      const [{ defaultUtilizationPercent }, shopPerHour] = await Promise.all([getCostingSettings(), shopSharePerHour()])
+      const { costs, rate } = withRate({ ...input, defaultUtilizationPercent }, lines, shareFor(input, shopPerHour))
       const costsPerHour = costs.map(({ costHeadId, amount, perHour }) => ({ costHeadId, amount, perHour }))
       success(res, { rate, costs: costsPerHour })
     } catch (err) { next(err) }

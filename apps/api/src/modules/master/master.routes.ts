@@ -14,7 +14,7 @@ import { routingController as routing } from './controllers/routing.controller'
 import { operationController as operation } from './controllers/operation.controller'
 import { costHeadController as costHead } from './controllers/costHead.controller'
 import { machineTypeRateController as machineTypeRate } from './controllers/machineTypeRate.controller'
-import { machineTypeController as machineType, machineShopCostController as machineShopCost } from './machineTypes'
+import { machineTypeController as machineType } from './machineTypes'
 import { materialController as material } from './controllers/material.controller'
 import { toolController as tool } from './controllers/tool.controller'
 import { gaugeController as gauge } from './controllers/gauge.controller'
@@ -79,10 +79,6 @@ router.get('/employees/:id', byId, employee.get)
 router.get('/machine-types', validate({ query: v.emptyObject }), machineType.list)
 router.post('/machine-types', requirePermission('machines.edit'), validate({ body: v.createMachineTypeSchema }), machineType.create)
 router.delete('/machine-types/:code', requirePermission('machines.edit'), validate({ params: v.machineTypeCodeParams }), machineType.remove)
-
-// SHOP COST IN MACHINE RATES — Finance → Shop costs spread over every machine's productive hours
-router.get('/machine-shop-cost', requirePermission('costing.view'), validate({ query: v.emptyObject }), machineShopCost.get)
-router.put('/machine-shop-cost', requirePermission('costing.edit'), validate({ body: v.machineShopCostSchema }), machineShopCost.set)
 
 router.get('/machines', list, machine.list)
 router.post('/machines/calculate-rate', requirePermission('costing.view'), validate({ body: v.calculateMachineRateSchema }), machine.calculateRate)

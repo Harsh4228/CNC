@@ -1,0 +1,1 @@
+ALTER TABLE "machines" ADD COLUMN "carries_shop_cost" boolean DEFAULT true NOT NULL;

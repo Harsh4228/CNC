@@ -234,6 +234,8 @@ export interface Machine {
   avgLoadPercent?: string | null
   utilizationPercent?: string | null
   hourlyRate?: string | null
+  /** Carries a share of Finance → Shop costs in its hour rate (false for compressors, welding sets…) */
+  carriesShopCost?: boolean
   notes?: string | null
   costs?: MachineCost[]
   rate?: MachineRate
