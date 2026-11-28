@@ -1,6 +1,7 @@
 // Dimension table helpers: tolerance text, review flags, run info, default tolerances, drawing viewer.
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronUp, FileText, Flag } from 'lucide-react'
+import { ChevronDown, ChevronUp, FileText, Flag, PanelRightOpen, ZoomIn, ZoomOut } from 'lucide-react'
+import { FloatingWindow } from '@/components/shared/FloatingWindow'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { EDITABLE } from '@/components/shared/EditMode'
@@ -165,24 +166,45 @@ export function DefaultToleranceForm({ linear, angular, generalTolerance, disabl
 }
 
 export function DrawingViewer({ url }: { url: string | null }) {
-  // Hidden until "Show" — the drawing is large and the table is what you work in
+  // Hidden until "Show" — the drawing is large and the table is what you work in. "Open beside" puts it in a
+  // window you move and size yourself, so the dimensions are edited next to the drawing.
   const [open, setOpen] = useState(false)
+  const [floating, setFloating] = useState(false)
+  const [zoom, setZoom] = useState(1)
   if (!url) return null
   const isPdf = /\.pdf(\?|$)/i.test(url)
+  const picture = (fill: boolean) => isPdf
+    ? <iframe src={url} title="Drawing" className={`${fill ? 'h-full' : 'h-[520px]'} w-full bg-white`} />
+    : (
+      <div className={`${fill ? 'h-full' : 'max-h-[520px]'} overflow-auto bg-white p-2`}>
+        <img src={url} alt="Drawing" className="mx-auto max-w-none" style={{ width: `${zoom * 100}%` }} />
+      </div>
+    )
   return (
     <div className="rounded-md border">
       <div className="flex items-center justify-between border-b bg-muted/40 px-3 py-1.5">
         <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><FileText className="h-3.5 w-3.5" />Drawing</span>
         <div className="flex gap-1">
-          <a href={url} target="_blank" rel="noreferrer"><Button size="sm" variant="ghost" className="h-6 text-xs">Open full size</Button></a>
-          <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => setOpen(v => !v)}>
+          <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => { setFloating(true); setOpen(false) }}>
+            <PanelRightOpen className="mr-1 h-3 w-3" />Open beside
+          </Button>
+          <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => { setOpen(v => !v); setFloating(false) }}>
             {open ? <><ChevronUp className="mr-1 h-3 w-3" />Hide</> : <><ChevronDown className="mr-1 h-3 w-3" />Show</>}
           </Button>
         </div>
       </div>
-      {open && (isPdf
-        ? <iframe src={url} title="Drawing" className="h-[520px] w-full bg-white" />
-        : <div className="max-h-[520px] overflow-auto bg-white p-2"><img src={url} alt="Drawing" className="mx-auto max-w-full" /></div>)}
+      {open && picture(false)}
+      {floating && (
+        <FloatingWindow id="item-drawing" title="Drawing — drag here to move, corner to resize" onClose={() => setFloating(false)}
+          actions={!isPdf && (
+            <>
+              <button type="button" title="Zoom out" className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setZoom(z => Math.max(0.25, z / 1.25))}><ZoomOut className="h-3.5 w-3.5" /></button>
+              <button type="button" title="Zoom in" className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setZoom(z => Math.min(8, z * 1.25))}><ZoomIn className="h-3.5 w-3.5" /></button>
+            </>
+          )}>
+          {picture(true)}
+        </FloatingWindow>
+      )}
     </div>
   )
 }

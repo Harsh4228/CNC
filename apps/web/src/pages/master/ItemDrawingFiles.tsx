@@ -7,7 +7,7 @@ import { ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '@/components/shared/DataTable'
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Box, CheckCircle, Download, Eye, FileText, Plus, Upload } from 'lucide-react'
+import { Box, CheckCircle, Download, Eye, FileText, Plus, Trash2, Upload } from 'lucide-react'
 import { MODEL_3D_ACCEPT, nextRevision } from '@/components/shared/UploadDrawingDialog'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,7 @@ import { engineeringApi, masterApi } from '@/lib/api'
 import { formatDate, getFileUrl } from '@/lib/utils'
 import { UploadForm } from './DrawingExtractionPanel'
 import { Modal } from '@/components/shared/Modal'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { FileViewer, ViewFileLink, type ViewSource } from '@/components/shared/FileViewer'
 import { type Dialog, DrawingCard, FINISH_TYPES, type ItemDocument, LEGACY_DOC_TYPES, type PackageDrawing, type Revision, errMsg } from './drawingFiles/DrawingCard'
 import { AddDocumentForm, CastingCheckPanel, CastingForRevision } from './drawingFiles/CastingParts'
@@ -89,6 +90,12 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
     mutationFn: (revId: string) => engineeringApi.setCurrentDrawingRevision(revId),
     onSuccess: () => { refresh(); toast({ title: 'Revision is now current' }) },
     onError,
+  })
+  const [deletingRev, setDeletingRev] = useState<{ id: string; label: string } | null>(null)
+  const deleteRev = useMutation({
+    mutationFn: (revId: string) => engineeringApi.deleteDrawingRevision(revId),
+    onSuccess: (res) => { refresh(); setDeletingRev(null); toast({ title: res?.message ?? 'Revision deleted' }) },
+    onError: (e: unknown) => { setDeletingRev(null); onError(e) },
   })
   const approve = useMutation({
     mutationFn: (revId: string) => engineeringApi.approveDrawingRevision(revId),
@@ -235,6 +242,10 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
                                     {!r.approvedAt && (<Button size="sm" variant="outline" className="h-7" disabled={approve.isPending} title="Needs every dimension verified (Dimensions tab)" onClick={() => approve.mutate(r.id)}>
                                         <CheckCircle className="mr-1 h-3.5 w-3.5 text-green-600"/>Approve
                                       </Button>)}
+                                    {!r.approvedAt && (<Button size="sm" variant="outline" className="h-7 text-destructive" title="Uploaded by mistake? Delete this revision"
+                                      onClick={() => setDeletingRev({ id: r.id, label: `${finish?.drawingNo ?? ''} Rev ${r.revision}` })}>
+                                        <Trash2 className="mr-1 h-3.5 w-3.5"/>Delete
+                                      </Button>)}
                                     {r.approvedAt && (<RevertButton what="drawing approval" permission="engineering.revert" isPending={revert.isPending} consequence={`Rev ${r.revision} goes back to "Pending approval". The item release and routing approval may need redoing.`} onRevert={(reason) => revert.mutate({ revId: r.id, reason })}/>)}
                                   </div></div>;
                       }
@@ -244,6 +255,10 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
       )}
 
       <FileViewer source={viewing} onClose={() => setViewing(null)} />
+      <ConfirmDialog open={!!deletingRev} onOpenChange={o => { if (!o) setDeletingRev(null) }} variant="destructive"
+        title={`Delete ${deletingRev?.label ?? ''}?`} confirmLabel="Delete revision" isLoading={deleteRev.isPending}
+        description="The drawing file, its 3D model and every dimension read from it are deleted. The previous revision becomes current again; if this is the only revision, the drawing is removed from the item. This cannot be undone."
+        onConfirm={() => deletingRev && deleteRev.mutate(deletingRev.id)} />
       {castingCheck && (
         <CastingCheckPanel itemId={itemId} revisionId={castingCheck.revisionId} label={castingCheck.label} onClose={() => setCastingCheck(null)} />
       )}

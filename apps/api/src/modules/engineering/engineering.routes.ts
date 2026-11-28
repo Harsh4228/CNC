@@ -47,6 +47,7 @@ router.get('/drawings/:id', requireInternal, validate({ params: drawingIdParams,
 router.post('/drawings', edit, ...uploadFile, validate({ body: uploadDrawingSchema }), drawing.upload)
 router.put('/drawings/:id', edit, validate({ params: drawingIdParams, body: updateDrawingSchema }), drawing.update)
 router.put('/drawings/revisions/:revId/set-current', edit, validate({ params: revisionIdParams, body: emptyBody }), drawing.setCurrentRevision)
+router.delete('/drawings/revisions/:revId', edit, validate({ params: revisionIdParams, body: emptyBody }), drawing.removeRevision)
 router.get('/drawings/revisions/:revId/routings', requireInternal, validate({ params: revisionIdParams, query: emptyQuery }), drawing.getRevisionRoutings)
 router.put('/drawings/revisions/:revId/approve', approve, validate({ params: revisionIdParams, body: emptyBody }), drawing.approveRevision)
 // Reverting an approval / release is Admin-only and needs a reason (kept in the audit log)

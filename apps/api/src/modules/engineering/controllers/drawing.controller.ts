@@ -3,7 +3,8 @@ import { Request, Response, NextFunction } from 'express'
 import path from 'path'
 import { eq, desc, and, count, ilike, or, sql, isNull, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { drawings, drawingRevisions, items, vendors, itemRoutings, routingOperations, ncPrograms } from '@/db/schema'
+import { drawings, drawingRevisions, items, vendors, itemRoutings, routingOperations, ncPrograms, quotationItems, soItems } from '@/db/schema'
+import { deleteTrackedFile } from '@/platform/uploads'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { writeAudit } from '@/services/auditLog'
@@ -352,6 +353,51 @@ export const drawingController = {
       const [updated] = await db.update(drawingRevisions).set({ castingRevisionId }).where(eq(drawingRevisions.id, rev.id))
         .returning({ id: drawingRevisions.id, castingRevisionId: drawingRevisions.castingRevisionId })
       success(res, updated, castingRevisionId ? 'Casting drawing linked' : 'Casting drawing unlinked')
+    } catch (err) { next(err) }
+  },
+  /**
+   * Deletes a revision uploaded by mistake, with its read dimensions. Refused once it is approved or a quote /
+   * sales order line names it. The newest other revision becomes current; the last revision takes its drawing
+   * with it.
+   */
+  removeRevision: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const revisionId = req.params.revId
+      const [rev] = await db
+        .select({ id: drawingRevisions.id, drawingId: drawingRevisions.drawingId, revision: drawingRevisions.revision, isCurrent: drawingRevisions.isCurrent,
+          approvedAt: drawingRevisions.approvedAt, filePath: drawingRevisions.filePath, modelFilePath: drawingRevisions.modelFilePath,
+          drawingNo: drawings.drawingNo, itemId: drawings.itemId, isPrimary: drawings.isPrimary })
+        .from(drawingRevisions).innerJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
+        .where(eq(drawingRevisions.id, revisionId)).limit(1)
+      if (!rev) throw new AppError('Revision not found', 404)
+      const label = `${rev.drawingNo} Rev ${rev.revision}`
+      if (rev.approvedAt) throw new AppError(`${label} is approved — revert the approval first, then delete it`, 409)
+      const [[quoted], [ordered]] = await Promise.all([
+        db.select({ n: count() }).from(quotationItems).where(eq(quotationItems.drawingRevisionId, revisionId)),
+        db.select({ n: count() }).from(soItems).where(eq(soItems.drawingRevisionId, revisionId)),
+      ])
+      const uses = [Number(quoted.n) ? `${quoted.n} quotation line${Number(quoted.n) === 1 ? '' : 's'}` : '', Number(ordered.n) ? `${ordered.n} sales order line${Number(ordered.n) === 1 ? '' : 's'}` : ''].filter(Boolean)
+      if (uses.length) throw new AppError(`${label} is used by ${uses.join(' and ')} — it cannot be deleted`, 409)
+
+      const result = await db.transaction(async tx => {
+        // Finish revisions made from this casting revision: no casting any more
+        await tx.update(drawingRevisions).set({ castingRevisionId: null }).where(eq(drawingRevisions.castingRevisionId, revisionId))
+        await tx.delete(drawingRevisions).where(eq(drawingRevisions.id, revisionId))
+        const [newest] = await tx.select({ id: drawingRevisions.id, revision: drawingRevisions.revision }).from(drawingRevisions)
+          .where(eq(drawingRevisions.drawingId, rev.drawingId)).orderBy(desc(drawingRevisions.createdAt)).limit(1)
+        if (!newest) {
+          await tx.delete(drawings).where(eq(drawings.id, rev.drawingId))
+          if (rev.itemId) await syncItemPrimary(tx, rev.itemId)
+        } else if (rev.isCurrent) {
+          await tx.update(drawingRevisions).set({ isCurrent: true }).where(eq(drawingRevisions.id, newest.id))
+          await tx.update(drawings).set({ currentRevision: newest.revision }).where(eq(drawings.id, rev.drawingId))
+          if (rev.itemId && rev.isPrimary) await flagRoutingForReview(tx, rev.itemId)
+        }
+        await writeAudit(tx, { userId: req.user!.userId, action: 'DELETE', entityType: 'drawing_revision', entityId: revisionId, oldValues: { drawingNo: rev.drawingNo, revision: rev.revision } })
+        return { drawingDeleted: !newest, currentRevision: newest?.revision ?? null }
+      })
+      for (const f of [rev.filePath, rev.modelFilePath]) if (f) deleteTrackedFile(f).catch(() => { /* logged inside */ })
+      success(res, result, result.drawingDeleted ? `${label} deleted — the drawing had no other revision, so it is removed too` : `${label} deleted`)
     } catch (err) { next(err) }
   },
 }

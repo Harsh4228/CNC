@@ -60,6 +60,9 @@ export const engineeringApi = {
   /** Re-read a saved casting / forging drawing revision (AI job) */
   readCastingRevision: (revisionId: string) =>
     api.post(`/engineering/drawings/revisions/${revisionId}/read-casting`, {}, NO_RETRY).then((r) => r.data as AiJobStart),
+  /** Deletes a revision uploaded by mistake (refused once approved or used on a quote / order) */
+  deleteDrawingRevision: (revisionId: string) =>
+    api.delete(`/engineering/drawings/revisions/${revisionId}`).then((r) => r.data as { message?: string; data: { drawingDeleted: boolean } }),
   /** Package link: the casting / forging revision a finish revision is made from (null = none) */
   setRevisionCasting: (revisionId: string, castingRevisionId: string | null) =>
     api.put(`/engineering/drawings/revisions/${revisionId}/casting`, { castingRevisionId }).then((r) => r.data),

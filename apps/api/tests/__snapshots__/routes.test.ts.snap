@@ -137,6 +137,7 @@ exports[`routes of every module stay the same 1`] = `
     "POST /drawings  handlers=6",
     "PUT /drawings/:id  handlers=3",
     "PUT /drawings/revisions/:revId/set-current  handlers=3",
+    "DELETE /drawings/revisions/:revId  handlers=3",
     "GET /drawings/revisions/:revId/routings  handlers=3",
     "PUT /drawings/revisions/:revId/approve  handlers=3",
     "POST /drawings/revisions/:revId/revert-approval  handlers=3",
