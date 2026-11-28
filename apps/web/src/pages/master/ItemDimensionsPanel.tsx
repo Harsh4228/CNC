@@ -7,7 +7,7 @@ import { usePermissions } from '@/hooks/usePermissions'
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle, Circle, FileSpreadsheet, Plus, RefreshCw, Save, ShieldCheck, Star, Trash2, Undo2, FileText } from 'lucide-react'
+import { AlertTriangle, CheckCircle, Circle, FileSpreadsheet, Plus, RefreshCw, Save, ShieldCheck, Star, Trash2, Undo2, FileText, Ruler } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -21,6 +21,7 @@ import { getFileUrl } from '@/lib/utils'
 import { DimensionImportDialog } from './DimensionImportDialog'
 import { ReadChatPanel } from '@/components/engineering/ReadChatPanel'
 import type { DrawingRow } from './DrawingExtractionPanel'
+import { ConvertUnitsDialog } from './dimensions/ConvertUnitsDialog'
 import { DIMENSION_TYPES, DefaultToleranceForm, type Dim, type Draft, DrawingViewer, type NewRow, ReviewFlags, RunInfo, SOURCE_LABEL, blankRow, errMsg, tableRange, toleranceText } from './dimensions/dimensionParts'
 
 export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string; onGoToDrawings: () => void }) {
@@ -29,6 +30,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
   const canEditDims = usePermissions().can('engineering.edit')
   const [drawingId, setDrawingId] = useState<string | null>(null)
   const [importOpen, setImportOpen] = useState(false)
+  const [convertOpen, setConvertOpen] = useState(false)
   const [elapsed, setElapsed] = useState(0)
 
   // ── Drawing (primary by default) ──
@@ -209,6 +211,9 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
             </Button>
             <Button size="sm" variant="outline" onClick={() => setNewRows(rows => [...rows, blankRow()])}>
               <Plus className="mr-1 h-3.5 w-3.5" />Add dimension
+            </Button>
+            <Button size="sm" variant="outline" disabled={!dims.length} title="Inch → mm or mm → inch" onClick={() => setConvertOpen(true)}>
+              <Ruler className="mr-1 h-3.5 w-3.5" />Convert units
             </Button>
             <Button size="sm" variant="outline" disabled={changeCount > 0} title={changeCount ? 'Save or discard your changes first' : undefined}
               onClick={() => setImportOpen(true)}>
@@ -406,13 +411,15 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                           ) : <Badge variant="outline" className="text-2xs">{d.dimensionType}</Badge>}
                         </td>
                         <td className="px-2 py-1">{editable ? cellInput(valueOf(d, 'quantity'), v => setField(d, 'quantity', Math.max(1, Math.round(Number(v)) || 1)), { width: 'w-12', align: 'right', changed: changed('quantity') }) : text(d.quantity > 1 ? `${d.quantity}X` : '1', 'right')}</td>
-                        <td className="px-2 py-1 font-mono">
+                        <td className="px-2 py-3.5 font-mono"><div className="relative">
                           {editable
                             ? cellInput(valueOf(d, 'nominalValue'), v => setField(d, 'nominalValue', v), { align: 'right', changed: changed('nominalValue'), placeholder: sizeHint(d) ?? undefined })
                             : d.nominalValue == null && sizeHint(d)
                               ? <span className="block px-1 text-right text-2xs italic text-indigo-700" title={`From the size table, column ${d.tableColumn} — choose the size`}>{sizeHint(d)}</span>
                               : text(d.nominalValue, 'right')}
-                        </td>
+                          {/* The unit of the size (an inch drawing stays in inch until converted) */}
+                          {valueOf(d, 'unit') && <span className={`absolute right-0 top-full px-1 text-2xs leading-4 ${changed('unit') ? 'italic text-sky-700' : 'text-muted-foreground'}`}>{valueOf(d, 'unit')}</span>}
+                        </div></td>
                         {/* Each tolerance with the limit it gives just below it (calculated when the row is saved) */}
                         <td className="px-2 py-3.5 font-mono"><div className="relative">
                           {editable ? cellInput(valueOf(d, 'tolerancePlus'), v => setField(d, 'tolerancePlus', v), { align: 'right', placeholder: d.toleranceText ?? '+0', changed: changed('tolerancePlus') }) : text(d.tolerancePlus ?? (d.toleranceText && !d.toleranceMinus ? d.toleranceText : null), 'right')}
@@ -497,6 +504,18 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
         </div>
       )}
 
+      <ConvertUnitsDialog open={convertOpen} onClose={() => setConvertOpen(false)} dims={dims.filter(d => !deleted.has(d.id))} valueOf={valueOf}
+        onApply={(rows) => {
+          for (const { dim, conv } of rows) {
+            setField(dim, 'nominalValue', conv.nominalValue)
+            setField(dim, 'tolerancePlus', conv.tolerancePlus)
+            setField(dim, 'toleranceMinus', conv.toleranceMinus)
+            setField(dim, 'unit', conv.unit)
+          }
+          // Converted rows are checked again by a person
+          setTicks(prev => ({ ...prev, ...Object.fromEntries(rows.map(r => [r.dim.id, false])) }))
+          toast({ title: `${rows.length} dimension${rows.length === 1 ? '' : 's'} converted`, description: 'Check them against the drawing, then Save changes.' })
+        }} />
       <DimensionImportDialog open={importOpen} onOpenChange={setImportOpen} revId={revId}
         label={`${drawing.drawingNo ?? 'drawing'}-rev${drawing.currentRevision ?? ''}`} onImported={invalidate} />
     </div>
