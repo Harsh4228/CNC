@@ -345,8 +345,8 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                     <th className="px-2 py-1.5 font-medium">Type</th>
                     <th className="w-14 px-2 py-1.5 text-right font-medium">Qty</th>
                     <th className="w-20 px-2 py-1.5 text-right font-medium">Nominal</th>
-                    <th className="w-20 px-2 py-1.5 text-right font-medium text-green-700" title="Tolerance, with the upper limit it gives below">Upper tol<span className="block text-2xs font-normal">upper limit</span></th>
-                    <th className="w-20 px-2 py-1.5 text-right font-medium text-red-700" title="Tolerance, with the lower limit it gives below">Lower tol<span className="block text-2xs font-normal">lower limit</span></th>
+                    <th className="w-20 px-2 py-1.5 text-right font-medium text-green-700" title="Tolerance, with the upper limit it gives below">Upper tol</th>
+                    <th className="w-20 px-2 py-1.5 text-right font-medium text-red-700" title="Tolerance, with the lower limit it gives below">Lower tol</th>
                     <th className="px-2 py-1.5 font-medium">Instrument</th>
                     <th className="w-16 px-2 py-1.5 font-medium">Ra</th>
                     <th className="px-2 py-1.5 font-medium">Source</th>
