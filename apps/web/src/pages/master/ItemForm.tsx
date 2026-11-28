@@ -102,7 +102,7 @@ export default function ItemForm() {
   const itemType = watch('itemType')
   const jobWork = itemType === 'JOB_WORK'
   const customerField = (
-    <FormField label="Customer ID" required={jobWork} error={errors.customerId?.message}>
+    <FormField label="Customer" required={jobWork} error={errors.customerId?.message}>
       <Controller
         name="customerId"
         control={control}
@@ -516,7 +516,7 @@ export default function ItemForm() {
           )}
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {/* Type (small, left) and Name share one row */}
+            {/* Type (small, left) and Product name share one row */}
             <div className="flex flex-col gap-4 md:col-span-2 md:flex-row">
               <FormField label="Item type" required error={errors.itemType?.message} className="md:w-44 md:shrink-0">
                 <Controller
@@ -533,16 +533,16 @@ export default function ItemForm() {
                   )}
                 />
               </FormField>
-              <div className="md:flex-1">{customerField}</div>
+              <FormField label="Product name" required error={errors.name?.message} className="md:flex-1">
+                <Input {...register('name')} autoComplete="off" placeholder="e.g. Pump shaft" />
+              </FormField>
             </div>
-            {/* The fields that identify the part, most important first */}
-            <FormField label="Product name" required error={errors.name?.message}>
-              <Input {...register('name')} autoComplete="off" placeholder="e.g. Pump shaft" />
-            </FormField>
+            {/* The fields that identify the part, then whose part it is */}
             <FormField label="Product number" hint="The customer's part number" error={errors.customerPartNo?.message}>
               <Input {...register('customerPartNo')} placeholder="Customer's own number" />
             </FormField>
             <FormField label="Drawing ID" error={errors.drawingNo?.message}><Input {...register('drawingNo')} placeholder="Drawing number" /></FormField>
+            {customerField}
             {drawingFile
               ? <FormField label="Drawing Revision" error={errors.revision?.message}><Input {...register('revision')} placeholder="A" /></FormField>
               : <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>}

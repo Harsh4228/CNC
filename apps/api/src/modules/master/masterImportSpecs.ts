@@ -175,11 +175,11 @@ const SPECS: MasterSpec[] = [
     columns: [
       generatedCode('item', 'GI0001'),
       { key: 'itemType', header: 'Item type', help: `IN_HOUSE (your own material) or JOB_WORK (customer's material). Cannot be changed later.`, example: 'IN_HOUSE', type: 'enum', options: itemTypeEnum.enumValues },
-      // In the order of the item form: customer, product name, product number, drawing ID first; category last
-      { key: 'customer', header: 'Customer', help: 'Customer code or name (required for JOB_WORK)', example: 'C001', type: 'ref', ref: 'customer', target: 'customerId' },
+      // In the order of the item form: product name, product number, drawing ID, customer first; category last
       { key: 'name', header: 'Product name', help: 'Part name', example: 'Pump shaft' },
       { key: 'customerPartNo', header: 'Product number', help: "The customer's part number", example: 'PP-1001' },
       { key: 'drawingNo', header: 'Drawing ID', help: 'Drawing number (a drawing uploaded later uses its own number)', example: 'DRG-1001' },
+      { key: 'customer', header: 'Customer', help: 'Customer code or name (required for JOB_WORK)', example: 'C001', type: 'ref', ref: 'customer', target: 'customerId' },
       { key: 'materialSpec', header: 'Material spec', help: 'e.g. EN8, SS304', example: 'EN8' },
       { key: 'weightKg', header: 'Finish weight (kg)', help: 'Weight of one finished piece', example: '1.2', type: 'number' },
       { key: 'unit', header: 'Unit', help: 'Empty = Nos', example: 'Nos' },

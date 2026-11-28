@@ -226,15 +226,6 @@ function ItemDetailPage() {
                   <FormField label="Code">
                     <Input value={(item as any)?.code ?? ''} disabled readOnly className="font-mono" />
                   </FormField>
-                  <FormField label="Customer ID" required={(item as any)?.itemType === 'JOB_WORK'} error={itemErrors.customerId?.message}>
-                    <Controller
-                      name="customerId"
-                      control={ctrlItem}
-                      render={({ field }) => (
-                        <CustomerCombobox addNew value={field.value} onChange={field.onChange} placeholder={(item as any)?.itemType === 'JOB_WORK' ? 'Select the customer…' : 'Link to customer (optional)…'} />
-                      )}
-                    />
-                  </FormField>
                   <FormField label="Product name" required error={itemErrors.name?.message}>
                     <Input {...regItem('name')} className={EDITABLE} />
                   </FormField>
@@ -245,6 +236,15 @@ function ItemDetailPage() {
                     {hasPrimaryDrawing
                       ? <Input value={(item as any)?.drawingNo ?? ''} disabled readOnly className="font-mono" />
                       : <Input {...regItem('drawingNo')} placeholder="Drawing number" className={`font-mono ${EDITABLE}`} />}
+                  </FormField>
+                  <FormField label="Customer" required={(item as any)?.itemType === 'JOB_WORK'} error={itemErrors.customerId?.message}>
+                    <Controller
+                      name="customerId"
+                      control={ctrlItem}
+                      render={({ field }) => (
+                        <CustomerCombobox addNew value={field.value} onChange={field.onChange} placeholder={(item as any)?.itemType === 'JOB_WORK' ? 'Select the customer…' : 'Link to customer (optional)…'} />
+                      )}
+                    />
                   </FormField>
                   <FormField label="Unit" error={itemErrors.unit?.message}>
                     <Input {...regItem('unit')} className={EDITABLE} />
@@ -290,10 +290,6 @@ function ItemDetailPage() {
                 <p className="font-medium">{(item as any)?.itemType === 'JOB_WORK' ? 'Job work (customer-supplied material)' : 'In-house'}</p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Customer ID</p>
-                <p className="font-medium">{(item as any)?.customer?.name || '-'}</p>
-              </div>
-              <div>
                 <p className="text-sm text-muted-foreground">Product name</p>
                 <p className="font-medium">{(item as any)?.name}</p>
               </div>
@@ -304,6 +300,10 @@ function ItemDetailPage() {
               <div>
                 <p className="text-sm text-muted-foreground">Drawing ID</p>
                 <p className="font-mono font-medium">{(item as any)?.drawingNo || '-'}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Customer</p>
+                <p className="font-medium">{(item as any)?.customer?.name || '-'}</p>
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Material Spec</p>
