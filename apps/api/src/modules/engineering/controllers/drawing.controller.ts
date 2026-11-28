@@ -8,7 +8,8 @@ import { deleteTrackedFile } from '@/platform/uploads'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { writeAudit } from '@/services/auditLog'
-import { syncItemPrimary, flagRoutingForReview } from '../drawingLinks'
+import { syncItemPrimary } from '../drawingLinks'
+import { followPrimaryRevision, discardRevisionRoutings } from '@/modules/master/revisionRoutings'
 
 /** 3D model files a revision can carry */
 const MODEL_EXTENSIONS = ['.step', '.stp', '.igs', '.iges', '.stl', '.x_t', '.x_b', '.sldprt', '.sldasm', '.ipt', '.iam', '.catpart', '.catproduct', '.prt', '.zip']
@@ -159,7 +160,7 @@ export const drawingController = {
           await tx.update(drawingRevisions).set({ isCurrent: false }).where(eq(drawingRevisions.drawingId, drawing.id))
           await tx.insert(drawingRevisions).values({ ...revisionValues, drawingId: drawing.id, castingRevisionId: prev?.castingRevisionId ?? null })
           await tx.update(drawings).set({ currentRevision: params.revision }).where(eq(drawings.id, drawing.id))
-          if (drawing.itemId && drawing.isPrimary) await flagRoutingForReview(tx, drawing.itemId)
+          if (drawing.itemId && drawing.isPrimary) await followPrimaryRevision(tx, drawing.itemId, req.user?.userId)
         })
         const result = await findDrawing(drawing.id)
         success(res, result, req.body.isRevision ? 'Drawing revision uploaded' : 'Drawing uploaded', 201)
@@ -181,7 +182,7 @@ export const drawingController = {
         await tx.insert(drawingRevisions).values({ ...revisionValues, drawingId: drawing.id })
         if (params.itemId) {
           await syncItemPrimary(tx, params.itemId, params.isPrimary ? drawing.id : undefined)
-          await flagRoutingForReview(tx, params.itemId)
+          await followPrimaryRevision(tx, params.itemId, req.user?.userId)
         }
         return drawing.id
       })
@@ -226,11 +227,11 @@ export const drawingController = {
         if (itemChanged && drawing.itemId) {
           await syncItemPrimary(tx, drawing.itemId)
           // Only the primary drawing drives the routing — removing another drawing changes nothing there
-          if (drawing.isPrimary) await flagRoutingForReview(tx, drawing.itemId)
+          if (drawing.isPrimary) await followPrimaryRevision(tx, drawing.itemId, req.user?.userId)
         }
         if (newItemId) {
           await syncItemPrimary(tx, newItemId, params.isPrimary ? id : undefined)
-          await flagRoutingForReview(tx, newItemId)
+          await followPrimaryRevision(tx, newItemId, req.user?.userId)
         }
       })
       success(res, await findDrawing(id), 'Drawing updated')
@@ -255,19 +256,23 @@ export const drawingController = {
         await tx.update(drawingRevisions).set({ isCurrent: false }).where(eq(drawingRevisions.drawingId, rev.drawingId))
         await tx.update(drawingRevisions).set({ isCurrent: true }).where(eq(drawingRevisions.id, revisionId))
         await tx.update(drawings).set({ currentRevision: rev.revision }).where(eq(drawings.id, rev.drawingId))
-        if (rev.itemId && rev.isPrimary) await flagRoutingForReview(tx, rev.itemId)
+        if (rev.itemId && rev.isPrimary) await followPrimaryRevision(tx, rev.itemId, req.user?.userId)
       })
       const current = { id: rev.id, drawingId: rev.drawingId, revision: rev.revision }
       success(res, current, 'Revision is now current')
     } catch (err) { next(err) }
   },
 
-  /** The item's routing when it is built for this drawing revision (none or one), with operation / NC counts. */
+  /**
+   * The routing of this drawing revision (none or one), with operation / NC counts: the active one when the revision
+   * is current, else the one kept for it (it becomes active again when the revision is made current).
+   */
   getRevisionRoutings: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const revisionId = req.params.revId
       const rows = await db.select({ id: itemRoutings.id, isActive: itemRoutings.isActive, approvedAt: itemRoutings.approvedAt, needsReview: itemRoutings.needsReview, createdAt: itemRoutings.createdAt })
-        .from(itemRoutings).where(and(eq(itemRoutings.drawingRevisionId, revisionId), eq(itemRoutings.isActive, true))).orderBy(desc(itemRoutings.createdAt))
+        .from(itemRoutings).where(eq(itemRoutings.drawingRevisionId, revisionId))
+        .orderBy(desc(itemRoutings.isActive), desc(itemRoutings.updatedAt)).limit(1)
       const routings = await Promise.all(rows.map(async r => {
         const ops = await db.select({ id: routingOperations.id, isExternal: routingOperations.isExternal })
           .from(routingOperations).where(eq(routingOperations.routingId, r.id))
@@ -382,6 +387,8 @@ export const drawingController = {
       const result = await db.transaction(async tx => {
         // Finish revisions made from this casting revision: no casting any more
         await tx.update(drawingRevisions).set({ castingRevisionId: null }).where(eq(drawingRevisions.castingRevisionId, revisionId))
+        // The routing made for this revision goes with it when nothing used it (revisionRoutings)
+        const routingFiles = await discardRevisionRoutings(tx, revisionId)
         await tx.delete(drawingRevisions).where(eq(drawingRevisions.id, revisionId))
         const [newest] = await tx.select({ id: drawingRevisions.id, revision: drawingRevisions.revision }).from(drawingRevisions)
           .where(eq(drawingRevisions.drawingId, rev.drawingId)).orderBy(desc(drawingRevisions.createdAt)).limit(1)
@@ -391,13 +398,14 @@ export const drawingController = {
         } else if (rev.isCurrent) {
           await tx.update(drawingRevisions).set({ isCurrent: true }).where(eq(drawingRevisions.id, newest.id))
           await tx.update(drawings).set({ currentRevision: newest.revision }).where(eq(drawings.id, rev.drawingId))
-          if (rev.itemId && rev.isPrimary) await flagRoutingForReview(tx, rev.itemId)
         }
+        // The item works to its (new) current revision again, with that revision's routing
+        if (rev.itemId) await followPrimaryRevision(tx, rev.itemId, req.user?.userId)
         await writeAudit(tx, { userId: req.user!.userId, action: 'DELETE', entityType: 'drawing_revision', entityId: revisionId, oldValues: { drawingNo: rev.drawingNo, revision: rev.revision } })
-        return { drawingDeleted: !newest, currentRevision: newest?.revision ?? null }
+        return { drawingDeleted: !newest, currentRevision: newest?.revision ?? null, routingFiles }
       })
-      for (const f of [rev.filePath, rev.modelFilePath]) if (f) deleteTrackedFile(f).catch(() => { /* logged inside */ })
-      success(res, result, result.drawingDeleted ? `${label} deleted — the drawing had no other revision, so it is removed too` : `${label} deleted`)
+      for (const f of [rev.filePath, rev.modelFilePath, ...result.routingFiles]) if (f) deleteTrackedFile(f).catch(() => { /* logged inside */ })
+      success(res, { drawingDeleted: result.drawingDeleted, currentRevision: result.currentRevision }, result.drawingDeleted ? `${label} deleted — the drawing had no other revision, so it is removed too` : `${label} deleted`)
     } catch (err) { next(err) }
   },
 }

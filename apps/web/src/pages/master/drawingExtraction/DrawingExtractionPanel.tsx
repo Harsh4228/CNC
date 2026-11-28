@@ -315,6 +315,9 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
       {revRoutings.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs">
           <span className="font-medium">Routing for this revision:</span>
+          {revRoutings.some((r: any) => !r.isActive) && (
+            <span className="text-muted-foreground">kept — make this revision current (Drawings tab) to use it again</span>
+          )}
           {revRoutings.map((r: any) => (
             <span key={r.id} className="inline-flex items-center gap-1.5 rounded-md border bg-muted/30 px-2 py-1">
               <span className="text-muted-foreground">{r.operationCount} ops · NC {r.withProgram}/{r.machiningOps}</span>
@@ -325,7 +328,7 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
                   : <Badge variant="secondary" className="h-5 text-2xs">draft</Badge>}
             </span>
           ))}
-          {onRoutingCreated && <button type="button" className="ml-auto text-primary hover:underline" onClick={onRoutingCreated}>Open routing & NC →</button>}
+          {onRoutingCreated && revRoutings.some((r: any) => r.isActive) && <button type="button" className="ml-auto text-primary hover:underline" onClick={onRoutingCreated}>Open routing & NC →</button>}
         </div>
       )}
 

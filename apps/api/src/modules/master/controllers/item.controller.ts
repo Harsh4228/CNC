@@ -11,7 +11,8 @@ import { redact, type RedactRules } from '@/utils/visibility'
 import { itemCols, type BomInput, type ItemWithLinks, type NewItemBody } from '../master.types'
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n, pct, money } from '../master.helpers'
 import { findRouting } from './routing.controller'
-import { setItemDrawings, syncItemPrimary, flagRoutingForReview } from '@/modules/engineering/drawingLinks'
+import { setItemDrawings, syncItemPrimary } from '@/modules/engineering/drawingLinks'
+import { followPrimaryRevision } from '../revisionRoutings'
 import { ensureItemRouting } from '../itemRouting'
 import { insertItem, itemUpdateValues } from '../masterWrites'
 import { releaseItem, unreleaseItem, releaseBlockers, findDuplicateItems } from '../itemRelease'
@@ -131,10 +132,10 @@ const replaceItemLinks = async (
   }
   if (drawingIds) {
     await setItemDrawings(tx, itemId, drawingIds, primaryDrawingId)
-    await flagRoutingForReview(tx, itemId)
+    await followPrimaryRevision(tx, itemId)
   } else if (primaryDrawingId) {
     await syncItemPrimary(tx, itemId, primaryDrawingId)
-    await flagRoutingForReview(tx, itemId)
+    await followPrimaryRevision(tx, itemId)
   }
 }
 

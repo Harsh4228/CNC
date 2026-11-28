@@ -1,6 +1,7 @@
-// One routing per item, edited in place — shared by the item / routing endpoints and the AI "confirm plan"
-// (engineering). There are no routing revisions: changing the steps puts the routing back to DRAFT and
-// bumps updated_at (quote lines costed before that are flagged stale).
+// The item's ACTIVE routing (the one of its current primary drawing revision), edited in place — shared by the item /
+// routing endpoints and the AI "confirm plan" (engineering). Changing the steps puts it back to DRAFT and bumps
+// updated_at (quote lines costed before that are flagged stale). The routings of the item's other drawing revisions
+// are kept and switched in when their revision is made current (revisionRoutings.ts).
 import { eq, and, inArray } from 'drizzle-orm'
 import { itemRoutings, routingOperations, jobCards } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'

@@ -3,7 +3,7 @@ import { knownMachineTypes } from '../machineTypes'
 import { openQueryCount } from '@/modules/engineering/drawingQueries'
 import { stepFieldsFor, workTypeOf } from '../stepWork'
 import { Request, Response, NextFunction } from 'express'
-import { eq, count, desc, asc, sql, inArray } from 'drizzle-orm'
+import { eq, count, desc, asc, sql, inArray, ne, and } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges, cuttingInserts,
@@ -113,8 +113,20 @@ export const findRouting = async (id: string) => {
     }
   })
 
+  // Routings kept for the item's other drawing revisions (one each): made current again with their revision
+  const kept = await db
+    .select({ revisionId: itemRoutings.drawingRevisionId, drawingNo: drawings.drawingNo, revision: drawingRevisions.revision, approvedAt: itemRoutings.approvedAt })
+    .from(itemRoutings)
+    .innerJoin(drawingRevisions, eq(itemRoutings.drawingRevisionId, drawingRevisions.id))
+    .innerJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
+    .where(and(eq(itemRoutings.itemId, routing.itemId), ne(itemRoutings.id, routing.id), ne(itemRoutings.drawingRevisionId, routing.drawingRevisionId ?? '00000000-0000-0000-0000-000000000000')))
+    .orderBy(desc(itemRoutings.updatedAt))
+  const keptForRevisions = [...new Map(kept.map(k => [k.revisionId, k])).values()]
+    .map(({ drawingNo, revision, approvedAt }) => ({ drawingNo, revision, approved: !!approvedAt }))
+
   const { itemName, itemCode, itemDrawingNo, builtDrawingNo, builtRevision, builtRevisionApprovedAt, ...rest } = routing
   const fullRouting = {
+    keptForRevisions,
     ...rest,
     item: itemName ? { name: itemName, code: itemCode, drawingNo: itemDrawingNo } : null,
     status: routingStatus(routing),

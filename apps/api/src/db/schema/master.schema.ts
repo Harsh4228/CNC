@@ -278,8 +278,9 @@ export const operations = pgTable('operations', {
   isActive: boolean('is_active').notNull().default(true),
 })
 
-// One routing per item, edited in place (the active row). Inactive rows are older routings kept only
-// because existing job cards point at their steps; they are never shown or edited.
+// A routing per drawing revision of the item: the ACTIVE row is the one of the current primary revision (edited in
+// place); inactive rows are the routings kept for its other revisions (made active again when that revision is made
+// current — modules/master/revisionRoutings.ts) and older routings job cards still point at.
 export const itemRoutings = pgTable('item_routings', {
   id: uuid('id').primaryKey().defaultRandom(),
   itemId: uuid('item_id').notNull().references(() => items.id),

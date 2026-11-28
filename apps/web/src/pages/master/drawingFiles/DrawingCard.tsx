@@ -166,7 +166,7 @@ export function DrawingCard({ drawing, itemId, kind, unused }: {
                                           <input type="file" className="hidden" accept={MODEL_3D_ACCEPT} onChange={e => { const f = e.target.files?.[0]; if (f)
                                 attachModel.mutate({ revId: r.id, file: f }); e.target.value = ''; }}/>
                                         </label>)}
-                                      {editing && !r.isCurrent && (<Button size="sm" variant="outline" className="h-7" disabled={setCurrent.isPending} onClick={() => window.confirm(`Make Rev ${r.revision} the current revision?`) && setCurrent.mutate(r.id)}>
+                                      {editing && !r.isCurrent && (<Button size="sm" variant="outline" className="h-7" disabled={setCurrent.isPending} onClick={() => window.confirm(`Make Rev ${r.revision} the current revision? The item is then made to Rev ${r.revision}, with the routing kept for it (steps, tools, NC programs).`) && setCurrent.mutate(r.id)}>
                                           Make current
                                         </Button>)}
                                       {editing && !r.approvedAt && (<Button size="sm" variant="outline" className="h-7" disabled={approve.isPending} title="Needs every dimension verified (Dimensions tab)" onClick={() => approve.mutate(r.id)}>

@@ -109,9 +109,11 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
       {routing.needsReview && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-900">
           <span>
-            The drawing changed{routing.latestDrawing ? ` (now ${routing.latestDrawing.drawingNo ?? ''} Rev ${routing.latestDrawing.revision})` : ''}
-            {routing.builtFor ? ` — this routing was made for Rev ${routing.builtFor.revision}` : ''}.
-            Update the steps, or mark it reviewed if the process stays the same. Quotes can&apos;t be costed until then.
+            {routing.builtFor && routing.latestDrawing && routing.builtFor.revision === routing.latestDrawing.revision
+              ? <>New drawing revision Rev {routing.builtFor.revision}: this routing started as a copy of the previous revision&apos;s routing (that one is kept for its own revision).</>
+              : <>The drawing changed{routing.latestDrawing ? ` (now ${routing.latestDrawing.drawingNo ?? ''} Rev ${routing.latestDrawing.revision})` : ''}
+                {routing.builtFor ? ` — this routing was made for Rev ${routing.builtFor.revision}` : ''}.</>}
+            {' '}Update the steps, or mark it reviewed if the process stays the same. Quotes can&apos;t be costed until then.
           </span>
           {editing && (
             <Button size="sm" variant="outline" disabled={reviewedMutation.isPending || opsDirty}
@@ -143,6 +145,13 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
                 <Badge variant="outline" className="text-xs font-normal">
                   for drawing {routing.builtFor.drawingNo ?? ''} Rev {routing.builtFor.revision}
                 </Badge>
+              )}
+              {/* Other revisions keep their own routing: "Make current" on that revision (Drawings tab) brings it back */}
+              {(routing.keptForRevisions ?? []).length > 0 && (
+                <span className="text-xs text-muted-foreground" title="Make that revision current in the Drawings tab to use its routing again">
+                  Kept for {(routing.keptForRevisions as { drawingNo: string | null; revision: string; approved: boolean }[])
+                    .map(k => `Rev ${k.revision}${k.approved ? '' : ' (draft)'}`).join(', ')}
+                </span>
               )}
               <span className="text-xs text-muted-foreground">
                 {ops.length} operation{ops.length !== 1 ? 's' : ''}
