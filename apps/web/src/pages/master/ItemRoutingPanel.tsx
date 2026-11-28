@@ -107,7 +107,8 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
 
   return (
     <div className="space-y-4">
-      {!opsDirty && linksPlace === 'top' && <DimensionLinksCard itemId={itemId} ops={ops} place="top" onPlace={setLinksPlace} />}
+      {/* Which operation makes / checks each dimension (saved steps only): a bar on top — Show here or Open beside */}
+      {!opsDirty && <DimensionLinksCard itemId={itemId} ops={ops} place={linksPlace} onPlace={setLinksPlace} />}
       {routing.needsReview && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-900">
           <span>
@@ -218,9 +219,6 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
           )}
         </CardContent>
       </Card>
-      {/* Which operation makes / checks each dimension of the primary drawing (saved steps only) — below the
-          routing, above it, or in a window beside the setups */}
-      {!opsDirty && linksPlace !== 'top' && <DimensionLinksCard itemId={itemId} ops={ops} place={linksPlace} onPlace={setLinksPlace} />}
 
       <RoutingHistoryDialog routingId={routing.id} open={historyOpen} onOpenChange={setHistoryOpen} />
     </div>

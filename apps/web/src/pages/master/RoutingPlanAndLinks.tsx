@@ -6,7 +6,7 @@
  */
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDownToLine, ArrowUpToLine, CheckCircle, Link2, MessageSquare, PanelRightOpen, Sparkles } from 'lucide-react'
+import { CheckCircle, ChevronDown, ChevronUp, Link2, MessageSquare, PanelRightOpen, Sparkles } from 'lucide-react'
 import { FloatingWindow } from '@/components/shared/FloatingWindow'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -191,16 +191,16 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
 
 /** Which operation makes each dimension of the primary drawing (set by the AI plan; adjust here). */
 /** Where the "Dimensions → operations" list sits on the Routing tab — remembered on this device */
-export type LinksPlace = 'bottom' | 'top' | 'window'
+export type LinksPlace = 'closed' | 'open' | 'window'
 export function useLinksPlace() {
   const [place, setPlace] = useState<LinksPlace>(() => {
-    try { const v = localStorage.getItem('routing-dimension-links-place'); return v === 'top' || v === 'window' ? v : 'bottom' } catch { return 'bottom' }
+    try { const v = localStorage.getItem('routing-dimension-links-place'); return v === 'open' || v === 'window' ? v : 'closed' } catch { return 'closed' }
   })
   const choose = (p: LinksPlace) => { setPlace(p); try { localStorage.setItem('routing-dimension-links-place', p) } catch { /* not kept */ } }
   return [place, choose] as const
 }
 
-export function DimensionLinksCard({ itemId, ops, place = 'bottom', onPlace }: { itemId: string; ops: any[]; place?: LinksPlace; onPlace?: (p: LinksPlace) => void }) {
+export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace }: { itemId: string; ops: any[]; place?: LinksPlace; onPlace?: (p: LinksPlace) => void }) {
   const qc = useQueryClient()
   const { editing } = useEditMode()
   const { revId } = usePrimaryRevision(itemId)
@@ -247,33 +247,44 @@ export function DimensionLinksCard({ itemId, ops, place = 'bottom', onPlace }: {
   })
   const countOn = (id: string) => dims.filter(d => d.routingOperationId === id).length
 
+  // Like the drawing on the Dimensions tab: a small bar on top of the routing — "Open beside" (a window you move
+  // and size next to the setups) or "Show" (the list right here)
   const placeButtons = onPlace && (
-    <span className="flex items-center rounded-md border" title="Where this list is shown">
-      {([['top', 'Top', ArrowUpToLine], ['bottom', 'Bottom', ArrowDownToLine], ['window', 'Window', PanelRightOpen]] as const).map(([p, label, Icon]) => (
-        <button key={p} type="button" onClick={() => onPlace(p)} title={p === 'window' ? 'Open in a window you move and size, beside the setups' : `Show at the ${label.toLowerCase()} of the routing`}
-          className={`flex h-7 items-center gap-1 px-2 text-xs ${place === p ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}`}>
-          <Icon className="h-3.5 w-3.5" />{label}
-        </button>
-      ))}
+    <span className="flex items-center gap-1">
+      <Button size="sm" variant={place === 'window' ? 'default' : 'outline'} className="h-7 text-xs" onClick={() => onPlace(place === 'window' ? 'closed' : 'window')}>
+        <PanelRightOpen className="mr-1 h-3.5 w-3.5" />{place === 'window' ? 'Close window' : 'Open beside'}
+      </Button>
+      {place !== 'window' && (
+        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => onPlace(place === 'open' ? 'closed' : 'open')}>
+          {place === 'open' ? <><ChevronUp className="mr-1 h-3.5 w-3.5" />Hide</> : <><ChevronDown className="mr-1 h-3.5 w-3.5" />Show</>}
+        </Button>
+      )}
     </span>
   )
+  const titleRow = (
+    <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+      <Link2 className="h-4 w-4" />Dimensions → operations
+      <Badge variant={linked === dims.length ? 'success' : 'warning'} className="text-xs">{linked}/{dims.length} linked</Badge>
+      <div className="ml-auto flex items-center gap-2 text-xs font-normal">
+        {place !== 'closed' && (
+          <select value={show} onChange={e => setShow(e.target.value)} className="h-7 rounded-md border bg-background px-1 text-xs" title="Which dimensions to show">
+            <option value="ALL">All dimensions ({dims.length})</option>
+            <option value="NONE">Not linked ({dims.length - linked})</option>
+            {ops.map(o => <option key={o.id} value={o.id}>{opLabel(o)} ({countOn(o.id)})</option>)}
+          </select>
+        )}
+        {place === 'open' && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setTall(v => !v)}>{tall ? 'Shorter list' : 'Show all rows'}</Button>}
+        {placeButtons}
+      </div>
+    </CardTitle>
+  )
+  // Closed, or open in the window: only the bar stays on the page
+  const bar = <Card><CardHeader className="py-2.5">{titleRow}</CardHeader></Card>
 
   const body = (
     <>
       <CardHeader className="space-y-2 pb-2">
-        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-          <Link2 className="h-4 w-4" />Dimensions → operations
-          <Badge variant={linked === dims.length ? 'success' : 'warning'} className="text-xs">{linked}/{dims.length} linked</Badge>
-          <div className="ml-auto flex items-center gap-2 text-xs font-normal">
-            <select value={show} onChange={e => setShow(e.target.value)} className="h-7 rounded-md border bg-background px-1 text-xs" title="Which dimensions to show">
-              <option value="ALL">All dimensions ({dims.length})</option>
-              <option value="NONE">Not linked ({dims.length - linked})</option>
-              {ops.map(o => <option key={o.id} value={o.id}>{opLabel(o)} ({countOn(o.id)})</option>)}
-            </select>
-            {place !== 'window' && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setTall(v => !v)}>{tall ? 'Shorter list' : 'Show all rows'}</Button>}
-            {placeButtons}
-          </div>
-        </CardTitle>
+        {titleRow}
         {editing && (
           <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs">
             <span className="font-medium">{picked.size ? `${picked.size} ticked —` : 'Tick dimensions below, then'}</span>
@@ -342,10 +353,14 @@ export function DimensionLinksCard({ itemId, ops, place = 'bottom', onPlace }: {
   )
   if (place === 'window') {
     return (
-      <FloatingWindow id="routing-dimension-links" title={`Dimensions → operations (${linked}/${dims.length} linked)`} onClose={() => onPlace?.('bottom')}>
-        <div className="h-full overflow-auto">{body}</div>
-      </FloatingWindow>
+      <>
+        {bar}
+        <FloatingWindow id="routing-dimension-links" title={`Dimensions → operations (${linked}/${dims.length} linked)`} onClose={() => onPlace?.('closed')}>
+          <div className="h-full overflow-auto">{body}</div>
+        </FloatingWindow>
+      </>
     )
   }
+  if (place === 'closed') return bar
   return <Card>{body}</Card>
 }
