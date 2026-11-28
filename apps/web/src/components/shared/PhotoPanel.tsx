@@ -15,6 +15,8 @@ export interface PanelPhoto { id: string; filePath: string; name: string; isMain
 
 const ACCEPT = '.jpg,.jpeg,.png,.webp'
 const isImage = (f: File) => /\.(jpe?g|png|webp)$/i.test(f.name)
+/** A saved photo's address, or a picture chosen before the record is saved (blob: address on this page) */
+const photoSrc = (filePath: string) => (filePath.startsWith('blob:') ? filePath : getFileUrl(filePath))
 
 export function PhotoPanel({ title = 'Photos', photos, isLoading, canEdit, onAdd, onSetMain, onRemove, className }: {
   title?: string
@@ -53,7 +55,7 @@ export function PhotoPanel({ title = 'Photos', photos, isLoading, canEdit, onAdd
     if (list && [...list].length && !files.length) toast({ title: 'Use JPG, PNG or WebP pictures', variant: 'destructive' })
     if (files.length) add.mutate(files)
   }
-  const url = shown ? getFileUrl(shown.filePath) ?? undefined : undefined
+  const url = shown ? photoSrc(shown.filePath) ?? undefined : undefined
 
   return (
     <Card className={className}>
@@ -130,7 +132,7 @@ export function PhotoPanel({ title = 'Photos', photos, isLoading, canEdit, onAdd
               <button key={p.id} type="button" onClick={() => setSelectedId(p.id)} title={p.isMain ? `${p.name} (main)` : p.name}
                 aria-label={`Show ${p.name}`} aria-pressed={p.id === shown?.id}
                 className={cn('relative h-16 w-16 shrink-0 overflow-hidden rounded-md border-2', p.id === shown?.id ? 'border-primary' : 'border-transparent hover:border-muted-foreground/40')}>
-                <img src={getFileUrl(p.filePath) ?? undefined} alt="" className="h-full w-full object-cover" loading="lazy" />
+                <img src={photoSrc(p.filePath) ?? undefined} alt="" className="h-full w-full object-cover" loading="lazy" />
                 {p.isMain && <Star className="absolute right-0.5 top-0.5 h-3.5 w-3.5 fill-yellow-400 text-yellow-500" />}
               </button>
             ))}
@@ -164,4 +166,43 @@ export function RecordPhotoPanel({ entity, id, canEdit, title, className, onChan
       onSetMain={async (photoId) => { await masterApi.setMainRecordPhoto(entity, id, photoId); refresh() }}
       onRemove={async (photoId) => { await masterApi.deleteRecordPhoto(entity, id, photoId); refresh() }} />
   )
+}
+
+/**
+ * Photos chosen while a new tool / insert is being created: shown, made main or removed like saved ones, kept on
+ * this page only, and uploaded once the record exists (`uploadTo` right after it is created).
+ */
+export function usePendingPhotos() {
+  const [items, setItems] = useState<(PanelPhoto & { file: File })[]>([])
+  // Free the pictures' page addresses when the form closes
+  const latest = useRef(items)
+  latest.current = items
+  useEffect(() => () => { for (const p of latest.current) URL.revokeObjectURL(p.filePath) }, [])
+  const panelProps = {
+    photos: items,
+    onAdd: async (files: File[]) => {
+      setItems(prev => [...prev, ...files.map((file, i) => ({
+        id: `new-${Date.now()}-${i}-${file.name}`, file, filePath: URL.createObjectURL(file), name: file.name, isMain: prev.length === 0 && i === 0,
+      }))])
+    },
+    onSetMain: async (id: string) => setItems(prev => prev.map(p => ({ ...p, isMain: p.id === id }))),
+    onRemove: async (id: string) => setItems(prev => {
+      const gone = prev.find(p => p.id === id)
+      if (gone) URL.revokeObjectURL(gone.filePath)
+      const rest = prev.filter(p => p.id !== id)
+      return rest.length && !rest.some(p => p.isMain) ? rest.map((p, i) => ({ ...p, isMain: i === 0 })) : rest
+    }),
+  }
+  /** Uploads every chosen photo to the new record and sets the main one; returns how many failed */
+  const uploadTo = async (entity: PhotoEntity, id: string) => {
+    let failed = 0
+    for (const p of items) {
+      try {
+        const saved = await masterApi.addRecordPhoto(entity, id, p.file) as { id?: string } | undefined
+        if (p.isMain && saved?.id && items.length > 1) await masterApi.setMainRecordPhoto(entity, id, saved.id)
+      } catch { failed++ }
+    }
+    return failed
+  }
+  return { count: items.length, panelProps, uploadTo }
 }

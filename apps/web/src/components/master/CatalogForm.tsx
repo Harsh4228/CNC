@@ -26,16 +26,6 @@ export function FormSection({ icon: Icon, title, description, children }: {
   )
 }
 
-/** Before the record exists there is nothing to attach a photo to. */
-export function PhotoAfterSaving({ noun }: { noun: string }) {
-  return (
-    <div className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
-      <Camera className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-      <p><b>Add a photo after saving.</b> Once the {noun} exists you can drop a picture on this page. Operators rely on it during tool changes.</p>
-    </div>
-  )
-}
-
 interface PhotoSectionProps {
   noun: string
   photo?: string | null

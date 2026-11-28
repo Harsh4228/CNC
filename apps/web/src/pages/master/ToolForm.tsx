@@ -5,8 +5,8 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Circle, CircleDot, Drill, Hammer, Layers, Plus, Save, Scissors, Tag, Wrench, type LucideIcon } from 'lucide-react'
-import { FormSection, PhotoAfterSaving } from '@/components/master/CatalogForm'
-import { RecordPhotoPanel } from '@/components/shared/PhotoPanel'
+import { FormSection } from '@/components/master/CatalogForm'
+import { PhotoPanel, RecordPhotoPanel, usePendingPhotos } from '@/components/shared/PhotoPanel'
 import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -91,14 +91,19 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['tools'] })
 
+  const pending = usePendingPhotos()
   const mutation = useMutation({
     mutationFn: (d: ToolFormData): Promise<Tool> => {
       const body = { ...d, lifeUnit: 'PIECES' as const }
       return editing ? masterApi.updateTool(editing.id, body) : masterApi.createTool(body)
     },
-    onSuccess: (saved) => {
+    onSuccess: async (saved) => {
+      // Photos chosen before saving go up now that the tool exists
+      const failed = !editing && pending.count ? await pending.uploadTo('tool', saved.id) : 0
       refresh()
-      toast({ title: editing ? 'Tool saved' : 'Tool created. You can add its photo now.' })
+      toast(failed
+        ? { title: 'Tool created', description: `${failed} photo${failed === 1 ? '' : 's'} could not be uploaded — add again on this page.`, variant: 'destructive' }
+        : { title: editing ? 'Tool saved' : 'Tool created' })
       if (!editing) navigate(`/master/tools/${saved.id}/edit`)
     },
     onError: (error: { response?: { data?: { message?: string } } }) =>
@@ -222,7 +227,8 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
       <div className="order-first lg:order-last lg:sticky lg:top-20">
         {editing
           ? <RecordPhotoPanel entity="tool" id={editing.id} canEdit={editable} onChanged={refresh} />
-          : <PhotoAfterSaving noun="tool" />}
+          // New tool: photos are chosen now and uploaded right after Save
+          : <PhotoPanel title="Photos" canEdit={editable} {...pending.panelProps} />}
       </div>
       </div>
 

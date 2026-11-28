@@ -5,8 +5,8 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AlertTriangle, CircleDot, Layers, PackageOpen, Save } from 'lucide-react'
-import { FormSection, PhotoAfterSaving } from '@/components/master/CatalogForm'
-import { RecordPhotoPanel } from '@/components/shared/PhotoPanel'
+import { FormSection } from '@/components/master/CatalogForm'
+import { PhotoPanel, RecordPhotoPanel, usePendingPhotos } from '@/components/shared/PhotoPanel'
 import { FormField } from '@/components/shared/FormField'
 import { Modal } from '@/components/shared/Modal'
 import { Button } from '@/components/ui/button'
@@ -73,11 +73,16 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['cutting-inserts'] })
 
+  const pending = usePendingPhotos()
   const save = useMutation({
     mutationFn: (d: InsertFormData): Promise<CuttingInsert> => (editing ? masterApi.updateCuttingInsert(editing.id, d) : masterApi.createCuttingInsert(d)),
-    onSuccess: (saved) => {
+    onSuccess: async (saved) => {
+      // Photos chosen before saving go up now that the insert exists
+      const failed = !editing && pending.count ? await pending.uploadTo('insert', saved.id) : 0
       refresh()
-      toast({ title: editing ? 'Insert saved' : 'Insert created. You can add its photo now.' })
+      toast(failed
+        ? { title: 'Insert created', description: `${failed} photo${failed === 1 ? '' : 's'} could not be uploaded — add again on this page.`, variant: 'destructive' }
+        : { title: editing ? 'Insert saved' : 'Insert created' })
       if (!editing) navigate(`/master/cutting-inserts/${saved.id}/edit`)
     },
     onError: (error: ApiError) => toast({ title: 'Insert not saved', description: error?.response?.data?.message, variant: 'destructive' }),
@@ -162,7 +167,8 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
       <div className="order-first lg:order-last lg:sticky lg:top-20">
         {editing
           ? <RecordPhotoPanel entity="insert" id={editing.id} canEdit={editable} onChanged={refresh} />
-          : <PhotoAfterSaving noun="insert" />}
+          // New insert: photos are chosen now and uploaded right after Save
+          : <PhotoPanel title="Photos" canEdit={editable} {...pending.panelProps} />}
       </div>
       </div>
 
