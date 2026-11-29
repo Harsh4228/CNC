@@ -11,7 +11,6 @@ import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Cpu, FileCode, GripVertical, Hand, LayoutGrid, MoreHorizontal, Plus, Save, Trash2, Truck, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -22,6 +21,7 @@ import { StepWorkInstructionPanel } from '@/components/engineering/StepWorkInstr
 import { CopyStepsDialog } from './routing/CopyStepsDialog'
 import { StepFilesTab } from './routing/StepFilesTab'
 import { StepTimingTab } from './routing/StepTimingTab'
+import { RunsOnDialog } from './routing/RunsOnDialog'
 import { StepVendorTab, StepQualityTab, StepProcessTab } from './routing/StepDetailTabs'
 import { pocketsOf, StepToolsTab } from './routing/StepToolsTab'
 import { masterApi } from '@/lib/api'
@@ -33,7 +33,7 @@ import { cn, getFileUrl } from '@/lib/utils'
 import { useItemPhotos } from '@/components/master/ItemPhotos'
 import { WORK_KINDS, WORK_TYPE_ORDER, defaultWorkTypeFor, workTypeOf, type WorkType } from '@/lib/workType'
 import { SearchPicker as RoutingPicker } from './routing/SearchPicker'
-import { type EditableOp, NONE, blankGauge, blankOp, fromRouting, num, tempId, toolProblem } from './routing/editableOps'
+import { type EditableOp, blankGauge, blankOp, fromRouting, num, tempId, toolProblem } from './routing/editableOps'
 
 export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange, itemCode }: {
   /** Full routing (GET /master/routings/:id or /master/items/:id/routing) */
@@ -82,6 +82,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const [tab, setTab] = useState('timing')
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [copyOpen, setCopyOpen] = useState(false)
+  const [runsOnOpen, setRunsOnOpen] = useState(false)
 
   // Fresh copy when the saved routing changes (not while there are unsaved edits)
   useEffect(() => { if (!dirty) setOps(fromRouting(routing)) }, [routing]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -116,6 +117,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
         operationId: op.operationId,
         workType: kind,
         machineType: mc(op.machineType || null),
+        machineId: mc(op.machineId || null),
         setupTimeMin: shop(num(op.setupTimeMin)),
         cycleTimeMin: shop(num(op.cycleTimeMin)),
         loadUnloadTimeMin: shop(num(op.loadUnloadTimeMin)),
@@ -277,6 +279,12 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const setupNo = op ? ops.slice(0, opIndex + 1).filter(o => kindOf(o) === 'MACHINE').length : 0
   const fileCount = op ? [op.drawingFile, op.setupSheetFile, op.fixturePhotoFile].filter(Boolean).length : 0
   const opTitle = op ? nameOf(op) : undefined
+  /** "VMC-01", "Any VMC" or "Any machine" */
+  function runsOnLabel(o: EditableOp) {
+    if (o.machineId) return o.machine?.code ?? 'Machine'
+    if (!o.machineType) return 'Any machine'
+    return `Any ${machineTypes.find(t => t.code === o.machineType)?.name ?? o.machineType}`
+  }
 
   return (
     <Card>
@@ -312,7 +320,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   ? ['Outside', o.vendorDays ? `back in ${o.vendorDays} d` : ''].filter(Boolean)
                   : k === 'MANUAL'
                     ? ['In-house', formatStepTime(o.cycleTimeMin)].filter(Boolean)
-                    : [o.machineType ?? 'Any machine', formatStepTime(o.cycleTimeMin), o.tools.length ? `${o.tools.length} tool${o.tools.length === 1 ? '' : 's'}` : ''].filter(Boolean)
+                    : [runsOnLabel(o), formatStepTime(o.cycleTimeMin), o.tools.length ? `${o.tools.length} tool${o.tools.length === 1 ? '' : 's'}` : ''].filter(Boolean)
                 return (
                   <li
                     key={o.id || o._tempId || i}
@@ -455,15 +463,14 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   })}
                 </div>
                 {kind === 'MACHINE' && (
-                  <label className="flex items-center gap-2 text-sm text-muted-foreground">Runs on
-                    <Select value={op.machineType || NONE} disabled={readOnly} onValueChange={v => updateOp(opIndex, 'machineType', v === NONE ? null : v)}>
-                      <SelectTrigger className={`h-9 w-44 text-foreground ${ed}`} aria-label="Runs on"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE}>Any machine</SelectItem>
-                        {machineTypes.map(t => <SelectItem key={t.code} value={t.code}>{t.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </label>
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">Runs on
+                    <Button type="button" variant="outline" disabled={readOnly} onClick={() => setRunsOnOpen(true)} aria-label="Runs on"
+                      className={`h-9 min-w-44 justify-start gap-2 font-normal text-foreground disabled:opacity-100 ${ed}`}>
+                      <Cpu className="h-4 w-4 text-muted-foreground" />{runsOnLabel(op)}
+                      {op.machine?.name && <span className="truncate text-xs text-muted-foreground">{op.machine.name}</span>}
+                    </Button>
+                    {op.machine && op.machine.isActive === false && <span className="text-xs text-destructive">not active</span>}
+                  </div>
                 )}
                 {kind === 'MACHINE' && !op.machineType && showToolCost && (
                   <p className="basis-full text-xs text-muted-foreground">Quotes use the shop labour rate until a machine type is picked.</p>
@@ -564,6 +571,11 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
           )}
         </div>
 
+        {op && (
+          <RunsOnDialog open={runsOnOpen} onOpenChange={setRunsOnOpen} types={machineTypes}
+            value={{ machineType: op.machineType ?? null, machineId: op.machineId ?? null }}
+            onPick={v => change(prev => prev.map((o, i) => (i === opIndex ? { ...o, ...v, machineType: v.machineType ?? undefined } : o)))} />
+        )}
         <CopyStepsDialog open={copyOpen} currentItemId={routing.itemId} onOpenChange={setCopyOpen} onCopy={copySteps} />
 
         {dirty && !readOnly && !scoped && (

@@ -246,6 +246,8 @@ export const routingOperationLine = z.object({
     v => (isBlank(v) ? null : typeof v === 'string' ? v.trim().toUpperCase().replace(/[\s-]+/g, '_') : v),
     z.string().regex(MACHINE_TYPE_CODE_RE, 'Pick a machine type from the list').nullable(),
   ).optional(),
+  // One exact machine (Master → Machines); its type replaces machineType on save
+  machineId: optUuid.optional(),
   setupTimeMin: optNum,
   cycleTimeMin: optNum,
   loadUnloadTimeMin: optNum,

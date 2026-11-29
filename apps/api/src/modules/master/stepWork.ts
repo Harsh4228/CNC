@@ -1,5 +1,5 @@
 // How a routing step is done — the one rule every screen and action follows:
-//   MACHINE  a setup on a machine: machine type, tools, NC program, setting approval, machine queues
+//   MACHINE  a setup on a machine: machine type (or one exact machine), tools, NC program, setting approval, machine queues
 //   MANUAL   in-house hand work without a machine (tapping, deburring, inspection…): any operator does it, no
 //            machine, no tools, no setting approval
 //   OUTSIDE  a vendor does it: sent and received back, vendor rate and days
@@ -31,7 +31,7 @@ export function stepFieldsFor<T extends Record<string, unknown>>(workType: WorkT
   const out: Record<string, unknown> = { ...values, workType, isExternal: workType === 'OUTSIDE' }
   if (workType !== 'MACHINE') {
     Object.assign(out, {
-      machineType: null, pocketCount: null, ncProgramRef: null, cuttingSpeedMmin: null, feedMmRev: null,
+      machineType: null, machineId: null, pocketCount: null, ncProgramRef: null, cuttingSpeedMmin: null, feedMmRev: null,
       depthOfCutMm: null, spindleRpm: null, coolantType: null, surfaceFinishRa: null, settingApprovalRequired: false,
     })
   }

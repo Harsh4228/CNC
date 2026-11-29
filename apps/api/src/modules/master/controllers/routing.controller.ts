@@ -6,7 +6,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, asc, sql, inArray, ne, and } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges, cuttingInserts,
+  items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges, cuttingInserts, machines,
   drawings, drawingRevisions, drawingDimensions, routingSnapshots, users, employees,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -36,7 +36,8 @@ export const findRouting = async (id: string) => {
   const ops = await db
     .select({
       id: routingOperations.id, routingId: routingOperations.routingId, sequence: routingOperations.sequence,
-      operationId: routingOperations.operationId, machineType: routingOperations.machineType,
+      operationId: routingOperations.operationId, machineType: routingOperations.machineType, machineId: routingOperations.machineId,
+      machineCode: machines.code, machineName: machines.name, machineActive: machines.isActive,
       setupTimeMin: routingOperations.setupTimeMin, cycleTimeMin: routingOperations.cycleTimeMin,
       loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, measureTimeMin: routingOperations.measureTimeMin, qtyCheckEvery: routingOperations.qtyCheckEvery,
       usualBatch: routingOperations.usualBatch, inputWeightKg: routingOperations.inputWeightKg,
@@ -57,6 +58,7 @@ export const findRouting = async (id: string) => {
     })
     .from(routingOperations)
     .leftJoin(operations, eq(routingOperations.operationId, operations.id))
+    .leftJoin(machines, eq(routingOperations.machineId, machines.id))
     .where(eq(routingOperations.routingId, id))
     .orderBy(asc(routingOperations.sequence))
 
@@ -91,7 +93,7 @@ export const findRouting = async (id: string) => {
     ])
     : [[], []]
 
-  const operationsWithTooling = ops.map(({ operationName, operationCode, operationType, ...op }) => {
+  const operationsWithTooling = ops.map(({ operationName, operationCode, operationType, machineCode, machineName, machineActive, ...op }) => {
     const opTools = toolRows
       .filter(t => t.routingOperationId === op.id)
       .map(({ toolCode, toolName, toolType, toolSpec, insertCode, insertName, insertSpec, insertMake, insertEdges, ...t }) => ({
@@ -109,6 +111,7 @@ export const findRouting = async (id: string) => {
       loadUnloadTimeMin: op.loadUnloadTimeMin === null ? null : String(Number(op.loadUnloadTimeMin)),
       measureTimeMin: op.measureTimeMin === null ? null : String(Number(op.measureTimeMin)),
       operation: operationName ? { name: operationName, code: operationCode, operationType } : null,
+      machine: op.machineId ? { code: machineCode, name: machineName, isActive: machineActive } : null,
       tools: opTools,
       gauges: opGauges,
     }
@@ -229,6 +232,21 @@ export const routingController = {
       const removed = current.filter(c => !keep.has(c.id))
       await assertStepsRemovable(db, removed)
       const primary = await findPrimaryRevision(db, routing.itemId)
+
+      // A step on one exact machine takes that machine's type. A machine that has since been switched off may stay
+      // on a step that already had it (saving other changes must not fail), but cannot be newly picked.
+      const machineIds = [...new Set(ops.flatMap(o => (o.machineId ? [o.machineId] : [])))]
+      const picked = machineIds.length
+        ? await db.select({ id: machines.id, code: machines.code, machineType: machines.machineType, isActive: machines.isActive }).from(machines).where(inArray(machines.id, machineIds))
+        : []
+      const hadMachine = new Map(current.map(c => [c.id, c.machineId]))
+      for (const o of ops) {
+        if (!o.machineId) continue
+        const m = picked.find(p => p.id === o.machineId)
+        if (!m) throw new AppError('A machine picked in the routing no longer exists. Pick the machine again', 404)
+        if (!m.isActive && hadMachine.get(o.id ?? '') !== m.id) throw new AppError(`Machine ${m.code} is not active — pick another machine`, 422)
+        o.machineType = m.machineType
+      }
 
       // Every step names one of the company's machine types (or none)
       const knownTypes = await knownMachineTypes()

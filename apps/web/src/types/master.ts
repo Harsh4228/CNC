@@ -410,6 +410,9 @@ export interface RoutingOperation {
   operationId: string
   operation?: Operation
   machineType?: MachineType
+  /** One exact machine (null = any machine of machineType) */
+  machineId?: string | null
+  machine?: { code: string | null; name: string | null; isActive: boolean | null } | null
   setupTimeMin?: number | string
   cycleTimeMin?: number | string
   /** Loading + unloading one piece: costed with the cycle */

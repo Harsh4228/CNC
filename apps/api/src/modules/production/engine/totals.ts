@@ -9,7 +9,7 @@ import type { Db } from '@/modules/engineering/drawingLinks'
 import { closeOpenDowntime, type Actor } from '@/modules/shopfloor/shopfloorOps'
 import { initialFirstOff, nextWoStatus, TERMINAL_TASK, FIRST_OFF_REUSABLE } from '../taskRules'
 import { trialView, pieceLockReason, trialQtyFor } from '../trialBatch'
-import { type Operation, type Task, type TaskPiece, type WoStatus, assertTaskOpen, closeTaskActivity, lastJobCardId, listNos, lockWorkOrder, logJobAction, nextQueueRank, refreshMachine } from './rules'
+import { type Operation, type Task, type TaskPiece, type WoStatus, assertTaskOpen, closeTaskActivity, highestPocketSql, lastJobCardId, listNos, lockWorkOrder, logJobAction, nextQueueRank, refreshMachine } from './rules'
 
 // ── Totals ───────────────────────────────────────────────────────────────────
 
@@ -172,18 +172,25 @@ export interface TaskOp {
   firstOffQty?: number | null
 }
 
-/** One task per operation holding all the pieces (QUEUED). */
+/**
+ * One task per operation holding all the pieces (QUEUED). A machine step whose routing names one exact machine
+ * starts in that machine's queue (ASSIGNED); the planner can still move it.
+ */
 export const createLotTasks = async (tx: Db, woId: string, lotId: string, pieceIds: string[], ops: TaskOp[]) => {
   const created: { id: string; taskNo: string; jobCardId: string }[] = []
   const shopQty = await shopTrialQty(tx)
   const proveOut = await proveOutJobCards(tx, ops.map(o => o.jobCardId))
+  const routingMachine = await routingMachinesOf(tx, ops.map(o => o.jobCardId))
   for (const op of ops) {
     // A prove-out run (the job card runs an NC draft sent for prove-out) always waits for its first-off approval:
     // that approval is what proves the program, whatever the shop's setting approval switch says
     const firstOff = proveOut.has(op.jobCardId) ? 'PENDING' : initialFirstOff(op)
     const taskNo = await generateNumber('LOT_TASK', tx)
+    const machineId = routingMachine.get(op.jobCardId) ?? null
     const [task] = await tx.insert(lotTasks).values({
-      taskNo, woId, jobCardId: op.jobCardId, lotId, sequence: op.sequence, status: 'OPEN',
+      taskNo, woId, jobCardId: op.jobCardId, lotId, sequence: op.sequence,
+      status: machineId ? 'ASSIGNED' : 'OPEN',
+      machineId, queueRank: machineId ? await nextQueueRank(tx, machineId) : 0, assignedAt: machineId ? new Date() : null,
       plannedQty: pieceIds.length, firstOffStatus: firstOff, isExternal: op.isExternal, vendorId: op.vendorId,
       trialQty: trialQtyFor({ required: proveOut.has(op.jobCardId) || op.settingApprovalRequired, stepQty: op.firstOffQty, shopQty, noSetup: firstOff === 'NOT_REQUIRED', pieces: pieceIds.length }),
     }).returning({ id: lotTasks.id, taskNo: lotTasks.taskNo, jobCardId: lotTasks.jobCardId })
@@ -192,6 +199,23 @@ export const createLotTasks = async (tx: Db, woId: string, lotId: string, pieceI
     created.push(task)
   }
   return created
+}
+
+/**
+ * Job card → the exact machine its routing step runs on. Left out (task stays open for the planner) when the step
+ * is not a machine step, the machine has been switched off, or it has fewer tool pockets than the setup uses.
+ */
+const routingMachinesOf = async (tx: Db, jobCardIds: string[]) => {
+  if (!jobCardIds.length) return new Map<string, string>()
+  const rows = await tx.select({
+    jobCardId: jobCards.id, machineId: machines.id, pockets: machines.toolMagazineCapacity,
+    needed: highestPocketSql(sql`${routingOperations.id}`),
+  })
+    .from(jobCards)
+    .innerJoin(routingOperations, eq(jobCards.routingOperationId, routingOperations.id))
+    .innerJoin(machines, eq(routingOperations.machineId, machines.id))
+    .where(and(inArray(jobCards.id, jobCardIds), eq(jobCards.workType, 'MACHINE'), eq(machines.isActive, true)))
+  return new Map(rows.filter(r => !(r.pockets && r.needed && r.needed > r.pockets)).map(r => [r.jobCardId, r.machineId]))
 }
 
 /** Job cards (of these) that run an NC draft sent for prove-out — see ncProgramVersions.sendForProveOut */

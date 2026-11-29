@@ -47,5 +47,5 @@ export const markRoutingEdited = async (tx: Db, routingId: string) => {
 
 /** Current steps of a routing (id + sequence), e.g. before replacing them. */
 export const routingSteps = (tx: Db, routingId: string) =>
-  tx.select({ id: routingOperations.id, sequence: routingOperations.sequence })
+  tx.select({ id: routingOperations.id, sequence: routingOperations.sequence, machineId: routingOperations.machineId })
     .from(routingOperations).where(eq(routingOperations.routingId, routingId))

@@ -1,0 +1,3 @@
+ALTER TABLE "routing_operations" ADD COLUMN "machine_id" uuid;--> statement-breakpoint
+ALTER TABLE "routing_operations" ADD CONSTRAINT "routing_operations_machine_id_machines_id_fk" FOREIGN KEY ("machine_id") REFERENCES "public"."machines"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "routing_operations_machine_idx" ON "routing_operations" USING btree ("machine_id");

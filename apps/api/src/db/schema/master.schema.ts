@@ -343,6 +343,11 @@ export const routingOperations = pgTable('routing_operations', {
   sequence: integer('sequence').notNull(),
   operationId: uuid('operation_id').notNull().references(() => operations.id),
   machineType: text('machine_type'),
+  /**
+   * One exact machine the step runs on (null = any machine of machineType). machineType is then the machine's own
+   * type, so quotes and type-based screens keep working; released tasks start in this machine's queue.
+   */
+  machineId: uuid('machine_id').references(() => machines.id),
   setupTimeMin: numeric('setup_time_min', { precision: 8, scale: 2 }),
   // Four decimals: the screen works in seconds (55 s = 0.9167 min)
   cycleTimeMin: numeric('cycle_time_min', { precision: 10, scale: 4 }),
@@ -395,7 +400,9 @@ export const routingOperations = pgTable('routing_operations', {
   settingApprovalRequired: boolean('setting_approval_required').notNull().default(true),
   /** Pieces of the trial batch (null = the shop default, 5). Only used when setting approval is required. */
   firstOffQty: integer('first_off_qty'),
-})
+}, (t) => ({
+  machineIdx: index('routing_operations_machine_idx').on(t.machineId),
+}))
 
 export const operationTools = pgTable('operation_tools', {
   id: uuid('id').primaryKey().defaultRandom(),
