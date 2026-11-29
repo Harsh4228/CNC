@@ -589,6 +589,13 @@
       "when": 1795940126087,
       "tag": "0083_step_tool_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1795948508265,
+      "tag": "0084_step_vendor_rates",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { z } from 'zod'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import { revertReasonSchema, tabletPinSchema } from '@/utils/validation'
@@ -26,6 +27,7 @@ import { uploadFile } from '@/middleware/upload'
 import { recordPhotoController as recordPhoto, photoParams, photoIdParams, requirePhotoEdit } from './recordPhotos'
 import { routingFilesController as routingFiles } from './routingFiles'
 import { setStepOutside, outsideParams, outsideBody } from './routingOutside'
+import { outsideWorkController as outsideWork, rateParams, stepParams, rateBody, woParams, decideParams, decideBody } from './outsideWork'
 import { requirePasswordConfirmation } from '@/middleware/confirmPassword'
 import { masterImportController } from './controllers/masterImport.controller'
 import { MASTER_KEYS, MASTER_SPECS } from './masterImportSpecs'
@@ -143,6 +145,13 @@ router.get('/routings', validate({ query: v.routingListQuery }), routing.list)
 router.get('/routings/:id', byId, routing.get)
 router.get('/routings/:id/dimensions', byId, routing.getDimensions)
 router.put('/routings/:id/operations', requirePermission('routings.edit'), validate({ params: v.idParams, body: v.updateRoutingOperationsSchema }), routing.updateOperations)
+// Master → Outside work: vendor rates per setup, and per lot which setups the shop or a vendor does (outsideWork.ts)
+router.get('/outside/steps/:stepId/rates', requirePermission('routings.view'), validate({ params: stepParams }), outsideWork.rates)
+router.post('/outside/steps/:stepId/rates', requirePermission('routings.edit'), validate({ params: stepParams, body: rateBody }), outsideWork.saveRate)
+router.delete('/outside/rates/:id', requirePermission('routings.edit'), validate({ params: rateParams }), outsideWork.removeRate)
+router.get('/outside/work-orders', requirePermission('routings.view'), validate({ query: z.object({}) }), outsideWork.workOrders)
+router.get('/outside/work-orders/:id/plan', requirePermission('routings.view'), validate({ params: woParams }), outsideWork.plan)
+router.post('/outside/work-orders/:id/steps/:jobCardId', requirePermission('production.edit'), validate({ params: decideParams, body: decideBody }), outsideWork.decide)
 // Item → Outside: a setup sent to a vendor (or back in the shop) with the vendor's cost per piece
 router.put('/routings/:id/operations/:opId/outside', requirePermission('routings.edit'), validate({ params: outsideParams, body: outsideBody }), setStepOutside)
 router.post('/routing-operations/:id/files/:kind', requirePermission('routings.edit'), ...uploadFile, validate({ params: v.routingFileParams }), routingFiles.upload)

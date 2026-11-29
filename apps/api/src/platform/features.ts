@@ -27,7 +27,7 @@ export const FEATURES: FeatureDef[] = [
   f('master', 'machines', 'Machines & cost heads', ['/master/machines', '/master/cost-heads'], ['/master/machines', '/master/cost-heads', '/master/machine-type-rates', '/master/machine-types'], true),
   f('master', 'items', 'Items', ['/master/items'], ['/master/items'], true),
   f('master', 'operations', 'Operations', ['/master/operations']),
-  f('master', 'routings', 'Routings', ['/master/routings', '/master/outside'], ['/master/routings', '/master/routing-operations', '/engineering/work-instructions']),
+  f('master', 'routings', 'Routings', ['/master/routings', '/master/outside'], ['/master/routings', '/master/routing-operations', '/master/outside', '/engineering/work-instructions']),
   f('master', 'materials', 'Materials', ['/master/materials']),
   f('master', 'tools', 'Tools', ['/master/tools']),
   f('master', 'gauges', 'Gauges', ['/master/gauges']),

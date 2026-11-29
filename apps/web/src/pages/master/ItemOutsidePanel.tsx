@@ -1,11 +1,11 @@
-// Master → Outside work, one item: every setup with what it costs in the shop (the ideal item, from Piece Cost) and,
-// when sent to a vendor for now, the vendor and the vendor's cost per piece. Tick a setup to send it out; it saves at
-// once. The ideal item and its piece cost stay as they are (every setup costed in the shop): this screen only decides
-// where the work goes now and shows what that costs. How long the vendor takes is set when the lot is made.
-import { useEffect, useState } from 'react'
+// Master → Outside work → Vendor rates: one item, every setup — what it costs in the shop (the ideal item), what each
+// vendor asks for it (₹ per piece, days for a lot), and the default for new lots (shop, or the usual vendor). The lot
+// planner uses these rates; the item's routing and Piece Cost stay ideal (all in the shop).
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Truck } from 'lucide-react'
+import { Plus, Trash2, Truck } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
@@ -16,20 +16,54 @@ import { cn, formatCurrency } from '@/lib/utils'
 
 const errMsg = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? (e as Error)?.message ?? 'Try again'
 
-function CostInput({ value, disabled, onSave }: { value: unknown; disabled: boolean; onSave: (v: number | null) => void }) {
-  const shown = value == null || value === '' ? '' : String(Number(value))
-  const [draft, setDraft] = useState(shown)
-  useEffect(() => setDraft(shown), [shown])
-  const commit = () => {
-    if (draft === shown) return
-    onSave(draft.trim() === '' ? null : Number(draft))
-  }
+interface Rate { id: string; vendorId: string; vendorName: string; ratePerPiece: string; leadDays: number | null; notes: string | null }
+
+/** The vendors of one setup and a line to add one */
+function StepRates({ stepId, shopPerPiece, mayEdit, seeCost }: { stepId: string; shopPerPiece: number | null; mayEdit: boolean; seeCost: boolean }) {
+  const qc = useQueryClient()
+  const { data: rates = [] } = useQuery<Rate[]>({ queryKey: ['outside-rates', stepId], queryFn: () => masterApi.outsideRates(stepId) })
+  const [vendorId, setVendorId] = useState('')
+  const [rate, setRate] = useState('')
+  const [days, setDays] = useState('')
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['outside-rates', stepId] }); void qc.invalidateQueries({ queryKey: ['outside-plan'] }) }
+  const save = useMutation({
+    mutationFn: () => masterApi.saveOutsideRate(stepId, { vendorId, ratePerPiece: Number(rate), leadDays: days === '' ? null : Number(days) }),
+    onSuccess: () => { setVendorId(''); setRate(''); setDays(''); refresh() },
+    onError: (e) => toast({ title: 'Could not save the rate', description: errMsg(e), variant: 'destructive' }),
+  })
+  const remove = useMutation({
+    mutationFn: (id: string) => masterApi.removeOutsideRate(id),
+    onSuccess: refresh,
+    onError: (e) => toast({ title: 'Could not remove it', description: errMsg(e), variant: 'destructive' }),
+  })
   return (
-    <div className="relative">
-      <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">₹</span>
-      <Input type="number" min="0" step="0.01" value={draft} disabled={disabled} placeholder="per piece"
-        onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-        className="h-9 w-28 pl-6 text-right tabular-nums" />
+    <div className="space-y-1.5">
+      {rates.map(r => {
+        const diff = shopPerPiece !== null ? shopPerPiece - Number(r.ratePerPiece) : null
+        return (
+          <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-md border bg-background px-2 py-1 text-sm">
+            <Truck className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="min-w-[8rem] flex-1 truncate font-medium">{r.vendorName}</span>
+            {seeCost && <span className="tabular-nums">{formatCurrency(Number(r.ratePerPiece))}/pc</span>}
+            <span className="text-xs text-muted-foreground">{r.leadDays != null ? `${r.leadDays} d` : 'days —'}</span>
+            {seeCost && diff !== null && <span className={cn('text-xs font-semibold', diff >= 0 ? 'text-emerald-700' : 'text-red-600')}>{diff >= 0 ? `saves ${formatCurrency(diff)}` : `+${formatCurrency(-diff)}`}/pc</span>}
+            {mayEdit && (
+              <button type="button" aria-label={`Remove ${r.vendorName}`} className="text-muted-foreground hover:text-destructive" disabled={remove.isPending} onClick={() => remove.mutate(r.id)}>
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        )
+      })}
+      {mayEdit && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="w-52"><VendorCombobox addNew value={vendorId} onChange={setVendorId} placeholder="Add a vendor…" /></div>
+          <Input type="number" min="0" step="0.01" value={rate} onChange={e => setRate(e.target.value)} placeholder="₹ / pc" className="h-9 w-24 text-right" />
+          <Input type="number" min="0" step="1" value={days} onChange={e => setDays(e.target.value)} placeholder="days" className="h-9 w-20 text-right" />
+          <Button size="sm" variant="outline" className="h-9" disabled={!vendorId || rate === '' || save.isPending} onClick={() => save.mutate()}><Plus className="mr-1 h-4 w-4" />Add</Button>
+        </div>
+      )}
+      {!mayEdit && !rates.length && <p className="text-xs text-muted-foreground">No vendor rate yet.</p>}
     </div>
   )
 }
@@ -44,136 +78,78 @@ export function ItemOutsidePanel({ itemId }: { itemId: string }) {
     queryKey: ['routing-full-bulk', 'item-outside', itemId],
     queryFn: () => masterApi.getItemRouting(itemId),
   })
-  // Each setup's cost in the shop: the ideal item's piece cost, per step
   const q = Math.max(Number(qty) || 1, 1)
   const { data: cost } = useQuery({
     queryKey: ['item-cost', itemId, q, 'outside'],
     queryFn: () => salesApi.itemCost(itemId, { qty: q }),
     enabled: seeCost,
   })
-  const save = useMutation({
+  // Default for new lots: the routing step's own "sent outside" and its usual vendor
+  const setDefault = useMutation({
     mutationFn: (v: { opId: string; outside: boolean; vendorId?: string | null; costPerPiece?: number | null }) =>
       masterApi.setStepOutside(routing!.id, v.opId, { outside: v.outside, vendorId: v.vendorId ?? null, costPerPiece: v.costPerPiece ?? null }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['routing-full-bulk'] })
-      void qc.invalidateQueries({ queryKey: ['item-cost', itemId] })
-    },
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['routing-full-bulk'] }) },
     onError: (e) => toast({ title: 'Could not save', description: errMsg(e), variant: 'destructive' }),
   })
 
   if (isLoading) return <LoadingSpinner />
   const ops: any[] = [...(routing?.operations ?? [])].sort((a, b) => a.sequence - b.sequence)
-  if (!ops.length) {
-    return <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">This item has no setups yet — add them on its Routing tab first.</p>
-  }
+  if (!ops.length) return <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">This item has no setups yet — add them on its Routing tab first.</p>
   const lines: any[] = cost?.breakdown?.operations ?? []
-  const shopCost = (opId: string): number | null => {
+  const shopPerPiece = (opId: string): number | null => {
     const l = lines.find((x) => x.routingOperationId === opId)
-    if (!l) return null
-    return l.isExternal ? null : l.setupCost + l.cycleCost + l.toolingCost + (l.otherCost ?? 0)
+    return l && !l.isExternal ? l.setupCost + l.cycleCost + l.toolingCost + (l.otherCost ?? 0) : null
   }
-  const isOut = (o: any) => !!o.isExternal && o.workType !== 'OUTSIDE'
-  const outsideOnly = (o: any) => o.workType === 'OUTSIDE'
-  const vendorOf = (o: any) => (Number(o.externalRate) || 0)
-  // The steps' cost: all in the shop (ideal) and with today's choices
-  const ideal = ops.reduce((s, o) => s + (outsideOnly(o) ? vendorOf(o) : shopCost(o.id) ?? 0), 0)
-  const now = ops.reduce((s, o) => s + (outsideOnly(o) || isOut(o) ? vendorOf(o) : shopCost(o.id) ?? 0), 0)
-  const sent = ops.filter(isOut)
 
   return (
     <Card>
-      <CardHeader className="space-y-2 pb-2">
+      <CardHeader className="space-y-1 pb-2">
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-          <Truck className="h-4 w-4" />Where each setup is done
-          <span className="text-sm font-normal text-muted-foreground">
-            {sent.length ? `${sent.length} of ${ops.length} setups at a vendor now` : 'All setups in the shop'}
-          </span>
+          <Truck className="h-4 w-4" />Vendor rates per setup
           {seeCost && (
-            <label className="ml-auto flex items-center gap-2 text-xs font-normal text-muted-foreground">Costed for
+            <label className="ml-auto flex items-center gap-2 text-xs font-normal text-muted-foreground">Shop cost for
               <Input type="number" min="1" value={qty} onChange={(e) => setQty(e.target.value)} className="h-8 w-20 text-right" />pcs
             </label>
           )}
         </CardTitle>
         <p className="text-xs text-muted-foreground">
-          The item's routing and its Piece Cost stay ideal — every setup costed in your shop. Here you choose which setups a vendor does now and
-          at what price per piece; compare it with the shop cost to agree the vendor's price. Saved at once. How long the vendor takes is set when the lot is made.
+          What each vendor asks for a setup (₹ per piece, days for a lot), next to what it costs in your shop. The lot planner compares them when a lot comes.
+          "New lots" is where the setup goes by default; each lot can still be changed in Plan a lot.
         </p>
       </CardHeader>
-      <CardContent className="p-0">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[52rem] text-sm">
-            <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2 font-medium">Setup</th>
-                {seeCost && <th className="px-3 py-2 text-right font-medium" title="What this setup costs per piece in your shop: machine time (with setup) + tools + other cost">Shop cost / pc</th>}
-                <th className="w-24 px-3 py-2 font-medium">Vendor now</th>
-                <th className="px-3 py-2 font-medium">Vendor</th>
-                <th className="px-3 py-2 text-right font-medium">Vendor cost / pc</th>
-                {seeCost && <th className="px-3 py-2 text-right font-medium" title="Shop cost − vendor cost: what sending it out saves (red = costs more)">Difference</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {ops.map((o) => {
-                const fixed = outsideOnly(o)
-                const out = fixed || isOut(o)
-                const busy = save.isPending && save.variables?.opId === o.id
-                const shop = shopCost(o.id)
-                const diff = out && shop !== null && o.externalRate != null ? shop - vendorOf(o) : null
-                return (
-                  <tr key={o.id} className={cn(out && 'bg-amber-50/50')}>
-                    <td className="px-3 py-2">
-                      <span className="font-semibold">Op {o.sequence}</span> · {o.operation?.name ?? '—'}
-                      <span className="ml-1 text-xs text-muted-foreground">{fixed ? '(outside-only operation)' : o.machineType ? `(${o.machineType})` : o.workType === 'MANUAL' ? '(in-house)' : ''}</span>
-                    </td>
-                    {seeCost && <td className="px-3 py-2 text-right tabular-nums">{shop !== null ? formatCurrency(shop) : <span className="text-muted-foreground">—</span>}</td>}
-                    <td className="px-3 py-2">
-                      <label className="flex items-center gap-2">
-                        <input type="checkbox" className="h-4 w-4" checked={out} disabled={fixed || !mayEdit || busy}
-                          onChange={(e) => save.mutate({ opId: o.id, outside: e.target.checked, vendorId: o.vendorId, costPerPiece: o.externalRate == null ? null : Number(o.externalRate) })} />
-                        <span className={cn('text-xs font-semibold', out ? 'text-amber-800' : 'text-muted-foreground')}>{out ? 'Vendor' : 'Shop'}</span>
-                      </label>
-                    </td>
-                    <td className="px-3 py-2">
-                      {out ? (
-                        <div className="w-60 max-w-full">
-                          <VendorCombobox addNew value={o.vendorId ?? ''} disabled={fixed || !mayEdit || busy}
-                            onChange={(v: string) => save.mutate({ opId: o.id, outside: true, vendorId: v || null, costPerPiece: o.externalRate == null ? null : Number(o.externalRate) })} />
-                        </div>
-                      ) : <span className="text-xs text-muted-foreground">—</span>}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      {out ? (
-                        <div className="flex justify-end">
-                          <CostInput value={o.externalRate} disabled={fixed || !mayEdit || busy}
-                            onSave={(v) => save.mutate({ opId: o.id, outside: true, vendorId: o.vendorId, costPerPiece: v })} />
-                        </div>
-                      ) : <span className="text-xs text-muted-foreground">—</span>}
-                    </td>
-                    {seeCost && (
-                      <td className={cn('px-3 py-2 text-right tabular-nums', diff === null ? 'text-muted-foreground' : diff >= 0 ? 'text-emerald-700' : 'text-red-600')}>
-                        {diff === null ? '—' : `${diff >= 0 ? 'saves ' : 'costs '}${formatCurrency(Math.abs(diff))}`}
-                      </td>
-                    )}
-                  </tr>
-                )
-              })}
-            </tbody>
-            {seeCost && cost && (
-              <tfoot className="border-t-2 bg-muted/30 text-sm font-semibold">
-                <tr>
-                  <td className="px-3 py-2">Setups per piece</td>
-                  <td className="px-3 py-2 text-right tabular-nums" title="Ideal: every setup in the shop">{formatCurrency(ideal)}</td>
-                  <td className="px-3 py-2 text-xs font-normal text-muted-foreground" colSpan={2}>ideal (all in shop) → with today's vendors</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(now)}</td>
-                  <td className={cn('px-3 py-2 text-right tabular-nums', ideal - now >= 0 ? 'text-emerald-700' : 'text-red-600')}>
-                    {sent.length ? `${ideal - now >= 0 ? 'saves ' : 'costs '}${formatCurrency(Math.abs(ideal - now))}` : '—'}
-                  </td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-        {seeCost && cost && <p className="px-3 py-2 text-xs text-muted-foreground">Material, scrap and margin are the same either way (see the item's Piece Cost).</p>}
+      <CardContent className="space-y-2">
+        {ops.map(o => {
+          const shop = shopPerPiece(o.id)
+          const outsideOnly = o.workType === 'OUTSIDE'
+          const byVendor = !!o.isExternal
+          return (
+            <div key={o.id} className="grid gap-3 rounded-lg border p-3 md:grid-cols-[14rem_9rem_1fr_12rem]">
+              <div>
+                <p className="font-semibold">Op {o.sequence} · {o.operation?.name ?? '—'}</p>
+                <p className="text-xs text-muted-foreground">{outsideOnly ? 'Outside-only operation' : o.machineType ? `${o.machineType} machine` : o.workType === 'MANUAL' ? 'In-house hand work' : 'Machine'}</p>
+              </div>
+              <div className="text-sm">
+                <p className="text-xs text-muted-foreground">Shop cost / pc</p>
+                <p className="font-semibold tabular-nums">{!seeCost ? '—' : shop !== null ? formatCurrency(shop) : '—'}</p>
+              </div>
+              <StepRates stepId={o.id} shopPerPiece={seeCost ? shop : null} mayEdit={mayEdit} seeCost={seeCost} />
+              <div className="text-sm">
+                <p className="text-xs text-muted-foreground">New lots</p>
+                <label className="mt-1 flex items-center gap-2">
+                  <input type="checkbox" className="h-4 w-4" checked={byVendor || outsideOnly} disabled={outsideOnly || !mayEdit || setDefault.isPending}
+                    onChange={(e) => setDefault.mutate({ opId: o.id, outside: e.target.checked, vendorId: o.vendorId, costPerPiece: o.externalRate == null ? null : Number(o.externalRate) })} />
+                  <span className={cn('text-xs font-semibold', byVendor || outsideOnly ? 'text-amber-800' : 'text-muted-foreground')}>{byVendor || outsideOnly ? 'Vendor' : 'Shop'}</span>
+                </label>
+                {(byVendor || outsideOnly) && (
+                  <div className="mt-1">
+                    <VendorCombobox addNew value={o.vendorId ?? ''} disabled={outsideOnly || !mayEdit || setDefault.isPending}
+                      onChange={(v: string) => setDefault.mutate({ opId: o.id, outside: true, vendorId: v || null, costPerPiece: o.externalRate == null ? null : Number(o.externalRate) })} />
+                  </div>
+                )}
+              </div>
+            </div>
+          )
+        })}
       </CardContent>
     </Card>
   )

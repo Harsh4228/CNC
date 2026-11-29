@@ -601,3 +601,20 @@ export const recordPhotos = pgTable('record_photos', {
 }, (t) => ({
   recordIdx: index('record_photos_record_idx').on(t.entityType, t.entityId),
 }))
+
+/**
+ * Master → Outside work: what each vendor asks for one setup of an item (₹ per piece, days to do a lot). Several
+ * vendors per setup; the lot planner compares them with doing the setup in the shop.
+ */
+export const stepVendorRates = pgTable('step_vendor_rates', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  routingOperationId: uuid('routing_operation_id').notNull().references(() => routingOperations.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id),
+  ratePerPiece: numeric('rate_per_piece', { precision: 12, scale: 2 }).notNull(),
+  /** Days the vendor takes for a lot (send → back) */
+  leadDays: integer('lead_days'),
+  notes: text('notes'),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, (t) => ({
+  stepVendorUq: uniqueIndex('step_vendor_rates_step_vendor_uq').on(t.routingOperationId, t.vendorId),
+}))

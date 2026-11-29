@@ -160,6 +160,15 @@ export const masterApi = {
   /** Item → Outside: a setup sent to a vendor (or back in the shop) with the vendor's cost per piece */
   setStepOutside: (routingId: string, opId: string, data: { outside: boolean; vendorId?: string | null; costPerPiece?: number | null }) =>
     api.put(`/master/routings/${routingId}/operations/${opId}/outside`, data).then((r) => r.data),
+  // ─── Master → Outside work ───
+  outsideRates: (stepId: string) => api.get(`/master/outside/steps/${stepId}/rates`).then((r) => r.data),
+  saveOutsideRate: (stepId: string, data: { vendorId: string; ratePerPiece: number; leadDays?: number | null; notes?: string | null }) =>
+    api.post(`/master/outside/steps/${stepId}/rates`, data).then((r) => r.data),
+  removeOutsideRate: (id: string) => api.delete(`/master/outside/rates/${id}`).then((r) => r.data),
+  outsideWorkOrders: () => api.get('/master/outside/work-orders').then((r) => r.data),
+  outsidePlan: (woId: string) => api.get(`/master/outside/work-orders/${woId}/plan`).then((r) => r.data),
+  decideOutside: (woId: string, jobCardId: string, data: { outside: boolean; vendorId?: string | null }) =>
+    api.post(`/master/outside/work-orders/${woId}/steps/${jobCardId}`, data).then((r) => r.data),
   uploadRoutingFile: (stepId: string, kind: string, file: File): Promise<{ path: string }> =>
     uploadPhoto(`/master/routing-operations/${stepId}/files/${kind}`, file),
   removeRoutingFile: (stepId: string, kind: string) =>
