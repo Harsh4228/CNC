@@ -81,16 +81,14 @@ export const stockToPlan = async (tx: Tx | typeof db, itemId: string, soId: stri
   }
   const owner = isCustomer ? 'CUSTOMER' as const : 'OWN' as const
   // A job-work item with no customer on it (and no Sales Order): its customer stock from any customer
-  const held = await onHand(tx as Tx, itemId, owner, isCustomer && !customerId ? undefined : customerId)
-  // Stock of the item that is not counted here (received as the shop's own, or from another customer): told on the
-  // form, so "0 in stock" never hides pieces that are on the shelf
+  const customerHeld = await onHand(tx as Tx, itemId, owner, isCustomer && !customerId ? undefined : customerId)
+  // A job-work item can also be made from the shop's own pieces of it (bought / received as own): both count
+  const ownStock = isCustomer ? await onHand(tx as Tx, itemId, 'OWN', null) : 0
+  const held = round3(customerHeld + ownStock)
+  // Stock of the item still not counted (another customer's): told on the form
   const [all] = await tx.select({ total: sql<string>`coalesce(sum(${itemLots.qtyAvailable}), 0)` }).from(itemLots)
     .where(and(eq(itemLots.itemId, itemId), eq(itemLots.status, 'AVAILABLE')))
   const elsewhere = Math.max(0, round3(Number(all?.total ?? 0) - held))
-  const [own] = isCustomer
-    ? await tx.select({ total: sql<string>`coalesce(sum(${itemLots.qtyAvailable}), 0)` }).from(itemLots)
-      .where(and(eq(itemLots.itemId, itemId), eq(itemLots.status, 'AVAILABLE'), eq(itemLots.ownerType, 'OWN')))
-    : [{ total: '0' }]
 
   const [c] = await tx
     .select({
@@ -109,8 +107,8 @@ export const stockToPlan = async (tx: Tx | typeof db, itemId: string, soId: stri
   return {
     ownerType: owner, customerId, unit: item.unit, itemCode: item.code, startFrom: item.startFrom,
     onHand: held, committed: round3(committed), free: Math.max(0, round3(held - committed)),
-    /** Pieces of this item in stock that are not counted above; ownStock = of those, received as the shop's own */
-    elsewhere, ownStock: round3(Number(own?.total ?? 0)),
+    /** Job-work item: of onHand, the customer's pieces and the shop's own; elsewhere = another customer's (not counted) */
+    customerStock: round3(customerHeld), ownStock: round3(ownStock), elsewhere,
   }
 }
 

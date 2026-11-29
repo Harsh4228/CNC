@@ -130,7 +130,7 @@ export default function WorkOrderNew() {
     enabled: !!itemId,
     queryFn: () => productionApi.getStockToPlan(itemId, soId || undefined) as Promise<{
       ownerType: 'OWN' | 'CUSTOMER'; onHand: number; committed: number; free: number; unit: string; itemCode: string; startFrom: 'BAR' | 'BOUGHT' | 'CUSTOMER' | null
-      elsewhere?: number; ownStock?: number
+      elsewhere?: number; ownStock?: number; customerStock?: number
     }>,
   })
 
@@ -357,14 +357,13 @@ export default function WorkOrderNew() {
                 <>
                   Available in stock — {stock.itemCode}:{' '}
                   <b className={stock.onHand ? 'text-green-700' : 'text-muted-foreground'}>{stock.onHand} {stock.unit}</b>
-                  <span className="text-muted-foreground"> ({stock.ownerType === 'CUSTOMER' ? "customer's stock" : 'own stock'})</span>
+                  <span className="text-muted-foreground"> ({stock.ownerType === 'CUSTOMER'
+                    ? (stock.ownStock ? `${stock.customerStock ?? 0} customer's + ${stock.ownStock} own` : "customer's stock")
+                    : 'own stock'})</span>
                   {stock.committed > 0 && <span className="text-muted-foreground"> · {stock.committed} promised to other work orders, <b className={stock.free ? 'text-green-700' : 'text-destructive'}>{stock.free} free</b></span>}
                   {!!stock.elsewhere && (
                     <p className="mt-1 text-xs text-amber-800">
-                      {stock.elsewhere} {stock.unit} more of {stock.itemCode} are in stock but not counted here —{' '}
-                      {stock.ownerType === 'CUSTOMER' && stock.ownStock
-                        ? <>{stock.ownStock} were received as your own stock (e.g. a purchase goods receipt), but this is a job-work item: receive the customer's pieces under Stores → Item inward (from the customer).</>
-                        : <>they belong to another customer than this order's.</>}
+                      {stock.elsewhere} {stock.unit} more of {stock.itemCode} are in stock but not counted here — they belong to another customer than this order's.
                     </p>
                   )}
                 </>
