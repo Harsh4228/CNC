@@ -54,6 +54,8 @@ interface Props {
   onChanged: () => void
   /** 'strip': one compact row for the job screen (clock + Setup · Load · Cycle · Unload · QC · Tool · Stop) */
   variant?: 'card' | 'strip'
+  /** Strip laid out as a grid of buttons (job screen's main section) instead of a row / column */
+  grid?: boolean
   /** Strip: idle time counts from here when no timer has run yet (the task's start) */
   idleSince?: string | null
   /** Strip: the timer buttons as set up in Admin → Work timers (default: Setup, Load, Cycle, Unload, QC, Tool) */
@@ -97,7 +99,7 @@ const STRIP: { key: ActivityType; label: string; icon: typeof Wrench; perPiece?:
  * A tap shows at once (the clock runs from the tap) while the server books it in the background; the server's
  * answer then replaces it. Clocks count on the server's clock (lib/serverClock), like the start times they show.
  */
-export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop = canAct, hasMachine = true, onChanged, variant = 'card', idleSince, timers, loadPieces, onPiecePicked }: Props) {
+export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop = canAct, hasMachine = true, onChanged, variant = 'card', grid = false, idleSince, timers, loadPieces, onPiecePicked }: Props) {
   const qc = useQueryClient()
   const current = timeline.current
   const runningSec = useElapsedSec(current?.startedAt)
@@ -198,7 +200,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
     const runningBtn = buttons.find(isRunning)
     const tone = runningBtn ? TIMER_TONE[runningBtn.color] : current ? TONE[current.activity] : started ? 'bg-slate-500' : 'bg-slate-300'
     return (
-      <div className="flex min-w-0 gap-1.5 lg:h-full lg:min-h-0 lg:flex-col">
+      <div className={grid ? 'grid grid-cols-4 gap-1.5 sm:grid-cols-5' : 'flex min-w-0 gap-1.5 lg:h-full lg:min-h-0 lg:flex-col'}>
         <Modal open={!!askLoad} onOpenChange={(o) => { if (!o) setAskLoad(null) }} title="Which piece are you loading?"
           description="Tap the piece number. Load, cycle, unload and checks are then booked on that piece.">
           <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
@@ -216,16 +218,16 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
           {!loadPieces?.length && <p className="py-4 text-center text-sm text-muted-foreground">No piece is ready to load — every piece is done, at the vendor or waiting for material.</p>}
         </Modal>
         {/* What is being timed now (idle when nothing is) */}
-        <div className={cn('flex w-24 shrink-0 flex-col items-center justify-center rounded-lg px-1 py-1.5 text-center text-white lg:w-auto', tone)}>
+        <div className={cn('flex shrink-0 flex-col items-center justify-center rounded-lg px-1 py-1.5 text-center text-white', grid ? 'row-span-2 h-full' : 'w-24 lg:w-auto', tone)}>
           <span className="w-full truncate text-2xs font-bold uppercase tracking-wider opacity-90">
             {current ? current.label ?? runningBtn?.label ?? ACTIVITY_LABEL[current.activity] : started ? 'Idle' : 'Not started'}
           </span>
-          <span className="whitespace-nowrap font-mono text-base font-black leading-tight tabular-nums">
+          <span className={cn('whitespace-nowrap font-mono font-black leading-tight tabular-nums', grid ? 'text-2xl' : 'text-base')}>
             {current ? short(runningSec) : started ? short(idleSec) : '--:--'}
           </span>
         </div>
         {/* One tap per timer; tap another to switch, tap the lit one again to stop (idle) */}
-        <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] lg:min-h-0 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto [&::-webkit-scrollbar]:hidden">
+        <div className={grid ? 'contents' : 'flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] lg:min-h-0 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto [&::-webkit-scrollbar]:hidden'}>
           {buttons.map((x) => {
             const running = isRunning(x)
             const block = running ? null : !started ? 'Start the task first' : blockOf(x.category, x.perPiece)
@@ -237,7 +239,8 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
                 onClick={() => (running ? tap(null, null)
                   : isLoad(x) && started && loadPieces ? setAskLoad(x.label)
                   : block ? explain(block) : tap(x.category, x.perPiece ? piece : null, x.label))}
-                className={cn('relative flex h-14 min-w-[4.25rem] shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border px-1 py-1.5 text-xs font-semibold leading-tight transition-colors disabled:cursor-not-allowed lg:h-auto lg:min-h-[3.5rem] lg:min-w-0 lg:flex-1 lg:basis-0',
+                className={cn('relative flex flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border px-1 py-1.5 text-xs font-semibold leading-tight transition-colors disabled:cursor-not-allowed',
+                  grid ? 'h-16 min-w-0' : 'h-14 min-w-[4.25rem] shrink-0 lg:h-auto lg:min-h-[3.5rem] lg:min-w-0 lg:flex-1 lg:basis-0',
                   running ? `${TIMER_TONE[x.color]} border-transparent text-white shadow-md` : 'border-border bg-card text-foreground hover:bg-muted',
                   (off || block) && !running && 'opacity-40')}>
                 <Icon className="h-4 w-4 shrink-0" /><span className="w-full truncate text-center">{x.label}</span>

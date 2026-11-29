@@ -55,54 +55,6 @@ export default function TaskExecution() {
   return <TaskScreen key={id} id={id} />
 }
 
-// ── Arc gauge helpers ─────────────────────────────────────────────────────────
-
-function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180
-  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) }
-}
-
-/** Horseshoe arc: 135° start, 45° end, 270° total sweep (clockwise) */
-function arcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
-  const start = polarToCartesian(cx, cy, r, startDeg)
-  const end = polarToCartesian(cx, cy, r, endDeg)
-  const sweep = ((endDeg - startDeg) + 360) % 360
-  const large = sweep > 180 ? 1 : 0
-  return `M ${start.x} ${start.y} A ${r} ${r} 0 ${large} 1 ${end.x} ${end.y}`
-}
-
-function ArcGauge({ pct, running, paused }: { pct: number; running: boolean; paused: boolean }) {
-  const t = useT()
-  const cx = 150, cy = 150, r = 110
-  const START = 135
-  const TOTAL = 270
-  const endDeg = START + (pct / 100) * TOTAL
-  const bgPath = arcPath(cx, cy, r, START, START + TOTAL)
-  const fgPath = pct > 0 ? arcPath(cx, cy, r, START, endDeg) : null
-  const color = running ? '#047857' : paused ? '#b45309' : 'hsl(var(--primary))'
-
-  return (
-    <svg viewBox="0 0 300 270" className="h-full max-h-[240px] w-auto max-w-full" aria-hidden="true">
-      {/* Background track */}
-      <path d={bgPath} fill="none" stroke="hsl(var(--muted))" strokeWidth={18} strokeLinecap="round" />
-      {/* Progress arc */}
-      {fgPath && (
-        <path d={fgPath} fill="none" stroke={color} strokeWidth={18} strokeLinecap="round"
-          style={{ filter: running ? `drop-shadow(0 0 6px ${color})` : undefined }} />
-      )}
-      {/* Center text */}
-      <text x={cx} y={cy - 10} textAnchor="middle" fill="hsl(var(--muted-foreground))" fontSize={13} fontWeight={600} letterSpacing={2}
-        style={{ fontFamily: 'inherit', textTransform: 'uppercase' }}>
-        {running ? t('status.running') : paused ? t('status.paused') : t('status.ready')}
-      </text>
-      <text x={cx} y={cy + 18} textAnchor="middle" fill="hsl(var(--foreground))" fontSize={36} fontWeight={700}
-        style={{ fontFamily: 'inherit' }}>
-        {pct}%
-      </text>
-    </svg>
-  )
-}
-
 // ── Timer display ─────────────────────────────────────────────────────────────
 
 function useElapsedTimer(startedAt: string | null | undefined, active: boolean): string {
@@ -852,78 +804,83 @@ function TaskScreen({ id }: { id: string }) {
         </div>
       </div>
 
+      {/* Job facts always in sight: fixture, setup / cycle time, drawing, 3D, setup sheet */}
+      {operation && (
+        <div className="shrink-0 border-b border-border bg-card px-3 py-1">
+          <JobFacts operation={operation} drawingNo={data.item.drawingNo} compact header />
+        </div>
+      )}
+
       {staleStrip}
       {breakStrip}
 
       {/* ── Split panel ── */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-        {/* ── LEFT PANEL: job, progress, first piece, facts (below the actions on a phone) ── */}
-        <div className="order-3 flex w-full flex-col gap-2 bg-background px-3 py-3 lg:order-1 lg:w-[55%] lg:shrink-0 lg:overflow-y-auto lg:py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+        {/* ── LEFT PANEL: count, work timers, +1, first piece (first on a phone too) ── */}
+        <div className="order-1 flex w-full flex-col gap-2 bg-background px-3 py-3 lg:order-1 lg:w-[55%] lg:shrink-0 lg:overflow-y-auto lg:py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
           {/* Job label */}
           <p className="truncate text-sm font-semibold text-foreground">
             <span className="mr-1.5 text-2xs font-bold uppercase tracking-widest text-muted-foreground">{t('task.job')}</span>
             {task.taskNo} · {task.itemName ?? data.item.name}{task.lotNo ? ` · ${t('task.lot', { lot: task.lotNo })}` : ''}
           </p>
 
-          {/* Gauge (grows / shrinks with the screen) + timer under it */}
-          <div className="!shrink hidden min-h-[5.5rem] flex-1 flex-col items-center justify-center gap-0.5 lg:flex">
-            <div className="flex min-h-0 w-full flex-1 items-center justify-center">
-              <ArcGauge pct={pct} running={running} paused={task.status === 'PAUSED'} />
-            </div>
-            <div className="flex items-center gap-2">
-              <span className={cn('h-2 w-2 rounded-full', running ? 'animate-pulse bg-emerald-400' : 'bg-slate-500')} />
-              <ElapsedDisplay />
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">{t('task.myDay')}</span>
-            </div>
-            {counts.ok === 0 && <p className="text-xs font-semibold text-muted-foreground">{t('task.logPieces')}</p>}
-          </div>
-
-          {/* Stats — 2 column (JOB | STANDARD) matching OpeEye */}
+          {/* 1 · Count and standard — one slim row */}
           {(() => {
             const cycMin = operation?.cycleTimeMin ? parseFloat(String(operation.cycleTimeMin)) : null
             const pcHr = cycMin && cycMin > 0 ? Math.round(60 / cycMin) : null
-            const cycSec = cycMin ? Math.round(cycMin * 60) : null
-            const fmtSec = (s: number) => s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`
             return (
-              <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border">
-                {/* LEFT: JOB */}
-                <div className="border-r border-border bg-card px-3 py-2">
-                  <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">{t('task.job')}</p>
-                  <p className="mt-0.5 text-2xl font-bold tabular-nums leading-none text-foreground">
-                    {counts.ok}<span className="text-base font-normal text-muted-foreground"> / {counts.planned}</span>
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{t('task.toGo', { n: remaining })}</p>
-                  <div className="mt-1 flex items-center gap-2">
-                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
-                      <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
-                    </div>
-                    <span className="shrink-0 text-2xs font-semibold tabular-nums text-muted-foreground">{pct}%</span>
-                  </div>
+              <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
+                <p className="text-2xl font-black tabular-nums leading-none">{counts.ok}<span className="text-sm font-normal text-muted-foreground"> / {counts.planned}</span></p>
+                <div className="min-w-0 flex-1">
+                  <div className="flex justify-between text-2xs font-semibold text-muted-foreground"><span>{t('task.toGo', { n: remaining })}</span><span>{pct}%</span></div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} /></div>
                 </div>
-                {/* RIGHT: STANDARD */}
-                <div className="bg-card px-3 py-2">
-                  <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">{t('task.standard')}</p>
-                  {pcHr !== null ? (
-                    <p className="mt-0.5 text-2xl font-bold tabular-nums leading-none text-foreground">
-                      {pcHr}<span className="text-sm font-normal text-muted-foreground"> {t('task.pcPerHr')}</span>
-                    </p>
-                  ) : (
-                    <p className="mt-1 text-sm text-muted-foreground">—</p>
-                  )}
-                  <div className="mt-1 grid grid-cols-2 gap-1.5">
-                    <div className="rounded-lg bg-background px-2 py-1 text-center">
-                      <p className="text-sm font-bold tabular-nums text-foreground">{cycSec ? fmtSec(cycSec) : '—'}</p>
-                      <p className="text-2xs text-muted-foreground">{t('task.cyc')}</p>
-                    </div>
-                    <div className="rounded-lg bg-background px-2 py-1 text-center">
-                      <p className="text-sm font-bold tabular-nums text-foreground">—</p>
-                      <p className="text-2xs text-muted-foreground">{t('task.load')}</p>
-                    </div>
-                  </div>
-                </div>
+                {pcHr !== null && <p className="shrink-0 text-right text-sm font-bold tabular-nums">{pcHr}<span className="text-2xs font-normal text-muted-foreground"> {t('task.pcPerHr')}</span></p>}
+                <span className="hidden shrink-0 items-center gap-1.5 sm:flex"><span className={cn('h-2 w-2 rounded-full', running ? 'animate-pulse bg-emerald-500' : 'bg-slate-400')} /><ElapsedDisplay /></span>
               </div>
             )
           })()}
+
+          {/* 2 · Work timers: what the operator is doing now (Setup · Load · Cycle · Unload · QC · Tool), else idle */}
+          <div className="rounded-xl border border-border bg-muted/40 p-1.5">
+          <TaskTimers
+            variant="strip"
+            grid
+            timers={workTimers}
+            taskId={task.id}
+            timeline={data.timeline}
+            started={started}
+            piece={selPieces.length === 1 ? selPieces[0] : (pieces.find((p) => p.id === data.timeline.current?.pieceId) ?? quickPiece(pieces) ?? null)}
+            canAct={canAct}
+            canStop={mayAct && !closed}
+            hasMachine={!!task.machine || manual}
+            idleSince={task.startedAt}
+            loadPieces={pieces.filter((p) => SELECTABLE.includes(p.state) && !p.lockedReason)}
+            onPiecePicked={(p) => setSelected([p.id])}
+            onChanged={() => void qc.invalidateQueries({ queryKey: ['task', id] })}
+          />
+          </div>
+
+          {/* 3 · +1 piece done */}
+          {/* +1 Piece Done card — once every piece is done it says so (Finish job is in the top bar) */}
+          {started && remaining === 0 ? (
+            <div className="flex h-20 flex-col items-center justify-center rounded-2xl bg-emerald-600 px-4 py-1 text-center text-white">
+              <CheckCircle2 className="h-7 w-7" />
+              <p className="mt-1 text-lg font-black">{t('task.allDone', { n: counts.planned })}</p>
+              <p className="text-xs font-semibold opacity-90">{t('task.tapFinish')}</p>
+            </div>
+          ) : (
+          <button
+            type="button"
+            aria-busy={resultMutation.isPending}
+            disabled={!canAct || !started || okLocked || anyBusy}
+            onClick={quickPlusOne}
+            className="flex h-20 flex-col items-center justify-center rounded-2xl bg-primary px-4 py-1 text-center shadow transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.99]">
+            <p className="text-4xl font-black leading-none text-primary-foreground">+1</p>
+            <p aria-live="polite" className="mt-1 text-base font-semibold text-primary-foreground">{resultMutation.isPending ? t('common.saving') : t('task.pieceDone')}</p>
+            {okLocked && <p className="mt-1 flex items-center gap-1 text-xs text-primary-foreground"><Lock className="h-3 w-3" />{t('task.firstOffPending')}</p>}
+          </button>
+          )}
 
           {/* Notices */}
           {!myEmployeeId && (
@@ -962,52 +919,11 @@ function TaskScreen({ id }: { id: string }) {
                 selfApproving={selfApproveMutation.isPending}
               />
             )}
-            <JobFacts operation={operation} drawingNo={data.item.drawingNo} compact />
           </div>
         </div>
 
-        {/* ── TIMERS: a column between the two sides ── */}
-        <div className="order-2 w-full shrink-0 border-y border-border bg-muted/40 p-2 lg:order-2 lg:flex lg:w-24 lg:flex-col lg:border-y-0 lg:border-l lg:p-1.5">
-          {/* Work timer: what the operator is doing now (Setup · Load · Cycle · Unload · QC · Tool), else idle */}
-          <TaskTimers
-            variant="strip"
-            timers={workTimers}
-            taskId={task.id}
-            timeline={data.timeline}
-            started={started}
-            piece={selPieces.length === 1 ? selPieces[0] : (pieces.find((p) => p.id === data.timeline.current?.pieceId) ?? quickPiece(pieces) ?? null)}
-            canAct={canAct}
-            canStop={mayAct && !closed}
-            hasMachine={!!task.machine || manual}
-            idleSince={task.startedAt}
-            loadPieces={pieces.filter((p) => SELECTABLE.includes(p.state) && !p.lockedReason)}
-            onPiecePicked={(p) => setSelected([p.id])}
-            onChanged={() => void qc.invalidateQueries({ queryKey: ['task', id] })}
-          />
-        </div>
-
         {/* ── RIGHT PANEL (white/light, ~40%) ── */}
-        <div className="order-1 flex min-w-0 flex-col bg-card lg:order-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:border-l lg:border-border [&>*]:shrink-0">
-          {/* +1 Piece Done card — once every piece is done it says so (Finish job is in the top bar) */}
-          {started && remaining === 0 ? (
-            <div className="flex h-24 flex-col items-center justify-center bg-emerald-600 px-4 py-1 text-center text-white lg:h-[clamp(4.5rem,18dvh,9rem)]">
-              <CheckCircle2 className="h-[clamp(1.75rem,5dvh,2.5rem)] w-[clamp(1.75rem,5dvh,2.5rem)]" />
-              <p className="mt-1 text-lg font-black">{t('task.allDone', { n: counts.planned })}</p>
-              <p className="text-xs font-semibold opacity-90">{t('task.tapFinish')}</p>
-            </div>
-          ) : (
-          <button
-            type="button"
-            aria-busy={resultMutation.isPending}
-            disabled={!canAct || !started || okLocked || anyBusy}
-            onClick={quickPlusOne}
-            className="flex h-24 flex-col items-center justify-center bg-primary px-4 py-1 lg:h-[clamp(4.5rem,18dvh,9rem)] text-center transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.99]">
-            <p className="text-[clamp(2rem,6dvh,3rem)] font-black text-primary-foreground leading-none">+1</p>
-            <p aria-live="polite" className="mt-1 text-base font-semibold text-primary-foreground">{resultMutation.isPending ? t('common.saving') : t('task.pieceDone')}</p>
-            {okLocked && <p className="mt-1 flex items-center gap-1 text-xs text-primary-foreground"><Lock className="h-3 w-3" />{t('task.firstOffPending')}</p>}
-          </button>
-          )}
-
+        <div className="order-2 flex min-w-0 flex-col bg-card lg:order-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:border-l lg:border-border [&>*]:shrink-0">
           {/* Measure: dimensions of a piece, then OK / rework / reject (also bad pieces without measuring) */}
           <button
             type="button"

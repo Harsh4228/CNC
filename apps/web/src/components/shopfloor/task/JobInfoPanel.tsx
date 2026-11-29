@@ -38,11 +38,12 @@ const factsOf = (o: Operation, drawingNo: string | null) => {
 /** On a phone only the first facts show (drawing, NC program, fixture, setup) until "Show all" is pressed */
 const PHONE_FACTS = 4
 
-export function JobFacts({ operation, drawingNo, compact }: { operation: Operation | null; drawingNo: string | null; compact?: boolean }) {
+export function JobFacts({ operation, drawingNo, compact, header }: { operation: Operation | null; drawingNo: string | null; compact?: boolean; header?: boolean }) {
   const [all, setAll] = useState(false)
   if (!operation) return null
   const o = operation
-  const shown = factsOf(o, drawingNo)
+  // In the job screen's header the drawing no. is already on the line above
+  const shown = factsOf(o, drawingNo).filter(([label]) => !header || label !== 'Drawing no.')
   const files = ([['Drawing', o.drawingFile ?? o.partDrawingFile], ['3D model', o.partModelFile], ['Setup sheet', o.setupSheetFile], ['Fixture photo', o.fixturePhotoFile]] as const)
     .map(([label, path]) => [label, getFileUrl(path)] as const)
     .filter((f): f is readonly [typeof f[0], string] => !!f[1])
@@ -60,8 +61,8 @@ export function JobFacts({ operation, drawingNo, compact }: { operation: Operati
       {proveOut}
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         {shown.slice(0, 4).map(([label, value]) => (
-          <span key={label} className={cn('inline-flex items-baseline gap-1 rounded-md border px-2 py-1', label === 'Drawing no.' ? 'border-blue-200 bg-blue-50' : 'bg-muted/50')}>
-            <span className="text-muted-foreground">{label}</span><b className="font-mono">{value}</b>
+          <span key={label} title={String(value)} className={cn('inline-flex max-w-[22rem] items-baseline gap-1 rounded-md border px-2 py-1', header && 'py-0.5', label === 'Drawing no.' ? 'border-blue-200 bg-blue-50' : 'bg-muted/50')}>
+            <span className="shrink-0 text-muted-foreground">{label}</span><b className="truncate font-mono">{value}</b>
           </span>
         ))}
         {files.map(([label, url]) => (
