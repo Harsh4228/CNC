@@ -575,6 +575,13 @@
       "when": 1795937727195,
       "tag": "0081_tool_insert_pockets",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1795938984257,
+      "tag": "0082_outside_keeps_kind",
+      "breakpoints": true
     }
   ]
 }
