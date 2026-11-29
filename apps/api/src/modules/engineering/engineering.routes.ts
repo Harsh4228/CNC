@@ -85,6 +85,7 @@ router.put('/drawings/dimensions/:dimId', edit, validate({ params: dimIdParams, 
 router.delete('/drawings/dimensions/:dimId', edit, validate({ params: dimIdParams, body: emptyBody }), dimension.remove)
 // Verify (AI / text / Excel rows are suggestions until a person ticks them off) and the Excel template
 router.post('/drawings/revisions/:revId/dimensions/batch', edit, validate({ params: revisionIdParams, body: dimensionBatchSchema }), dimension.saveBatch)
+router.get('/drawings/revisions/:revId/dimensions/steps', requireInternal, validate({ params: revisionIdParams, query: emptyQuery }), dimension.steps)
 router.post('/drawings/revisions/:revId/dimensions/assign', edit, validate({ params: revisionIdParams, body: assignDimensionsSchema }), dimension.assign)
 router.post('/drawings/revisions/:revId/dimensions/verify', approve, validate({ params: revisionIdParams, body: verifyDimensionsSchema }), dimension.verify)
 router.post('/drawings/revisions/:revId/dimensions/unverify', approve, validate({ params: revisionIdParams, body: unverifyDimensionsSchema }), dimension.unverify)

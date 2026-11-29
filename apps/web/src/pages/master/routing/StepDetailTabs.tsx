@@ -83,9 +83,9 @@ export function StepQualityTab({ op, readOnly, editClass, update, gauges, addGau
             {op.gauges.map((g, gi) => (
               <tr key={gi}>
                 <td className="px-2 py-1"><Input className={`h-7 text-xs ${editClass}`} value={g.parameter} onChange={e => updateGauge(gi, 'parameter', e.target.value)} placeholder="OD / ID / Length..." disabled={readOnly} /></td>
-                <td className="px-2 py-1"><Input className={`h-7 w-16 text-xs ${editClass}`} type="number" step="0.001" value={g.nominalMm ?? ''} onChange={e => updateGauge(gi, 'nominalMm', e.target.value)} disabled={readOnly} /></td>
-                <td className="px-2 py-1"><Input className={`h-7 w-14 text-xs ${editClass}`} type="number" step="0.001" value={g.tolerancePlusMm ?? ''} onChange={e => updateGauge(gi, 'tolerancePlusMm', e.target.value)} placeholder="0.02" disabled={readOnly} /></td>
-                <td className="px-2 py-1"><Input className={`h-7 w-14 text-xs ${editClass}`} type="number" step="0.001" value={g.toleranceMinusMm ?? ''} onChange={e => updateGauge(gi, 'toleranceMinusMm', e.target.value)} placeholder="0.02" disabled={readOnly} /></td>
+                <td className="px-2 py-1"><Input className={`h-7 w-24 text-xs tabular-nums ${editClass}`} type="number" step="0.001" value={g.nominalMm ?? ''} onChange={e => updateGauge(gi, 'nominalMm', e.target.value)} disabled={readOnly} /></td>
+                <td className="px-2 py-1"><Input className={`h-7 w-20 text-xs tabular-nums ${editClass}`} type="number" step="0.001" value={g.tolerancePlusMm ?? ''} onChange={e => updateGauge(gi, 'tolerancePlusMm', e.target.value)} placeholder="0.02" disabled={readOnly} /></td>
+                <td className="px-2 py-1"><Input className={`h-7 w-20 text-xs tabular-nums ${editClass}`} type="number" step="0.001" value={g.toleranceMinusMm ?? ''} onChange={e => updateGauge(gi, 'toleranceMinusMm', e.target.value)} placeholder="0.02" disabled={readOnly} /></td>
                 <td className="px-2 py-1"><Input className={`h-7 w-14 text-xs ${editClass}`} value={g.unit ?? 'mm'} onChange={e => updateGauge(gi, 'unit', e.target.value)} disabled={readOnly} /></td>
                 <td className="space-y-1 px-2 py-1">
                   {/* The instrument the drawing reading named (kept in the notes) — shown even before a gauge is picked */}

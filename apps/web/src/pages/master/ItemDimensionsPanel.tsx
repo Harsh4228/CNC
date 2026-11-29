@@ -188,7 +188,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
 
   const cellInput = (value: any, onChange: (v: string) => void, opts: { width?: string; align?: 'right'; placeholder?: string; changed?: boolean } = {}) => (
     <Input value={value ?? ''} onChange={e => onChange(e.target.value)} placeholder={opts.placeholder}
-      className={`h-7 px-1.5 text-xs ${opts.width ?? ''} ${opts.align === 'right' ? 'text-right' : ''} ${EDITABLE} ${opts.changed ? CHANGED : ''}`} />
+      className={`h-7 px-1.5 text-xs tabular-nums ${opts.width ?? 'w-full min-w-[5.5rem]'} ${opts.align === 'right' ? 'text-right' : ''} ${EDITABLE} ${opts.changed ? CHANGED : ''}`} />
   )
   const text = (v: any, align?: 'right') => <span className={`block px-1 ${align === 'right' ? 'text-right' : ''}`}>{v ?? <span className="text-muted-foreground">—</span>}</span>
 
@@ -356,11 +356,11 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                     <th className="px-2 py-1.5 font-medium">Dimension / feature</th>
                     <th className="px-2 py-1.5 font-medium">Type</th>
                     <th className="w-14 px-2 py-1.5 text-right font-medium">Qty</th>
-                    <th className="w-20 px-2 py-1.5 text-right font-medium">Nominal</th>
-                    <th className="w-20 px-2 py-1.5 text-right font-medium text-green-700" title="Tolerance, with the upper limit it gives below">Upper tol</th>
-                    <th className="w-20 px-2 py-1.5 text-right font-medium text-red-700" title="Tolerance, with the lower limit it gives below">Lower tol</th>
+                    <th className="min-w-[7rem] px-2 py-1.5 text-right font-medium">Nominal</th>
+                    <th className="min-w-[6.5rem] px-2 py-1.5 text-right font-medium text-green-700" title="Tolerance, with the upper limit it gives below">Upper tol</th>
+                    <th className="min-w-[6.5rem] px-2 py-1.5 text-right font-medium text-red-700" title="Tolerance, with the lower limit it gives below">Lower tol</th>
                     <th className="px-2 py-1.5 font-medium">Instrument</th>
-                    <th className="w-16 px-2 py-1.5 font-medium">Ra</th>
+                    <th className="min-w-[4.5rem] px-2 py-1.5 font-medium">Ra</th>
                     <th className="px-2 py-1.5 font-medium">Source</th>
                     {editing && <th className="w-8 px-2 py-1.5"></th>}
                   </tr>
@@ -417,7 +417,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                             </select>
                           ) : <Badge variant="outline" className="text-2xs">{d.dimensionType}</Badge>}
                         </td>
-                        <td className="px-2 py-1">{editable ? cellInput(valueOf(d, 'quantity'), v => setField(d, 'quantity', Math.max(1, Math.round(Number(v)) || 1)), { width: 'w-12', align: 'right', changed: changed('quantity') }) : text(d.quantity > 1 ? `${d.quantity}X` : '1', 'right')}</td>
+                        <td className="px-2 py-1">{editable ? cellInput(valueOf(d, 'quantity'), v => setField(d, 'quantity', Math.max(1, Math.round(Number(v)) || 1)), { width: 'w-14', align: 'right', changed: changed('quantity') }) : text(d.quantity > 1 ? `${d.quantity}X` : '1', 'right')}</td>
                         <td className="px-2 py-3.5 font-mono"><div className="relative">
                           {editable
                             ? cellInput(valueOf(d, 'nominalValue'), v => setField(d, 'nominalValue', v), { align: 'right', changed: changed('nominalValue'), placeholder: sizeHint(d) ?? undefined })
@@ -439,7 +439,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                           {limitLine(d, 'lower')}
                         </div></td>
                         <td className="min-w-[130px] px-2 py-1">{editable ? cellInput(valueOf(d, 'measuringInstrument'), v => setField(d, 'measuringInstrument', v), { changed: changed('measuringInstrument') }) : text(d.measuringInstrument)}</td>
-                        <td className="px-2 py-1">{editable ? cellInput(valueOf(d, 'surfaceFinishRa'), v => setField(d, 'surfaceFinishRa', v), { width: 'w-14', changed: changed('surfaceFinishRa') }) : text(d.surfaceFinishRa)}</td>
+                        <td className="px-2 py-1">{editable ? cellInput(valueOf(d, 'surfaceFinishRa'), v => setField(d, 'surfaceFinishRa', v), { width: 'w-16', changed: changed('surfaceFinishRa') }) : text(d.surfaceFinishRa)}</td>
                         <td className="px-2 py-1 text-2xs text-muted-foreground">{SOURCE_LABEL[d.source] ?? d.source}</td>
                         {editing && (
                           <td className="px-2 py-1">
@@ -477,7 +477,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                           {DIMENSION_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                         </select>
                       </td>
-                      <td className="px-2 py-1">{cellInput(r.quantity, v => setNewField(r.tempId, 'quantity', v), { width: 'w-12', align: 'right' })}</td>
+                      <td className="px-2 py-1">{cellInput(r.quantity, v => setNewField(r.tempId, 'quantity', v), { width: 'w-14', align: 'right' })}</td>
                       <td className="px-2 py-3.5"><div className="relative">
                         {cellInput(r.nominalValue, v => setNewField(r.tempId, 'nominalValue', v), { align: 'right' })}
                         <UnitSelect value={r.unit ?? mainUnit} onChange={v => setNewField(r.tempId, 'unit', v)} />
@@ -485,7 +485,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                       <td className="px-2 py-1">{cellInput(r.tolerancePlus, v => setNewField(r.tempId, 'tolerancePlus', v), { align: 'right', placeholder: '+0.1' })}</td>
                       <td className="px-2 py-1">{cellInput(r.toleranceMinus, v => setNewField(r.tempId, 'toleranceMinus', v), { align: 'right', placeholder: '-0.1' })}</td>
                       <td className="px-2 py-1">{cellInput(r.measuringInstrument, v => setNewField(r.tempId, 'measuringInstrument', v))}</td>
-                      <td className="px-2 py-1">{cellInput(r.surfaceFinishRa, v => setNewField(r.tempId, 'surfaceFinishRa', v), { width: 'w-14' })}</td>
+                      <td className="px-2 py-1">{cellInput(r.surfaceFinishRa, v => setNewField(r.tempId, 'surfaceFinishRa', v), { width: 'w-16' })}</td>
                       <td className="px-2 py-1 text-2xs text-muted-foreground">Manual</td>
                       <td className="px-2 py-1">
                         <button type="button" title="Remove this new row" className="text-muted-foreground hover:text-destructive"

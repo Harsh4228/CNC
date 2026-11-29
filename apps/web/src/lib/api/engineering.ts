@@ -92,9 +92,13 @@ export const engineeringApi = {
   createDimension: (revId: string, data: Record<string, unknown>) =>
     api.post(`/engineering/drawings/revisions/${revId}/dimensions`, data).then((r) => r.data),
   /** Several dimensions onto one routing step (null = off their step): linked and added to the step's checks */
-  assignDimensions: (revisionId: string, dimensionIds: string[], routingOperationId: string | null) =>
-    api.post(`/engineering/drawings/revisions/${revisionId}/dimensions/assign`, { dimensionIds, routingOperationId })
+  /** add: on this setup too · move: only on this setup · remove: off this setup (none = off every setup) */
+  assignDimensions: (revisionId: string, dimensionIds: string[], routingOperationId: string | null, mode: 'add' | 'move' | 'remove' = 'move') =>
+    api.post(`/engineering/drawings/revisions/${revisionId}/dimensions/assign`, { dimensionIds, routingOperationId, mode })
       .then((r) => r.data as { linked: number; checksAdded: number }),
+  /** Every setup each dimension is on: { dimensionId: routingOperationId[] } */
+  dimensionSteps: (revisionId: string) =>
+    api.get(`/engineering/drawings/revisions/${revisionId}/dimensions/steps`).then((r) => r.data as Record<string, string[]>),
   updateDimension: (dimId: string, data: Record<string, unknown>) =>
     api.put(`/engineering/drawings/dimensions/${dimId}`, data).then((r) => r.data),
   deleteDimension: (dimId: string) =>

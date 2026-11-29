@@ -7,7 +7,7 @@ import { createDimension, updateDimension, deleteDimension } from '../engineerin
 import { verifyDimensions, unverifyDimensions } from '../drawingQuality'
 import { buildDimensionTemplate, importDimensions } from '../dimensionExcel'
 import { saveDimensionBatch } from '../dimensionBatch'
-import { assignDimensions } from '../dimensionAssign'
+import { assignDimensions, dimensionSteps, type AssignMode } from '../dimensionAssign'
 
 export const dimensionController = {
   /** Entered by a person → counts as verified. */
@@ -42,10 +42,15 @@ export const dimensionController = {
   /** Routing tab: several dimensions onto one step — linked and added to its checks */
   assign: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { dimensionIds, routingOperationId } = req.body as { dimensionIds: string[]; routingOperationId: string | null }
-      const result = await assignDimensions(req.params.revId, dimensionIds, routingOperationId)
-      success(res, result, routingOperationId ? `${result.linked} dimension(s) added to the step` : `${result.linked} dimension(s) taken off their step`)
+      const { dimensionIds, routingOperationId, mode } = req.body as { dimensionIds: string[]; routingOperationId: string | null; mode?: AssignMode }
+      const result = await assignDimensions(req.params.revId, dimensionIds, routingOperationId, mode ?? 'move')
+      success(res, result)
     } catch (err) { next(err) }
+  },
+
+  /** Routing tab: every setup each dimension is on (a dimension can be checked on several) */
+  steps: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await dimensionSteps(req.params.revId)) } catch (err) { next(err) }
   },
 
   verify: async (req: Request, res: Response, next: NextFunction) => {

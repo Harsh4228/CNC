@@ -4,7 +4,7 @@
  *                        dimensions verified) → review → confirm replaces the routing steps
  *   DimensionLinksCard — which operation makes / checks each dimension (feeds inspection plans and NC programs)
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle, ChevronDown, ChevronUp, Link2, MessageSquare, PanelRightOpen, Sparkles } from 'lucide-react'
 import { FloatingWindow } from '@/components/shared/FloatingWindow'
@@ -190,13 +190,17 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
 }
 
 /** Which operation makes each dimension of the primary drawing (set by the AI plan; adjust here). */
-/** Where the "Dimensions → operations" list sits on the Routing tab — remembered on this device */
+/** Where the "Dimensions → operations" list sits on the Routing tab. Show / Hide is remembered on this device; the
+ *  window beside the setups is not — it opens when asked and closes by itself when editing ends. */
 export type LinksPlace = 'closed' | 'open' | 'window'
 export function useLinksPlace() {
   const [place, setPlace] = useState<LinksPlace>(() => {
-    try { const v = localStorage.getItem('routing-dimension-links-place'); return v === 'open' || v === 'window' ? v : 'closed' } catch { return 'closed' }
+    try { return localStorage.getItem('routing-dimension-links-place') === 'open' ? 'open' : 'closed' } catch { return 'closed' }
   })
-  const choose = (p: LinksPlace) => { setPlace(p); try { localStorage.setItem('routing-dimension-links-place', p) } catch { /* not kept */ } }
+  const choose = (p: LinksPlace) => {
+    setPlace(p)
+    if (p !== 'window') { try { localStorage.setItem('routing-dimension-links-place', p) } catch { /* not kept */ } }
+  }
   return [place, choose] as const
 }
 
@@ -210,34 +214,49 @@ export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace }: { i
     enabled: !!revId,
     retry: false,
   })
+  // Every setup each dimension is on — asked again whenever the setups change (one deleted takes its links along)
+  const opKey = ops.map(o => o.id).join(',')
+  const { data: stepsOf = {} } = useQuery({
+    queryKey: ['dimension-steps', revId, opKey],
+    queryFn: () => engineeringApi.dimensionSteps(revId!),
+    enabled: !!revId,
+  })
   const dims: any[] = [...(ext?.dimensions ?? [])].sort((a, b) =>
     String(a.balloonNo ?? '~').localeCompare(String(b.balloonNo ?? '~'), undefined, { numeric: true }))
 
-  // Edit: tick dimensions, pick the setup, "Add" — they are linked and become that step's checks
+  // Edit: tick dimensions, pick the setup, "Add" — they become that setup's checks (also when on another setup)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [target, setTarget] = useState('')
   const [show, setShow] = useState<string>('ALL') // ALL | NONE (not linked) | a step id
   const [tall, setTall] = useState(false)
 
+  // The window beside the setups belongs to editing: it closes by itself when editing ends (saved or cancelled)
+  useEffect(() => {
+    if (!editing && place === 'window') onPlace?.('closed')
+  }, [editing]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const assign = useMutation({
-    mutationFn: ({ ids, opId }: { ids: string[]; opId: string | null }) => engineeringApi.assignDimensions(revId!, ids, opId),
+    mutationFn: ({ ids, opId, mode }: { ids: string[]; opId: string | null; mode: 'add' | 'remove' }) => engineeringApi.assignDimensions(revId!, ids, opId, mode),
     onSuccess: (r, v) => {
       qc.invalidateQueries({ queryKey: ['item-dimensions', revId] })
+      qc.invalidateQueries({ queryKey: ['dimension-steps', revId] })
       qc.invalidateQueries({ queryKey: ['routing-full-bulk'] })
       setPicked(new Set())
       const op = ops.find(o => o.id === v.opId)
+      const n = `${r.linked} dimension${r.linked === 1 ? '' : 's'}`
       toast({
-        title: op ? `${r.linked} dimension${r.linked === 1 ? '' : 's'} added to Op ${op.sequence}` : `${r.linked} dimension${r.linked === 1 ? '' : 's'} taken off their step`,
-        description: op ? `${r.checksAdded} check${r.checksAdded === 1 ? '' : 's'} added to its Quality tab.` : undefined,
+        title: v.mode === 'add' ? `${n} added to Op ${op?.sequence}` : op ? `${n} taken off Op ${op.sequence}` : `${n} taken off every setup`,
+        description: v.mode === 'add' ? `${r.checksAdded} check${r.checksAdded === 1 ? '' : 's'} added to its Quality tab.` : undefined,
       })
     },
     onError: (e) => toast({ title: 'Could not link', description: errMsg(e), variant: 'destructive' }),
   })
 
   if (!revId || !dims.length || !ops.length) return null
-  const linked = dims.filter(d => d.routingOperationId).length
+  const on = (d: any): string[] => (stepsOf[d.id] ?? (d.routingOperationId ? [d.routingOperationId] : [])).filter((id: string) => ops.some(o => o.id === id))
+  const linked = dims.filter(d => on(d).length).length
   const opLabel = (o: any) => `Op ${o.sequence} — ${o.operation?.name ?? '?'}${o.machineType ? ` (${o.machineType})` : ''}`
-  const shown = dims.filter(d => show === 'ALL' || (show === 'NONE' ? !d.routingOperationId : d.routingOperationId === show))
+  const shown = dims.filter(d => show === 'ALL' || (show === 'NONE' ? !on(d).length : on(d).includes(show)))
   const allShownPicked = shown.length > 0 && shown.every(d => picked.has(d.id))
   const toggle = (id: string) => setPicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const toggleAll = () => setPicked(prev => {
@@ -245,15 +264,18 @@ export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace }: { i
     for (const d of shown) { if (allShownPicked) n.delete(d.id); else n.add(d.id) }
     return n
   })
-  const countOn = (id: string) => dims.filter(d => d.routingOperationId === id).length
+  const countOn = (id: string) => dims.filter(d => on(d).includes(id)).length
+  const opsByStep = [...ops].sort((a, b) => a.sequence - b.sequence)
 
   // Like the drawing on the Dimensions tab: a small bar on top of the routing — "Open beside" (a window you move
-  // and size next to the setups) or "Show" (the list right here)
+  // and size next to the setups, while editing) or "Show" (the list right here)
   const placeButtons = onPlace && (
     <span className="flex items-center gap-1">
-      <Button size="sm" variant={place === 'window' ? 'default' : 'outline'} className="h-7 text-xs" onClick={() => onPlace(place === 'window' ? 'closed' : 'window')}>
-        <PanelRightOpen className="mr-1 h-3.5 w-3.5" />{place === 'window' ? 'Close window' : 'Open beside'}
-      </Button>
+      {editing && (
+        <Button size="sm" variant={place === 'window' ? 'default' : 'outline'} className="h-7 text-xs" onClick={() => onPlace(place === 'window' ? 'closed' : 'window')}>
+          <PanelRightOpen className="mr-1 h-3.5 w-3.5" />{place === 'window' ? 'Close window' : 'Open beside'}
+        </Button>
+      )}
       {place !== 'window' && (
         <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => onPlace(place === 'open' ? 'closed' : 'open')}>
           {place === 'open' ? <><ChevronUp className="mr-1 h-3.5 w-3.5" />Hide</> : <><ChevronDown className="mr-1 h-3.5 w-3.5" />Show</>}
@@ -270,7 +292,7 @@ export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace }: { i
           <select value={show} onChange={e => setShow(e.target.value)} className="h-7 rounded-md border bg-background px-1 text-xs" title="Which dimensions to show">
             <option value="ALL">All dimensions ({dims.length})</option>
             <option value="NONE">Not linked ({dims.length - linked})</option>
-            {ops.map(o => <option key={o.id} value={o.id}>{opLabel(o)} ({countOn(o.id)})</option>)}
+            {opsByStep.map(o => <option key={o.id} value={o.id}>{opLabel(o)} ({countOn(o.id)})</option>)}
           </select>
         )}
         {place === 'open' && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setTall(v => !v)}>{tall ? 'Shorter list' : 'Show all rows'}</Button>}
@@ -288,27 +310,26 @@ export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace }: { i
         {editing && (
           <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs">
             <span className="font-medium">{picked.size ? `${picked.size} ticked —` : 'Tick dimensions below, then'}</span>
-            <span className="text-muted-foreground">add to</span>
             <select value={target} onChange={e => setTarget(e.target.value)} className={`h-7 max-w-[260px] rounded-md border px-1 text-xs ${EDITABLE}`}>
               <option value="">— choose the setup —</option>
-              {ops.map(o => <option key={o.id} value={o.id}>{opLabel(o)}</option>)}
+              {opsByStep.map(o => <option key={o.id} value={o.id}>{opLabel(o)}</option>)}
             </select>
             <Button size="sm" className="h-7 text-xs" disabled={!picked.size || !target || assign.isPending}
-              onClick={() => assign.mutate({ ids: [...picked], opId: target })}>
+              onClick={() => assign.mutate({ ids: [...picked], opId: target, mode: 'add' })}>
               Add {picked.size || ''} to setup
             </Button>
             <Button size="sm" variant="outline" className="h-7 text-xs" disabled={!picked.size || assign.isPending}
-              onClick={() => assign.mutate({ ids: [...picked], opId: null })}>
-              Take off their setup
+              onClick={() => assign.mutate({ ids: [...picked], opId: target || null, mode: 'remove' })}>
+              {target ? 'Take off this setup' : 'Take off every setup'}
             </Button>
-            <span className="text-muted-foreground">Each one becomes a check on that setup's Quality tab (limits, gauge, how often).</span>
+            <span className="text-muted-foreground">A dimension can be on several setups; each one gets the check on its Quality tab.</span>
           </div>
         )}
       </CardHeader>
       <CardContent className="p-0">
         <div className={place === 'window' ? '' : tall ? '' : 'max-h-96 overflow-auto'}>
           <table className="w-full text-xs">
-            <thead className="sticky top-0 bg-muted"><tr className="text-left text-muted-foreground">
+            <thead className="sticky top-0 z-10 bg-muted"><tr className="text-left text-muted-foreground">
               {editing && (
                 <th className="w-8 px-3 py-1.5">
                   <input type="checkbox" checked={allShownPicked} onChange={toggleAll} title="Tick every dimension shown" />
@@ -321,25 +342,37 @@ export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace }: { i
             </tr></thead>
             <tbody className="divide-y">
               {shown.map(d => {
-                const op = ops.find(o => o.id === d.routingOperationId)
+                const steps = opsByStep.filter(o => on(d).includes(o.id))
+                const free = opsByStep.filter(o => !on(d).includes(o.id))
                 return (
                   <tr key={d.id} className={`${picked.has(d.id) ? 'bg-primary/5' : d.isCritical ? 'bg-amber-50/40' : ''} ${editing ? 'cursor-pointer' : ''}`}
-                    onClick={editing ? (e) => { if (!(e.target as HTMLElement).closest('select,input')) toggle(d.id) } : undefined}>
+                    onClick={editing ? (e) => { if (!(e.target as HTMLElement).closest('select,input,button')) toggle(d.id) } : undefined}>
                     {editing && <td className="px-3 py-1.5"><input type="checkbox" checked={picked.has(d.id)} onChange={() => toggle(d.id)} /></td>}
-                    <td className="px-3 py-1.5 font-mono font-semibold">{d.balloonNo ?? '—'}{d.isCritical && <span className="ml-1 text-amber-500">★</span>}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 font-mono font-semibold">{d.balloonNo ?? '—'}{d.isCritical && <span className="ml-1 text-amber-500">★</span>}</td>
                     <td className="px-3 py-1.5">{d.dimensionName}</td>
-                    <td className="px-3 py-1.5 font-mono">{d.nominalValue ?? ''} {d.toleranceText ?? ''}{d.unit && d.unit !== 'mm' ? <span className="ml-1 text-muted-foreground">{d.unit}</span> : null}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 font-mono">{d.nominalValue ?? ''} {d.toleranceText ?? ''}{d.unit && d.unit !== 'mm' ? <span className="ml-1 text-muted-foreground">{d.unit}</span> : null}</td>
                     <td className="px-3 py-1.5">
-                      {editing ? (
-                        <select value={d.routingOperationId ?? ''} disabled={assign.isPending}
-                          onChange={e => assign.mutate({ ids: [d.id], opId: e.target.value || null })}
-                          className={`h-7 max-w-[240px] rounded-md border px-1 text-xs ${EDITABLE}`}>
-                          <option value="">— not linked —</option>
-                          {ops.map(o => <option key={o.id} value={o.id}>{opLabel(o)}</option>)}
-                        </select>
-                      ) : op
-                        ? <span>Op {op.sequence} — {op.operation?.name ?? '?'}</span>
-                        : <span className="text-amber-700">not linked</span>}
+                      <div className="flex flex-wrap items-center gap-1">
+                        {steps.map(o => (
+                          <span key={o.id} className="inline-flex items-center gap-1 rounded border bg-background px-1.5 py-0.5 whitespace-nowrap" title={opLabel(o)}>
+                            Op {o.sequence}<span className="max-w-[9rem] truncate text-muted-foreground">{o.operation?.name ?? ''}</span>
+                            {editing && (
+                              <button type="button" disabled={assign.isPending} aria-label={`Take off Op ${o.sequence}`}
+                                onClick={() => assign.mutate({ ids: [d.id], opId: o.id, mode: 'remove' })}
+                                className="ml-0.5 rounded px-0.5 text-muted-foreground hover:bg-red-50 hover:text-red-600">×</button>
+                            )}
+                          </span>
+                        ))}
+                        {!steps.length && !editing && <span className="text-amber-700">not linked</span>}
+                        {editing && free.length > 0 && (
+                          <select value="" disabled={assign.isPending}
+                            onChange={e => { if (e.target.value) assign.mutate({ ids: [d.id], opId: e.target.value, mode: 'add' }) }}
+                            className={`h-6 max-w-[9rem] rounded-md border px-1 text-xs ${EDITABLE}`}>
+                            <option value="">{steps.length ? '+ setup' : '— not linked — add'}</option>
+                            {free.map(o => <option key={o.id} value={o.id}>{opLabel(o)}</option>)}
+                          </select>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 )
@@ -351,7 +384,7 @@ export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace }: { i
       </CardContent>
     </>
   )
-  if (place === 'window') {
+  if (place === 'window' && editing) {
     return (
       <>
         {bar}
@@ -361,6 +394,6 @@ export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace }: { i
       </>
     )
   }
-  if (place === 'closed') return bar
+  if (place !== 'open') return bar
   return <Card>{body}</Card>
 }
