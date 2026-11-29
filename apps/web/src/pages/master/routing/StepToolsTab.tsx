@@ -36,7 +36,7 @@ const costText = (line: OperationTool, tool?: Tool, insert?: CuttingInsert): str
       const life = (insert ? null : line.expectedLifePieces) || tool.totalLife
       const cost = toolCostPerPiece(tool.costPerUnit, life, line.quantity)
       if (cost === null) { complete = false; parts.push(`Tool ${blank(tool.costPerUnit) ? 'no price' : formatCurrency(Number(tool.costPerUnit))}: enter how many pieces it lasts (Pcs column, or Life in the tool master)`) }
-      else { total += cost; parts.push(`Tool ${formatCurrency(Number(tool.costPerUnit))} ÷ ${Number(life)} pcs = ${formatCurrency(cost)}`) }
+      else { total += cost; parts.push(`Tool ${formatCurrency(Number(tool.costPerUnit))} ÷ ${Number(life)} pcs${insert || !line.expectedLifePieces ? ' (tool life in the tool master)' : ''} = ${formatCurrency(cost)}`) }
     } else {
       parts.push(`Tool holder = ${formatCurrency(0)} (type its ₹ price on this setup to charge it)`)
     }
