@@ -136,6 +136,11 @@ export function DataTable<TData, TValue = unknown>({
   }, [query, serverQuery, onQueryChange, onPageChange])
 
   React.useEffect(() => { setSearchValue(query.search) }, [query.search])
+  // Opened from the top bar search (…?q=GRN-0012): the list starts searched for it
+  React.useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('q')
+    if (q) setSearchValue(q)
+  }, [])
   React.useEffect(() => {
     if (searchValue === query.search) return
     const timer = setTimeout(() => {

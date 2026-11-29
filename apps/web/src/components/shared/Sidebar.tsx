@@ -233,6 +233,12 @@ const navGroups: NavGroup[] = [
   },
 ]
 
+/** Every screen of the menu, flat (the top bar search lists them as "Pages") */
+export const navPages = (): { label: string; group: string; href: string; module?: string; icon: React.ElementType }[] =>
+  navGroups.flatMap(g => g.items.flatMap(item => item.children
+    ? item.children.filter(c => c.href).map(c => ({ label: c.label, group: item.label, href: c.href ?? '', module: c.module ?? item.module, icon: c.icon }))
+    : item.href ? [{ label: item.label, group: g.label, href: item.href, module: item.module, icon: item.icon }] : []))
+
 /* ── NavItem ─────────────────────────────────────────── */
 function activeGroupForPath(pathname: string) {
   return navGroups.flatMap((group) => group.items).find((item) =>

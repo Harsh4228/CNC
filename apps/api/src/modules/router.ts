@@ -26,6 +26,7 @@ import portalRoutes from './portal/portal.routes'
 import adminRoutes from './admin/admin.routes'
 import accessRoutes from './access/access.routes'
 import reportsRoutes from './reports/reports.routes'
+import searchRoutes from './search/search.routes'
 import platformRoutes from '@/platform/platform.routes'
 import { connectorRoutes, machineConnectRoutes } from './machineConnect/machineConnect.routes'
 import machineStateRoutes from './machineState/machineState.routes'
@@ -85,6 +86,8 @@ router.use('/dashboard', ...staff, dashboardRoutes)
 // Reports: OEE per machine-day and drill-down to the entries behind every number
 router.use('/reports', ...staff, reportsRoutes)
 router.use('/notifications', ...staff, notificationsRoutes)
+// Top bar search (Ctrl+K): any record by number, code or name, limited to what the role may open
+router.use('/search', ...staff, searchRoutes)
 
 // Customer portal (has its own auth)
 router.use('/portal', requireModule('portal'), portalRoutes)

@@ -661,6 +661,9 @@ exports[`routes of every module stay the same 1`] = `
     "GET /sales  handlers=3",
     "POST /sales  handlers=3",
   ],
+  "search/search.routes.ts": [
+    "GET /  handlers=2",
+  ],
   "shopfloor/shopfloor.routes.ts": [
     "GET /my-queue  handlers=3",
     "GET /tasks/:id  handlers=3",

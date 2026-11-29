@@ -3,6 +3,15 @@ import api, { uploadPhoto } from './client'
 import type { WorkTimer } from '@/types/production'
 import type { StopReason } from '@/types/production'
 
+// ─── Top bar search (Ctrl+K) ─────────────────────────────────────────────────
+
+export interface SearchHit { kind: string; id: string; title: string; subtitle: string | null; status: string | null; href: string }
+
+export const searchApi = {
+  search: (q: string, signal?: AbortSignal): Promise<{ q: string; hits: SearchHit[] }> =>
+    api.get('/search', { params: { q }, signal }).then((r) => r.data),
+}
+
 // ─── Notifications ────────────────────────────────────────────────────────────
 
 export const notificationsApi = {

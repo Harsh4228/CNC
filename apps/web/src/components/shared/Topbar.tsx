@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useNotificationsStore } from '@/stores/notifications.store'
 import { cn, getFileUrl, getInitials, formatDateTime } from '@/lib/utils'
 import { notificationsApi } from '@/lib/api'
+import { GlobalSearch } from './GlobalSearch'
 
 interface TopbarProps {
   onMenuToggle: () => void
@@ -60,6 +61,7 @@ export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps
         >
           <Menu className="h-5 w-5" />
         </Button>
+        <GlobalSearch />
       </div>
 
       <div className="flex items-center gap-2">
