@@ -55,7 +55,7 @@ interface LedgerRow {
 type Action = 'receive' | 'issue' | 'count' | 'settings' | 'history'
 
 const TXN_LABEL: Record<string, string> = {
-  OPENING: 'Opening', RECEIPT: 'Received', ISSUE: 'Issued', RETURN: 'Returned', ADJUSTMENT: 'Adjusted', COUNT: 'Counted', SCRAP: 'Scrapped',
+  OPENING: 'Opening', RECEIPT: 'Received', ISSUE: 'Issued', RETURN: 'Returned', ADJUSTMENT: 'Adjusted', COUNT: 'Counted', SCRAP: 'Rejected / scrapped',
 }
 
 /** Tool Room → Tooling Stock: every tool and insert, what is on the shelf, and every movement of it. */

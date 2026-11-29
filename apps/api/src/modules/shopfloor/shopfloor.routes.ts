@@ -20,7 +20,7 @@ import { getStopReasons } from './stopReasons'
 import { emptyObject } from '@/utils/validation'
 import {
   taskParams, actorBody, takeTaskBody, startTaskBody, pauseTaskBody, completeTaskBody, startPiecesBody,
-  completePiecesBody, requestFirstOffBody, taskActivityBody, taskStopActivityBody,
+  completePiecesBody, changePieceResultBody, requestFirstOffBody, taskActivityBody, taskStopActivityBody,
 } from '@/modules/production/tasks.validation'
 import { z } from 'zod'
 import { uuid } from '@/utils/validation'
@@ -32,6 +32,7 @@ import { claimPiece, claimsOf, releasePieces } from './pieceClaims'
 import { db } from '@/config/database'
 import { employees, users } from '@/db/schema'
 import { eq } from 'drizzle-orm'
+import { rejectTooling, taskTooling, TOOLING_REJECT_REASONS } from './toolingReject'
 
 const router = Router()
 
@@ -58,6 +59,9 @@ router.post('/tasks/:id/resume', operate, task(actorBody), taskController.resume
 router.post('/tasks/:id/complete', operate, task(completeTaskBody), taskController.complete)
 router.post('/tasks/:id/pieces/start', operate, task(startPiecesBody), taskController.startPieces)
 router.post('/tasks/:id/pieces/complete', operate, task(completePiecesBody), taskController.completePieces)
+// A booked piece found bad later (or good after all): OK ⇄ rejected while it has not moved on
+router.post('/tasks/:id/pieces/:pieceId/result', operate,
+  validate({ params: z.object({ id: uuid, pieceId: uuid }), body: changePieceResultBody }), idempotent, taskController.changePieceResult)
 // A setter / programmer approves his own first piece / setting (readings measured, all in limits)
 router.post('/tasks/:id/first-off/self-approve', requirePermission('shopfloor.approve_own_setup'),
   validate({ params: taskParams, body: z.object({ pieceId: uuid.nullable().optional() }) }), async (req, res, next) => {
@@ -107,6 +111,21 @@ router.post('/tasks/:id/pieces/:pieceId/measurements', requirePermission('shopfl
       success(res, await saveTaskMeasurements(req.params.id, req.params.pieceId, req.body.rows, userId, req.body.expectedMeasuredAt), 'Readings saved')
     } catch (err) { next(err) }
   })
+// Broken / worn-out tools and inserts from the job screen: taken off the tool crib stock (toolingReject.ts)
+router.get('/tasks/:id/tooling', operate, validate({ params: taskParams, query: z.object({ q: z.string().trim().max(50).optional() }) }), async (req, res, next) => {
+  try { success(res, await taskTooling(req.params.id, req.query.q as string | undefined)) } catch (err) { next(err) }
+})
+router.post('/tasks/:id/tooling-reject', operate, validate({ params: taskParams, body: z.object({
+  lines: z.array(z.object({ kind: z.enum(['tool', 'insert']), id: uuid, qty: z.number().int().min(1).max(999) })).min(1).max(20),
+  reason: z.enum(TOOLING_REJECT_REASONS),
+  note: z.string().trim().max(200).nullable().optional(),
+}) }), idempotent, async (req, res, next) => {
+  try {
+    const userId = req.user?.userId
+    if (!userId) throw new AppError('Sign in first', 401)
+    success(res, await rejectTooling(req.params.id, req.body, userId), 'Taken off stock')
+  } catch (err) { next(err) }
+})
 router.post('/tasks/:id/first-off/request', operate, task(requestFirstOffBody), taskController.requestFirstOff)
 // The first N pieces of a task (trial batch) are made: send them for setting approval
 router.post('/tasks/:id/trial/send', operate, task(actorBody), taskController.sendTrial)

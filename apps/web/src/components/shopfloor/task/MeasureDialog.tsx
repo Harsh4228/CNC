@@ -31,7 +31,7 @@ const judge = (d: Dim, v: string): 'OK' | 'NG' | null => {
 const limitText = (d: Dim) =>
   d.lower != null && d.upper != null ? `${fmt(d.lower)} – ${fmt(d.upper)}` : d.lower != null ? `min ${fmt(d.lower)}` : d.upper != null ? `max ${fmt(d.upper)}` : 'no limits'
 
-export function MeasureDialog({ taskId, open, onOpenChange, pieceId: startPiece, canRecord, onOk, onReject, onRework, canSelfApprove, setupOpen, onSelfApproved, pieceStates }: {
+export function MeasureDialog({ taskId, open, onOpenChange, pieceId: startPiece, canRecord, onOk, onReject, onRework, onChangeResult, canSelfApprove, setupOpen, onSelfApproved, pieceStates }: {
   taskId: string
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -42,6 +42,8 @@ export function MeasureDialog({ taskId, open, onOpenChange, pieceId: startPiece,
   onOk: (pieceId: string) => void
   onReject: (pieceId: string, reason: string) => void
   onRework: (pieceId: string, reason: string) => void
+  /** A piece already OK / rejected here: change it (found bad later, or good after all) */
+  onChangeResult?: (pieceId: string, result: 'OK' | 'REJECTED', reason?: string) => void
   /** Setter / programmer: may approve the setting himself once the setting pieces are in limits */
   canSelfApprove?: boolean
   /** The setting is not approved yet (first-off / trial pending) */
@@ -281,9 +283,29 @@ export function MeasureDialog({ taskId, open, onOpenChange, pieceId: startPiece,
 
               {/* Already finished: nothing to ask */}
               {piece && pieceState && FINISHED.includes(pieceState) ? (
-                <div className={cn('flex items-center gap-2 rounded-xl border-2 p-3 font-bold', pieceState === 'OK' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-red-300 bg-red-50 text-red-700')}>
-                  {pieceState === 'OK' ? <Check className="h-5 w-5" /> : <X className="h-5 w-5" />}
-                  Piece {piece.pieceNo} is {pieceState === 'OK' ? 'OK' : 'rejected'}{dirty ? ' — save to correct its readings' : ''}
+                <div className={cn('space-y-2 rounded-xl border-2 p-3', pieceState === 'OK' ? 'border-emerald-300 bg-emerald-50' : 'border-red-300 bg-red-50')}>
+                  <p className={cn('flex items-center gap-2 font-bold', pieceState === 'OK' ? 'text-emerald-800' : 'text-red-700')}>
+                    {pieceState === 'OK' ? <Check className="h-5 w-5" /> : <X className="h-5 w-5" />}
+                    Piece {piece.pieceNo} is {pieceState === 'OK' ? 'OK' : 'rejected'}{dirty ? ' — save to correct its readings' : ''}
+                  </p>
+                  {/* Change it: found bad later (out of limits, damaged) or good after all */}
+                  {canRecord && onChangeResult && pieceState === 'OK' && (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {[...(result?.result === 'NG' ? [reason] : []), ...BAD_REASONS].map((r) => (
+                          <button key={r} type="button" onClick={() => setBadReason(r)}
+                            className={cn('h-9 max-w-full truncate rounded-lg border px-3 text-sm font-semibold', badReason === r ? 'border-red-600 bg-red-600 text-white' : 'bg-background hover:bg-muted')}>{r}</button>
+                        ))}
+                      </div>
+                      <button type="button" disabled={!badReason} onClick={() => { onChangeResult(piece.id, 'REJECTED', badReason.slice(0, 100)); setBadReason('') }}
+                        className="flex h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-red-600 font-bold text-white disabled:opacity-30"><X className="h-5 w-5" />Reject piece {piece.pieceNo} now</button>
+                    </div>
+                  )}
+                  {canRecord && onChangeResult && pieceState === 'REJECTED' && (
+                    <button type="button" disabled={result?.result === 'NG' || dirty} onClick={() => onChangeResult(piece.id, 'OK')}
+                      title={result?.result === 'NG' ? 'Readings are out of limits — measure again first' : undefined}
+                      className="flex h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-30"><Check className="h-5 w-5" />Make piece {piece.pieceNo} OK</button>
+                  )}
                 </div>
               ) : /* After saving (or saved before): record the piece */ result ? (
                 <div className={cn('rounded-xl border-2 p-3', result.result === 'OK' ? 'border-emerald-300 bg-emerald-50' : 'border-red-300 bg-red-50')}>
@@ -296,10 +318,7 @@ export function MeasureDialog({ taskId, open, onOpenChange, pieceId: startPiece,
                       <Check className="h-5 w-5" />{approve.isPending ? 'Approving…' : 'Approve setting myself (setter)'}
                     </button>
                   )}
-                  {FINISHED.includes(pieceState ?? '') ? (
-                    // Measured after +1 (or later): the readings are saved; the piece's result is already booked
-                    <p className="mt-1 text-xs text-muted-foreground">Readings saved — piece {piece.pieceNo} is already recorded ({String(pieceState).replace(/_/g, ' ').toLowerCase()}).</p>
-                  ) : canRecord ? (
+                  {canRecord ? (
                     <div className="mt-2 grid grid-cols-3 gap-2">
                       <button type="button" onClick={() => done(() => onOk(piece.id))} disabled={result.result !== 'OK'}
                         className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-30"><Check className="h-5 w-5" />Piece OK</button>

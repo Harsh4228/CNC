@@ -452,3 +452,11 @@ export interface WorkTimer {
   color: 'violet' | 'sky' | 'emerald' | 'teal' | 'amber' | 'orange' | 'rose' | 'slate' | 'indigo' | 'lime'
   active: boolean
 }
+
+// ── Tools / inserts rejected on the job screen (api: shopfloor/toolingReject.ts) ──
+export type ToolingKind = 'tool' | 'insert'
+export interface ToolingOption { kind: ToolingKind; id: string; code: string; name: string; stock: number; onStep: boolean }
+export interface TaskTooling { step: ToolingOption[]; results: ToolingOption[] }
+export type ToolingRejectReason = 'Broken' | 'Worn out' | 'Chipped' | 'Wrong grade' | 'Other'
+export interface ToolingRejectInput { lines: { kind: ToolingKind; id: string; qty: number }[]; reason: ToolingRejectReason; note?: string | null }
+export interface ToolingRejectLine { kind: ToolingKind; id: string; code: string; qty: number; balance: number }

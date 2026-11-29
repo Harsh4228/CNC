@@ -1,7 +1,7 @@
 // API calls: Operator tablet (shop floor). Import from '@/lib/api', not from this file.
 import { serverNow } from '@/lib/serverClock'
 import api from './client'
-import type { MeasureSheet, WorkTimer } from '@/types/production'
+import type { MeasureSheet, TaskTooling, ToolingRejectInput, ToolingRejectLine, WorkTimer } from '@/types/production'
 import type { ActivityType, JobPieces, JobTimeline } from '@/types'
 import type {
   MyQueue,
@@ -90,6 +90,12 @@ export const shopfloorApi = {
   /** Measuring on the tablet: this setup's dimensions with limits, readings so far, which pieces are setting pieces */
   getMeasureSheet: (taskId: string): Promise<MeasureSheet> =>
     api.get(`/shopfloor/tasks/${taskId}/measure-sheet`).then((r) => r.data),
+  /** Tools / inserts to offer in "Tool / insert rejected": this step's first; q searches every active one */
+  getTaskTooling: (taskId: string, q?: string): Promise<TaskTooling> =>
+    api.get(`/shopfloor/tasks/${taskId}/tooling`, { params: q ? { q } : undefined }).then((r) => r.data),
+  /** Broken / worn-out tools and inserts: taken off the tool crib stock. key = one per save, so a retry is not counted twice */
+  rejectTooling: (taskId: string, data: ToolingRejectInput, key: string): Promise<ToolingRejectLine[]> =>
+    api.post(`/shopfloor/tasks/${taskId}/tooling-reject`, data, { headers: { 'Idempotency-Key': key } }).then((r) => r.data),
   /** expectedMeasuredAt: the piece's last save the screen showed — someone else saving in between is refused (409) */
   saveTaskMeasurements: (taskId: string, pieceId: string, rows: { dimensionId: string; measured?: number | null; measuredText?: string | null }[], expectedMeasuredAt?: string | null): Promise<{ result: 'OK' | 'NG'; outOfLimits: string[]; setting: boolean }> =>
     api.post(`/shopfloor/tasks/${taskId}/pieces/${pieceId}/measurements`, { rows, expectedMeasuredAt: expectedMeasuredAt ?? null }).then((r) => r.data),
@@ -102,6 +108,9 @@ export const shopfloorApi = {
   /** startFirst: pieces not started yet are started and recorded in the same request */
   completeTaskPieces: (taskId: string, data: { pieceIds: string[]; result: PieceResult; reason?: string | null; notes?: string; operatorId?: string; startFirst?: boolean }): Promise<PieceResultResponse | Queued> =>
     sendOperatorAction<PieceResultResponse>(`/shopfloor/tasks/${taskId}/pieces/complete`, { ...data, clientAt: new Date(serverNow()).toISOString() }, { label: `${data.pieceIds.length} piece${data.pieceIds.length === 1 ? '' : 's'} ${data.result}`, taskId }),
+  /** A piece already OK / rejected at this task: change its result (OK ⇄ rejected) */
+  changePieceResult: (taskId: string, pieceId: string, data: { result: 'OK' | 'REJECTED'; reason?: string | null; notes?: string }): Promise<{ changed: number; pieceNo: number; result: string; ncrNo: string | null } | Queued> =>
+    sendOperatorAction(`/shopfloor/tasks/${taskId}/pieces/${pieceId}/result`, data, { label: `Piece ${data.result === 'OK' ? 'OK' : 'rejected'}`, taskId }),
   /** The first N pieces (trial batch) are made: send them for setting approval */
   sendTrial: (taskId: string, operatorId?: string): Promise<{ id: string; taskNo: string; settingApprovalId: string; approvalNo: string; qty: number }> =>
     api.post(`/shopfloor/tasks/${taskId}/trial/send`, { operatorId }).then((r) => r.data),

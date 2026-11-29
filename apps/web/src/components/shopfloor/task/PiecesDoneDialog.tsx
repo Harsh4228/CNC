@@ -2,7 +2,7 @@
 // several), then Done: they are recorded OK. Pieces already done show green; pieces not reached yet show grey.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useHotkeys } from '@/hooks/useHotkeys'
-import { Check } from 'lucide-react'
+import { X, Check } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import type { TaskPiece } from '@/types/production'
@@ -10,7 +10,7 @@ import { usePieceClaims } from './pieceClaims'
 
 const CAN_DO: TaskPiece['state'][] = ['READY', 'IN_PROCESS', 'REWORK']
 
-export function PiecesDoneDialog({ open, onOpenChange, pieces, pending, onSave, taskId }: {
+export function PiecesDoneDialog({ open, onOpenChange, pieces, pending, onSave, onReject, taskId }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Every piece of the task */
@@ -18,6 +18,8 @@ export function PiecesDoneDialog({ open, onOpenChange, pieces, pending, onSave, 
   pending?: boolean
   /** The pieces picked as done */
   onSave: (pieceIds: string[]) => void
+  /** The picked pieces are bad: asks the reason, then rejects them */
+  onReject?: (pieceIds: string[]) => void
   /** For the live "in use by …" of pieces other operators have open */
   taskId?: string
 }) {
@@ -83,9 +85,15 @@ export function PiecesDoneDialog({ open, onOpenChange, pieces, pending, onSave, 
           {!list.length && <p className="py-8 text-center text-muted-foreground">No pieces in this job.</p>}
         </div>
         {/* Always visible at the bottom */}
-        <div className="grid shrink-0 grid-cols-[1fr_2fr] gap-2 border-t bg-muted/30 p-3">
+        <div className={cn('grid shrink-0 gap-2 border-t bg-muted/30 p-3', onReject ? 'grid-cols-[1fr_1fr_2fr]' : 'grid-cols-[1fr_2fr]')}>
           <button type="button" onClick={() => onOpenChange(false)}
             className="h-14 rounded-xl border bg-background text-base font-bold text-muted-foreground active:scale-[0.99]">Cancel</button>
+          {onReject && (
+            <button type="button" disabled={!picked.size || pending} onClick={() => onReject([...picked])}
+              className="flex h-14 items-center justify-center gap-1.5 rounded-xl border-2 border-red-500 bg-background text-base font-bold text-red-700 active:scale-[0.99] disabled:opacity-40">
+              <X className="h-5 w-5" />Reject
+            </button>
+          )}
           <button type="button" disabled={!picked.size || pending} onClick={() => onSave([...picked])}
             className="flex h-14 flex-col items-center justify-center rounded-xl bg-emerald-600 font-black text-white shadow active:scale-[0.99] disabled:opacity-40">
             <span className="flex items-center gap-1.5 text-lg leading-none"><Check className="h-5 w-5" />{pending ? 'Saving…' : 'Done'}</span>

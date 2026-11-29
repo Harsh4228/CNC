@@ -116,6 +116,13 @@ export const completePiecesBody = z.object({
   reason: z.string().trim().max(100).optional().nullable(),
   notes: optText(1000).optional(),
 })
+/** A booked piece's result changed afterwards: OK → rejected or rejected → OK */
+export const changePieceResultBody = z.object({
+  ...actor,
+  result: z.enum(['OK', 'REJECTED']),
+  reason: z.string().trim().max(100).optional().nullable(),
+  notes: optText(500).optional(),
+})
 export const requestFirstOffBody = z.object({ ...actor, pieceId: uuid })
 /** Timer taps: when the operator tapped (server clock as the tablet knows it) and which browser tab sent it */
 const tap = { clientAt: z.coerce.date().optional(), clientId: z.string().max(64).optional() }
@@ -136,6 +143,7 @@ export type DistributeTaskBody = z.infer<typeof distributeTaskBody>
 export type PlanMachinesBody = z.infer<typeof planMachinesBody>
 export type SendTaskBody = z.infer<typeof sendTaskBody>
 export type ReceiveTaskBody = z.infer<typeof receiveTaskBody>
+export type ChangePieceResultBody = z.infer<typeof changePieceResultBody>
 export type CompletePiecesBody = z.infer<typeof completePiecesBody>
 export type TaskActivityBody = z.infer<typeof taskActivityBody>
 export type TaskStopActivityBody = z.infer<typeof taskStopActivityBody>

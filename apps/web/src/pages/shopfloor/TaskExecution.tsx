@@ -35,6 +35,7 @@ import { HandoverDialog } from '@/components/shopfloor/task/HandoverDialog'
 import { UrgentStopDialog } from '@/components/shopfloor/task/UrgentStopDialog'
 import { PreemptDialog } from '@/components/shopfloor/task/PreemptDialog'
 import { FinishTaskDialog } from '@/components/shopfloor/task/FinishTaskDialog'
+import { ToolingRejectDialog, ToolingRejectIcon } from '@/components/shopfloor/task/ToolingRejectDialog'
 import { JobFacts } from '@/components/shopfloor/task/JobInfoPanel'
 import { TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
 import {
@@ -197,6 +198,8 @@ function TaskScreen({ id }: { id: string }) {
   const [doneOpen, setDoneOpen] = useState(false)
   // After +1: "enter this piece's measurements now, or skip" (later: Measure → tap the piece)
   const [askMeasure, setAskMeasure] = useState<TaskPiece[]>([])
+  // +1 with a piece in the machine: that piece's OK / reject / measure, or "another piece"
+  const [oneDone, setOneDone] = useState<TaskPiece | null>(null)
   // Setter / programmer: approves his own first piece (measured, all in limits)
   const selfApproveMutation = useMutation({
     mutationFn: (pieceId: string) => shopfloorApi.selfApproveSetup(id, pieceId),
@@ -208,6 +211,7 @@ function TaskScreen({ id }: { id: string }) {
   /** Piece the measuring screen opens on (the first-off piece), else the selected one */
   const [measurePiece, setMeasurePiece] = useState<string | null>(null)
   const [insertChangeOpen, setInsertChangeOpen] = useState(false)
+  const [toolingRejectOpen, setToolingRejectOpen] = useState(false)
   const [fluidOilOpen, setFluidOilOpen] = useState(false)
   const [countChecked, setCountChecked] = useState(false)
 
@@ -317,6 +321,19 @@ function TaskScreen({ id }: { id: string }) {
       void refresh()
     },
   })
+  // A piece already OK / rejected here, changed from the measure screen (found bad later, or good after all)
+  const changeResultMutation = useMutation({
+    mutationFn: (v: { pieceId: string; result: 'OK' | 'REJECTED'; reason?: string }) =>
+      shopfloorApi.changePieceResult(id, v.pieceId, { result: v.result, reason: v.reason ?? null }),
+    onSuccess: (answer, v) => {
+      const no = pieces.find((p) => p.id === v.pieceId)?.pieceNo
+      if (isQueued(answer)) { toast({ title: `Piece ${no}: saved on the tablet`, description: 'Sent when the network is back' }); return }
+      toast({ title: v.result === 'OK' ? `Piece ${no} is now OK` : `Piece ${no} rejected`, description: answer.ncrNo ? t('task.ncrRaised', { ncr: answer.ncrNo }) : undefined })
+      void refresh()
+      void qc.invalidateQueries({ queryKey: ['measure-sheet', id] })
+    },
+    onError: (e) => toast({ title: 'Could not change the piece', description: errMsg(e), variant: 'destructive' }),
+  })
   const sendTrialMutation = useMutation({
     mutationFn: () => shopfloorApi.sendTrial(id),
     onSuccess: (r) => {
@@ -391,6 +408,10 @@ function TaskScreen({ id }: { id: string }) {
   ]
   const quickPlusOne = () => {
     if (anyBusy) return
+    // The piece in the machine (loaded / picked): no question which one — OK / reject it straight away
+    const inMachine = pieces.find((p) => p.id === data?.timeline.current?.pieceId && SELECTABLE.includes(p.state) && !p.lockedReason)
+      ?? (selPieces.length === 1 ? selPieces[0] : undefined)
+    if (inMachine) { setOneDone(inMachine); return }
     if (doable.length) { setDoneOpen(true); return }
     toast({ title: t('task.noPiecesToRecord'), description: t('task.noPiecesToRecordHint') })
   }
@@ -1057,6 +1078,15 @@ function TaskScreen({ id }: { id: string }) {
               <AlertOctagon className="h-5 w-5 shrink-0" />
               <span className="text-sm font-bold">{t('task.breakdown')}</span>
             </button>
+
+            {/* Tool / insert rejected: taken off the tool crib stock */}
+            <button
+              type="button"
+              onClick={() => setToolingRejectOpen(true)}
+              className="col-span-full flex min-h-0 items-center justify-center gap-2 overflow-hidden border-t border-border px-2 py-1 text-muted-foreground hover:bg-accent/50 transition-colors">
+              <ToolingRejectIcon className="h-5 w-5 shrink-0" />
+              <span className="text-sm font-bold">{t('toolReject.button')}</span>
+            </button>
           </div>
 
           {/* More button */}
@@ -1104,6 +1134,31 @@ function TaskScreen({ id }: { id: string }) {
           ))}
         </div>
       </Modal>
+      <Modal open={!!oneDone} onOpenChange={(o) => { if (!o) setOneDone(null) }}
+        title={oneDone ? `Piece ${oneDone.pieceNo} — done?` : ''}
+        description={oneDone ? `${oneDone.serialNo} · the piece in the machine` : undefined}>
+        {oneDone && (
+          <div className="space-y-2">
+            <button type="button" autoFocus disabled={okLocked || resultMutation.isPending}
+              onClick={() => { const p = oneDone; setOneDone(null); recordDone([p.id]) }}
+              className="flex h-16 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-xl font-black text-white disabled:opacity-40">
+              <CheckCircle2 className="h-6 w-6" />Piece {oneDone.pieceNo} OK
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => { const p = oneDone; setOneDone(null); setSelected([p.id]); setRejectOpen(true) }}
+                className="flex h-14 items-center justify-center gap-1.5 rounded-xl border-2 border-red-500 font-bold text-red-700">
+                <AlertOctagon className="h-5 w-5" />Reject
+              </button>
+              <button type="button" onClick={() => { const p = oneDone; setOneDone(null); setMeasurePiece(p.id); setMeasureOpen(true) }}
+                className="flex h-14 items-center justify-center gap-1.5 rounded-xl border-2 font-bold">
+                <Ruler className="h-5 w-5" />Measure first
+              </button>
+            </div>
+            <button type="button" onClick={() => { setOneDone(null); setDoneOpen(true) }}
+              className="h-11 w-full rounded-xl text-sm font-semibold text-muted-foreground hover:bg-muted">Another piece / several pieces…</button>
+          </div>
+        )}
+      </Modal>
       <Modal open={askMeasure.length > 0} onOpenChange={(o) => { if (!o) setAskMeasure([]) }}
         title={askMeasure.length === 1 ? `Piece ${askMeasure[0].pieceNo} done — enter its measurements?` : `${askMeasure.length} pieces done — enter measurements?`}
         description="You can also do it later: Measure → tap the piece number."
@@ -1124,7 +1179,8 @@ function TaskScreen({ id }: { id: string }) {
           </div>
         )}
       </Modal>
-      <PiecesDoneDialog taskId={task.id} open={doneOpen} onOpenChange={setDoneOpen} pieces={pieces} pending={resultMutation.isPending} onSave={recordDone} />
+      <PiecesDoneDialog taskId={task.id} open={doneOpen} onOpenChange={setDoneOpen} pieces={pieces} pending={resultMutation.isPending} onSave={recordDone}
+        onReject={(ids) => { setDoneOpen(false); setSelected(ids); setRejectOpen(true) }} />
       <MeasureDialog
         taskId={task.id}
         open={measureOpen}
@@ -1134,6 +1190,7 @@ function TaskScreen({ id }: { id: string }) {
         onOk={(pid) => resultMutation.mutate({ ids: [pid], result: 'OK', startFirst: pieces.find((p) => p.id === pid)?.state === 'READY' })}
         onReject={(pid, reason) => resultMutation.mutate({ ids: [pid], result: 'REJECTED', reason, startFirst: false })}
         onRework={(pid, reason) => resultMutation.mutate({ ids: [pid], result: 'REWORK', reason, startFirst: pieces.find((p) => p.id === pid)?.state === 'READY' })}
+        onChangeResult={(pid, result, reason) => changeResultMutation.mutate({ pieceId: pid, result, reason })}
         canSelfApprove={can('shopfloor.approve_own_setup')}
         setupOpen={!['APPROVED', 'OVERRIDDEN', 'REUSED', 'NOT_REQUIRED'].includes(firstOff.status)}
         onSelfApproved={() => void qc.invalidateQueries({ queryKey: ['task', id] })}
@@ -1211,6 +1268,7 @@ function TaskScreen({ id }: { id: string }) {
           onConfirm={(reason) => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REJECTED', reason })}
         />
         <InsertChangeDialog open={insertChangeOpen} onClose={() => setInsertChangeOpen(false)} />
+        <ToolingRejectDialog open={toolingRejectOpen} onOpenChange={setToolingRejectOpen} taskId={id} />
         <FluidOilDialog open={fluidOilOpen} onClose={() => setFluidOilOpen(false)} />
       </>
     )

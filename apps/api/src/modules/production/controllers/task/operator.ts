@@ -14,7 +14,7 @@ import { STARTABLE, COMPLETABLE, OPEN_STATES, BUSY_STATES, FIRST_OFF_CLEARED, ac
 import { SETUP_ACTIVITIES, PIECE_ACTIVITIES, ACTIVITY_TEXT, STATE_TEXT, announce, listNos, assertWoOpen, assertTaskOpen, assertTaskOwner, lockTask, refOf, lastJobCardId, taskPieces, pickPieces, firstOffBlockText, assertNotLocked, checkMachine, nextQueueRank, refreshMachine, closeTaskActivity, tapTime, clampTap, pausedSince, logJobAction, shiftOf, shiftOrNull, recomputeWorkOrder, splitOff, reusableFirstOff, resumeInTx, assertRunnable, serialList } from '../../taskEngine'
 import * as views from '../../tasks.queries'
 import { sendTrialForApproval } from '../../trialApproval'
-import type { CompletePiecesBody, TaskActivityBody, TaskStopActivityBody, PauseTaskBody } from '../../tasks.validation'
+import type { ChangePieceResultBody, CompletePiecesBody, TaskActivityBody, TaskStopActivityBody, PauseTaskBody } from '../../tasks.validation'
 import { type PieceResultInput, type TaskActivityInput, type TimerTap, bodyOf, handle } from './shared'
 import { plannerHandlers } from './planner'
 import { qcHandlers } from './firstOffAndVendors'
@@ -349,6 +349,70 @@ const operatorHandlers = {
     const { woId: _w, machineId: _m, ...rest } = result
     if (req.user?.userId) releasePieces(taskId, req.user.userId, input.pieceIds)
     success(res, rest, 'Pieces recorded')
+  }),
+  /**
+   * Change a piece's result here after it was booked: OK → rejected (found bad later: measured out of limits, seen
+   * damaged) or rejected → OK (judged usable after all). Only while the piece has not moved on to a later operation.
+   * The piece log gets the correcting entry (−1 good +1 reject, or back), an NCR for a new reject; tool wear is not
+   * booked again (the piece was already machined).
+   */
+  changePieceResult: handle(async (req, res) => {
+    const body = bodyOf<ChangePieceResultBody>(req)
+    const actor = await resolveActor(req, body.operatorId)
+    const taskId = req.params.id
+    const pieceId = req.params.pieceId
+    if (body.result === 'REJECTED' && !body.reason) throw new AppError('Pick the reject reason', 422)
+    assertPiecesFree([pieceId], req.user?.userId)
+    const shiftId = await shiftOf(actor.operatorId)
+    const result = await db.transaction(async (tx) => {
+      const { task, op } = await lockTask(tx, taskId, 'worked on')
+      await assertTaskOwner(tx, task, actor)
+      assertRunnable(task, 'change a piece result', true)
+      const [row] = await taskPieces(tx, task, [pieceId])
+      if (!row) throw new AppError(`This piece is not in task ${task.taskNo}`, 404)
+      const from = row.opStatus
+      if (from === body.result) return { changed: 0, pieceNo: row.pieceNo, result: body.result, ncrNo: null, woId: task.woId, machineId: task.machineId }
+      if (from !== 'OK' && from !== 'REJECTED') throw new AppError(`Piece ${row.pieceNo} has no result here yet — use +1 / Reject`, 409)
+      // Moved on: a later operation already worked on it — change it there
+      const [later] = await tx.select({ seq: jobCards.sequence }).from(pieceOperations)
+        .innerJoin(jobCards, eq(jobCards.id, pieceOperations.jobCardId))
+        .where(and(eq(pieceOperations.pieceId, pieceId), eq(jobCards.woId, task.woId), sql`${jobCards.sequence} > ${task.sequence}`,
+          inArray(pieceOperations.status, ['IN_PROCESS', 'OK', 'REJECTED', 'REWORK', 'AT_VENDOR'])))
+        .limit(1)
+      if (later) throw new AppError(`Piece ${row.pieceNo} is already at the next operation — change its result there`, 409)
+      if (body.result === 'OK') {
+        if (!FIRST_OFF_CLEARED.includes(task.firstOffStatus)) throw new AppError(firstOffBlockText(task), 409)
+        const [ng] = await tx.select({ id: pieceMeasurements.id }).from(pieceMeasurements).where(and(
+          eq(pieceMeasurements.jobCardId, task.jobCardId), eq(pieceMeasurements.pieceId, pieceId), eq(pieceMeasurements.result, 'NG'))).limit(1)
+        if (ng) throw new AppError(`Piece ${row.pieceNo} is measured out of limits — measure it again first`, 409)
+      }
+      const now = new Date()
+      await tx.update(pieceOperations).set({
+        status: body.result, completedAt: now, operatorId: actor.operatorId,
+        rejectReason: body.result === 'OK' ? null : body.reason ?? null,
+        notes: `Changed from ${from} to ${body.result}${body.notes ? `: ${body.notes}` : ''}`,
+      }).where(eq(pieceOperations.id, row.opId))
+      const isLast = (await lastJobCardId(tx, task.woId)) === task.jobCardId
+      await tx.update(productionPieces).set(body.result === 'OK'
+        ? { status: isLast ? 'OK' : 'IN_PROCESS', rejectReason: null }
+        : { status: 'REJECTED', rejectReason: body.reason ?? null }).where(eq(productionPieces.id, pieceId))
+      // Correcting piece log: good and reject counts move by one, no tool wear (0 pieces made)
+      const out = await bookOutput(tx, {
+        jobCardId: task.jobCardId, refNo: refOf(op, task), routingOperationId: op.routingOperationId,
+        operatorId: actor.operatorId, shiftId,
+        goodQty: body.result === 'OK' ? 1 : -1,
+        rejectQty: body.result === 'OK' ? -1 : 1,
+        reasons: body.reason ? [body.reason] : [],
+        ncrDetail: body.result === 'REJECTED' ? `${serialList([row])} (was OK)` : undefined,
+      })
+      await tx.update(lotTasks).set({ updatedAt: now }).where(eq(lotTasks.id, task.id))
+      await recomputeWorkOrder(tx, task.woId)
+      return { changed: 1, pieceNo: row.pieceNo, result: body.result, ncrNo: out.ncrNo, woId: task.woId, machineId: task.machineId }
+    })
+    if (result.changed) announce('task-pieces', { taskId, woId: result.woId, machineId: result.machineId, result: result.result })
+    const { woId: _w, machineId: _m, ...rest } = result
+    if (req.user?.userId) releasePieces(taskId, req.user.userId, [pieceId])
+    success(res, rest, 'Piece result changed')
   }),
   /**
    * Operator: the first N pieces (the trial batch) are made — send them for setting approval. Creates the setting
