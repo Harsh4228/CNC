@@ -9,7 +9,9 @@ import { AppError } from '@/middleware/errorHandler'
 import { where, type WoStatus } from '../../production.helpers'
 
 /** The kind of a routing step (machine / in-house / outside), copied onto its job card */
-export const stepKind = (s: { workType?: string | null; isExternal?: boolean | null; operationType?: string | null }) => workTypeOf(s, s.operationType)
+/** A step sent outside (Item → Outside) runs as outside work, whatever its kind in the routing */
+export const stepKind = (s: { workType?: string | null; isExternal?: boolean | null; operationType?: string | null }) =>
+  s.isExternal ? 'OUTSIDE' as const : workTypeOf(s, s.operationType)
 
 export const CLOSED_WO: WoStatus[] = ['COMPLETED', 'CLOSED', 'CANCELLED']
 

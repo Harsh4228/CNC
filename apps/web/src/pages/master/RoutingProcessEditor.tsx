@@ -108,9 +108,10 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
         // Only a machine step keeps machine data (machine type, cutting data, tools, NC, setting approval);
         // only an outside step keeps vendor data; an outside step has no shop times
         const kind = kindOf(op)
-        const ext = kind === 'OUTSIDE'
+        // Sent outside on the Outside tab: kept as it is (the step keeps its kind and times here)
+        const ext = kind === 'OUTSIDE' || !!op.isExternal
         const mc = <T,>(v: T) => (kind === 'MACHINE' ? v : null)
-        const shop = <T,>(v: T) => (ext ? null : v)
+        const shop = <T,>(v: T) => (kind === 'OUTSIDE' ? null : v)
         return {
         // Existing steps keep their id so drawing dimensions, NC programs and job cards stay linked
         id: op.id || undefined,
@@ -259,9 +260,14 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const nameOf = (op: EditableOp) => (allOperations as any[]).find((o: any) => o.id === op.operationId)?.name ?? op.operation?.name
   const typeOf = (op: EditableOp): string | undefined => (allOperations as any[]).find((o: any) => o.id === op.operationId)?.operationType ?? op.operation?.operationType
   /** Machine / In-house / Outside: as chosen, else from the outsourced flag and the operation type */
-  function kindOf(op: EditableOp): WorkType { return workTypeOf(op, typeOf(op)) }
+  function kindOf(op: EditableOp): WorkType {
+    const k = workTypeOf(op, typeOf(op))
+    // "Outside" is chosen on the item's Outside tab; here a step shows its own kind (machine / in-house) — only an
+    // outside-only operation (plating, heat treatment…) stays Outside
+    return k === 'OUTSIDE' && typeOf(op) !== 'EXTERNAL' ? (defaultWorkTypeFor(typeOf(op)) === 'MANUAL' ? 'MANUAL' : 'MACHINE') : k
+  }
   const setKind = (index: number, kind: WorkType) => change(prev => prev.map((o, i) => (i !== index ? o : {
-    ...o, workType: kind, isExternal: kind === 'OUTSIDE',
+    ...o, workType: kind, isExternal: kind === 'OUTSIDE' ? true : o.isExternal,
     // A machine setup is approved before the rest; in-house and outside work have nothing to set up
     settingApprovalRequired: kind === 'MACHINE',
   })))
@@ -323,6 +329,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   : k === 'MANUAL'
                     ? ['In-house', formatStepTime(o.cycleTimeMin)].filter(Boolean)
                     : [runsOnLabel(o), formatStepTime(o.cycleTimeMin), o.tools.length ? `${o.tools.length} tool${o.tools.length === 1 ? '' : 's'}` : ''].filter(Boolean)
+                if (k !== 'OUTSIDE' && o.isExternal) sub.push('outside now')
                 return (
                   <li
                     key={o.id || o._tempId || i}
@@ -427,6 +434,11 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                         ? <><Hand className="h-3 w-3" />In-house work — no machine, any operator</>
                         : <><Cpu className="h-3 w-3" />Machine operation · setup {setupNo}</>}
                   </p>
+                  {kind !== 'OUTSIDE' && op.isExternal && (
+                    <p className="mt-0.5 flex items-center gap-1 text-xs text-amber-700">
+                      <Truck className="h-3 w-3" />Done by a vendor for now{op.externalRate ? ` · ₹${Number(op.externalRate)} / pc` : ''} — change it on the Outside tab
+                    </p>
+                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Previous operation" disabled={opIndex === 0} onClick={() => setSelected(opIndex - 1)}><ChevronLeft className="h-4 w-4" /></Button>

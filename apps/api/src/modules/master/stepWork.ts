@@ -28,7 +28,9 @@ export const workTypeOf = (
  * vendor data; isExternal mirrors OUTSIDE for the code that still reads it.
  */
 export function stepFieldsFor<T extends Record<string, unknown>>(workType: WorkType, values: T) {
-  const out: Record<string, unknown> = { ...values, workType, isExternal: workType === 'OUTSIDE' }
+  // Sent outside (Item → Outside) is its own choice: the step keeps its kind (machine / in-house) for the ideal routing
+  const ext = workType === 'OUTSIDE' || values.isExternal === true
+  const out: Record<string, unknown> = { ...values, workType, isExternal: ext }
   if (workType !== 'MACHINE') {
     Object.assign(out, {
       machineType: null, machineId: null, pocketCount: null, ncProgramRef: null, cuttingSpeedMmin: null, feedMmRev: null,
@@ -36,6 +38,6 @@ export function stepFieldsFor<T extends Record<string, unknown>>(workType: WorkT
     })
   }
   if (workType === 'OUTSIDE') Object.assign(out, { setupTimeMin: null, cycleTimeMin: null, loadUnloadTimeMin: null, measureTimeMin: null, fixtureCode: null })
-  if (workType !== 'OUTSIDE') Object.assign(out, { vendorId: null, externalRate: null, externalRateUnit: null, vendorDays: null })
+  if (!ext) Object.assign(out, { vendorId: null, externalRate: null, externalRateUnit: null, vendorDays: null })
   return out as T & { workType: WorkType; isExternal: boolean }
 }
