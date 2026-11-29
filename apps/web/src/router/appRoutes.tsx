@@ -115,6 +115,10 @@ export const appRoutes: RouteObject[] = [
       element: <ProtectedRoute module="master/operations">{lp(() => import('@/pages/master/Operations'))}</ProtectedRoute>,
     },
     {
+      path: 'master/outside',
+      element: <ProtectedRoute module="master/routings">{lp(() => import('@/pages/master/OutsideWork'))}</ProtectedRoute>,
+    },
+    {
       path: 'master/routings',
       element: <ProtectedRoute module="master/routings">{lp(() => import('@/pages/master/Routings'))}</ProtectedRoute>,
     },

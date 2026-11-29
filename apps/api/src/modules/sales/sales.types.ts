@@ -58,6 +58,8 @@ export interface OperationCostLine {
   outsourcingCost: number
   /** Other cost typed on the step, ₹ per piece (in machineCost) */
   otherCost?: number
+  /** A shop setup sent to a vendor for now (Master → Outside work): costed here as done in the shop */
+  sentOutside?: boolean
   /** Shop-floor average from completed job cards (info only, not used in the price) */
   actual: { cycleMin: number | null; setupMin: number | null; jobs: number; pieces: number } | null
 }

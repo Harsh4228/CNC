@@ -102,6 +102,10 @@ export interface OperationCostLine {
   externalRate: number | null
   externalRateUnit: 'PIECE' | 'KG' | null
   outsourcingCost: number
+  /** Other cost typed on the step, ₹ per piece */
+  otherCost?: number
+  /** A shop setup sent to a vendor for now: still costed in the shop here (ideal item) */
+  sentOutside?: boolean
   actual: { cycleMin: number | null; setupMin: number | null; jobs: number; pieces: number } | null
 }
 

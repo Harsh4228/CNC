@@ -240,7 +240,8 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       .select({
         id: routingOperations.id, sequence: routingOperations.sequence, operationId: routingOperations.operationId,
         machineType: routingOperations.machineType, setupTimeMin: routingOperations.setupTimeMin,
-        cycleTimeMin: routingOperations.cycleTimeMin, loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, isExternal: routingOperations.isExternal,
+        cycleTimeMin: routingOperations.cycleTimeMin, loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, sentOutside: routingOperations.isExternal,
+        workType: routingOperations.workType,
         otherCostPerPiece: routingOperations.otherCostPerPiece,
         externalRate: routingOperations.externalRate, externalRateUnit: routingOperations.externalRateUnit,
         operationCode: operations.code, operationName: operations.name, vendorName: vendors.name,
@@ -274,7 +275,11 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
   const actuals = await itemActuals(itemId)
   const actualByOp = new Map(actuals.map(a => [a.operationId, a]))
 
-  const operationLines = opRows.map((o): OperationCostLine => {
+  // The ideal item: every setup costed as done in the shop. Only an outside-only step (plating, heat treatment…) is
+  // priced by its vendor. A shop setup sent to a vendor for now (Master → Outside work) keeps its shop cost here, so
+  // the shop knows what the process costs in-house; its vendor rate is shown beside it.
+  const operationLines = opRows.map((r): OperationCostLine => {
+    const o = { ...r, isExternal: r.workType === 'OUTSIDE' }
     const label = `Step ${o.sequence} ${o.operationName ?? ''}`.trim()
     const setupMin = Number(o.setupTimeMin ?? 0)
     const cycleMin = Number(o.cycleTimeMin ?? 0)
@@ -345,6 +350,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       toolingCost: round(toolLines.reduce((s, t) => s + t.costPerPiece, 0)),
       tools: toolLines,
       isExternal: o.isExternal, vendorName: o.vendorName, externalRate, externalRateUnit: unit,
+      ...(r.sentOutside && !o.isExternal ? { sentOutside: true } : {}),
       outsourcingCost: round(outsourcingCost),
       // Other cost typed on the step (₹ / piece): part of the step's cost
       otherCost: round(Number(o.otherCostPerPiece ?? 0)),

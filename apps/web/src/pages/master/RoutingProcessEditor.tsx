@@ -438,7 +438,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   </p>
                   {kind !== 'OUTSIDE' && op.isExternal && (
                     <p className="mt-0.5 flex items-center gap-1 text-xs text-amber-700">
-                      <Truck className="h-3 w-3" />Done by a vendor for now{op.externalRate ? ` · ₹${Number(op.externalRate)} / pc` : ''} — change it on the Outside tab
+                      <Truck className="h-3 w-3" />Done by a vendor for now{op.externalRate ? ` · ₹${Number(op.externalRate)} / pc` : ''} — see Master → Outside work
                     </p>
                   )}
                 </div>
@@ -529,7 +529,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   {kind === 'OUTSIDE' ? (
                     <>
                       <StepVendorTab op={op} readOnly={readOnly} editClass={ed} update={(f, v) => updateOp(opIndex, f, v)} />
-                      <p className="text-xs text-muted-foreground">All setups and their vendors are also on the item's Outside tab.</p>
+                      <p className="text-xs text-muted-foreground">All setups and their vendors: Master → Outside work.</p>
                       {!readOnly && (
                         <Button type="button" variant="outline" size="sm" onClick={() => setKind(opIndex, defaultWorkTypeFor(typeOf(op)) === 'MANUAL' ? 'MANUAL' : 'MACHINE')}>
                           Do this setup in the shop again

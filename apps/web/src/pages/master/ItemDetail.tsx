@@ -20,7 +20,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { masterApi, engineeringApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import { ItemRoutingPanel } from './ItemRoutingPanel'
-import { ItemOutsidePanel } from './ItemOutsidePanel'
 import { ItemReadiness } from '@/components/engineering/ItemReadiness'
 import { ItemDrawingFiles } from './ItemDrawingFiles'
 import { ItemDimensionsPanel } from './ItemDimensionsPanel'
@@ -205,7 +204,6 @@ function ItemDetailPage() {
             { value: 'details', label: 'Details' }, { value: 'drawings', label: 'Drawings' },
             { value: 'dimensions', label: 'Dimensions' }, { value: 'bom', label: 'BOM' },
             { value: 'routing', label: 'Routing' },
-            { value: 'outside', label: 'Outside' },
             ...(canSeeCosts ? [{ value: 'cost', label: 'Piece Cost' }] : []),
             { value: 'nc-programs', label: 'NC Programs' },
             { value: 'ppap', label: 'PPAP' }, { value: 'history', label: 'Production History' },
@@ -392,9 +390,6 @@ function ItemDetailPage() {
         {/* ── BOM ─────────────────────────────────────────────── */}
         {/* Kept mounted (hidden) so unsaved BOM / dimension edits survive switching tabs */}
         {/* ── Piece cost: routing time × rates + material + tooling + outsourcing → cost and suggested price ── */}
-        <TabsContent value="outside" className="mt-4">
-          {id && <ItemOutsidePanel itemId={id} />}
-        </TabsContent>
         {canSeeCosts && (
           <TabsContent value="cost" className="mt-4">
             {id && <ItemPieceCost itemId={id} onGoToTab={setTab} />}
