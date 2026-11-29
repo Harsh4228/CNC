@@ -16,6 +16,8 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   taskId: string
+  /** Only tools or only inserts (the job screen has a button for each) */
+  kind?: 'tool' | 'insert'
 }
 
 const REASONS: [ToolingRejectReason, MessageKey][] = [
@@ -33,7 +35,8 @@ const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? 
  * Broken / worn-out tools and cutting inserts from the job screen: the step's tools first, a search for any other;
  * each count comes off the tool crib stock (api: shopfloor/toolingReject.ts, ledger type SCRAP).
  */
-export function ToolingRejectDialog({ open, onOpenChange, taskId }: Props) {
+export function ToolingRejectDialog({ open, onOpenChange, taskId, kind }: Props) {
+  const ofKind = (o: ToolingOption) => !kind || o.kind === kind
   const t = useT()
   const qc = useQueryClient()
   const [qty, setQty] = useState<Record<string, { opt: ToolingOption; qty: number }>>({})
@@ -56,14 +59,14 @@ export function ToolingRejectDialog({ open, onOpenChange, taskId }: Props) {
     enabled: open && q.length >= 2,
   })
 
-  const step = useMemo(() => stepQuery.data?.step ?? [], [stepQuery.data])
+  const step = useMemo(() => (stepQuery.data?.step ?? []).filter(ofKind), [stepQuery.data, kind]) // eslint-disable-line react-hooks/exhaustive-deps
   // Picked from a search: stay on the list after the search box changes
   const picked = Object.values(qty).filter((p) => p.qty > 0 && !step.some((s) => keyOf(s) === keyOf(p.opt))).map((p) => p.opt)
   const shown = new Set([...step, ...picked].map(keyOf))
   // No insert on the step: the shop's inserts are offered with the step list
-  const more = (stepQuery.data?.results ?? []).filter((r) => !shown.has(keyOf(r)))
+  const more = (stepQuery.data?.results ?? []).filter((r) => ofKind(r) && !shown.has(keyOf(r)))
   for (const m of more) shown.add(keyOf(m))
-  const results = q.length >= 2 ? (searchQuery.data?.results ?? []).filter((r) => !shown.has(keyOf(r))) : []
+  const results = q.length >= 2 ? (searchQuery.data?.results ?? []).filter((r) => ofKind(r) && !shown.has(keyOf(r))) : []
 
   const lines = Object.values(qty).filter((p) => p.qty > 0)
   const total = lines.reduce((s, p) => s + p.qty, 0)
@@ -123,7 +126,7 @@ export function ToolingRejectDialog({ open, onOpenChange, taskId }: Props) {
   const GRID = 'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4'
 
   return (
-    <Modal open={open} onOpenChange={(o) => { if (!save.isPending) onOpenChange(o) }} title={t('toolReject.button')} size="lg">
+    <Modal open={open} onOpenChange={(o) => { if (!save.isPending) onOpenChange(o) }} title={kind === 'insert' ? 'Insert rejected' : kind === 'tool' ? 'Tool rejected' : t('toolReject.button')} size="lg">
       <div className="space-y-3">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

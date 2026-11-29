@@ -15,7 +15,7 @@ interface Props {
   onConfirm: (reason: DowntimeReason, notes: string) => void
 }
 
-const PAUSE_REASON_OPTIONS: { value: DowntimeReason; label: string }[] = [
+export const PAUSE_REASON_OPTIONS: { value: DowntimeReason; label: string }[] = [
   { value: 'NO_MATERIAL',        label: 'Material waiting' },
   { value: 'NO_OPERATOR',        label: 'Operator away' },
   { value: 'LUNCH_BREAK',        label: 'Tea break' },

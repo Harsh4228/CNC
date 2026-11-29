@@ -29,7 +29,7 @@ import { hasKey, useT, type MessageKey } from '@/lib/i18n'
 import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDialog'
 import { MeasureDialog } from '@/components/shopfloor/task/MeasureDialog'
 import { PiecesDoneDialog } from '@/components/shopfloor/task/PiecesDoneDialog'
-import { PauseTaskDialog } from '@/components/shopfloor/task/PauseTaskDialog'
+import { PauseTaskDialog, PAUSE_REASON_OPTIONS } from '@/components/shopfloor/task/PauseTaskDialog'
 import { BreakDialog } from '@/components/shopfloor/task/BreakDialog'
 import { HandoverDialog } from '@/components/shopfloor/task/HandoverDialog'
 import { UrgentStopDialog } from '@/components/shopfloor/task/UrgentStopDialog'
@@ -57,22 +57,6 @@ export default function TaskExecution() {
 
 // ── Timer display ─────────────────────────────────────────────────────────────
 
-function useElapsedTimer(startedAt: string | null | undefined, active: boolean): string {
-  // Re-renders every second so the shown time moves
-  const [, setTick] = useState(0)
-  useEffect(() => {
-    if (!active || !startedAt) return
-    const id = setInterval(() => setTick((n) => n + 1), 1000)
-    return () => clearInterval(id)
-  }, [active, startedAt])
-
-  if (!startedAt || !active) return '—'
-  const elapsed = Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000)
-  const h = Math.floor(elapsed / 3600).toString().padStart(2, '0')
-  const m = Math.floor((elapsed % 3600) / 60).toString().padStart(2, '0')
-  const s = (elapsed % 60).toString().padStart(2, '0')
-  return `${h}:${m}:${s}`
-}
 
 // ── Main component ────────────────────────────────────────────────────────────
 
@@ -164,6 +148,9 @@ function TaskScreen({ id }: { id: string }) {
   const [measurePiece, setMeasurePiece] = useState<string | null>(null)
   const [insertChangeOpen, setInsertChangeOpen] = useState(false)
   const [toolingRejectOpen, setToolingRejectOpen] = useState(false)
+  const [toolingKind, setToolingKind] = useState<'tool' | 'insert'>('tool')
+  // Stopped from this screen with a reason button: stay here, "Start machine" carries straight on (no count check)
+  const [pausedHere, setPausedHere] = useState(false)
   const [fluidOilOpen, setFluidOilOpen] = useState(false)
   const [countChecked, setCountChecked] = useState(false)
 
@@ -204,12 +191,13 @@ function TaskScreen({ id }: { id: string }) {
       toast({ title: t('task.paused'), description: v.reason === 'BREAKDOWN' || r?.maintenanceTicketId ? t('task.ticketRaised') : undefined })
       return confirmStatus(r.status)
     },
-    onError: (e) => { toast({ title: t('task.cannotPause'), description: errMsg(e), variant: 'destructive' }); refresh() },
+    onError: (e) => { setPausedHere(false); toast({ title: t('task.cannotPause'), description: errMsg(e), variant: 'destructive' }); refresh() },
   })
   const resumeMutation = useMutation({
     scope: timerScope(id ?? ''),
     mutationFn: () => shopfloorApi.resumeTask(id),
     onSuccess: (answer) => {
+      setPausedHere(false)
       if (isQueued(answer)) { toast({ title: t('task.resumed'), description: t('outbox.saved') }); return }
       toast({ title: t('task.resumed') }); return confirmStatus((answer as { status: TaskStatus }).status)
     },
@@ -459,7 +447,7 @@ function TaskScreen({ id }: { id: string }) {
   const { more } = controls()
 
   // ── COUNT VERIFICATION SCREEN (Screen 2) ──
-  if (task.status === 'PAUSED' && !countVerified) {
+  if (task.status === 'PAUSED' && !countVerified && !pausedHere) {
     const left = counts.planned - counts.ok
     return (
       <div className="min-h-full bg-background">
@@ -629,7 +617,7 @@ function TaskScreen({ id }: { id: string }) {
   }
 
   // ── PAUSED SCREEN (OpeEye style) ──
-  if (task.status === 'PAUSED' && countVerified) {
+  if (task.status === 'PAUSED' && countVerified && !pausedHere) {
     const stoppedAt = data.timeline.current?.startedAt
     return (
       <div className="fixed inset-0 flex flex-col bg-background overflow-hidden">
@@ -695,12 +683,6 @@ function TaskScreen({ id }: { id: string }) {
 
   // Progress dots (5 dots, each = 20%)
   const filledDots = Math.min(5, Math.floor(pct / 20))
-
-  // Elapsed timer
-  const ElapsedDisplay = () => {
-    const elapsed = useElapsedTimer(data.timeline.current?.startedAt, running)
-    return <span className="font-mono text-lg font-bold text-foreground tabular-nums">{elapsed}</span>
-  }
 
   // QC check needed
   const qcDue = firstOff.status === 'REQUESTED' || firstOff.status === 'PENDING'
@@ -824,19 +806,31 @@ function TaskScreen({ id }: { id: string }) {
             {task.taskNo} · {task.itemName ?? data.item.name}{task.lotNo ? ` · ${t('task.lot', { lot: task.lotNo })}` : ''}
           </p>
 
-          {/* 1 · Count and standard — one slim row */}
+          {/* 1 · Count: three labelled boxes of one size + the bar */}
           {(() => {
             const cycMin = operation?.cycleTimeMin ? parseFloat(String(operation.cycleTimeMin)) : null
             const pcHr = cycMin && cycMin > 0 ? Math.round(60 / cycMin) : null
+            const box = 'flex flex-col items-center justify-center rounded-lg bg-background px-2 py-1.5'
             return (
-              <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
-                <p className="text-2xl font-black tabular-nums leading-none">{counts.ok}<span className="text-sm font-normal text-muted-foreground"> / {counts.planned}</span></p>
-                <div className="min-w-0 flex-1">
-                  <div className="flex justify-between text-2xs font-semibold text-muted-foreground"><span>{t('task.toGo', { n: remaining })}</span><span>{pct}%</span></div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} /></div>
+              <div className="rounded-xl border border-border bg-card p-1.5">
+                <div className="grid grid-cols-3 gap-1.5">
+                  <div className={box}>
+                    <span className="text-2xs font-bold uppercase text-muted-foreground">Done</span>
+                    <span className="text-xl font-black tabular-nums leading-tight">{counts.ok}<span className="text-sm font-semibold text-muted-foreground"> of {counts.planned}</span></span>
+                  </div>
+                  <div className={box}>
+                    <span className="text-2xs font-bold uppercase text-muted-foreground">Left to make</span>
+                    <span className={cn('text-xl font-black tabular-nums leading-tight', remaining === 0 && 'text-emerald-600')}>{remaining}</span>
+                  </div>
+                  <div className={box}>
+                    <span className="text-2xs font-bold uppercase text-muted-foreground">Target speed</span>
+                    <span className="text-xl font-black tabular-nums leading-tight">{pcHr ?? '—'}<span className="text-xs font-semibold text-muted-foreground"> pcs / hour</span></span>
+                  </div>
                 </div>
-                {pcHr !== null && <p className="shrink-0 text-right text-sm font-bold tabular-nums">{pcHr}<span className="text-2xs font-normal text-muted-foreground"> {t('task.pcPerHr')}</span></p>}
-                <span className="hidden shrink-0 items-center gap-1.5 sm:flex"><span className={cn('h-2 w-2 rounded-full', running ? 'animate-pulse bg-emerald-500' : 'bg-slate-400')} /><ElapsedDisplay /></span>
+                <div className="mt-1.5 flex items-center gap-2 px-1">
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} /></div>
+                  <span className="text-xs font-bold tabular-nums text-muted-foreground">{pct}% done</span>
+                </div>
               </div>
             )
           })()}
@@ -861,7 +855,8 @@ function TaskScreen({ id }: { id: string }) {
           />
           </div>
 
-          {/* 3 · +1 piece done */}
+          {/* 3 · +1 piece done, and Measure beside it */}
+          <div className="grid grid-cols-[2fr_1fr] gap-2">
           {/* +1 Piece Done card — once every piece is done it says so (Finish job is in the top bar) */}
           {started && remaining === 0 ? (
             <div className="flex h-20 flex-col items-center justify-center rounded-2xl bg-emerald-600 px-4 py-1 text-center text-white">
@@ -881,6 +876,11 @@ function TaskScreen({ id }: { id: string }) {
             {okLocked && <p className="mt-1 flex items-center gap-1 text-xs text-primary-foreground"><Lock className="h-3 w-3" />{t('task.firstOffPending')}</p>}
           </button>
           )}
+          <button type="button" onClick={() => setMeasureOpen(true)}
+            className="flex h-20 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-primary/30 bg-primary/5 px-2 text-center font-bold text-primary transition-colors hover:bg-primary/10">
+            <Ruler className="h-7 w-7" /><span className="text-sm leading-tight">{t('task.measure')}</span>
+          </button>
+          </div>
 
           {/* Notices */}
           {!myEmployeeId && (
@@ -924,19 +924,17 @@ function TaskScreen({ id }: { id: string }) {
 
         {/* ── RIGHT PANEL (white/light, ~40%) ── */}
         <div className="order-2 flex min-w-0 flex-col bg-card lg:order-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:border-l lg:border-border [&>*]:shrink-0">
-          {/* Measure: dimensions of a piece, then OK / rework / reject (also bad pieces without measuring) */}
-          <button
-            type="button"
-            onClick={() => setMeasureOpen(true)}
-            className="flex items-center gap-3 border-b border-border px-4 py-2.5 text-left transition-colors hover:bg-accent/50">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Ruler className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="font-semibold text-foreground">{t('task.measure')}</p>
-              <p className="text-xs text-muted-foreground">{t('task.measureHint')}</p>
-            </div>
-          </button>
+          {/* Broken / worn tools and inserts: taken off the tool crib stock */}
+          <div className="grid grid-cols-2 border-b border-border">
+            <button type="button" onClick={() => { setToolingKind('tool'); setToolingRejectOpen(true) }}
+              className="flex h-14 items-center justify-center gap-2 border-r border-border font-bold text-foreground hover:bg-accent/50">
+              <ToolingRejectIcon className="h-5 w-5" />Tool rejected
+            </button>
+            <button type="button" onClick={() => { setToolingKind('insert'); setToolingRejectOpen(true) }}
+              className="flex h-14 items-center justify-center gap-2 font-bold text-foreground hover:bg-accent/50">
+              <ToolingRejectIcon className="h-5 w-5" />Insert rejected
+            </button>
+          </div>
 
           {/* QC check alert */}
           {qcDue && (
@@ -955,65 +953,57 @@ function TaskScreen({ id }: { id: string }) {
             </div>
           )}
 
-          {/* 2x2 Action grid */}
-          <div className="!shrink grid auto-rows-[3.5rem] grid-cols-2 border-b border-border sm:grid-cols-4 lg:min-h-0 lg:flex-1 lg:auto-rows-fr lg:grid-cols-2 lg:border-b-0">
-            {/* Pause */}
-            <button
-              type="button"
-              disabled={!canAct || !running}
-              onClick={() => { setPauseReason(''); setPauseOpen(true) }}
-              className="flex min-h-0 items-center justify-center gap-2 overflow-hidden border-b border-r border-border px-2 py-1 text-amber-600 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-40 transition-colors">
-              <Pause className="h-5 w-5 shrink-0" />
-              <span className="text-sm font-bold">{t('task.pause')}</span>
+          <div className="grid grid-cols-2 border-b border-border">
+            <button type="button" onClick={() => setInsertChangeOpen(true)}
+              className="flex h-12 items-center justify-center gap-2 border-r border-border text-sm font-bold text-muted-foreground hover:bg-accent/50">
+              <Wrench className="h-5 w-5 shrink-0" />{t('task.insertChange')}
             </button>
-
-            {/* Insert change */}
-            <button
-              type="button"
-              onClick={() => setInsertChangeOpen(true)}
-              className="flex min-h-0 items-center justify-center gap-2 overflow-hidden border-b border-border px-2 py-1 text-muted-foreground hover:bg-accent/50 transition-colors">
-              <Wrench className="h-5 w-5 shrink-0" />
-              <span className="text-sm font-bold">{t('task.insertChange')}</span>
-            </button>
-
-            {/* Fluid / Oil */}
-            <button
-              type="button"
-              onClick={() => setFluidOilOpen(true)}
-              className="flex min-h-0 items-center justify-center gap-2 overflow-hidden border-r border-border px-2 py-1 text-muted-foreground hover:bg-accent/50 transition-colors">
-              <Droplets className="h-5 w-5 shrink-0" />
-              <span className="text-sm font-bold">{t('task.fluidOil')}</span>
-            </button>
-
-            {/* Breakdown */}
-            <button
-              type="button"
-              disabled={!canAct}
-              onClick={() => { setPauseReason('BREAKDOWN'); setPauseOpen(true) }}
-              className="flex min-h-0 items-center justify-center gap-2 overflow-hidden px-2 py-1 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 transition-colors">
-              <AlertOctagon className="h-5 w-5 shrink-0" />
-              <span className="text-sm font-bold">{t('task.breakdown')}</span>
-            </button>
-
-            {/* Tool / insert rejected: taken off the tool crib stock */}
-            <button
-              type="button"
-              onClick={() => setToolingRejectOpen(true)}
-              className="col-span-full flex min-h-0 items-center justify-center gap-2 overflow-hidden border-t border-border px-2 py-1 text-muted-foreground hover:bg-accent/50 transition-colors">
-              <ToolingRejectIcon className="h-5 w-5 shrink-0" />
-              <span className="text-sm font-bold">{t('toolReject.button')}</span>
+            <button type="button" onClick={() => setFluidOilOpen(true)}
+              className="flex h-12 items-center justify-center gap-2 text-sm font-bold text-muted-foreground hover:bg-accent/50">
+              <Droplets className="h-5 w-5 shrink-0" />{t('task.fluidOil')}
             </button>
           </div>
 
-          {/* More button */}
-          {more.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setMoreOpen(true)}
-              className="flex h-10 items-center justify-center gap-2 border-t border-border text-sm font-semibold text-muted-foreground hover:bg-accent/50 transition-colors">
-              <MoreHorizontal className="h-5 w-5" /> {t('task.moreOptions')}
-            </button>
-          )}
+          {/* Machine stop: one tap on the reason stops the clock; Start machine carries on */}
+          <div className="min-h-0 space-y-2 p-2 lg:flex-1 lg:overflow-y-auto">
+            {task.status === 'PAUSED' ? (
+              <div className="space-y-2 rounded-xl border-2 border-amber-300 bg-amber-50 p-3 text-center">
+                <p className="font-bold text-amber-900">Machine stopped</p>
+                <button type="button" disabled={!canAct || resumeMutation.isPending || !!woBlock} onClick={() => resumeMutation.mutate()}
+                  className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-lg font-black text-white hover:bg-emerald-700 disabled:opacity-50">
+                  <Play className="h-6 w-6" />{resumeMutation.isPending ? t('common.resuming') : 'Start machine'}
+                </button>
+              </div>
+            ) : (
+              <div>
+                <p className="mb-1 text-2xs font-bold uppercase tracking-wide text-muted-foreground">Stop machine — tap why</p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {PAUSE_REASON_OPTIONS.map((r) => (
+                    <button key={r.value} type="button" disabled={!canAct || !running || pauseMutation.isPending}
+                      onClick={() => { setPausedHere(true); pauseMutation.mutate({ reason: r.value, notes: '' }) }}
+                      className={cn('h-11 rounded-lg border px-1 text-xs font-bold leading-tight transition-colors disabled:opacity-40',
+                        r.value === 'BREAKDOWN' || r.value === 'POWER_CUT' ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100' : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100')}>
+                      {pauseMutation.isPending && pauseMutation.variables?.reason === r.value ? t('common.saving') : r.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {more.filter((x) => x.key !== 'breakdown').length > 0 && (
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                {more.filter((x) => x.key !== 'breakdown').map((x) => {
+                  const Icon = x.icon
+                  return (
+                    <button key={x.key} type="button" disabled={x.disabled} onClick={x.onClick}
+                      className={cn('flex h-11 items-center justify-center gap-1.5 rounded-lg border px-1 text-xs font-bold disabled:opacity-40',
+                        x.tone === 'red' ? 'border-red-300 text-red-700 hover:bg-red-50' : x.tone === 'sky' ? 'border-sky-300 text-sky-800 hover:bg-sky-50' : 'border-border text-foreground hover:bg-muted')}>
+                      <Icon className="h-4 w-4 shrink-0" /><span className="truncate">{x.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
 
           {/* Start task (if not started) */}
           {(task.status === 'OPEN' || task.status === 'ASSIGNED') && canAct && (
@@ -1184,7 +1174,7 @@ function TaskScreen({ id }: { id: string }) {
           onConfirm={(reason) => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REJECTED', reason })}
         />
         <InsertChangeDialog open={insertChangeOpen} onClose={() => setInsertChangeOpen(false)} />
-        <ToolingRejectDialog open={toolingRejectOpen} onOpenChange={setToolingRejectOpen} taskId={id} />
+        <ToolingRejectDialog open={toolingRejectOpen} onOpenChange={setToolingRejectOpen} taskId={id} kind={toolingKind} />
         <FluidOilDialog open={fluidOilOpen} onClose={() => setFluidOilOpen(false)} />
       </>
     )
