@@ -31,17 +31,9 @@ export const StepField = ({ label, children }: { label: string; children: React.
 
 export function StepVendorTab({ op, readOnly, editClass, update }: TabProps) {
   return (
-    <div className="grid grid-cols-1 gap-3 rounded-md border border-dashed p-3 sm:grid-cols-2 xl:grid-cols-5">
+    <div className="grid grid-cols-1 gap-3 rounded-md border border-dashed p-3 sm:grid-cols-3">
       <StepField label="Vendor"><VendorCombobox addNew value={op.vendorId ?? ''} onChange={(v: string) => update('vendorId', v)} disabled={readOnly} className={editClass} /></StepField>
-      <StepField label="Back in (days)"><Input className={`h-9 text-sm ${editClass}`} type="number" min="1" step="1" inputMode="numeric" value={op.vendorDays ?? ''} onChange={e => update('vendorDays', e.target.value)} placeholder="e.g. 7" disabled={readOnly} /></StepField>
-      <StepField label="Vendor rate (₹)"><Input className={`h-9 text-sm ${editClass}`} type="number" step="0.01" min="0" value={op.externalRate ?? ''} onChange={e => update('externalRate', e.target.value)} placeholder="Prices the quote" disabled={readOnly} /></StepField>
-      <StepField label="Rate per"><Select value={op.externalRateUnit || 'PIECE'} onValueChange={v => update('externalRateUnit', v)} disabled={readOnly}>
-          <SelectTrigger className={`h-9 text-sm ${editClass}`}><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="PIECE">Piece</SelectItem>
-            <SelectItem value="KG">Kg (item weight)</SelectItem>
-          </SelectContent>
-        </Select></StepField>
+      <StepField label="Vendor cost per piece (₹)"><Input className={`h-9 text-sm ${editClass}`} type="number" step="0.01" min="0" value={op.externalRate ?? ''} onChange={e => { update('externalRate', e.target.value); update('externalRateUnit', 'PIECE') }} placeholder="Prices the quote" disabled={readOnly} /></StepField>
       <StepField label="Vendor instructions"><Input className={`h-9 text-sm ${editClass}`} value={op.notes ?? ''} onChange={e => update('notes', e.target.value)} placeholder="e.g. Zinc plating 8–12 µm" disabled={readOnly} /></StepField>
     </div>
   )

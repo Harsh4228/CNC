@@ -355,6 +355,8 @@ export const routingOperations = pgTable('routing_operations', {
   loadUnloadTimeMin: numeric('load_unload_time_min', { precision: 10, scale: 4 }),
   // Measuring / checking one piece (operator, machine waiting): part of the time per piece
   measureTimeMin: numeric('measure_time_min', { precision: 10, scale: 4 }),
+  // Any other cost of one piece on this step (₹: packing, special gauge, coating…), added to the step's cost in quotes
+  otherCostPerPiece: numeric('other_cost_per_piece', { precision: 12, scale: 2 }),
   // Pieces between quantity checks on the tablet; shown to the operator
   qtyCheckEvery: integer('qty_check_every'),
   usualBatch: integer('usual_batch'),

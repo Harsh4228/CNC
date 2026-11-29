@@ -418,6 +418,7 @@ export interface RoutingOperation {
   /** Loading + unloading one piece: costed with the cycle */
   loadUnloadTimeMin?: number | string | null
   measureTimeMin?: number | string | null
+  otherCostPerPiece?: number | string | null
   /** Pieces between quantity checks on the tablet */
   qtyCheckEvery?: number | string | null
   usualBatch?: number | string | null

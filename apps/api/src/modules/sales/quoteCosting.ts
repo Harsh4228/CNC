@@ -241,6 +241,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
         id: routingOperations.id, sequence: routingOperations.sequence, operationId: routingOperations.operationId,
         machineType: routingOperations.machineType, setupTimeMin: routingOperations.setupTimeMin,
         cycleTimeMin: routingOperations.cycleTimeMin, loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, isExternal: routingOperations.isExternal,
+        otherCostPerPiece: routingOperations.otherCostPerPiece,
         externalRate: routingOperations.externalRate, externalRateUnit: routingOperations.externalRateUnit,
         operationCode: operations.code, operationName: operations.name, vendorName: vendors.name,
       })
@@ -343,6 +344,8 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       tools: toolLines,
       isExternal: o.isExternal, vendorName: o.vendorName, externalRate, externalRateUnit: unit,
       outsourcingCost: round(outsourcingCost),
+      // Other cost typed on the step (₹ / piece): part of the step's cost
+      otherCost: round(Number(o.otherCostPerPiece ?? 0)),
       actual: actual ? { cycleMin: actual.cycleMin, setupMin: actual.setupMin, jobs: actual.jobs, pieces: actual.pieces } : null,
     }
   })
@@ -366,7 +369,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
 
   const estimate: ItemCostEstimate = {
     materialCost: round(material.reduce((s, m) => s + m.cost, 0)),
-    machineCost: round(operationLines.reduce((s, o) => s + o.setupCost + o.cycleCost, 0)),
+    machineCost: round(operationLines.reduce((s, o) => s + o.setupCost + o.cycleCost + (o.otherCost ?? 0), 0)),
     toolingCost: round(operationLines.reduce((s, o) => s + o.toolingCost, 0)),
     outsourcingCost: round(operationLines.reduce((s, o) => s + o.outsourcingCost, 0)),
     handlingCost: round(handlingCharge ?? 0),

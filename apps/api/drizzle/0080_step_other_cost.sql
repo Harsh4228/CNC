@@ -1,0 +1,1 @@
+ALTER TABLE "routing_operations" ADD COLUMN "other_cost_per_piece" numeric(12, 2);

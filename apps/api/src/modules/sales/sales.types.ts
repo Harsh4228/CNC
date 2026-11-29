@@ -56,6 +56,8 @@ export interface OperationCostLine {
   externalRate: number | null
   externalRateUnit: 'PIECE' | 'KG' | null
   outsourcingCost: number
+  /** Other cost typed on the step, ₹ per piece (in machineCost) */
+  otherCost?: number
   /** Shop-floor average from completed job cards (info only, not used in the price) */
   actual: { cycleMin: number | null; setupMin: number | null; jobs: number; pieces: number } | null
 }

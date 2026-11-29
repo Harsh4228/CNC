@@ -79,10 +79,7 @@ export function StepTimingTab({ op, readOnly, editClass, update }: {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Fact label="Quantity check on the tablet" value={op.qtyCheckEvery ? `Every ${op.qtyCheckEvery} pcs` : 'Not set'} />
-        <Fact label="Usual batch" value={op.usualBatch ? `${op.usualBatch} pcs` : 'Not set'} />
-      </div>
+      <Fact label="Other cost per piece (in the setup's cost)" value={Number(op.otherCostPerPiece) > 0 ? `₹${Number(op.otherCostPerPiece)}` : 'None'} />
 
       {editing && !readOnly && (
         <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
@@ -94,11 +91,8 @@ export function StepTimingTab({ op, readOnly, editClass, update }: {
             {minInput('measureTimeMin', 'Measuring')}
           </div>
           <div className="grid grid-cols-2 gap-3 border-t pt-3 xl:grid-cols-4">
-            <label className="space-y-1 text-xs text-muted-foreground">Usual batch (pieces)
-              <Input className={input} type="number" min="1" step="1" value={op.usualBatch ?? ''} onChange={(e) => update('usualBatch', e.target.value)} />
-            </label>
-            <label className="space-y-1 text-xs text-muted-foreground">Quantity check every (pieces)
-              <Input className={input} type="number" min="1" step="1" value={op.qtyCheckEvery ?? ''} onChange={(e) => update('qtyCheckEvery', e.target.value)} />
+            <label className="space-y-1 text-xs text-muted-foreground">Other cost per piece (₹)
+              <Input className={input} type="number" min="0" step="0.01" value={op.otherCostPerPiece ?? ''} onChange={(e) => update('otherCostPerPiece', e.target.value)} placeholder="packing, coating…" />
             </label>
             <label className="space-y-1 text-xs text-muted-foreground">Input weight (kg)
               <Input className={input} type="number" min="0" step="any" value={op.inputWeightKg ?? ''} onChange={(e) => update('inputWeightKg', e.target.value)} />

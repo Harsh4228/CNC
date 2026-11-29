@@ -39,7 +39,7 @@ export const findRouting = async (id: string) => {
       operationId: routingOperations.operationId, machineType: routingOperations.machineType, machineId: routingOperations.machineId,
       machineCode: machines.code, machineName: machines.name, machineActive: machines.isActive,
       setupTimeMin: routingOperations.setupTimeMin, cycleTimeMin: routingOperations.cycleTimeMin,
-      loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, measureTimeMin: routingOperations.measureTimeMin, qtyCheckEvery: routingOperations.qtyCheckEvery,
+      loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, measureTimeMin: routingOperations.measureTimeMin, otherCostPerPiece: routingOperations.otherCostPerPiece, qtyCheckEvery: routingOperations.qtyCheckEvery,
       usualBatch: routingOperations.usualBatch, inputWeightKg: routingOperations.inputWeightKg,
       outputWeightKg: routingOperations.outputWeightKg, pocketCount: routingOperations.pocketCount,
       drawingFile: routingOperations.drawingFile, setupSheetFile: routingOperations.setupSheetFile,
