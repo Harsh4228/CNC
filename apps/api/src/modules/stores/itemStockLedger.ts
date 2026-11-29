@@ -25,14 +25,15 @@ export interface LedgerEntry {
 }
 
 /** On hand of one item for one owner (the shop's own stock, or one customer's), summed from the lots. */
-export const onHand = async (tx: Tx, itemId: string, ownerType: 'OWN' | 'CUSTOMER', customerId: string | null) => {
+/** customerId undefined = the item's customer stock of any customer (a job-work item with no customer set) */
+export const onHand = async (tx: Tx, itemId: string, ownerType: 'OWN' | 'CUSTOMER', customerId: string | null | undefined) => {
   const [row] = await tx
     .select({ total: sql<string>`coalesce(sum(${itemLots.qtyAvailable}), 0)` })
     .from(itemLots)
     .where(and(
       eq(itemLots.itemId, itemId), eq(itemLots.ownerType, ownerType),
       eq(itemLots.status, 'AVAILABLE'),
-      customerId ? eq(itemLots.customerId, customerId) : sql`${itemLots.customerId} is null`,
+      customerId === undefined ? undefined : customerId ? eq(itemLots.customerId, customerId) : sql`${itemLots.customerId} is null`,
     ))
   return Number(row?.total ?? 0)
 }
@@ -79,7 +80,17 @@ export const stockToPlan = async (tx: Tx | typeof db, itemId: string, soId: stri
     }
   }
   const owner = isCustomer ? 'CUSTOMER' as const : 'OWN' as const
-  const held = (isCustomer && !customerId) ? 0 : await onHand(tx as Tx, itemId, owner, customerId)
+  // A job-work item with no customer on it (and no Sales Order): its customer stock from any customer
+  const held = await onHand(tx as Tx, itemId, owner, isCustomer && !customerId ? undefined : customerId)
+  // Stock of the item that is not counted here (received as the shop's own, or from another customer): told on the
+  // form, so "0 in stock" never hides pieces that are on the shelf
+  const [all] = await tx.select({ total: sql<string>`coalesce(sum(${itemLots.qtyAvailable}), 0)` }).from(itemLots)
+    .where(and(eq(itemLots.itemId, itemId), eq(itemLots.status, 'AVAILABLE')))
+  const elsewhere = Math.max(0, round3(Number(all?.total ?? 0) - held))
+  const [own] = isCustomer
+    ? await tx.select({ total: sql<string>`coalesce(sum(${itemLots.qtyAvailable}), 0)` }).from(itemLots)
+      .where(and(eq(itemLots.itemId, itemId), eq(itemLots.status, 'AVAILABLE'), eq(itemLots.ownerType, 'OWN')))
+    : [{ total: '0' }]
 
   const [c] = await tx
     .select({
@@ -98,6 +109,8 @@ export const stockToPlan = async (tx: Tx | typeof db, itemId: string, soId: stri
   return {
     ownerType: owner, customerId, unit: item.unit, itemCode: item.code, startFrom: item.startFrom,
     onHand: held, committed: round3(committed), free: Math.max(0, round3(held - committed)),
+    /** Pieces of this item in stock that are not counted above; ownStock = of those, received as the shop's own */
+    elsewhere, ownStock: round3(Number(own?.total ?? 0)),
   }
 }
 
