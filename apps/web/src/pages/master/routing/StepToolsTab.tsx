@@ -17,6 +17,12 @@ const blank = (v: unknown) => v === null || v === undefined || v === ''
 export const pocketsOf = (op: Pick<RoutingOperation, 'pocketCount'>, tools: OperationTool[]) =>
   Math.max(Number(op.pocketCount) || 4, ...tools.map((t) => pocketNumber(t.toolPosition) ?? 0))
 
+/** The tool and insert as priced on this step: the price typed on the line, else the master's */
+const priced = (line: OperationTool, tool?: Tool, insert?: CuttingInsert) => ({
+  tool: tool && { ...tool, costPerUnit: blank(line.toolPrice) ? tool.costPerUnit : Number(line.toolPrice) },
+  insert: insert && { ...insert, pricePerInsert: blank(line.insertPrice) ? insert.pricePerInsert : Number(line.insertPrice) } as CuttingInsert,
+})
+
 /** The sum shown under a line, so nobody has to trust a number they cannot check. */
 const costText = (line: OperationTool, tool?: Tool, insert?: CuttingInsert): string | null => {
   if (!blank(line.costPerPiece)) return `Typed ${formatCurrency(Number(line.costPerPiece))} / pc`
@@ -34,6 +40,26 @@ const costText = (line: OperationTool, tool?: Tool, insert?: CuttingInsert): str
     parts.push(cost === null ? 'Insert: enter the pieces per edge' : `Insert ${formatCurrency(Number(insert.pricePerInsert))} ÷ ${insert.cuttingEdges} edge${insert.cuttingEdges === 1 ? '' : 's'} ÷ ${pcs} pcs${perTool > 1 ? ` × ${perTool} inserts` : ''} = ${formatCurrency(cost)}`)
   }
   return parts.join('  +  ') || null
+}
+
+/** ₹ per tool / insert on this step: shows the master price; typing sets this step's own price */
+function PriceInput({ label, value, master, what, disabled, editClass, onChange }: {
+  label: string; value: unknown; master: unknown; what: 'tool' | 'insert'; disabled: boolean; editClass: string; onChange: (v: string | null) => void
+}) {
+  const own = !blank(value)
+  return (
+    <div className="mt-1 flex items-center gap-1.5">
+      <span className="text-xs text-muted-foreground">₹ / {what}</span>
+      <Input type="number" min="0" step="0.01" aria-label={label} disabled={disabled}
+        className={cn(`h-7 w-24 text-xs tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none ${editClass}`, own && 'border-amber-400')}
+        value={own ? String(value) : blank(master) ? '' : String(Number(master))}
+        placeholder="price"
+        onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)} />
+      {own && !disabled
+        ? <button type="button" className="text-xs text-muted-foreground underline" onClick={() => onChange(null)} title="Use the master price again">master{blank(master) ? '' : ` ₹${Number(master)}`}</button>
+        : <span className="text-2xs text-muted-foreground">{blank(master) ? 'no master price' : 'from master'}</span>}
+    </div>
+  )
 }
 
 export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOnly, editClass, updateOp, setTools }: {
@@ -79,12 +105,8 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
 
   const total = tools.reduce((sum, line) => {
     if (!blank(line.costPerPiece)) return sum + Number(line.costPerPiece)
-    return sum + (toolLineCostPerPiece({
-      quantity: line.quantity,
-      stepLife: line.expectedLifePieces,
-      tool: allTools.find((t) => t.id === line.toolId),
-      insert: line.insertId ? allInserts.find((i) => i.id === line.insertId) : null,
-    }) ?? 0)
+    const p = priced(line, allTools.find((t) => t.id === line.toolId), line.insertId ? allInserts.find((i) => i.id === line.insertId) : undefined)
+    return sum + (toolLineCostPerPiece({ quantity: line.quantity, stepLife: line.expectedLifePieces, tool: p.tool, insert: line.insertId ? p.insert : null }) ?? 0)
   }, 0)
 
   return (
@@ -127,8 +149,9 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
           </thead>
           <tbody className="divide-y">
             {tools.map((line, i) => {
-              const tool = allTools.find((t) => t.id === line.toolId)
-              const insert = line.insertId ? allInserts.find((x) => x.id === line.insertId) : undefined
+              const masterTool = allTools.find((t) => t.id === line.toolId)
+              const masterInsert = line.insertId ? allInserts.find((x) => x.id === line.insertId) : undefined
+              const { tool, insert } = priced(line, masterTool, masterInsert)
               const pocket = pocketNumber(line.toolPosition)
               const oddPosition = !blank(line.toolPosition) && pocket === null
               const needsEdgeLife = !!line.insertId && !line.expectedLifePieces && !insert?.piecesPerEdge && blank(line.costPerPiece)
@@ -169,8 +192,12 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                         disabled={readOnly}
                         invalid={!line.toolId && !!line.insertId}
                         className={editClass}
-                        onChange={(v) => update(i, { toolId: v })}
+                        onChange={(v) => update(i, { toolId: v, toolPrice: null })}
                       />
+                      {showCost && line.toolId && (
+                        <PriceInput label={`Tool price of line ${i + 1}`} value={line.toolPrice} master={masterTool?.costPerUnit} what="tool"
+                          disabled={readOnly} editClass={editClass} onChange={(v) => update(i, { toolPrice: v })} />
+                      )}
                     </td>
                     <td className="px-2 py-2">
                       <SearchPicker
@@ -184,8 +211,12 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                         disabled={readOnly}
                         className={editClass}
                         // The picked insert replaces any old free text
-                        onChange={(v) => update(i, v ? { insertId: v, insertGrade: undefined } : { insertId: null })}
+                        onChange={(v) => update(i, v ? { insertId: v, insertGrade: undefined, insertPrice: null } : { insertId: null, insertPrice: null })}
                       />
+                      {showCost && line.insertId && (
+                        <PriceInput label={`Insert price of line ${i + 1}`} value={line.insertPrice} master={masterInsert?.pricePerInsert} what="insert"
+                          disabled={readOnly} editClass={editClass} onChange={(v) => update(i, { insertPrice: v })} />
+                      )}
                       {hasOldText && <p className="mt-1 text-xs text-muted-foreground">Was typed as: {line.insertGrade}</p>}
                     </td>
                     <td className="px-2 py-2">

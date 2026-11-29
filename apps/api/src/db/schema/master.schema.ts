@@ -424,6 +424,9 @@ export const operationTools = pgTable('operation_tools', {
   feedMmRev: numeric('feed_mm_rev', { precision: 8, scale: 4 }),
   // ₹ per piece typed for this tool on this step; null = worked out from the tool and insert
   costPerPiece: numeric('cost_per_piece', { precision: 10, scale: 4 }),
+  // Prices used on this step (₹ per tool / per insert); null = the price in the tool / insert master
+  toolPrice: numeric('tool_price', { precision: 12, scale: 2 }),
+  insertPrice: numeric('insert_price', { precision: 12, scale: 2 }),
 })
 
 export const operationGauges = pgTable('operation_gauges', {

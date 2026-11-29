@@ -261,6 +261,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
         quantity: operationTools.quantity, expectedLifePieces: operationTools.expectedLifePieces,
         code: tools.code, name: tools.name, costPerUnit: tools.costPerUnit, totalLife: tools.totalLife,
         isConsumable: tools.isConsumable, insertPockets: tools.insertPockets, stepCostPerPiece: operationTools.costPerPiece,
+        stepToolPrice: operationTools.toolPrice, stepInsertPrice: operationTools.insertPrice,
         insertId: operationTools.insertId, insertCode: cuttingInserts.code, insertPrice: cuttingInserts.pricePerInsert,
         insertEdges: cuttingInserts.cuttingEdges, insertPiecesPerEdge: cuttingInserts.piecesPerEdge,
       })
@@ -313,8 +314,9 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
 
     // Tool cost per piece: typed on the step, else the tool by its life and the insert by its edges (toolLineCost.ts)
     const toolLines = toolRows.filter(t => t.routingOperationId === o.id).map((t): ToolCostLine => {
-      const costPerUnit = numOrNull(t.costPerUnit)
-      const insertPrice = numOrNull(t.insertPrice)
+      // The price typed on the step wins over the tool / insert master
+      const costPerUnit = numOrNull(t.stepToolPrice) ?? numOrNull(t.costPerUnit)
+      const insertPrice = numOrNull(t.stepInsertPrice) ?? numOrNull(t.insertPrice)
       const insertEdges = t.insertEdges ?? 1
       const line = toolLineCost({
         quantity: t.quantity,

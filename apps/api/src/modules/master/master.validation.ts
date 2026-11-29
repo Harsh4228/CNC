@@ -205,6 +205,9 @@ const toolLine = z.object({
   feedMmRev: optNum,
   /** ₹ per piece typed for this tool; blank = worked out from the tool and insert */
   costPerPiece: optNum,
+  /** ₹ per tool / per insert on this step; blank = the master price */
+  toolPrice: optNum,
+  insertPrice: optNum,
 }).superRefine((t, ctx) => {
   // An insert is costed by the edge, so it cannot be priced without this number
   if (t.insertId && !t.expectedLifePieces && t.costPerPiece === null) {

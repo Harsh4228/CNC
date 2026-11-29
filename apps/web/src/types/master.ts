@@ -382,6 +382,9 @@ export interface OperationTool {
   feedMmRev?: string | number
   /** ₹ per piece typed for this tool; blank = worked out from the tool and insert */
   costPerPiece?: string | number | null
+  /** ₹ per tool / per insert on this step; blank = the master price */
+  toolPrice?: string | number | null
+  insertPrice?: string | number | null
 }
 
 export type RoutingFileKind = 'drawing' | 'setup-sheet' | 'fixture-photo'

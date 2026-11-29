@@ -162,6 +162,8 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
           cuttingSpeedMmin: num(t.cuttingSpeedMmin),
           feedMmRev: num(t.feedMmRev),
           costPerPiece: num(t.costPerPiece) ?? null,
+          toolPrice: num(t.toolPrice) ?? null,
+          insertPrice: t.insertId ? num(t.insertPrice) ?? null : null,
         })),
         gauges: op.gauges.filter(g => g.parameter).map(g => ({
           gaugeId: g.gaugeId || null,

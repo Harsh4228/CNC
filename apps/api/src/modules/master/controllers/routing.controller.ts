@@ -71,6 +71,7 @@ export const findRouting = async (id: string) => {
         toolPosition: operationTools.toolPosition, insertGrade: operationTools.insertGrade,
         cuttingSpeedMmin: operationTools.cuttingSpeedMmin, feedMmRev: operationTools.feedMmRev,
         costPerPiece: operationTools.costPerPiece,
+        toolPrice: operationTools.toolPrice, insertPrice: operationTools.insertPrice,
         toolCode: tools.code, toolName: tools.name, toolType: tools.toolType, toolSpec: tools.specification,
         toolLife: tools.totalLife, toolIsConsumable: tools.isConsumable,
         insertId: operationTools.insertId, insertCode: cuttingInserts.code, insertName: cuttingInserts.name,
