@@ -31,7 +31,8 @@ if (-not $SkipChecks) {
 }
 
 Write-Host 'Uploading code...' -ForegroundColor Cyan
-cmd /c "git archive --format=tar HEAD | ssh -o BatchMode=yes $Server ""tar -x -C /opt/cnc && echo $sha > /opt/cnc/DEPLOYED_VERSION"""
+# Compressed: ~4 MB instead of ~42 MB (the drizzle snapshots are big JSON) — the slowest step on a home upload
+cmd /c "git archive --format=tar.gz HEAD | ssh -o BatchMode=yes $Server ""tar -xz -C /opt/cnc && echo $sha > /opt/cnc/DEPLOYED_VERSION"""
 if ($LASTEXITCODE) { throw 'Upload failed' }
 
 # tar only adds and overwrites: a source file deleted from git would stay on the server and still be compiled (a
