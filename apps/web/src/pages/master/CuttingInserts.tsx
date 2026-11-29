@@ -76,7 +76,7 @@ export default function CuttingInserts() {
     { accessorKey: 'make', header: 'Make', cell: ({ getValue }) => (getValue() as string) || '—', meta: { filterType: 'select' } },
     { accessorKey: 'grade', header: 'Grade', cell: ({ getValue }) => (getValue() as string) || '—', meta: { filterType: 'select' } },
     { accessorKey: 'notes', header: 'Description', cell: ({ getValue }) => (getValue() as string) || '—' },
-    { accessorKey: 'cuttingEdges', header: 'Edges', meta: { filterType: 'number' } },
+    { accessorKey: 'cuttingEdges', header: 'Corners', meta: { filterType: 'number' } },
     {
       id: 'radius', header: 'Nose R (mm)', accessorFn: (i) => (i.cornerRadiusMm != null && i.cornerRadiusMm !== '' ? Number(i.cornerRadiusMm) : null),
       cell: ({ getValue }) => { const v = getValue() as number | null; return v != null ? v : '—' }, meta: { filterType: 'number' },

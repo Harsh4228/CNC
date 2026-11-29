@@ -127,16 +127,16 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
           </div>
         </FormSection>
 
-        <FormSection icon={CircleDot} title="Edges & Cost" description="Number of cutting edges and insert cost.">
+        <FormSection icon={CircleDot} title="Cost & Corners" description="Cost of one insert and its usable corners.">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <FormField label="Edges per insert" required hint="Number of usable cutting edges, e.g. 6 for TNMG" error={errors.cuttingEdges?.message}>
-              <Input {...register('cuttingEdges')} type="number" min="1" max="16" step="1" />
-            </FormField>
             {costVisible && (
-              <FormField label="Insert cost (₹)" required hint="Cost of one physical insert" error={errors.pricePerInsert?.message}>
+              <FormField label="Cost per insert (₹)" required hint="Cost of one physical insert" error={errors.pricePerInsert?.message}>
                 <Input {...register('pricePerInsert')} type="number" min="0" step="0.01" />
               </FormField>
             )}
+            <FormField label="Corners per insert" required hint="Usable cutting corners (edges), e.g. 6 for TNMG" error={errors.cuttingEdges?.message}>
+              <Input {...register('cuttingEdges')} type="number" min="1" max="16" step="1" />
+            </FormField>
             <FormField label="Nose radius (mm)" required hint="e.g. 0.4, 0.8" error={errors.cornerRadiusMm?.message}>
               <Input {...register('cornerRadiusMm')} type="number" min="0" step="0.01" />
             </FormField>

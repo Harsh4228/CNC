@@ -26,38 +26,51 @@ const priced = (line: OperationTool, tool?: Tool, insert?: CuttingInsert) => ({
 /** The sum shown under a line, so nobody has to trust a number they cannot check. */
 const costText = (line: OperationTool, tool?: Tool, insert?: CuttingInsert): string | null => {
   if (!blank(line.costPerPiece)) return `Typed ${formatCurrency(Number(line.costPerPiece))} / pc`
+  // Both shown, tool and insert, each with its sum, then the line's total per piece
   const parts: string[] = []
-  if (tool && tool.isConsumable !== false) {
-    const life = (insert ? null : line.expectedLifePieces) || tool.totalLife
-    const cost = toolCostPerPiece(tool.costPerUnit, life, line.quantity)
-    parts.push(cost === null ? 'Tool: price or life missing' : `Tool ${formatCurrency(Number(tool.costPerUnit))} ÷ ${Number(life)} pcs = ${formatCurrency(cost)}`)
+  let total = 0
+  let complete = true
+  if (tool) {
+    if (tool.isConsumable !== false) {
+      const life = (insert ? null : line.expectedLifePieces) || tool.totalLife
+      const cost = toolCostPerPiece(tool.costPerUnit, life, line.quantity)
+      if (cost === null) { complete = false; parts.push(`Tool ${blank(tool.costPerUnit) ? 'no price' : formatCurrency(Number(tool.costPerUnit))}: life (pcs) missing`) }
+      else { total += cost; parts.push(`Tool ${formatCurrency(Number(tool.costPerUnit))} ÷ ${Number(life)} pcs = ${formatCurrency(cost)}`) }
+    } else {
+      parts.push(`Tool ${blank(tool.costPerUnit) ? '' : `${formatCurrency(Number(tool.costPerUnit))} `}holder = ${formatCurrency(0)} (lasts years — set "wears out" in the tool master to charge it)`)
+    }
   }
-  if (tool && tool.isConsumable === false && !insert) parts.push('Holder: not charged per piece')
   if (insert) {
     const pcs = line.expectedLifePieces || insert.piecesPerEdge
     const perTool = Math.max(Number(tool?.insertPockets) || 1, 1)
     const cost = insertCostPerPiece(insert.pricePerInsert, insert.cuttingEdges, pcs, line.quantity, perTool)
-    parts.push(cost === null ? 'Insert: enter the pieces per edge' : `Insert ${formatCurrency(Number(insert.pricePerInsert))} ÷ ${insert.cuttingEdges} edge${insert.cuttingEdges === 1 ? '' : 's'} ÷ ${pcs} pcs${perTool > 1 ? ` × ${perTool} inserts` : ''} = ${formatCurrency(cost)}`)
+    if (cost === null) { complete = false; parts.push('Insert: enter the pieces per corner') }
+    else { total += cost; parts.push(`Insert ${formatCurrency(Number(insert.pricePerInsert))} ÷ ${insert.cuttingEdges} corner${insert.cuttingEdges === 1 ? '' : 's'} ÷ ${pcs} pcs${perTool > 1 ? ` × ${perTool} inserts` : ''} = ${formatCurrency(cost)}`) }
   }
-  return parts.join('  +  ') || null
+  if (!parts.length) return null
+  return parts.join('  +  ') + (complete && parts.length > 1 ? `  →  ${formatCurrency(total)} / pc` : '')
 }
 
-/** ₹ per tool / insert on this step: shows the master price; typing sets this step's own price */
+/** ₹ per tool / insert on this step, beside its picker: shows the master price; typing sets this step's own price.
+ *  Emptying the box while typing stays empty; leaving it empty goes back to the master price. */
 function PriceInput({ label, value, master, what, disabled, editClass, onChange }: {
   label: string; value: unknown; master: unknown; what: 'tool' | 'insert'; disabled: boolean; editClass: string; onChange: (v: string | null) => void
 }) {
   const own = !blank(value)
+  const shown = own ? String(value) : blank(master) ? '' : String(Number(master))
+  const [draft, setDraft] = useState<string | null>(null)
   return (
-    <div className="mt-1 flex items-center gap-1.5">
-      <span className="text-xs text-muted-foreground">₹ / {what}</span>
+    <div className="flex shrink-0 items-center gap-1" title={own ? `This setup's price (master ${blank(master) ? 'none' : `₹${Number(master)}`})` : 'From the master — type to change it for this setup'}>
+      <span className="text-xs text-muted-foreground">₹</span>
       <Input type="number" min="0" step="0.01" aria-label={label} disabled={disabled}
-        className={cn(`h-7 w-24 text-xs tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none ${editClass}`, own && 'border-amber-400')}
-        value={own ? String(value) : blank(master) ? '' : String(Number(master))}
-        placeholder="price"
-        onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)} />
-      {own && !disabled
-        ? <button type="button" className="text-xs text-muted-foreground underline" onClick={() => onChange(null)} title="Use the master price again">master{blank(master) ? '' : ` ₹${Number(master)}`}</button>
-        : <span className="text-2xs text-muted-foreground">{blank(master) ? 'no master price' : 'from master'}</span>}
+        className={cn(`h-9 w-24 text-sm tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none ${editClass}`, own && 'border-amber-400')}
+        value={draft ?? shown}
+        placeholder={`per ${what}`}
+        onChange={(e) => { setDraft(e.target.value); if (e.target.value !== '') onChange(e.target.value) }}
+        onBlur={() => { if (draft === '') onChange(null); setDraft(null) }} />
+      {own && !disabled && (
+        <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => onChange(null)} aria-label="Use the master price again" title={`Use the master price${blank(master) ? '' : ` ₹${Number(master)}`}`}>↺</button>
+      )}
     </div>
   )
 }
@@ -136,13 +149,13 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
       </div>
 
       <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[48rem] text-sm">
+        <table className="w-full min-w-[60rem] text-sm">
           <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
               <th className="w-24 px-2 py-2 font-medium">Pocket</th>
               <th className="px-2 py-2 font-medium">Tool</th>
               <th className="px-2 py-2 font-medium">Insert</th>
-              <th className="w-28 px-2 py-2 font-medium" title="With an insert: pieces one edge makes on this part. Without: parts one tool makes (blank = tool master).">Pcs / edge</th>
+              <th className="w-28 px-2 py-2 font-medium" title="With an insert: pieces one corner makes on this part. Without: parts one tool makes (blank = tool master).">Pcs / corner</th>
               {showCost && <th className="w-28 px-2 py-2 font-medium" title="Blank = worked out from the tool and insert. Type to set it yourself.">₹ / pc</th>}
               <th className="w-20 px-2 py-2" />
             </tr>
@@ -182,6 +195,7 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                       />
                     </td>
                     <td className="px-2 py-2">
+                      <div className="flex items-center gap-2"><div className="min-w-0 flex-1">
                       <SearchPicker
                         ariaLabel={`Tool of line ${i + 1}`}
                         value={line.toolId}
@@ -194,12 +208,15 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                         className={editClass}
                         onChange={(v) => update(i, { toolId: v, toolPrice: null })}
                       />
+                      </div>
                       {showCost && line.toolId && (
                         <PriceInput label={`Tool price of line ${i + 1}`} value={line.toolPrice} master={masterTool?.costPerUnit} what="tool"
                           disabled={readOnly} editClass={editClass} onChange={(v) => update(i, { toolPrice: v })} />
                       )}
+                      </div>
                     </td>
                     <td className="px-2 py-2">
+                      <div className="flex items-center gap-2"><div className="min-w-0 flex-1">
                       <SearchPicker
                         ariaLabel={`Insert of line ${i + 1}`}
                         value={line.insertId}
@@ -213,10 +230,12 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                         // The picked insert replaces any old free text
                         onChange={(v) => update(i, v ? { insertId: v, insertGrade: undefined, insertPrice: null } : { insertId: null, insertPrice: null })}
                       />
+                      </div>
                       {showCost && line.insertId && (
                         <PriceInput label={`Insert price of line ${i + 1}`} value={line.insertPrice} master={masterInsert?.pricePerInsert} what="insert"
                           disabled={readOnly} editClass={editClass} onChange={(v) => update(i, { insertPrice: v })} />
                       )}
+                      </div>
                       {hasOldText && <p className="mt-1 text-xs text-muted-foreground">Was typed as: {line.insertGrade}</p>}
                     </td>
                     <td className="px-2 py-2">
