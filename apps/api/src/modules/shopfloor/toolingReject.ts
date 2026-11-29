@@ -1,10 +1,10 @@
 // Broken / worn-out tools and cutting inserts recorded from the operator's job screen. Each line comes off the tool
 // crib stock through moveStock (SCRAP), so the tooling ledger shows who rejected what, on which lot and step, and why.
-import { and, asc, eq, ilike, or } from 'drizzle-orm'
+import { and, asc, desc, eq, ilike, or, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { cuttingInserts, jobCards, lotTasks, operations, operationTools, productionLots, tools } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
-import { moveStock, type ToolingKind } from '@/modules/toolroom/toolingStock'
+import { lockLine, moveStock, type ToolingKind } from '@/modules/toolroom/toolingStock'
 import { resolveEmployeeId } from './shopfloorOps'
 
 export const TOOLING_REJECT_REASONS = ['Broken', 'Worn out', 'Chipped', 'Wrong grade', 'Other'] as const
@@ -69,7 +69,16 @@ export const taskTooling = async (taskId: string, search?: string): Promise<{ st
     }
   }
   const q = search?.trim()
-  if (!q) return { step, results: [] }
+  if (!q) {
+    // No insert linked to the step: offer the shop's inserts anyway (in stock first) — inserts wear out most
+    if (!step.some(o => o.kind === 'insert')) {
+      const ins = await db.select({ id: cuttingInserts.id, code: cuttingInserts.code, name: cuttingInserts.name, stock: cuttingInserts.currentStock })
+        .from(cuttingInserts).where(eq(cuttingInserts.isActive, true))
+        .orderBy(desc(sql`${cuttingInserts.currentStock} > 0`), asc(cuttingInserts.code)).limit(12)
+      return { step, results: ins.map(r => ({ kind: 'insert' as const, ...r, onStep: false })) }
+    }
+    return { step, results: [] }
+  }
   const like = `%${q.replace(/[\\%_]/g, c => `\\${c}`)}%`
   const [toolRows, insertRows] = await Promise.all([
     db.select({ id: tools.id, code: tools.code, name: tools.name, stock: tools.stockQty }).from(tools)
@@ -98,7 +107,11 @@ export const rejectTooling = async (taskId: string, input: ToolingRejectInput, u
   return db.transaction(async tx => {
     const out: { kind: ToolingKind; id: string; code: string; qty: number; balance: number }[] = []
     for (const l of mergeLines(input.lines)) {
-      const r = await moveStock(tx, { kind: l.kind, id: l.id, delta: -l.qty, txnType: 'SCRAP', employeeId, reason, userId })
+      // A tool in the machine was already issued: the crib gives only what it still has; the rest is noted
+      const line = await lockLine(tx, l.kind, l.id)
+      const fromCrib = Math.min(l.qty, Math.max(0, line.qty))
+      const why = fromCrib < l.qty ? `${reason} · ${l.qty} rejected, ${l.qty - fromCrib} already issued (not in crib)` : reason
+      const r = await moveStock(tx, { kind: l.kind, id: l.id, delta: -fromCrib, txnType: 'SCRAP', employeeId, reason: why, userId })
       out.push({ kind: l.kind, id: l.id, code: r.code, qty: l.qty, balance: r.balance })
     }
     return out
