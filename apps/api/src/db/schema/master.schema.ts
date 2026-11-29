@@ -328,6 +328,8 @@ export const tools = pgTable('tools', {
   costPerUnit: numeric('cost_per_unit', { precision: 12, scale: 2 }),
   // false = holder / boring bar / chuck: lasts for years, not charged per piece
   isConsumable: boolean('is_consumable').notNull().default(true),
+  // Inserts the tool holds at once (face mill = 6): a routing line with an insert pays for that many (null = 1)
+  insertPockets: integer('insert_pockets'),
   // Tool crib: how many are on the shelf (tooling_ledger holds every movement), the reorder point, the level to order
   // up to, and the bin
   stockQty: integer('stock_qty').notNull().default(0),

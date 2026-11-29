@@ -225,6 +225,7 @@ const SPECS: MasterSpec[] = [
       { key: 'totalLife', header: 'Total life (pieces)', help: 'Pieces one tool makes, more than 0', example: '5000', type: 'number' },
       { key: 'currentLifeRemaining', header: 'Life remaining (pieces)', help: 'Empty = the full life', example: '', type: 'number' },
       { ...yn('Consumable (Y/N)', 'Y for tools used up and thrown away', 'N'), key: 'isConsumable' },
+      { key: 'insertPockets', header: 'Insert pockets', help: 'Inserts the tool holds; empty = 1', example: '', type: 'number' },
       isActive,
     ],
   },

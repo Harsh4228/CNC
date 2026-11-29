@@ -395,6 +395,8 @@ const toolFields = {
   totalLife: reqPositive,
   currentLifeRemaining: optNum,
   isConsumable: bool.optional(),
+  /** Inserts the tool holds (blank = 1) */
+  insertPockets: optPosInt,
   isActive: bool.optional(),
 }
 export const createToolSchema = z.object(toolFields)

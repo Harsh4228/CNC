@@ -29,8 +29,9 @@ const costText = (line: OperationTool, tool?: Tool, insert?: CuttingInsert): str
   if (tool && tool.isConsumable === false && !insert) parts.push('Holder: not charged per piece')
   if (insert) {
     const pcs = line.expectedLifePieces || insert.piecesPerEdge
-    const cost = insertCostPerPiece(insert.pricePerInsert, insert.cuttingEdges, pcs, line.quantity)
-    parts.push(cost === null ? 'Insert: enter the pieces per edge' : `Insert ${formatCurrency(Number(insert.pricePerInsert))} ÷ ${insert.cuttingEdges} edge${insert.cuttingEdges === 1 ? '' : 's'} ÷ ${pcs} pcs = ${formatCurrency(cost)}`)
+    const perTool = Math.max(Number(tool?.insertPockets) || 1, 1)
+    const cost = insertCostPerPiece(insert.pricePerInsert, insert.cuttingEdges, pcs, line.quantity, perTool)
+    parts.push(cost === null ? 'Insert: enter the pieces per edge' : `Insert ${formatCurrency(Number(insert.pricePerInsert))} ÷ ${insert.cuttingEdges} edge${insert.cuttingEdges === 1 ? '' : 's'} ÷ ${pcs} pcs${perTool > 1 ? ` × ${perTool} inserts` : ''} = ${formatCurrency(cost)}`)
   }
   return parts.join('  +  ') || null
 }

@@ -568,6 +568,13 @@
       "when": 1795935232974,
       "tag": "0080_step_other_cost",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1795937727195,
+      "tag": "0081_tool_insert_pockets",
+      "breakpoints": true
     }
   ]
 }

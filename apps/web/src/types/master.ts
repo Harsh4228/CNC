@@ -508,6 +508,8 @@ export interface Tool {
   imageUrl?: string | null
   /** false = holder / boring bar: never charged per piece */
   isConsumable?: boolean
+  /** Inserts the tool holds at once (null = 1) */
+  insertPockets?: number | null
   isActive: boolean
   lifeLowAlert?: boolean
 }

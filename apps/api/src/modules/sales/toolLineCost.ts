@@ -1,6 +1,6 @@
 // Tool cost per piece of one tool line on a routing step (same rule as the web's lib/toolCost.ts):
 //   typed ₹/pc on the step wins; otherwise
-//   insert: price ÷ edges ÷ pieces per edge      (a holder itself is never charged)
+//   insert: price ÷ edges ÷ pieces per edge × inserts in the tool   (a holder itself is never charged)
 //   tool:   price ÷ life (parts one tool makes)  (only a tool that wears out)
 // A line with both a wearing tool and an insert pays for both.
 export interface ToolLineInput {
@@ -12,7 +12,8 @@ export interface ToolLineInput {
   toolLife: number | null
   /** false = holder / boring bar: not charged per piece */
   toolWears: boolean
-  insert: { price: number | null; edges: number; piecesPerEdge: number | null } | null
+  /** perTool = inserts the tool holds (tool master's insert pockets; null = 1) */
+  insert: { price: number | null; edges: number; piecesPerEdge: number | null; perTool?: number | null } | null
 }
 
 export interface ToolLineCost {
@@ -50,7 +51,7 @@ export const toolLineCost = (l: ToolLineInput): ToolLineCost => {
   if (l.insert) {
     if (insertCostPerEdge === null) missing.push('no insert price')
     else if (!piecesPerEdge) missing.push('no pieces per edge')
-    else cost += (insertCostPerEdge * qty) / piecesPerEdge
+    else cost += (insertCostPerEdge * qty * Math.max(l.insert.perTool || 1, 1)) / piecesPerEdge
   }
 
   const source = missing.length ? 'MISSING' : l.insert ? 'INSERT' : l.toolWears ? 'LIFE' : 'HOLDER'

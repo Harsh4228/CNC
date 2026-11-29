@@ -260,7 +260,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
         routingOperationId: operationTools.routingOperationId, toolId: operationTools.toolId,
         quantity: operationTools.quantity, expectedLifePieces: operationTools.expectedLifePieces,
         code: tools.code, name: tools.name, costPerUnit: tools.costPerUnit, totalLife: tools.totalLife,
-        isConsumable: tools.isConsumable, stepCostPerPiece: operationTools.costPerPiece,
+        isConsumable: tools.isConsumable, insertPockets: tools.insertPockets, stepCostPerPiece: operationTools.costPerPiece,
         insertId: operationTools.insertId, insertCode: cuttingInserts.code, insertPrice: cuttingInserts.pricePerInsert,
         insertEdges: cuttingInserts.cuttingEdges, insertPiecesPerEdge: cuttingInserts.piecesPerEdge,
       })
@@ -323,7 +323,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
         toolPrice: costPerUnit,
         toolLife: numOrNull(t.totalLife),
         toolWears: t.isConsumable !== false,
-        insert: t.insertId ? { price: insertPrice, edges: insertEdges, piecesPerEdge: t.insertPiecesPerEdge } : null,
+        insert: t.insertId ? { price: insertPrice, edges: insertEdges, piecesPerEdge: t.insertPiecesPerEdge, perTool: t.insertPockets } : null,
       })
       if (line.missing.length) gap(`${label}: tool ${t.code ?? ''}${t.insertCode ? ` / insert ${t.insertCode}` : ''} has ${line.missing.join(', ')} — tooling too low`)
       return {

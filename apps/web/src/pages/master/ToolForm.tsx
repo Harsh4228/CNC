@@ -53,6 +53,8 @@ const toolSchema = (costVisible: boolean) => z.object({
   costPerUnit: requiredPositive.optional(),
   totalLife: requiredPositive,
   isConsumable: z.boolean(),
+  insertPockets: z.preprocess((v) => (v === '' || v === null || v === undefined ? null : v),
+    z.coerce.number().int('Whole number').min(1, 'At least 1').max(99).nullable()).optional(),
   isActive: z.boolean(),
 }).superRefine((d, ctx) => {
   if (costVisible && d.costPerUnit === undefined) ctx.addIssue({ code: 'custom', path: ['costPerUnit'], message: 'Required' })
@@ -83,6 +85,7 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
       costPerUnit: positiveOrUndefined(editing.costPerUnit),
       totalLife: positiveOrUndefined(editing.totalLife),
       isConsumable: editing.isConsumable ?? true,
+      insertPockets: editing.insertPockets ?? null,
       isActive: editing.isActive,
     } : { isConsumable: true, isActive: true },
   })
@@ -170,6 +173,13 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
               error={errors.totalLife?.message}
             >
               <Input {...register('totalLife')} type="number" min="1" step="1" />
+            </FormField>
+            <FormField
+              label="Insert pockets"
+              hint="How many inserts the tool holds at once (face mill = 6). Leave empty for a solid tool or one insert. A routing line with an insert is costed for this many."
+              error={errors.insertPockets?.message}
+            >
+              <Input {...register('insertPockets')} type="number" min="1" max="99" step="1" placeholder="1" />
             </FormField>
           </div>
         </FormSection>

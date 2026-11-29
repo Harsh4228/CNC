@@ -62,6 +62,8 @@ describe('insert cost by the edge (same rule as the API toolLineCost)', () => {
     expect(insertCostPerPiece(400, 4, 100, 2)).toBe(2)
     expect(insertCostPerPiece(400, 4, 0)).toBeNull()
     expect(insertCostPerPiece('', 4, 100)).toBeNull()
+    // Face mill with 6 insert pockets: 420 ÷ 4 ÷ 200 × 6
+    expect(insertCostPerPiece(420, 4, 200, 1, 6)).toBe(3.15)
   })
   test('a holder pays only for its insert', () => {
     expect(toolLineCostPerPiece({ stepLife: 100, tool: { costPerUnit: 6500, totalLife: 20000, isConsumable: false }, insert: { pricePerInsert: 400, cuttingEdges: 4 } })).toBe(1)

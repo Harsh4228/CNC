@@ -10,6 +10,12 @@ const line = (over: Partial<ToolLineInput>): ToolLineInput => ({
 })
 
 describe('tool line cost', () => {
+  test('a face mill holding 6 inserts pays for 6 inserts', () => {
+    // ₹420 insert, 4 edges, 200 pcs per edge = ₹0.525 per insert per piece; 6 inserts = ₹3.15
+    const c = toolLineCost(line({ toolPrice: 9000, toolLife: 50000, toolWears: false, insert: { price: 420, edges: 4, piecesPerEdge: 200, perTool: 6 } }))
+    expect(c.costPerPiece).toBe(3.15)
+    expect(toolLineCost(line({ toolWears: false, insert: { price: 420, edges: 4, piecesPerEdge: 200, perTool: null } })).costPerPiece).toBe(0.525)
+  })
   test('a tool without an insert: price ÷ life', () => {
     const c = toolLineCost(line({ toolPrice: 1800, toolLife: 600 }))
     expect(c.source).toBe('LIFE')
