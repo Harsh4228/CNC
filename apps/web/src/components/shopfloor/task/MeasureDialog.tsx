@@ -296,7 +296,10 @@ export function MeasureDialog({ taskId, open, onOpenChange, pieceId: startPiece,
                       <Check className="h-5 w-5" />{approve.isPending ? 'Approving…' : 'Approve setting myself (setter)'}
                     </button>
                   )}
-                  {canRecord ? (
+                  {FINISHED.includes(pieceState ?? '') ? (
+                    // Measured after +1 (or later): the readings are saved; the piece's result is already booked
+                    <p className="mt-1 text-xs text-muted-foreground">Readings saved — piece {piece.pieceNo} is already recorded ({String(pieceState).replace(/_/g, ' ').toLowerCase()}).</p>
+                  ) : canRecord ? (
                     <div className="mt-2 grid grid-cols-3 gap-2">
                       <button type="button" onClick={() => done(() => onOk(piece.id))} disabled={result.result !== 'OK'}
                         className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-30"><Check className="h-5 w-5" />Piece OK</button>

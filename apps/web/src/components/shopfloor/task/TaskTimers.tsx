@@ -170,6 +170,12 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
   const tap = (activity: ActivityType | null, onPiece: TaskPiece | null, label?: string | null) => timerMutation.mutate({
     activity, label: label ?? null, pieceId: onPiece?.id ?? null, serialNo: onPiece?.serialNo ?? null, clientAt: new Date(serverNow()).toISOString(),
   })
+  /** Load (by kind or an admin timer named "Load…", not "Unload"): always asks which piece goes in */
+  const isLoad = (x: { category: string; label: string }) =>
+    x.category === 'LOADING' || (/load/i.test(x.label) && !/unload/i.test(x.label))
+  /** The kind the picked Load timer books (an admin timer keeps its own kind) */
+  const x0 = (label: string | null): ActivityType =>
+    (stripButtons.find((b) => b.label === label)?.category as ActivityType | undefined) ?? 'LOADING'
   const booked = Object.entries(timeline.minutesByActivity).filter(([, m]) => (m ?? 0) > 0) as [ActivityType, number][]
 
   const stripButtons = (timers ?? STRIP.map((x) => ({ label: x.label, category: x.key, perPiece: !!x.perPiece, color: 'slate' as const, active: true })))
@@ -180,7 +186,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
     if (runningNow) { if (canStop) tap(null, null); return }
     if (!canAct) return
     const why = !started ? 'Start the task first' : blockOf(x.category, x.perPiece)
-    if (x.category === 'LOADING' && loadPieces?.length) { if (started) setAskLoad(x.label); else explain('Start the task first'); return }
+    if (isLoad(x) && loadPieces) { if (started) setAskLoad(x.label); else explain('Start the task first'); return }
     if (why) { explain(why); return }
     tap(x.category, x.perPiece ? piece : null, x.label)
   }])), variant === 'strip', { skipWhenDialog: true })
@@ -198,7 +204,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
           <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
             {(loadPieces ?? []).map((p) => (
               <button key={p.id} type="button"
-                onClick={() => { const label = askLoad; setAskLoad(null); onPiecePicked?.(p); tap('LOADING', p, label) }}
+                onClick={() => { const label = askLoad; setAskLoad(null); onPiecePicked?.(p); tap(x0(label), p, label) }}
                 className={cn('flex h-16 flex-col items-center justify-center rounded-lg border-2 text-lg font-black tabular-nums',
                   p.id === piece?.id ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card hover:bg-muted',
                   p.state === 'REWORK' && 'border-amber-400')}>
@@ -207,6 +213,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
               </button>
             ))}
           </div>
+          {!loadPieces?.length && <p className="py-4 text-center text-sm text-muted-foreground">No piece is ready to load — every piece is done, at the vendor or waiting for material.</p>}
         </Modal>
         {/* What is being timed now (idle when nothing is) */}
         <div className={cn('flex w-24 shrink-0 flex-col items-center justify-center rounded-lg px-1 py-1.5 text-center text-white lg:w-auto', tone)}>
@@ -228,7 +235,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
             return (
               <button key={x.label} type="button" disabled={off} aria-disabled={off || !!block} title={block ?? (running ? `Stop ${x.label}` : x.label)}
                 onClick={() => (running ? tap(null, null)
-                  : x.category === 'LOADING' && started && loadPieces?.length ? setAskLoad(x.label)
+                  : isLoad(x) && started && loadPieces ? setAskLoad(x.label)
                   : block ? explain(block) : tap(x.category, x.perPiece ? piece : null, x.label))}
                 className={cn('relative flex h-14 min-w-[4.25rem] shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border px-1 py-1.5 text-xs font-semibold leading-tight transition-colors disabled:cursor-not-allowed lg:h-auto lg:min-h-[3.5rem] lg:min-w-0 lg:flex-1 lg:basis-0',
                   running ? `${TIMER_TONE[x.color]} border-transparent text-white shadow-md` : 'border-border bg-card text-foreground hover:bg-muted',

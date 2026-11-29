@@ -195,6 +195,8 @@ function TaskScreen({ id }: { id: string }) {
   const [measureOpen, setMeasureOpen] = useState(false)
   // +1: "how many pieces done?"
   const [doneOpen, setDoneOpen] = useState(false)
+  // After +1: "enter this piece's measurements now, or skip" (later: Measure → tap the piece)
+  const [askMeasure, setAskMeasure] = useState<TaskPiece[]>([])
   // Setter / programmer: approves his own first piece (measured, all in limits)
   const selfApproveMutation = useMutation({
     mutationFn: (pieceId: string) => shopfloorApi.selfApproveSetup(id, pieceId),
@@ -397,6 +399,7 @@ function TaskScreen({ id }: { id: string }) {
     if (!chosen.length) return
     resultMutation.mutate({ ids: chosen.map((p) => p.id), result: 'OK', startFirst: chosen.some((p) => STARTABLE.includes(p.state)) })
     setDoneOpen(false)
+    setAskMeasure(chosen)
   }
 
   const staleStrip = isError && (
@@ -1100,6 +1103,26 @@ function TaskScreen({ id }: { id: string }) {
             </div>
           ))}
         </div>
+      </Modal>
+      <Modal open={askMeasure.length > 0} onOpenChange={(o) => { if (!o) setAskMeasure([]) }}
+        title={askMeasure.length === 1 ? `Piece ${askMeasure[0].pieceNo} done — enter its measurements?` : `${askMeasure.length} pieces done — enter measurements?`}
+        description="You can also do it later: Measure → tap the piece number."
+        footer={(
+          <>
+            <Button variant="outline" size="lg" onClick={() => setAskMeasure([])}>Skip for now</Button>
+            <Button size="lg" autoFocus onClick={() => { setMeasurePiece(askMeasure[0].id); setAskMeasure([]); setMeasureOpen(true) }}>
+              <Ruler className="mr-2 h-5 w-5" />Enter measurements
+            </Button>
+          </>
+        )}>
+        {askMeasure.length > 1 && (
+          <div className="flex flex-wrap gap-2">
+            {askMeasure.map((p) => (
+              <button key={p.id} type="button" onClick={() => { setMeasurePiece(p.id); setAskMeasure([]); setMeasureOpen(true) }}
+                className="h-14 min-w-14 rounded-lg border-2 px-3 text-lg font-black tabular-nums hover:bg-muted">{p.pieceNo}</button>
+            ))}
+          </div>
+        )}
       </Modal>
       <PiecesDoneDialog taskId={task.id} open={doneOpen} onOpenChange={setDoneOpen} pieces={pieces} pending={resultMutation.isPending} onSave={recordDone} />
       <MeasureDialog
