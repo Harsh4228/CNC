@@ -298,6 +298,7 @@ export interface TaskDetail {
     notes: string | null
     drawingNo: string | null
     loadUnloadTimeMin?: string | null
+    measureTimeMin?: string | null
     qtyCheckEvery?: number | null
     usualBatch?: number | null
     drawingFile?: string | null

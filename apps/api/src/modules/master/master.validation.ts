@@ -249,6 +249,7 @@ export const routingOperationLine = z.object({
   setupTimeMin: optNum,
   cycleTimeMin: optNum,
   loadUnloadTimeMin: optNum,
+  measureTimeMin: optNum,
   qtyCheckEvery: optPosInt,
   usualBatch: optPosInt,
   inputWeightKg: optNum,

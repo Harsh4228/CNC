@@ -2,28 +2,11 @@ import { useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { formatStepTime, materialYield, minToSec, partsPerHour, pieceMinutes, secToMin } from '@/lib/stepTime'
+import { materialYield, partsPerHour, pieceMinutes } from '@/lib/stepTime'
 import { cn } from '@/lib/utils'
 import type { RoutingOperation } from '@/types'
 
 const hasValue = (v: unknown) => v !== null && v !== undefined && v !== ''
-
-/** Stored in minutes, typed in seconds; the typed text stays as it is until the field is left. */
-function SecondsInput({ minutes, onChange, ariaLabel, className }: { minutes: unknown; onChange: (minutes: string) => void; ariaLabel: string; className?: string }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  return (
-    <Input
-      type="number"
-      min="0"
-      step="any"
-      aria-label={ariaLabel}
-      className={className}
-      value={draft ?? (hasValue(minutes) ? String(minToSec(minutes)) : '')}
-      onChange={(e) => { setDraft(e.target.value); onChange(e.target.value === '' ? '' : secToMin(e.target.value)) }}
-      onBlur={() => setDraft(null)}
-    />
-  )
-}
 
 function Tile({ label, value, sub, tone }: { label: string; value: string; sub: string; tone: string }) {
   return (
@@ -44,6 +27,12 @@ function Fact({ label, value }: { label: string; value: string }) {
   )
 }
 
+/** Minutes, rounded for reading: 2.5 min · 0.75 min */
+const mins = (v: unknown) => {
+  const x = Number(v)
+  return v === null || v === undefined || v === '' || !Number.isFinite(x) || x <= 0 ? '' : `${Math.round(x * 100) / 100} min`
+}
+
 export function StepTimingTab({ op, readOnly, editClass, update }: {
   op: RoutingOperation
   readOnly: boolean
@@ -52,14 +41,21 @@ export function StepTimingTab({ op, readOnly, editClass, update }: {
 }) {
   // A step with no times yet opens ready to type
   const [editing, setEditing] = useState(!readOnly && !hasValue(op.cycleTimeMin) && !hasValue(op.setupTimeMin))
-  const perHour = partsPerHour(op.cycleTimeMin, op.loadUnloadTimeMin)
-  const piece = formatStepTime(pieceMinutes(op.cycleTimeMin, op.loadUnloadTimeMin))
-  const cycle = formatStepTime(op.cycleTimeMin)
-  const loadUnload = formatStepTime(op.loadUnloadTimeMin)
+  // One piece = cycle + load / unload + measuring (all in minutes)
+  const perHour = partsPerHour(op.cycleTimeMin, op.loadUnloadTimeMin, op.measureTimeMin)
+  const total = pieceMinutes(op.cycleTimeMin, op.loadUnloadTimeMin, op.measureTimeMin)
+  const parts = [
+    mins(op.cycleTimeMin) && `cycle ${mins(op.cycleTimeMin)}`,
+    mins(op.loadUnloadTimeMin) && `load / unload ${mins(op.loadUnloadTimeMin)}`,
+    mins(op.measureTimeMin) && `measuring ${mins(op.measureTimeMin)}`,
+  ].filter(Boolean).join(' + ')
   const yieldPct = materialYield(op.inputWeightKg, op.outputWeightKg)
-  const cycleMin = Number(op.cycleTimeMin) || 0
-  const loadShare = loadUnload && cycleMin > 0 ? ` · ${(Math.round(((Number(op.loadUnloadTimeMin) || 0) / cycleMin) * 1000) / 10)}% of the cycle` : ''
   const input = `h-9 text-sm ${editClass}`
+  const minInput = (field: 'setupTimeMin' | 'cycleTimeMin' | 'loadUnloadTimeMin' | 'measureTimeMin', label: string) => (
+    <label className="space-y-1 text-xs font-medium text-muted-foreground">{label} (min)
+      <Input className={input} type="number" min="0" step="any" value={op[field] ?? ''} onChange={(e) => update(field, e.target.value)} />
+    </label>
+  )
 
   return (
     <div className="space-y-3">
@@ -72,9 +68,9 @@ export function StepTimingTab({ op, readOnly, editClass, update }: {
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Tile label="Parts / hour" value={perHour !== null ? String(perHour) : '—'} sub={piece ? `${piece} per piece` : 'Set the cycle time'} tone="border-emerald-200 bg-emerald-50 text-emerald-900" />
-        <Tile label="Cycle time" value={cycle || '—'} sub={loadUnload ? `+ ${loadUnload} load & unload${loadShare}` : 'Add load & unload time'} tone="border-sky-200 bg-sky-50 text-sky-900" />
-        <Tile label="Setup time" value={formatStepTime(op.setupTimeMin) || '—'} sub="Before the first piece" tone="border-violet-200 bg-violet-50 text-violet-900" />
+        <Tile label="Setup time" value={mins(op.setupTimeMin) || '—'} sub="Once, before the first piece" tone="border-violet-200 bg-violet-50 text-violet-900" />
+        <Tile label="Total time / piece" value={total > 0 ? mins(total) : '—'} sub={parts || 'Set cycle, load / unload and measuring'} tone="border-sky-200 bg-sky-50 text-sky-900" />
+        <Tile label="Parts / hour" value={perHour !== null ? String(perHour) : '—'} sub={total > 0 ? `60 min ÷ ${mins(total)}` : 'Set the times'} tone="border-emerald-200 bg-emerald-50 text-emerald-900" />
         <Tile
           label="Material yield"
           value={yieldPct !== null ? `${yieldPct}%` : '—'}
@@ -89,28 +85,28 @@ export function StepTimingTab({ op, readOnly, editClass, update }: {
       </div>
 
       {editing && !readOnly && (
-        <div className="grid grid-cols-1 gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-2 xl:grid-cols-4">
-          <label className="space-y-1 text-xs text-muted-foreground">Cycle time (seconds)
-            <SecondsInput ariaLabel="Cycle time in seconds" className={input} minutes={op.cycleTimeMin} onChange={(v) => update('cycleTimeMin', v)} />
-          </label>
-          <label className="space-y-1 text-xs text-muted-foreground">Load &amp; unload (seconds)
-            <SecondsInput ariaLabel="Load and unload time in seconds" className={input} minutes={op.loadUnloadTimeMin} onChange={(v) => update('loadUnloadTimeMin', v)} />
-          </label>
-          <label className="space-y-1 text-xs text-muted-foreground">Setup time (minutes)
-            <Input className={input} type="number" min="0" step="any" value={op.setupTimeMin ?? ''} onChange={(e) => update('setupTimeMin', e.target.value)} />
-          </label>
-          <label className="space-y-1 text-xs text-muted-foreground">Usual batch (pieces)
-            <Input className={input} type="number" min="1" step="1" value={op.usualBatch ?? ''} onChange={(e) => update('usualBatch', e.target.value)} />
-          </label>
-          <label className="space-y-1 text-xs text-muted-foreground">Input weight (kg)
-            <Input className={input} type="number" min="0" step="any" value={op.inputWeightKg ?? ''} onChange={(e) => update('inputWeightKg', e.target.value)} />
-          </label>
-          <label className="space-y-1 text-xs text-muted-foreground">Output weight (kg)
-            <Input className={input} type="number" min="0" step="any" value={op.outputWeightKg ?? ''} onChange={(e) => update('outputWeightKg', e.target.value)} />
-          </label>
-          <label className="space-y-1 text-xs text-muted-foreground">Quantity check every (pieces)
-            <Input className={input} type="number" min="1" step="1" value={op.qtyCheckEvery ?? ''} onChange={(e) => update('qtyCheckEvery', e.target.value)} />
-          </label>
+        <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
+          {/* Times first, all in minutes */}
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {minInput('setupTimeMin', 'Setup time')}
+            {minInput('cycleTimeMin', 'Cycle time')}
+            {minInput('loadUnloadTimeMin', 'Load & unload')}
+            {minInput('measureTimeMin', 'Measuring')}
+          </div>
+          <div className="grid grid-cols-2 gap-3 border-t pt-3 xl:grid-cols-4">
+            <label className="space-y-1 text-xs text-muted-foreground">Usual batch (pieces)
+              <Input className={input} type="number" min="1" step="1" value={op.usualBatch ?? ''} onChange={(e) => update('usualBatch', e.target.value)} />
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">Quantity check every (pieces)
+              <Input className={input} type="number" min="1" step="1" value={op.qtyCheckEvery ?? ''} onChange={(e) => update('qtyCheckEvery', e.target.value)} />
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">Input weight (kg)
+              <Input className={input} type="number" min="0" step="any" value={op.inputWeightKg ?? ''} onChange={(e) => update('inputWeightKg', e.target.value)} />
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">Output weight (kg)
+              <Input className={input} type="number" min="0" step="any" value={op.outputWeightKg ?? ''} onChange={(e) => update('outputWeightKg', e.target.value)} />
+            </label>
+          </div>
         </div>
       )}
     </div>

@@ -38,7 +38,7 @@ export const findRouting = async (id: string) => {
       id: routingOperations.id, routingId: routingOperations.routingId, sequence: routingOperations.sequence,
       operationId: routingOperations.operationId, machineType: routingOperations.machineType,
       setupTimeMin: routingOperations.setupTimeMin, cycleTimeMin: routingOperations.cycleTimeMin,
-      loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, qtyCheckEvery: routingOperations.qtyCheckEvery,
+      loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, measureTimeMin: routingOperations.measureTimeMin, qtyCheckEvery: routingOperations.qtyCheckEvery,
       usualBatch: routingOperations.usualBatch, inputWeightKg: routingOperations.inputWeightKg,
       outputWeightKg: routingOperations.outputWeightKg, pocketCount: routingOperations.pocketCount,
       drawingFile: routingOperations.drawingFile, setupSheetFile: routingOperations.setupSheetFile,
@@ -107,6 +107,7 @@ export const findRouting = async (id: string) => {
       // "5.0000" reads as 5 everywhere it is printed
       cycleTimeMin: op.cycleTimeMin === null ? null : String(Number(op.cycleTimeMin)),
       loadUnloadTimeMin: op.loadUnloadTimeMin === null ? null : String(Number(op.loadUnloadTimeMin)),
+      measureTimeMin: op.measureTimeMin === null ? null : String(Number(op.measureTimeMin)),
       operation: operationName ? { name: operationName, code: operationCode, operationType } : null,
       tools: opTools,
       gauges: opGauges,

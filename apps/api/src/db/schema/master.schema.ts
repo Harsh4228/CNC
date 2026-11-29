@@ -348,6 +348,8 @@ export const routingOperations = pgTable('routing_operations', {
   cycleTimeMin: numeric('cycle_time_min', { precision: 10, scale: 4 }),
   // Loading + unloading one piece, machine waiting: costed with the cycle
   loadUnloadTimeMin: numeric('load_unload_time_min', { precision: 10, scale: 4 }),
+  // Measuring / checking one piece (operator, machine waiting): part of the time per piece
+  measureTimeMin: numeric('measure_time_min', { precision: 10, scale: 4 }),
   // Pieces between quantity checks on the tablet; shown to the operator
   qtyCheckEvery: integer('qty_check_every'),
   usualBatch: integer('usual_batch'),

@@ -119,6 +119,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
         setupTimeMin: shop(num(op.setupTimeMin)),
         cycleTimeMin: shop(num(op.cycleTimeMin)),
         loadUnloadTimeMin: shop(num(op.loadUnloadTimeMin)),
+        measureTimeMin: shop(num(op.measureTimeMin)),
         qtyCheckEvery: num(op.qtyCheckEvery),
         usualBatch: num(op.usualBatch),
         inputWeightKg: num(op.inputWeightKg),

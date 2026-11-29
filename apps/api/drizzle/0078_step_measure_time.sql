@@ -1,0 +1,1 @@
+ALTER TABLE "routing_operations" ADD COLUMN "measure_time_min" numeric(10, 4);

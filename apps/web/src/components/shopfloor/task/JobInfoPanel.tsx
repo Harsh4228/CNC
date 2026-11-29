@@ -18,6 +18,7 @@ const factsOf = (o: Operation, drawingNo: string | null) => {
     ['Setup time', num(o.setupTimeMin) !== null ? `${num(o.setupTimeMin)} min` : null],
     ['Cycle time', num(o.cycleTimeMin) ? `${formatStepTime(o.cycleTimeMin)} / pc` : null],
     ['Load & unload', num(o.loadUnloadTimeMin) ? `${formatStepTime(o.loadUnloadTimeMin)} / pc` : null],
+    ['Measuring', num(o.measureTimeMin) ? `${formatStepTime(o.measureTimeMin)} / pc` : null],
     ['Quantity check', o.qtyCheckEvery ? `Every ${o.qtyCheckEvery} pcs` : null],
     ['Usual batch', o.usualBatch ? `${o.usualBatch} pcs` : null],
     ['Spindle', o.spindleRpm ? `${o.spindleRpm} rpm` : null],

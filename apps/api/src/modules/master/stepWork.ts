@@ -35,7 +35,7 @@ export function stepFieldsFor<T extends Record<string, unknown>>(workType: WorkT
       depthOfCutMm: null, spindleRpm: null, coolantType: null, surfaceFinishRa: null, settingApprovalRequired: false,
     })
   }
-  if (workType === 'OUTSIDE') Object.assign(out, { setupTimeMin: null, cycleTimeMin: null, loadUnloadTimeMin: null, fixtureCode: null })
+  if (workType === 'OUTSIDE') Object.assign(out, { setupTimeMin: null, cycleTimeMin: null, loadUnloadTimeMin: null, measureTimeMin: null, fixtureCode: null })
   if (workType !== 'OUTSIDE') Object.assign(out, { vendorId: null, externalRate: null, externalRateUnit: null, vendorDays: null })
   return out as T & { workType: WorkType; isExternal: boolean }
 }

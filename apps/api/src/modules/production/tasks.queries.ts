@@ -376,7 +376,7 @@ export const taskDetail = async (taskId: string) => {
       id: jobCards.id, jcNo: jobCards.jcNo, sequence: jobCards.sequence, status: jobCards.status, routingOperationId: jobCards.routingOperationId,
       name: operations.name, operationType: operations.operationType, machineType: routingOperations.machineType,
       setupTimeMin: routingOperations.setupTimeMin, cycleTimeMin: routingOperations.cycleTimeMin,
-      loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, qtyCheckEvery: routingOperations.qtyCheckEvery, usualBatch: routingOperations.usualBatch,
+      loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, measureTimeMin: routingOperations.measureTimeMin, qtyCheckEvery: routingOperations.qtyCheckEvery, usualBatch: routingOperations.usualBatch,
       drawingFile: routingOperations.drawingFile, setupSheetFile: routingOperations.setupSheetFile, fixturePhotoFile: routingOperations.fixturePhotoFile,
       workInstructions: routingOperations.workInstructions, ncProgramRef: routingOperations.ncProgramRef,
       fixtureCode: routingOperations.fixtureCode, spindleRpm: routingOperations.spindleRpm,
