@@ -329,7 +329,8 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
         typedCostPerPiece: numOrNull(t.stepCostPerPiece),
         toolPrice: costPerUnit,
         toolLife: numOrNull(t.totalLife),
-        toolWears: t.isConsumable !== false,
+        // A holder is not charged — unless the setup gives it its own price
+        toolWears: t.isConsumable !== false || numOrNull(t.stepToolPrice) !== null,
         insert: t.insertId ? { price: insertPrice, edges: insertEdges, piecesPerEdge: t.insertPiecesPerEdge, perTool: t.insertPockets } : null,
       })
       if (line.missing.length) gap(`${label}: tool ${t.code ?? ''}${t.insertCode ? ` / insert ${t.insertCode}` : ''} has ${line.missing.join(', ')} — tooling too low`)

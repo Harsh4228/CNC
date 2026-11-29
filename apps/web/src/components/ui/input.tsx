@@ -4,10 +4,13 @@ import { cn } from '@/lib/utils'
 export type InputProps = React.InputHTMLAttributes<HTMLInputElement>
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, type, ...props }, ref) => {
+  ({ className, type, title, ...props }, ref) => {
+    // A value longer than the box: hovering shows all of it
+    const full = title ?? (type !== 'password' && (typeof props.value === 'string' || typeof props.value === 'number') && String(props.value).length > 8 ? String(props.value) : undefined)
     return (
       <input
         type={type}
+        title={full}
         className={cn(
           'flex h-9 w-full rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground ring-offset-background',
           'placeholder:text-muted-foreground/60',

@@ -19,7 +19,8 @@ export const pocketsOf = (op: Pick<RoutingOperation, 'pocketCount'>, tools: Oper
 
 /** The tool and insert as priced on this step: the price typed on the line, else the master's */
 const priced = (line: OperationTool, tool?: Tool, insert?: CuttingInsert) => ({
-  tool: tool && { ...tool, costPerUnit: blank(line.toolPrice) ? tool.costPerUnit : Number(line.toolPrice) },
+  // A holder priced on this setup is charged like a tool that wears out (price ÷ parts it lasts)
+  tool: tool && { ...tool, costPerUnit: blank(line.toolPrice) ? tool.costPerUnit : Number(line.toolPrice), isConsumable: blank(line.toolPrice) ? tool.isConsumable : true },
   insert: insert && { ...insert, pricePerInsert: blank(line.insertPrice) ? insert.pricePerInsert : Number(line.insertPrice) } as CuttingInsert,
 })
 
@@ -34,10 +35,10 @@ const costText = (line: OperationTool, tool?: Tool, insert?: CuttingInsert): str
     if (tool.isConsumable !== false) {
       const life = (insert ? null : line.expectedLifePieces) || tool.totalLife
       const cost = toolCostPerPiece(tool.costPerUnit, life, line.quantity)
-      if (cost === null) { complete = false; parts.push(`Tool ${blank(tool.costPerUnit) ? 'no price' : formatCurrency(Number(tool.costPerUnit))}: life (pcs) missing`) }
+      if (cost === null) { complete = false; parts.push(`Tool ${blank(tool.costPerUnit) ? 'no price' : formatCurrency(Number(tool.costPerUnit))}: enter how many pieces it lasts (Pcs column, or Life in the tool master)`) }
       else { total += cost; parts.push(`Tool ${formatCurrency(Number(tool.costPerUnit))} ÷ ${Number(life)} pcs = ${formatCurrency(cost)}`) }
     } else {
-      parts.push(`Tool ${blank(tool.costPerUnit) ? '' : `${formatCurrency(Number(tool.costPerUnit))} `}holder = ${formatCurrency(0)} (lasts years — set "wears out" in the tool master to charge it)`)
+      parts.push(`Tool holder = ${formatCurrency(0)} (type its ₹ price on this setup to charge it)`)
     }
   }
   if (insert) {

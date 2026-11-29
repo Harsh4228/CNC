@@ -117,7 +117,9 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
       if (invalid) throw new Error('Every new row needs a dimension name')
       const clean = (o: Draft) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === '' ? null : v]))
       return engineeringApi.saveDimensionBatch(revId!, {
-        updates: Object.entries(drafts).filter(([id]) => !deleted.has(id)).map(([id, data]) => ({ id, data: clean(data) })),
+        updates: Object.entries(drafts).filter(([id]) => !deleted.has(id)).map(([id, data]) => ({
+          id, data: 'quantity' in data ? { ...clean(data), quantity: Math.max(1, Math.round(Number(data.quantity)) || 1) } : clean(data),
+        })),
         creates: newRows.map(({ tempId: _t, tolerancePlus, toleranceMinus, ...r }) => ({
           ...clean(r), unit: r.unit ?? (r.dimensionType === 'ANGLE' ? 'deg' : mainUnit), quantity: Number(r.quantity) || 1, toleranceText: toleranceText(tolerancePlus, toleranceMinus),
         })),
@@ -399,7 +401,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                             <ReviewFlags flags={d.reviewFlags} verified={!!d.verifiedAt} />
                           </div>
                         </td>
-                        <td className="min-w-[180px] px-2 py-1">
+                        <td className="min-w-[240px] px-2 py-1">
                           {editable ? (
                             <div className="space-y-0.5">
                               {cellInput(valueOf(d, 'dimensionName'), v => setField(d, 'dimensionName', v), { changed: changed('dimensionName') })}
@@ -417,7 +419,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                             </select>
                           ) : <Badge variant="outline" className="text-2xs">{d.dimensionType}</Badge>}
                         </td>
-                        <td className="px-2 py-1">{editable ? cellInput(valueOf(d, 'quantity'), v => setField(d, 'quantity', Math.max(1, Math.round(Number(v)) || 1)), { width: 'w-14', align: 'right', changed: changed('quantity') }) : text(d.quantity > 1 ? `${d.quantity}X` : '1', 'right')}</td>
+                        <td className="px-2 py-1">{editable ? cellInput(valueOf(d, 'quantity'), v => setField(d, 'quantity', v.replace(/[^0-9]/g, '')), { width: 'w-14', align: 'right', changed: changed('quantity') }) : text(d.quantity > 1 ? `${d.quantity}X` : '1', 'right')}</td>
                         <td className="px-2 py-3.5 font-mono"><div className="relative">
                           {editable
                             ? cellInput(valueOf(d, 'nominalValue'), v => setField(d, 'nominalValue', v), { align: 'right', changed: changed('nominalValue'), placeholder: sizeHint(d) ?? undefined })
@@ -438,7 +440,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                           {editable ? cellInput(valueOf(d, 'toleranceMinus'), v => setField(d, 'toleranceMinus', v), { align: 'right', placeholder: '-0', changed: changed('toleranceMinus') }) : text(d.toleranceMinus, 'right')}
                           {limitLine(d, 'lower')}
                         </div></td>
-                        <td className="min-w-[130px] px-2 py-1">{editable ? cellInput(valueOf(d, 'measuringInstrument'), v => setField(d, 'measuringInstrument', v), { changed: changed('measuringInstrument') }) : text(d.measuringInstrument)}</td>
+                        <td className="min-w-[190px] px-2 py-1">{editable ? cellInput(valueOf(d, 'measuringInstrument'), v => setField(d, 'measuringInstrument', v), { changed: changed('measuringInstrument') }) : text(d.measuringInstrument)}</td>
                         <td className="px-2 py-1">{editable ? cellInput(valueOf(d, 'surfaceFinishRa'), v => setField(d, 'surfaceFinishRa', v), { width: 'w-16', changed: changed('surfaceFinishRa') }) : text(d.surfaceFinishRa)}</td>
                         <td className="px-2 py-1 text-2xs text-muted-foreground">{SOURCE_LABEL[d.source] ?? d.source}</td>
                         {editing && (
