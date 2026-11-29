@@ -84,8 +84,27 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const [copyOpen, setCopyOpen] = useState(false)
   const [runsOnOpen, setRunsOnOpen] = useState(false)
 
-  // Fresh copy when the saved routing changes (not while there are unsaved edits)
-  useEffect(() => { if (!dirty) setOps(fromRouting(routing)) }, [routing]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Fresh copy when the saved routing changes. With unsaved edits, only the checks added / taken off elsewhere
+  // (Dimensions → operations, while editing) are carried into the edits — so saving does not undo them
+  const lastSaved = useRef(routing)
+  useEffect(() => {
+    const before = lastSaved.current
+    lastSaved.current = routing
+    if (!dirty) { setOps(fromRouting(routing)); return }
+    const prevOps: any[] = before?.operations ?? []
+    const nextOps: any[] = routing?.operations ?? []
+    setOps(local => local.map(o => {
+      const p = o.id ? prevOps.find(x => x.id === o.id) : null
+      const n = o.id ? nextOps.find(x => x.id === o.id) : null
+      if (!p || !n) return o
+      const had = new Set<string>((p.gauges ?? []).map((g: any) => g.parameter))
+      const has = new Set<string>((n.gauges ?? []).map((g: any) => g.parameter))
+      const added = (n.gauges ?? []).filter((g: any) => !had.has(g.parameter) && !o.gauges.some(l => l.parameter === g.parameter))
+      const removed = [...had].filter(x => !has.has(x))
+      if (!added.length && !removed.length) return o
+      return { ...o, gauges: [...o.gauges.filter(g => !removed.includes(g.parameter)), ...added] }
+    }))
+  }, [routing]) // eslint-disable-line react-hooks/exhaustive-deps
   // Read-only again (e.g. "Done editing") → drop unsaved edits
   useEffect(() => { if (readOnly) { setOps(fromRouting(routing)); setDirty(false) } }, [readOnly]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { onDirtyChange?.(dirty) }, [dirty]) // eslint-disable-line react-hooks/exhaustive-deps

@@ -107,8 +107,9 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
 
   return (
     <div className="space-y-4">
-      {/* Which operation makes / checks each dimension (saved steps only): a bar on top — Show here or Open beside */}
-      {!opsDirty && <DimensionLinksCard itemId={itemId} ops={ops} place={linksPlace} onPlace={setLinksPlace} />}
+      {/* Which operation makes / checks each dimension: always there, also with unsaved routing edits (the editor
+          keeps the checks it adds when it saves). Setups not saved yet are offered after Save. */}
+      <DimensionLinksCard itemId={itemId} ops={ops} place={linksPlace} onPlace={setLinksPlace} />
       {routing.needsReview && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-900">
           <span>
