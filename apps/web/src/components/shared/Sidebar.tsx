@@ -53,7 +53,7 @@ const navGroups: NavGroup[] = [
           { label: 'Materials',       href: '/master/materials',      icon: Boxes,         module: 'master/materials' },
           { label: 'Tools',           href: '/master/tools',          icon: Wrench,        module: 'master/tools' },
           { label: 'Gauges',          href: '/master/gauges',         icon: Gauge,         module: 'master/gauges' },
-          { label: 'Cutting Inserts', href: '/master/cutting-inserts',icon: Layers,        module: 'master' },
+          { label: 'Inserts',         href: '/master/cutting-inserts',icon: Layers,        module: 'master' },
           { label: 'Shifts',          href: '/master/shifts',         icon: Clock,         module: 'master/shifts' },
         ],
       },

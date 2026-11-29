@@ -199,7 +199,7 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
           {editing ? (
             // ── Edit mode: the full process sheet (same editor as Master → Routings) ──
             <div className="px-4 pb-4">
-              <RoutingProcessEditor routing={routing} readOnly={false} onSaved={refresh} onDirtyChange={setOpsDirty} itemCode={itemCode} />
+              <RoutingProcessEditor routing={routing} readOnly={false} onSaved={refresh} onDirtyChange={setOpsDirty} itemCode={itemCode} onOpenDimensions={() => setLinksPlace('window')} />
             </div>
           ) : ops.length === 0 ? (
             <p className="px-4 pb-4 text-sm text-muted-foreground">

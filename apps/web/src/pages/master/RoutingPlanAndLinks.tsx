@@ -271,9 +271,9 @@ export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace }: { i
   // and size next to the setups, while editing) or "Show" (the list right here)
   const placeButtons = onPlace && (
     <span className="flex items-center gap-1">
-      {editing && (
-        <Button size="sm" variant={place === 'window' ? 'default' : 'outline'} className="h-7 text-xs" onClick={() => onPlace(place === 'window' ? 'closed' : 'window')}>
-          <PanelRightOpen className="mr-1 h-3.5 w-3.5" />{place === 'window' ? 'Close window' : 'Open beside'}
+      {editing && place === 'window' && (
+        <Button size="sm" variant="default" className="h-7 text-xs" onClick={() => onPlace('closed')}>
+          <PanelRightOpen className="mr-1 h-3.5 w-3.5" />Close window
         </Button>
       )}
       {place !== 'window' && (

@@ -52,7 +52,7 @@ export default function CuttingInserts() {
         <PageHeader
           title={isNew ? 'New insert' : editing ? `${editing.code} · ${editing.name}` : 'Insert'}
           description={isNew ? 'Code, grade, edges and cost of the new insert' : editing ? [editing.make, editing.grade].filter(Boolean).join(' · ') || undefined : undefined}
-          breadcrumbs={[BREADCRUMB, { label: 'Cutting Inserts', href: '/master/cutting-inserts' }, { label: isNew ? 'New' : editing?.code ?? 'Insert' }]}
+          breadcrumbs={[BREADCRUMB, { label: 'Inserts', href: '/master/cutting-inserts' }, { label: isNew ? 'New' : editing?.code ?? 'Insert' }]}
           backHref="/master/cutting-inserts"
         />
         {isNew && <InsertForm key="new" editing={null} />}
@@ -112,9 +112,9 @@ export default function CuttingInserts() {
   return (
     <div>
       <PageHeader
-        title="Cutting Inserts"
+        title="Inserts"
         description="Your insert catalog and stock"
-        breadcrumbs={[BREADCRUMB, { label: 'Cutting Inserts' }]}
+        breadcrumbs={[BREADCRUMB, { label: 'Inserts' }]}
         actions={editable ? <div className="flex flex-wrap gap-2"><MasterImportButton master="cutting-inserts" /><Button onClick={() => navigate('/master/cutting-inserts/new')}><Plus className="mr-2 h-4 w-4" />New Insert</Button></div> : undefined}
       />
       <DataTable

@@ -1,6 +1,6 @@
 // Tabs of one routing operation: Vendor (outside work), Quality checks, Process (cutting data and instructions).
 // The operation is edited on screen; the routing editor saves it.
-import { Plus, Trash2 } from 'lucide-react'
+import { PanelRightOpen, Plus, Trash2 } from 'lucide-react'
 import { FIRST_PIECE, frequencyKind } from '@/lib/checkFrequency'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -39,7 +39,9 @@ export function StepVendorTab({ op, readOnly, editClass, update }: TabProps) {
   )
 }
 
-export function StepQualityTab({ op, readOnly, editClass, update, gauges, addGauge, updateGauge, removeGauge }: TabProps & {
+export function StepQualityTab({ op, readOnly, editClass, update, gauges, addGauge, updateGauge, removeGauge, onOpenDimensions }: TabProps & {
+  /** Opens the drawing's dimensions beside the setups, to add them to this setup */
+  onOpenDimensions?: () => void
   gauges: { id: string; code: string; name: string }[]
   addGauge: () => void
   updateGauge: (index: number, field: string, value: unknown) => void
@@ -117,7 +119,12 @@ export function StepQualityTab({ op, readOnly, editClass, update, gauges, addGau
         {op.gauges.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">No inspection checks defined</p>}
       </div>
       {!readOnly && (
-        <Button type="button" size="sm" variant="outline" className="mt-2 h-7 text-xs" onClick={() => addGauge()}><Plus className="mr-1 h-3 w-3" />Add check</Button>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => addGauge()}><Plus className="mr-1 h-3 w-3" />Add check</Button>
+          {onOpenDimensions && (
+            <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={onOpenDimensions}><PanelRightOpen className="mr-1 h-3 w-3" />Add from drawing dimensions</Button>
+          )}
+        </div>
       )}
     </>
   )

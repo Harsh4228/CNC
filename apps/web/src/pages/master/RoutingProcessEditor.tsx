@@ -9,10 +9,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Cpu, FileCode, GripVertical, Hand, LayoutGrid, MoreHorizontal, Plus, Save, Trash2, Truck, Undo2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Copy, Cpu, FileCode, GripVertical, Hand, LayoutGrid, Plus, Save, Trash2, Truck, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { EDITABLE, useEditMode, useEditSection } from '@/components/shared/editModeContext'
 import { toast } from '@/components/ui/use-toast'
@@ -35,7 +34,9 @@ import { WORK_KINDS, WORK_TYPE_ORDER, defaultWorkTypeFor, workTypeOf, type WorkT
 import { SearchPicker as RoutingPicker } from './routing/SearchPicker'
 import { type EditableOp, blankGauge, blankOp, fromRouting, num, tempId, toolProblem } from './routing/editableOps'
 
-export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange, itemCode }: {
+export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange, itemCode, onOpenDimensions }: {
+  /** Opens the drawing's dimensions in a window beside the setups (Quality tab → Add from drawing dimensions) */
+  onOpenDimensions?: () => void
   /** Full routing (GET /master/routings/:id or /master/items/:id/routing) */
   routing: any
   readOnly: boolean
@@ -465,18 +466,10 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Previous operation" disabled={opIndex === 0} onClick={() => setSelected(opIndex - 1)}><ChevronLeft className="h-4 w-4" /></Button>
                   <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Next operation" disabled={opIndex >= ops.length - 1} onClick={() => setSelected(opIndex + 1)}><ChevronRight className="h-4 w-4" /></Button>
                   {!readOnly && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem disabled={opIndex === 0} onClick={() => moveOp(opIndex, opIndex - 1)}><ArrowUp className="mr-2 h-4 w-4" />Move up</DropdownMenuItem>
-                        <DropdownMenuItem disabled={opIndex >= ops.length - 1} onClick={() => moveOp(opIndex, opIndex + 1)}><ArrowDown className="mr-2 h-4 w-4" />Move down</DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive" onClick={() => window.confirm(`Remove operation ${opIndex + 1}${opTitle ? ` (${opTitle})` : ''}?`) && removeOp(opIndex)}>
-                          <Trash2 className="mr-2 h-4 w-4" />Remove operation
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <Button type="button" variant="outline" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10" aria-label="Remove operation" title="Remove operation"
+                      onClick={() => window.confirm(`Remove operation ${opIndex + 1}${opTitle ? ` (${opTitle})` : ''}?`) && removeOp(opIndex)}>
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   )}
                 </div>
               </div>
@@ -586,7 +579,8 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                 <TabsContent value="quality" className="mt-3">
                   <StepQualityTab op={op} readOnly={readOnly} editClass={ed} update={(f, v) => updateOp(opIndex, f, v)}
                     gauges={allGauges as { id: string; code: string; name: string }[]} addGauge={() => addGauge(opIndex)}
-                    updateGauge={(g, f, v) => updateGauge(opIndex, g, f, v)} removeGauge={(g) => removeGauge(opIndex, g)} />
+                    updateGauge={(g, f, v) => updateGauge(opIndex, g, f, v)} removeGauge={(g) => removeGauge(opIndex, g)}
+                    onOpenDimensions={readOnly ? undefined : onOpenDimensions} />
                 </TabsContent>
 
                 {/* FILES */}

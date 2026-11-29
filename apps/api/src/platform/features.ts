@@ -31,7 +31,7 @@ export const FEATURES: FeatureDef[] = [
   f('master', 'materials', 'Materials', ['/master/materials']),
   f('master', 'tools', 'Tools', ['/master/tools']),
   f('master', 'gauges', 'Gauges', ['/master/gauges']),
-  f('master', 'inserts', 'Cutting inserts', ['/master/cutting-inserts']),
+  f('master', 'inserts', 'Inserts', ['/master/cutting-inserts']),
   f('master', 'shifts', 'Shifts', ['/master/shifts'], ['/master/shifts'], true),
 
   // Sales
