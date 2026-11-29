@@ -21,19 +21,26 @@ export const insertCostPerPiece = (price: unknown, edges: unknown, piecesPerEdge
   return round(((p / Math.max(Number(edges) || 1, 1)) * Math.max(Number(qty) || 1, 1) * Math.max(Number(perTool) || 1, 1)) / pcs)
 }
 
+/** The master's life as a piece count (a life in hours is not one) */
+export const masterLifePcs = (tool: { totalLife?: unknown; lifeUnit?: string }) => (tool.lifeUnit && tool.lifeUnit !== 'PIECES' ? null : tool.totalLife)
+
 export interface ToolLineParts {
   quantity?: unknown
   /** With an insert: pieces per edge. Without: parts one tool makes (blank = tool master). */
   stepLife?: unknown
-  tool?: { costPerUnit?: unknown; totalLife?: unknown; isConsumable?: boolean; insertPockets?: unknown } | null
+  tool?: { costPerUnit?: unknown; totalLife?: unknown; lifeUnit?: string; isConsumable?: boolean; insertPockets?: unknown } | null
+  /** The tool's ₹ per piece typed on the setup; blank = from the tool master */
+  toolPerPiece?: unknown
   insert?: { pricePerInsert?: unknown; cuttingEdges?: unknown; piecesPerEdge?: unknown } | null
 }
 
 /** ₹ per piece of a whole tool line (holders are not charged); null when part of it cannot be worked out. */
-export const toolLineCostPerPiece = ({ quantity, stepLife, tool, insert }: ToolLineParts): number | null => {
+export const toolLineCostPerPiece = ({ quantity, stepLife, tool, insert, toolPerPiece }: ToolLineParts): number | null => {
   let total = 0
-  if (tool && tool.isConsumable !== false) {
-    const cost = toolCostPerPiece(tool.costPerUnit, (insert ? null : stepLife) || tool.totalLife, quantity)
+  if (!blank(toolPerPiece)) {
+    total += Number(toolPerPiece) * Math.max(Number(quantity) || 1, 1)
+  } else if (tool && tool.isConsumable !== false) {
+    const cost = toolCostPerPiece(tool.costPerUnit, (insert ? null : stepLife) || masterLifePcs(tool), quantity)
     if (cost === null) return null
     total += cost
   }

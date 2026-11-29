@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { pocketNumber, pocketPosition } from '@/lib/stepTime'
-import { insertCostPerPiece, toolCostPerPiece, toolLineCostPerPiece } from '@/lib/toolCost'
+import { insertCostPerPiece, masterLifePcs, toolCostPerPiece, toolLineCostPerPiece } from '@/lib/toolCost'
 import { cn, formatCurrency } from '@/lib/utils'
 import type { CuttingInsert, OperationTool, RoutingOperation, Tool } from '@/types'
 import { SearchPicker } from './SearchPicker'
@@ -17,12 +17,18 @@ const blank = (v: unknown) => v === null || v === undefined || v === ''
 export const pocketsOf = (op: Pick<RoutingOperation, 'pocketCount'>, tools: OperationTool[]) =>
   Math.max(Number(op.pocketCount) || 4, ...tools.map((t) => pocketNumber(t.toolPosition) ?? 0))
 
-/** The tool and insert as priced on this step: the price typed on the line, else the master's */
+/** The insert as priced on this step: the price typed on the line, else the master's */
 const priced = (line: OperationTool, tool?: Tool, insert?: CuttingInsert) => ({
-  // A holder priced on this setup is charged like a tool that wears out (price ÷ parts it lasts)
-  tool: tool && { ...tool, costPerUnit: blank(line.toolPrice) ? tool.costPerUnit : Number(line.toolPrice), isConsumable: blank(line.toolPrice) ? tool.isConsumable : true },
+  tool,
   insert: insert && { ...insert, pricePerInsert: blank(line.insertPrice) ? insert.pricePerInsert : Number(line.insertPrice) } as CuttingInsert,
 })
+
+/** The tool's ₹ per piece from its master: price ÷ life, when the life is a piece count (not hours); holder = 0 */
+const masterToolPerPiece = (tool?: Tool): number | null => {
+  if (!tool) return null
+  if (tool.isConsumable === false) return 0
+  return toolCostPerPiece(tool.costPerUnit, masterLifePcs(tool), 1)
+}
 
 /** The sum shown under a line, so nobody has to trust a number they cannot check. */
 const costText = (line: OperationTool, tool?: Tool, insert?: CuttingInsert): string | null => {
@@ -31,14 +37,20 @@ const costText = (line: OperationTool, tool?: Tool, insert?: CuttingInsert): str
   const parts: string[] = []
   let total = 0
   let complete = true
+  const qty = Math.max(Number(line.quantity) || 1, 1)
   if (tool) {
-    if (tool.isConsumable !== false) {
-      const life = (insert ? null : line.expectedLifePieces) || tool.totalLife
+    if (!blank(line.toolPrice)) {
+      // Typed on this setup: the tool's cost per piece, as it is
+      const cost = Number(line.toolPrice) * qty
+      total += cost
+      parts.push(`Tool ${formatCurrency(cost)} / pc (typed for this setup)`)
+    } else if (tool.isConsumable !== false) {
+      const life = (insert ? null : line.expectedLifePieces) || masterLifePcs(tool)
       const cost = toolCostPerPiece(tool.costPerUnit, life, line.quantity)
-      if (cost === null) { complete = false; parts.push(`Tool ${blank(tool.costPerUnit) ? 'no price' : formatCurrency(Number(tool.costPerUnit))}: enter how many pieces it lasts (Pcs column, or Life in the tool master)`) }
-      else { total += cost; parts.push(`Tool ${formatCurrency(Number(tool.costPerUnit))} ÷ ${Number(life)} pcs${insert || !line.expectedLifePieces ? ' (tool life in the tool master)' : ''} = ${formatCurrency(cost)}`) }
+      if (cost === null) { complete = false; parts.push(`Tool: type its ₹ / pc here, or give it a price and a life in pieces in the tool master`) }
+      else { total += cost; parts.push(`Tool ${formatCurrency(Number(tool.costPerUnit))} ÷ ${Number(life)} pcs life = ${formatCurrency(cost)}`) }
     } else {
-      parts.push(`Tool holder = ${formatCurrency(0)} (type its ₹ price on this setup to charge it)`)
+      parts.push(`Tool holder ${formatCurrency(0)} (type its ₹ / pc here to charge it)`)
     }
   }
   if (insert) {
@@ -55,14 +67,14 @@ const costText = (line: OperationTool, tool?: Tool, insert?: CuttingInsert): str
 /** ₹ per tool / insert on this step, beside its picker: shows the master price; typing sets this step's own price.
  *  Emptying the box while typing stays empty; leaving it empty goes back to the master price. */
 function PriceInput({ label, value, master, what, disabled, editClass, onChange }: {
-  label: string; value: unknown; master: unknown; what: 'tool' | 'insert'; disabled: boolean; editClass: string; onChange: (v: string | null) => void
+  label: string; value: unknown; master: unknown; what: 'pc' | 'insert'; disabled: boolean; editClass: string; onChange: (v: string | null) => void
 }) {
   const own = !blank(value)
   const shown = own ? String(value) : blank(master) ? '' : String(Number(master))
   const [draft, setDraft] = useState<string | null>(null)
   return (
     <div className="flex shrink-0 items-center gap-1" title={own ? `This setup's price (master ${blank(master) ? 'none' : `₹${Number(master)}`})` : 'From the master — type to change it for this setup'}>
-      <span className="text-xs text-muted-foreground">₹</span>
+      <span className="whitespace-nowrap text-xs text-muted-foreground">₹ / {what}</span>
       <Input type="number" min="0" step="0.01" aria-label={label} disabled={disabled}
         className={cn(`h-9 w-24 text-sm tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none ${editClass}`, own && 'border-amber-400')}
         value={draft ?? shown}
@@ -120,7 +132,7 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
   const total = tools.reduce((sum, line) => {
     if (!blank(line.costPerPiece)) return sum + Number(line.costPerPiece)
     const p = priced(line, allTools.find((t) => t.id === line.toolId), line.insertId ? allInserts.find((i) => i.id === line.insertId) : undefined)
-    return sum + (toolLineCostPerPiece({ quantity: line.quantity, stepLife: line.expectedLifePieces, tool: p.tool, insert: line.insertId ? p.insert : null }) ?? 0)
+    return sum + (toolLineCostPerPiece({ quantity: line.quantity, stepLife: line.expectedLifePieces, tool: p.tool, insert: line.insertId ? p.insert : null, toolPerPiece: line.toolPrice }) ?? 0)
   }, 0)
 
   return (
@@ -169,7 +181,7 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
               const pocket = pocketNumber(line.toolPosition)
               const oddPosition = !blank(line.toolPosition) && pocket === null
               const needsEdgeLife = !!line.insertId && !line.expectedLifePieces && !insert?.piecesPerEdge && blank(line.costPerPiece)
-              const auto = toolLineCostPerPiece({ quantity: line.quantity, stepLife: line.expectedLifePieces, tool, insert: line.insertId ? insert : null })
+              const auto = toolLineCostPerPiece({ quantity: line.quantity, stepLife: line.expectedLifePieces, tool, insert: line.insertId ? insert : null, toolPerPiece: line.toolPrice })
               const text = showCost ? costText(line, tool, insert) : null
               const hasOldText = !line.insertId && !blank(line.insertGrade)
               const open = openRow === i
@@ -211,7 +223,7 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                       />
                       </div>
                       {showCost && line.toolId && (
-                        <PriceInput label={`Tool price of line ${i + 1}`} value={line.toolPrice} master={masterTool?.costPerUnit} what="tool"
+                        <PriceInput label={`Tool cost per piece of line ${i + 1}`} value={line.toolPrice} master={masterToolPerPiece(masterTool)} what="pc"
                           disabled={readOnly} editClass={editClass} onChange={(v) => update(i, { toolPrice: v })} />
                       )}
                       </div>

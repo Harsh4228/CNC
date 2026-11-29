@@ -260,7 +260,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       .select({
         routingOperationId: operationTools.routingOperationId, toolId: operationTools.toolId,
         quantity: operationTools.quantity, expectedLifePieces: operationTools.expectedLifePieces,
-        code: tools.code, name: tools.name, costPerUnit: tools.costPerUnit, totalLife: tools.totalLife,
+        code: tools.code, name: tools.name, costPerUnit: tools.costPerUnit, totalLife: tools.totalLife, lifeUnit: tools.lifeUnit,
         isConsumable: tools.isConsumable, insertPockets: tools.insertPockets, stepCostPerPiece: operationTools.costPerPiece,
         stepToolPrice: operationTools.toolPrice, stepInsertPrice: operationTools.insertPrice,
         insertId: operationTools.insertId, insertCode: cuttingInserts.code, insertPrice: cuttingInserts.pricePerInsert,
@@ -319,18 +319,19 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
 
     // Tool cost per piece: typed on the step, else the tool by its life and the insert by its edges (toolLineCost.ts)
     const toolLines = toolRows.filter(t => t.routingOperationId === o.id).map((t): ToolCostLine => {
-      // The price typed on the step wins over the tool / insert master
-      const costPerUnit = numOrNull(t.stepToolPrice) ?? numOrNull(t.costPerUnit)
+      // Typed on the step: the tool's ₹ per piece, the insert's price (over the masters)
+      const costPerUnit = numOrNull(t.costPerUnit)
       const insertPrice = numOrNull(t.stepInsertPrice) ?? numOrNull(t.insertPrice)
       const insertEdges = t.insertEdges ?? 1
       const line = toolLineCost({
         quantity: t.quantity,
         stepLife: t.expectedLifePieces,
         typedCostPerPiece: numOrNull(t.stepCostPerPiece),
+        toolPerPiece: numOrNull(t.stepToolPrice),
         toolPrice: costPerUnit,
-        toolLife: numOrNull(t.totalLife),
-        // A holder is not charged — unless the setup gives it its own price
-        toolWears: t.isConsumable !== false || numOrNull(t.stepToolPrice) !== null,
+        // The master's life counts only in pieces (a life in hours is not a piece count)
+        toolLife: t.lifeUnit === 'PIECES' ? numOrNull(t.totalLife) : null,
+        toolWears: t.isConsumable !== false,
         insert: t.insertId ? { price: insertPrice, edges: insertEdges, piecesPerEdge: t.insertPiecesPerEdge, perTool: t.insertPockets } : null,
       })
       if (line.missing.length) gap(`${label}: tool ${t.code ?? ''}${t.insertCode ? ` / insert ${t.insertCode}` : ''} has ${line.missing.join(', ')} — tooling too low`)

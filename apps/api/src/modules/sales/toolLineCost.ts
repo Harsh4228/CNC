@@ -8,6 +8,8 @@ export interface ToolLineInput {
   /** With an insert: pieces per edge on this part. Without: parts one tool makes. */
   stepLife: number | null
   typedCostPerPiece: number | null
+  /** The tool's ₹ per piece typed on the setup (the insert still by its corners); null = from the tool master */
+  toolPerPiece?: number | null
   toolPrice: number | null
   toolLife: number | null
   /** false = holder / boring bar: not charged per piece */
@@ -43,7 +45,9 @@ export const toolLineCost = (l: ToolLineInput): ToolLineCost => {
   const missing: string[] = []
   let cost = 0
 
-  if (l.toolWears) {
+  if (l.toolPerPiece !== null && l.toolPerPiece !== undefined) {
+    cost += l.toolPerPiece * qty
+  } else if (l.toolWears) {
     if (l.toolPrice === null) missing.push('no price')
     else if (!lifePieces) missing.push('no life (pieces)')
     else cost += (l.toolPrice * qty) / lifePieces
