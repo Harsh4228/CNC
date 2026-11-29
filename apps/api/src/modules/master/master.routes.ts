@@ -25,6 +25,7 @@ import { cuttingInsertsController as cuttingInsert } from './controllers/cutting
 import { uploadFile } from '@/middleware/upload'
 import { recordPhotoController as recordPhoto, photoParams, photoIdParams, requirePhotoEdit } from './recordPhotos'
 import { routingFilesController as routingFiles } from './routingFiles'
+import { setStepOutside, outsideParams, outsideBody } from './routingOutside'
 import { requirePasswordConfirmation } from '@/middleware/confirmPassword'
 import { masterImportController } from './controllers/masterImport.controller'
 import { MASTER_KEYS, MASTER_SPECS } from './masterImportSpecs'
@@ -142,6 +143,8 @@ router.get('/routings', validate({ query: v.routingListQuery }), routing.list)
 router.get('/routings/:id', byId, routing.get)
 router.get('/routings/:id/dimensions', byId, routing.getDimensions)
 router.put('/routings/:id/operations', requirePermission('routings.edit'), validate({ params: v.idParams, body: v.updateRoutingOperationsSchema }), routing.updateOperations)
+// Item → Outside: a setup sent to a vendor (or back in the shop) with the vendor's cost per piece
+router.put('/routings/:id/operations/:opId/outside', requirePermission('routings.edit'), validate({ params: outsideParams, body: outsideBody }), setStepOutside)
 router.post('/routing-operations/:id/files/:kind', requirePermission('routings.edit'), ...uploadFile, validate({ params: v.routingFileParams }), routingFiles.upload)
 router.delete('/routing-operations/:id/files/:kind', requirePermission('routings.edit'), validate({ params: v.routingFileParams }), routingFiles.remove)
 router.post('/routings/:id/approve', requirePermission('routings.edit'), noBody, routing.approve)

@@ -157,6 +157,9 @@ export const masterApi = {
     api.get(`/master/routings/${id}`).then((r) => r.data),
   updateRoutingOperations: (id: string, data: unknown) =>
     api.put(`/master/routings/${id}/operations`, data).then((r) => r.data),
+  /** Item → Outside: a setup sent to a vendor (or back in the shop) with the vendor's cost per piece */
+  setStepOutside: (routingId: string, opId: string, data: { outside: boolean; vendorId?: string | null; costPerPiece?: number | null }) =>
+    api.put(`/master/routings/${routingId}/operations/${opId}/outside`, data).then((r) => r.data),
   uploadRoutingFile: (stepId: string, kind: string, file: File): Promise<{ path: string }> =>
     uploadPhoto(`/master/routing-operations/${stepId}/files/${kind}`, file),
   removeRoutingFile: (stepId: string, kind: string) =>

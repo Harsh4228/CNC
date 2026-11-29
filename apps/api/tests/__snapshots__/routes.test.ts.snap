@@ -410,6 +410,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /routings/:id  handlers=2",
     "GET /routings/:id/dimensions  handlers=2",
     "PUT /routings/:id/operations  handlers=3",
+    "PUT /routings/:id/operations/:opId/outside  handlers=3",
     "POST /routing-operations/:id/files/:kind  handlers=6",
     "DELETE /routing-operations/:id/files/:kind  handlers=3",
     "POST /routings/:id/approve  handlers=3",

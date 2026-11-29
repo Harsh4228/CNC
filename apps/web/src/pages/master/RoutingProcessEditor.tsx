@@ -272,8 +272,8 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const kind: WorkType = op ? kindOf(op) : 'MACHINE'
   // Tabs by kind: outside opens on Vendor; in-house has no Tools; machine has no Vendor
   const tabsOf: Record<WorkType, string[]> = {
-    MACHINE: ['timing', 'tools', 'quality', 'files', 'process', 'nc', 'vendor'],
-    MANUAL: ['timing', 'quality', 'files', 'process', 'vendor'],
+    MACHINE: ['timing', 'tools', 'quality', 'files', 'process', 'nc'],
+    MANUAL: ['timing', 'quality', 'files', 'process'],
     OUTSIDE: ['vendor', 'quality', 'files'],
   }
   const activeTab = tabsOf[kind].includes(tab) ? tab : tabsOf[kind][0]
@@ -488,7 +488,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   {kind !== 'OUTSIDE' && <TabsTrigger value="process">{kind === 'MANUAL' ? 'Instructions' : 'Process'}</TabsTrigger>}
                   {kind === 'MACHINE' && <TabsTrigger value="nc"><FileCode className="mr-1 h-3.5 w-3.5" />Setup &amp; NC program</TabsTrigger>}
                   {kind !== 'OUTSIDE' && <TabsTrigger value="wi">Work instruction</TabsTrigger>}
-                  <TabsTrigger value="vendor"><Truck className="mr-1 h-3.5 w-3.5" />Outside{kind === 'OUTSIDE' ? ' ✓' : ''}</TabsTrigger>
+                  {kind === 'OUTSIDE' && <TabsTrigger value="vendor"><Truck className="mr-1 h-3.5 w-3.5" />Vendor</TabsTrigger>}
                 </TabsList>
 
                 {/* SETUP & NC PROGRAM: the step's whole NC workflow, here in the routing */}
@@ -515,22 +515,14 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   {kind === 'OUTSIDE' ? (
                     <>
                       <StepVendorTab op={op} readOnly={readOnly} editClass={ed} update={(f, v) => updateOp(opIndex, f, v)} />
+                      <p className="text-xs text-muted-foreground">All setups and their vendors are also on the item's Outside tab.</p>
                       {!readOnly && (
                         <Button type="button" variant="outline" size="sm" onClick={() => setKind(opIndex, defaultWorkTypeFor(typeOf(op)) === 'MANUAL' ? 'MANUAL' : 'MACHINE')}>
                           Do this setup in the shop again
                         </Button>
                       )}
                     </>
-                  ) : (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed p-4 text-sm">
-                      <span className="text-muted-foreground">This setup is done in the shop. Send it to a vendor instead — you pick the vendor and the cost per piece; the time is set when the lot is made.</span>
-                      {!readOnly && (
-                        <Button type="button" size="sm" onClick={() => { setKind(opIndex, 'OUTSIDE'); setTab('vendor') }}>
-                          <Truck className="mr-1.5 h-4 w-4" />Send this setup outside
-                        </Button>
-                      )}
-                    </div>
-                  )}
+                  ) : null}
                 </TabsContent>
 
                 {/* TIMING */}
