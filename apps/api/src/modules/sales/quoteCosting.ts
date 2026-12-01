@@ -306,8 +306,8 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       } else if (typeRate?.rate) {
         rate = typeRate.rate
         rateSource = typeRate.source === 'NONE' ? null : typeRate.source
-        if (typeRate.source === 'AVERAGE' && typeRate.unratedCount) {
-          warnings.push(`${label}: ${typeRate.unratedCount} of ${typeRate.machineCount} ${o.machineType} machines have no cost data — rate is the average of the others`)
+        if (typeRate.source === 'AVERAGE' && typeRate.machineCount > 1) {
+          warnings.push(`${label}: runs on any ${o.machineType} machine — costed at the average of its ${typeRate.machineCount} machines; set Runs on (Routing) to cost it on one machine`)
         }
       } else if (!o.machineType || HAND_WORK.has(o.machineType)) {
         // Inspection, deburring, assembly…: the operator's time at the shop labour rate

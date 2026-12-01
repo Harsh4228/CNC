@@ -70,7 +70,10 @@ export function MachineRatesPanel() {
         </div>
       </section>
 
-      <TypeSummary types={types} canEdit={canEdit} />
+      <p className="text-xs text-muted-foreground">
+        A routing setup is costed at the rates of the machine it <b>Runs on</b> (Routing → setup → Runs on). A setup left on
+        "Any machine" has no machine to cost on: Piece Cost then takes the average of that type's machines and warns you to choose the machine.
+      </p>
     </div>
   )
 }
@@ -152,58 +155,5 @@ function MachineRow({ m, canEdit, open, onToggle }: { m: Machine; canEdit: boole
         </tr>
       )}
     </Fragment>
-  )
-}
-
-/**
- * By type: for routing setups that can run on any machine of the type (the job goes to whichever is free) — the
- * average of its machines' rates. A rate once fixed on the type itself still wins; it can be cleared here.
- */
-function TypeSummary({ types, canEdit }: { types: MachineTypeRate[]; canEdit: boolean }) {
-  const qc = useQueryClient()
-  const clear = useMutation({
-    mutationFn: (type: string) => masterApi.setMachineTypeRate(type, null, null),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['machine-type-rates'] }) },
-  })
-  if (!types.length) return null
-  return (
-    <section className="space-y-2">
-      <h3 className="text-sm font-semibold">By machine type</h3>
-      <p className="text-xs text-muted-foreground">
-        A routing setup set to <b>Runs on</b> one machine uses that machine's rates above. A setup that can run on <b>any machine of the type</b> uses the type's rate here: the average of its machines.
-      </p>
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[40rem] text-sm">
-          <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2 font-medium">Machine type</th>
-              <th className="px-3 py-2 font-medium">Machines</th>
-              <th className="px-3 py-2 text-right font-medium">Quotes charge</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {types.map((t) => {
-              const typeFixed = t.fixedRate !== null
-              return (
-                <tr key={t.machineType}>
-                  <td className="px-3 py-2 font-medium">{enumLabel(t.machineType)}</td>
-                  <td className="px-3 py-2 text-xs text-muted-foreground">{t.machines.map((m) => m.code).join(', ') || 'None'}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    <span className="font-semibold">{t.rate !== null ? `${formatCurrency(t.rate)}/h` : 'No rate'}</span>
-                    <span className="ml-1 text-xs text-muted-foreground">{typeFixed ? '(fixed on the type)' : '(average)'}</span>
-                    {t.setupRate !== null && <span className="block text-xs text-muted-foreground">setup {formatCurrency(t.setupRate)}/h</span>}
-                    {typeFixed && canEdit && (
-                      <button type="button" className="block w-full text-right text-xs text-primary underline" disabled={clear.isPending} onClick={() => clear.mutate(t.machineType)}>
-                        use the machines' average instead
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-    </section>
   )
 }
