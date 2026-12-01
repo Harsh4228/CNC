@@ -1,4 +1,7 @@
 import { Router } from 'express'
+import { AppError } from '@/middleware/errorHandler'
+import { success } from '@/utils/response'
+import { setMachineRates } from './machineRates'
 import { z } from 'zod'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
@@ -128,6 +131,14 @@ router.get('/items/:id/production-analytics', byId, item.getProductionAnalytics)
 // MACHINE TYPE RATES — quoting rate per machine type (average of its machines, or fixed). Cost data.
 router.get('/machine-type-rates', requirePermission('costing.view'), validate({ query: v.emptyObject }), machineTypeRate.list)
 router.put('/machine-type-rates/:machineType', requirePermission('costing.edit'), validate({ params: v.machineTypeParams, body: v.setMachineTypeRateSchema }), machineTypeRate.set)
+// Machine Rates, per machine: its own fixed run rate and setup rate
+router.put('/machines/:id/rates', requirePermission('costing.edit'), validate({ params: v.idParams, body: v.setMachineTypeRateSchema }), async (req, res, next) => {
+  try {
+    const m = await setMachineRates(req.params.id, req.body.hourlyRate ?? null, req.body.setupHourlyRate ?? null)
+    if (!m) { next(new AppError('Machine not found', 404)); return }
+    success(res, m)
+  } catch (err) { next(err) }
+})
 
 router.get('/cost-heads', requirePermission('costing.view'), list, costHead.list)
 router.post('/cost-heads', requirePermission('costing.edit'), validate({ body: v.createCostHeadSchema }), costHead.create)

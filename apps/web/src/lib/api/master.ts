@@ -87,6 +87,9 @@ export const masterApi = {
   calculateMachineRate: (data: unknown) =>
     api.post('/master/machines/calculate-rate', data).then((r) => r.data),
   /** Quoting rate per machine type: fixed, else the average of the type's active machines */
+  /** One machine's own fixed run rate and setup rate; null = worked out from its costs / its run rate */
+  setMachineRates: (id: string, hourlyRate: number | null, setupHourlyRate: number | null) =>
+    api.put(`/master/machines/${id}/rates`, { hourlyRate, setupHourlyRate }).then((r) => r.data),
   getMachineTypeRates: () =>
     api.get('/master/machine-type-rates').then((r) => r.data),
   setMachineTabletPin: (id: string, pin: string | null) =>

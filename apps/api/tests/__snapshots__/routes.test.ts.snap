@@ -398,6 +398,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /items/:id/production-analytics  handlers=2",
     "GET /machine-type-rates  handlers=3",
     "PUT /machine-type-rates/:machineType  handlers=3",
+    "PUT /machines/:id/rates  handlers=3",
     "GET /cost-heads  handlers=3",
     "POST /cost-heads  handlers=3",
     "PUT /cost-heads/:id  handlers=3",

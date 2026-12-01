@@ -89,13 +89,25 @@ export const getMachineTypeRates = async (): Promise<MachineTypeRate[]> => {
       source: fixedRate !== null ? 'FIXED' : averageRate !== null ? 'AVERAGE' : 'NONE',
       averageRate,
       fixedRate,
-      setupRate: setupByType.get(machineType) ?? null,
+      // Set on the type, else — when its machines have their own setup rates — their average (a machine without one
+      // counts at its run rate), else null = setup at the run rate
+      setupRate: setupByType.get(machineType) ?? (ofType.some(m => m.setupRate !== null) && rated.length
+        ? money(rated.reduce((s, m) => s + (m.setupRate ?? m.rate), 0) / rated.length) : null),
       machineCount: ofType.length,
       unratedCount: ofType.length - rated.length,
       machines: ofType.map(({ id, code, name, rate: r, setupRate: sr, breakdown }) => ({ id, code, name, rate: r, setupRate: sr, breakdown })),
     }
   })
   return typeRates
+}
+
+/** One machine's own fixed run rate and setup rate (Machine Rates, per machine); null = worked out / run rate */
+export const setMachineRates = async (id: string, hourlyRate: number | null, setupHourlyRate: number | null) => {
+  const [m] = await db.update(machines).set({
+    hourlyRate: hourlyRate === null ? null : String(hourlyRate),
+    setupHourlyRate: setupHourlyRate === null ? null : String(setupHourlyRate),
+  }).where(eq(machines.id, id)).returning({ id: machines.id, code: machines.code })
+  return m ?? null
 }
 
 /** Sets the fixed run rate and the setup rate of a machine type; null clears one (both null = no row at all). */
