@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Save } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, Save } from 'lucide-react'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi } from '@/lib/api'
-import { enumLabel } from '@/lib/machineCost'
+import { COST_BASIS_LABEL, enumLabel } from '@/lib/machineCost'
 import { formatCurrency } from '@/lib/utils'
 import type { MachineTypeRate } from '@/types'
 
@@ -56,6 +56,90 @@ export function MachineRatesPanel() {
         </table>
       </div>
       <p className="text-xs text-muted-foreground">Types with no machines yet appear here once you add a machine of that type.</p>
+      <MachineBreakdown rows={rows} />
+    </div>
+  )
+}
+
+/** Every machine: what its hour rate is made of; open a row for its cost heads one by one */
+function MachineBreakdown({ rows }: { rows: MachineTypeRate[] }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const list = rows.flatMap((r) => r.machines.map((m) => ({ ...m, type: r.machineType })))
+  if (!list.length) return null
+  const money = (v: number | null | undefined) => (v ? formatCurrency(v) : '—')
+  return (
+    <div className="space-y-2 pt-4">
+      <h3 className="text-sm font-semibold">Per machine — what each hour rate is made of</h3>
+      <p className="text-xs text-muted-foreground">
+        Hour rate = its cost heads (running) + depreciation (purchase + installation − salvage, over its life) + its share of Finance → Shop costs,
+        all per productive hour. A machine's own fixed hourly rate wins over this. Open a row to see every cost head.
+      </p>
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full min-w-[56rem] text-sm">
+          <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <tr>
+              <th className="w-8 px-2 py-2" />
+              <th className="px-3 py-2 font-medium">Machine</th>
+              <th className="px-3 py-2 font-medium">Type</th>
+              <th className="px-3 py-2 text-right font-medium">Cost heads / h</th>
+              <th className="px-3 py-2 text-right font-medium">Depreciation / h</th>
+              <th className="px-3 py-2 text-right font-medium">Shop costs / h</th>
+              <th className="px-3 py-2 text-right font-medium">Computed / h</th>
+              <th className="px-3 py-2 text-right font-medium">Rate used / h</th>
+              <th className="px-3 py-2 text-right font-medium">Productive h / month</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {list.map((m) => {
+              const b = m.breakdown
+              const isOpen = open === m.id
+              return (
+                <Fragment key={m.id}>
+                  <tr className="cursor-pointer hover:bg-muted/30" onClick={() => setOpen(isOpen ? null : m.id)}>
+                    <td className="px-2 py-2 text-muted-foreground">{isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</td>
+                    <td className="px-3 py-2"><span className="font-mono font-semibold">{m.code}</span> <span className="text-muted-foreground">{m.name}</span></td>
+                    <td className="px-3 py-2">{enumLabel(m.type)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{money(b?.running)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{money(b?.depreciation)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{money(b?.shopOverhead)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{money(b?.computed)}</td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums">
+                      {formatCurrency(m.rate)}{b?.fixedRate != null && <span className="ml-1 text-xs font-normal text-muted-foreground">(own fixed)</span>}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{b ? `${b.productiveHoursPerMonth} h (${b.utilizationPercent}%)` : '—'}</td>
+                  </tr>
+                  {isOpen && b && (
+                    <tr className="bg-muted/20">
+                      <td />
+                      <td colSpan={8} className="px-3 py-3">
+                        {b.costs.length ? (
+                          <table className="w-full max-w-2xl text-xs">
+                            <thead className="text-left text-muted-foreground"><tr><th className="py-1 font-medium">Cost head</th><th className="py-1 font-medium">Entered</th><th className="py-1 text-right font-medium">₹ / productive hour</th></tr></thead>
+                            <tbody>
+                              {b.costs.map((c, i) => (
+                                <tr key={i} className="border-t">
+                                  <td className="py-1">{c.name} <span className="text-muted-foreground">({c.code})</span></td>
+                                  <td className="py-1">{formatCurrency(c.amount)} {COST_BASIS_LABEL[c.basis as keyof typeof COST_BASIS_LABEL]?.replace('₹ ', '') ?? c.basis}</td>
+                                  <td className="py-1 text-right tabular-nums">{formatCurrency(c.perHour)}</td>
+                                </tr>
+                              ))}
+                              <tr className="border-t font-semibold"><td className="py-1" colSpan={2}>Cost heads total</td><td className="py-1 text-right tabular-nums">{formatCurrency(b.running)}</td></tr>
+                            </tbody>
+                          </table>
+                        ) : <p className="text-xs text-muted-foreground">No cost heads on this machine yet — add them on the machine: Edit → Costs.</p>}
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          + depreciation {formatCurrency(b.depreciation)} + shop costs {formatCurrency(b.shopOverhead)} = <b className="text-foreground">{formatCurrency(b.computed)} / h</b>
+                          {b.fixedRate != null && <> · its own fixed rate {formatCurrency(b.fixedRate)} / h is used instead</>}
+                        </p>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

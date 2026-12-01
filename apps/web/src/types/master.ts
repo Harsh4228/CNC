@@ -160,7 +160,7 @@ export interface MachineTypeRate {
   setupRate: number | null
   machineCount: number
   unratedCount: number
-  machines: { id: string; code: string; name: string; rate: number }[]
+  machines: { id: string; code: string; name: string; rate: number; breakdown?: MachineRateBreakdown }[]
 }
 
 /** GET /sales/costing-settings — shop defaults for quoting */
@@ -540,4 +540,13 @@ export interface Shift {
   startTime: string
   endTime: string
   isActive: boolean
+}
+
+/** What one machine's hour rate is made of (Machines → Machine Rates → per machine) */
+export interface MachineRateBreakdown {
+  running: number; depreciation: number; shopOverhead: number; computed: number
+  /** The machine's own fixed hourly rate (wins over the computed one); null = computed is used */
+  fixedRate: number | null
+  productiveHoursPerMonth: number; utilizationPercent: number
+  costs: { name: string; code: string; basis: string; amount: number; perHour: number }[]
 }

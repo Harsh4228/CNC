@@ -8,7 +8,7 @@ import { shopSharePerHour, shareFor } from '@/services/shopOverhead'
 import { db } from '@/config/database'
 import { machines, machineCosts, costHeads, machineTypeRates, machineTypes } from '@/db/schema'
 import { getCostingSettings } from '@/services/costingSettings'
-import { machineHourRate } from './machineCost'
+import { withRate } from './machineCost'
 
 /** A code from the company's machine types (machine_types) */
 export type MachineType = string
@@ -27,7 +27,16 @@ export interface MachineTypeRate {
   machineCount: number
   /** Active machines of the type with no rate yet (no cost heads, depreciation or own hourly rate) */
   unratedCount: number
-  machines: { id: string; code: string; name: string; rate: number }[]
+  machines: { id: string; code: string; name: string; rate: number; breakdown?: MachineRateBreakdown }[]
+}
+
+/** What one machine's hour rate is made of (Machine Rates → per machine) */
+export interface MachineRateBreakdown {
+  running: number; depreciation: number; shopOverhead: number; computed: number
+  /** The machine's own fixed hourly rate (wins over the computed one); null = computed is used */
+  fixedRate: number | null
+  productiveHoursPerMonth: number; utilizationPercent: number
+  costs: { name: string; code: string; basis: string; amount: number; perHour: number }[]
 }
 
 const money = (v: number) => Math.round(v * 100) / 100
@@ -39,15 +48,20 @@ export const activeMachineRates = async () => {
   const ids = rows.map(m => m.id)
   const lines = ids.length
     ? await db
-      .select({ machineId: machineCosts.machineId, amount: machineCosts.amount, basis: costHeads.basis })
+      .select({ machineId: machineCosts.machineId, amount: machineCosts.amount, basis: costHeads.basis, name: costHeads.name, code: costHeads.code })
       .from(machineCosts)
       .innerJoin(costHeads, eq(machineCosts.costHeadId, costHeads.id))
       .where(inArray(machineCosts.machineId, ids))
     : []
   const rates = rows.map(m => {
     const own = m.hourlyRate === null ? null : Number(m.hourlyRate)
-    const computed = machineHourRate({ ...m, defaultUtilizationPercent }, lines.filter(l => l.machineId === m.id), shareFor(m, shopPerHour)).total
-    return { id: m.id, code: m.code, name: m.name, machineType: m.machineType, rate: own ?? computed }
+    const { costs, rate: r } = withRate({ ...m, defaultUtilizationPercent }, lines.filter(l => l.machineId === m.id), shareFor(m, shopPerHour))
+    const breakdown: MachineRateBreakdown = {
+      running: r.running, depreciation: r.depreciation, shopOverhead: r.shopOverhead, computed: r.total, fixedRate: own,
+      productiveHoursPerMonth: r.productiveHoursPerMonth, utilizationPercent: r.utilizationPercent,
+      costs: costs.map(c => ({ name: c.name, code: c.code, basis: c.basis, amount: Number(c.amount), perHour: c.perHour })),
+    }
+    return { id: m.id, code: m.code, name: m.name, machineType: m.machineType, rate: own ?? r.total, breakdown }
   })
   return rates
 }
@@ -78,7 +92,7 @@ export const getMachineTypeRates = async (): Promise<MachineTypeRate[]> => {
       setupRate: setupByType.get(machineType) ?? null,
       machineCount: ofType.length,
       unratedCount: ofType.length - rated.length,
-      machines: ofType.map(({ id, code, name, rate: r }) => ({ id, code, name, rate: r })),
+      machines: ofType.map(({ id, code, name, rate: r, breakdown }) => ({ id, code, name, rate: r, breakdown })),
     }
   })
   return typeRates
