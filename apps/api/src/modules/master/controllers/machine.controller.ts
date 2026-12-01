@@ -21,7 +21,7 @@ import { auditSafely } from '@/modules/auth/audit'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
 const machineRules: RedactRules = {
-  cost: ['purchaseCost', 'installationCost', 'salvageValue', 'usefulLifeYears', 'depreciationRate', 'hourlyRate', 'avgLoadPercent'],
+  cost: ['purchaseCost', 'installationCost', 'salvageValue', 'usefulLifeYears', 'depreciationRate', 'hourlyRate', 'setupHourlyRate', 'avgLoadPercent'],
   costOnly: ['costs', 'rate'],
 }
 

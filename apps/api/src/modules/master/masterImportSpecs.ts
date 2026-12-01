@@ -163,6 +163,7 @@ const SPECS: MasterSpec[] = [
       { key: 'depreciationRate', header: 'Depreciation rate (%)', help: '', example: '', type: 'number' },
       { key: 'utilizationPercent', header: 'Utilisation (%)', help: '1 to 100; empty = shop default', example: '', type: 'number' },
       { key: 'hourlyRate', header: 'Hourly rate (₹)', help: 'Fixed machine hour rate; empty = worked out from the costs', example: '', type: 'number' },
+      { key: 'setupHourlyRate', header: 'Setup rate (₹/h)', help: 'Rate for setup time on this machine; empty = the type setup rate, else the run rate', example: '', type: 'number' },
       { ...yn('Carries shop cost (Y/N)', 'Share of Finance → Shop costs in its hour rate. N for compressors, welding sets… Empty = Y'), key: 'carriesShopCost' },
       { key: 'notes', header: 'Notes', help: '', example: '' },
       isActive,

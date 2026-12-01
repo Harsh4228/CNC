@@ -242,7 +242,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
         machineType: routingOperations.machineType, setupTimeMin: routingOperations.setupTimeMin,
         cycleTimeMin: routingOperations.cycleTimeMin, loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, sentOutside: routingOperations.isExternal,
         workType: routingOperations.workType,
-        otherCostPerPiece: routingOperations.otherCostPerPiece,
+        otherCostPerPiece: routingOperations.otherCostPerPiece, machineId: routingOperations.machineId,
         externalRate: routingOperations.externalRate, externalRateUnit: routingOperations.externalRateUnit,
         operationCode: operations.code, operationName: operations.name, vendorName: vendors.name,
       })
@@ -288,7 +288,9 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     const externalRate = numOrNull(o.externalRate)
 
     const stepTypeRate = o.machineType ? rateByType.get(o.machineType) : undefined
-    const setupRate = o.isExternal ? null : stepTypeRate?.setupRate ?? null
+    // A setup that runs on one exact machine ("Runs on") is costed at that machine's own rates
+    const exact = o.machineId ? stepTypeRate?.machines.find(m => m.id === o.machineId) ?? typeRates.flatMap(t => t.machines).find(m => m.id === o.machineId) : undefined
+    const setupRate = o.isExternal ? null : exact?.setupRate ?? stepTypeRate?.setupRate ?? null
     let rate: number | null = null
     let rateSource: OperationCostLine['rateSource'] = null
     let outsourcingCost = 0
@@ -298,7 +300,10 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       else outsourcingCost = externalRate * (unit === 'KG' ? (weightKg ?? 0) : 1)
     } else if (setupMin || cycleMin || loadUnloadMin) {
       const typeRate = o.machineType ? rateByType.get(o.machineType) : undefined
-      if (typeRate?.rate) {
+      if (exact && exact.rate > 0) {
+        rate = exact.rate
+        rateSource = 'MACHINE'
+      } else if (typeRate?.rate) {
         rate = typeRate.rate
         rateSource = typeRate.source === 'NONE' ? null : typeRate.source
         if (typeRate.source === 'AVERAGE' && typeRate.unratedCount) {

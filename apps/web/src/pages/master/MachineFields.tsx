@@ -78,6 +78,7 @@ export const machineSchema = z.object({
   amcExpiry: z.string(),
 
   hourlyRate: z.string(),
+  setupHourlyRate: z.string(),
   /** Carries a share of Finance → Shop costs in its hour rate (off for compressors, welding sets…) */
   carriesShopCost: z.boolean(),
   notes: z.string(),
@@ -97,7 +98,7 @@ export const EMPTY_MACHINE: MachineFormData = {
   shiftCapacityHours: '', shiftsPerDay: '', workingDaysPerMonth: '',
   purchaseCost: '0', installationCost: '0', salvageValue: '0', usefulLifeYears: '', depreciationRate: '',
   purchaseDate: '', installationDate: '', warrantyExpiry: '', amcExpiry: '',
-  hourlyRate: '', carriesShopCost: true, notes: '', costs: [],
+  hourlyRate: '', setupHourlyRate: '', carriesShopCost: true, notes: '', costs: [],
 }
 
 export function machineToForm(m: Machine): MachineFormData {
@@ -115,7 +116,7 @@ export function machineToForm(m: Machine): MachineFormData {
     usefulLifeYears: str(m.usefulLifeYears), depreciationRate: str(m.depreciationRate),
     purchaseDate: dateStr(m.purchaseDate), installationDate: dateStr(m.installationDate),
     warrantyExpiry: dateStr(m.warrantyExpiry), amcExpiry: dateStr(m.amcExpiry),
-    hourlyRate: str(m.hourlyRate), carriesShopCost: m.carriesShopCost !== false, notes: str(m.notes),
+    hourlyRate: str(m.hourlyRate), setupHourlyRate: str(m.setupHourlyRate), carriesShopCost: m.carriesShopCost !== false, notes: str(m.notes),
     costs: (m.costs ?? []).map((c) => ({
       costHeadId: c.costHeadId, name: c.costHeadName, category: c.category, basis: c.basis,
       amount: str(c.amount), notes: str(c.notes),
@@ -129,7 +130,7 @@ export function machinePayload(d: MachineFormData, withCosts: boolean) {
     // Cost fields were never loaded for this role — leave them untouched on the server
     const {
       purchaseCost: _pc, installationCost: _ic, salvageValue: _sv, usefulLifeYears: _ul,
-      depreciationRate: _dr, hourlyRate: _hr, carriesShopCost: _cs, ...rest
+      depreciationRate: _dr, hourlyRate: _hr, setupHourlyRate: _sh, carriesShopCost: _cs, ...rest
     } = fields
     return rest
   }
@@ -403,6 +404,9 @@ function RunningCostsCard({ form, cls, numInput }: {
           </div>
           <FormField label="Fixed Hourly Rate (₹)" hint="Optional; overrides the computed rate for quoting (shop cost included or not, as you type it)">
             {numInput('hourlyRate', rate?.total.toFixed(2))}
+          </FormField>
+          <FormField label="Setup Rate (₹/h)" hint="Optional; this machine's rate for setup time. Blank = the machine type's setup rate, else the run rate">
+            {numInput('setupHourlyRate', 'run rate')}
           </FormField>
         </div>
 

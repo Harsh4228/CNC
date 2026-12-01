@@ -1,0 +1,1 @@
+ALTER TABLE "machines" ADD COLUMN "setup_hourly_rate" numeric(10, 2);

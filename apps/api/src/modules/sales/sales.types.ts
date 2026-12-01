@@ -39,7 +39,8 @@ export interface OperationCostLine {
   machineType: string | null
   /** ₹ per productive hour used for this step, and where it came from */
   rate: number | null
-  rateSource: 'FIXED' | 'AVERAGE' | 'LABOUR' | 'NONE' | null
+  /** MACHINE = the exact machine the step runs on */
+  rateSource: 'FIXED' | 'AVERAGE' | 'LABOUR' | 'MACHINE' | 'NONE' | null
   /** Only when setup has its own rate for this machine type */
   setupRate?: number | null
   setupMin: number

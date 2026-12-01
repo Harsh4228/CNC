@@ -27,7 +27,7 @@ export interface MachineTypeRate {
   machineCount: number
   /** Active machines of the type with no rate yet (no cost heads, depreciation or own hourly rate) */
   unratedCount: number
-  machines: { id: string; code: string; name: string; rate: number; breakdown?: MachineRateBreakdown }[]
+  machines: { id: string; code: string; name: string; rate: number; setupRate: number | null; breakdown?: MachineRateBreakdown }[]
 }
 
 /** What one machine's hour rate is made of (Machine Rates → per machine) */
@@ -61,7 +61,7 @@ export const activeMachineRates = async () => {
       productiveHoursPerMonth: r.productiveHoursPerMonth, utilizationPercent: r.utilizationPercent,
       costs: costs.map(c => ({ name: c.name, code: c.code, basis: c.basis, amount: Number(c.amount), perHour: c.perHour })),
     }
-    return { id: m.id, code: m.code, name: m.name, machineType: m.machineType, rate: own ?? r.total, breakdown }
+    return { id: m.id, code: m.code, name: m.name, machineType: m.machineType, rate: own ?? r.total, setupRate: m.setupHourlyRate === null ? null : Number(m.setupHourlyRate), breakdown }
   })
   return rates
 }
@@ -92,7 +92,7 @@ export const getMachineTypeRates = async (): Promise<MachineTypeRate[]> => {
       setupRate: setupByType.get(machineType) ?? null,
       machineCount: ofType.length,
       unratedCount: ofType.length - rated.length,
-      machines: ofType.map(({ id, code, name, rate: r, breakdown }) => ({ id, code, name, rate: r, breakdown })),
+      machines: ofType.map(({ id, code, name, rate: r, setupRate: sr, breakdown }) => ({ id, code, name, rate: r, setupRate: sr, breakdown })),
     }
   })
   return typeRates

@@ -105,6 +105,7 @@ function MachineBreakdown({ rows }: { rows: MachineTypeRate[] }) {
                     <td className="px-3 py-2 text-right tabular-nums">{money(b?.computed)}</td>
                     <td className="px-3 py-2 text-right font-semibold tabular-nums">
                       {formatCurrency(m.rate)}{b?.fixedRate != null && <span className="ml-1 text-xs font-normal text-muted-foreground">(own fixed)</span>}
+                      {m.setupRate != null && <span className="block text-xs font-normal text-muted-foreground">setup {formatCurrency(m.setupRate)}</span>}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{b ? `${b.productiveHoursPerMonth} h (${b.utilizationPercent}%)` : '—'}</td>
                   </tr>

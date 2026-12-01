@@ -88,7 +88,7 @@ export interface OperationCostLine {
   machineType: string | null
   rate: number | null
   /** LABOUR = hand work at the shop labour rate */
-  rateSource: 'FIXED' | 'AVERAGE' | 'LABOUR' | 'NONE' | null
+  rateSource: 'FIXED' | 'AVERAGE' | 'LABOUR' | 'MACHINE' | 'NONE' | null
   setupRate?: number | null
   setupMin: number
   cycleMin: number

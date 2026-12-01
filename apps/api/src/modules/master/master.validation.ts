@@ -132,6 +132,7 @@ const machineFields = {
 
   ...machineRateFields,
   hourlyRate: optNum,
+  setupHourlyRate: optNum,
 
   notes: optText(5000),
   isActive: bool.optional(),

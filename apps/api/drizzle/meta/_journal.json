@@ -596,6 +596,13 @@
       "when": 1795948508265,
       "tag": "0084_step_vendor_rates",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796148344224,
+      "tag": "0085_machine_setup_rate",
+      "breakpoints": true
     }
   ]
 }

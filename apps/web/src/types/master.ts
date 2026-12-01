@@ -160,7 +160,7 @@ export interface MachineTypeRate {
   setupRate: number | null
   machineCount: number
   unratedCount: number
-  machines: { id: string; code: string; name: string; rate: number; breakdown?: MachineRateBreakdown }[]
+  machines: { id: string; code: string; name: string; rate: number; setupRate?: number | null; breakdown?: MachineRateBreakdown }[]
 }
 
 /** GET /sales/costing-settings — shop defaults for quoting */
@@ -234,6 +234,7 @@ export interface Machine {
   avgLoadPercent?: string | null
   utilizationPercent?: string | null
   hourlyRate?: string | null
+  setupHourlyRate?: string | null
   /** Carries a share of Finance → Shop costs in its hour rate (false for compressors, welding sets…) */
   carriesShopCost?: boolean
   notes?: string | null
