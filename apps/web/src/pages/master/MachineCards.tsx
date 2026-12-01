@@ -13,7 +13,8 @@ import { useMachineTypes } from '@/hooks/useMachineTypes'
 import { masterApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
 import { cn, formatCurrency } from '@/lib/utils'
-import type { Machine } from '@/types'
+import type { Machine, MachineTypeRate } from '@/types'
+import { usePermissions } from '@/hooks/usePermissions'
 
 /** Coloured strip along the top of a card, by machine status */
 const STRIP: Record<string, string> = {
@@ -27,6 +28,10 @@ export function MachineCards({ canDelete, onDelete }: { canDelete: boolean; onDe
   const { label: typeLabel } = useMachineTypes()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<(typeof STATUSES)[number]>('ALL')
+  // Each machine's cost / hour (cost roles): from Machine Rates
+  const seeCost = usePermissions().can('costing.view')
+  const { data: rateTypes } = useQuery<MachineTypeRate[]>({ queryKey: ['machine-type-rates'], queryFn: () => masterApi.getMachineTypeRates(), enabled: seeCost })
+  const costOf = new Map((rateTypes ?? []).flatMap((t) => t.machines.map((x) => [x.id, x] as const)))
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['machines', 'cards'],
     queryFn: () => masterApi.getMachines({ pageSize: 500 }),
@@ -126,7 +131,11 @@ export function MachineCards({ canDelete, onDelete }: { canDelete: boolean; onDe
                   {/* Cost roles only: the API leaves hourlyRate out for others */}
                   {'hourlyRate' in m && (
                     <div className="mt-auto flex items-center justify-between border-t pt-2 text-xs">
-                      <span className="text-muted-foreground">{m.hourlyRate != null ? `Fixed ${formatCurrency(Number(m.hourlyRate))} / hr` : 'Rate from costs'}</span>
+                      <span className="text-muted-foreground">
+                        {costOf.get(m.id)?.breakdown ? <>Cost <b className="text-foreground">{formatCurrency(costOf.get(m.id)!.breakdown!.computed)}</b> / hr</> : 'Cost / hr —'}
+                        {m.hourlyRate != null && <> · charged {formatCurrency(Number(m.hourlyRate))}</>}
+                        {costOf.get(m.id)?.setupRate != null && <> · setup {formatCurrency(costOf.get(m.id)!.setupRate!)}</>}
+                      </span>
                       {m.carriesShopCost === false && <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">No shop cost</span>}
                     </div>
                   )}
