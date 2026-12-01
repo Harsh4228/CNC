@@ -603,6 +603,13 @@
       "when": 1796148344224,
       "tag": "0085_machine_setup_rate",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796156274399,
+      "tag": "0086_vendor_prefix",
+      "breakpoints": true
     }
   ]
 }

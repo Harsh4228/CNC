@@ -52,6 +52,8 @@ const customerFields = {
   state: optText(100),
   pincode: z.preprocess(v => (isBlank(v) ? null : typeof v === 'string' ? v.trim() : v), z.string().regex(/^[1-9]\d{5}$/, 'PIN code is 6 digits').nullable()).optional(),
   gstNumber: optGstin,
+  /** Short code of the firm, letters / digits, saved in capitals */
+  prefix: z.preprocess(v => (isBlank(v) ? null : typeof v === 'string' ? v.trim().toUpperCase() : v), z.string().regex(/^[A-Z0-9-]{1,10}$/, 'Prefix: up to 10 letters / digits').nullable()).optional(),
   creditTermsDays: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(0).max(365).optional()),
   notes: optText(5000),
   isActive: bool.optional(),

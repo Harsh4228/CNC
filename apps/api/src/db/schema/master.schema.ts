@@ -40,6 +40,8 @@ export const vendors = pgTable('vendors', {
   /** 6-digit PIN code: needed on e-invoices and e-way bills */
   pincode: varchar('pincode', { length: 6 }),
   gstNumber: varchar('gst_number', { length: 20 }),
+  /** Short code of the firm (e.g. TATA, GLB): used in its document / part numbers wherever wanted */
+  prefix: varchar('prefix', { length: 10 }),
   /** What we buy from them (purchase orders filter on it); a firm we only sell to is BOTH */
   vendorType: vendorTypeEnum('vendor_type').notNull().default('BOTH'),
   rating: integer('rating'),

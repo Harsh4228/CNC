@@ -349,6 +349,7 @@ function VendorDetailPage() {
                   <FormField label="Phone" error={errors.phone?.message}><Input {...register('phone')} type="tel" className={EDITABLE} /></FormField>
                   <FormField label="Email" error={errors.email?.message}><Input {...register('email')} type="email" className={EDITABLE} /></FormField>
                   <FormField label="GST Number" error={errors.gstNumber?.message}><Input {...register('gstNumber')} placeholder="29AAAAA0000A1Z5" className={EDITABLE} /></FormField>
+                  <FormField label="Prefix" error={errors.prefix?.message} hint="Short code of the firm"><Input {...register('prefix')} maxLength={10} placeholder="e.g. GLB" className={`uppercase ${EDITABLE}`} /></FormField>
                   <FormField label="City" error={errors.city?.message}><Input {...register('city')} className={EDITABLE} /></FormField>
                   <FormField label="State" error={errors.state?.message}><Input {...register('state')} className={EDITABLE} /></FormField>
                   <FormField label="PIN code" error={errors.pincode?.message} hint="Needed on e-invoices and e-way bills"><Input {...register('pincode')} inputMode="numeric" maxLength={6} className={EDITABLE} /></FormField>
@@ -408,6 +409,8 @@ function VendorDetailPage() {
                   <div>
                     <p className="text-xs text-muted-foreground">GST</p>
                     <p className="font-mono font-medium">{customer?.gstNumber || '—'}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Prefix</p>
+                    <p className="font-mono font-medium">{customer?.prefix || '—'}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">

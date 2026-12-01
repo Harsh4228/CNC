@@ -24,6 +24,7 @@ export const schema = z.object({
   state:           z.string().optional(),
   pincode:         z.string().regex(/^([1-9]\d{5})?$/, 'PIN code is 6 digits').optional(),
   gstNumber:       z.string().optional(),
+  prefix:          z.string().regex(/^[A-Za-z0-9-]{0,10}$/, 'Up to 10 letters / digits').optional(),
   creditTermsDays: z.coerce.number().min(0).default(30),
   notes:           z.string().optional(),
   vendorType:      z.enum(['MATERIAL', 'SERVICE', 'BOTH']),
@@ -34,7 +35,7 @@ export type FormData = z.infer<typeof schema>
 export const customerValues = (c: any): FormData => ({
   code: c.code ?? '', name: c.name ?? '', contactPerson: c.contactPerson ?? '',
   phone: c.phone ?? '', email: c.email ?? '', address: c.address ?? '',
-  city: c.city ?? '', state: c.state ?? '', pincode: c.pincode ?? '', gstNumber: c.gstNumber ?? '',
+  city: c.city ?? '', state: c.state ?? '', pincode: c.pincode ?? '', gstNumber: c.gstNumber ?? '', prefix: c.prefix ?? '',
   creditTermsDays: c.creditTermsDays ?? 30, notes: c.notes ?? '',
   vendorType: c.vendorType ?? 'BOTH',
   paymentTerms: c.paymentTerms ?? '',

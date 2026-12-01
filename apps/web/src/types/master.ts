@@ -14,6 +14,7 @@ export interface Customer {
   city?: string
   state?: string
   gstNumber?: string
+  prefix?: string | null
   creditTermsDays: number
   notes?: string
   isActive: boolean
@@ -33,6 +34,7 @@ export interface Vendor {
   state?: string
   pincode?: string
   gstNumber?: string
+  prefix?: string | null
   vendorType: string
   rating?: number
   leadTimeDays?: number

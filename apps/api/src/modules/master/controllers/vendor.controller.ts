@@ -36,7 +36,7 @@ const findPurchaseOrders = async (vendorId: string) => {
 export const vendorController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const tq = tableQueryFor(req, res, tableColumns(vendors, ['id', 'code', 'name', 'contactPerson', 'phone', 'email', 'address', 'city', 'state', 'pincode', 'gstNumber', 'vendorType', 'rating', 'leadTimeDays', 'paymentTerms', 'creditTermsDays', 'isActive']), vendors.id)
+      const tq = tableQueryFor(req, res, tableColumns(vendors, ['id', 'code', 'name', 'contactPerson', 'phone', 'email', 'address', 'city', 'state', 'pincode', 'gstNumber', 'prefix', 'vendorType', 'rating', 'leadTimeDays', 'paymentTerms', 'creditTermsDays', 'isActive']), vendors.id)
       const params = listParams(req)
       const where = tq.whereWith(whereAll([
         searchOn(params.search, vendors.name, vendors.code),

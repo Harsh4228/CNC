@@ -23,6 +23,7 @@ const schema = z.object({
   state: z.string().optional(),
   pincode: z.string().regex(/^([1-9]\d{5})?$/, 'PIN code is 6 digits').optional(),
   gstNumber: z.string().optional(),
+  prefix: z.string().regex(/^[A-Za-z0-9-]{0,10}$/, 'Up to 10 letters / digits').optional(),
   vendorType: z.enum(['MATERIAL', 'SERVICE', 'BOTH']),
   paymentTerms: z.string().optional(),
   creditTermsDays: z.coerce.number().min(0).default(30),
@@ -95,6 +96,9 @@ export default function VendorForm() {
         </FormField>
         <FormField label="GST Number" error={errors.gstNumber?.message}>
           <Input {...register('gstNumber')} placeholder="22AAAAA0000A1Z5" />
+        </FormField>
+        <FormField label="Prefix" error={errors.prefix?.message} hint="Short code of the firm, used in its numbers where wanted">
+          <Input {...register('prefix')} maxLength={10} placeholder="e.g. GLB" className="uppercase" />
         </FormField>
         <FormField label="City" error={errors.city?.message}>
           <Input {...register('city')} placeholder="Ahmedabad" />

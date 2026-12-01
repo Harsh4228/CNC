@@ -1,0 +1,1 @@
+ALTER TABLE "vendors" ADD COLUMN "prefix" varchar(10);
