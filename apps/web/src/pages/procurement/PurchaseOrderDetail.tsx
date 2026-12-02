@@ -75,9 +75,9 @@ export default function PurchaseOrderDetail() {
   const { register: regItem, handleSubmit: submitItem, control: ctrlItem, reset: resetItem, watch: watchItem, setValue: setValueItem, formState: { errors: itemErrors } } = useForm<AddItemForm>({
     defaultValues: { materialId: '', itemId: '', description: '', qty: '', unitPrice: '', taxPct: '18', notes: '' },
   })
-  const [kind, setKind] = useState<LineKind>('MATERIAL')
+  const [kind, setKind] = useState<LineKind>('ITEM')
   const matId = watchItem('materialId') || watchItem('itemId')
-  const [pickedMat, setPickedMat] = useState<{ unit: string; weightPerPieceKg?: string | null } | null>(null)
+  const [pickedMat, setPickedMat] = useState<{ unit: string; weightPerPieceKg?: string | null } | null>({ unit: 'pcs' })
   const qtyUnit = pickedMat?.unit
   const qtyWhole = isPieceUnit(qtyUnit)
 
@@ -372,12 +372,12 @@ export default function PurchaseOrderDetail() {
       {/* Add Line Item Modal */}
       <Modal
         open={addItemOpen}
-        onOpenChange={(o) => { setAddItemOpen(o); if (!o) { resetItem(); setPickedMat(null); setKind('MATERIAL') } }}
+        onOpenChange={(o) => { setAddItemOpen(o); if (!o) { resetItem(); setPickedMat({ unit: 'pcs' }); setKind('ITEM') } }}
         title="Add Line Item"
         description="Add a material, a bought item or a service to this purchase order."
         footer={
           <>
-            <Button variant="outline" onClick={() => { setAddItemOpen(false); resetItem(); setPickedMat(null); setKind('MATERIAL') }}>Cancel</Button>
+            <Button variant="outline" onClick={() => { setAddItemOpen(false); resetItem(); setPickedMat({ unit: 'pcs' }); setKind('ITEM') }}>Cancel</Button>
             <Button
               onClick={submitItem((d) => addItemMutation.mutate(d))}
               disabled={addItemMutation.isPending}
@@ -390,7 +390,7 @@ export default function PurchaseOrderDetail() {
         <div className="space-y-4">
           <FormField label="What are you buying?">
             <div className="grid gap-2 sm:grid-cols-3">
-              {([['MATERIAL', 'Material', 'Bar, plate, consumables'], ['ITEM', 'Bought item', 'Casting, forging, bought part'], ['OTHER', 'Service / other', 'Job work, labour']] as const).map(([k, label, sub]) => (
+              {([['ITEM', 'Item', 'Casting, forging, bought part'], ['MATERIAL', 'Material', 'Bar, plate, consumables'], ['OTHER', 'Service / other', 'Job work, labour']] as const).map(([k, label, sub]) => (
                 <button key={k} type="button" aria-pressed={kind === k}
                   onClick={() => { setKind(k); setValueItem('materialId', ''); setValueItem('itemId', ''); setPickedMat(k === 'ITEM' ? { unit: 'pcs' } : null) }}
                   className={cn('rounded-md border px-3 py-2 text-left text-sm', kind === k ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted')}>

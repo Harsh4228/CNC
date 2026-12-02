@@ -38,7 +38,7 @@ type Form = {
   items: Line[]
 }
 
-const EMPTY_LINE: Line = { kind: 'MATERIAL', materialId: '', itemId: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', supplierLotNo: '', storageLocation: '' }
+const EMPTY_LINE: Line = { kind: 'ITEM', materialId: '', itemId: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', supplierLotNo: '', storageLocation: '' }
 const today = () => new Date().toISOString().slice(0, 10)
 
 /** Receive material that came on the vendor's challan with no purchase order. */
@@ -142,7 +142,7 @@ export default function DirectReceiptForm() {
                   <div className="min-w-0 flex-1 space-y-2">
                     <Controller control={control} name={`items.${i}.kind`} render={({ field: k }) => (
                       <div className="inline-flex rounded-md border p-0.5" role="group" aria-label={`Line ${i + 1} type`}>
-                        {([['MATERIAL', 'Material'], ['ITEM', 'Bought item']] as const).map(([v, l]) => (
+                        {([['ITEM', 'Item'], ['MATERIAL', 'Material']] as const).map(([v, l]) => (
                           <button key={v} type="button" aria-pressed={k.value === v}
                             onClick={() => { k.onChange(v); setValue(`items.${i}.materialId`, ''); setValue(`items.${i}.itemId`, '') }}
                             className={cn('rounded px-3 py-1 text-xs font-medium', k.value === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}>

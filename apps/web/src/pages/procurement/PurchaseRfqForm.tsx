@@ -19,7 +19,7 @@ import { serverMessage } from '@/lib/gstNotes'
 type Kind = 'material' | 'item' | 'text'
 interface Line { key: string; kind: Kind; materialId: string; itemId: string; description: string; qty: string; unit: string; neededBy: string }
 let seq = 0
-const blank = (): Line => ({ key: `l${++seq}`, kind: 'material', materialId: '', itemId: '', description: '', qty: '', unit: '', neededBy: '' })
+const blank = (): Line => ({ key: `l${++seq}`, kind: 'item', materialId: '', itemId: '', description: '', qty: '', unit: '', neededBy: '' })
 
 export default function PurchaseRfqForm() {
   const navigate = useNavigate()
@@ -69,8 +69,8 @@ export default function PurchaseRfqForm() {
               <Select value={l.kind} onValueChange={(v) => set(l.key, { kind: v as Kind })}>
                 <SelectTrigger aria-label={`Kind of line ${i + 1}`}><SelectValue /></SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="item">Item</SelectItem>
                   <SelectItem value="material">Material</SelectItem>
-                  <SelectItem value="item">Bought item</SelectItem>
                   <SelectItem value="text">Other (describe)</SelectItem>
                 </SelectContent>
               </Select>
