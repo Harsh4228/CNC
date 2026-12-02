@@ -37,7 +37,8 @@ export default function Items() {
       accessorKey: 'itemType', header: 'Type',
       cell: ({ getValue }) => (getValue() as string) === 'JOB_WORK'
         ? <Badge variant="info" className="whitespace-nowrap text-xs">Job work</Badge> : <Badge variant="outline" className="whitespace-nowrap text-xs">In-house</Badge>, meta: { filterType: 'select' }},
-    { accessorKey: 'name', header: 'Name' },
+    // Wide enough for a part name on one or two lines
+    { accessorKey: 'name', header: 'Name', size: 320, cell: ({ getValue }) => <span className="font-medium">{getValue() as string}</span> },
     { accessorKey: 'category', header: 'Category', cell: ({ getValue }) => (getValue() as string) || '-' , meta: { filterType: 'select' }},
     { accessorKey: 'drawingNo', header: 'Drawing No', cell: ({ getValue }) => (getValue() as string) || '-' },
     { accessorKey: 'materialSpec', header: 'Material Spec', cell: ({ getValue }) => (getValue() as string) || '-' },

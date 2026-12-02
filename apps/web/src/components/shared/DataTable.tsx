@@ -368,7 +368,7 @@ export function DataTable<TData, TValue = unknown>({
           return `${column ? columnLabel(column) : sort.id} ${sort.desc ? 'descending' : 'ascending'}`
         }).join(', ')}. Shift-click a header to add another sort.
       </p>}
-      {selectionEnabled && <p className="text-xs text-muted-foreground" aria-live="polite">{Object.keys(rowSelection).filter((key) => rowSelection[key]).length} selected on this page</p>}
+      {selectionEnabled && Object.values(rowSelection).some(Boolean) && <p className="text-xs text-muted-foreground" aria-live="polite">{Object.keys(rowSelection).filter((key) => rowSelection[key]).length} selected on this page</p>}
       <div className="min-w-0 max-w-full">
         {error ? <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-6 text-center">
           <p className="text-sm text-destructive">{error}</p>{onRetry && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>Try again</Button>}

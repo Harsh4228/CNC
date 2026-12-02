@@ -105,8 +105,9 @@ export function usePermanentDelete<T extends { id: string } = Row>(entity: strin
       count: selected.length,
     },
     /** The toolbar button (nothing when the user may not delete) */
-    button: allowed ? (
-      <Button type="button" variant="destructive" size="sm" disabled={!selected.length || checking} onClick={() => { void start() }}>
+    // Shown only once rows are ticked: no red button waiting on an empty selection
+    button: allowed && selected.length > 0 ? (
+      <Button type="button" variant="destructive" size="sm" disabled={checking} onClick={() => { void start() }}>
         <Trash2 className="mr-1.5 h-4 w-4" />{checking ? 'Checking…' : `Delete permanently${selected.length ? ` (${selected.length})` : ''}`}
       </Button>
     ) : null,
