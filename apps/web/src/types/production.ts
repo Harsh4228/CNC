@@ -443,7 +443,7 @@ export interface MeasureSheet {
   pieces: { id: string; pieceNo: number; serialNo: string; setting: boolean; measuredAt: string | null; measuredBy: string | null; readings: Record<string, { value: number | null; text: string | null; result: string | null }> }[]
 }
 
-/** A work timer button of the job screen (Admin → Settings → Work timers) */
+/** A work timer button of the job screen (Admin → Operator panel) */
 export interface WorkTimer {
   label: string
   /** The activity it counts as on reports */

@@ -78,7 +78,7 @@ export const shopfloorApi = {
   handover: (data: HandoverInput) => api.post('/shopfloor/handover', data).then((r) => r.data),
   /** Pause / stop reasons for the operator's popup (Admin → Settings) */
   getStopReasons: (): Promise<StopReason[]> => api.get('/shopfloor/stop-reasons').then((r) => r.data),
-  /** The work timer buttons of the job screen (Admin → Settings → Work timers) */
+  /** The work timer buttons of the job screen (Admin → Operator panel) */
   getWorkTimers: (): Promise<WorkTimer[]> => api.get('/shopfloor/work-timers').then((r) => r.data),
   urgentStop: (taskId: string, data: { reason: string; piece: 'KEEP' | 'REWORK'; operatorId?: string }) =>
     api.post(`/shopfloor/tasks/${taskId}/urgent-stop`, data).then((r) => r.data),

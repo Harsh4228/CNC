@@ -227,6 +227,7 @@ const navGroups: NavGroup[] = [
           { label: 'Roles & Permissions',href: '/admin/roles',       icon: KeyRound, module: 'admin/roles' },
           { label: 'Audit Logs',         href: '/admin/audit-logs',  icon: BookOpen, module: 'admin/audit-logs' },
           { label: 'Settings',           href: '/admin/settings',    icon: Cog,      module: 'admin/settings' },
+          { label: 'Operator panel',     href: '/admin/operator-panel', icon: Monitor, module: 'admin/settings' },
         ],
       },
     ],

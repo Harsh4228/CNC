@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import type { StopReason } from '@/types/production'
 
-/** The admin's pause / stop reasons (Admin → Settings → Machine stop reasons) for one kind of popup */
+/** The admin's pause / stop reasons (Admin → Operator panel) for one kind of popup */
 export function useStopReasons(kind: 'PAUSE' | 'STOP') {
   const q = useQuery({ queryKey: ['stop-reasons'], queryFn: shopfloorApi.getStopReasons, staleTime: 5 * 60_000 })
   // The same list object between redraws — a new one each time would look like "the reasons changed" to the popups

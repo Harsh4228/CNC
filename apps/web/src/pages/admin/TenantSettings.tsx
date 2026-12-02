@@ -17,8 +17,6 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { toast } from '@/components/ui/use-toast'
 import { adminApi } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
-import { StopReasonsCard } from './StopReasonsCard'
-import { WorkTimersCard } from './WorkTimersCard'
 import { WhatsAppCard } from './WhatsAppCard'
 import { CompanyRulesCard } from './CompanyRulesCard'
 import { MachineConnectionCard } from './MachineConnectionCard'
@@ -354,9 +352,7 @@ export default function TenantSettings() {
         </CardContent>
       </Card>
 
-      <StopReasonsCard />
       <CompanyRulesCard />
-      <WorkTimersCard />
       <WhatsAppCard />
       {user?.company?.modules.includes('machine_connect') && <MachineConnectionCard />}
     </div>

@@ -58,7 +58,7 @@ interface Props {
   grid?: boolean
   /** Strip: idle time counts from here when no timer has run yet (the task's start) */
   idleSince?: string | null
-  /** Strip: the timer buttons as set up in Admin → Work timers (default: Setup, Load, Cycle, Unload, QC, Tool) */
+  /** Strip: the timer buttons as set up in Admin → Operator panel (default: Setup, Load, Cycle, Unload, QC, Tool) */
   timers?: WorkTimer[]
   /** Pieces that can go into the machine: Load asks which one (its number is booked with the load, cycle, unload…) */
   loadPieces?: TaskPiece[]

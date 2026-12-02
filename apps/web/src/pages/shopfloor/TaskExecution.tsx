@@ -29,7 +29,7 @@ import { hasKey, useT, type MessageKey } from '@/lib/i18n'
 import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDialog'
 import { MeasureDialog } from '@/components/shopfloor/task/MeasureDialog'
 import { PiecesDoneDialog } from '@/components/shopfloor/task/PiecesDoneDialog'
-import { PauseTaskDialog, PAUSE_REASON_OPTIONS } from '@/components/shopfloor/task/PauseTaskDialog'
+import { PauseTaskDialog, usePauseReasons } from '@/components/shopfloor/task/PauseTaskDialog'
 import { BreakDialog } from '@/components/shopfloor/task/BreakDialog'
 import { HandoverDialog } from '@/components/shopfloor/task/HandoverDialog'
 import { UrgentStopDialog } from '@/components/shopfloor/task/UrgentStopDialog'
@@ -142,7 +142,7 @@ function TaskScreen({ id }: { id: string }) {
     onSuccess: () => { toast({ title: t('task.settingApproved'), description: t('task.piecesCanBeOk') }); void qc.invalidateQueries({ queryKey: ['task', id] }) },
     onError: (e) => toast({ title: t('task.cannotApprove'), description: errMsg(e), variant: 'destructive' }),
   })
-  // The work timer buttons (Admin → Settings → Work timers)
+  // The work timer buttons (Admin → Operator panel)
   const { data: workTimers } = useQuery({ queryKey: ['work-timers'], queryFn: shopfloorApi.getWorkTimers, staleTime: 5 * 60_000 })
   /** Piece the measuring screen opens on (the first-off piece), else the selected one */
   const [measurePiece, setMeasurePiece] = useState<string | null>(null)
@@ -151,6 +151,8 @@ function TaskScreen({ id }: { id: string }) {
   const [toolingKind, setToolingKind] = useState<'tool' | 'insert'>('tool')
   // Stopped from this screen with a reason button: stay here, "Start machine" carries straight on (no count check)
   const [pausedHere, setPausedHere] = useState(false)
+  // The pause reasons as set in Admin → Operator panel
+  const pauseReasons = usePauseReasons()
   const [fluidOilOpen, setFluidOilOpen] = useState(false)
   const [countChecked, setCountChecked] = useState(false)
 
@@ -978,12 +980,12 @@ function TaskScreen({ id }: { id: string }) {
               <div>
                 <p className="mb-1 text-2xs font-bold uppercase tracking-wide text-muted-foreground">Stop machine — tap why</p>
                 <div className="grid grid-cols-3 gap-1.5">
-                  {PAUSE_REASON_OPTIONS.map((r) => (
-                    <button key={r.value} type="button" disabled={!canAct || !running || pauseMutation.isPending}
-                      onClick={() => { setPausedHere(true); pauseMutation.mutate({ reason: r.value, notes: '' }) }}
+                  {pauseReasons.map((r) => (
+                    <button key={r.label} type="button" disabled={!canAct || !running || pauseMutation.isPending}
+                      onClick={() => { setPausedHere(true); pauseMutation.mutate({ reason: r.category, notes: r.label }) }}
                       className={cn('h-11 rounded-lg border px-1 text-xs font-bold leading-tight transition-colors disabled:opacity-40',
-                        r.value === 'BREAKDOWN' || r.value === 'POWER_CUT' ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100' : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100')}>
-                      {pauseMutation.isPending && pauseMutation.variables?.reason === r.value ? t('common.saving') : r.label}
+                        r.category === 'BREAKDOWN' || r.category === 'POWER_CUT' ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100' : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100')}>
+                      {pauseMutation.isPending && pauseMutation.variables?.notes === r.label ? t('common.saving') : r.label}
                     </button>
                   ))}
                 </div>

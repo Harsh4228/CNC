@@ -358,6 +358,10 @@ export const appRoutes: RouteObject[] = [
       ),
     },
     {
+      path: 'admin/operator-panel',
+      element: <ProtectedRoute module="admin/settings">{lp(() => import('@/pages/admin/OperatorPanelSettings'))}</ProtectedRoute>,
+    },
+    {
       path: 'admin/settings',
       element: (
         <ProtectedRoute module="admin/settings">
