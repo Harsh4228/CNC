@@ -87,6 +87,17 @@ export const toolingStockController = {
     } catch (err) { next(err) }
   },
 
+  /** Spares found bad on the shelf (damaged on arrival, dropped…): written off the stock as SCRAP. */
+  scrap: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { qty, reason } = req.body
+      const moved = await db.transaction(tx => moveStock(tx, {
+        kind: kindOf(req), id: req.params.id, delta: -qty, txnType: 'SCRAP', reason, userId: req.user?.userId,
+      }))
+      success(res, moved, `${qty} of ${moved.code} written off`)
+    } catch (err) { next(err) }
+  },
+
   /** What is really on the shelf: the difference is booked, and a matching count is recorded too. */
   count: async (req: Request, res: Response, next: NextFunction) => {
     try {

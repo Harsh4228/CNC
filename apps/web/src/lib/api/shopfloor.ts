@@ -1,7 +1,7 @@
 // API calls: Operator tablet (shop floor). Import from '@/lib/api', not from this file.
 import { serverNow } from '@/lib/serverClock'
 import api from './client'
-import type { MeasureSheet, TaskTooling, ToolingRejectInput, ToolingRejectLine, WorkTimer } from '@/types/production'
+import type { MeasureSheet, WorkTimer } from '@/types/production'
 import type { ActivityType, JobPieces, JobTimeline } from '@/types'
 import type {
   MyQueue,
@@ -91,16 +91,11 @@ export const shopfloorApi = {
   getMeasureSheet: (taskId: string): Promise<MeasureSheet> =>
     api.get(`/shopfloor/tasks/${taskId}/measure-sheet`).then((r) => r.data),
   /** Tools / inserts to offer in "Tool / insert rejected": this step's first; q searches every active one */
-  getTaskTooling: (taskId: string, q?: string): Promise<TaskTooling> =>
-    api.get(`/shopfloor/tasks/${taskId}/tooling`, { params: q ? { q } : undefined }).then((r) => r.data),
   /** The step's tools and what is fitted on each insert seat of this machine (corners used) */
   getToolSeats: (taskId: string) => api.get(`/shopfloor/tasks/${taskId}/tool-seats`).then((r) => r.data),
   /** Corner change / insert change / tool change: new inserts and tools come off the tool crib stock */
   recordToolEvent: (taskId: string, data: { type: 'CORNER' | 'INSERT' | 'TOOL'; toolId: string; pocket?: string | null; seatNo?: number; reason?: string | null }, key: string) =>
     api.post(`/shopfloor/tasks/${taskId}/tool-events`, data, { headers: { 'Idempotency-Key': key } }).then((r) => r.data),
-  /** Broken / worn-out tools and inserts: taken off the tool crib stock. key = one per save, so a retry is not counted twice */
-  rejectTooling: (taskId: string, data: ToolingRejectInput, key: string): Promise<ToolingRejectLine[]> =>
-    api.post(`/shopfloor/tasks/${taskId}/tooling-reject`, data, { headers: { 'Idempotency-Key': key } }).then((r) => r.data),
   /** expectedMeasuredAt: the piece's last save the screen showed — someone else saving in between is refused (409) */
   saveTaskMeasurements: (taskId: string, pieceId: string, rows: { dimensionId: string; measured?: number | null; measuredText?: string | null }[], expectedMeasuredAt?: string | null): Promise<{ result: 'OK' | 'NG'; outOfLimits: string[]; setting: boolean }> =>
     api.post(`/shopfloor/tasks/${taskId}/pieces/${pieceId}/measurements`, { rows, expectedMeasuredAt: expectedMeasuredAt ?? null }).then((r) => r.data),

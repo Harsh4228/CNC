@@ -52,7 +52,7 @@ interface LedgerRow {
   employeeName: string | null
   vendorName: string | null
 }
-type Action = 'receive' | 'issue' | 'count' | 'settings' | 'history'
+type Action = 'receive' | 'issue' | 'count' | 'scrap' | 'settings' | 'history'
 
 const TXN_LABEL: Record<string, string> = {
   OPENING: 'Opening', RECEIPT: 'Received', ISSUE: 'Issued', RETURN: 'Returned', ADJUSTMENT: 'Adjusted', COUNT: 'Counted', SCRAP: 'Rejected / scrapped',
@@ -111,6 +111,7 @@ export default function ToolingStock() {
             {canEdit && <DropdownMenuItem onClick={() => setOpen({ row: r, action: 'receive' })}>Receive</DropdownMenuItem>}
             {canEdit && <DropdownMenuItem disabled={r.qty < 1} onClick={() => setOpen({ row: r, action: 'issue' })}>Issue</DropdownMenuItem>}
             {canEdit && <DropdownMenuItem onClick={() => setOpen({ row: r, action: 'count' })}>Stock count</DropdownMenuItem>}
+            {canEdit && <DropdownMenuItem onClick={() => setOpen({ row: r, action: 'scrap' })}>Scrap (bad spares)</DropdownMenuItem>}
             {canEdit && <DropdownMenuItem onClick={() => setOpen({ row: r, action: 'settings' })}>Min, max and bin</DropdownMenuItem>}
             <DropdownMenuItem onClick={() => setOpen({ row: r, action: 'history' })}>History</DropdownMenuItem>
           </DropdownMenuContent>
@@ -149,6 +150,7 @@ export default function ToolingStock() {
       {open?.action === 'receive' && <ReceiveDialog row={open.row} onClose={() => setOpen(null)} />}
       {open?.action === 'issue' && <IssueDialog row={open.row} onClose={() => setOpen(null)} />}
       {open?.action === 'count' && <CountDialog row={open.row} onClose={() => setOpen(null)} />}
+      {open?.action === 'scrap' && <ScrapDialog row={open.row} onClose={() => setOpen(null)} />}
       {open?.action === 'settings' && <SettingsDialog row={open.row} onClose={() => setOpen(null)} />}
       {open?.action === 'history' && <HistoryDialog row={open.row} onClose={() => setOpen(null)} />}
     </div>
@@ -224,6 +226,21 @@ function IssueDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
       </div>
       <FormField label="Job card" hint="Ties the tooling to a job"><JobCardCombobox value={f.jobCardId} onChange={(v) => setF({ ...f, jobCardId: v })} /></FormField>
       <FormField label="Notes"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></FormField>
+    </Dialog>
+  )
+}
+
+/** Spares found bad on the shelf (never fitted): written off. Inserts / tools worn or broken on a machine are booked
+ *  by the operator's Corner / Insert / Tool change instead. */
+function ScrapDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
+  const [qty, setQty] = useState('1')
+  const [reason, setReason] = useState('')
+  const save = useStockAction(`${row.code} written off`, onClose, () => toolroomApi.scrapTooling(row.kind, row.id, { qty: Number(qty), reason: reason.trim() }))
+  const n = Number(qty)
+  return (
+    <Dialog row={row} title="Scrap bad spares" action="Write off" onClose={onClose} disabled={save.isPending || !(n >= 1) || n > row.qty || !reason.trim()} onSave={() => save.mutate()}>
+      <FormField label="How many" required hint={`${row.qty} on the shelf`}><Input aria-label="How many to write off" type="number" min="1" max={row.qty} step="1" value={qty} onChange={(e) => setQty(e.target.value)} /></FormField>
+      <FormField label="Why" required hint="Worn or broken on a machine is booked by the operator (Corner / Insert / Tool change)"><Input aria-label="Why" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Damaged on arrival, dropped, wrong grade" /></FormField>
     </Dialog>
   )
 }

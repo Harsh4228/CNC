@@ -37,7 +37,6 @@ import { UrgentStopDialog } from '@/components/shopfloor/task/UrgentStopDialog'
 import { ToolChangeDialog, type ToolChangeType } from '@/components/shopfloor/task/ToolChangeDialog'
 import { PreemptDialog } from '@/components/shopfloor/task/PreemptDialog'
 import { FinishTaskDialog } from '@/components/shopfloor/task/FinishTaskDialog'
-import { ToolingRejectDialog, ToolingRejectIcon } from '@/components/shopfloor/task/ToolingRejectDialog'
 import { JobFacts } from '@/components/shopfloor/task/JobInfoPanel'
 import { TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
 import {
@@ -144,8 +143,6 @@ function TaskScreen({ id }: { id: string }) {
   const { data: workTimers } = useQuery({ queryKey: ['work-timers'], queryFn: shopfloorApi.getWorkTimers, staleTime: 5 * 60_000 })
   /** Piece the measuring screen opens on (the first-off piece), else the selected one */
   const [measurePiece, setMeasurePiece] = useState<string | null>(null)
-  const [toolingRejectOpen, setToolingRejectOpen] = useState(false)
-  const [toolingKind, setToolingKind] = useState<'tool' | 'insert'>('tool')
   // Corner change / insert change / tool change (tied to the tool crib stock)
   const [toolChange, setToolChange] = useState<ToolChangeType | null>(null)
   // Stopped from this screen with a reason button: stay here, "Start machine" carries straight on (no count check)
@@ -953,16 +950,7 @@ function TaskScreen({ id }: { id: string }) {
             </div>
           )}
 
-          <div className="grid grid-cols-3 border-b border-border">
-            {/* Spare tools / inserts found bad (not on the machine): off stock */}
-            <button type="button" onClick={() => { setToolingKind('tool'); setToolingRejectOpen(true) }}
-              className="flex h-12 items-center justify-center gap-1.5 border-r border-border px-1 text-xs font-bold text-muted-foreground hover:bg-accent/50">
-              <ToolingRejectIcon className="h-4 w-4 shrink-0" />Tool rejected
-            </button>
-            <button type="button" onClick={() => { setToolingKind('insert'); setToolingRejectOpen(true) }}
-              className="flex h-12 items-center justify-center gap-1.5 border-r border-border px-1 text-xs font-bold text-muted-foreground hover:bg-accent/50">
-              <ToolingRejectIcon className="h-4 w-4 shrink-0" />Insert rejected
-            </button>
+          <div className="grid grid-cols-1 border-b border-border">
             <button type="button" onClick={() => setFluidOilOpen(true)}
               className="flex h-12 items-center justify-center gap-2 text-sm font-bold text-muted-foreground hover:bg-accent/50">
               <Droplets className="h-5 w-5 shrink-0" />{t('task.fluidOil')}
@@ -1178,7 +1166,6 @@ function TaskScreen({ id }: { id: string }) {
           pending={resultMutation.isPending}
           onConfirm={(reason) => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REJECTED', reason })}
         />
-        <ToolingRejectDialog open={toolingRejectOpen} onOpenChange={setToolingRejectOpen} taskId={id} kind={toolingKind} />
         <ToolChangeDialog open={!!toolChange} onOpenChange={(o) => { if (!o) setToolChange(null) }} taskId={id} type={toolChange ?? 'CORNER'} />
         <FluidOilDialog open={fluidOilOpen} onClose={() => setFluidOilOpen(false)} />
       </>

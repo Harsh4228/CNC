@@ -3,7 +3,7 @@ import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
   idParams, emptyObject,
-  toolingParams, receiveToolingBody, issueToolingBody, countToolingBody, toolingSettingsBody,
+  toolingParams, receiveToolingBody, issueToolingBody, countToolingBody, scrapToolingBody, toolingSettingsBody,
   listToolsQuery, issueToolBody, returnToolBody, createToolIssueBody, returnToolIssueBody, listToolIssuesQuery,
   listGaugesQuery, issueGaugeBody, returnGaugeBody, calibrateGaugeBody, listGaugeIssuesQuery, listCalibrationLogsQuery,
   listFixturesQuery, createFixtureBody, updateFixtureBody, fixtureMaintenanceBody,
@@ -35,6 +35,7 @@ router.get('/stock/:kind/:id/ledger', TOOLROOM_READ, validate({ params: toolingP
 router.post('/stock/:kind/:id/receive', TOOLROOM, validate({ params: toolingParams, body: receiveToolingBody }), toolingStock.receive)
 router.post('/stock/:kind/:id/issue', TOOLROOM, validate({ params: toolingParams, body: issueToolingBody }), toolingStock.issue)
 router.post('/stock/:kind/:id/count', TOOLROOM, validate({ params: toolingParams, body: countToolingBody }), toolingStock.count)
+router.post('/stock/:kind/:id/scrap', TOOLROOM, validate({ params: toolingParams, body: scrapToolingBody }), toolingStock.scrap)
 router.put('/stock/:kind/:id/settings', TOOLROOM, validate({ params: toolingParams, body: toolingSettingsBody }), toolingStock.settings)
 
 // Gauges

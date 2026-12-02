@@ -54,6 +54,8 @@ export const issueToolingBody = z.object({
   notes: optText(1000).optional(),
 })
 export const countToolingBody = z.object({ countedQty: qty(0), reason: reqText(500) })
+/** Spares found bad on the shelf (never fitted): written off the stock */
+export const scrapToolingBody = z.object({ qty: qty(1), reason: reqText(500) })
 export const toolingSettingsBody = z.object({
   minQty: qty(0),
   maxQty: z.preprocess(v => (isBlank(v) ? null : v), z.coerce.number().int().min(0).nullable()),

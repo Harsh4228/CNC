@@ -17,6 +17,8 @@ export const toolroomApi = {
   receiveTooling: (kind: string, id: string, data: unknown) => api.post(`/toolroom/stock/${kind}/${id}/receive`, data).then((r) => r.data),
   issueTooling: (kind: string, id: string, data: unknown) => api.post(`/toolroom/stock/${kind}/${id}/issue`, data).then((r) => r.data),
   countTooling: (kind: string, id: string, data: unknown) => api.post(`/toolroom/stock/${kind}/${id}/count`, data).then((r) => r.data),
+  /** Spares found bad on the shelf: written off */
+  scrapTooling: (kind: string, id: string, data: { qty: number; reason: string }) => api.post(`/toolroom/stock/${kind}/${id}/scrap`, data).then((r) => r.data),
   saveToolingSettings: (kind: string, id: string, data: unknown) => api.put(`/toolroom/stock/${kind}/${id}/settings`, data).then((r) => r.data),
 
   // Tool Issues
