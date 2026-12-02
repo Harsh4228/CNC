@@ -28,11 +28,13 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
 
   const hasBack = !!(backHref || onBack)
 
+  // One compact band: breadcrumb on its own small line, then the title with its short description beside it
+  // (one line, the full text on hover) and the page's buttons on the right
   return (
-    <div className={cn('border-b border-border pb-5 mb-6', className)}>
+    <div className={cn('mb-4', className)}>
       {breadcrumbs && breadcrumbs.length > 0 && (
-        <nav className="mb-2 flex flex-wrap items-center gap-1 break-words text-xs text-muted-foreground">
-          <Link to="/dashboard" className="hover:text-foreground">
+        <nav className="mb-1 flex flex-wrap items-center gap-1 break-words text-xs text-muted-foreground">
+          <Link to="/dashboard" className="hover:text-foreground" aria-label="Home">
             <Home className="h-3 w-3" />
           </Link>
           {breadcrumbs.map((bc, i) => (
@@ -48,25 +50,25 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
         </nav>
       )}
 
-      <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:flex-wrap">
-        <div className="flex items-start gap-3 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           {hasBack && (
             <button
               onClick={handleBack}
-              className="mt-0.5 shrink-0 flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-primary hover:bg-primary/5 transition-colors"
+              className="shrink-0 flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-primary hover:bg-primary/5 transition-colors"
               aria-label="Go back"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
           )}
-          <div className="min-w-0">
-            <h1 className="break-words text-xl font-semibold tracking-tight">{title}</h1>
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0">
+            <h1 className="break-words text-lg font-semibold tracking-tight">{title}</h1>
             {description && (
-              <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
+              <p className="min-w-0 max-w-full truncate text-sm text-muted-foreground" title={typeof description === 'string' ? description : undefined}>{description}</p>
             )}
           </div>
         </div>
-        {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex max-w-full flex-wrap items-center gap-2 [&_button]:h-9">{actions}</div>}
       </div>
     </div>
   )
