@@ -209,15 +209,17 @@ const navGroups: NavGroup[] = [
       {
         label: 'Reports', icon: BarChart3, module: 'reports',
         children: [
+          // Most used first: the shift and hourly sheets, then the inspection reports
+          { label: 'Operator Shift',   href: '/reports/operator-shift',   icon: UserCheck,  module: 'reports' },
+          { label: 'Machine Hourly',   href: '/reports/machine-hourly',   icon: Gauge,      module: 'reports' },
+          { label: 'Inspection reports', href: '/reports/inspection',     icon: ClipboardCheck, module: 'reports' },
+          { label: 'Daily Production', href: '/reports/daily-production', icon: Factory,    module: 'reports' },
+          { label: 'Downtime',         href: '/reports/downtime',         icon: Clock,      module: 'reports' },
           { label: 'OEE',              href: '/reports/oee',              icon: Zap,        module: 'reports' },
           { label: 'Order Progress',   href: '/reports/order-progress',   icon: TrendingUp, module: 'reports' },
           { label: 'Quality',          href: '/reports/quality',          icon: CheckSquare,module: 'reports' },
           { label: 'Traceability',     href: '/reports/traceability',     icon: Layers,     module: 'reports' },
           { label: 'Cost',             href: '/reports/cost',             icon: DollarSign, module: 'reports' },
-          { label: 'Daily Production', href: '/reports/daily-production', icon: Factory,    module: 'reports' },
-          { label: 'Downtime',         href: '/reports/downtime',         icon: Clock,      module: 'reports' },
-          { label: 'Operator Shift',   href: '/reports/operator-shift',   icon: UserCheck,  module: 'reports' },
-          { label: 'Machine Hourly',   href: '/reports/machine-hourly',   icon: Gauge,      module: 'reports' },
         ],
       },
       {

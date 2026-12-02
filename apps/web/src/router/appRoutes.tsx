@@ -330,6 +330,7 @@ export const appRoutes: RouteObject[] = [
     { path: 'reports/downtime',          element: <ProtectedRoute module="reports">{lp(() => import('@/pages/shopfloor/MachineDowntimeReport'))}</ProtectedRoute> },
     { path: 'master/shifts',             element: <ProtectedRoute module="master/shifts">{lp(() => import('@/pages/master/Shifts'))}</ProtectedRoute> },
     { path: 'reports/operator-shift',    element: <ProtectedRoute module="reports">{lp(() => import('@/pages/reports/OperatorShiftReport'))}</ProtectedRoute> },
+    { path: 'reports/inspection',        element: <ProtectedRoute module="reports">{lp(() => import('@/pages/reports/InspectionReports'))}</ProtectedRoute> },
     { path: 'reports/machine-hourly',    element: <ProtectedRoute module="reports">{lp(() => import('@/pages/reports/MachineHourlyReport'))}</ProtectedRoute> },
 
     // ── Admin (each screen needs its permission — Admin → Roles & Permissions) ──

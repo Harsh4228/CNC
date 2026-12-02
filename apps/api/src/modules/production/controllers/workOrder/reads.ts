@@ -90,7 +90,9 @@ export const readHandlers = {
       if (params.soItemId) conditions.push(eq(workOrders.soItemId, params.soItemId))
       if (params.search) {
         const s = `%${params.search}%`
-        conditions.push(or(ilike(workOrders.woNo, s), ilike(items.name, s), ilike(items.code, s))!)
+        // Lot number too (the work order's own, or any of its production lots) and the customer part no.
+        conditions.push(or(ilike(workOrders.woNo, s), ilike(items.name, s), ilike(items.code, s), ilike(workOrders.lotNo, s), ilike(items.customerPartNo, s),
+          sql`exists (select 1 from production_lots pl where pl.wo_id = ${workOrders.id} and pl.lot_no ilike ${s})`)!)
       }
 
       const woList = await db
