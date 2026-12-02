@@ -374,7 +374,7 @@ export function DataTable<TData, TValue = unknown>({
           <p className="text-sm text-destructive">{error}</p>{onRetry && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>Try again</Button>}
         </div> : isLoading ? <div className="flex min-h-48 items-center rounded-lg border border-border">
           <MachineLoader label="Loading records..." size="sm" />
-        </div> : <Table containerClassName={stickyHeader ? 'max-h-[65dvh] overscroll-contain print:max-h-none print:overflow-visible' : undefined}
+        </div> : <Table containerClassName={stickyHeader ? 'print:overflow-visible' : undefined}
           className="table-fixed" style={{ width: `max(100%, ${tableWidth}px)` }}>
           <TableHeader className={stickyHeader ? 'sticky top-0 z-10 bg-muted shadow-sm' : undefined}>
             {table.getHeaderGroups().map((headerGroup) => <TableRow key={headerGroup.id}>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Users, Truck, UserCheck, Settings2, Package,
@@ -330,6 +330,7 @@ function NavItemComponent({
     return (
       <Link
         to={item.href!}
+        aria-current={isActive ? 'page' : undefined}
         title={collapsed ? item.label : undefined}
         className={cn(
           'flex items-center gap-2.5 px-2.5 py-2 text-[15px] 2xl:text-base font-medium rounded-lg transition-all duration-150',
@@ -346,6 +347,7 @@ function NavItemComponent({
   return (
     <Link
       to={item.href!}
+      aria-current={isActive ? 'page' : undefined}
       className={cn(
         'flex items-center gap-2 py-1.5 pl-1.5 pr-2 text-sm 2xl:text-[15px] rounded-md transition-all duration-150',
         isActive
@@ -390,6 +392,19 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
   const toggleGroup = (label: string, forceOpen = false) => {
     setExpandedGroup((current) => !forceOpen && current === label ? null : label)
   }
+
+  // The menu keeps its place: after a group opens (or a page opens) the open group / current page is scrolled into
+  // view — only as far as needed — instead of the list jumping when another group closes above it
+  const navRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const nav = navRef.current
+      if (!nav) return
+      const target = nav.querySelector<HTMLElement>('[aria-current="page"]') ?? nav.querySelector<HTMLElement>('[aria-expanded="true"]')
+      target?.scrollIntoView({ block: 'nearest' })
+    }, 220)
+    return () => window.clearTimeout(t)
+  }, [expandedGroup, pathname])
 
   return (
     <aside
@@ -446,7 +461,8 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
 
       {/* Nav scroll area — no scrollbar */}
       <div
-        className="flex-1 overflow-y-auto py-3 space-y-4"
+        ref={navRef}
+        className="sidebar-nav flex-1 overflow-y-auto overscroll-contain py-3 space-y-4"
         style={{ scrollbarWidth: 'none' }}
       >
         <style>{`.sidebar-nav::-webkit-scrollbar { display: none; }`}</style>
