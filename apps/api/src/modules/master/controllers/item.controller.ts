@@ -145,7 +145,7 @@ export const itemController = {
       const tq = tableQueryFor(req, res, tableColumns(items, ['id', 'code', 'name', 'category', 'drawingNo', 'materialSpec', 'unit', 'customerId', 'isActive', 'customerPartNo', 'status', 'itemType', 'handlingCharge']), items.id)
       const params = listParams(req)
       const where = tq.whereWith(whereAll([
-        searchOn(params.search, items.name, items.code, items.drawingNo),
+        searchOn(params.search, items.name, items.code, items.drawingNo, items.customerPartNo),
         params.isActive !== undefined ? eq(items.isActive, params.isActive) : undefined,
       ]))
       const result = await paginate(params, items, where, (limit, offset) =>

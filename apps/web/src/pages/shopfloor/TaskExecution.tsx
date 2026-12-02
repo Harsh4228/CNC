@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ItemRefs } from '@/components/shared/ItemRefs'
 import { useHotkeys } from '@/hooks/useHotkeys'
 import { useNavigate, useParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
@@ -746,7 +747,7 @@ function TaskScreen({ id }: { id: string }) {
           </span>, headerSlot)}
         {!headerSlot && <><span className="font-mono text-sm font-semibold text-foreground">{machineText}</span>{statusBadge}</>}
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
-          {(data.item.drawingNo ?? operation?.drawingNo) && <span><span className="text-2xs font-bold uppercase text-muted-foreground">Drg </span><b className="font-mono">{data.item.drawingNo ?? operation?.drawingNo}</b></span>}
+          <ItemRefs item={{ ...data.item, drawingNo: data.item.drawingNo ?? operation?.drawingNo }} className="text-sm" />
           {task.lotNo && <span><span className="text-2xs font-bold uppercase text-muted-foreground">Lot </span><b className="font-mono">{task.lotNo}</b></span>}
           <span className="truncate"><span className="text-2xs font-bold uppercase text-muted-foreground">Setup </span><b>{t('common.op')} {task.sequence}{task.operationName ? ` · ${task.operationName}` : ''}</b></span>
           {loadedPiece && <span className="rounded-md bg-primary/10 px-1.5 py-0.5"><span className="text-2xs font-bold uppercase text-primary">Piece </span><b className="font-mono text-primary">{loadedPiece.pieceNo}</b></span>}

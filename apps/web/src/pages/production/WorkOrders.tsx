@@ -1,4 +1,5 @@
 import { usePermanentDelete } from '@/components/shared/PermanentDelete'
+import { ItemRefs } from '@/components/shared/ItemRefs'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -127,7 +128,7 @@ export default function WorkOrders() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="relative w-full max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search WO no., item code or name…" className="pl-9" aria-label="Search work orders" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search WO no., lot, part code, customer part code or name…" className="pl-9" aria-label="Search work orders" />
         </div>
         {del.button}
       </div>
@@ -236,11 +237,8 @@ function WorkOrderCard({ wo, onOpen, onRelease, onPlan }: { wo: WORow; onOpen: (
 
       <div className="min-w-0">
         <p className="line-clamp-2 font-semibold leading-snug" title={wo.item?.name ?? undefined}>{wo.item?.name || '—'}</p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-          <span className="font-mono">{wo.item?.code}</span>
-          <span aria-hidden>·</span>
-          <span className="inline-flex items-center gap-1"><Building2 className="h-3 w-3" />{wo.customer?.name ?? 'Stock'}</span>
-        </p>
+        <ItemRefs item={wo.item} className="mt-0.5" />
+        <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><Building2 className="h-3 w-3" />{wo.customer?.name ?? 'Stock'}</p>
       </div>
 
       <div>

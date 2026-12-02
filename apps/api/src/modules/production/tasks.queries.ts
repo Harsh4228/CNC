@@ -1,6 +1,7 @@
 // Read models of task-based production (docs/production-tasks.md §4): work order board, pieces matrix, machine
 // queues, the operator's queue, task detail and the QC first-off list. TaskSummary is the one card shape all of
 // them use. Piece states come from taskRules.classifyPiece (same rule as the actions).
+import { drawingRevOf } from '@/modules/master/master.types'
 import { findPrimaryRevision } from '@/modules/engineering/drawingLinks'
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -129,6 +130,7 @@ const loadWorkOrder = async (woId: string) => {
       startDate: workOrders.startDate, dueDate: workOrders.dueDate, notes: workOrders.notes,
       soId: workOrders.soId, soItemId: workOrders.soItemId, soNo: salesOrders.soNo,
       itemId: workOrders.itemId, itemCode: items.code, itemName: items.name, drawingNo: items.drawingNo,
+      customerPartNo: items.customerPartNo, drawingRev: drawingRevOf(items.id),
       customerId: vendors.id, customerName: vendors.name,
     })
     .from(workOrders)
@@ -147,7 +149,7 @@ const loadWorkOrder = async (woId: string) => {
     soItemId: wo.soItemId,
     salesOrder: wo.soId ? { id: wo.soId, soNo: wo.soNo } : null,
     customer: wo.customerId ? { id: wo.customerId, name: wo.customerName } : null,
-    item: { id: wo.itemId, code: wo.itemCode, name: wo.itemName, drawingNo: wo.drawingNo },
+    item: { id: wo.itemId, code: wo.itemCode, name: wo.itemName, drawingNo: wo.drawingNo, customerPartNo: wo.customerPartNo, drawingRev: wo.drawingRev },
   }
 }
 

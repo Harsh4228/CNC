@@ -41,6 +41,7 @@ export default function Items() {
     { accessorKey: 'name', header: 'Name', size: 320, cell: ({ getValue }) => <span className="font-medium">{getValue() as string}</span> },
     { accessorKey: 'category', header: 'Category', cell: ({ getValue }) => (getValue() as string) || '-' , meta: { filterType: 'select' }},
     { accessorKey: 'drawingNo', header: 'Drawing No', cell: ({ getValue }) => (getValue() as string) || '-' },
+    { accessorKey: 'drawingRev', header: 'Drg Rev', enableSorting: false, cell: ({ getValue }) => <span className="font-mono">{(getValue() as string) || '-'}</span> },
     { accessorKey: 'materialSpec', header: 'Material Spec', cell: ({ getValue }) => (getValue() as string) || '-' },
     { accessorKey: 'customerPartNo', header: 'Customer part code', cell: ({ getValue }) => (getValue() as string) || '-' },
     {

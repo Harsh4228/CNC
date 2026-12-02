@@ -1,4 +1,5 @@
 import { masterApi } from '@/lib/api'
+import { itemRefsText } from './ItemRefs'
 import { RemoteCombobox, type RemoteComboboxProps } from './RemoteCombobox'
 
 /**
@@ -15,8 +16,8 @@ export function ItemCombobox({ placeholder = 'Select item...', ...props }: Remot
       fetchList={(search) => masterApi.getItems({ search, pageSize: 30, isActive: true })}
       fetchOne={(id) => masterApi.getItem(id)}
       labelOf={(i) => `${i.name} (${i.code})`}
-      subOf={(i) => `${i.code}${i.drawingNo ? ` • Dwg: ${i.drawingNo}` : ''}${i.materialSpec ? ` • ${i.materialSpec}` : ''}`}
-      searchPlaceholder="Search by name or part code..."
+      subOf={(i) => [itemRefsText(i), i.materialSpec].filter(Boolean).join(' · ')}
+      searchPlaceholder="Search by name, part code or customer part code..."
       emptyText="No items found"
     />
   )

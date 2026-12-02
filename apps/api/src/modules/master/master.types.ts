@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 // master module types: request/row types plus the column projections used by every select.
 // Projections are runtime objects (Drizzle column refs), so this is a .ts file, not a .d.ts.
 import type { z } from 'zod'
@@ -148,11 +149,17 @@ export const costHeadCols = {
   isActive: costHeads.isActive,
 }
 
+/** The current revision of an item's primary drawing ("C.1"), read beside the item wherever it is shown */
+export const drawingRevOf = (itemId: unknown) => sql<string | null>`(select r.revision from drawings d
+  join drawing_revisions r on r.drawing_id = d.id and r.is_current = true
+  where d.item_id = ${itemId} and d.is_primary = true order by r.created_at desc limit 1)`
+
 export const itemCols = {
   id: items.id, code: items.code, name: items.name, category: items.category, drawingNo: items.drawingNo,
   materialSpec: items.materialSpec, unit: items.unit, customerId: items.customerId, isActive: items.isActive,
   customerPartNo: items.customerPartNo, status: items.status, itemType: items.itemType, handlingCharge: items.handlingCharge,
   startFrom: items.startFrom, hsnCode: items.hsnCode,
+  drawingRev: drawingRevOf(items.id),
 }
 
 export const operationCols = {

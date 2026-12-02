@@ -1,4 +1,5 @@
 // Work orders: inspection sheet, step changes, list and detail.
+import { drawingRevOf } from '@/modules/master/master.types'
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, count, desc, asc, sql, ilike, or, inArray, notInArray, lt, lte, gte, SQL } from 'drizzle-orm'
@@ -111,6 +112,9 @@ export const readHandlers = {
           status: workOrders.status,
           itemName: items.name,
           itemCode: items.code,
+          customerPartNo: items.customerPartNo,
+          drawingNo: items.drawingNo,
+          drawingRev: drawingRevOf(items.id),
           soNo: salesOrders.soNo,
           customerName: vendors.name,
         })
@@ -125,7 +129,7 @@ export const readHandlers = {
 
       const enriched = woList.map(wo => ({
         ...wo,
-        item: wo.itemName ? { name: wo.itemName, code: wo.itemCode } : null,
+        item: wo.itemName ? { name: wo.itemName, code: wo.itemCode, customerPartNo: wo.customerPartNo, drawingNo: wo.drawingNo, drawingRev: wo.drawingRev } : null,
         customer: wo.customerName ? { name: wo.customerName } : null,
         salesOrder: wo.soNo ? { soNo: wo.soNo } : null,
         progressPct: pctOf(Number(wo.qtyCompleted ?? 0), Number(wo.qty ?? 0)),
@@ -183,6 +187,9 @@ export const readHandlers = {
           status: workOrders.status,
           itemName: items.name,
           itemCode: items.code,
+          customerPartNo: items.customerPartNo,
+          drawingNo: items.drawingNo,
+          drawingRev: drawingRevOf(items.id),
           customerId: vendors.id,
           customerName: vendors.name,
         })
@@ -274,7 +281,7 @@ export const readHandlers = {
         isOverdue: isWoOverdue(wo.dueDate, wo.status),
         priority: wo.priority,
         status: wo.status,
-        item: wo.itemName ? { id: wo.itemId, name: wo.itemName, code: wo.itemCode } : null,
+        item: wo.itemName ? { id: wo.itemId, name: wo.itemName, code: wo.itemCode, customerPartNo: wo.customerPartNo, drawingNo: wo.drawingNo, drawingRev: wo.drawingRev } : null,
         customer: wo.customerId ? { id: wo.customerId, name: wo.customerName } : null,
         jobCards: enrichedJobCards,
       })

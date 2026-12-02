@@ -1,4 +1,5 @@
 import { DataTable } from '@/components/shared/DataTable'
+import { ItemRefs, itemRefsText } from '@/components/shared/ItemRefs'
 import { useState } from 'react'
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -101,7 +102,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
     <div className="space-y-6">
       <PageHeader
         title={wo.woNo}
-        description={[wo.item.code, wo.item.name].filter(Boolean).join(' — ')}
+        description={[wo.item.name, itemRefsText(wo.item)].filter(Boolean).join(' — ')}
         breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' }, { label: wo.woNo }]}
         backHref="/production/work-orders"
         actions={
@@ -122,8 +123,8 @@ function Board({ board }: { board: WorkOrderBoard }) {
             <WoStatusBadge status={wo.status} className="px-3 py-1 text-sm" />
             <PriorityBadge priority={wo.priority} className="px-3 py-1 text-sm" />
             <span className="text-sm text-muted-foreground">Item</span>
-            <Link to={`/master/items/${wo.item.id}`} className="text-sm font-medium text-primary hover:underline">{wo.item.code ?? 'Item'}{wo.item.name ? ` · ${wo.item.name}` : ''}</Link>
-            {wo.item.drawingNo && <span className="text-xs text-muted-foreground">Drg {wo.item.drawingNo}</span>}
+            <Link to={`/master/items/${wo.item.id}`} className="text-sm font-medium text-primary hover:underline">{wo.item.name ?? 'Item'}</Link>
+            <ItemRefs item={wo.item} />
             {wo.salesOrder && (<>
               <span className="text-sm text-muted-foreground">· SO</span>
               <Link to={`/sales/orders/${wo.salesOrder.id}`} className="text-sm font-medium text-primary hover:underline">{wo.salesOrder.soNo ?? 'Sales Order'}</Link>

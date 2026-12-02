@@ -253,6 +253,8 @@ export type ItemType = 'IN_HOUSE' | 'JOB_WORK'
 export interface Item {
   id: string
   code: string
+  /** Current revision of the primary drawing */
+  drawingRev?: string | null
   /** The item's first photo (an image among its documents) — the list's picture column */
   photoPath?: string | null
   /** How many photos the item has */
