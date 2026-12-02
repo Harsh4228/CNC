@@ -66,7 +66,8 @@ export const shopfloorApi = {
   startTask: (taskId: string, data: { machineId?: string | null; operatorId?: string } = {}) =>
     api.post(`/shopfloor/tasks/${taskId}/start`, data).then((r) => r.data),
   // Operator actions go through the tablet's outbox (lib/outbox): saved on the device, sent in order, kept while offline
-  pauseTask: (taskId: string, data: { reason: DowntimeReason; notes?: string; operatorId?: string }) =>
+  /** endShift: the job stays paused on the machine for the next shift's operator */
+  pauseTask: (taskId: string, data: { reason: DowntimeReason; notes?: string; operatorId?: string; endShift?: boolean }) =>
     sendOperatorAction<unknown>(`/shopfloor/tasks/${taskId}/pause`, data, { label: 'Pause', taskId }),
   resumeTask: (taskId: string, data: { operatorId?: string } = {}) =>
     sendOperatorAction<unknown>(`/shopfloor/tasks/${taskId}/resume`, data, { label: 'Resume', taskId }),

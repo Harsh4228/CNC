@@ -2,7 +2,7 @@
 // queues, the operator's queue, task detail and the QC first-off list. TaskSummary is the one card shape all of
 // them use. Piece states come from taskRules.classifyPiece (same rule as the actions).
 import { findPrimaryRevision } from '@/modules/engineering/drawingLinks'
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   workOrders, jobCards, routingOperations, operations, machines, employees, vendors, users, items, salesOrders, productionLots, productionPieces, pieceOperations, lotTasks, jobTimeLogs, jobCardLogs, employeeCertifications,
@@ -331,7 +331,9 @@ export const myQueue = async (operatorId: string, atMachineId?: string) => {
       ? loadSummaries(and(
         inArray(lotTasks.machineId, machineIds),
         inArray(lotTasks.status, [...ON_MACHINE]),
-        isNull(lotTasks.operatorId),
+        // Free on my machines — and a job paused there by someone else (left by the last shift): whoever runs the
+        // machine now can see it and continue it (take over)
+        or(isNull(lotTasks.operatorId), and(eq(lotTasks.status, 'PAUSED'), ne(lotTasks.operatorId, operatorId))),
         inArray(workOrders.status, [...LIVE_WO]),
       ), byQueue)
       : Promise.resolve([] as TaskSummary[]),

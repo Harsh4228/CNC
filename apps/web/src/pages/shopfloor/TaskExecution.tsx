@@ -191,6 +191,17 @@ function TaskScreen({ id }: { id: string }) {
     },
     onError: (e) => { setPausedHere(false); toast({ title: t('task.cannotPause'), description: errMsg(e), variant: 'destructive' }); refresh() },
   })
+  // End of shift: pause and leave the job on the machine (no operator) — the next shift continues it from the machine
+  const endShiftMutation = useMutation({
+    scope: timerScope(id ?? ''),
+    mutationFn: () => shopfloorApi.pauseTask(id, { reason: 'NO_OPERATOR', notes: 'Shift end — left on the machine for the next shift', endShift: true }),
+    onSuccess: () => {
+      toast({ title: 'Shift ended', description: 'The job is paused on the machine. The next operator continues it from this machine.' })
+      void qc.invalidateQueries({ queryKey: ['task', id] })
+      navigate('/shopfloor')
+    },
+    onError: (e) => toast({ title: 'Could not end the shift', description: errMsg(e), variant: 'destructive' }),
+  })
   const resumeMutation = useMutation({
     scope: timerScope(id ?? ''),
     mutationFn: () => shopfloorApi.resumeTask(id),
@@ -428,6 +439,13 @@ function TaskScreen({ id }: { id: string }) {
     }
     if (task.machine && (started || task.status === 'ASSIGNED')) {
       more.push({ key: 'handover', label: t('more.handover'), hint: t('more.handoverHint'), icon: ArrowRightLeft, onClick: () => setHandoverOpen(true) })
+    }
+    // Shift over, job not finished: it stays paused on the machine — the next shift's operator continues it there
+    if (task.machine && (task.status === 'IN_PROGRESS' || task.status === 'PAUSED')) {
+      more.push({
+        key: 'endShift', label: 'End shift', hint: 'Leave the job on the machine for the next shift', icon: LogOut, disabled: endShiftMutation.isPending,
+        onClick: () => { if (window.confirm('End your shift? The job stays paused on this machine and the next operator continues it.')) endShiftMutation.mutate() },
+      })
     }
     if (task.status === 'IN_PROGRESS') {
       more.push({ key: 'breakdown', label: t('more.breakdown'), hint: t('more.breakdownHint'), icon: AlertOctagon, tone: 'red', disabled: pauseMutation.isPending, onClick: () => { setPauseReason('BREAKDOWN'); setPauseOpen(true) } })

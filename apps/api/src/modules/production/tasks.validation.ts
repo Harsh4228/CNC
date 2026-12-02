@@ -100,6 +100,8 @@ export const pauseTaskBody = z.object({
   ...actor,
   reason: z.enum(downtimeReasonEnum.enumValues),
   notes: optText(2000).optional(),
+  /** End of shift: the job stays paused on the machine, free for the next shift's operator (operator cleared) */
+  endShift: bool.optional(),
 })
 /** splitRemaining: move the pieces not done to a new OPEN task and finish this one */
 export const completeTaskBody = z.object({ ...actor, splitRemaining: bool.optional() })

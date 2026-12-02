@@ -126,6 +126,8 @@ const operatorHandlers = {
     const result = await db.transaction(async (tx) => {
       const { task, op } = await lockTask(tx, taskId, 'paused', { anyWoStatus: true })
       await assertTaskOwner(tx, task, actor)
+      // End of shift: the job belongs to the machine now — whoever runs the machine next continues it
+      if (body.endShift) await tx.update(lotTasks).set({ operatorId: null, updatedAt: new Date() }).where(eq(lotTasks.id, taskId))
       if (task.status === 'PAUSED') return { id: task.id, taskNo: task.taskNo, status: task.status, woId: task.woId, machineId: task.machineId, downtime: null }
       if (task.status !== 'IN_PROGRESS') throw new AppError(`${task.taskNo} is not running`, 409)
       const now = new Date()
@@ -160,6 +162,8 @@ const operatorHandlers = {
       if (task.status === 'IN_PROGRESS') return { id: task.id, taskNo: task.taskNo, status: task.status, woId: task.woId, machineId: task.machineId }
       if (task.status !== 'PAUSED') throw new AppError(`${task.taskNo} is not paused`, 409)
       await resumeInTx(tx, task, actor, shiftId)
+      // Left on the machine at a shift end: the operator who resumes it carries on with it
+      if (!task.operatorId && actor.operatorId) await tx.update(lotTasks).set({ operatorId: actor.operatorId }).where(eq(lotTasks.id, task.id))
       return { id: task.id, taskNo: task.taskNo, status: 'IN_PROGRESS' as const, woId: task.woId, machineId: task.machineId }
     })
     if (result.machineId) emitToRoom('shopfloor', 'machine-status-changed', { machineId: result.machineId, status: 'RUNNING' })
