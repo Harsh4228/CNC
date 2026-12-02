@@ -8,7 +8,7 @@ import { toast } from '@/components/ui/use-toast'
 import { cn } from '@/lib/utils'
 import { shopfloorApi } from '@/lib/api'
 import { errMsg, timerScope } from './taskUi'
-import { useStopReasons } from './StopReasonPicker'
+import { useStopReasons, reasonTone } from './StopReasonPicker'
 
 interface Props {
   open: boolean
@@ -53,7 +53,7 @@ export function UrgentStopDialog({ open, onOpenChange, taskId, onDone }: Props) 
             {reasons.map((r) => (
               <button key={r.label} type="button" onClick={() => setReason(r.label)}
                 className={cn('min-h-12 rounded-lg border-2 px-2 text-sm font-semibold leading-tight',
-                  reason === r.label ? 'border-red-500 bg-red-50 text-red-800' : 'border-slate-200 hover:border-slate-400')}>
+                  reason === r.label ? 'border-red-600 bg-red-600 text-white' : reasonTone(r))}>
                 {r.label}
               </button>
             ))}

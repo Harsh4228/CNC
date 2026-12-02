@@ -30,6 +30,7 @@ import { MachinePickerDialog } from '@/components/shopfloor/task/MachinePickerDi
 import { MeasureDialog } from '@/components/shopfloor/task/MeasureDialog'
 import { PiecesDoneDialog } from '@/components/shopfloor/task/PiecesDoneDialog'
 import { PauseTaskDialog, usePauseReasons } from '@/components/shopfloor/task/PauseTaskDialog'
+import { reasonTone } from '@/components/shopfloor/task/StopReasonPicker'
 import { BreakDialog } from '@/components/shopfloor/task/BreakDialog'
 import { HandoverDialog } from '@/components/shopfloor/task/HandoverDialog'
 import { UrgentStopDialog } from '@/components/shopfloor/task/UrgentStopDialog'
@@ -984,7 +985,7 @@ function TaskScreen({ id }: { id: string }) {
                     <button key={r.label} type="button" disabled={!canAct || !running || pauseMutation.isPending}
                       onClick={() => { setPausedHere(true); pauseMutation.mutate({ reason: r.category, notes: r.label }) }}
                       className={cn('h-11 rounded-lg border px-1 text-xs font-bold leading-tight transition-colors disabled:opacity-40',
-                        r.category === 'BREAKDOWN' || r.category === 'POWER_CUT' ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100' : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100')}>
+                        reasonTone(r))}>
                       {pauseMutation.isPending && pauseMutation.variables?.notes === r.label ? t('common.saving') : r.label}
                     </button>
                   ))}

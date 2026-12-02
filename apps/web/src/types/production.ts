@@ -27,6 +27,10 @@ export interface StopReason {
   label: string
   category: DowntimeReason
   use: 'PAUSE' | 'STOP' | 'BOTH'
+  /** Button colour on the tablet; not set = red for a breakdown / power cut, else amber */
+  color?: WorkTimer['color']
+  /** false = not offered to the operator */
+  active?: boolean
 }
 
 export type BreakType = 'LUNCH' | 'TEA' | 'WASHROOM' | 'OTHER'

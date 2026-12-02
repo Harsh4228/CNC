@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Modal } from '@/components/shared/Modal'
 import { cn } from '@/lib/utils'
-import { useStopReasons, reasonText } from './StopReasonPicker'
+import { useStopReasons, reasonText, reasonTone } from './StopReasonPicker'
 import type { StopReason } from '@/types/production'
 import type { DowntimeReason } from '@/types/production'
 
@@ -72,7 +72,7 @@ export function PauseTaskDialog({ open, onOpenChange, initialReason = '', pendin
                 className={cn('min-h-14 rounded-xl border-2 px-2 text-sm font-semibold leading-tight transition-colors',
                   on
                     ? red ? 'border-red-500 bg-red-600 text-white' : 'border-amber-500 bg-amber-50 text-amber-900'
-                    : red ? 'border-red-200 text-red-700 hover:border-red-400 hover:bg-red-50' : 'border-slate-200 text-slate-700 hover:border-slate-400')}>
+                    : reasonTone(r))}>
                 {r.label}
               </button>
             )
