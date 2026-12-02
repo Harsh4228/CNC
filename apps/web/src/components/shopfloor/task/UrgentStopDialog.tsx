@@ -8,6 +8,7 @@ import { toast } from '@/components/ui/use-toast'
 import { cn } from '@/lib/utils'
 import { shopfloorApi } from '@/lib/api'
 import { errMsg, timerScope } from './taskUi'
+import { useStopReasons } from './StopReasonPicker'
 
 interface Props {
   open: boolean
@@ -20,6 +21,8 @@ interface Props {
 export function UrgentStopDialog({ open, onOpenChange, taskId, onDone }: Props) {
   const [reason, setReason] = useState('')
   const [piece, setPiece] = useState<'KEEP' | 'REWORK'>('KEEP')
+  // The stop reasons of Admin → Operator panel (Stop only, and Pause & Stop): one tap fills the reason
+  const { reasons } = useStopReasons('STOP')
   useEffect(() => { if (open) { setReason(''); setPiece('KEEP') } }, [open])
 
   const stop = useMutation({
@@ -45,7 +48,18 @@ export function UrgentStopDialog({ open, onOpenChange, taskId, onDone }: Props) 
         </Button>
       </>}>
       <div className="space-y-4">
-        <Textarea value={reason} onChange={e => setReason(e.target.value)} placeholder="Why is the machine being stopped? (required)" rows={2} className="text-base" />
+        {reasons.length > 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            {reasons.map((r) => (
+              <button key={r.label} type="button" onClick={() => setReason(r.label)}
+                className={cn('min-h-12 rounded-lg border-2 px-2 text-sm font-semibold leading-tight',
+                  reason === r.label ? 'border-red-500 bg-red-50 text-red-800' : 'border-slate-200 hover:border-slate-400')}>
+                {r.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <Textarea value={reason} onChange={e => setReason(e.target.value)} placeholder="Or write why the machine is being stopped" rows={2} className="text-base" />
         <div>
           <p className="mb-2 text-sm font-semibold">The piece in the machine</p>
           <div className="grid grid-cols-2 gap-2">
