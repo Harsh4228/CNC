@@ -247,6 +247,16 @@ button:focus-visible .brand-logo-animated {
   }
   .no-print  { display: none !important; }
   .print-only { display: block !important; }
+  /* A4, the page only: no menu, top bar or page margins of the app */
+  @page { size: A4; margin: 10mm; }
+  #app-sidebar, header.fixed { display: none !important; }
+  main.app-main { padding: 0 !important; margin: 0 !important; }
+  main.app-main > div { padding: 0 !important; }
+  body { background: #fff !important; }
+  table { width: 100% !important; font-size: 10px; }
+  tr, td, th { break-inside: avoid; }
+  thead { display: table-header-group; }
+  .overflow-auto, .overflow-x-auto { overflow: visible !important; }
 }
 .print-only { display: none; }
 

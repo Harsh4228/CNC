@@ -333,7 +333,9 @@ export const myQueue = async (operatorId: string, atMachineId?: string) => {
         inArray(lotTasks.status, [...ON_MACHINE]),
         // Free on my machines — and a job paused there by someone else (left by the last shift): whoever runs the
         // machine now can see it and continue it (take over)
-        or(isNull(lotTasks.operatorId), and(eq(lotTasks.status, 'PAUSED'), ne(lotTasks.operatorId, operatorId))),
+        // and on the machine this tablet is signed in at: every job of the machine, whoever began it
+        or(isNull(lotTasks.operatorId), and(eq(lotTasks.status, 'PAUSED'), ne(lotTasks.operatorId, operatorId)),
+          atMachineId ? and(eq(lotTasks.machineId, atMachineId), ne(lotTasks.operatorId, operatorId)) : undefined),
         inArray(workOrders.status, [...LIVE_WO]),
       ), byQueue)
       : Promise.resolve([] as TaskSummary[]),

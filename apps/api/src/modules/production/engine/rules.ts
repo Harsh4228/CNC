@@ -85,10 +85,20 @@ export const assertTaskOpen = (task: Task, action: string) => {
 }
 
 /** Operators may only act on their own tasks (or ones nobody has yet); supervisors on any. */
+/**
+ * A job belongs to its machine, not to one operator: whoever works the machine now carries on with it (another shift,
+ * a relief operator). The task passes to them — a timer still running for the one before is closed first, so the work
+ * done so far stays booked on the operator who did it and everything from now on is booked on the new one.
+ */
 export const assertTaskOwner = async (tx: Db, task: Task, actor: Actor) => {
   if (actor.enforceOwner && task.operatorId && task.operatorId !== actor.operatorId) {
-    const [e] = await tx.select({ name: employees.name }).from(employees).where(eq(employees.id, task.operatorId)).limit(1)
-    throw new AppError(`Task ${task.taskNo} is assigned to ${e?.name ?? 'another operator'}`, 409)  // 409, not 403: the web app sends every 403 to the 'no access' page
+    if (!actor.operatorId) {
+      const [e] = await tx.select({ name: employees.name }).from(employees).where(eq(employees.id, task.operatorId)).limit(1)
+      throw new AppError(`Task ${task.taskNo} is with ${e?.name ?? 'another operator'} — sign in as an operator to continue it`, 409)
+    }
+    await closeTaskActivity(tx, task.id, 'HANDOVER')
+    await tx.update(lotTasks).set({ operatorId: actor.operatorId, updatedAt: new Date() }).where(eq(lotTasks.id, task.id))
+    task.operatorId = actor.operatorId
   }
 }
 

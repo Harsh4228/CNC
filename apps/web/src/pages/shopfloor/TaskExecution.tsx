@@ -8,7 +8,7 @@ import { format } from 'date-fns'
 import {
   AlertCircle, AlertOctagon, Keyboard, Ruler, ArrowLeft, ArrowRightLeft, CheckCircle2, Clipboard,
   Coffee, Cpu, Droplets, Lock, LogOut, OctagonX, Pause, Play, RotateCcw,
-  MoreHorizontal, Square, Truck, UserCheck, Wrench, Zap, Maximize2,
+  MoreHorizontal, Square, Truck, Wrench, Zap, Maximize2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/shared/Modal'
@@ -173,11 +173,6 @@ function TaskScreen({ id }: { id: string }) {
     },
     onError: (e) => { toast({ title: t('task.cannotStart'), description: errMsg(e), variant: 'destructive' }); refresh() },
   })
-  const takeOverMutation = useMutation({
-    mutationFn: () => shopfloorApi.takeTask(id, { machineId: data?.task.machine?.id ?? null }),
-    onSuccess: () => { toast({ title: t('task.takenOver'), description: t('task.takenOverHint') }); refresh() },
-    onError: (e) => { toast({ title: t('task.cannotTakeOver'), description: errMsg(e), variant: 'destructive' }); refresh() },
-  })
   const pauseMutation = useMutation({
     scope: timerScope(id ?? ''),
     mutationFn: (v: { reason: DowntimeReason; notes: string }) => shopfloorApi.pauseTask(id, { reason: v.reason, notes: v.notes || undefined }),
@@ -331,7 +326,8 @@ function TaskScreen({ id }: { id: string }) {
   const myEmployeeId = user?.employeeId ?? null
   const supervisor = can('production.edit')
   const assignedToOther = !!task.operator && task.operator.id !== myEmployeeId
-  const mayAct = !!myEmployeeId && (!assignedToOther || supervisor)
+  // The job belongs to the machine: any operator signed in here can work it (the server books the work on whoever does it)
+  const mayAct = !!myEmployeeId
   const closed = task.status === 'DONE' || task.status === 'CANCELLED'
   const woBlock = WO_BLOCKED[task.woStatus]
   const canAct = mayAct && !closed && !woBlock && !task.isExternal
@@ -420,19 +416,6 @@ function TaskScreen({ id }: { id: string }) {
   function controls(): { primary: React.ReactElement | null; more: MoreAction[] } {
     const more: MoreAction[] = []
     if (closed) return { primary: null, more }
-    if (assignedToOther && !supervisor) {
-      if (task.status === 'PAUSED' && myEmployeeId && !woBlock) {
-        return {
-          primary: (
-            <Button key="take" className="h-12 flex-1 px-6 text-base font-bold" disabled={takeOverMutation.isPending} onClick={() => takeOverMutation.mutate()}>
-              <UserCheck className="mr-2 h-5 w-5" />{takeOverMutation.isPending ? t('task.takingOver') : t('task.takeOver')}
-            </Button>
-          ),
-          more,
-        }
-      }
-      return { primary: null, more }
-    }
     if (!myEmployeeId) return { primary: null, more }
     if (!onBreak) {
       more.push({ key: 'break', label: t('more.break'), hint: t('more.breakHint'), icon: Coffee, tone: 'sky', onClick: () => setBreakOpen(true) })
@@ -899,6 +882,12 @@ function TaskScreen({ id }: { id: string }) {
           </div>
 
           {/* Notices */}
+          {assignedToOther && (
+            <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <p>Started by <b>{task.operator?.name ?? 'another operator'}</b>. When you carry on, your work is booked on you; theirs stays booked on them.</p>
+            </div>
+          )}
           {!myEmployeeId && (
             <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />

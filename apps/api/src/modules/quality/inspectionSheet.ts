@@ -9,7 +9,7 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   jobCards, workOrders, productionLots, productionPieces, pieceMeasurements, items, machines, vendors,
-  itemRoutings, routingOperations, operations,
+  itemRoutings, routingOperations, operations, users, employees,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { settingApprovalPrefill } from './settingApprovalPrefill'
@@ -124,7 +124,10 @@ export async function inspectionSheet(woId: string, setup: SetupRef, kind: Sheet
     ? await db.select({
       pieceId: pieceMeasurements.pieceId, balloonNo: pieceMeasurements.balloonNo, characteristic: pieceMeasurements.characteristic,
       measured: pieceMeasurements.measured, measuredText: pieceMeasurements.measuredText, result: pieceMeasurements.result,
+      // Who measured it: the operator ID (employee code), else the login
+      byCode: employees.code, byUser: users.username,
     }).from(pieceMeasurements)
+      .leftJoin(users, eq(pieceMeasurements.measuredBy, users.id)).leftJoin(employees, eq(users.employeeId, employees.id))
       .where(and(inArray(pieceMeasurements.pieceId, ids), setup.jobCardId && kind !== 'final' ? eq(pieceMeasurements.jobCardId, setup.jobCardId) : undefined))
       .orderBy(desc(pieceMeasurements.measuredAt))
     : []
@@ -150,7 +153,11 @@ export async function inspectionSheet(woId: string, setup: SetupRef, kind: Sheet
       setupNo: setupInfo.setupNo, operation: setupInfo.operation, jcNo: setupInfo.jcNo ?? '', machine: setupInfo.machine, operator: setupInfo.operator,
     },
     machineSettings: kind === 'setting' && pre ? pre.machineParams : [],
-    pieces: pieces.map(p => ({ no: p.no, serial: p.serial, status: p.status })),
+    // SIGN row: who measured the piece (operator ID), the latest reading of this report's scope
+    pieces: pieces.map(p => {
+      const r = p.id ? readings.find(m => m.pieceId === p.id) : undefined
+      return { no: p.no, serial: p.serial, status: p.status, signedBy: r ? r.byCode ?? r.byUser ?? null : null }
+    }),
     characteristics,
     warnings,
   }

@@ -67,7 +67,7 @@ export function AppLayout() {
 
       <main
         className={cn(
-          'min-w-0 pt-16 transition-[margin-left] duration-300 ease-out motion-reduce:transition-none',
+          'app-main min-w-0 pt-16 transition-[margin-left] duration-300 ease-out motion-reduce:transition-none',
           sidebarOpen ? 'md:ml-64' : 'md:ml-16',
         )}
       >

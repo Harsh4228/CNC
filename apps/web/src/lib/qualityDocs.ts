@@ -23,7 +23,8 @@ export interface InspectionSheet {
     lotCount?: number
   }
   machineSettings: { seqNo: number; tooling: string; rpm: string; feed: string; coolantRatio: string; checkPressure?: string; remarks: string }[]
-  pieces: { no: number; serial: string; status: string | null }[]
+  /** signedBy: the operator ID (employee code) who measured the piece */
+  pieces: { no: number; serial: string; status: string | null; signedBy?: string | null }[]
   characteristics: { seqNo: number; characteristic: string; specification: string; upper: number | null; lower: number | null; instrument: string; values: Reading[] }[]
   warnings: string[]
 }
@@ -216,11 +217,17 @@ const ROWS_PER_PAGE = 26
  * split, unless the dimensions alone are more than a page (then they continue on the next page); remarks and
  * signatures close the last page. Several lots: the columns show the piece serials (piece numbers repeat per lot).
  */
+/** The first n pieces of a sheet (a final inspection report on a sample, e.g. the first 10) */
+export function firstPieces(s: InspectionSheet, n: number): InspectionSheet {
+  if (!(n > 0) || n >= s.pieces.length) return s
+  return { ...s, pieces: s.pieces.slice(0, n), characteristics: s.characteristics.map((c) => ({ ...c, values: c.values.slice(0, n) })) }
+}
+
 export function pieceWisePart(s: InspectionSheet, ctx: PrintContext, blank = false) {
   const h = s.header
   const final = s.kind === 'final'
   const title = final ? 'FINAL INSPECTION REPORT' : 'INPROCESS INSPECTION REPORT PIECE WISE'
-  const pieces = s.pieces.length ? s.pieces : Array.from({ length: PER_BLOCK }, (_, i) => ({ no: i + 1, serial: '', status: null }))
+  const pieces: InspectionSheet['pieces'] = s.pieces.length ? s.pieces : Array.from({ length: PER_BLOCK }, (_, i) => ({ no: i + 1, serial: '', status: null }))
   const chars = s.characteristics.length ? s.characteristics
     : Array.from({ length: 6 }, (_, i) => ({ seqNo: i + 1, characteristic: '', specification: '', upper: null, lower: null, instrument: '', values: [] as Reading[] }))
   // Several lots (piece numbers repeat): the serial is the column head
@@ -264,7 +271,8 @@ export function pieceWisePart(s: InspectionSheet, ctx: PrintContext, blank = fal
       return `<tr><td class="c">${c.characteristic ? i + 1 : ''}</td><td>${esc(c.characteristic)}</td><td class="c">${esc(c.specification)}</td><td class="c">${esc(lim(c.upper))}</td><td class="c">${esc(lim(c.lower))}</td><td class="c">${esc(c.instrument)}</td>${
         cols.map((_, j) => cell(blank ? null : c.values[from + j])).join('')}${'<td></td>'.repeat(empty)}</tr>`
     }).join('')
-    const sign = `<tr class="sign"><td colspan="5"></td><td class="c lb">SIGN</td>${'<td></td>'.repeat(PER_BLOCK)}</tr>`
+    // SIGN: the operator ID of whoever measured the piece (blank on a blank form)
+    const sign = `<tr class="sign"><td colspan="5"></td><td class="c lb">SIGN</td>${cols.map((p) => `<td class="c" style="font-size:7.5px">${blank ? '' : esc(p.signedBy ?? '')}</td>`).join('')}${'<td></td>'.repeat(empty)}</tr>`
     return `<tbody>${numbers}${rows}${sign}</tbody>`
   }
   const footer = `${s.warnings.map((w) => `<p class="warn">⚠ ${esc(w)}</p>`).join('')}

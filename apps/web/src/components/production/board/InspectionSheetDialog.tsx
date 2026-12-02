@@ -10,13 +10,14 @@ import { ClipboardCheck, FileDown, FileStack, ListChecks } from 'lucide-react'
 import { Modal } from '@/components/shared/Modal'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { useAuth } from '@/hooks/useAuth'
 import { useTenantSettings } from '@/hooks/useTenantSettings'
 import { productionApi, qualityApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import {
-  coverPart, pieceWisePart, printInNewWindow, qualityDocument, settingApprovalPart, setupApprovalPart,
+  coverPart, firstPieces, pieceWisePart, printInNewWindow, qualityDocument, settingApprovalPart, setupApprovalPart,
   type InspectionSheet, type PrintContext, type SettingApprovalDoc,
 } from '@/lib/qualityDocs'
 
@@ -47,6 +48,8 @@ export function InspectionSheetDialog({ woId, open, onClose, jobCardId }: {
   })
   const [blank, setBlank] = useState(true)
   const [count, setCount] = useState('5')
+  // Final inspection report: all pieces, or only the first N
+  const [finalQty, setFinalQty] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
 
   const wo = board?.wo
@@ -57,6 +60,9 @@ export function InspectionSheetDialog({ woId, open, onClose, jobCardId }: {
 
   const sheet = (s: Setup | null, kind: 'setting' | 'all' | 'final') =>
     productionApi.getInspectionSheet(woId!, s ?? {}, kind === 'setting' ? Number(count) : kind) as Promise<InspectionSheet>
+  const finalN = Math.round(Number(finalQty)) || 0
+  const finalSheet = async () => firstPieces(await sheet(null, 'final'), finalN)
+  const finalLabel = finalN > 0 && finalN < qty ? `first ${finalN} of ${qty} pcs` : `${qty} pcs`
 
   const buildPack = async () => {
     const parts: string[] = []
@@ -69,7 +75,7 @@ export function InspectionSheetDialog({ woId, open, onClose, jobCardId }: {
       await tryPart(`Setup ${s.setupNo} · ${s.label} — Setting approval report (F QA 11)${tag}`, async () => setupApprovalPart(await sheet(s, 'setting'), ctx, blank))
       await tryPart(`Setup ${s.setupNo} · ${s.label} — In-process inspection piece wise (F QA 13)${tag}`, async () => pieceWisePart(await sheet(s, 'all'), ctx, blank))
     }
-    await tryPart(`Final inspection report — all dimensions, ${qty} pcs${tag}`, async () => pieceWisePart(await sheet(null, 'final'), ctx, blank))
+    await tryPart(`Final inspection report — all dimensions, ${finalLabel}${tag}`, async () => pieceWisePart(await finalSheet(), ctx, blank))
     if (!blank) {
       const list = await qualityApi.getSettingApprovals({ woId, pageSize: 100 }) as { items?: { id: string }[] }
       const saved = await Promise.all((list.items ?? []).map((x) => qualityApi.getSettingApproval(x.id) as Promise<SettingApprovalDoc>))
@@ -89,7 +95,7 @@ export function InspectionSheetDialog({ woId, open, onClose, jobCardId }: {
     try {
       const ok = await printInNewWindow(async () => {
         if (report === 'pack') return buildPack()
-        if (report === 'final') return qualityDocument(`${wo?.woNo ?? ''} — Final inspection${tag}`, [pieceWisePart(await sheet(null, 'final'), ctx, blank)])
+        if (report === 'final') return qualityDocument(`${wo?.woNo ?? ''} — Final inspection${tag}`, [pieceWisePart(await finalSheet(), ctx, blank)])
         if (report === 'setting') return qualityDocument(`${wo?.woNo ?? ''} setup ${s!.setupNo} — Setting approval${tag}`, [setupApprovalPart(await sheet(s, 'setting'), ctx, blank)])
         return qualityDocument(`${wo?.woNo ?? ''} setup ${s!.setupNo} — In-process inspection${tag}`, [pieceWisePart(await sheet(s, 'all'), ctx, blank)])
       })
@@ -142,8 +148,12 @@ export function InspectionSheetDialog({ woId, open, onClose, jobCardId }: {
             <ListChecks className="h-5 w-5 shrink-0 text-primary" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">Final inspection report</p>
-              <p className="text-xs text-muted-foreground">Every dimension of the item's drawing, all {qty} pieces</p>
+              <p className="text-xs text-muted-foreground">Every dimension of the item's drawing — {finalN > 0 && finalN < qty ? `the first ${finalN} of ${qty} pieces` : `all ${qty} pieces`}</p>
             </div>
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">Pieces
+              <Input type="number" min={1} max={qty || undefined} value={finalQty} placeholder={`all ${qty}`} onChange={(e) => setFinalQty(e.target.value)}
+                className="h-8 w-24 text-right" aria-label="How many pieces on the final inspection report" />
+            </label>
             {btn('final', 'Download', null, true)}
           </div>
 
