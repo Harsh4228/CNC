@@ -93,6 +93,11 @@ export const shopfloorApi = {
   /** Tools / inserts to offer in "Tool / insert rejected": this step's first; q searches every active one */
   getTaskTooling: (taskId: string, q?: string): Promise<TaskTooling> =>
     api.get(`/shopfloor/tasks/${taskId}/tooling`, { params: q ? { q } : undefined }).then((r) => r.data),
+  /** The step's tools and what is fitted on each insert seat of this machine (corners used) */
+  getToolSeats: (taskId: string) => api.get(`/shopfloor/tasks/${taskId}/tool-seats`).then((r) => r.data),
+  /** Corner change / insert change / tool change: new inserts and tools come off the tool crib stock */
+  recordToolEvent: (taskId: string, data: { type: 'CORNER' | 'INSERT' | 'TOOL'; toolId: string; pocket?: string | null; seatNo?: number; reason?: string | null }, key: string) =>
+    api.post(`/shopfloor/tasks/${taskId}/tool-events`, data, { headers: { 'Idempotency-Key': key } }).then((r) => r.data),
   /** Broken / worn-out tools and inserts: taken off the tool crib stock. key = one per save, so a retry is not counted twice */
   rejectTooling: (taskId: string, data: ToolingRejectInput, key: string): Promise<ToolingRejectLine[]> =>
     api.post(`/shopfloor/tasks/${taskId}/tooling-reject`, data, { headers: { 'Idempotency-Key': key } }).then((r) => r.data),

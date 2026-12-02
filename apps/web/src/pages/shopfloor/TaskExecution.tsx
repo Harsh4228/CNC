@@ -34,6 +34,7 @@ import { reasonTone } from '@/components/shopfloor/task/StopReasonPicker'
 import { BreakDialog } from '@/components/shopfloor/task/BreakDialog'
 import { HandoverDialog } from '@/components/shopfloor/task/HandoverDialog'
 import { UrgentStopDialog } from '@/components/shopfloor/task/UrgentStopDialog'
+import { ToolChangeDialog, type ToolChangeType } from '@/components/shopfloor/task/ToolChangeDialog'
 import { PreemptDialog } from '@/components/shopfloor/task/PreemptDialog'
 import { FinishTaskDialog } from '@/components/shopfloor/task/FinishTaskDialog'
 import { ToolingRejectDialog, ToolingRejectIcon } from '@/components/shopfloor/task/ToolingRejectDialog'
@@ -46,10 +47,6 @@ import {
 const WO_BLOCKED: Record<string, MessageKey> = {
   PLANNED: 'task.wo.PLANNED', ON_HOLD: 'task.wo.ON_HOLD', CANCELLED: 'task.wo.CANCELLED', CLOSED: 'task.wo.CLOSED', COMPLETED: 'task.wo.COMPLETED',
 }
-/** Insert change reasons: the English text is what is saved in the pause note */
-const INSERT_REASONS: [string, MessageKey][] = [
-  ['Tool worn', 'insert.toolWorn'], ['Bad finish', 'insert.badFinish'], ['Bad pieces', 'insert.badPieces'], ['Plan reached', 'insert.planReached'], ['Other', 'insert.other'],
-]
 
 export default function TaskExecution() {
   const { id = '' } = useParams<{ id: string }>()
@@ -147,9 +144,10 @@ function TaskScreen({ id }: { id: string }) {
   const { data: workTimers } = useQuery({ queryKey: ['work-timers'], queryFn: shopfloorApi.getWorkTimers, staleTime: 5 * 60_000 })
   /** Piece the measuring screen opens on (the first-off piece), else the selected one */
   const [measurePiece, setMeasurePiece] = useState<string | null>(null)
-  const [insertChangeOpen, setInsertChangeOpen] = useState(false)
   const [toolingRejectOpen, setToolingRejectOpen] = useState(false)
   const [toolingKind, setToolingKind] = useState<'tool' | 'insert'>('tool')
+  // Corner change / insert change / tool change (tied to the tool crib stock)
+  const [toolChange, setToolChange] = useState<ToolChangeType | null>(null)
   // Stopped from this screen with a reason button: stay here, "Start machine" carries straight on (no count check)
   const [pausedHere, setPausedHere] = useState(false)
   // The pause reasons as set in Admin → Operator panel
@@ -927,16 +925,15 @@ function TaskScreen({ id }: { id: string }) {
 
         {/* ── RIGHT PANEL (white/light, ~40%) ── */}
         <div className="order-2 flex min-w-0 flex-col bg-card lg:order-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:border-l lg:border-border [&>*]:shrink-0">
-          {/* Broken / worn tools and inserts: taken off the tool crib stock */}
-          <div className="grid grid-cols-2 border-b border-border">
-            <button type="button" onClick={() => { setToolingKind('tool'); setToolingRejectOpen(true) }}
-              className="flex h-14 items-center justify-center gap-2 border-r border-border font-bold text-foreground hover:bg-accent/50">
-              <ToolingRejectIcon className="h-5 w-5" />Tool rejected
-            </button>
-            <button type="button" onClick={() => { setToolingKind('insert'); setToolingRejectOpen(true) }}
-              className="flex h-14 items-center justify-center gap-2 font-bold text-foreground hover:bg-accent/50">
-              <ToolingRejectIcon className="h-5 w-5" />Insert rejected
-            </button>
+          {/* Tools on the machine: corner / insert / tool change — new inserts and tools come off the tool crib stock */}
+          <div className="grid grid-cols-3 border-b border-border">
+            {([['CORNER', 'Corner change'], ['INSERT', 'Insert change'], ['TOOL', 'Tool change']] as const).map(([k, label], i) => (
+              <button key={k} type="button" disabled={!canAct || !task.machine} onClick={() => setToolChange(k)}
+                title={!task.machine ? 'The job is not on a machine yet' : undefined}
+                className={cn('flex h-14 items-center justify-center gap-1.5 px-1 text-sm font-bold text-foreground hover:bg-accent/50 disabled:opacity-40', i < 2 && 'border-r border-border')}>
+                <Wrench className="h-4 w-4 shrink-0" />{label}
+              </button>
+            ))}
           </div>
 
           {/* QC check alert */}
@@ -956,10 +953,15 @@ function TaskScreen({ id }: { id: string }) {
             </div>
           )}
 
-          <div className="grid grid-cols-2 border-b border-border">
-            <button type="button" onClick={() => setInsertChangeOpen(true)}
-              className="flex h-12 items-center justify-center gap-2 border-r border-border text-sm font-bold text-muted-foreground hover:bg-accent/50">
-              <Wrench className="h-5 w-5 shrink-0" />{t('task.insertChange')}
+          <div className="grid grid-cols-3 border-b border-border">
+            {/* Spare tools / inserts found bad (not on the machine): off stock */}
+            <button type="button" onClick={() => { setToolingKind('tool'); setToolingRejectOpen(true) }}
+              className="flex h-12 items-center justify-center gap-1.5 border-r border-border px-1 text-xs font-bold text-muted-foreground hover:bg-accent/50">
+              <ToolingRejectIcon className="h-4 w-4 shrink-0" />Tool rejected
+            </button>
+            <button type="button" onClick={() => { setToolingKind('insert'); setToolingRejectOpen(true) }}
+              className="flex h-12 items-center justify-center gap-1.5 border-r border-border px-1 text-xs font-bold text-muted-foreground hover:bg-accent/50">
+              <ToolingRejectIcon className="h-4 w-4 shrink-0" />Insert rejected
             </button>
             <button type="button" onClick={() => setFluidOilOpen(true)}
               className="flex h-12 items-center justify-center gap-2 text-sm font-bold text-muted-foreground hover:bg-accent/50">
@@ -1176,46 +1178,10 @@ function TaskScreen({ id }: { id: string }) {
           pending={resultMutation.isPending}
           onConfirm={(reason) => resultMutation.mutate({ ids: selPieces.map((p) => p.id), result: 'REJECTED', reason })}
         />
-        <InsertChangeDialog open={insertChangeOpen} onClose={() => setInsertChangeOpen(false)} />
         <ToolingRejectDialog open={toolingRejectOpen} onOpenChange={setToolingRejectOpen} taskId={id} kind={toolingKind} />
+        <ToolChangeDialog open={!!toolChange} onOpenChange={(o) => { if (!o) setToolChange(null) }} taskId={id} type={toolChange ?? 'CORNER'} />
         <FluidOilDialog open={fluidOilOpen} onClose={() => setFluidOilOpen(false)} />
       </>
-    )
-  }
-
-  function InsertChangeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-    const [reason, setReason] = useState('')
-
-    const mutation = useMutation({
-      mutationFn: (r: string) => shopfloorApi.pauseTask(id, { reason: 'CHANGEOVER' as DowntimeReason, notes: `Insert change: ${r}` }),
-      onSuccess: () => { onClose(); setReason(''); refresh() },
-      onError: (e) => toast({ title: t('insert.cannotLog'), description: errMsg(e), variant: 'destructive' }),
-    })
-
-    return (
-      <Modal open={open} onOpenChange={(o) => { if (!o) { onClose(); setReason('') } }} title={t('task.insertChange')} size="sm">
-        <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">{t('insert.why')}</p>
-          <div className="grid grid-cols-2 gap-2">
-            {INSERT_REASONS.map(([r, label]) => (
-              <button key={r} type="button"
-                onClick={() => setReason(r)}
-                className={cn('rounded-xl border py-3 text-sm font-semibold transition-colors',
-                  reason === r ? 'border-foreground bg-foreground text-background' : 'border-border text-foreground hover:border-muted-foreground')}>
-                {t(label)}
-              </button>
-            ))}
-          </div>
-          {reason && (
-            <button type="button" disabled={mutation.isPending}
-              onClick={() => mutation.mutate(reason)}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-foreground text-base font-bold text-background hover:bg-foreground/90 disabled:opacity-50 transition-colors">
-              <Wrench className="h-5 w-5" />
-              {mutation.isPending ? t('common.saving') : t('insert.log')}
-            </button>
-          )}
-        </div>
-      </Modal>
     )
   }
 

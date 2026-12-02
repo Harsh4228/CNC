@@ -33,6 +33,7 @@ import { db } from '@/config/database'
 import { employees, users } from '@/db/schema'
 import { eq } from 'drizzle-orm'
 import { rejectTooling, taskTooling, TOOLING_REJECT_REASONS } from './toolingReject'
+import { recordToolEvent, taskToolSeats, toolEventBody } from './toolChanges'
 
 const router = Router()
 
@@ -124,6 +125,17 @@ router.post('/tasks/:id/tooling-reject', operate, validate({ params: taskParams,
     const userId = req.user?.userId
     if (!userId) throw new AppError('Sign in first', 401)
     success(res, await rejectTooling(req.params.id, req.body, userId), 'Taken off stock')
+  } catch (err) { next(err) }
+})
+// Corner / insert / tool change on the machine, tied to the tool crib stock (toolChanges.ts)
+router.get('/tasks/:id/tool-seats', operate, validate({ params: taskParams, query: emptyObject }), async (req, res, next) => {
+  try { success(res, await taskToolSeats(req.params.id)) } catch (err) { next(err) }
+})
+router.post('/tasks/:id/tool-events', operate, validate({ params: taskParams, body: toolEventBody }), idempotent, async (req, res, next) => {
+  try {
+    const userId = req.user?.userId
+    if (!userId) throw new AppError('Sign in first', 401)
+    success(res, await recordToolEvent(req.params.id, req.body, userId))
   } catch (err) { next(err) }
 })
 router.post('/tasks/:id/first-off/request', operate, task(requestFirstOffBody), taskController.requestFirstOff)

@@ -610,6 +610,13 @@
       "when": 1796156274399,
       "tag": "0086_vendor_prefix",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796226083533,
+      "tag": "0087_machine_insert_seats",
+      "breakpoints": true
     }
   ]
 }

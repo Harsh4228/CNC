@@ -23,6 +23,7 @@ export * from './production.schema'
 
 // Shop Floor
 export * from './shopfloor.schema'
+export * from './toolChanges.schema'
 
 // Quality
 export * from './quality.schema'
