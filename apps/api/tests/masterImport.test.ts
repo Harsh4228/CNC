@@ -87,11 +87,11 @@ describe('reading the Excel file', () => {
 
   test('filled rows are read by header; numbers and dates become text', async () => {
     const spec = MASTER_SPECS.gauges
-    const buf = await fill(spec, [['G-9', 'Micrometer', 'SN1', 'Mitutoyo', '0-25', 2150, 'Micrometer 0-25', 0, 25, 0.001, 'QC', 365, new Date(Date.UTC(2025, 2, 31)), null, null, 'VALID', 'Y']])
+    const buf = await fill(spec, [['G-9', 'Instrument', 'Micrometer', 'SN1', 'Mitutoyo', '0-25', 2150, 'Micrometer 0-25', 0, 25, 0.001, 'QC', 365, new Date(Date.UTC(2025, 2, 31)), null, null, 'VALID', 'Y']])
     const { rows, headerKeys } = await readMasterSheet(spec, buf)
     expect(rows).toHaveLength(1)
     expect(rows[0].row).toBe(3)
-    expect(rows[0].values).toMatchObject({ code: 'G-9', rangeText: '0-25', price: '2150', rangeMax: '25', leastCount: '0.001', lastCalibratedAt: '2025-03-31', isActive: 'Y' })
+    expect(rows[0].values).toMatchObject({ code: 'G-9', category: 'Instrument', rangeText: '0-25', price: '2150', rangeMax: '25', leastCount: '0.001', lastCalibratedAt: '2025-03-31', isActive: 'Y' })
     expect(headerKeys).toContain('calibrationStatus')
   })
 

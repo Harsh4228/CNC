@@ -462,6 +462,8 @@ const gaugeFields = {
   name: optText(255),
   gaugeType: optText(100),
   serialNo: optText(100),
+  /** Instrument, Gauge, or the company's own kind */
+  category: optText(50),
   make: optText(100),
   rangeText: optText(100),
   price: reqPositive,

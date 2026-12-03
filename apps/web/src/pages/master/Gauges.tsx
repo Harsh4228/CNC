@@ -57,6 +57,7 @@ export default function Gauges() {
   const columns: ColumnDef<Gauge>[] = [
     { id: 'photo', header: '', enableSorting: false, size: 56, cell: ({ row }) => <RecordThumb photo={row.original.imageUrl} icon={Ruler} /> },
     { accessorKey: 'code', header: 'Instrument ID', cell: ({ getValue }) => <span className="whitespace-nowrap font-mono">{getValue() as string}</span> },
+    { accessorKey: 'category', header: 'Type', cell: ({ getValue }) => (getValue() as string) || '—', meta: { filterType: 'select' } },
     { accessorKey: 'gaugeType', header: 'Description', cell: ({ row }) => row.original.gaugeType || row.original.name, meta: { filterType: 'select' } },
     { accessorKey: 'serialNo', header: 'Serial no.', cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || '—'}</span> },
     { accessorKey: 'make', header: 'Make', cell: ({ getValue }) => (getValue() as string) || '—', meta: { filterType: 'select' } },
@@ -89,9 +90,9 @@ export default function Gauges() {
   return (
     <div>
       <PageHeader
-        title="Instruments & Equipment"
-        description="Measuring instruments and equipment with their calibration"
-        breadcrumbs={[{ label: 'Master Data' }, { label: 'Instruments & Equipment' }]}
+        title="Instruments & Gauges"
+        description="Measuring instruments and gauges with their calibration"
+        breadcrumbs={[{ label: 'Master Data' }, { label: 'Instruments & Gauges' }]}
         actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="gauges" /><Button onClick={() => navigate('/master/gauges/new')}><Plus className="mr-2 h-4 w-4" />New instrument</Button></div>}
       />
       <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">

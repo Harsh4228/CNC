@@ -256,6 +256,7 @@ const SPECS: MasterSpec[] = [
     schema: createGaugeSchema, codeGenerated: false, notInSheet: [],
     columns: [
       code('Instrument ID, unique', 'GO/VC-01'),
+      { key: 'category', header: 'Type', help: 'Instrument, Gauge, or your own', example: 'Instrument' },
       { key: 'gaugeType', header: 'Description', help: 'What it is, e.g. Vernier Caliper, Micrometer, Bore Gauge', example: 'Vernier Caliper' },
       { key: 'serialNo', header: 'Serial no', help: '', example: 'SC5050822240255' },
       { key: 'make', header: 'Make', help: '', example: 'Mitutoyo' },

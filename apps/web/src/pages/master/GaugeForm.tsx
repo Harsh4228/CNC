@@ -20,6 +20,7 @@ const schema = z.object({
   name: z.string().optional(),
   gaugeType: z.string().optional(),
   serialNo: z.string().optional(),
+  category: z.string().optional(),
   make: z.string().optional(),
   rangeText: z.string().optional(),
   leastCount: optNumber,
@@ -60,6 +61,9 @@ export default function GaugeForm() {
   // Pick from the list (one spelling per type), or add a new one
   const types = [...new Set([...STANDARD_TYPES, ...((listData?.items as Gauge[] | undefined) ?? []).map((g) => typeKey(g.gaugeType ?? '')).filter(Boolean)])].sort()
   const [newType, setNewType] = useState<string | null>(null)
+  // Type: Instrument / Gauge, plus the company's own kinds already used
+  const categories = [...new Set(['Instrument', 'Gauge', ...((listData?.items as Gauge[] | undefined) ?? []).map((g) => g.category?.trim() ?? '').filter(Boolean)])]
+  const [newCategory, setNewCategory] = useState<string | null>(null)
   const editing: Gauge | null = id ? ((listData?.items as Gauge[] | undefined)?.find((g) => g.id === id) ?? null) : null
 
   const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
@@ -72,6 +76,7 @@ export default function GaugeForm() {
       name: editing.name,
       gaugeType: editing.gaugeType ? typeKey(editing.gaugeType) : '',
       serialNo: editing.serialNo ?? '',
+      category: editing.category ?? '',
       make: editing.make ?? '',
       rangeText: editing.rangeText ?? '',
       leastCount: editing.leastCount != null ? Number(editing.leastCount) : undefined,
@@ -105,15 +110,31 @@ export default function GaugeForm() {
   return (
     <FormPage
       title={id ? 'Edit instrument' : 'New instrument'}
-      description="Measuring instrument / equipment and its calibration. Only the ID and the price are needed."
-      breadcrumbs={[{ label: 'Master Data' }, { label: 'Instruments & Equipment', href: '/master/gauges' }, { label: id ? 'Edit' : 'New' }]}
+      description="Measuring instrument / gauge and its calibration. Only the ID and the price are needed."
+      breadcrumbs={[{ label: 'Master Data' }, { label: 'Instruments & Gauges', href: '/master/gauges' }, { label: id ? 'Edit' : 'New' }]}
       backTo="/master/gauges"
       onSubmit={handleSubmit((d) => mutation.mutate(d))}
       saving={mutation.isPending}
     >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <FormField label="Instrument ID" required error={errors.code?.message}><Input {...register('code')} className="font-mono" placeholder="e.g. GO/VC-01" /></FormField>
-        <FormField label="Price (₹)" required error={errors.price?.message}><Input {...register('price')} type="number" min="0" step="0.01" /></FormField>
+        <FormField label="Name" hint="Blank = the description"><Input {...register('name')} /></FormField>
+        <FormField label="Type" hint="Instrument, Gauge, or add your own">
+          <select className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm"
+            value={newCategory !== null ? NEW_TYPE : (watch('category') ?? '')}
+            onChange={(e) => {
+              if (e.target.value === NEW_TYPE) { setNewCategory(''); setValue('category', '', { shouldDirty: true }) }
+              else { setNewCategory(null); setValue('category', e.target.value, { shouldDirty: true }) }
+            }}>
+            <option value="">— Choose —</option>
+            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+            <option value={NEW_TYPE}>+ Add new type…</option>
+          </select>
+          {newCategory !== null && (
+            <Input autoFocus className="mt-1" maxLength={50} value={newCategory} placeholder="e.g. Equipment, Fixture gauge"
+              onChange={(e) => { setNewCategory(e.target.value); setValue('category', e.target.value.trim(), { shouldDirty: true }) }} />
+          )}
+        </FormField>
         <FormField label="Description" hint="What it is" error={errors.gaugeType?.message}>
           <select className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm"
             value={newType !== null ? NEW_TYPE : gaugeType}
@@ -131,7 +152,7 @@ export default function GaugeForm() {
               onChange={(e) => { setNewType(e.target.value); setValue('gaugeType', typeKey(e.target.value), { shouldValidate: true, shouldDirty: true }) }} />
           )}
         </FormField>
-        <FormField label="Name" hint="Blank = the description"><Input {...register('name')} /></FormField>
+        <FormField label="Price (₹)" required error={errors.price?.message}><Input {...register('price')} type="number" min="0" step="0.01" /></FormField>
         <FormField label="Serial no."><Input {...register('serialNo')} className="font-mono" /></FormField>
         <FormField label="Make"><Input {...register('make')} placeholder="e.g. Mitutoyo, Insize" /></FormField>
         <FormField label="Range" hint="As written, e.g. 0-300 or 1600 X 1000"><Input {...register('rangeText')} /></FormField>

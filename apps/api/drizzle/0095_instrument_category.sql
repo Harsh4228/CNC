@@ -1,0 +1,1 @@
+ALTER TABLE "gauges" ADD COLUMN "category" varchar(50);

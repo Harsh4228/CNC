@@ -88,7 +88,7 @@ export default function GaugeView() {
       <PageHeader
         title={`${g.code} · ${g.gaugeType || g.name}`}
         description={[g.make, range && `Range ${range}`].filter(Boolean).join(' · ') || undefined}
-        breadcrumbs={[{ label: 'Master Data' }, { label: 'Instruments & Equipment', href: '/master/gauges' }, { label: g.code }]}
+        breadcrumbs={[{ label: 'Master Data' }, { label: 'Instruments & Gauges', href: '/master/gauges' }, { label: g.code }]}
         backHref="/master/gauges"
         actions={canEdit('master/gauges') ? <Button onClick={() => navigate(`/master/gauges/${g.id}/edit`)}><Edit className="mr-2 h-4 w-4" />Edit</Button> : undefined}
       />
@@ -120,6 +120,7 @@ export default function GaugeView() {
           <p className="mb-3 flex items-center gap-2 text-sm font-semibold"><Ruler className="h-4 w-4 text-muted-foreground" />Instrument</p>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
             <Field label="Instrument ID" value={g.code} mono />
+            <Field label="Type" value={dash(g.category)} />
             <Field label="Description" value={dash(g.gaugeType)} />
             <Field label="Name" value={dash(g.name)} />
             <Field label="Serial no." value={dash(g.serialNo)} mono />

@@ -539,6 +539,8 @@ export interface Gauge {
   rangeMax?: number
   leastCount?: number
   serialNo?: string | null
+  /** Instrument, Gauge, or the company's own kind */
+  category?: string | null
   make?: string | null
   rangeText?: string | null
   price?: number | string | null

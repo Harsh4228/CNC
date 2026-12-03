@@ -493,6 +493,8 @@ export const gauges = pgTable('gauges', {
   leastCount: numeric('least_count', { precision: 12, scale: 6 }),
   // Instruments & equipment register: maker's serial, make, range as written ("0-300", "1600 X 1000"), price paid
   serialNo: varchar('serial_no', { length: 100 }),
+  /** Instrument, Gauge, or the company's own kind */
+  category: varchar('category', { length: 50 }),
   make: varchar('make', { length: 100 }),
   rangeText: varchar('range_text', { length: 100 }),
   price: numeric('price', { precision: 12, scale: 2 }),
