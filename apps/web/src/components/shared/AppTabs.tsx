@@ -1,0 +1,192 @@
+// Tabs inside the app, like a browser's: each tab keeps its own page alive (unsaved edits, scroll, open sections), so
+// opening another screen never loses the work on this one. Ctrl / ⌘ / middle-click a menu item or a link → a new
+// tab; "+" opens one; a click on a tab switches; × (or a middle-click on it) closes it. The tabs of this browser tab
+// are kept for a reload (sessionStorage) — the pages themselves start fresh then.
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useRoutes, type Location } from 'react-router-dom'
+import { Plus, X } from 'lucide-react'
+import { appRoutes } from '@/router/appRoutes'
+import { PageWrapper } from './PageWrapper'
+import { navPages } from './Sidebar'
+import { cn } from '@/lib/utils'
+import { TabActiveContext, tabNavigation } from './tabsCore'
+
+const KEY = 'app-tabs'
+const MAX_TABS = 10
+const HOME = '/dashboard'
+
+interface TabLoc { pathname: string; search: string; hash: string }
+interface Tab { id: string; loc: TabLoc; title: string; scrollY?: number }
+
+const newId = () => Math.random().toString(36).slice(2, 10)
+const pick = (l: Pick<Location, 'pathname' | 'search' | 'hash'>): TabLoc => ({ pathname: l.pathname, search: l.search, hash: l.hash })
+const href = (l: TabLoc) => `${l.pathname}${l.search}${l.hash}`
+
+/** A name for the tab before the page has a heading: the menu's name of the screen */
+const fallbackTitle = (path: string) => {
+  const pages = navPages()
+  const best = pages.filter((p) => path === p.href || path.startsWith(`${p.href}/`)).sort((a, b) => b.href.length - a.href.length)[0]
+  return best?.label ?? (path.split('/').filter(Boolean).pop() ?? 'Home').replace(/-/g, ' ')
+}
+
+const load = (): { tabs: Tab[]; active: string } | null => {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as { tabs: Tab[]; active: string } | null
+    return v?.tabs?.length ? v : null
+  } catch { return null }
+}
+
+/** One tab's page: the app's routes rendered for the tab's own address */
+function TabPane({ tab, active, live, onTitle }: { tab: Tab; active: boolean; live: Location; onTitle: (id: string, title: string) => void }) {
+  // The tab on screen follows the browser's address (with its state); the others keep theirs
+  const location = active ? live : ({ ...tab.loc, state: null, key: tab.id } as Location)
+  const element = useRoutes(appRoutes, location)
+  const ref = useRef<HTMLDivElement>(null)
+  // The tab's name: the page's heading once it has drawn
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const h = ref.current?.querySelector('h1')?.textContent?.trim()
+      onTitle(tab.id, h || fallbackTitle(tab.loc.pathname))
+    }, 700)
+    return () => window.clearTimeout(t)
+  }, [tab.loc.pathname, tab.loc.search]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <TabActiveContext.Provider value={active}>
+      <div ref={ref} hidden={!active}>
+        <PageWrapper key={location.pathname}>{element}</PageWrapper>
+      </div>
+    </TabActiveContext.Provider>
+  )
+}
+
+export function AppTabsHost() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [state, setState] = useState<{ tabs: Tab[]; active: string }>(() => {
+    const saved = load()
+    if (saved) {
+      // The address in the browser wins for the tab on screen (a link opened, a reload on another page)
+      return { ...saved, tabs: saved.tabs.map((t) => (t.id === saved.active ? { ...t, loc: pick(location) } : t)) }
+    }
+    const id = newId()
+    return { tabs: [{ id, loc: pick(location), title: '' }], active: id }
+  })
+  const activeRef = useRef(state.active)
+  activeRef.current = state.active
+  const openNext = useRef(false)
+
+  // Every navigation: into a new tab when one was asked for, else the tab on screen moves along
+  useEffect(() => {
+    const loc = pick(location)
+    if (openNext.current) {
+      openNext.current = false
+      const id = newId()
+      activeRef.current = id
+      setState((s) => {
+        const tabs = [...s.tabs, { id, loc, title: '' }]
+        return { tabs: tabs.length > MAX_TABS ? tabs.slice(tabs.length - MAX_TABS) : tabs, active: id }
+      })
+      return
+    }
+    setState((s) => ({ ...s, tabs: s.tabs.map((t) => (t.id === activeRef.current ? { ...t, loc } : t)) }))
+  }, [location.key]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    try { sessionStorage.setItem(KEY, JSON.stringify(state)) } catch { /* private mode */ }
+  }, [state])
+
+  const go = (to: string) => {
+    tabNavigation.on = true
+    navigate(to)
+    window.setTimeout(() => { tabNavigation.on = false }, 0)
+  }
+  const rememberScroll = () => setState((s) => ({ ...s, tabs: s.tabs.map((t) => (t.id === s.active ? { ...t, scrollY: window.scrollY } : t)) }))
+
+  const open = (to: string) => {
+    rememberScroll()
+    openNext.current = true
+    go(to)
+    window.scrollTo(0, 0)
+  }
+  const openRef = useRef(open)
+  openRef.current = open
+
+  // Ctrl / ⌘ + click or a middle-click on any link of the app (menu, tables, cards…) → a new tab here, not in the browser
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (!(e.ctrlKey || e.metaKey || e.button === 1) || e.shiftKey || e.altKey) return
+      const a = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+      if (!a || a.target === '_blank' || a.hasAttribute('download')) return
+      const url = new URL(a.href, window.location.href)
+      if (url.origin !== window.location.origin) return
+      e.preventDefault()
+      e.stopPropagation()
+      openRef.current(`${url.pathname}${url.search}${url.hash}`)
+    }
+    document.addEventListener('click', onClick, true)
+    document.addEventListener('auxclick', onClick, true)
+    return () => { document.removeEventListener('click', onClick, true); document.removeEventListener('auxclick', onClick, true) }
+  }, [])
+
+  const switchTo = (id: string) => {
+    if (id === state.active) return
+    const t = state.tabs.find((x) => x.id === id)
+    if (!t) return
+    rememberScroll()
+    activeRef.current = id
+    setState((s) => ({ ...s, active: id }))
+    go(href(t.loc))
+    window.requestAnimationFrame(() => window.scrollTo(0, t.scrollY ?? 0))
+  }
+
+  const close = (id: string) => {
+    const i = state.tabs.findIndex((t) => t.id === id)
+    if (i < 0 || state.tabs.length === 1) return
+    const rest = state.tabs.filter((t) => t.id !== id)
+    if (id !== state.active) { setState((s) => ({ ...s, tabs: rest })); return }
+    const next = rest[Math.min(i, rest.length - 1)]
+    activeRef.current = next.id
+    setState({ tabs: rest, active: next.id })
+    go(href(next.loc))
+    window.requestAnimationFrame(() => window.scrollTo(0, next.scrollY ?? 0))
+  }
+
+  const setTitle = (id: string, title: string) =>
+    setState((s) => (s.tabs.find((t) => t.id === id)?.title === title ? s : { ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, title } : t)) }))
+
+  return (
+    <>
+      {/* Tab bar */}
+      <div className="no-print sticky top-16 z-[9] -mx-4 -mt-4 mb-3 flex items-end gap-1 overflow-x-auto border-b bg-muted/60 px-3 pt-1.5 backdrop-blur md:-mx-6 md:-mt-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Open pages">
+        {state.tabs.map((t) => {
+          const on = t.id === state.active
+          return (
+            <div key={t.id} role="tab" aria-selected={on} tabIndex={0}
+              onClick={() => switchTo(t.id)}
+              onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); close(t.id) } }}
+              onKeyDown={(e) => { if (e.key === 'Enter') switchTo(t.id) }}
+              title={t.title || fallbackTitle(t.loc.pathname)}
+              className={cn('group flex h-8 min-w-[7rem] max-w-[13rem] shrink-0 cursor-pointer items-center gap-1.5 rounded-t-lg border border-b-0 px-3 text-xs font-medium',
+                on ? 'bg-background text-foreground shadow-sm' : 'border-transparent text-muted-foreground hover:bg-background/60')}>
+              <span className="min-w-0 flex-1 truncate">{t.title || fallbackTitle(t.loc.pathname)}</span>
+              {state.tabs.length > 1 && (
+                <button type="button" aria-label="Close tab" onClick={(e) => { e.stopPropagation(); close(t.id) }}
+                  className={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded hover:bg-muted', !on && 'opacity-0 group-hover:opacity-100')}>
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          )
+        })}
+        <button type="button" aria-label="New tab" title="New tab — or Ctrl + click any menu item or link" onClick={() => open(HOME)}
+          className="mb-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground">
+          <Plus className="h-4 w-4" />
+        </button>
+      </div>
+
+      {state.tabs.map((t) => (
+        <TabPane key={t.id} tab={t} active={t.id === state.active} live={location} onTitle={setTitle} />
+      ))}
+    </>
+  )
+}

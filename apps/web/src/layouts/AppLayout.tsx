@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Outlet, Navigate, useLocation } from 'react-router-dom'
-import { PageWrapper } from '@/components/shared/PageWrapper'
+import { Navigate, useLocation } from 'react-router-dom'
+import { AppTabsHost } from '@/components/shared/AppTabs'
 import { useAuth } from '@/hooks/useAuth'
 import { useSocket } from '@/hooks/useSocket'
 import { Sidebar } from '@/components/shared/Sidebar'
@@ -75,9 +75,8 @@ export function AppLayout() {
           <PlanBanner className="mb-4" />
           {/* "Add new …" popups of every picker (type /new in a picker, or its "+") */}
           <QuickCreateProvider>
-            <PageWrapper key={pathname}>
-              <Outlet />
-            </PageWrapper>
+            {/* Tabs like a browser's: each open page stays as it was (components/shared/AppTabs) */}
+            <AppTabsHost />
           </QuickCreateProvider>
         </div>
       </main>

@@ -16,6 +16,7 @@ import { toast } from '@/components/ui/use-toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { EditModeContext, useEditMode, type EditModeValue, type SectionHandle } from './editModeContext'
 import { errorText } from '@/lib/errors'
+import { useIsActiveTab, tabNavigation } from './tabsCore'
 
 // State + style constants live in editModeContext.ts (re-exported here for existing imports)
 export { useEditMode, useEditSection, EDITABLE, CHANGED, EDIT_ACTION } from './editModeContext'
@@ -46,7 +47,10 @@ export function EditModeProvider({ children, initialEditing = false }: { childre
   }, [anyDirty])
 
   // Another page of the app with unsaved changes: ask first (switching tabs on this page keeps the drafts)
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => anyDirty && currentLocation.pathname !== nextLocation.pathname)
+  // Switching app tabs keeps this page (and its drafts) alive, so it never asks; a page in a hidden tab never blocks
+  const activeTab = useIsActiveTab()
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    activeTab && !tabNavigation.on && anyDirty && currentLocation.pathname !== nextLocation.pathname)
   useEffect(() => {
     if (blocker.state === 'blocked') setPending({ what: 'leave this page', proceed: () => blocker.proceed(), cancel: () => blocker.reset() })
   }, [blocker.state]) // eslint-disable-line react-hooks/exhaustive-deps

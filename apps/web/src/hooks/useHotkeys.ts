@@ -2,6 +2,7 @@
 // Keys are single characters or names (Enter, Escape, ArrowLeft, Space, …), case-insensitive; "?" works too.
 // Ignored while typing in a box, with Ctrl / Alt / Meta held (browser shortcuts stay), or when disabled.
 import { useEffect, useRef } from 'react'
+import { useIsActiveTab } from '@/components/shared/tabsCore'
 
 export type HotkeyMap = Record<string, (e: KeyboardEvent) => void>
 
@@ -16,6 +17,9 @@ const typing = (t: EventTarget | null) => {
 export function useHotkeys(map: HotkeyMap, enabled = true, opts: { allowInInputs?: boolean; skipWhenDialog?: boolean } = {}) {
   const ref = useRef(map)
   ref.current = map
+  // A page in a hidden app tab keeps quiet
+  const activeTab = useIsActiveTab()
+  enabled = enabled && activeTab
   useEffect(() => {
     if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
