@@ -38,7 +38,7 @@ export function TaskProgress({ c, className }: { c: ProgressCounts; className?: 
     ['Rejected', c.rejected, 'bg-red-500'],
     ['In process', c.inProcess, 'bg-sky-400'],
     ...(c.rework ? [['Rework', c.rework, 'bg-amber-500'] as [string, number, string]] : []),
-    ['Ready', c.ready, 'bg-white ring-1 ring-inset ring-slate-300'],
+    ['Ready to work', c.ready, 'bg-white ring-1 ring-inset ring-slate-300'],
     ...(c.waiting ? [['Waiting', c.waiting, 'bg-slate-300'] as [string, number, string]] : []),
   ]
 

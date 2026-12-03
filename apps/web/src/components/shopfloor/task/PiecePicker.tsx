@@ -17,7 +17,7 @@ interface Group {
 }
 
 const GROUPS: Group[] = [
-  { key: 'ready', label: 'Ready', states: ['READY'], dot: 'bg-card border-2 border-foreground', selectable: true, open: () => true, hint: 'done at the previous operation — can be worked on' },
+  { key: 'ready', label: 'Ready to work', states: ['READY'], dot: 'bg-card border-2 border-foreground', selectable: true, open: () => true, hint: 'done at the previous operation — can be worked on' },
   { key: 'inprocess', label: 'In process', states: ['IN_PROCESS'], dot: 'bg-sky-500', selectable: true, open: () => true },
   { key: 'rework', label: 'Rework', states: ['REWORK'], dot: 'bg-amber-500', selectable: true, open: () => true },
   { key: 'waiting', label: 'Waiting', states: ['WAITING'], dot: 'bg-slate-300', selectable: false, open: (n) => n <= 60, hint: 'not done at the previous operation yet' },

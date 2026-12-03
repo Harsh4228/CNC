@@ -40,7 +40,7 @@ export function TaskCard({ task: t, variant = 'row', showMachine, onOpen, action
           </div>
           <div className="shrink-0 text-right">
             <p className="text-lg font-bold tabular-nums">{t.readyQty}<span className="text-sm font-normal text-muted-foreground">/{t.plannedQty}</span></p>
-            <p className="text-xs text-muted-foreground">ready</p>
+            <p className="text-xs text-muted-foreground">ready to work</p>
             {t.dueDate && <p className={cn('text-xs', overdue ? 'font-semibold text-red-600' : 'text-muted-foreground')}>due {due(t.dueDate)}</p>}
           </div>
         </button>
@@ -82,7 +82,7 @@ export function TaskCard({ task: t, variant = 'row', showMachine, onOpen, action
         </div>
         <div className="shrink-0 text-right">
           <p className="text-3xl font-bold tabular-nums text-foreground">{t.readyQty}<span className="text-base text-muted-foreground">/{t.plannedQty}</span></p>
-          <p className="text-xs text-muted-foreground">pieces ready</p>
+          <p className="text-xs text-muted-foreground">pieces ready to work</p>
           {t.waitingQty > 0 && <p className="text-xs text-muted-foreground">{t.waitingQty} waiting</p>}
         </div>
       </div>

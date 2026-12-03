@@ -187,7 +187,7 @@ export function OperationsBoard({ woId, operations, woStatus, canEdit }: { woId:
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     <Total label="planned" value={t.planned} />
-                    <Total label="ready" value={t.ready} cls="text-sky-700" />
+                    <Total label="ready to work" value={t.ready} cls="text-sky-700" />
                     <Total label="in process" value={t.inProcess} cls="text-blue-700" />
                     <Total label="OK" value={t.ok} cls="text-green-700" />
                     <Total label="rejected" value={t.rejected} cls="text-red-600" />

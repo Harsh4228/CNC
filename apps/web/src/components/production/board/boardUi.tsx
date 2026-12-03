@@ -108,7 +108,7 @@ export const PIECE_STATE: Record<TaskPieceState, { label: string; icon: LucideIc
   REWORK: { label: 'Rework', icon: RotateCcw, cls: 'bg-amber-100 text-amber-700 border-amber-200' },
   IN_PROCESS: { label: 'In process', icon: Circle, cls: 'bg-blue-100 text-blue-700 border-blue-200' },
   WAITING: { label: 'Waiting', icon: Hourglass, cls: 'bg-muted text-muted-foreground border-border' },
-  READY: { label: 'Ready', icon: Play, cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+  READY: { label: 'Ready to work', icon: Play, cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   AT_VENDOR: { label: 'At vendor', icon: Truck, cls: 'bg-purple-100 text-purple-700 border-purple-200' },
   REJECTED_EARLIER: { label: 'Rejected earlier', icon: Minus, cls: 'bg-card text-muted-foreground border-border' },
 }

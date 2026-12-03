@@ -148,7 +148,7 @@ export default function JobCardDetail() {
                 <Row label="OK"><span className="text-lg font-bold text-green-600">{op.totals.ok}</span></Row>
                 <Row label="Rejected"><span className="text-lg font-bold text-red-600">{op.totals.rejected}</span></Row>
                 {op.totals.rework > 0 && <Row label="Rework"><span className="font-medium text-amber-600">{op.totals.rework}</span></Row>}
-                <Row label="Ready · waiting">{op.totals.ready} · {op.totals.waiting}</Row>
+                <Row label="Ready to work · waiting">{op.totals.ready} · {op.totals.waiting}</Row>
                 <Row label="In process">{op.totals.inProcess}</Row>
                 {op.isExternal && <Row label="At vendor">{op.totals.atVendor}</Row>}
               </>

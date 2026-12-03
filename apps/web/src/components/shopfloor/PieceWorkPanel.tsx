@@ -40,7 +40,7 @@ const TONE: Partial<Record<ActivityType, string>> = {
   WAITING: 'bg-orange-600', OTHER: 'bg-slate-600',
 }
 export const STATE_LABEL: Record<PieceState, string> = {
-  AVAILABLE: 'Ready', IN_PROCESS: 'Started', REWORK: 'Rework', OK: 'OK', REJECTED: 'Rejected',
+  AVAILABLE: 'Ready to work', IN_PROCESS: 'Started', REWORK: 'Rework', OK: 'OK', REJECTED: 'Rejected',
   WAITING_PREVIOUS: 'Not done at previous operation', REJECTED_EARLIER: 'Rejected earlier',
 }
 export const STATE_DOT: Record<PieceState, string> = {

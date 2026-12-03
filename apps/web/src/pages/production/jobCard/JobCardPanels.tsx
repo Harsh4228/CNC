@@ -258,7 +258,7 @@ export function OperationFlowBanner({ operations, currentId }: { operations: Boa
                   )}
                   {op.totals.ready > 0 && (
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Ready</span>
+                      <span className="text-muted-foreground">Ready to work</span>
                       <span className="tabular-nums">{op.totals.ready}</span>
                     </div>
                   )}

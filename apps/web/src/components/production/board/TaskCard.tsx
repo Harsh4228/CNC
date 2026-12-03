@@ -93,7 +93,7 @@ export function TaskCard({ task, menu, showWo, toolbar, className }: {
 
       <div className="mt-2">
         <div className="mb-1 flex items-baseline justify-between text-xs">
-          <span><span className="font-semibold text-sky-700">{task.readyQty}</span> ready</span>
+          <span><span className="font-semibold text-sky-700">{task.readyQty}</span> ready to work</span>
           <span><span className="font-semibold text-green-700">{done}</span> done{task.qtyRejected ? <> · <span className="font-semibold text-red-600">{task.qtyRejected}</span> rej</> : null}</span>
           <span className="font-semibold">{task.plannedQty} pcs</span>
         </div>

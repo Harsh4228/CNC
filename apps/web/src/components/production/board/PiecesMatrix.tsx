@@ -85,7 +85,7 @@ export function PiecesMatrix({ woId }: { woId: string }) {
         {chip('vendor', 'At vendor', counts.vendor)}
         <div className="flex items-center gap-1">
           <Select value={readyOp} onValueChange={(v) => { setReadyOp(v); setFilter(v === NO_OP ? 'all' : 'ready'); setLimit(PAGE) }}>
-            <SelectTrigger className={cn('h-8 w-56', filter === 'ready' && 'border-primary')}><SelectValue placeholder="Ready at operation…" /></SelectTrigger>
+            <SelectTrigger className={cn('h-8 w-56', filter === 'ready' && 'border-primary')}><SelectValue placeholder="Ready to work at operation…" /></SelectTrigger>
             <SelectContent>
               <SelectItem value={NO_OP}>Ready at operation…</SelectItem>
               {ops.map((o) => <SelectItem key={o.id} value={o.id}>Ready at op {o.sequence}{o.name ? ` · ${o.name}` : ''}</SelectItem>)}
