@@ -48,6 +48,10 @@ export const gaugeColumns = {
   gaugeType: gauges.gaugeType,
   rangeMin: gauges.rangeMin,
   rangeMax: gauges.rangeMax,
+  // Range as written on the register ("0-300", "1600 X 1000"), serial and make
+  rangeText: gauges.rangeText,
+  serialNo: gauges.serialNo,
+  make: gauges.make,
   leastCount: gauges.leastCount,
   storageLocation: gauges.storageLocation,
   calibrationFrequencyDays: gauges.calibrationFrequencyDays,

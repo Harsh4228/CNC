@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -20,6 +21,10 @@ type GaugeRow = {
   gaugeType?: string | null
   rangeMin?: string | null
   rangeMax?: string | null
+  rangeText?: string | null
+  serialNo?: string | null
+  make?: string | null
+  leastCount?: string | null
   lastCalibratedAt?: string | null
   nextCalibrationDue?: string | null
   calibrationStatus: string
@@ -69,14 +74,16 @@ export default function GaugeCalibration() {
   })
 
   const columns: ColumnDef<GaugeRow>[] = [
-    { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
-    { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'gaugeType', header: 'Type', cell: ({ getValue }) => (getValue() as string) || '—' , meta: { filterType: 'select' }},
+    { accessorKey: 'code', header: 'Instrument ID', cell: ({ row }) => <Link to={`/master/gauges/${row.original.id}`} className="whitespace-nowrap font-mono hover:underline">{row.original.code}</Link> },
+    { id: 'desc', header: 'Description', accessorFn: (g) => g.gaugeType || g.name, cell: ({ getValue }) => (getValue() as string) || '—', meta: { filterType: 'select' } },
+    { accessorKey: 'serialNo', header: 'Serial no.', cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || '—'}</span> },
+    { accessorKey: 'make', header: 'Make', cell: ({ getValue }) => (getValue() as string) || '—', meta: { filterType: 'select' } },
     {
+      // The register's range as written; older instruments may only have the from / to numbers
       id: 'range', header: 'Range',
-      cell: ({ row }) => row.original.rangeMin != null || row.original.rangeMax != null
-        ? `${row.original.rangeMin ?? '—'} – ${row.original.rangeMax ?? '—'}`
-        : '—', accessorFn: (record) => [record?.rangeMin, record?.rangeMax].filter(value => value !== null && value !== undefined).join(' ')},
+      accessorFn: (g) => g.rangeText || (g.rangeMin != null || g.rangeMax != null ? `${g.rangeMin ?? ''}-${g.rangeMax ?? ''}` : ''),
+      cell: ({ getValue }) => (getValue() as string) || '—' },
+    { accessorKey: 'leastCount', header: 'Least count', cell: ({ getValue }) => (getValue() != null ? Number(getValue()) : '—') },
     { accessorKey: 'lastCalibratedAt', header: 'Last Calibrated', cell: ({ getValue }) => getValue() ? formatDate(getValue() as string) : '—' , meta: { filterType: 'date' }},
     {
       accessorKey: 'nextCalibrationDue', header: 'Due Date',
