@@ -119,7 +119,8 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
     while (used.has(pocket)) pocket++
     // Every pocket taken: the machine has one more than was chosen
     if (pocket > count) updateOp('pocketCount', pocket)
-    setTools([...tools, { toolId: '', quantity: 1, toolPosition: pocketPosition(pocket) }])
+    // Pieces per corner start at 1
+    setTools([...tools, { toolId: '', quantity: 1, toolPosition: pocketPosition(pocket), expectedLifePieces: 1 }])
   }
 
   const toolOptions = allTools
