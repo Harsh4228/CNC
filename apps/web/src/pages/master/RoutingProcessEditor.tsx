@@ -509,7 +509,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                 <TabsList className="h-auto flex-wrap justify-start">
                   {kind !== 'OUTSIDE' && <TabsTrigger value="timing">Timing</TabsTrigger>}
                   {kind === 'MACHINE' && <TabsTrigger value="tools">Tools &amp; inserts{op.tools.length ? ` (${op.tools.length})` : ''}</TabsTrigger>}
-                  <TabsTrigger value="quality">Quality{op.gauges.length ? ` (${op.gauges.length})` : ''}</TabsTrigger>
+                  <TabsTrigger value="quality">Dimensions{op.gauges.length ? ` (${op.gauges.length})` : ''}</TabsTrigger>
                   <TabsTrigger value="files">Files{fileCount ? ` (${fileCount})` : ''}</TabsTrigger>
                   {kind !== 'OUTSIDE' && <TabsTrigger value="process">{kind === 'MANUAL' ? 'Instructions' : 'Process'}</TabsTrigger>}
                   {kind === 'MACHINE' && <TabsTrigger value="nc"><FileCode className="mr-1 h-3.5 w-3.5" />Setup &amp; NC program</TabsTrigger>}

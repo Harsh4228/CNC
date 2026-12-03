@@ -16,7 +16,7 @@ import { AiProgress } from '@/components/shared/AiProgress'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { EDITABLE, CHANGED, EDIT_ACTION, useEditMode, useEditSection } from '@/components/shared/EditMode'
 import { toast } from '@/components/ui/use-toast'
-import { engineeringApi, runAiJob } from '@/lib/api'
+import { engineeringApi, masterApi, runAiJob } from '@/lib/api'
 import { getFileUrl } from '@/lib/utils'
 import { DimensionImportDialog } from './DimensionImportDialog'
 import { ReadChatPanel } from '@/components/engineering/ReadChatPanel'
@@ -26,6 +26,10 @@ import { UnitSelect } from './dimensions/UnitSelect'
 import { DIMENSION_TYPES, DefaultToleranceForm, type Dim, type Draft, DrawingViewer, type NewRow, ReviewFlags, RunInfo, SOURCE_LABEL, blankRow, errMsg, tableRange, toleranceText } from './dimensions/dimensionParts'
 
 export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string; onGoToDrawings: () => void }) {
+  const { data: gaugeList } = useQuery({ queryKey: ['gauges', 'form-source'], queryFn: () => masterApi.getGauges({ page: 1, limit: 500 }), staleTime: 300_000, retry: false })
+  /** Instruments & Gauges by what they are (Vernier Caliper, Micrometer 0-25…), one entry each */
+  const instrumentChoices = [...new Set(((gaugeList?.items ?? []) as { gaugeType?: string | null; name?: string | null; rangeText?: string | null }[])
+    .flatMap((g) => { const d = (g.gaugeType || g.name || '').trim(); return d ? [d, ...(g.rangeText ? [`${d} ${g.rangeText}`] : [])] : [] }))].sort()
   const qc = useQueryClient()
   const { editing, requestEdit, scoped } = useEditMode()
   const canEditDims = usePermissions().can('engineering.edit')
@@ -188,14 +192,16 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
     )
   }
 
-  const cellInput = (value: any, onChange: (v: string) => void, opts: { width?: string; align?: 'right'; placeholder?: string; changed?: boolean } = {}) => (
-    <Input value={value ?? ''} onChange={e => onChange(e.target.value)} placeholder={opts.placeholder}
+  const cellInput = (value: any, onChange: (v: string) => void, opts: { width?: string; align?: 'right'; placeholder?: string; changed?: boolean; list?: string } = {}) => (
+    <Input value={value ?? ''} onChange={e => onChange(e.target.value)} placeholder={opts.placeholder} list={opts.list}
       className={`h-7 px-1.5 text-xs tabular-nums ${opts.width ?? 'w-full min-w-[5.5rem]'} ${opts.align === 'right' ? 'text-right' : ''} ${EDITABLE} ${opts.changed ? CHANGED : ''}`} />
   )
   const text = (v: any, align?: 'right') => <span className={`block px-1 ${align === 'right' ? 'text-right' : ''}`}>{v ?? <span className="text-muted-foreground">—</span>}</span>
 
   return (
     <div className="space-y-4">
+      {/* Instrument boxes suggest the company's Instruments & Gauges; anything else can still be typed */}
+      <datalist id="dim-instruments">{instrumentChoices.map((c) => <option key={c} value={c} />)}</datalist>
       {/* ── Which drawing ── */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -440,7 +446,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                           {editable ? cellInput(valueOf(d, 'toleranceMinus'), v => setField(d, 'toleranceMinus', v), { align: 'right', placeholder: '-0', changed: changed('toleranceMinus') }) : text(d.toleranceMinus, 'right')}
                           {limitLine(d, 'lower')}
                         </div></td>
-                        <td className="min-w-[190px] px-2 py-1">{editable ? cellInput(valueOf(d, 'measuringInstrument'), v => setField(d, 'measuringInstrument', v), { changed: changed('measuringInstrument') }) : text(d.measuringInstrument)}</td>
+                        <td className="min-w-[190px] px-2 py-1">{editable ? cellInput(valueOf(d, 'measuringInstrument'), v => setField(d, 'measuringInstrument', v), { changed: changed('measuringInstrument'), list: 'dim-instruments', placeholder: 'Pick or type' }) : text(d.measuringInstrument)}</td>
                         <td className="px-2 py-1">{editable ? cellInput(valueOf(d, 'surfaceFinishRa'), v => setField(d, 'surfaceFinishRa', v), { width: 'w-16', changed: changed('surfaceFinishRa') }) : text(d.surfaceFinishRa)}</td>
                         <td className="px-2 py-1 text-2xs text-muted-foreground">{SOURCE_LABEL[d.source] ?? d.source}</td>
                         {editing && (
@@ -486,7 +492,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                       </div></td>
                       <td className="px-2 py-1">{cellInput(r.tolerancePlus, v => setNewField(r.tempId, 'tolerancePlus', v), { align: 'right', placeholder: '+0.1' })}</td>
                       <td className="px-2 py-1">{cellInput(r.toleranceMinus, v => setNewField(r.tempId, 'toleranceMinus', v), { align: 'right', placeholder: '-0.1' })}</td>
-                      <td className="px-2 py-1">{cellInput(r.measuringInstrument, v => setNewField(r.tempId, 'measuringInstrument', v))}</td>
+                      <td className="px-2 py-1">{cellInput(r.measuringInstrument, v => setNewField(r.tempId, 'measuringInstrument', v), { list: 'dim-instruments', placeholder: 'Pick or type' })}</td>
                       <td className="px-2 py-1">{cellInput(r.surfaceFinishRa, v => setNewField(r.tempId, 'surfaceFinishRa', v), { width: 'w-16' })}</td>
                       <td className="px-2 py-1 text-2xs text-muted-foreground">Manual</td>
                       <td className="px-2 py-1">
