@@ -16,7 +16,8 @@ import { QUICK_ENTITIES } from '@/components/shared/quickCreate/entities'
 import { QuickAddButton } from '@/components/shared/RemoteCombobox'
 import { PIECE_STATE, PieceStateIcon, humanize } from './boardUi'
 
-export interface PickOption { value: string; label: string; sub?: string; disabled?: boolean }
+/** tone 'good': shown in green (e.g. an insert that fits the line's tool) */
+export interface PickOption { value: string; label: string; sub?: string; disabled?: boolean; tone?: 'good' }
 
 /**
  * Searchable single choice (no Radix Select, so no empty-value pitfalls). value '' = nothing chosen.
@@ -97,11 +98,13 @@ export function SearchPicker({
             <p className="py-6 text-center text-sm text-muted-foreground">{emptyText}</p>
           ) : shown.map((o) => (
             <button key={o.value} type="button" disabled={o.disabled} onClick={() => { onChange(o.value); setOpen(false) }}
-              className={cn('flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50', value === o.value && 'bg-accent')}>
+              className={cn('flex w-full items-center gap-2 border-l-4 px-3 py-2 text-left text-sm hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50',
+                // Chosen: blue; a "good" match (fits): green
+                value === o.value ? 'border-l-primary bg-primary/10' : o.tone === 'good' ? 'border-l-green-500 bg-green-50/70 hover:bg-green-100/70' : 'border-l-transparent')}>
               <Check className={cn('h-4 w-4 shrink-0 text-primary', value === o.value ? 'opacity-100' : 'opacity-0')} />
               <div className="min-w-0">
-                <p className="truncate font-medium">{o.label}</p>
-                {o.sub && <p className="truncate text-xs text-muted-foreground">{o.sub}</p>}
+                <p className={cn('truncate font-medium', value === o.value ? 'text-primary' : o.tone === 'good' && 'text-green-800')}>{o.label}</p>
+                {o.sub && <p className={cn('truncate text-xs', o.tone === 'good' && value !== o.value ? 'text-green-700' : 'text-muted-foreground')}>{o.sub}</p>}
               </div>
             </button>
           ))}

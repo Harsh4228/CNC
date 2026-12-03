@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { eq, inArray, sql } from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import { db } from '@/config/database'
+import { insertIssues, machineInsertSeats, machineToolEvents, toolConsumptionLogs, toolingLedger, toolIssues } from '@/db/schema'
 import {
   vendors, machines, items, materials, tools, cuttingInserts, gauges, operations, shifts, scrapTypes,
   costHeads, fixtureAssets, fixtureMaintenanceLog, employees, users, machineCosts, machinePmSchedules,
@@ -96,8 +97,33 @@ export const ENTITIES = {
   },
   items: { label: 'Item', table: items, idCol: items.id, nameCols: { code: items.code, name: items.name }, cleanup: itemCleanup },
   materials: { label: 'Material', table: materials, idCol: materials.id, nameCols: { code: materials.code, name: materials.name } },
-  tools: { label: 'Tool', table: tools, idCol: tools.id, nameCols: { code: tools.code, name: tools.name }, cleanup: (tx, id) => deleteRecordPhotos(tx, 'tool', id) },
-  'cutting-inserts': { label: 'Cutting insert', table: cuttingInserts, idCol: cuttingInserts.id, nameCols: { code: cuttingInserts.code, name: cuttingInserts.name }, cleanup: (tx, id) => deleteRecordPhotos(tx, 'insert', id) },
+  // A tool / insert goes with its own history (stock movements, issues, changes at the machines, wear logs);
+  // a routing step that uses it still stops the delete
+  tools: {
+    label: 'Tool', table: tools, idCol: tools.id, nameCols: { code: tools.code, name: tools.name },
+    cleanup: async (tx, id) => {
+      await tx.delete(machineToolEvents).where(eq(machineToolEvents.toolId, id))
+      await tx.delete(machineInsertSeats).where(eq(machineInsertSeats.toolId, id))
+      await tx.delete(toolConsumptionLogs).where(eq(toolConsumptionLogs.toolId, id))
+      await tx.delete(toolingLedger).where(eq(toolingLedger.toolId, id))
+      await tx.delete(toolIssues).where(eq(toolIssues.toolId, id))
+      // Inserts that listed it as a tool they fit
+      await tx.execute(sql`update cutting_inserts set fits_tool_ids = array_remove(fits_tool_ids, ${id}::uuid) where ${id}::uuid = any(fits_tool_ids)`)
+      return deleteRecordPhotos(tx, 'tool', id)
+    },
+  },
+  'cutting-inserts': {
+    label: 'Cutting insert', table: cuttingInserts, idCol: cuttingInserts.id, nameCols: { code: cuttingInserts.code, name: cuttingInserts.name },
+    cleanup: async (tx, id) => {
+      await tx.update(machineToolEvents).set({ insertId: null, seatId: null }).where(eq(machineToolEvents.insertId, id))
+      const seats = await tx.select({ id: machineInsertSeats.id }).from(machineInsertSeats).where(eq(machineInsertSeats.insertId, id))
+      if (seats.length) await tx.update(machineToolEvents).set({ seatId: null }).where(inArray(machineToolEvents.seatId, seats.map(x => x.id)))
+      await tx.delete(machineInsertSeats).where(eq(machineInsertSeats.insertId, id))
+      await tx.delete(toolingLedger).where(eq(toolingLedger.insertId, id))
+      await tx.delete(insertIssues).where(eq(insertIssues.insertId, id))
+      return deleteRecordPhotos(tx, 'insert', id)
+    },
+  },
   gauges: { label: 'Gauge', table: gauges, idCol: gauges.id, nameCols: { code: gauges.code, name: gauges.name } },
   operations: {
     label: 'Operation', table: operations, idCol: operations.id, nameCols: { code: operations.code, name: operations.name },
