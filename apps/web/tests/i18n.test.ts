@@ -44,8 +44,8 @@ describe('operator tablet languages', () => {
 
   test('plurals pick .one / .other and fill {n}', () => {
     const t = makeTranslator('en')
-    expect(t.p('home.cardsReady', 1)).toBe('1 job card ready')
-    expect(t.p('home.cardsReady', 3)).toBe('3 job cards ready')
+    expect(t.p('home.cardsReady', 1)).toBe('1 job card ready to start')
+    expect(t.p('home.cardsReady', 3)).toBe('3 job cards ready to start')
     expect(makeTranslator('hi').p('task.piecesOk', 5)).toBe('5 पीस OK')
   })
 })
