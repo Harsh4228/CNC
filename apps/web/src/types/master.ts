@@ -534,6 +534,14 @@ export interface Gauge {
   make?: string | null
   rangeText?: string | null
   price?: number | string | null
+  imageUrl?: string | null
+  /** Out for calibration: where and since when */
+  calibrationSentTo?: string | null
+  calibrationSentAt?: string | null
+  /** Who has it now (open issue); null = in the store */
+  heldBy?: string | null
+  heldSince?: string | null
+  openIssueId?: string | null
   storageLocation?: string
   calibrationFrequencyDays?: number
   lastCalibratedAt?: string

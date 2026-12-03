@@ -7,7 +7,7 @@ import { and, desc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Request, Response, NextFunction } from 'express'
 import { db } from '@/config/database'
-import { cuttingInserts, recordPhotos, tools, vendors } from '@/db/schema'
+import { cuttingInserts, gauges, recordPhotos, tools, vendors } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { requirePermission } from '@/middleware/rbac'
 import { success } from '@/utils/response'
@@ -17,14 +17,15 @@ import type { Db } from '@/modules/engineering/drawingLinks'
 const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp']
 const MAX_BYTES = 10 * 1024 * 1024
 
-type EntityKey = 'tool' | 'insert' | 'vendor'
+type EntityKey = 'tool' | 'insert' | 'vendor' | 'gauge'
 const ENTITIES = {
   tool: { type: 'TOOL', table: tools, label: 'Tool', edit: 'tools.edit' },
   insert: { type: 'INSERT', table: cuttingInserts, label: 'Cutting insert', edit: 'tools.edit' },
+  gauge: { type: 'GAUGE', table: gauges, label: 'Instrument', edit: 'gauges.edit' },
   vendor: { type: 'VENDOR', table: vendors, label: 'Vendor', edit: 'vendors.edit' },
 } as const
 
-export const photoParams = z.object({ entity: z.enum(['tool', 'insert', 'vendor']), id: z.string().uuid() })
+export const photoParams = z.object({ entity: z.enum(['tool', 'insert', 'vendor', 'gauge']), id: z.string().uuid() })
 export const photoIdParams = photoParams.extend({ photoId: z.string().uuid() })
 
 /** Changing photos needs the record's edit permission */
@@ -51,6 +52,7 @@ const settleMain = async (tx: Db, e: EntityKey, id: string) => {
   if (main && !main.isMain) await tx.update(recordPhotos).set({ isMain: true }).where(eq(recordPhotos.id, main.id))
   if (e === 'tool') await tx.update(tools).set({ imageUrl: main?.filePath ?? null }).where(eq(tools.id, id))
   if (e === 'insert') await tx.update(cuttingInserts).set({ imageUrl: main?.filePath ?? null }).where(eq(cuttingInserts.id, id))
+  if (e === 'gauge') await tx.update(gauges).set({ imageUrl: main?.filePath ?? null }).where(eq(gauges.id, id))
 }
 
 /** Every photo of a record removed with it (permanent delete); returns the files to delete afterwards */

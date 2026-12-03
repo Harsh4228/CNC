@@ -7,7 +7,7 @@ import {
   listToolsQuery, issueToolBody, returnToolBody, createToolIssueBody, returnToolIssueBody, listToolIssuesQuery,
   listGaugesQuery, issueGaugeBody, returnGaugeBody, calibrateGaugeBody, listGaugeIssuesQuery, listCalibrationLogsQuery,
   listFixturesQuery, createFixtureBody, updateFixtureBody, fixtureMaintenanceBody,
-  listInsertIssuesQuery, returnInsertIssueBody,
+  listInsertIssuesQuery, returnInsertIssueBody, sendCalibrationBody,
 } from './toolroom.validation'
 import { toolController as tool } from './controllers/tool.controller'
 import { toolingStockController as toolingStock } from './controllers/toolingStock.controller'
@@ -54,6 +54,7 @@ router.get('/gauges/overdue', TOOLROOM_READ, validate({ query: emptyObject }), g
 router.get('/gauges/due-calibrations', TOOLROOM_READ, validate({ query: emptyObject }), gauge.getDueCalibrations)
 router.post('/gauges/:id/issue', GAUGE_WRITERS, validate({ params: idParams, body: issueGaugeBody }), gauge.issue)
 router.post('/gauges/:id/return', GAUGE_WRITERS, validate({ params: idParams, body: returnGaugeBody }), gauge.return)
+router.post('/gauges/:id/send-calibration', GAUGE_WRITERS, validate({ params: idParams, body: sendCalibrationBody }), gauge.sendForCalibration)
 router.post('/gauges/:id/calibrate', GAUGE_WRITERS, validate({ params: idParams, body: calibrateGaugeBody }), gauge.calibrate)
 router.post('/gauges/:id/calibration', GAUGE_WRITERS, validate({ params: idParams, body: calibrateGaugeBody }), gauge.calibrate)
 

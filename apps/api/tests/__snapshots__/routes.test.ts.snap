@@ -795,6 +795,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /gauges/due-calibrations  handlers=3",
     "POST /gauges/:id/issue  handlers=3",
     "POST /gauges/:id/return  handlers=3",
+    "POST /gauges/:id/send-calibration  handlers=3",
     "POST /gauges/:id/calibrate  handlers=3",
     "POST /gauges/:id/calibration  handlers=3",
     "GET /fixture-assets  handlers=3",

@@ -42,6 +42,11 @@ export const toolroomApi = {
     api.get('/toolroom/gauge-issues', { params }).then((r) => r.data),
   getCalibrationLogs: (params?: Record<string, unknown>) =>
     api.get('/toolroom/calibration-logs', { params }).then((r) => r.data),
+  issueGauge: (gaugeId: string, data: { issuedTo: string; purpose?: string | null; jobCardId?: string | null }) =>
+    api.post(`/toolroom/gauges/${gaugeId}/issue`, data).then((r) => r.data),
+  returnGauge: (gaugeId: string, issueId: string) => api.post(`/toolroom/gauges/${gaugeId}/return`, { issueId }).then((r) => r.data),
+  sendGaugeForCalibration: (gaugeId: string, data: { sentTo?: string | null; date?: string | null }) =>
+    api.post(`/toolroom/gauges/${gaugeId}/send-calibration`, data).then((r) => r.data),
   recordCalibration: (gaugeId: string, data: unknown) =>
     api.post(`/toolroom/gauges/${gaugeId}/calibration`, data).then((r) => r.data),
   getDueCalibrations: () =>

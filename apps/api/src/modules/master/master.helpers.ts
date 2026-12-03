@@ -72,8 +72,11 @@ export function makeCrudController<TInsert extends Record<string, unknown>>(opti
   searchCols?: PgColumn[]
   /** Column to order results by (default: code, then name, then id) */
   orderCol?: PgColumn
+  /** Read-only extras worked out for the list and the get (subqueries), never written */
+  readCols?: Record<string, SQL>
 }) {
   const { table, cols, singularName } = options
+  const readSel = { ...cols, ...(options.readCols ?? {}) }
   const searchCols = options.searchCols ?? [
     (table as any).name,
     (table as any).code,
@@ -92,14 +95,14 @@ export function makeCrudController<TInsert extends Record<string, unknown>>(opti
             : undefined,
         ]))
         const result = await paginate(params, table, where, (limit, offset) =>
-          db.select(cols).from(table).where(where).orderBy(...tq.orderBy(asc(orderCol))).limit(limit).offset(offset))
+          db.select(readSel).from(table).where(where).orderBy(...tq.orderBy(asc(orderCol))).limit(limit).offset(offset))
         sendPage(res, result)
       } catch (err) { next(err) }
     },
 
     get: async (req: Request, res: Response, next: NextFunction) => {
       try {
-        const [row] = await db.select(cols).from(table).where(eq((table as any).id, req.params.id)).limit(1)
+        const [row] = await db.select(readSel).from(table).where(eq((table as any).id, req.params.id)).limit(1)
         if (!row) throw new AppError(`${singularName} not found`, 404)
         success(res, row)
       } catch (err) { next(err) }

@@ -631,6 +631,13 @@
       "when": 1796297288152,
       "tag": "0089_insert_issue_register",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796298019438,
+      "tag": "0090_instrument_photos_calibration_out",
+      "breakpoints": true
     }
   ]
 }

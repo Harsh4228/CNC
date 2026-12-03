@@ -156,7 +156,7 @@ export function RecordPhotoPanel({ entity, id, canEdit, title, className, onChan
   const { data = [], isLoading } = useQuery<RecordPhoto[]>({ queryKey: key, queryFn: () => masterApi.getRecordPhotos(entity, id) })
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: key })
-    void qc.invalidateQueries({ queryKey: [entity === 'tool' ? 'tools' : entity === 'insert' ? 'cutting-inserts' : 'vendors'] })
+    void qc.invalidateQueries({ queryKey: [entity === 'tool' ? 'tools' : entity === 'insert' ? 'cutting-inserts' : entity === 'gauge' ? 'gauges' : 'vendors'] })
     onChanged?.()
   }
   const photos = data.map(p => ({ id: p.id, filePath: p.filePath, name: p.fileName ?? 'Photo', isMain: p.isMain }))

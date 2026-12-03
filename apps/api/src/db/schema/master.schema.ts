@@ -486,6 +486,11 @@ export const gauges = pgTable('gauges', {
   make: varchar('make', { length: 100 }),
   rangeText: varchar('range_text', { length: 100 }),
   price: numeric('price', { precision: 12, scale: 2 }),
+  /** Main photo (record_photos), shown in the list */
+  imageUrl: varchar('image_url', { length: 500 }),
+  /** Out for calibration: where it went and since when (calibrationStatus IN_CALIBRATION) */
+  calibrationSentTo: varchar('calibration_sent_to', { length: 255 }),
+  calibrationSentAt: timestamp('calibration_sent_at'),
   storageLocation: varchar('storage_location', { length: 255 }),
   calibrationFrequencyDays: integer('calibration_frequency_days'),
   lastCalibratedAt: timestamp('last_calibrated_at'),
@@ -600,7 +605,7 @@ export type NewCuttingInsert = typeof cuttingInserts.$inferInsert
 
 // Photos of tools, cutting inserts and vendors (items keep theirs among their documents). One per record is the
 // MAIN photo; for tools and inserts its path is also on the row (image_url), which lists and the shop floor show.
-export const RECORD_PHOTO_ENTITIES = ['TOOL', 'INSERT', 'VENDOR'] as const
+export const RECORD_PHOTO_ENTITIES = ['TOOL', 'INSERT', 'VENDOR', 'GAUGE'] as const
 export const recordPhotos = pgTable('record_photos', {
   id: uuid('id').primaryKey().defaultRandom(),
   entityType: varchar('entity_type', { length: 20 }).notNull(),

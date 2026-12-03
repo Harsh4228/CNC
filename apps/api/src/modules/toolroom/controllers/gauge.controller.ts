@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express'
-import { eq, ilike, or } from 'drizzle-orm'
+import { and, eq, ilike, isNull, or } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { gauges, gaugeIssues, gaugeCalibrations, employees } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -35,6 +35,20 @@ const getGaugeIssue = async (issueId: string) => {
 }
 
 export const gaugeController = {
+  /** Sent out for calibration: cannot be issued until the calibration is recorded (which brings it back) */
+  sendForCalibration: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { sentTo, date } = req.body as { sentTo?: string | null; date?: Date | null }
+      const [open] = await db.select({ id: gaugeIssues.id }).from(gaugeIssues)
+        .where(and(eq(gaugeIssues.gaugeId, req.params.id), isNull(gaugeIssues.returnedAt))).limit(1)
+      if (open) throw new AppError('It is issued to someone — return it first', 409)
+      const [g] = await db.update(gauges).set({ calibrationStatus: 'IN_CALIBRATION', calibrationSentTo: sentTo ?? null, calibrationSentAt: date ?? new Date() })
+        .where(eq(gauges.id, req.params.id)).returning({ id: gauges.id, code: gauges.code })
+      if (!g) throw new AppError('Instrument not found', 404)
+      success(res, g, `${g.code} sent for calibration`)
+    } catch (err) { next(err) }
+  },
+
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
       success(res, await listGaugesWithStatus(q<{ search?: string }>(req)))
@@ -71,6 +85,11 @@ export const gaugeController = {
       const state = withCalibrationState(gauge)
       if (state.isOverdue) throw new AppError('Gauge is overdue for calibration and cannot be issued', 400)
       if (state.dueState === 'IN_CALIBRATION') throw new AppError('Gauge is out for calibration and cannot be issued', 400)
+      // One piece, one holder: it must come back before it goes out again
+      const [held] = await db.select({ name: employees.name }).from(gaugeIssues)
+        .leftJoin(employees, eq(gaugeIssues.issuedTo, employees.id))
+        .where(and(eq(gaugeIssues.gaugeId, gaugeId), isNull(gaugeIssues.returnedAt))).limit(1)
+      if (held) throw new AppError(`Already issued to ${held.name ?? 'someone'} — return it first`, 409)
 
       const [issue] = await db
         .insert(gaugeIssues)
@@ -130,6 +149,9 @@ export const gaugeController = {
             lastCalibratedAt: data.calibrationDate,
             nextCalibrationDue: validUntil,
             certificateNo: data.certificateNo ?? null,
+            // Back from calibration
+            calibrationSentTo: null,
+            calibrationSentAt: null,
           })
           .where(eq(gauges.id, gaugeId))
         return calibration.id

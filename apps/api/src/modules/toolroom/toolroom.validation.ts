@@ -82,6 +82,7 @@ export const issueGaugeBody = z.object({
 })
 
 export const returnGaugeBody = z.object({ issueId: uuid })
+export const sendCalibrationBody = z.object({ sentTo: optText(255).optional(), date: optDate.optional() })
 
 /** validUntil defaults to calibrationDate + the gauge's calibration frequency on the server. */
 export const calibrateGaugeBody = z.object({

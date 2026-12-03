@@ -239,5 +239,5 @@ export const masterApi = {
     api.post(`/master/cutting-inserts/${id}/stock`, { delta, reason }).then((r) => r.data),
 }
 
-export type PhotoEntity = 'tool' | 'insert' | 'vendor'
+export type PhotoEntity = 'tool' | 'insert' | 'vendor' | 'gauge'
 export interface RecordPhoto { id: string; filePath: string; fileName: string | null; isMain: boolean; createdAt: string }

@@ -183,10 +183,18 @@ export const toolCols = {
 export const gaugeCols = {
   id: gauges.id, code: gauges.code, name: gauges.name, gaugeType: gauges.gaugeType, rangeMin: gauges.rangeMin,
   rangeMax: gauges.rangeMax, leastCount: gauges.leastCount, storageLocation: gauges.storageLocation,
-  serialNo: gauges.serialNo, make: gauges.make, rangeText: gauges.rangeText, price: gauges.price,
+  serialNo: gauges.serialNo, make: gauges.make, rangeText: gauges.rangeText, price: gauges.price, imageUrl: gauges.imageUrl,
+  calibrationSentTo: gauges.calibrationSentTo, calibrationSentAt: gauges.calibrationSentAt,
   calibrationFrequencyDays: gauges.calibrationFrequencyDays, lastCalibratedAt: gauges.lastCalibratedAt,
   nextCalibrationDue: gauges.nextCalibrationDue, certificateNo: gauges.certificateNo,
   calibrationStatus: gauges.calibrationStatus, isActive: gauges.isActive,
+}
+/** Read-only extras of an instrument's list / get: who has it now (an open issue), else it is in the store.
+ *  The outer id is written out in full: a single-table select drops the table name from column references. */
+export const gaugeHolderCols = {
+  heldBy: sql<string | null>`(select e.name from gauge_issues gi join employees e on e.id = gi.issued_to where gi.gauge_id = "gauges"."id" and gi.returned_at is null order by gi.issued_at desc limit 1)`,
+  heldSince: sql<string | null>`(select gi.issued_at from gauge_issues gi where gi.gauge_id = "gauges"."id" and gi.returned_at is null order by gi.issued_at desc limit 1)`,
+  openIssueId: sql<string | null>`(select gi.id from gauge_issues gi where gi.gauge_id = "gauges"."id" and gi.returned_at is null order by gi.issued_at desc limit 1)`,
 }
 
 export const shiftCols = {
