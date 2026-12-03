@@ -40,7 +40,10 @@ export const CUSTOM_TYPE_ICON = Wrench
 
 /** Older tools were typed by hand ("DRILL"): they belong to the card of the same name. */
 export const findToolType = (type?: string | null) => TOOL_TYPES.find((t) => t.label.toLowerCase() === type?.trim().toLowerCase())
-export const toolTypeLabel = (type?: string | null) => findToolType(type)?.label ?? type?.trim() ?? ''
+/** A tool can be of several types: kept as "Endmill, Drill" in the one field */
+export const splitToolTypes = (type?: string | null) =>
+  [...new Set((type ?? '').split(',').map((t) => findToolType(t)?.label ?? t.trim()).filter(Boolean))]
+export const toolTypeLabel = (type?: string | null) => splitToolTypes(type).join(', ')
 
 const requiredPositive = z.coerce.number({ invalid_type_error: 'Required' }).positive('Required: enter more than 0')
 
@@ -78,7 +81,7 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
   const costVisible = !editing || can('costing.view')
   const [adding, setAdding] = useState(false)
   const [newType, setNewType] = useState('')
-  const [extraType, setExtraType] = useState<string | null>(null)
+  const [extraTypes, setExtraTypes] = useState<string[]>([])
 
   const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<ToolFormData>({
     resolver: zodResolver(toolSchema(costVisible)),
@@ -128,25 +131,30 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
       toast({ title: 'Tool not saved', description: error?.response?.data?.message, variant: 'destructive' }),
   })
 
-  const chooseType = (label: string, consumable: boolean) => {
-    setValue('toolType', label, { shouldDirty: true, shouldValidate: true })
-    setValue('isConsumable', consumable, { shouldDirty: true })
+  const selected = splitToolTypes(v.toolType)
+  const setTypes = (list: string[]) => {
+    setValue('toolType', list.join(', '), { shouldDirty: true, shouldValidate: true })
+    // Wears out when any built-in type picked wears out (holder + endmill = charged); own types keep the tick box
+    const builtIns = list.map(findToolType).filter(Boolean)
+    if (builtIns.length) setValue('isConsumable', builtIns.some((t) => t!.consumable), { shouldDirty: true })
   }
+  /** Tick / untick one type — several can be ticked */
+  const toggleType = (label: string) =>
+    setTypes(selected.includes(label) ? selected.filter((t) => t !== label) : [...selected, label])
 
   const addType = () => {
-    const label = toolTypeLabel(newType)
+    const label = toolTypeLabel(newType.replace(/,/g, ' '))
     if (!label) return
-    const builtIn = findToolType(label)
-    if (!builtIn) setExtraType(label)
-    chooseType(label, builtIn?.consumable ?? true)
+    if (!findToolType(label)) setExtraTypes((x) => (x.includes(label) ? x : [...x, label]))
+    if (!selected.includes(label)) setTypes([...selected, label])
     setNewType('')
     setAdding(false)
   }
 
-  const customTypes = [...new Set([...typesInUse, ...(extraType ? [extraType] : []), ...(v.toolType ? [v.toolType] : [])])]
+  const customTypes = [...new Set([...typesInUse.flatMap(splitToolTypes), ...extraTypes, ...selected])]
     .filter((t) => !findToolType(t))
     .sort()
-  const isCustom = !!v.toolType && !findToolType(v.toolType)
+  const isCustom = selected.length > 0 && selected.every((t) => !findToolType(t))
 
   return (
     <form onSubmit={handleSubmit((d) => mutation.mutate(d))} className="space-y-4" noValidate>
@@ -203,10 +211,10 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
           </div>
         </FormSection>
 
-        <FormSection icon={Layers} title="Type" description="Optional — pick a type so operators can group their tools.">
+        <FormSection icon={Layers} title="Type" description="Optional — tick one or more types (a tool can be several).">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {TOOL_TYPES.map((t) => (
-              <TypeCard key={t.label} icon={t.icon} label={t.label} hint={t.hint} selected={v.toolType === t.label} onClick={() => chooseType(t.label, t.consumable)} />
+              <TypeCard key={t.label} icon={t.icon} label={t.label} hint={t.hint} selected={selected.includes(t.label)} onClick={() => toggleType(t.label)} />
             ))}
             {customTypes.map((label) => (
               <TypeCard
@@ -214,8 +222,8 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
                 icon={Tag}
                 label={label}
                 hint="Your own type"
-                selected={v.toolType === label}
-                onClick={() => chooseType(label, v.toolType === label ? v.isConsumable : true)}
+                selected={selected.includes(label)}
+                onClick={() => toggleType(label)}
               />
             ))}
             {editable && !adding && (
@@ -285,13 +293,15 @@ function TypeCard({ icon: Icon, label, hint, selected, onClick }: { icon: Lucide
   return (
     <button
       type="button"
-      aria-pressed={selected}
+      role="checkbox"
+      aria-checked={selected}
       onClick={onClick}
       className={cn(
         'flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 disabled:cursor-default',
         selected && 'border-primary bg-primary/5 ring-1 ring-primary',
       )}
     >
+      <Checkbox checked={selected} tabIndex={-1} aria-hidden className="pointer-events-none shrink-0" />
       <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted', selected && 'bg-primary/10 text-primary')}><Icon className="h-4 w-4" /></span>
       <span className="min-w-0">
         <span className="block truncate text-sm font-medium">{label}</span>

@@ -16,7 +16,7 @@ import { masterApi } from '@/lib/api'
 import { toolCostPerPiece } from '@/lib/toolCost'
 import { formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
-import { CUSTOM_TYPE_ICON, findToolType, ToolForm, toolTypeLabel } from './ToolForm'
+import { CUSTOM_TYPE_ICON, findToolType, splitToolTypes, ToolForm, toolTypeLabel } from './ToolForm'
 import type { Tool } from '@/types'
 
 type StatusFilter = 'active' | 'inactive' | 'all'
@@ -39,7 +39,7 @@ export default function Tools() {
   const tools = useMemo<Tool[]>(() => data?.items ?? [], [data])
 
   /** Every type in use: the built-in cards plus what was added, one entry however it was spelled */
-  const typesInUse = useMemo(() => [...new Set(tools.map((t) => toolTypeLabel(t.toolType)).filter(Boolean))].sort(), [tools])
+  const typesInUse = useMemo(() => [...new Set(tools.flatMap((t) => splitToolTypes(t.toolType)))].sort(), [tools])
 
   const del = usePermanentDelete<Tool>('tools')
   const [status, setStatus] = useState<StatusFilter>('active')
@@ -47,7 +47,7 @@ export default function Tools() {
 
   const rows = useMemo(() => tools.filter((t) =>
     (status === 'all' || (status === 'active') === t.isActive)
-    && (type === ALL_TYPES || toolTypeLabel(t.toolType) === type)), [tools, status, type])
+    && (type === ALL_TYPES || splitToolTypes(t.toolType).includes(type))), [tools, status, type])
 
   const header = (
     <PageHeader
@@ -83,7 +83,7 @@ export default function Tools() {
   const columns: ColumnDef<Tool>[] = [
     {
       id: 'photo', header: '', enableSorting: false, meta: { label: 'Photo' },
-      cell: ({ row }) => <RecordThumb photo={row.original.imageUrl} icon={findToolType(row.original.toolType)?.icon ?? CUSTOM_TYPE_ICON} />,
+      cell: ({ row }) => <RecordThumb photo={row.original.imageUrl} icon={findToolType(splitToolTypes(row.original.toolType)[0])?.icon ?? CUSTOM_TYPE_ICON} />,
     },
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Name' },
