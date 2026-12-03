@@ -8,7 +8,7 @@ import {
   Receipt, DollarSign, BarChart3, UserCog, Shield, ChevronDown,
   Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu,
   Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet, Monitor,
-  PanelLeftClose, PanelLeftOpen, ClipboardList, X, CalendarCheck, Undo2, Download,
+  PanelLeftClose, PanelLeftOpen, ClipboardList, X, CalendarCheck, Undo2, Download, History,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { storesApi } from '@/lib/api'
@@ -146,6 +146,7 @@ const navGroups: NavGroup[] = [
         label: 'Tool Room', icon: Wrench, module: 'toolroom',
         children: [
           { label: 'Tooling Stock',   href: '/toolroom/stock',    icon: Boxes,   module: 'toolroom' },
+          { label: 'Tooling Usage',   href: '/toolroom/usage',    icon: History, module: 'toolroom' },
           { label: 'Tool Crib',       href: '/toolroom/crib',     icon: Wrench,  module: 'toolroom' },
           { label: 'Instrument calibration', href: '/toolroom/gauges',   icon: Gauge,   module: 'toolroom' },
           { label: 'Fixture Assets',  href: '/toolroom/fixtures', icon: Hammer,  module: 'toolroom' },

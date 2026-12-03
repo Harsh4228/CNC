@@ -31,11 +31,11 @@ export const toolEventBody = z.object({
 }).strict()
 export type ToolEventInput = z.infer<typeof toolEventBody>
 
-interface Ctx { taskId: string; machineId: string | null; machineCode: string | null; lotNo: string; sequence: number; operationName: string; routingOperationId: string | null }
+interface Ctx { taskId: string; jobCardId: string; machineId: string | null; machineCode: string | null; lotNo: string; sequence: number; operationName: string; routingOperationId: string | null }
 
 const taskCtx = async (taskId: string): Promise<Ctx> => {
   const [t] = await db.select({
-    taskId: lotTasks.id, machineId: lotTasks.machineId, machineCode: machines.code, lotNo: productionLots.lotNo, sequence: lotTasks.sequence,
+    taskId: lotTasks.id, jobCardId: lotTasks.jobCardId, machineId: lotTasks.machineId, machineCode: machines.code, lotNo: productionLots.lotNo, sequence: lotTasks.sequence,
     operationName: operations.name, routingOperationId: jobCards.routingOperationId,
   }).from(lotTasks)
     .innerJoin(productionLots, eq(lotTasks.lotId, productionLots.id))
@@ -90,10 +90,10 @@ export const taskToolSeats = async (taskId: string) => {
 }
 
 /** One from stock; with none in the crib it is still fitted (noted) — the operator must not be stopped */
-const takeFromStock = async (tx: Tx, kind: 'tool' | 'insert', id: string, reason: string, userId: string, employeeId: string | null) => {
+const takeFromStock = async (tx: Tx, kind: 'tool' | 'insert', id: string, reason: string, userId: string, employeeId: string | null, jobCardId: string | null = null) => {
   const line = await lockLine(tx, kind, id)
   const fromCrib = line.qty > 0 ? 1 : 0
-  const r = await moveStock(tx, { kind, id, delta: -fromCrib, txnType: 'ISSUE', employeeId, userId, reason: fromCrib ? reason : `${reason} · none in the crib` })
+  const r = await moveStock(tx, { kind, id, delta: -fromCrib, txnType: 'ISSUE', employeeId, userId, jobCardId, reason: fromCrib ? reason : `${reason} · none in the crib` })
   return { code: r.code, balance: r.balance, fromCrib }
 }
 
@@ -110,7 +110,7 @@ export const recordToolEvent = async (taskId: string, input: ToolEventInput, use
     if (!tool) throw new AppError('Tool not found', 404)
 
     if (input.type === 'TOOL') {
-      const s = await takeFromStock(tx, 'tool', tool.id, `Tool change · ${where}${why ? ` · ${why}` : ''}`, userId, employeeId)
+      const s = await takeFromStock(tx, 'tool', tool.id, `Tool change · ${where}${why ? ` · ${why}` : ''}`, userId, employeeId, ctx.jobCardId)
       await tx.insert(machineToolEvents).values({
         type: 'TOOL', machineId: ctx.machineId!, taskId, toolId: tool.id, pocket, newFromStock: s.fromCrib, reason: why, employeeId, createdBy: userId,
       })
@@ -143,7 +143,7 @@ export const recordToolEvent = async (taskId: string, input: ToolEventInput, use
       await tx.update(machineInsertSeats).set({ removedAt: now, removedReason }).where(eq(machineInsertSeats.id, seat!.id))
       const [ins] = await tx.select({ corners: cuttingInserts.cuttingEdges, code: cuttingInserts.code }).from(cuttingInserts).where(eq(cuttingInserts.id, insertId)).limit(1)
       if (!ins) throw new AppError('Insert not found', 404)
-      const s = await takeFromStock(tx, 'insert', insertId, `${note} · ${where}`, userId, employeeId)
+      const s = await takeFromStock(tx, 'insert', insertId, `${note} · ${where}`, userId, employeeId, ctx.jobCardId)
       const [fresh] = await tx.insert(machineInsertSeats).values({
         machineId: ctx.machineId!, toolId: tool.id, pocket, seatNo, insertId, cornersTotal: Math.max(1, ins.corners), cornersUsed: 1, fittedBy: employeeId, fittedAt: now,
       }).returning()

@@ -13,6 +13,10 @@ export const toolroomApi = {
 
   // Tooling stock (tools and inserts)
   getToolingStock: () => api.get('/toolroom/stock').then((r) => r.data),
+  // Tooling usage: all movements, what is fitted on the machines, the operators' changes
+  getToolingMovements: (q: { from?: string; to?: string; kind?: string }) => api.get('/toolroom/usage/movements', { params: q }).then((r) => r.data),
+  getToolingOnMachines: () => api.get('/toolroom/usage/on-machines').then((r) => r.data),
+  getToolingChanges: (q: { from?: string; to?: string; kind?: string }) => api.get('/toolroom/usage/changes', { params: q }).then((r) => r.data),
   getToolingLedger: (kind: string, id: string) => api.get(`/toolroom/stock/${kind}/${id}/ledger`).then((r) => r.data),
   receiveTooling: (kind: string, id: string, data: unknown) => api.post(`/toolroom/stock/${kind}/${id}/receive`, data).then((r) => r.data),
   issueTooling: (kind: string, id: string, data: unknown) => api.post(`/toolroom/stock/${kind}/${id}/issue`, data).then((r) => r.data),
