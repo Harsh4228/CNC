@@ -290,7 +290,15 @@ export default function WorkOrderNew() {
       description={so ? `${so.soNo}${so.customer?.name ? ` · ${so.customer.name}` : ''}` : 'Create a work order and define its operations in one step.'}
       breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' }, { label: 'New' }]}
       backTo={presetSo ? `/sales/orders/${presetSo}` : '/production/work-orders'}
-      onSubmit={(e) => { e.preventDefault(); setShowErrors(true); if (valid) create.mutate() }}
+      onSubmit={(e) => {
+        e.preventDefault(); setShowErrors(true)
+        if (!valid) return
+        // More pieces than are free in stock (others already promised to work orders): ask before making it
+        const want = Number(qty) || 0
+        if (stock && stock.startFrom !== 'BAR' && want > stock.free
+          && !window.confirm(`Only ${stock.free} ${stock.unit} of ${stock.itemCode} are free in stock (${stock.committed} already promised to other work orders). Make a work order for ${want} anyway?`)) return
+        create.mutate()
+      }}
       saving={create.isPending}
       submitLabel="Create Work Order"
     >
@@ -361,6 +369,7 @@ export default function WorkOrderNew() {
                     ? (stock.ownStock ? `${stock.customerStock ?? 0} customer's + ${stock.ownStock} own` : "customer's stock")
                     : 'own stock'})</span>
                   {stock.committed > 0 && <span className="text-muted-foreground"> · {stock.committed} promised to other work orders, <b className={stock.free ? 'text-green-700' : 'text-destructive'}>{stock.free} free</b></span>}
+                  {Number(qty) > stock.free && <p className="mt-1 text-xs font-semibold text-destructive">{Number(qty)} pcs is more than the {stock.free} free — check that this work order is not made twice.</p>}
                   {!!stock.elsewhere && (
                     <p className="mt-1 text-xs text-amber-800">
                       {stock.elsewhere} {stock.unit} more of {stock.itemCode} are in stock but not counted here — they belong to another customer than this order's.
