@@ -13,6 +13,10 @@ export const toolroomApi = {
 
   // Tooling stock (tools and inserts)
   getToolingStock: () => api.get('/toolroom/stock').then((r) => r.data),
+  // Insert issue register
+  getInsertIssues: (q: { status?: string; from?: string; to?: string }) => api.get('/toolroom/insert-issues', { params: q }).then((r) => r.data),
+  returnInsertIssue: (id: string, data: { goodQty: number; scrapQty: number; receivedBy?: string | null; date?: string | null; notes?: string | null }) =>
+    api.post(`/toolroom/insert-issues/${id}/return`, data).then((r) => r.data),
   // Tooling usage: all movements, what is fitted on the machines, the operators' changes
   getToolingMovements: (q: { from?: string; to?: string; kind?: string }) => api.get('/toolroom/usage/movements', { params: q }).then((r) => r.data),
   getToolingOnMachines: () => api.get('/toolroom/usage/on-machines').then((r) => r.data),

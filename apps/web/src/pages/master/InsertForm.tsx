@@ -18,23 +18,25 @@ import { masterApi } from '@/lib/api'
 import type { CuttingInsert } from '@/types'
 import { ToolingStockPanel } from '@/components/toolroom/ToolingStockPanel'
 
-const requiredPositive = z.coerce.number({ invalid_type_error: 'Required' }).positive('Required: enter more than 0')
-
 /** A role that cannot see costs does not get the insert's cost, so it cannot be asked to fill it in when editing. */
-const insertSchema = (costVisible: boolean) => z.object({
+const blank = (v: unknown) => (v === '' || v === null || v === undefined ? undefined : v)
+// Only the code is needed (old stock is often written up without a price or nose radius); the rest can come later
+const insertSchema = (_costVisible: boolean) => z.object({
   code: z.string().trim().min(1, 'Required').max(100),
-  name: z.string().trim().min(1, 'Required').max(255),
-  make: z.string().trim().min(1, 'Required').max(100),
-  grade: z.string().trim().min(1, 'Required').max(100),
-  notes: z.string().trim().min(1, 'Required').max(5000),
-  cuttingEdges: z.coerce.number({ invalid_type_error: 'Required' }).int('Whole number').min(1, 'Required: at least 1').max(16, '16 at most'),
-  pricePerInsert: requiredPositive.optional(),
-  cornerRadiusMm: requiredPositive,
-  minStockQty: z.coerce.number().int('Whole number').min(0, 'Cannot be negative').optional(),
+  name: z.string().trim().max(255).optional(),
+  size: z.string().trim().max(50).optional(),
+  material: z.string().trim().max(100).optional(),
+  make: z.string().trim().max(100).optional(),
+  grade: z.string().trim().max(100).optional(),
+  notes: z.string().trim().max(5000).optional(),
+  cuttingEdges: z.preprocess(blank, z.coerce.number({ invalid_type_error: 'Enter a number' }).int('Whole number').min(1, 'At least 1').max(16, '16 at most').optional()),
+  pricePerInsert: z.preprocess(blank, z.coerce.number({ invalid_type_error: 'Enter a number' }).min(0).optional()),
+  cornerRadiusMm: z.preprocess(blank, z.coerce.number({ invalid_type_error: 'Enter a number' }).positive('More than 0').optional()),
+  minStockQty: z.preprocess(blank, z.coerce.number().int('Whole number').min(0, 'Cannot be negative').optional()),
   isActive: z.boolean(),
-}).superRefine((d, ctx) => {
-  if (costVisible && d.pricePerInsert === undefined) ctx.addIssue({ code: 'custom', path: ['pricePerInsert'], message: 'Required' })
 })
+/** What the insert cuts, as the crib writes it */
+const MATERIALS = ['MS', 'SS', 'CI', 'Aluminium', 'Mix', 'Finishing']
 type InsertFormData = z.infer<ReturnType<typeof insertSchema>>
 
 const adjustSchema = z.object({
@@ -60,6 +62,8 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
     defaultValues: editing ? {
       code: editing.code,
       name: editing.name,
+      size: editing.size ?? '',
+      material: editing.material ?? '',
       make: editing.make ?? '',
       grade: editing.grade ?? '',
       notes: editing.notes ?? '',
@@ -68,7 +72,7 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
       cornerRadiusMm: positiveOrUndefined(editing.cornerRadiusMm),
       minStockQty: editing.minStockQty,
       isActive: editing.isActive,
-    } : { cuttingEdges: 1, isActive: true },
+    } : { isActive: true },
   })
   const isActive = watch('isActive')
 
@@ -108,21 +112,34 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
       {/* Fields beside the photos (photos on top on a phone) */}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <fieldset disabled={!editable} className="min-w-0 space-y-4">
-        <FormSection icon={Layers} title="Identity" description="Insert code, name, make and grade.">
+        <FormSection icon={Layers} title="Identity" description="Only the code is needed — the rest can be filled in later.">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <FormField label="Insert code" required hint="e.g. Acpl-0022, TNMG-160408" error={errors.code?.message}>
+            <FormField label="Insert code" required hint="One per insert you stock, e.g. TNMG 160404 MS DESKAR" error={errors.code?.message}>
               <Input {...register('code')} className="font-mono" autoFocus={!editing} />
             </FormField>
-            <FormField label="Insert name" required hint="e.g. tnmg-16" error={errors.name?.message}>
-              <Input {...register('name')} />
+            <FormField label="Size" hint="As written: 160404, 09T308, 400" error={errors.size?.message}>
+              <Input {...register('size')} className="font-mono" />
             </FormField>
-            <FormField label="Make / Brand" required hint="e.g. Iscar, Sandvik, Kennametal" error={errors.make?.message}>
+            <FormField label="Material (what it cuts)" hint="Pick or type: MS, SS, CI…" error={errors.material?.message}>
+              <Input {...register('material')} list="insert-materials" />
+              <datalist id="insert-materials">{MATERIALS.map((m) => <option key={m} value={m} />)}</datalist>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {MATERIALS.map((m) => (
+                  <button key={m} type="button" onClick={() => setValue('material', m, { shouldDirty: true })}
+                    className={`rounded-full border px-2 py-0.5 text-xs ${watch('material') === m ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted'}`}>{m}</button>
+                ))}
+              </div>
+            </FormField>
+            <FormField label="Company / make" hint="e.g. DESKAR, Sumitomo, CERATIZIT" error={errors.make?.message}>
               <Input {...register('make')} />
             </FormField>
-            <FormField label="Grade" required hint="e.g. Pa315, GC4325, IC907" error={errors.grade?.message}>
+            <FormField label="Insert name" hint="Blank = code + size + material" error={errors.name?.message}>
+              <Input {...register('name')} />
+            </FormField>
+            <FormField label="Grade" hint="e.g. Pa315, GC4325, IC907" error={errors.grade?.message}>
               <Input {...register('grade')} />
             </FormField>
-            <FormField label="Description" required hint="e.g. 0.4 nose radius, roughing" error={errors.notes?.message} className="md:col-span-2">
+            <FormField label="Description" hint="e.g. 0.4 nose radius, roughing" error={errors.notes?.message} className="md:col-span-2">
               <Input {...register('notes')} />
             </FormField>
           </div>
@@ -131,14 +148,14 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
         <FormSection icon={CircleDot} title="Cost & Corners" description="Cost of one insert and its usable corners.">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {costVisible && (
-              <FormField label="Cost per insert (₹)" required hint="Cost of one physical insert" error={errors.pricePerInsert?.message}>
+              <FormField label="Cost per insert (₹)" hint="Cost of one insert. Blank = not known yet" error={errors.pricePerInsert?.message}>
                 <Input {...register('pricePerInsert')} type="number" min="0" step="0.01" />
               </FormField>
             )}
-            <FormField label="Corners per insert" required hint="Usable cutting corners (edges), e.g. 6 for TNMG" error={errors.cuttingEdges?.message}>
+            <FormField label="Corners per insert" hint="Usable cutting corners (edges), e.g. 6 for TNMG. Blank = 4" error={errors.cuttingEdges?.message}>
               <Input {...register('cuttingEdges')} type="number" min="1" max="16" step="1" />
             </FormField>
-            <FormField label="Nose radius (mm)" required hint="e.g. 0.4, 0.8" error={errors.cornerRadiusMm?.message}>
+            <FormField label="Nose radius (mm)" hint="e.g. 0.4, 0.8" error={errors.cornerRadiusMm?.message}>
               <Input {...register('cornerRadiusMm')} type="number" min="0" step="0.01" />
             </FormField>
           </div>

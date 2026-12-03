@@ -1,5 +1,5 @@
 // Run: bun test tests/toolInsertMasters.test.ts   (from apps/api)
-// Tools and Cutting Inserts: every field of the two forms is mandatory; tools have no cutting edges.
+// Tools and Cutting Inserts: only the code (and for tools the cost) is mandatory; tools have no cutting edges.
 import { test, expect, describe } from 'bun:test'
 import { createToolSchema, updateToolSchema, createInsertSchema, updateInsertSchema, adjustInsertStockSchema } from '../src/modules/master/master.validation'
 
@@ -56,13 +56,19 @@ describe('cutting insert master', () => {
     expect(d.pricePerInsert).toBe('3.5')
   })
 
-  for (const field of Object.keys(insert) as (keyof typeof insert)[]) {
-    test(`${field} is mandatory`, () => {
-      expect(createInsertSchema.safeParse({ ...insert, [field]: '' }).success).toBe(false)
-      const { [field]: _gone, ...rest } = insert
-      expect(createInsertSchema.safeParse(rest).success).toBe(false)
-    })
-  }
+  // Only the code is needed: old stock is often written up without a price, grade or nose radius
+  test('code is mandatory', () => {
+    expect(createInsertSchema.safeParse({ ...insert, code: '' }).success).toBe(false)
+    const { code: _gone, ...rest } = insert
+    expect(createInsertSchema.safeParse(rest).success).toBe(false)
+  })
+
+  test('code alone makes an insert; its name is built from code, size and material', () => {
+    const d = createInsertSchema.parse({ code: 'TNMG', size: '160404', material: 'MS', make: 'DESKAR' })
+    expect(d.name).toBe('TNMG 160404 MS')
+    expect(d.pricePerInsert).toBeUndefined()
+    expect(createInsertSchema.parse({ code: 'X1', grade: '', cornerRadiusMm: '' }).grade).toBeNull()
+  })
 
   test('edges are a whole number from 1 to 16', () => {
     for (const bad of ['0', '17', '2.5']) expect(createInsertSchema.safeParse({ ...insert, cuttingEdges: bad }).success).toBe(false)
@@ -77,7 +83,8 @@ describe('cutting insert master', () => {
 
   test('an update may send only what changed', () => {
     expect(updateInsertSchema.safeParse({ isActive: false }).success).toBe(true)
-    expect(updateInsertSchema.safeParse({ grade: '' }).success).toBe(false)
+    expect(updateInsertSchema.safeParse({ grade: '' }).success).toBe(true)
+    expect(updateInsertSchema.safeParse({ code: '' }).success).toBe(false)
   })
 
   test('a stock change needs a non-zero whole number and a reason', () => {

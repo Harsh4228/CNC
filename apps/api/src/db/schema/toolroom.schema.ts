@@ -53,6 +53,29 @@ export const toolIssues = pgTable('tool_issues', {
   conditionOnReturn: varchar('condition_on_return', { length: 100 }),
 })
 
+/**
+ * Insert issue register (the crib's book): inserts handed to a person, and what came back later — good ones (back on
+ * the shelf) and used ones handed in for scrap. Open while issued > good back + scrap back.
+ */
+export const insertIssues = pgTable('insert_issues', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  insertId: uuid('insert_id').notNull().references(() => cuttingInserts.id),
+  issuedTo: uuid('issued_to').notNull().references(() => employees.id),
+  qty: integer('qty').notNull(),
+  issuedAt: timestamp('issued_at').notNull().defaultNow(),
+  jobCardId: uuid('job_card_id').references(() => jobCards.id),
+  notes: text('notes'),
+  goodReturned: integer('good_returned').notNull().default(0),
+  scrapReturned: integer('scrap_returned').notNull().default(0),
+  returnedAt: timestamp('returned_at'),
+  receivedBy: uuid('received_by').references(() => employees.id),
+  returnNotes: text('return_notes'),
+  createdBy: uuid('created_by'),
+}, (t) => ({
+  insertIdx: index('insert_issues_insert_idx').on(t.insertId, t.issuedAt),
+  personIdx: index('insert_issues_person_idx').on(t.issuedTo),
+}))
+
 export const gaugeIssues = pgTable('gauge_issues', {
   id: uuid('id').primaryKey().defaultRandom(),
   gaugeId: uuid('gauge_id').notNull().references(() => gauges.id),

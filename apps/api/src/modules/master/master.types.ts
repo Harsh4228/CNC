@@ -203,7 +203,7 @@ export const cuttingInsertCols = {
   id: cuttingInserts.id, code: cuttingInserts.code, name: cuttingInserts.name,
   shape: cuttingInserts.shape, inscribedCircleMm: cuttingInserts.inscribedCircleMm,
   thicknessMm: cuttingInserts.thicknessMm, cornerRadiusMm: cuttingInserts.cornerRadiusMm,
-  cuttingEdges: cuttingInserts.cuttingEdges, grade: cuttingInserts.grade, make: cuttingInserts.make, imageUrl: cuttingInserts.imageUrl,
+  cuttingEdges: cuttingInserts.cuttingEdges, size: cuttingInserts.size, grade: cuttingInserts.grade, make: cuttingInserts.make, imageUrl: cuttingInserts.imageUrl,
   maxStockQty: cuttingInserts.maxStockQty, storageLocation: cuttingInserts.storageLocation,
   coating: cuttingInserts.coating, material: cuttingInserts.material,
   vendorId: cuttingInserts.vendorId, pricePerInsert: cuttingInserts.pricePerInsert,

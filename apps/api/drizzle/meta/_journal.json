@@ -624,6 +624,13 @@
       "when": 1796294643766,
       "tag": "0088_instrument_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796297288152,
+      "tag": "0089_insert_issue_register",
+      "breakpoints": true
     }
   ]
 }

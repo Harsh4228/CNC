@@ -276,6 +276,7 @@ export const appRoutes: RouteObject[] = [
 
     // ── Tool Room ──────────────────────────────────────────────────
     { path: 'toolroom/stock',    element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/ToolingStock'))}</ProtectedRoute> },
+    { path: 'toolroom/insert-issues', element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/InsertIssues'))}</ProtectedRoute> },
     { path: 'toolroom/usage',    element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/ToolingUsage'))}</ProtectedRoute> },
     { path: 'toolroom/crib',     element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/ToolCrib'))}</ProtectedRoute> },
     { path: 'toolroom/gauges',   element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/GaugeCalibration'))}</ProtectedRoute> },

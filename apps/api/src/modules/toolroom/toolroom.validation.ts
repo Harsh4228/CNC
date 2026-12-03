@@ -42,6 +42,9 @@ export const returnToolBody = returnToolIssueBody.extend({ issueId: uuid })
 export const toolingParams = z.object({ kind: z.enum(['tool', 'insert']), id: uuid })
 export const receiveToolingBody = z.object({
   qty: qty(1),
+  /** The person who received / bought it */
+  receivedBy: optUuid.optional(),
+  date: optDate.optional(),
   vendorId: optUuid.optional(),
   challanNo: optText(100).optional(),
   unitPrice: optNum.optional(),
@@ -49,6 +52,7 @@ export const receiveToolingBody = z.object({
 })
 export const issueToolingBody = z.object({
   qty: qty(1),
+  date: optDate.optional(),
   issuedTo: uuid,
   jobCardId: optUuid.optional(),
   notes: optText(1000).optional(),
@@ -96,6 +100,21 @@ export const listGaugeIssuesQuery = listQueryWith({
 })
 
 export const listCalibrationLogsQuery = listQueryWith({ gaugeId: optQueryUuid })
+
+// ── Insert issue register ────────────────────────────────────────────────────
+export const listInsertIssuesQuery = z.object({
+  status: optEnum(['open', 'closed']),
+  from: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.date().optional()),
+  to: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.date().optional()),
+})
+/** Back from the person: good ones go back on the shelf, used ones are handed in for scrap */
+export const returnInsertIssueBody = z.object({
+  goodQty: z.coerce.number().int().min(0).max(100_000),
+  scrapQty: z.coerce.number().int().min(0).max(100_000),
+  receivedBy: optUuid.optional(),
+  date: optDate.optional(),
+  notes: optText(1000).optional(),
+}).refine(b => b.goodQty + b.scrapQty > 0, { message: 'Enter how many came back', path: ['goodQty'] })
 
 // ── Fixture assets ───────────────────────────────────────────────────────────
 export const listFixturesQuery = listQueryWith({

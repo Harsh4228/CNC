@@ -6,6 +6,7 @@ import { success } from '@/utils/response'
 import { canSeeCosts } from '@/utils/visibility'
 import { isLow, moveStock, reorderQty, type ToolingKind } from '../toolingStock'
 import { issueTool } from '../toolIssue'
+import { issueInsert } from '../insertIssues'
 
 const kindOf = (req: Request) => req.params.kind as ToolingKind
 // Written out in full: in a single-table select Drizzle drops the table name from column references, so the
@@ -64,9 +65,10 @@ export const toolingStockController = {
 
   receive: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { qty, vendorId, challanNo, unitPrice, notes } = req.body
+      const { qty, vendorId, challanNo, unitPrice, notes, receivedBy, date } = req.body
       const moved = await db.transaction(tx => moveStock(tx, {
         kind: kindOf(req), id: req.params.id, delta: qty, txnType: 'RECEIPT', vendorId, challanNo, unitPrice, reason: notes, userId: req.user?.userId,
+        employeeId: receivedBy ?? null, at: date ?? null,
       }))
       success(res, moved, `Received ${qty} of ${moved.code}`)
     } catch (err) { next(err) }
@@ -75,13 +77,14 @@ export const toolingStockController = {
   /** To an operator (and job). A reusable tool stays out until it is returned; anything else is used up. */
   issue: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { qty, issuedTo, jobCardId, notes } = req.body
+      const { qty, issuedTo, jobCardId, notes, date } = req.body
       if (kindOf(req) === 'tool') {
         const issue = await issueTool(req.params.id, jobCardId, issuedTo, qty, req.user?.userId, notes)
         return success(res, issue, 'Tool issued')
       }
-      const moved = await db.transaction(tx => moveStock(tx, {
-        kind: 'insert', id: req.params.id, delta: -qty, txnType: 'ISSUE', jobCardId, employeeId: issuedTo, reason: notes, userId: req.user?.userId,
+      // Inserts: off the shelf, and a line in the issue register until the person hands them back (good or for scrap)
+      const moved = await db.transaction(tx => issueInsert(tx, {
+        insertId: req.params.id, qty, issuedTo, jobCardId: jobCardId ?? null, notes: notes ?? null, at: date ?? null, userId: req.user?.userId ?? null,
       }))
       success(res, moved, `Issued ${qty} of ${moved.code}`)
     } catch (err) { next(err) }

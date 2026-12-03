@@ -52,6 +52,8 @@ interface LedgerRow {
   employeeName: string | null
   vendorName: string | null
 }
+/** Today as yyyy-mm-dd in local time (a date box's value) */
+const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10) }
 type Action = 'receive' | 'issue' | 'count' | 'scrap' | 'settings' | 'history'
 
 const TXN_LABEL: Record<string, string> = {
@@ -192,11 +194,19 @@ function Dialog({ row, title, onClose, action, disabled, onSave, children }: {
 }
 
 export function ReceiveDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
-  const [f, setF] = useState({ qty: '', vendorId: '', challanNo: '', unitPrice: '', notes: '' })
-  const save = useStockAction(`Received ${f.qty} of ${row.code}`, onClose, () => toolroomApi.receiveTooling(row.kind, row.id, { ...f, vendorId: f.vendorId || null }))
+  const [f, setF] = useState({ qty: '', vendorId: '', challanNo: '', unitPrice: '', notes: '', receivedBy: '', date: today() })
+  const save = useStockAction(`Received ${f.qty} of ${row.code}`, onClose, () => toolroomApi.receiveTooling(row.kind, row.id, {
+    ...f, vendorId: f.vendorId || null, receivedBy: f.receivedBy || null, date: f.date || null,
+  }))
   return (
     <Dialog row={row} title="Receive" action="Receive" onClose={onClose} disabled={save.isPending || !(Number(f.qty) >= 1)} onSave={() => save.mutate()}>
-      <FormField label="Quantity" required><Input aria-label="Quantity received" type="number" min="1" step="1" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></FormField>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <FormField label="Quantity" required><Input aria-label="Quantity received" type="number" min="1" step="1" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></FormField>
+        <FormField label="Date" hint="When it came in"><Input aria-label="Date received" type="date" max={today()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></FormField>
+      </div>
+      <FormField label="Received / bought by" hint="The person who brought it in">
+        <EmployeeCombobox value={f.receivedBy} onChange={(v) => setF({ ...f, receivedBy: v })} placeholder="Pick the person" />
+      </FormField>
       <FormField label="Vendor"><VendorCombobox addNew value={f.vendorId} onChange={(v: string) => setF({ ...f, vendorId: v })} /></FormField>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <FormField label="Challan No."><Input value={f.challanNo} onChange={(e) => setF({ ...f, challanNo: e.target.value })} /></FormField>
@@ -210,13 +220,15 @@ export function ReceiveDialog({ row, onClose }: { row: StockRow; onClose: () => 
 }
 
 export function IssueDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
-  const [f, setF] = useState({ qty: '1', issuedTo: '', jobCardId: '', notes: '' })
-  const save = useStockAction(`Issued ${f.qty} of ${row.code}`, onClose, () => toolroomApi.issueTooling(row.kind, row.id, { ...f, jobCardId: f.jobCardId || null }))
+  const [f, setF] = useState({ qty: '1', issuedTo: '', jobCardId: '', notes: '', date: today() })
+  const save = useStockAction(`Issued ${f.qty} of ${row.code}`, onClose, () => toolroomApi.issueTooling(row.kind, row.id, { ...f, jobCardId: f.jobCardId || null, date: f.date || null }))
   const qty = Number(f.qty)
   return (
     <Dialog row={row} title="Issue" action="Issue" onClose={onClose} disabled={save.isPending || !(qty >= 1) || qty > row.qty || !f.issuedTo} onSave={() => save.mutate()}>
       <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-        {row.kind === 'tool' && !row.isConsumable ? 'A reusable tool: it stays out until it is returned under Tool Crib → Issued.' : 'Used up when issued: it does not come back to stock.'}
+        {row.kind === 'tool' && !row.isConsumable ? 'A reusable tool: it stays out until it is returned under Tool Crib → Issued.'
+          : row.kind === 'insert' ? 'Goes into the Insert issue register: when the person hands inserts back (good ones, or used ones for scrap), book it there.'
+          : 'Used up when issued: it does not come back to stock.'}
       </p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <FormField label="Quantity" required hint={qty > row.qty ? `Only ${row.qty} in stock` : undefined}><Input aria-label="Quantity issued" type="number" min="1" max={row.qty} step="1" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></FormField>
@@ -224,6 +236,7 @@ export function IssueDialog({ row, onClose }: { row: StockRow; onClose: () => vo
           <EmployeeCombobox addNew value={f.issuedTo} onChange={(v) => setF({ ...f, issuedTo: v })} placeholder="Pick the operator" />
         </FormField>
       </div>
+      {row.kind === 'insert' && <FormField label="Date" hint="When it was issued"><Input aria-label="Date issued" type="date" max={today()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></FormField>}
       <FormField label="Job card" hint="Ties the tooling to a job"><JobCardCombobox value={f.jobCardId} onChange={(v) => setF({ ...f, jobCardId: v })} /></FormField>
       <FormField label="Notes"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></FormField>
     </Dialog>

@@ -7,10 +7,12 @@ import {
   listToolsQuery, issueToolBody, returnToolBody, createToolIssueBody, returnToolIssueBody, listToolIssuesQuery,
   listGaugesQuery, issueGaugeBody, returnGaugeBody, calibrateGaugeBody, listGaugeIssuesQuery, listCalibrationLogsQuery,
   listFixturesQuery, createFixtureBody, updateFixtureBody, fixtureMaintenanceBody,
+  listInsertIssuesQuery, returnInsertIssueBody,
 } from './toolroom.validation'
 import { toolController as tool } from './controllers/tool.controller'
 import { toolingStockController as toolingStock } from './controllers/toolingStock.controller'
 import { toolingUsageController as toolingUsage, usageQuery } from './toolingUsage'
+import { insertIssueController as insertIssue } from './insertIssues'
 import { toolIssueController as toolIssue } from './controllers/toolIssue.controller'
 import { gaugeController as gauge } from './controllers/gauge.controller'
 import { gaugeIssueController as gaugeIssue } from './controllers/gaugeIssue.controller'
@@ -31,6 +33,9 @@ router.post('/tools/:id/return', TOOLROOM, validate({ params: idParams, body: re
 router.get('/tools/:id/usage-history', TOOLROOM_READ, validate({ params: idParams }), tool.getUsageHistory)
 
 // Tooling stock: one list of tools and inserts, and every movement of them
+// Insert issue register: who holds inserts, and the good / used ones handed back
+router.get('/insert-issues', TOOLROOM_READ, validate({ query: listInsertIssuesQuery }), insertIssue.list)
+router.post('/insert-issues/:id/return', TOOLROOM, validate({ params: idParams, body: returnInsertIssueBody }), insertIssue.return)
 // Tooling usage: all movements, what is on the machines, the operators' changes (read only)
 router.get('/usage/movements', TOOLROOM_READ, validate({ query: usageQuery }), toolingUsage.movements)
 router.get('/usage/on-machines', TOOLROOM_READ, validate({ query: emptyObject }), toolingUsage.onMachines)

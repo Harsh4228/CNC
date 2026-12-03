@@ -515,6 +515,8 @@ export const cuttingInserts = pgTable('cutting_inserts', {
   thicknessMm: numeric('thickness_mm', { precision: 6, scale: 2 }),
   cornerRadiusMm: numeric('corner_radius_mm', { precision: 6, scale: 2 }),   // "Nose radius" on the screen
   cuttingEdges: integer('cutting_edges').notNull().default(4),
+  // Size as the crib writes it: "160404", "09T308", "400" (the name carries the family: TNMG, APMT, MGMN)
+  size: varchar('size', { length: 50 }),
   make: varchar('make', { length: 100 }),            // e.g. Iscar, Sandvik
   imageUrl: varchar('image_url', { length: 500 }),
   grade: varchar('grade', { length: 100 }),          // e.g. P25, K20, M10

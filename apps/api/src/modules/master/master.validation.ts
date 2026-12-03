@@ -414,23 +414,34 @@ export const createToolSchema = z.object(toolFields)
 export const updateToolSchema = z.object({ ...toolFields, lifeUnit: z.enum(toolLifeUnitEnum.enumValues) }).partial()
 
 // ── CUTTING INSERTS ──────────────────────────────────────────────────────────
+// Only the code must be filled in: old stock is often written up without a price, grade or nose radius
+const blankToUndef = (v: unknown) => (isBlank(v) ? undefined : v)
 const insertFields = {
   code: reqText(100),
-  name: reqText(255),
-  make: reqText(100),
-  grade: reqText(100),
-  notes: reqText(5000),
-  cuttingEdges: z.preprocess(
-    v => (isBlank(v) ? undefined : Number(v)),
-    z.number({ required_error: 'Required', invalid_type_error: 'Enter a number' }).int('Whole number').min(1).max(16),
-  ),
-  pricePerInsert: reqPositive,
-  cornerRadiusMm: reqPositive,
+  name: optText(255),
+  make: optText(100),
+  grade: optText(100),
+  /** Size as written: 160404, 09T308, 400 */
+  size: optText(50),
+  /** What it cuts: SS, MS, CI, Aluminium, Mix, Finishing */
+  material: optText(100),
+  notes: optText(5000),
+  cuttingEdges: z.preprocess(blankToUndef,
+    z.coerce.number({ invalid_type_error: 'Enter a number' }).int('Whole number').min(1).max(16).optional()),
+  pricePerInsert: z.preprocess(blankToUndef, z.coerce.number({ invalid_type_error: 'Enter a number' }).min(0).transform(String).optional()),
+  cornerRadiusMm: optNum,
   minStockQty: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(0).optional()),
   isActive: bool.optional(),
 }
+/** No name: "TNMG 160404 SS" from the code's parts, else the code */
 export const createInsertSchema = z.object(insertFields)
-export const updateInsertSchema = z.object(insertFields).partial()
+  .transform(d => ({ ...d, name: d.name || [d.code, d.size, d.material].filter(Boolean).join(' ') }))
+/** Name emptied on an edit: keeps the one it has */
+export const updateInsertSchema = z.object(insertFields).partial().transform(d => {
+  if (d.name !== null) return d
+  const { name: _n, ...rest } = d
+  return rest
+})
 export const adjustInsertStockSchema = z.object({
   delta: z.coerce.number().int().refine(v => v !== 0, 'Must not be zero'),
   reason: reqText(255),

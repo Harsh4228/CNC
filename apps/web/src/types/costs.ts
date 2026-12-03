@@ -62,6 +62,8 @@ export interface CuttingInsert {
   thicknessMm?: string | null
   cornerRadiusMm?: string | null
   cuttingEdges: number
+  /** Size as written: 160404, 09T308 */
+  size?: string | null
   grade?: string | null
   make?: string | null
   imageUrl?: string | null

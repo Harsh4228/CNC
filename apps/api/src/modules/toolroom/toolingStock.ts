@@ -51,6 +51,8 @@ export interface Movement {
   unitPrice?: string | null
   reason?: string | null
   userId?: string | null
+  /** When it happened, if not now (a purchase or issue written up later) */
+  at?: Date | null
 }
 
 /** Call inside a transaction: the row stays locked until it commits. */
@@ -75,6 +77,7 @@ export const moveStock = async (tx: Tx, m: Movement) => {
     unitPrice: m.unitPrice ?? null,
     reason: m.reason ?? null,
     createdBy: m.userId ?? null,
+    ...(m.at ? { createdAt: m.at } : {}),
   })
   return { code: line.code, balance }
 }
