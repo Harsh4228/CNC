@@ -321,17 +321,17 @@ export default function OperatorHome() {
 
       {/* ── CHOICE: continue the running job, or new work ── */}
       {view === 'choose' && firstRunning && (
-        <div className="grid flex-1 grid-cols-1 gap-4 p-4 md:grid-cols-2 md:p-5">
+        <div className="grid grid-cols-1 content-start gap-4 p-4 md:grid-cols-2 md:p-5">
           <button
             type="button"
             onClick={continueJob}
-            className="group flex min-h-[18rem] flex-col rounded-3xl bg-primary p-8 text-left text-primary-foreground shadow-lg transition-all hover:brightness-110 active:scale-[0.99] md:min-h-[26rem] md:p-10">
-            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-white/10 md:h-24 md:w-24">
-              <RefreshCw className="h-10 w-10 md:h-12 md:w-12" />
+            className="group flex min-h-[12rem] flex-col rounded-2xl bg-primary p-6 text-left text-primary-foreground shadow-lg transition-all hover:brightness-110 active:scale-[0.99] md:min-h-[14rem]">
+            <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white/10">
+              <RefreshCw className="h-7 w-7" />
             </div>
-            <p className="mt-auto pt-8 text-4xl font-bold tracking-tight md:text-5xl">{t('home.continueJob')} <kbd className="ml-1 hidden rounded border border-white/30 px-1.5 align-middle text-sm font-semibold opacity-70 md:inline">C</kbd></p>
-            <p className="mt-2 text-lg text-primary-foreground/70">{t('home.continueJobHint')}</p>
-            <div className="mt-8 flex items-center gap-3 border-t border-white/15 pt-5">
+            <p className="mt-auto pt-4 text-3xl font-bold tracking-tight">{t('home.continueJob')} <kbd className="ml-1 hidden rounded border border-white/30 px-1.5 align-middle text-sm font-semibold opacity-70 md:inline">C</kbd></p>
+            <p className="mt-1 text-base text-primary-foreground/70">{t('home.continueJobHint')}</p>
+            <div className="mt-4 flex items-center gap-3 border-t border-white/15 pt-3">
               <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', firstRunning.status === 'IN_PROGRESS' ? 'animate-pulse bg-emerald-400' : 'bg-amber-400')} />
               <span className="min-w-0 flex-1 truncate text-sm text-primary-foreground/80">
                 {runningHere.length > 1
@@ -347,15 +347,15 @@ export default function OperatorHome() {
           <button
             type="button"
             onClick={() => { setSearch(''); setMode('new') }}
-            className="group flex min-h-[18rem] flex-col rounded-3xl border-2 border-border bg-card p-8 text-left text-foreground shadow-sm transition-all hover:border-primary/40 hover:bg-secondary active:scale-[0.99] md:min-h-[26rem] md:p-10">
-            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary/10 md:h-24 md:w-24">
+            className="group flex min-h-[12rem] flex-col rounded-2xl border-2 border-border bg-card p-6 text-left text-foreground shadow-sm transition-all hover:border-primary/40 hover:bg-secondary active:scale-[0.99] md:min-h-[14rem]">
+            <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10">
               <Plus className="h-10 w-10 text-primary md:h-12 md:w-12" />
             </div>
-            <p className="mt-auto pt-8 text-4xl font-bold tracking-tight md:text-5xl">{t('home.newWork')} <kbd className="ml-1 hidden rounded border px-1.5 align-middle text-sm font-semibold text-muted-foreground md:inline">N</kbd></p>
-            <p className="mt-2 text-lg text-muted-foreground">
+            <p className="mt-auto pt-4 text-3xl font-bold tracking-tight">{t('home.newWork')} <kbd className="ml-1 hidden rounded border px-1.5 align-middle text-sm font-semibold text-muted-foreground md:inline">N</kbd></p>
+            <p className="mt-1 text-base text-muted-foreground">
               {machineLabel ? t('home.newWorkHintFor', { machine: machineLabel }) : t('home.newWorkHint')}
             </p>
-            <div className="mt-8 flex items-center gap-3 border-t border-border pt-5">
+            <div className="mt-4 flex items-center gap-3 border-t border-border pt-3">
               <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
                 {newWorkCount > 0 ? t.p('home.cardsReady', newWorkCount) : t('home.noCardsWaiting')}
               </span>
