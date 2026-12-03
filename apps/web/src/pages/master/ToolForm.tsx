@@ -127,7 +127,8 @@ export function ToolForm({ editing, typesInUse, typeUsers = {} }: { editing: Too
       toast(failed
         ? { title: 'Tool created', description: `${failed} photo${failed === 1 ? '' : 's'} could not be uploaded — add again on this page.`, variant: 'destructive' }
         : { title: editing ? 'Tool saved' : 'Tool created' })
-      if (!editing) navigate(`/master/tools/${saved.id}/edit`)
+      // Saved: back to the list (photos and opening stock were already saved with it)
+      navigate('/master/tools')
     },
     onError: (error: { response?: { data?: { message?: string } } }) =>
       toast({ title: 'Tool not saved', description: error?.response?.data?.message, variant: 'destructive' }),

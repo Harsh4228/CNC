@@ -88,7 +88,8 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
       toast(failed
         ? { title: 'Insert created', description: `${failed} photo${failed === 1 ? '' : 's'} could not be uploaded — add again on this page.`, variant: 'destructive' }
         : { title: editing ? 'Insert saved' : 'Insert created' })
-      if (!editing) navigate(`/master/cutting-inserts/${saved.id}/edit`)
+      // Saved: back to the list (photos chosen before saving were uploaded with it)
+      navigate('/master/cutting-inserts')
     },
     onError: (error: ApiError) => toast({ title: 'Insert not saved', description: error?.response?.data?.message, variant: 'destructive' }),
   })
