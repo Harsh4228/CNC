@@ -2,7 +2,7 @@ import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 // Job cards (= operations of a work order): list, detail, update, assign machine + operator, QR code.
 // Operations planned in tasks change their machine / operator / pieces on the tasks (work order board).
 import { Request, Response, NextFunction } from 'express'
-import { eq, and, count, desc, ilike, SQL } from 'drizzle-orm'
+import { eq, and, count, desc, ilike, sql, SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { workOrders, jobCards, employeeCertifications, machines, employees, items, operations } from '@/db/schema'
 import { generateJobCardQR } from '@/utils/qrcode'
@@ -26,6 +26,9 @@ export const jobCardController = {
       if (params.machineId) conditions.push(eq(jobCards.machineId, params.machineId))
       if (params.operatorId) conditions.push(eq(jobCards.operatorId, params.operatorId))
       if (params.woId) conditions.push(eq(jobCards.woId, params.woId))
+      // Work to do only: a work order not released yet (or cancelled) has its job cards, but they are not work yet —
+      // they show on that work order's own page (woId) only
+      else conditions.push(sql`${jobCards.woId} in (select w.id from work_orders w where w.status not in ('PLANNED', 'CANCELLED'))`)
       if (params.search) conditions.push(ilike(jobCards.jcNo, `%${params.search}%`))
 
       const rows = await db
