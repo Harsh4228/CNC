@@ -31,7 +31,10 @@ export const SOURCES: Source[] = [
   {
     kind: 'Item', permissions: ['items.view'],
     query: (p, n) => sql`select i.id, i.code as title,
-        concat_ws(' · ', i.name, nullif(i.customer_part_no, ''), v.name) as subtitle, i.status,
+        concat_ws(' · ', i.name, 'Cust ' || nullif(i.customer_part_no, ''),
+          'Drg ' || nullif(i.drawing_no, '') || coalesce(' Rev ' || (select r.revision from drawings d join drawing_revisions r
+            on r.drawing_id = d.id and r.is_current = true where d.item_id = i.id and d.is_primary = true order by r.created_at desc limit 1), ''),
+          v.name) as subtitle, i.status,
         '/master/items/' || i.id as href
       from items i left join vendors v on v.id = i.customer_id
       where ${like(p, sql`i.code`, sql`i.name`, sql`i.customer_part_no`, sql`i.drawing_no`, sql`i.description`, sql`i.hsn_code`)}

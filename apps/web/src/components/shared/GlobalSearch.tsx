@@ -12,6 +12,8 @@ import { navPages } from './Sidebar'
 import { Badge } from '@/components/ui/badge'
 
 const RECENT_KEY = 'global-search-recent'
+/** Screens offered as quick jumps when nothing is typed yet */
+const QUICK = ['/production/work-orders', '/master/items', '/reports/final-inspection', '/reports/operator-shift', '/reports/machine-hourly', '/sales/orders', '/master/outside']
 
 const readRecent = (): SearchHit[] => {
   try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as SearchHit[] } catch { return [] }
@@ -100,18 +102,32 @@ export function GlobalSearch() {
             className="fixed left-1/2 top-[10vh] z-50 w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 overflow-hidden rounded-lg border bg-background shadow-2xl">
             <DialogPrimitive.Title className="sr-only">Search everything</DialogPrimitive.Title>
             <Command shouldFilter={false} loop className="flex flex-col">
-              <div className="flex items-center gap-2 border-b px-3">
-                <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <div className="flex items-center gap-2 border-b px-4">
+                <Search className="h-5 w-5 shrink-0 text-primary" />
                 <Command.Input value={text} onValueChange={setText} autoFocus
-                  placeholder="Item code, drawing no, SO / PO / WO no, lot, serial, machine, customer, person, screen…"
-                  className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+                  placeholder="Search part code, lot, WO, drawing, customer, machine…"
+                  className="h-14 flex-1 border-0 bg-transparent text-base shadow-none outline-none ring-0 placeholder:text-muted-foreground focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0" />
                 {waiting && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
               </div>
               <Command.List className="max-h-[60vh] overflow-y-auto p-2">
-                {!text.trim() && !recent.length && (
-                  <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                    Type at least 2 letters — searches items, drawings, orders, lots, pieces, machines, vendors, people and screens.
-                  </p>
+                {!text.trim() && (
+                  <div className="space-y-2 px-2 pb-2 pt-1">
+                    <p className="text-xs text-muted-foreground">
+                      Type 2 letters or more — items (part / customer part code), drawings, lots, pieces, work / sales / purchase orders, machines, vendors, people and screens.
+                    </p>
+                    {/* Quick jumps to the screens used most */}
+                    <div className="flex flex-wrap gap-1.5">
+                      {pages.filter((p) => QUICK.includes(p.href)).sort((a, b) => QUICK.indexOf(a.href) - QUICK.indexOf(b.href)).map((p) => {
+                        const Icon = p.icon
+                        return (
+                          <button key={p.href} type="button" onClick={() => go(p.href)}
+                            className="inline-flex items-center gap-1.5 rounded-full border bg-muted/40 px-3 py-1 text-xs font-medium hover:bg-accent">
+                            <Icon className="h-3.5 w-3.5 text-muted-foreground" />{p.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
                 )}
                 {recent.length > 0 && (
                   <Command.Group heading="Recent" className={GROUP}>
