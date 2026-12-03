@@ -408,6 +408,8 @@ const toolFields = {
   isConsumable: bool.optional(),
   /** Inserts the tool holds (blank = 1) */
   insertPockets: optPosInt,
+  /** Inserts this tool takes */
+  insertIds: z.array(uuid).max(200).optional(),
   isActive: bool.optional(),
 }
 export const createToolSchema = z.object(toolFields)
@@ -420,8 +422,6 @@ const blankToUndef = (v: unknown) => (isBlank(v) ? undefined : v)
 const insertFields = {
   code: optText(100),
   name: reqText(255),
-  /** Tools it fits */
-  fitsToolIds: z.array(uuid).max(200).optional(),
   make: optText(100),
   grade: optText(100),
   /** Size as written: 160404, 09T308, 400 */

@@ -176,7 +176,7 @@ export const materialCols = {
 export const toolCols = {
   id: tools.id, code: tools.code, name: tools.name, toolType: tools.toolType, specification: tools.specification,
   lifeUnit: tools.lifeUnit, totalLife: tools.totalLife, currentLifeRemaining: tools.currentLifeRemaining,
-  costPerUnit: tools.costPerUnit, isConsumable: tools.isConsumable, insertPockets: tools.insertPockets, isActive: tools.isActive,
+  costPerUnit: tools.costPerUnit, isConsumable: tools.isConsumable, insertPockets: tools.insertPockets, insertIds: tools.insertIds, isActive: tools.isActive,
   make: tools.make, imageUrl: tools.imageUrl,
 }
 
@@ -211,7 +211,7 @@ export const cuttingInsertCols = {
   id: cuttingInserts.id, code: cuttingInserts.code, name: cuttingInserts.name,
   shape: cuttingInserts.shape, inscribedCircleMm: cuttingInserts.inscribedCircleMm,
   thicknessMm: cuttingInserts.thicknessMm, cornerRadiusMm: cuttingInserts.cornerRadiusMm,
-  cuttingEdges: cuttingInserts.cuttingEdges, size: cuttingInserts.size, fitsToolIds: cuttingInserts.fitsToolIds, grade: cuttingInserts.grade, make: cuttingInserts.make, imageUrl: cuttingInserts.imageUrl,
+  cuttingEdges: cuttingInserts.cuttingEdges, size: cuttingInserts.size, grade: cuttingInserts.grade, make: cuttingInserts.make, imageUrl: cuttingInserts.imageUrl,
   maxStockQty: cuttingInserts.maxStockQty, storageLocation: cuttingInserts.storageLocation,
   coating: cuttingInserts.coating, material: cuttingInserts.material,
   vendorId: cuttingInserts.vendorId, pricePerInsert: cuttingInserts.pricePerInsert,

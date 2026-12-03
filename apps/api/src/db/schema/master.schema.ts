@@ -334,6 +334,8 @@ export const tools = pgTable('tools', {
   isConsumable: boolean('is_consumable').notNull().default(true),
   // Inserts the tool holds at once (face mill = 6): a routing line with an insert pays for that many (null = 1)
   insertPockets: integer('insert_pockets'),
+  /** Inserts this tool takes (several): the setup offers these first once the tool is picked */
+  insertIds: uuid('insert_ids').array().notNull().default(sql`'{}'::uuid[]`),
   // Tool crib: how many are on the shelf (tooling_ledger holds every movement), the reorder point, the level to order
   // up to, and the bin
   stockQty: integer('stock_qty').notNull().default(0),
@@ -522,8 +524,6 @@ export const cuttingInserts = pgTable('cutting_inserts', {
   cuttingEdges: integer('cutting_edges').notNull().default(4),
   // Size as the crib writes it: "160404", "09T308", "400" (the name carries the family: TNMG, APMT, MGMN)
   size: varchar('size', { length: 50 }),
-  /** Tools this insert fits (several): the setup offers these inserts first once the tool is picked */
-  fitsToolIds: uuid('fits_tool_ids').array().notNull().default(sql`'{}'::uuid[]`),
   make: varchar('make', { length: 100 }),            // e.g. Iscar, Sandvik
   imageUrl: varchar('image_url', { length: 500 }),
   grade: varchar('grade', { length: 100 }),          // e.g. P25, K20, M10

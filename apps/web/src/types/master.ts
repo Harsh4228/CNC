@@ -504,6 +504,8 @@ export interface Material {
 
 export interface Tool {
   id: string
+  /** Inserts this tool takes */
+  insertIds?: string[]
   code: string
   name: string
   toolType?: string

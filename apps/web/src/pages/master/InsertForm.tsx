@@ -1,22 +1,21 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { AlertTriangle, CircleDot, Layers, PackageOpen, Save, Search, Wrench } from 'lucide-react'
+import { AlertTriangle, CircleDot, Layers, PackageOpen, Save } from 'lucide-react'
 import { FormSection } from '@/components/master/CatalogForm'
 import { PhotoPanel, RecordPhotoPanel, usePendingPhotos } from '@/components/shared/PhotoPanel'
 import { FormField } from '@/components/shared/FormField'
 import { Modal } from '@/components/shared/Modal'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { toast } from '@/components/ui/use-toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi } from '@/lib/api'
-import type { CuttingInsert, Tool } from '@/types'
+import type { CuttingInsert } from '@/types'
 import { ToolingStockPanel } from '@/components/toolroom/ToolingStockPanel'
 
 /** A role that cannot see costs does not get the insert's cost, so it cannot be asked to fill it in when editing. */
@@ -25,7 +24,6 @@ const blank = (v: unknown) => (v === '' || v === null || v === undefined ? undef
 const insertSchema = (_costVisible: boolean) => z.object({
   name: z.string().trim().min(1, 'Required').max(255),
   code: z.string().trim().max(100).optional(),
-  fitsToolIds: z.array(z.string()).optional(),
   size: z.string().trim().max(50).optional(),
   material: z.string().trim().max(100).optional(),
   make: z.string().trim().max(100).optional(),
@@ -64,7 +62,6 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
     defaultValues: editing ? {
       code: editing.code,
       name: editing.name,
-      fitsToolIds: editing.fitsToolIds ?? [],
       size: editing.size ?? '',
       material: editing.material ?? '',
       make: editing.make ?? '',
@@ -75,7 +72,7 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
       cornerRadiusMm: positiveOrUndefined(editing.cornerRadiusMm),
       minStockQty: editing.minStockQty,
       isActive: editing.isActive,
-    } : { isActive: true, fitsToolIds: [] },
+    } : { isActive: true },
   })
   const isActive = watch('isActive')
 
@@ -133,10 +130,6 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
               <Input {...register('cuttingEdges')} type="number" min="1" max="16" step="1" />
             </FormField>
           </div>
-        </FormSection>
-
-        <FormSection icon={Wrench} title="Fits tools" description="The tools this insert goes in. In a setup, picking one of these tools offers this insert first.">
-          <FitsTools value={watch('fitsToolIds') ?? []} disabled={!editable} onChange={(ids) => setValue('fitsToolIds', ids, { shouldDirty: true })} />
         </FormSection>
 
         <FormSection icon={CircleDot} title="More details" description="Optional.">
@@ -242,37 +235,3 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
   )
 }
 
-/** Tick the tools the insert fits; the ticked ones first, then a search over the rest */
-function FitsTools({ value, onChange, disabled }: { value: string[]; onChange: (ids: string[]) => void; disabled: boolean }) {
-  const [q, setQ] = useState('')
-  const { data, isLoading } = useQuery({ queryKey: ['tools', 'catalog'], queryFn: () => masterApi.getTools({ page: 1, limit: 500 }) })
-  const tools = ((data?.items ?? []) as Tool[]).filter((t) => t.isActive !== false || value.includes(t.id))
-  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const shown = tools
-    .filter((t) => value.includes(t.id) || words.every((w) => `${t.code} ${t.name} ${t.toolType ?? ''}`.toLowerCase().includes(w)))
-    .sort((a, b) => Number(value.includes(b.id)) - Number(value.includes(a.id)) || a.code.localeCompare(b.code))
-    .slice(0, 60)
-  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id])
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading tools…</p>
-  if (!tools.length) return <p className="text-sm text-muted-foreground">No tools yet — add them under Master → Tools.</p>
-  return (
-    <div className="space-y-2">
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tools…" className="h-9 pl-8" aria-label="Search tools" />
-      </div>
-      <p className="text-xs text-muted-foreground">{value.length ? `${value.length} tool${value.length === 1 ? '' : 's'} ticked` : 'None ticked yet'}</p>
-      <div className="grid max-h-64 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2">
-        {shown.map((t) => {
-          const on = value.includes(t.id)
-          return (
-            <label key={t.id} className={`flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm ${on ? 'border-primary bg-primary/5' : 'hover:bg-muted/60'}`}>
-              <Checkbox checked={on} disabled={disabled} onCheckedChange={() => toggle(t.id)} />
-              <span className="min-w-0"><span className="font-mono">{t.code}</span><span className="block truncate text-xs text-muted-foreground">{[t.name !== t.code ? t.name : null, t.toolType].filter(Boolean).join(' · ')}</span></span>
-            </label>
-          )
-        })}
-      </div>
-    </div>
-  )
-}

@@ -68,7 +68,6 @@ describe('cutting insert master', () => {
     expect(d.code).toBe('TNMG-160404-MS-DESKAR')
     expect(d.pricePerInsert).toBeUndefined()
     expect(createInsertSchema.parse({ name: 'X1', code: 'X1', grade: '', cornerRadiusMm: '' }).grade).toBeNull()
-    expect(createInsertSchema.parse({ name: 'APMT', size: '1604', fitsToolIds: [] }).fitsToolIds).toEqual([])
   })
 
   test('edges are a whole number from 1 to 16', () => {

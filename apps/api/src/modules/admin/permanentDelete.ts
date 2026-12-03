@@ -107,8 +107,6 @@ export const ENTITIES = {
       await tx.delete(toolConsumptionLogs).where(eq(toolConsumptionLogs.toolId, id))
       await tx.delete(toolingLedger).where(eq(toolingLedger.toolId, id))
       await tx.delete(toolIssues).where(eq(toolIssues.toolId, id))
-      // Inserts that listed it as a tool they fit
-      await tx.execute(sql`update cutting_inserts set fits_tool_ids = array_remove(fits_tool_ids, ${id}::uuid) where ${id}::uuid = any(fits_tool_ids)`)
       return deleteRecordPhotos(tx, 'tool', id)
     },
   },
@@ -121,6 +119,8 @@ export const ENTITIES = {
       await tx.delete(machineInsertSeats).where(eq(machineInsertSeats.insertId, id))
       await tx.delete(toolingLedger).where(eq(toolingLedger.insertId, id))
       await tx.delete(insertIssues).where(eq(insertIssues.insertId, id))
+      // Tools that listed it as an insert they take
+      await tx.execute(sql`update tools set insert_ids = array_remove(insert_ids, ${id}::uuid) where ${id}::uuid = any(insert_ids)`)
       return deleteRecordPhotos(tx, 'insert', id)
     },
   },

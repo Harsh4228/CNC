@@ -126,8 +126,11 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
     .filter((t) => t.isActive !== false || tools.some((l) => l.toolId === t.id))
     .map((t) => ({ value: t.id, label: `${t.code} · ${t.name}`, sub: [t.toolType, t.make].filter(Boolean).join(' · ') }))
   const activeInserts = allInserts.filter((i) => i.isActive !== false || tools.some((l) => l.insertId === i.id))
-  /** The inserts that fit a tool (ticked on the insert) */
-  const insertsFitting = (toolId?: string | null) => (toolId ? activeInserts.filter((i) => i.fitsToolIds?.includes(toolId)) : [])
+  /** The inserts a tool takes (ticked on the tool) */
+  const insertsFitting = (toolId?: string | null) => {
+    const ids = toolId ? allTools.find((t) => t.id === toolId)?.insertIds ?? [] : []
+    return activeInserts.filter((i) => ids.includes(i.id))
+  }
   /** The insert picker of a line: inserts that fit its tool first ("fits this tool"), then all the others */
   const insertOptionsFor = (toolId?: string | null) => {
     const fit = new Set(insertsFitting(toolId).map((i) => i.id))

@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Circle, CircleDot, Drill, Hammer, Layers, Plus, Save, Scissors, Tag, Wrench, X, type LucideIcon } from 'lucide-react'
+import { Circle, CircleDot, Drill, Hammer, Layers, Plus, Save, Scissors, Search, Tag, Wrench, X, type LucideIcon } from 'lucide-react'
 import { FormSection } from '@/components/master/CatalogForm'
 import { PhotoPanel, RecordPhotoPanel, usePendingPhotos } from '@/components/shared/PhotoPanel'
 import { FormField } from '@/components/shared/FormField'
@@ -16,9 +16,9 @@ import { toast } from '@/components/ui/use-toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi, toolroomApi } from '@/lib/api'
 import { ToolingStockPanel } from '@/components/toolroom/ToolingStockPanel'
-import { toolCostPerPiece } from '@/lib/toolCost'
+import { insertLabel, toolCostPerPiece } from '@/lib/toolCost'
 import { cn, formatCurrency } from '@/lib/utils'
-import type { Tool } from '@/types'
+import type { CuttingInsert, Tool } from '@/types'
 
 interface ToolTypeCard {
   label: string
@@ -64,6 +64,8 @@ const toolSchema = (costVisible: boolean) => z.object({
   isConsumable: z.boolean(),
   insertPockets: z.preprocess((v) => (v === '' || v === null || v === undefined ? null : v),
     z.coerce.number().int('Whole number').min(1, 'At least 1').max(99).nullable()).optional(),
+  /** Inserts this tool takes */
+  insertIds: z.array(z.string()).optional(),
   isActive: z.boolean(),
 }).superRefine((d, ctx) => {
   if (costVisible && d.costPerUnit === undefined) ctx.addIssue({ code: 'custom', path: ['costPerUnit'], message: 'Required' })
@@ -97,8 +99,9 @@ export function ToolForm({ editing, typesInUse, typeUsers = {} }: { editing: Too
       totalLife: positiveOrUndefined(editing.totalLife),
       isConsumable: editing.isConsumable ?? true,
       insertPockets: editing.insertPockets ?? null,
+      insertIds: editing.insertIds ?? [],
       isActive: editing.isActive,
-    } : { isConsumable: true, isActive: true },
+    } : { isConsumable: true, isActive: true, insertIds: [] },
   })
   const v = watch()
   const perPiece = v.isConsumable ? toolCostPerPiece(v.costPerUnit, v.totalLife) : null
@@ -224,6 +227,10 @@ export function ToolForm({ editing, typesInUse, typeUsers = {} }: { editing: Too
           </div>
         </FormSection>
 
+        <FormSection icon={CircleDot} title="Inserts it takes" description="Tick the inserts this tool takes. In a setup, picking this tool offers these inserts first (in green).">
+          <ToolInserts value={v.insertIds ?? []} disabled={!editable} onChange={(ids) => setValue('insertIds', ids, { shouldDirty: true })} />
+        </FormSection>
+
         <FormSection icon={Layers} title="Type" description="Optional — tick one or more types (a tool can be several).">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {TOOL_TYPES.map((t) => (
@@ -333,5 +340,43 @@ function TypeCard({ icon: Icon, label, hint, selected, onClick }: { icon: Lucide
         <span className="block truncate text-xs text-muted-foreground">{hint}</span>
       </span>
     </button>
+  )
+}
+
+/** Tick the inserts the tool takes: search by name, size, company or code; the ticked ones stay on top */
+function ToolInserts({ value, onChange, disabled }: { value: string[]; onChange: (ids: string[]) => void; disabled: boolean }) {
+  const [q, setQ] = useState('')
+  const { data, isLoading } = useQuery({ queryKey: ['cutting-inserts', 'catalog'], queryFn: () => masterApi.getCuttingInserts({ page: 1, limit: 500 }) })
+  const inserts = ((data?.items ?? []) as CuttingInsert[]).filter((i) => i.isActive !== false || value.includes(i.id))
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const match = (i: CuttingInsert) => words.every((w) => `${i.name} ${i.size ?? ''} ${i.material ?? ''} ${i.make ?? ''} ${i.code}`.toLowerCase().includes(w))
+  const shown = inserts
+    .filter((i) => (words.length ? match(i) : true))
+    .sort((a, b) => Number(value.includes(b.id)) - Number(value.includes(a.id)) || insertLabel(a).localeCompare(insertLabel(b)))
+    .slice(0, 80)
+  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id])
+  if (isLoading) return <p className="text-sm text-muted-foreground">Loading inserts…</p>
+  if (!inserts.length) return <p className="text-sm text-muted-foreground">No inserts yet — add them under Master → Cutting Inserts.</p>
+  return (
+    <div className="space-y-2">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search inserts — name, size, company, code…" className="h-9 pl-8" aria-label="Search inserts" />
+      </div>
+      <p className="text-xs text-muted-foreground">{value.length ? `${value.length} insert${value.length === 1 ? '' : 's'} ticked` : 'None ticked yet'}{words.length ? ` · ${shown.length} match${shown.length === 1 ? '' : 'es'}` : ''}</p>
+      <div className="grid max-h-64 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2">
+        {!shown.length && <p className="col-span-full py-4 text-center text-sm text-muted-foreground">No insert matches “{q}”.</p>}
+        {shown.map((i) => {
+          const on = value.includes(i.id)
+          return (
+            <label key={i.id} className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm', on ? 'border-primary bg-primary/5' : 'hover:bg-muted/60')}>
+              <Checkbox checked={on} disabled={disabled} onCheckedChange={() => toggle(i.id)} />
+              <span className="min-w-0"><span className="font-medium">{insertLabel(i)}</span>
+                <span className="block truncate text-xs text-muted-foreground">{[i.material, i.make, i.code].filter(Boolean).join(' · ')}</span></span>
+            </label>
+          )
+        })}
+      </div>
+    </div>
   )
 }
