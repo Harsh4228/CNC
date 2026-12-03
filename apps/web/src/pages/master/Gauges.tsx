@@ -3,7 +3,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Edit, MoreHorizontal } from 'lucide-react'
+import { Plus, Edit, Eye, MoreHorizontal } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -43,6 +43,7 @@ export default function Gauges() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => navigate(`/master/gauges/${row.original.id}`)}><Eye className="mr-2 h-4 w-4" />View</DropdownMenuItem>
             <DropdownMenuItem onClick={() => navigate(`/master/gauges/${row.original.id}/edit`)}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -65,6 +66,7 @@ export default function Gauges() {
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
         {...tableQuery.tableProps}
         searchable
+        onRowClick={(g) => navigate(`/master/gauges/${g.id}`)}
 
        {...del.tableProps} toolbar={del.button}/>
       {del.dialog}

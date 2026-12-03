@@ -159,6 +159,10 @@ export const appRoutes: RouteObject[] = [
       element: <ProtectedRoute module="master/gauges">{lp(() => import('@/pages/master/GaugeForm'))}</ProtectedRoute>,
     },
     {
+      path: 'master/gauges/:id',
+      element: <ProtectedRoute module="master/gauges">{lp(() => import('@/pages/master/GaugeView'))}</ProtectedRoute>,
+    },
+    {
       path: 'master/gauges/:id/edit',
       element: <ProtectedRoute module="master/gauges">{lp(() => import('@/pages/master/GaugeForm'))}</ProtectedRoute>,
     },
