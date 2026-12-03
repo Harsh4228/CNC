@@ -320,10 +320,13 @@ export function OperationTasks({ op, woId, woNo }: { op: BoardOperation; woId: s
                     }
                 },
                 {
-                    id: 'column1', header: () => <>{op.isExternal ? 'Vendor' : 'Machine'}</>, accessorFn: (_row, index) => index + 1, cell: ({ row }) => {
+                    // Code on top, name under it — never broken letter by letter
+                    id: 'column1', header: op.isExternal ? 'Vendor' : 'Machine', size: 200, accessorFn: (t) => machineLabel(t) ?? '', cell: ({ row }) => {
                         const t = row.original;
                         const machine = machineLabel(t);
-                        return <div className="text-sm">{machine ?? <span className="text-muted-foreground">Not assigned</span>}</div>;
+                        if (!machine) return <span className="text-sm text-muted-foreground">Not assigned</span>;
+                        const [code, ...rest] = machine.split(' · ');
+                        return <div className="min-w-0"><p className="whitespace-nowrap font-mono text-sm font-semibold">{code}</p>{rest.length > 0 && <p className="truncate text-xs text-muted-foreground" title={rest.join(' · ')}>{rest.join(' · ')}</p>}</div>;
                     }
                 },
                 {
@@ -339,19 +342,28 @@ export function OperationTasks({ op, woId, woNo }: { op: BoardOperation; woId: s
                     }
                 },
                 {
-                    id: 'qtyOk', header: "OK / Rejected / Total", accessorFn: (t) => t?.qtyOk, cell: ({ row }) => {
+                    id: 'qtyOk', header: "Done", size: 170, accessorFn: (t) => t?.qtyOk, cell: ({ row }) => {
                         const t = row.original;
                         const done = t.qtyOk + t.qtyRejected;
                         const pct = t.plannedQty > 0 ? Math.min(100, Math.round((done / t.plannedQty) * 100)) : 0;
-                        return <div className="text-right tabular-nums"><span className="font-semibold text-green-700">{t.qtyOk}</span>{' / '}<span className="font-semibold text-red-700">{t.qtyRejected}</span>{' / '}<span>{t.plannedQty}</span>{t.qtyRework > 0 && <span className="block text-xs text-amber-700">{t.qtyRework} rework</span>}<div className="ml-auto mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-muted">
-                                      <div className="h-full bg-green-500" style={{ width: `${pct}%` }}/>
-                                    </div></div>;
+                        return <div className="min-w-[8rem] tabular-nums">
+                          <p className="whitespace-nowrap text-sm"><b className="text-green-700">{t.qtyOk} OK</b>{t.qtyRejected > 0 && <> · <b className="text-red-700">{t.qtyRejected} rej</b></>}<span className="text-muted-foreground"> of {t.plannedQty}</span></p>
+                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted"><div className="h-full bg-green-500" style={{ width: `${pct}%` }}/></div>
+                          {t.qtyRework > 0 && <p className="text-xs text-amber-700">{t.qtyRework} rework</p>}
+                        </div>;
                     }, meta: { filterType: 'number' }
                 },
                 {
-                    id: 'readyQty', header: "Ready · Waiting · In process", accessorFn: (t) => [t?.readyQty, t?.waitingQty, t?.inProcessQty, t?.atVendorQty]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                    // The pieces not done yet, in words
+                    id: 'readyQty', header: "Pieces to do", size: 190, accessorFn: (t) => t?.readyQty, cell: ({ row }) => {
                         const t = row.original;
-                        return <div className="text-right text-sm tabular-nums">{t.readyQty}· {t.waitingQty}· {t.inProcessQty}{t.atVendorQty > 0 && <span className="block text-xs text-muted-foreground">{t.atVendorQty} at vendor</span>}</div>;
+                        const parts: [number, string, string][] = [
+                          [t.inProcessQty, 'on machine', 'text-sky-700'], [t.readyQty, 'ready to work', 'text-foreground'],
+                          [t.waitingQty, 'waiting (prev. op)', 'text-muted-foreground'], [t.atVendorQty, 'at vendor', 'text-amber-700'],
+                        ];
+                        const shown = parts.filter(([n]) => n > 0);
+                        if (!shown.length) return <span className="text-sm text-muted-foreground">—</span>;
+                        return <div className="space-y-0.5 text-xs tabular-nums">{shown.map(([n, l, c]) => <p key={l} className={`whitespace-nowrap ${c}`}><b>{n}</b> {l}</p>)}</div>;
                     }
                 },
                 {
@@ -364,7 +376,7 @@ export function OperationTasks({ op, woId, woNo }: { op: BoardOperation; woId: s
                     id: 'change', header: '', enableSorting: false, cell: ({ row }) => {
                         const t = row.original;
                         return mayChange(t) && t.readyQty + t.waitingQty > 0
-                          ? <Button variant="outline" size="sm" onClick={() => setChanging(t)}><Cpu className="mr-1.5 h-3.5 w-3.5" />Change machine(s)</Button>
+                          ? <Button variant="outline" size="sm" className="whitespace-nowrap" onClick={() => setChanging(t)}><Cpu className="mr-1.5 h-3.5 w-3.5" />Change machine</Button>
                           : null;
                     }
                 }
