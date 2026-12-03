@@ -94,7 +94,9 @@ export function MachineCards({ canDelete, onDelete }: { canDelete: boolean; onDe
               <div key={m.id} role="link" tabIndex={0}
                 onClick={() => navigate(`/master/machines/${m.id}`)}
                 onKeyDown={(e) => { if (e.key === 'Enter') navigate(`/master/machines/${m.id}`) }}
-                className={cn('group flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card shadow-sm transition hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                className={cn('group flex cursor-pointer flex-col overflow-hidden rounded-xl border shadow-sm transition hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                  // A running machine stands out in light blue
+                  m.currentStatus === 'RUNNING' ? 'border-blue-300 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/40' : 'bg-card',
                   inactive && 'opacity-60')}>
                 <div className={cn('h-1.5', STRIP[m.currentStatus] ?? 'bg-muted')} />
                 <div className="flex flex-1 flex-col gap-3 p-4">
