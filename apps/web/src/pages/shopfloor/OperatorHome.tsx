@@ -101,7 +101,11 @@ export default function OperatorHome() {
   const canTake = queue?.canTake ?? []
   const myMachines: QueueMachine[] = groups.map((g) => g.machine).filter((m): m is QueueMachine => !!m)
   const allTasks = groups.flatMap((g) => g.tasks)
-  const myRunning = allTasks.filter((t) => t.operator?.id === myEmployeeId && (t.status === 'IN_PROGRESS' || t.status === 'PAUSED'))
+  // Jobs belong to the machine: on a tablet signed in at a machine, "Continue job" is every job running or paused on
+  // THAT machine, whoever began it (the work is booked on whoever does it); without a machine, the operator's own
+  const tabletMachineFor = (() => { try { return sessionStorage.getItem('tablet-machine-id') } catch { return null } })()
+  const myRunning = allTasks.filter((t) => (t.status === 'IN_PROGRESS' || t.status === 'PAUSED')
+    && (tabletMachineFor ? t.machine?.id === tabletMachineFor : t.operator?.id === myEmployeeId))
 
   const take = (t: TaskSummary) => {
     if (workTypeOf(t) === 'MANUAL') { takeMutation.mutate({ task: t, machineId: '' }); return }
