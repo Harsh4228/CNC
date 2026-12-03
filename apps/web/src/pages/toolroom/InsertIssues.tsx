@@ -52,8 +52,8 @@ export default function InsertIssues() {
     { accessorKey: 'issuedAt', header: 'Issued', cell: ({ getValue }) => <span className="whitespace-nowrap text-sm">{formatDate(getValue() as string)}</span>, meta: { filterType: 'date' } },
     { accessorKey: 'insertCode', header: 'Insert', cell: ({ row }) => (
       <div className="min-w-0">
-        <p className="whitespace-nowrap font-mono text-sm font-semibold">{row.original.insertCode}</p>
-        <p className="truncate text-xs text-muted-foreground">{[row.original.size, row.original.material, row.original.make].filter(Boolean).join(' · ')}</p>
+        <p className="whitespace-nowrap text-sm font-semibold">{row.original.insertName}</p>
+        <p className="truncate text-xs text-muted-foreground">{[row.original.material, row.original.make, row.original.insertCode].filter(Boolean).join(' · ')}</p>
       </div>) },
     { accessorKey: 'qty', header: 'Issued', cell: ({ getValue }) => <b className="tabular-nums">{getValue() as number}</b>, meta: { filterType: 'number' } },
     { accessorKey: 'issuedToName', header: 'Issued to', cell: ({ row }) => <span className="whitespace-nowrap">{row.original.issuedToName}<span className="text-xs text-muted-foreground"> · {row.original.issuedToCode}</span></span>, meta: { filterType: 'select' } },
@@ -142,7 +142,7 @@ function ReturnDialog({ row, onClose }: { row: IssueRow; onClose: () => void }) 
     onError: (e) => toast({ title: 'Not saved', description: apiErr(e), variant: 'destructive' }),
   })
   return (
-    <Modal open onOpenChange={(o) => { if (!o) onClose() }} title={`Receive back: ${row.insertCode}`}
+    <Modal open onOpenChange={(o) => { if (!o) onClose() }} title={`Receive back: ${row.insertName}`}
       description={`${row.issuedToName} · issued ${row.qty} on ${formatDate(row.issuedAt)} · ${row.pending} still out`} size="md"
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={good + scrap < 1 || left < 0 || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save'}</Button></>}>
       <div className="space-y-3">

@@ -234,10 +234,10 @@ const SPECS: MasterSpec[] = [
   },
   {
     key: 'cutting-inserts', singular: 'cutting insert', plural: 'cutting inserts', sheet: 'Cutting inserts', permission: 'tools.edit',
-    schema: createInsertSchema, codeGenerated: false, notInSheet: [],
+    schema: createInsertSchema, codeGenerated: false, notInSheet: ['fitsToolIds'],
     columns: [
-      code('Insert code, unique', 'TNMG 160404 MS DESKAR'),
-      { key: 'name', header: 'Name', help: 'Empty = code + size + material', example: 'TNMG' },
+      { key: 'name', header: 'Name', help: 'Required, e.g. TNMG, APMT, MGMN', example: 'TNMG' },
+      { ...code('Insert code, unique. Empty = made from name, size, material and company', 'TNMG-160404-MS-DESKAR') },
       { key: 'size', header: 'Size', help: 'As written, e.g. 160404, 09T308', example: '160404' },
       { key: 'material', header: 'Material (SS / MS / CI…)', help: 'What it cuts', example: 'MS' },
       { key: 'make', header: 'Company', help: '', example: 'DESKAR' },

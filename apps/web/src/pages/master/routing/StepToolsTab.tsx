@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { pocketNumber, pocketPosition } from '@/lib/stepTime'
-import { insertCostPerPiece, masterLifePcs, toolCostPerPiece, toolLineCostPerPiece } from '@/lib/toolCost'
+import { insertCostPerPiece, insertLabel, masterLifePcs, toolCostPerPiece, toolLineCostPerPiece } from '@/lib/toolCost'
 import { cn, formatCurrency } from '@/lib/utils'
 import type { CuttingInsert, OperationTool, RoutingOperation, Tool } from '@/types'
 import { SearchPicker } from './SearchPicker'
@@ -125,9 +125,18 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
   const toolOptions = allTools
     .filter((t) => t.isActive !== false || tools.some((l) => l.toolId === t.id))
     .map((t) => ({ value: t.id, label: `${t.code} · ${t.name}`, sub: [t.toolType, t.make].filter(Boolean).join(' · ') }))
-  const insertOptions = allInserts
-    .filter((i) => i.isActive !== false || tools.some((l) => l.insertId === i.id))
-    .map((i) => ({ value: i.id, label: `${i.code} · ${i.name}`, sub: [i.grade, i.make, `${i.cuttingEdges} edge${i.cuttingEdges === 1 ? '' : 's'}`].filter(Boolean).join(' · ') }))
+  const activeInserts = allInserts.filter((i) => i.isActive !== false || tools.some((l) => l.insertId === i.id))
+  /** The inserts that fit a tool (ticked on the insert) */
+  const insertsFitting = (toolId?: string | null) => (toolId ? activeInserts.filter((i) => i.fitsToolIds?.includes(toolId)) : [])
+  /** The insert picker of a line: inserts that fit its tool first ("fits this tool"), then all the others */
+  const insertOptionsFor = (toolId?: string | null) => {
+    const fit = new Set(insertsFitting(toolId).map((i) => i.id))
+    return [...activeInserts].sort((a, b) => Number(fit.has(b.id)) - Number(fit.has(a.id)) || insertLabel(a).localeCompare(insertLabel(b)))
+      .map((i) => ({
+        value: i.id, label: insertLabel(i),
+        sub: [fit.has(i.id) ? '✓ fits this tool' : null, i.material, i.make, `${i.cuttingEdges} corner${i.cuttingEdges === 1 ? '' : 's'}`, i.code].filter(Boolean).join(' · '),
+      }))
+  }
 
   const total = tools.reduce((sum, line) => {
     if (!blank(line.costPerPiece)) return sum + Number(line.costPerPiece)
@@ -219,7 +228,13 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                         disabled={readOnly}
                         invalid={!line.toolId && !!line.insertId}
                         className={editClass}
-                        onChange={(v) => update(i, { toolId: v, toolPrice: null })}
+                        // A tool with exactly one fitting insert brings it along (when the line has none yet)
+                        onChange={(v) => {
+                          const fit = insertsFitting(v)
+                          update(i, !line.insertId && fit.length === 1
+                            ? { toolId: v, toolPrice: null, insertId: fit[0].id, insertGrade: undefined, insertPrice: null }
+                            : { toolId: v, toolPrice: null })
+                        }}
                       />
                       </div>
                       {showCost && line.toolId && (
@@ -233,7 +248,7 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                       <SearchPicker
                         ariaLabel={`Insert of line ${i + 1}`}
                         value={line.insertId}
-                        options={insertOptions}
+                        options={insertOptionsFor(line.toolId)}
                         createEntity="insert"
                         placeholder="No insert"
                         clearLabel="No insert"

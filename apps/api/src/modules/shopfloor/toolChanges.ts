@@ -15,6 +15,7 @@ import {
 import { AppError } from '@/middleware/errorHandler'
 import { lockLine, moveStock } from '@/modules/toolroom/toolingStock'
 import { resolveEmployeeId } from './shopfloorOps'
+import { insertLabelSql } from '@/modules/master/master.types'
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
@@ -54,7 +55,7 @@ export const taskToolSeats = async (taskId: string) => {
   const lines = await db.select({
     toolId: tools.id, toolCode: tools.code, toolName: tools.name, toolStock: tools.stockQty, toolWears: tools.isConsumable,
     insertPockets: tools.insertPockets, pocket: operationTools.toolPosition,
-    insertId: cuttingInserts.id, insertCode: cuttingInserts.code, insertName: cuttingInserts.name,
+    insertId: cuttingInserts.id, insertCode: insertLabelSql(), insertName: insertLabelSql(),
     insertCorners: cuttingInserts.cuttingEdges, insertStock: cuttingInserts.currentStock,
   }).from(operationTools)
     .innerJoin(tools, eq(tools.id, operationTools.toolId))
@@ -64,7 +65,7 @@ export const taskToolSeats = async (taskId: string) => {
   const seats = ctx.machineId && lines.length
     ? await db.select({
       id: machineInsertSeats.id, toolId: machineInsertSeats.toolId, pocket: machineInsertSeats.pocket, seatNo: machineInsertSeats.seatNo,
-      insertId: machineInsertSeats.insertId, insertCode: cuttingInserts.code, cornersTotal: machineInsertSeats.cornersTotal,
+      insertId: machineInsertSeats.insertId, insertCode: insertLabelSql(), cornersTotal: machineInsertSeats.cornersTotal,
       cornersUsed: machineInsertSeats.cornersUsed, fittedAt: machineInsertSeats.fittedAt,
     }).from(machineInsertSeats).innerJoin(cuttingInserts, eq(cuttingInserts.id, machineInsertSeats.insertId))
       .where(and(eq(machineInsertSeats.machineId, ctx.machineId), isNull(machineInsertSeats.removedAt), inArray(machineInsertSeats.toolId, lines.map(l => l.toolId))))

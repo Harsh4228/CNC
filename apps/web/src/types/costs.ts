@@ -64,6 +64,8 @@ export interface CuttingInsert {
   cuttingEdges: number
   /** Size as written: 160404, 09T308 */
   size?: string | null
+  /** Tools it fits */
+  fitsToolIds?: string[]
   grade?: string | null
   make?: string | null
   imageUrl?: string | null

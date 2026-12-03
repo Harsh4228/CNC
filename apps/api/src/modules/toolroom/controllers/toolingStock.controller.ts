@@ -7,6 +7,7 @@ import { canSeeCosts } from '@/utils/visibility'
 import { isLow, moveStock, reorderQty, type ToolingKind } from '../toolingStock'
 import { issueTool } from '../toolIssue'
 import { issueInsert } from '../insertIssues'
+import { insertLabelSql } from '@/modules/master/master.types'
 
 const kindOf = (req: Request) => req.params.kind as ToolingKind
 // Written out in full: in a single-table select Drizzle drops the table name from column references, so the
@@ -26,7 +27,7 @@ export const toolingStockController = {
           lastCountAt: lastCount(toolingLedger.toolId, sql`"tools"."id"`),
         }).from(tools).where(eq(tools.isActive, true)),
         db.select({
-          id: cuttingInserts.id, code: cuttingInserts.code, name: cuttingInserts.name, type: cuttingInserts.grade, make: cuttingInserts.make,
+          id: cuttingInserts.id, code: cuttingInserts.code, name: insertLabelSql(), type: cuttingInserts.grade, make: cuttingInserts.make,
           qty: cuttingInserts.currentStock, minQty: cuttingInserts.minStockQty, maxQty: cuttingInserts.maxStockQty,
           location: cuttingInserts.storageLocation, price: cuttingInserts.pricePerInsert,
           lastCountAt: lastCount(toolingLedger.insertId, sql`"cutting_inserts"."id"`),

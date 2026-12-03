@@ -51,3 +51,11 @@ export const toolLineCostPerPiece = ({ quantity, stepLife, tool, insert, toolPer
   }
   return round(total)
 }
+
+/** How an insert is shown everywhere: its name and size ("TNMG · 160404"), the size left out when the name has it */
+export const insertLabel = (i: { name?: string | null; size?: string | null; code?: string | null } | null | undefined) => {
+  if (!i) return ''
+  const name = (i.name || i.code || '').trim()
+  const size = (i.size ?? '').trim()
+  return size && !name.toUpperCase().includes(size.toUpperCase()) ? `${name} · ${size}` : name
+}

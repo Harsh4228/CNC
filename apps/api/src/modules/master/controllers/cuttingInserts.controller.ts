@@ -1,6 +1,6 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
-import { eq, lte, asc } from 'drizzle-orm'
+import { eq, lte, asc, ilike } from 'drizzle-orm'
 import { moveStock } from '@/modules/toolroom/toolingStock'
 import { db } from '@/config/database'
 import { cuttingInserts, vendors } from '@/db/schema'
@@ -21,7 +21,7 @@ export const cuttingInsertsController = {
       const lowStock = req.query.lowStock === 'true'
 
       const where = tq.whereWith(whereAll([
-        searchOn(params.search, cuttingInserts.name, cuttingInserts.code),
+        searchOn(params.search, cuttingInserts.name, cuttingInserts.code, cuttingInserts.size, cuttingInserts.make),
         params.isActive !== undefined ? eq(cuttingInserts.isActive, params.isActive) : undefined,
         lowStock ? lte(cuttingInserts.currentStock, cuttingInserts.minStockQty) : undefined,
       ]))
@@ -58,7 +58,12 @@ export const cuttingInsertsController = {
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = req.body as CuttingInsertInsert
-      const [row] = await db.insert(cuttingInserts).values(data).returning(cuttingInsertCols)
+      // A code made from the name may be taken already: -2, -3…
+      const taken = new Set((await db.select({ code: cuttingInserts.code }).from(cuttingInserts)
+        .where(ilike(cuttingInserts.code, `${data.code}%`))).map(r => r.code.toUpperCase()))
+      let code = data.code
+      for (let n = 2; taken.has(code.toUpperCase()); n++) code = `${data.code}-${n}`
+      const [row] = await db.insert(cuttingInserts).values({ ...data, code }).returning(cuttingInsertCols)
       success(res, redact(role(req), row, insertRules), 'Cutting insert created', 201)
     } catch (err) { next(err) }
   },

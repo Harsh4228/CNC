@@ -1,0 +1,1 @@
+ALTER TABLE "cutting_inserts" ADD COLUMN "fits_tool_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL;

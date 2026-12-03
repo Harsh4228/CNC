@@ -17,6 +17,7 @@ import { formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { InsertForm } from './InsertForm'
 import type { CuttingInsert } from '@/types'
+import { insertLabel } from '@/lib/toolCost'
 
 type StatusFilter = 'active' | 'inactive' | 'all'
 const BREADCRUMB = { label: 'Master Data' }
@@ -71,8 +72,10 @@ export default function CuttingInserts() {
       id: 'photo', header: '', enableSorting: false, meta: { label: 'Photo' },
       cell: ({ row }) => <RecordThumb photo={row.original.imageUrl} icon={CircleDot} />,
     },
-    { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
-    { accessorKey: 'name', header: 'Name' },
+    // Name and size first — how the shop calls an insert; the code under it
+    { id: 'insert', header: 'Insert', accessorFn: (i) => insertLabel(i), cell: ({ row }) => (
+      <div className="min-w-0"><p className="whitespace-nowrap font-semibold">{insertLabel(row.original)}</p><p className="font-mono text-xs text-muted-foreground">{row.original.code}</p></div>) },
+    { accessorKey: 'material', header: 'Material', cell: ({ getValue }) => (getValue() as string) || '—', meta: { filterType: 'select' } },
     { accessorKey: 'make', header: 'Make', cell: ({ getValue }) => (getValue() as string) || '—', meta: { filterType: 'select' } },
     { accessorKey: 'grade', header: 'Grade', cell: ({ getValue }) => (getValue() as string) || '—', meta: { filterType: 'select' } },
     { accessorKey: 'notes', header: 'Description', cell: ({ getValue }) => (getValue() as string) || '—' },

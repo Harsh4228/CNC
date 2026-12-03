@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm'
+import { sql, type SQLWrapper } from 'drizzle-orm'
 // master module types: request/row types plus the column projections used by every select.
 // Projections are runtime objects (Drizzle column refs), so this is a .ts file, not a .d.ts.
 import type { z } from 'zod'
@@ -211,7 +211,7 @@ export const cuttingInsertCols = {
   id: cuttingInserts.id, code: cuttingInserts.code, name: cuttingInserts.name,
   shape: cuttingInserts.shape, inscribedCircleMm: cuttingInserts.inscribedCircleMm,
   thicknessMm: cuttingInserts.thicknessMm, cornerRadiusMm: cuttingInserts.cornerRadiusMm,
-  cuttingEdges: cuttingInserts.cuttingEdges, size: cuttingInserts.size, grade: cuttingInserts.grade, make: cuttingInserts.make, imageUrl: cuttingInserts.imageUrl,
+  cuttingEdges: cuttingInserts.cuttingEdges, size: cuttingInserts.size, fitsToolIds: cuttingInserts.fitsToolIds, grade: cuttingInserts.grade, make: cuttingInserts.make, imageUrl: cuttingInserts.imageUrl,
   maxStockQty: cuttingInserts.maxStockQty, storageLocation: cuttingInserts.storageLocation,
   coating: cuttingInserts.coating, material: cuttingInserts.material,
   vendorId: cuttingInserts.vendorId, pricePerInsert: cuttingInserts.pricePerInsert,
@@ -241,3 +241,7 @@ export const routingCols = {
   drawingRevisionId: itemRoutings.drawingRevisionId, needsReview: itemRoutings.needsReview,
   createdAt: itemRoutings.createdAt, updatedAt: itemRoutings.updatedAt,
 }
+
+/** How an insert is shown: "TNMG · 160404" (name and size). Pass an alias when the query joins it under another name. */
+export const insertLabelSql = (t: { name: SQLWrapper; size: SQLWrapper } = cuttingInserts) =>
+  sql<string>`concat_ws(' · ', ${t.name}, nullif(${t.size}, ''))`

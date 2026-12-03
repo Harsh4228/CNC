@@ -414,11 +414,14 @@ export const createToolSchema = z.object(toolFields)
 export const updateToolSchema = z.object({ ...toolFields, lifeUnit: z.enum(toolLifeUnitEnum.enumValues) }).partial()
 
 // ── CUTTING INSERTS ──────────────────────────────────────────────────────────
-// Only the code must be filled in: old stock is often written up without a price, grade or nose radius
+// Only the name must be filled in (the code is made from it when blank): old stock is often written up without a
+// price, grade or nose radius
 const blankToUndef = (v: unknown) => (isBlank(v) ? undefined : v)
 const insertFields = {
-  code: reqText(100),
-  name: optText(255),
+  code: optText(100),
+  name: reqText(255),
+  /** Tools it fits */
+  fitsToolIds: z.array(uuid).max(200).optional(),
   make: optText(100),
   grade: optText(100),
   /** Size as written: 160404, 09T308, 400 */
@@ -433,13 +436,16 @@ const insertFields = {
   minStockQty: z.preprocess(v => (isBlank(v) ? undefined : v), z.coerce.number().int().min(0).optional()),
   isActive: bool.optional(),
 }
-/** No name: "TNMG 160404 SS" from the code's parts, else the code */
+/** An insert code from its parts: "TNMG 160404 MS DESKAR" → "TNMG-160404-MS-DESKAR" */
+export const insertCodeFrom = (...parts: (string | null | undefined)[]) =>
+  parts.filter(Boolean).join('-').toUpperCase().replace(/[^A-Z0-9.]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 90)
+/** No code: made from name, size, material and company (the server adds -2, -3… when it is taken) */
 export const createInsertSchema = z.object(insertFields)
-  .transform(d => ({ ...d, name: d.name || [d.code, d.size, d.material].filter(Boolean).join(' ') }))
-/** Name emptied on an edit: keeps the one it has */
+  .transform(d => ({ ...d, code: d.code || insertCodeFrom(d.name, d.size, d.material, d.make) }))
+/** Code emptied on an edit: keeps the one it has */
 export const updateInsertSchema = z.object(insertFields).partial().transform(d => {
-  if (d.name !== null) return d
-  const { name: _n, ...rest } = d
+  if (d.code !== null) return d
+  const { code: _c, ...rest } = d
   return rest
 })
 export const adjustInsertStockSchema = z.object({

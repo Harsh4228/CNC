@@ -8,6 +8,7 @@ import { db } from '@/config/database'
 import { cuttingInserts, employees, insertIssues, jobCards } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
+import { insertLabelSql } from '@/modules/master/master.types'
 import { moveStock, type Tx } from './toolingStock'
 
 export const issueInsert = async (tx: Tx, i: {
@@ -39,7 +40,7 @@ export const insertIssueController = {
       const to = alias(employees, 'issued_to_emp')
       const rcv = alias(employees, 'received_by_emp')
       const rows = await db.select({
-        id: insertIssues.id, insertId: insertIssues.insertId, insertCode: cuttingInserts.code, insertName: cuttingInserts.name,
+        id: insertIssues.id, insertId: insertIssues.insertId, insertCode: cuttingInserts.code, insertName: insertLabelSql(),
         size: cuttingInserts.size, material: cuttingInserts.material, make: cuttingInserts.make,
         qty: insertIssues.qty, issuedAt: insertIssues.issuedAt, notes: insertIssues.notes, jcNo: jobCards.jcNo,
         issuedToName: to.name, issuedToCode: to.code,

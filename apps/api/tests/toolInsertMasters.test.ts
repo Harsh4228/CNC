@@ -56,18 +56,19 @@ describe('cutting insert master', () => {
     expect(d.pricePerInsert).toBe('3.5')
   })
 
-  // Only the code is needed: old stock is often written up without a price, grade or nose radius
-  test('code is mandatory', () => {
-    expect(createInsertSchema.safeParse({ ...insert, code: '' }).success).toBe(false)
-    const { code: _gone, ...rest } = insert
+  // Only the name is needed: the code is made from it when blank; old stock often has no price, grade or radius
+  test('name is mandatory', () => {
+    expect(createInsertSchema.safeParse({ ...insert, name: '' }).success).toBe(false)
+    const { name: _gone, ...rest } = insert
     expect(createInsertSchema.safeParse(rest).success).toBe(false)
   })
 
-  test('code alone makes an insert; its name is built from code, size and material', () => {
-    const d = createInsertSchema.parse({ code: 'TNMG', size: '160404', material: 'MS', make: 'DESKAR' })
-    expect(d.name).toBe('TNMG 160404 MS')
+  test('name alone makes an insert; a blank code is made from name, size, material and company', () => {
+    const d = createInsertSchema.parse({ name: 'TNMG', size: '160404', material: 'MS', make: 'DESKAR' })
+    expect(d.code).toBe('TNMG-160404-MS-DESKAR')
     expect(d.pricePerInsert).toBeUndefined()
-    expect(createInsertSchema.parse({ code: 'X1', grade: '', cornerRadiusMm: '' }).grade).toBeNull()
+    expect(createInsertSchema.parse({ name: 'X1', code: 'X1', grade: '', cornerRadiusMm: '' }).grade).toBeNull()
+    expect(createInsertSchema.parse({ name: 'APMT', size: '1604', fitsToolIds: [] }).fitsToolIds).toEqual([])
   })
 
   test('edges are a whole number from 1 to 16', () => {
@@ -84,7 +85,8 @@ describe('cutting insert master', () => {
   test('an update may send only what changed', () => {
     expect(updateInsertSchema.safeParse({ isActive: false }).success).toBe(true)
     expect(updateInsertSchema.safeParse({ grade: '' }).success).toBe(true)
-    expect(updateInsertSchema.safeParse({ code: '' }).success).toBe(false)
+    expect(updateInsertSchema.safeParse({ name: '' }).success).toBe(false)
+    expect(updateInsertSchema.parse({ code: '' })).not.toHaveProperty('code')
   })
 
   test('a stock change needs a non-zero whole number and a reason', () => {

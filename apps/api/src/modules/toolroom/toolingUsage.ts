@@ -10,6 +10,7 @@ import {
   cuttingInserts, employees, jobCards, lotTasks, machineInsertSeats, machineToolEvents, machines, toolingLedger, tools, vendors, workOrders,
 } from '@/db/schema'
 import { success } from '@/utils/response'
+import { insertLabelSql } from '@/modules/master/master.types'
 import { canSeeCosts } from '@/utils/visibility'
 
 const isBlank = (v: unknown) => v === '' || v === undefined || v === null
@@ -43,7 +44,7 @@ export const toolingUsageController = {
         id: toolingLedger.id, txnType: toolingLedger.txnType, qty: toolingLedger.qty, balanceAfter: toolingLedger.balanceAfter,
         reason: toolingLedger.reason, challanNo: toolingLedger.challanNo, unitPrice: toolingLedger.unitPrice, createdAt: toolingLedger.createdAt,
         toolId: toolingLedger.toolId, toolCode: tools.code, toolName: tools.name,
-        insertId: toolingLedger.insertId, insertCode: cuttingInserts.code, insertName: cuttingInserts.name,
+        insertId: toolingLedger.insertId, insertCode: cuttingInserts.code, insertName: insertLabelSql(),
         jcNo: jobCards.jcNo, employeeName: employees.name, employeeCode: employees.code, vendorName: vendors.name,
       }).from(toolingLedger)
         .leftJoin(tools, eq(toolingLedger.toolId, tools.id))
@@ -69,7 +70,7 @@ export const toolingUsageController = {
       const rows = await db.select({
         id: machineInsertSeats.id, machineCode: machines.code, machineName: machines.name,
         toolCode: tools.code, toolName: tools.name, pocket: machineInsertSeats.pocket, seatNo: machineInsertSeats.seatNo,
-        insertCode: cuttingInserts.code, insertName: cuttingInserts.name,
+        insertCode: insertLabelSql(), insertName: cuttingInserts.code,
         cornersTotal: machineInsertSeats.cornersTotal, cornersUsed: machineInsertSeats.cornersUsed,
         fittedAt: machineInsertSeats.fittedAt, fittedBy: employees.name,
       }).from(machineInsertSeats)
@@ -94,7 +95,7 @@ export const toolingUsageController = {
       const rows = await db.select({
         id: machineToolEvents.id, type: machineToolEvents.type, createdAt: machineToolEvents.createdAt,
         machineCode: machines.code, toolCode: tools.code, toolName: tools.name, pocket: machineToolEvents.pocket, seatNo: machineToolEvents.seatNo,
-        insertCode: ins.code, cornersUsedAfter: machineToolEvents.cornersUsedAfter, newFromStock: machineToolEvents.newFromStock,
+        insertCode: insertLabelSql(ins), cornersUsedAfter: machineToolEvents.cornersUsedAfter, newFromStock: machineToolEvents.newFromStock,
         reason: machineToolEvents.reason, employeeName: employees.name, employeeCode: employees.code,
         taskNo: lotTasks.taskNo, woNo: workOrders.woNo,
       }).from(machineToolEvents)

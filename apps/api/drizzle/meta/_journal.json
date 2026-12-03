@@ -638,6 +638,13 @@
       "when": 1796298019438,
       "tag": "0090_instrument_photos_calibration_out",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796301852363,
+      "tag": "0091_insert_fits_tools",
+      "breakpoints": true
     }
   ]
 }
