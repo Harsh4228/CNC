@@ -508,6 +508,10 @@ export interface Tool {
   insertIds?: string[]
   /** Size as written: 2525, 3232, Ø10 */
   size?: string | null
+  /** One code = one tool: on a machine now / rejected at a tool change */
+  onMachineId?: string | null
+  rejectedAt?: string | null
+  rejectedReason?: string | null
   code: string
   name: string
   toolType?: string

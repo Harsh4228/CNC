@@ -39,6 +39,12 @@ export interface StockRow {
   reorderQty: number | null
   price?: number | null
   lastCountAt: string | null
+  // Tools — one code = one tool: where it is
+  size?: string | null
+  rejectedAt?: string | null
+  rejectedReason?: string | null
+  onMachine?: string | null
+  usedAtMachines?: number
 }
 interface LedgerRow {
   id: string
@@ -64,7 +70,7 @@ const TXN_LABEL: Record<string, string> = {
 export default function ToolingStock() {
   const { can } = usePermissions()
   const canEdit = can('toolroom.edit')
-  const [filter, setFilter] = useState<'all' | 'tool' | 'insert' | 'low'>('all')
+  const [filter, setFilter] = useState<'all' | 'tool' | 'insert' | 'low' | 'rejected'>('all')
   const [open, setOpen] = useState<{ row: StockRow; action: Action } | null>(null)
 
   const { data, isLoading, error, refetch } = useQuery<StockRow[]>({
@@ -72,14 +78,18 @@ export default function ToolingStock() {
     queryFn: () => toolroomApi.getToolingStock(),
   })
   const rows = useMemo(() => data ?? [], [data])
-  const shown = useMemo(() => rows.filter((r) => (filter === 'all' ? true : filter === 'low' ? r.low : r.kind === filter)), [rows, filter])
-  const lowCount = rows.filter((r) => r.low).length
+  // Rejected tools stay listed under their own tab (used up — the tool room sees what went)
+  const shown = useMemo(() => rows.filter((r) => (filter === 'rejected' ? !!r.rejectedAt
+    : r.rejectedAt ? false
+    : filter === 'all' ? true : filter === 'low' ? r.low : r.kind === filter)), [rows, filter])
+  const lowCount = rows.filter((r) => r.low && !r.rejectedAt).length
+  const rejectedCount = rows.filter((r) => r.rejectedAt).length
   const showPrice = rows.some((r) => r.price !== undefined)
-  const value = rows.reduce((sum, r) => sum + r.qty * (r.price ?? 0), 0)
+  const value = rows.reduce((sum, r) => sum + Math.max(r.qty, 0) * (r.price ?? 0), 0)
 
   const columns: ColumnDef<StockRow>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
-    { accessorKey: 'name', header: 'Name' },
+    { accessorKey: 'name', header: 'Name', cell: ({ row: { original: r } }) => <span>{r.name}{r.kind === 'tool' && r.size ? <span className="text-muted-foreground"> · {r.size}</span> : null}</span> },
     {
       id: 'kind', header: 'Kind', accessorFn: (r) => (r.kind === 'insert' ? 'Insert' : r.isConsumable ? 'Tool (used up)' : 'Tool (returned)'),
       cell: ({ row: { original: r } }) => (
@@ -91,7 +101,24 @@ export default function ToolingStock() {
     },
     {
       accessorKey: 'qty', header: 'In stock',
-      cell: ({ row: { original: r } }) => (
+      cell: ({ row: { original: r } }) => r.kind === 'tool' ? (
+        // One code = one tool: where it is now
+        <div className="text-sm">
+          {r.rejectedAt
+            ? <Badge variant="outline" className="border-red-200 bg-red-50 text-red-800">Rejected {formatDate(r.rejectedAt)}</Badge>
+            : r.onMachine
+              ? <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-800">On machine {r.onMachine}</Badge>
+              : <Badge variant="outline" className="border-green-200 bg-green-50 text-green-800">In store</Badge>}
+          {r.rejectedAt && r.rejectedReason && <p className="mt-0.5 text-xs text-muted-foreground">{r.rejectedReason}</p>}
+          {!!r.usedAtMachines && <p className="mt-0.5 text-xs text-muted-foreground">{r.usedAtMachines} tool change{r.usedAtMachines === 1 ? '' : 's'}</p>}
+        </div>
+      ) : r.qty < 0 ? (
+        // Usage always counts: below 0 = used at the machines, not entered as received yet
+        <div>
+          <span className="font-semibold tabular-nums text-red-700">{r.qty}</span>
+          <p className="text-xs text-red-700">{-r.qty} used, not entered</p>
+        </div>
+      ) : (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={`font-semibold tabular-nums ${r.low ? 'text-destructive' : ''}`}>{r.qty}</span>
           {r.low && <Badge variant="destructive" className="px-1.5 py-0 text-xs"><AlertTriangle className="mr-1 h-3 w-3" />Low</Badge>}
@@ -136,6 +163,7 @@ export default function ToolingStock() {
           <TabsTrigger value="tool">Tools ({rows.filter((r) => r.kind === 'tool').length})</TabsTrigger>
           <TabsTrigger value="insert">Inserts ({rows.filter((r) => r.kind === 'insert').length})</TabsTrigger>
           <TabsTrigger value="low">Low ({lowCount})</TabsTrigger>
+          {rejectedCount > 0 && <TabsTrigger value="rejected">Rejected tools ({rejectedCount})</TabsTrigger>}
         </TabsList>
       </Tabs>
       <DataTable

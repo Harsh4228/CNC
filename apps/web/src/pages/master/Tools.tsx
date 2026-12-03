@@ -18,6 +18,8 @@ import { formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { CUSTOM_TYPE_ICON, findToolType, splitToolTypes, ToolForm, toolTypeLabel } from './ToolForm'
 import type { Tool } from '@/types'
+import { formatDate } from '@/lib/utils'
+import { Badge } from '@/components/ui/badge'
 
 type StatusFilter = 'active' | 'inactive' | 'all'
 const ALL_TYPES = '__all'
@@ -126,8 +128,13 @@ export default function Tools() {
       },
     },
     {
-      id: 'isActive', header: 'Status', accessorFn: (t) => (t.isActive ? 'Active' : 'Inactive'), meta: { filterType: 'select' },
-      cell: ({ row }) => <StatusBadge status={row.original.isActive ? 'ACTIVE' : 'INACTIVE'} />,
+      // One code = one tool: rejected (used up at a tool change) or on a machine, else active / inactive
+      id: 'isActive', header: 'Status', meta: { filterType: 'select' },
+      accessorFn: (t) => (t.rejectedAt ? 'Rejected' : t.onMachineId ? 'On machine' : t.isActive ? 'Active' : 'Inactive'),
+      cell: ({ row: { original: t } }) => t.rejectedAt
+        ? <div><Badge variant="outline" className="border-red-200 bg-red-50 text-red-800">Rejected</Badge><p className="mt-0.5 text-xs text-muted-foreground">{formatDate(t.rejectedAt)}{t.rejectedReason ? ` · ${t.rejectedReason}` : ''}</p></div>
+        : t.onMachineId ? <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-800">On machine</Badge>
+        : <StatusBadge status={t.isActive ? 'ACTIVE' : 'INACTIVE'} />,
     },
   ]
 
