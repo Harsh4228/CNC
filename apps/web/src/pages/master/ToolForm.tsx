@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Circle, CircleDot, Drill, Hammer, Layers, Plus, Save, Scissors, Tag, Wrench, type LucideIcon } from 'lucide-react'
+import { Circle, CircleDot, Drill, Hammer, Layers, Plus, Save, Scissors, Tag, Wrench, X, type LucideIcon } from 'lucide-react'
 import { FormSection } from '@/components/master/CatalogForm'
 import { PhotoPanel, RecordPhotoPanel, usePendingPhotos } from '@/components/shared/PhotoPanel'
 import { FormField } from '@/components/shared/FormField'
@@ -72,7 +72,7 @@ type ToolFormData = z.infer<ReturnType<typeof toolSchema>>
 
 const positiveOrUndefined = (v: unknown) => (Number(v) > 0 ? Number(v) : undefined)
 
-export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesInUse: string[] }) {
+export function ToolForm({ editing, typesInUse, typeUsers = {} }: { editing: Tool | null; typesInUse: string[]; typeUsers?: Record<string, { id: string; code: string }[]> }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { can, canEdit } = usePermissions()
@@ -82,6 +82,8 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
   const [adding, setAdding] = useState(false)
   const [newType, setNewType] = useState('')
   const [extraTypes, setExtraTypes] = useState<string[]>([])
+  // Own types removed here (gone from the list once this tool is saved without them)
+  const [removedTypes, setRemovedTypes] = useState<string[]>([])
 
   const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<ToolFormData>({
     resolver: zodResolver(toolSchema(costVisible)),
@@ -146,14 +148,24 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
     const label = toolTypeLabel(newType.replace(/,/g, ' '))
     if (!label) return
     if (!findToolType(label)) setExtraTypes((x) => (x.includes(label) ? x : [...x, label]))
+    setRemovedTypes((x) => x.filter((t) => t !== label))
     if (!selected.includes(label)) setTypes([...selected, label])
     setNewType('')
     setAdding(false)
   }
 
   const customTypes = [...new Set([...typesInUse.flatMap(splitToolTypes), ...extraTypes, ...selected])]
-    .filter((t) => !findToolType(t))
+    .filter((t) => !findToolType(t) && !removedTypes.includes(t))
     .sort()
+  /** Other tools using an own type: while any does, it cannot be removed */
+  const usedElsewhere = (label: string) => (typeUsers[label] ?? []).filter((u) => u.id !== editing?.id)
+  const removeType = (label: string) => {
+    if (usedElsewhere(label).length) return
+    if (selected.includes(label)) setTypes(selected.filter((t) => t !== label))
+    setExtraTypes((x) => x.filter((t) => t !== label))
+    setRemovedTypes((x) => [...x, label])
+    toast({ title: `Type "${label}" removed`, description: editing && (typeUsers[label] ?? []).some((u) => u.id === editing.id) ? 'Save this tool to finish.' : undefined })
+  }
   const isCustom = selected.length > 0 && selected.every((t) => !findToolType(t))
 
   return (
@@ -216,16 +228,28 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
             {TOOL_TYPES.map((t) => (
               <TypeCard key={t.label} icon={t.icon} label={t.label} hint={t.hint} selected={selected.includes(t.label)} onClick={() => toggleType(t.label)} />
             ))}
-            {customTypes.map((label) => (
-              <TypeCard
-                key={label}
-                icon={Tag}
-                label={label}
-                hint="Your own type"
-                selected={selected.includes(label)}
-                onClick={() => toggleType(label)}
-              />
-            ))}
+            {customTypes.map((label) => {
+              const users = usedElsewhere(label)
+              return (
+                <div key={label} className="relative">
+                  <TypeCard
+                    icon={Tag}
+                    label={label}
+                    hint={users.length ? `Your own type · used by ${users.length} tool${users.length === 1 ? '' : 's'}` : 'Your own type · not used'}
+                    selected={selected.includes(label)}
+                    onClick={() => toggleType(label)}
+                  />
+                  {editable && (
+                    <button type="button" aria-label={`Remove type ${label}`} disabled={users.length > 0}
+                      title={users.length ? `In use by ${users.map((u) => u.code).slice(0, 5).join(', ')}${users.length > 5 ? '…' : ''} — change those tools first` : 'Remove this type'}
+                      onClick={() => removeType(label)}
+                      className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-muted-foreground">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              )
+            })}
             {editable && !adding && (
               <button
                 type="button"

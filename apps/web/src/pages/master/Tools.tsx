@@ -40,6 +40,12 @@ export default function Tools() {
 
   /** Every type in use: the built-in cards plus what was added, one entry however it was spelled */
   const typesInUse = useMemo(() => [...new Set(tools.flatMap((t) => splitToolTypes(t.toolType)))].sort(), [tools])
+  /** Which tools use each type (a type in use cannot be removed) */
+  const typeUsers = useMemo(() => {
+    const m: Record<string, { id: string; code: string }[]> = {}
+    for (const t of tools) for (const ty of splitToolTypes(t.toolType)) (m[ty] ??= []).push({ id: t.id, code: t.code })
+    return m
+  }, [tools])
 
   const del = usePermanentDelete<Tool>('tools')
   const [status, setStatus] = useState<StatusFilter>('active')
@@ -69,8 +75,8 @@ export default function Tools() {
           breadcrumbs={[BREADCRUMB, { label: 'Tools', href: '/master/tools' }, { label: isNew ? 'New' : editing?.code ?? 'Tool' }]}
           backHref="/master/tools"
         />
-        {isNew && <ToolForm key="new" editing={null} typesInUse={typesInUse} />}
-        {id && editing && <ToolForm key={editing.id} editing={editing} typesInUse={typesInUse} />}
+        {isNew && <ToolForm key="new" editing={null} typesInUse={typesInUse} typeUsers={typeUsers} />}
+        {id && editing && <ToolForm key={editing.id} editing={editing} typesInUse={typesInUse} typeUsers={typeUsers} />}
         {id && !editing && (isLoading
           ? <MachineLoader label="Loading tool..." />
           : error
