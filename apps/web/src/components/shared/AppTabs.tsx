@@ -1,10 +1,11 @@
 // Tabs inside the app, like a browser's: each tab keeps its own page alive (unsaved edits, scroll, open sections), so
-// opening another screen never loses the work on this one. Ctrl / ⌘ / middle-click a menu item or a link → a new
-// tab; "+" opens one; a click on a tab switches; × (or a middle-click on it) closes it. The tabs of this browser tab
+// opening another screen never loses the work on this one. A menu item opens its own tab (or switches to the tab
+// already on that screen); Ctrl / ⌘ / middle-click any link → a new tab; "+" opens one; a click on a tab switches; × (or a middle-click on it) closes it. The tabs of this browser tab
 // are kept for a reload (sessionStorage) — the pages themselves start fresh then.
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useRoutes, type Location } from 'react-router-dom'
-import { Plus, X } from 'lucide-react'
+import { Plus, X, History } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { appRoutes } from '@/router/appRoutes'
 import { PageWrapper } from './PageWrapper'
 import { navPages } from './Sidebar'
@@ -12,6 +13,7 @@ import { cn } from '@/lib/utils'
 import { TabActiveContext, tabNavigation } from './tabsCore'
 
 const KEY = 'app-tabs'
+const CLOSED_KEY = 'app-tabs-closed'
 const MAX_TABS = 10
 const HOME = '/dashboard'
 
@@ -74,6 +76,9 @@ export function AppTabsHost() {
   const activeRef = useRef(state.active)
   activeRef.current = state.active
   const openNext = useRef(false)
+  // Tabs closed lately (newest first): reopen from the clock button or Ctrl + Shift + T
+  const [closed, setClosed] = useState<Tab[]>(() => { try { return JSON.parse(sessionStorage.getItem(CLOSED_KEY) ?? '[]') as Tab[] } catch { return [] } })
+  useEffect(() => { try { sessionStorage.setItem(CLOSED_KEY, JSON.stringify(closed)) } catch { /* private mode */ } }, [closed])
 
   // Every navigation: into a new tab when one was asked for, else the tab on screen moves along
   useEffect(() => {
@@ -108,24 +113,51 @@ export function AppTabsHost() {
     go(to)
     window.scrollTo(0, 0)
   }
+  // A menu item: the tab already showing that screen, else a new tab — the page you were on stays in its tab
+  const openFromMenu = (to: string) => {
+    const path = to.split(/[?#]/)[0]
+    const there = state.tabs.find((t) => t.loc.pathname === path)
+    if (there) { if (there.id !== state.active) switchTo(there.id); else go(to); return }
+    // The tab on screen is still on the start page (nothing done there yet): use it
+    const cur = state.tabs.find((t) => t.id === state.active)
+    if (cur && (cur.loc.pathname === HOME || cur.loc.pathname === '/')) { go(to); return }
+    open(to)
+  }
+  const reopen = (t: Tab) => {
+    setClosed((c) => c.filter((x) => x.id !== t.id))
+    open(href(t.loc))
+  }
   const openRef = useRef(open)
   openRef.current = open
+  const menuRef = useRef(openFromMenu)
+  menuRef.current = openFromMenu
+  const reopenRef = useRef(() => { if (closed[0]) reopen(closed[0]) })
+  reopenRef.current = () => { if (closed[0]) reopen(closed[0]) }
 
   // Ctrl / ⌘ + click or a middle-click on any link of the app (menu, tables, cards…) → a new tab here, not in the browser
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      if (!(e.ctrlKey || e.metaKey || e.button === 1) || e.shiftKey || e.altKey) return
+      if (e.shiftKey || e.altKey || e.button === 2) return
       const a = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null
       if (!a || a.target === '_blank' || a.hasAttribute('download')) return
       const url = new URL(a.href, window.location.href)
       if (url.origin !== window.location.origin) return
+      const to = `${url.pathname}${url.search}${url.hash}`
+      const newTab = e.ctrlKey || e.metaKey || e.button === 1
+      const fromMenu = !!a.closest('[data-app-menu]')
+      if (!newTab && !fromMenu) return  // a link inside a page: same tab, as before
       e.preventDefault()
       e.stopPropagation()
-      openRef.current(`${url.pathname}${url.search}${url.hash}`)
+      if (newTab) openRef.current(to)
+      else menuRef.current(to)
     }
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 't') { e.preventDefault(); reopenRef.current() }
+    }
+    window.addEventListener('keydown', onKey)
     document.addEventListener('click', onClick, true)
     document.addEventListener('auxclick', onClick, true)
-    return () => { document.removeEventListener('click', onClick, true); document.removeEventListener('auxclick', onClick, true) }
+    return () => { document.removeEventListener('click', onClick, true); document.removeEventListener('auxclick', onClick, true); window.removeEventListener('keydown', onKey) }
   }, [])
 
   const switchTo = (id: string) => {
@@ -143,6 +175,8 @@ export function AppTabsHost() {
     const i = state.tabs.findIndex((t) => t.id === id)
     if (i < 0 || state.tabs.length === 1) return
     const rest = state.tabs.filter((t) => t.id !== id)
+    const gone = state.tabs[i]
+    setClosed((c) => [gone, ...c.filter((x) => href(x.loc) !== href(gone.loc))].slice(0, 15))
     if (id !== state.active) { setState((s) => ({ ...s, tabs: rest })); return }
     const next = rest[Math.min(i, rest.length - 1)]
     activeRef.current = next.id
@@ -178,10 +212,29 @@ export function AppTabsHost() {
             </div>
           )
         })}
-        <button type="button" aria-label="New tab" title="New tab — or Ctrl + click any menu item or link" onClick={() => open(HOME)}
+        <button type="button" aria-label="New tab" title="New tab — every menu item opens in its own tab; Ctrl + click a link opens it in a new tab" onClick={() => open(HOME)}
           className="mb-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground">
           <Plus className="h-4 w-4" />
         </button>
+        {closed.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" aria-label="Recently closed tabs" title="Recently closed tabs (Ctrl + Shift + T reopens the last)"
+                className="mb-0.5 ml-auto flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-background hover:text-foreground">
+                <History className="h-4 w-4" /><span className="hidden sm:inline">Closed tabs</span>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuLabel className="text-xs">Recently closed — click to reopen</DropdownMenuLabel>
+              {closed.map((t) => (
+                <DropdownMenuItem key={t.id} onClick={() => reopen(t)} className="flex flex-col items-start gap-0">
+                  <span className="truncate text-sm">{t.title || fallbackTitle(t.loc.pathname)}</span>
+                  <span className="truncate font-mono text-2xs text-muted-foreground">{t.loc.pathname}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
 
       {state.tabs.map((t) => (

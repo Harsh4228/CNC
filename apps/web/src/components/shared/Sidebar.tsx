@@ -412,7 +412,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
   }, [expandedGroup, pathname])
 
   return (
-    <aside
+    <aside data-app-menu
       id="app-sidebar"
       aria-label="Main navigation"
       className={cn(
