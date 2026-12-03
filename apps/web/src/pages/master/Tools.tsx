@@ -93,6 +93,7 @@ export default function Tools() {
     },
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Name' },
+    { accessorKey: 'size', header: 'Size', cell: ({ getValue }) => <span className="font-mono">{(getValue() as string) || '—'}</span>, meta: { filterType: 'select' } },
     { id: 'type', header: 'Type', accessorFn: (t) => toolTypeLabel(t.toolType), cell: ({ getValue }) => (getValue() as string) || '—', meta: { filterType: 'select' } },
     { accessorKey: 'specification', header: 'Description', cell: ({ getValue }) => (getValue() as string) || '—' },
     { accessorKey: 'make', header: 'Make', cell: ({ getValue }) => (getValue() as string) || '—', meta: { filterType: 'select' } },

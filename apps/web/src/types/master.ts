@@ -506,6 +506,8 @@ export interface Tool {
   id: string
   /** Inserts this tool takes */
   insertIds?: string[]
+  /** Size as written: 2525, 3232, Ø10 */
+  size?: string | null
   code: string
   name: string
   toolType?: string

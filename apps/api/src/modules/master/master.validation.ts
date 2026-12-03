@@ -397,6 +397,8 @@ const optPositive = z.preprocess(
 const toolFields = {
   code: reqText(50),
   name: optText(255),
+  /** Size as written: 2525, 3232, Ø10 */
+  size: optText(50),
   make: optText(100),
   specification: optText(255),
   toolType: optText(100),

@@ -652,6 +652,13 @@
       "when": 1796303569247,
       "tag": "0092_tool_insert_links",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1796303765339,
+      "tag": "0093_tool_size",
+      "breakpoints": true
     }
   ]
 }

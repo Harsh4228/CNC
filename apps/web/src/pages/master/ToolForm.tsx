@@ -52,6 +52,7 @@ const toolSchema = (costVisible: boolean) => z.object({
   code: z.string().trim().min(1, 'Required').max(50),
   // Only the code and the cost are needed; the rest can be filled in later
   name: z.string().trim().max(255).optional(),
+  size: z.string().trim().max(50).optional(),
   make: z.string().trim().max(100).optional(),
   specification: z.string().trim().max(255).optional(),
   toolType: z.string().trim().max(100).optional(),
@@ -92,6 +93,7 @@ export function ToolForm({ editing, typesInUse, typeUsers = {} }: { editing: Too
     defaultValues: editing ? {
       code: editing.code,
       name: editing.name,
+      size: editing.size ?? '',
       make: editing.make ?? '',
       specification: editing.specification ?? '',
       toolType: toolTypeLabel(editing.toolType),
@@ -184,6 +186,9 @@ export function ToolForm({ editing, typesInUse, typeUsers = {} }: { editing: Too
             </FormField>
             <FormField label="Tool name" hint="e.g. Turning Tool. Blank = the code" error={errors.name?.message}>
               <Input {...register('name')} />
+            </FormField>
+            <FormField label="Size" hint="As written: 2525, 3232, Ø10" error={errors.size?.message}>
+              <Input {...register('size')} className="font-mono" />
             </FormField>
             <FormField label="Make / Brand" hint="e.g. Sandvik, Kennametal" error={errors.make?.message}>
               <Input {...register('make')} />

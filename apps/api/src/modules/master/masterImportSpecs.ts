@@ -220,6 +220,7 @@ const SPECS: MasterSpec[] = [
     columns: [
       code('Your tool code, unique', 'T-001'),
       { key: 'name', header: 'Name', help: '', example: 'Turning holder' },
+      { key: 'size', header: 'Size', help: 'As written, e.g. 2525, 3232', example: '2525' },
       { key: 'make', header: 'Make', help: '', example: 'Sandvik' },
       { key: 'specification', header: 'Specification', help: '', example: 'PCLNR 2525M12' },
       { key: 'toolType', header: 'Tool type', help: 'e.g. Holder, Drill, End mill', example: 'Holder' },

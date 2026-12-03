@@ -174,7 +174,7 @@ export const materialCols = {
 }
 
 export const toolCols = {
-  id: tools.id, code: tools.code, name: tools.name, toolType: tools.toolType, specification: tools.specification,
+  id: tools.id, code: tools.code, name: tools.name, size: tools.size, toolType: tools.toolType, specification: tools.specification,
   lifeUnit: tools.lifeUnit, totalLife: tools.totalLife, currentLifeRemaining: tools.currentLifeRemaining,
   costPerUnit: tools.costPerUnit, isConsumable: tools.isConsumable, insertPockets: tools.insertPockets, insertIds: tools.insertIds, isActive: tools.isActive,
   make: tools.make, imageUrl: tools.imageUrl,

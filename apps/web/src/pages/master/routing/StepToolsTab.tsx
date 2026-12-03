@@ -124,7 +124,7 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
 
   const toolOptions = allTools
     .filter((t) => t.isActive !== false || tools.some((l) => l.toolId === t.id))
-    .map((t) => ({ value: t.id, label: `${t.code} · ${t.name}`, sub: [t.toolType, t.make].filter(Boolean).join(' · ') }))
+    .map((t) => ({ value: t.id, label: [t.code, t.name !== t.code ? t.name : null, t.size].filter(Boolean).join(' · '), sub: [t.toolType, t.make].filter(Boolean).join(' · ') }))
   const activeInserts = allInserts.filter((i) => i.isActive !== false || tools.some((l) => l.insertId === i.id))
   /** The inserts a tool takes (ticked on the tool) */
   const insertsFitting = (toolId?: string | null) => {

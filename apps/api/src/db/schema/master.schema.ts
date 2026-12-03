@@ -321,6 +321,8 @@ export const tools = pgTable('tools', {
   code: varchar('code', { length: 50 }).notNull().unique(),
   name: varchar('name', { length: 255 }).notNull(),
   toolType: varchar('tool_type', { length: 100 }),
+  /** Size as written: 2525, 3232, Ø10, 16 mm */
+  size: varchar('size', { length: 50 }),
   // Shown as "Description" on the Tools screen
   specification: varchar('specification', { length: 255 }),
   make: varchar('make', { length: 100 }),
