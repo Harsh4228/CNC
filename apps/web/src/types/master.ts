@@ -530,6 +530,10 @@ export interface Gauge {
   rangeMin?: number
   rangeMax?: number
   leastCount?: number
+  serialNo?: string | null
+  make?: string | null
+  rangeText?: string | null
+  price?: number | string | null
   storageLocation?: string
   calibrationFrequencyDays?: number
   lastCalibratedAt?: string

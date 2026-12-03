@@ -13,14 +13,26 @@ import { masterApi } from '@/lib/api'
 import type { Gauge } from '@/types'
 import { apiMessage } from '@/lib/errors'
 
+const optNumber = z.preprocess((v) => (v === '' || v === null || v === undefined ? undefined : v), z.coerce.number().optional())
+// Only the instrument ID and the price are needed; the rest can be filled in later
 const schema = z.object({
-  code: z.string().min(1, 'Required'),
-  name: z.string().min(1, 'Required'),
-  gaugeType: z.string().min(1, 'Required'),
+  code: z.string().trim().min(1, 'Required'),
+  name: z.string().optional(),
+  gaugeType: z.string().optional(),
+  serialNo: z.string().optional(),
+  make: z.string().optional(),
+  rangeText: z.string().optional(),
+  leastCount: optNumber,
+  price: z.preprocess((v) => (v === '' || v === null || v === undefined ? undefined : v),
+    z.coerce.number({ required_error: 'Required', invalid_type_error: 'Required' }).positive('Required: more than 0')),
   storageLocation: z.string().optional(),
-  calibrationFrequencyDays: z.coerce.number().optional(),
+  certificateNo: z.string().optional(),
+  calibrationFrequencyDays: optNumber,
+  lastCalibratedAt: z.string().optional(),
   nextCalibrationDue: z.string().optional(),
 })
+const FREQ = [['6 months', 182], ['1 year', 365], ['2 years', 730]] as const
+const dateOnly = (v?: string | null) => (v ? new Date(v).toISOString().split('T')[0] : '')
 
 type FormData = z.infer<typeof schema>
 
@@ -59,59 +71,88 @@ export default function GaugeForm() {
       code: editing.code,
       name: editing.name,
       gaugeType: editing.gaugeType ? typeKey(editing.gaugeType) : '',
+      serialNo: editing.serialNo ?? '',
+      make: editing.make ?? '',
+      rangeText: editing.rangeText ?? '',
+      leastCount: editing.leastCount != null ? Number(editing.leastCount) : undefined,
+      price: editing.price != null ? Number(editing.price) : (undefined as unknown as number),
       storageLocation: editing.storageLocation || '',
+      certificateNo: editing.certificateNo ?? '',
       calibrationFrequencyDays: editing.calibrationFrequencyDays,
-      nextCalibrationDue: editing.nextCalibrationDue
-        ? new Date(editing.nextCalibrationDue).toISOString().split('T')[0]
-        : '',
+      lastCalibratedAt: dateOnly(editing.lastCalibratedAt),
+      nextCalibrationDue: dateOnly(editing.nextCalibrationDue),
     })
   }, [editing, reset])
 
   const mutation = useMutation({
     mutationFn: (d: FormData) => id ? masterApi.updateGauge(id, d) : masterApi.createGauge(d),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['gauges'] }); toast({ title: 'Gauge saved' }); navigate('/master/gauges') },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['gauges'] }); toast({ title: 'Instrument saved' }); navigate('/master/gauges') },
     onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
-  if (id && isLoading) return <MachineLoader label="Loading gauge..." />
-  if (id && !editing) return <div className="p-6 text-sm text-muted-foreground">Gauge not found.</div>
+  if (id && isLoading) return <MachineLoader label="Loading instrument..." />
+  if (id && !editing) return <div className="p-6 text-sm text-muted-foreground">Instrument not found.</div>
+
+  // Due date from the calibration date + how often (when the due date is still empty or was worked out before)
+  const freq = watch('calibrationFrequencyDays')
+  const last = watch('lastCalibratedAt')
+  const fillDue = (lastDate?: string, days?: number) => {
+    if (!lastDate || !days) return
+    const d = new Date(lastDate); d.setDate(d.getDate() + Number(days))
+    setValue('nextCalibrationDue', d.toISOString().split('T')[0], { shouldDirty: true })
+  }
 
   return (
     <FormPage
-      title={id ? 'Edit Gauge' : 'New Gauge'}
-      description="Measuring instrument and calibration schedule"
-      breadcrumbs={[{ label: 'Master Data' }, { label: 'Gauges', href: '/master/gauges' }, { label: id ? 'Edit' : 'New' }]}
+      title={id ? 'Edit instrument' : 'New instrument'}
+      description="Measuring instrument / equipment and its calibration. Only the ID and the price are needed."
+      breadcrumbs={[{ label: 'Master Data' }, { label: 'Instruments & Equipment', href: '/master/gauges' }, { label: id ? 'Edit' : 'New' }]}
       backTo="/master/gauges"
       onSubmit={handleSubmit((d) => mutation.mutate(d))}
       saving={mutation.isPending}
     >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FormField label="Code" required error={errors.code?.message}><Input {...register('code')} placeholder="GAUGE-001" /></FormField>
-        <FormField label="Name" required error={errors.name?.message}><Input {...register('name')} /></FormField>
-        <FormField label="Type" required error={errors.gaugeType?.message}>
+        <FormField label="Instrument ID" required error={errors.code?.message}><Input {...register('code')} className="font-mono" placeholder="e.g. GO/VC-01" /></FormField>
+        <FormField label="Price (₹)" required error={errors.price?.message}><Input {...register('price')} type="number" min="0" step="0.01" /></FormField>
+        <FormField label="Description" hint="What it is" error={errors.gaugeType?.message}>
           <select className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm"
             value={newType !== null ? NEW_TYPE : gaugeType}
             onChange={(e) => {
               if (e.target.value === NEW_TYPE) { setNewType(''); setValue('gaugeType', '', { shouldValidate: false }) }
               else { setNewType(null); setValue('gaugeType', e.target.value, { shouldValidate: true, shouldDirty: true }) }
             }}>
-            <option value="">— Choose the type —</option>
+            <option value="">— Choose —</option>
             {types.map((t) => <option key={t} value={t}>{t}</option>)}
             {gaugeType && !types.includes(gaugeType) && newType === null && <option value={gaugeType}>{gaugeType}</option>}
             <option value={NEW_TYPE}>+ Add new type…</option>
           </select>
           {newType !== null && (
-            <Input autoFocus className="mt-1" maxLength={50} value={newType} placeholder="New type, e.g. AIR GAUGE"
+            <Input autoFocus className="mt-1" maxLength={50} value={newType} placeholder="e.g. DIAL TEST INDICATOR"
               onChange={(e) => { setNewType(e.target.value); setValue('gaugeType', typeKey(e.target.value), { shouldValidate: true, shouldDirty: true }) }} />
           )}
         </FormField>
-        <FormField label="Storage Location" error={errors.storageLocation?.message}><Input {...register('storageLocation')} placeholder="e.g. Cabinet A" /></FormField>
-        <FormField label="Calibration Frequency (days)" error={errors.calibrationFrequencyDays?.message}>
-          <Input {...register('calibrationFrequencyDays')} type="number" min="1" />
+        <FormField label="Name" hint="Blank = the description"><Input {...register('name')} /></FormField>
+        <FormField label="Serial no."><Input {...register('serialNo')} className="font-mono" /></FormField>
+        <FormField label="Make"><Input {...register('make')} placeholder="e.g. Mitutoyo, Insize" /></FormField>
+        <FormField label="Range" hint="As written, e.g. 0-300 or 1600 X 1000"><Input {...register('rangeText')} /></FormField>
+        <FormField label="Least count (mm)" error={errors.leastCount?.message}><Input {...register('leastCount')} type="number" min="0" step="any" placeholder="e.g. 0.01" /></FormField>
+        <FormField label="Location"><Input {...register('storageLocation')} placeholder="e.g. QC room, Cabinet A" /></FormField>
+        <FormField label="Calibration every (days)" error={errors.calibrationFrequencyDays?.message}>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Input {...register('calibrationFrequencyDays')} type="number" min="1" className="w-24" />
+            {FREQ.map(([l, d]) => (
+              <button key={l} type="button" onClick={() => { setValue('calibrationFrequencyDays', d, { shouldDirty: true }); fillDue(last, d) }}
+                className={`h-8 rounded-md border px-2 text-xs ${Number(freq) === d ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted'}`}>{l}</button>
+            ))}
+          </div>
         </FormField>
-        <FormField label="Next Calibration Due" error={errors.nextCalibrationDue?.message}>
+        <FormField label="Date of calibration">
+          <Input {...register('lastCalibratedAt', { onChange: (e) => fillDue(e.target.value, freq) })} type="date" />
+        </FormField>
+        <FormField label="Due date" hint="Filled from the calibration date + how often; change if needed" error={errors.nextCalibrationDue?.message}>
           <Input {...register('nextCalibrationDue')} type="date" />
         </FormField>
+        <FormField label="Certificate no."><Input {...register('certificateNo')} /></FormField>
       </div>
     </FormPage>
   )

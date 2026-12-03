@@ -183,6 +183,7 @@ export const toolCols = {
 export const gaugeCols = {
   id: gauges.id, code: gauges.code, name: gauges.name, gaugeType: gauges.gaugeType, rangeMin: gauges.rangeMin,
   rangeMax: gauges.rangeMax, leastCount: gauges.leastCount, storageLocation: gauges.storageLocation,
+  serialNo: gauges.serialNo, make: gauges.make, rangeText: gauges.rangeText, price: gauges.price,
   calibrationFrequencyDays: gauges.calibrationFrequencyDays, lastCalibratedAt: gauges.lastCalibratedAt,
   nextCalibrationDue: gauges.nextCalibrationDue, certificateNo: gauges.certificateNo,
   calibrationStatus: gauges.calibrationStatus, isActive: gauges.isActive,

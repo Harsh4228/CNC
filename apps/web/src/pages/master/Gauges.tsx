@@ -10,7 +10,7 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { masterApi } from '@/lib/api'
-import { formatDate } from '@/lib/utils'
+import { formatCurrency, formatDate } from '@/lib/utils'
 import type { Gauge } from '@/types'
 import { MasterImportButton } from '@/components/shared/MasterImportDialog'
 
@@ -26,11 +26,16 @@ export default function Gauges() {
   })
 
   const columns: ColumnDef<Gauge>[] = [
-    { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
-    { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'gaugeType', header: 'Type' , meta: { filterType: 'select' }},
+    { accessorKey: 'code', header: 'Instrument ID', cell: ({ getValue }) => <span className="whitespace-nowrap font-mono">{getValue() as string}</span> },
+    { accessorKey: 'gaugeType', header: 'Description', cell: ({ row }) => row.original.gaugeType || row.original.name, meta: { filterType: 'select' } },
+    { accessorKey: 'serialNo', header: 'Serial no.', cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || '—'}</span> },
+    { accessorKey: 'make', header: 'Make', cell: ({ getValue }) => (getValue() as string) || '—', meta: { filterType: 'select' } },
+    { accessorKey: 'rangeText', header: 'Range', cell: ({ row }) => row.original.rangeText || (row.original.rangeMax != null ? `${row.original.rangeMin ?? 0}-${row.original.rangeMax}` : '—') },
+    { accessorKey: 'leastCount', header: 'Least count', cell: ({ getValue }) => (getValue() != null ? Number(getValue()) : '—') },
+    { accessorKey: 'price', header: 'Price', cell: ({ getValue }) => (getValue() != null ? formatCurrency(Number(getValue())) : '—'), meta: { filterType: 'number' } },
     { accessorKey: 'storageLocation', header: 'Location', cell: ({ getValue }) => (getValue() as string) || '—' },
-    { accessorKey: 'nextCalibrationDue', header: 'Calibration Due', cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
+    { accessorKey: 'lastCalibratedAt', header: 'Calibrated on', cell: ({ getValue }) => (getValue() ? formatDate(getValue() as string) : '—'), meta: { filterType: 'date' } },
+    { accessorKey: 'nextCalibrationDue', header: 'Due date', cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
     { accessorKey: 'calibrationStatus', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     {
       id: 'actions', header: 'Actions',
@@ -48,10 +53,10 @@ export default function Gauges() {
   return (
     <div>
       <PageHeader
-        title="Gauges"
-        description="Manage measuring instruments and calibration schedule"
-        breadcrumbs={[{ label: 'Master Data' }, { label: 'Gauges' }]}
-        actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="gauges" /><Button onClick={() => navigate('/master/gauges/new')}><Plus className="mr-2 h-4 w-4" />New Gauge</Button></div>}
+        title="Instruments & Equipment"
+        description="Measuring instruments and equipment with their calibration"
+        breadcrumbs={[{ label: 'Master Data' }, { label: 'Instruments & Equipment' }]}
+        actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="gauges" /><Button onClick={() => navigate('/master/gauges/new')}><Plus className="mr-2 h-4 w-4" />New instrument</Button></div>}
       />
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Gauge>(params => masterApi.getGauges({ ...params }))}
         columns={columns}

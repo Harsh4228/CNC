@@ -51,7 +51,7 @@ const navGroups: NavGroup[] = [
           { label: 'Outside work',    href: '/master/outside',        icon: Truck,         module: 'master/routings' },
           { label: 'Materials',       href: '/master/materials',      icon: Boxes,         module: 'master/materials' },
           { label: 'Tools',           href: '/master/tools',          icon: Wrench,        module: 'master/tools' },
-          { label: 'Gauges',          href: '/master/gauges',         icon: Gauge,         module: 'master/gauges' },
+          { label: 'Instruments & Equipment', href: '/master/gauges',         icon: Gauge,         module: 'master/gauges' },
           { label: 'Inserts',         href: '/master/cutting-inserts',icon: Layers,        module: 'master' },
           { label: 'Shifts',          href: '/master/shifts',         icon: Clock,         module: 'master/shifts' },
         ],
@@ -147,7 +147,7 @@ const navGroups: NavGroup[] = [
         children: [
           { label: 'Tooling Stock',   href: '/toolroom/stock',    icon: Boxes,   module: 'toolroom' },
           { label: 'Tool Crib',       href: '/toolroom/crib',     icon: Wrench,  module: 'toolroom' },
-          { label: 'Gauges',          href: '/toolroom/gauges',   icon: Gauge,   module: 'toolroom' },
+          { label: 'Instrument calibration', href: '/toolroom/gauges',   icon: Gauge,   module: 'toolroom' },
           { label: 'Fixture Assets',  href: '/toolroom/fixtures', icon: Hammer,  module: 'toolroom' },
         ],
       },

@@ -617,6 +617,13 @@
       "when": 1796226083533,
       "tag": "0087_machine_insert_seats",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796294643766,
+      "tag": "0088_instrument_fields",
+      "breakpoints": true
     }
   ]
 }

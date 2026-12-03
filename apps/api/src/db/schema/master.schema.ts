@@ -481,6 +481,11 @@ export const gauges = pgTable('gauges', {
   rangeMin: numeric('range_min', { precision: 12, scale: 4 }),
   rangeMax: numeric('range_max', { precision: 12, scale: 4 }),
   leastCount: numeric('least_count', { precision: 12, scale: 6 }),
+  // Instruments & equipment register: maker's serial, make, range as written ("0-300", "1600 X 1000"), price paid
+  serialNo: varchar('serial_no', { length: 100 }),
+  make: varchar('make', { length: 100 }),
+  rangeText: varchar('range_text', { length: 100 }),
+  price: numeric('price', { precision: 12, scale: 2 }),
   storageLocation: varchar('storage_location', { length: 255 }),
   calibrationFrequencyDays: integer('calibration_frequency_days'),
   lastCalibratedAt: timestamp('last_calibrated_at'),

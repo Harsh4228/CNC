@@ -437,10 +437,15 @@ export const adjustInsertStockSchema = z.object({
 })
 
 // ── GAUGES ───────────────────────────────────────────────────────────────────
+// Instruments & equipment: only the code (instrument ID) and the price must be filled in
 const gaugeFields = {
   code: reqText(50),
-  name: reqText(255),
+  name: optText(255),
   gaugeType: optText(100),
+  serialNo: optText(100),
+  make: optText(100),
+  rangeText: optText(100),
+  price: reqPositive,
   rangeMin: optSignedNum,
   rangeMax: optSignedNum,
   leastCount: optNum,
@@ -452,8 +457,14 @@ const gaugeFields = {
   calibrationStatus: z.enum(calibrationStatusEnum.enumValues).optional(),
   isActive: bool.optional(),
 }
-export const createGaugeSchema = z.object(gaugeFields)
-export const updateGaugeSchema = z.object(gaugeFields).partial()
+/** No name: called by its description (type), else its code */
+export const createGaugeSchema = z.object(gaugeFields).transform(d => ({ ...d, name: d.name || d.gaugeType || d.code }))
+/** Name emptied on an edit: keeps the one it has */
+export const updateGaugeSchema = z.object(gaugeFields).partial().transform(d => {
+  if (d.name !== null) return d
+  const { name: _n, ...rest } = d
+  return rest
+})
 
 // ── SHIFTS ───────────────────────────────────────────────────────────────────
 const shiftFields = {
