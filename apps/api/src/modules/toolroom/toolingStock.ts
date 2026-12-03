@@ -12,9 +12,9 @@ export type ToolingTxn = typeof toolingLedger.$inferInsert['txnType']
 export type Tx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 /** The balance after a movement; an issue can never take more than is there. */
-export const nextBalance = (current: number, delta: number, code: string) => {
+export const nextBalance = (current: number, delta: number, code: string, allowNegative = false) => {
   const next = current + delta
-  if (next < 0) throw new AppError(`Only ${current} of ${code} in stock`, 422)
+  if (next < 0 && !allowNegative) throw new AppError(`Only ${current} of ${code} in stock`, 422)
   return next
 }
 
@@ -53,12 +53,14 @@ export interface Movement {
   userId?: string | null
   /** When it happened, if not now (a purchase or issue written up later) */
   at?: Date | null
+  /** Usage at the machine always counts: with nothing entered as received the stock goes below 0 (used, not entered) */
+  allowNegative?: boolean
 }
 
 /** Call inside a transaction: the row stays locked until it commits. */
 export const moveStock = async (tx: Tx, m: Movement) => {
   const line = await lockLine(tx, m.kind, m.id)
-  const balance = nextBalance(line.qty, m.delta, line.code)
+  const balance = nextBalance(line.qty, m.delta, line.code, m.allowNegative)
   if (m.delta !== 0) {
     if (m.kind === 'tool') await tx.update(tools).set({ stockQty: balance }).where(eq(tools.id, m.id))
     else await tx.update(cuttingInserts).set({ currentStock: balance, updatedAt: new Date() }).where(eq(cuttingInserts.id, m.id))

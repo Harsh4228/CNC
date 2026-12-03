@@ -178,6 +178,7 @@ export const toolCols = {
   lifeUnit: tools.lifeUnit, totalLife: tools.totalLife, currentLifeRemaining: tools.currentLifeRemaining,
   costPerUnit: tools.costPerUnit, isConsumable: tools.isConsumable, insertPockets: tools.insertPockets, insertIds: tools.insertIds, isActive: tools.isActive,
   make: tools.make, imageUrl: tools.imageUrl,
+  onMachineId: tools.onMachineId, rejectedAt: tools.rejectedAt, rejectedReason: tools.rejectedReason,
 }
 
 export const gaugeCols = {

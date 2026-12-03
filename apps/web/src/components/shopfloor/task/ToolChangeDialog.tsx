@@ -18,10 +18,13 @@ export type ToolChangeType = 'CORNER' | 'INSERT' | 'TOOL'
 interface Seat { seatNo: number; insertId: string | null; insertCode: string | null; cornersTotal: number; cornersUsed: number; known: boolean }
 interface Line {
   toolId: string; toolCode: string; toolName: string; toolStock: number; toolWears: boolean; pocket: string
+  /** The tool code on the machine now (one code = one tool) */
+  fitted?: { id: string; code: string; name: string; size: string | null } | null
   insert: { id: string; code: string; name: string; corners: number; stock: number } | null
   seats: Seat[]
 }
 
+interface StoreTool { id: string; code: string; name: string; size: string | null; toolType: string | null }
 const REASONS = ['Worn', 'Broken', 'Chipped', 'Bad finish', 'Size out', 'Other']
 const TITLE: Record<ToolChangeType, string> = { CORNER: 'Corner change', INSERT: 'Insert change', TOOL: 'Tool change' }
 const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `tc-${Date.now()}-${Math.random().toString(36).slice(2)}`)
@@ -42,13 +45,14 @@ export function ToolChangeDialog({ open, onOpenChange, taskId, type }: { open: b
   const qc = useQueryClient()
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['tool-seats', taskId],
-    queryFn: () => shopfloorApi.getToolSeats(taskId) as Promise<{ machine: string | null; lines: Line[] }>,
+    queryFn: () => shopfloorApi.getToolSeats(taskId) as Promise<{ machine: string | null; lines: Line[]; storeTools?: StoreTool[] }>,
     enabled: open,
   })
   const [lineKey, setLineKey] = useState<string | null>(null)
   const [seatNo, setSeatNo] = useState<number | null>(null)
+  const [newToolId, setNewToolId] = useState<string | null>(null)
   const [key, setKey] = useState(newKey)
-  useEffect(() => { if (open) { setLineKey(null); setSeatNo(null); setKey(newKey()) } }, [open, type])
+  useEffect(() => { if (open) { setLineKey(null); setSeatNo(null); setNewToolId(null); setKey(newKey()) } }, [open, type])
 
   // Corner / insert change need a tool with an insert; tool change any tool
   const lines = (data?.lines ?? []).filter((l) => (type === 'TOOL' ? true : !!l.insert))
@@ -58,12 +62,12 @@ export function ToolChangeDialog({ open, onOpenChange, taskId, type }: { open: b
 
   const save = useMutation({
     mutationFn: (reason: string | null) => shopfloorApi.recordToolEvent(taskId, {
-      type, toolId: line!.toolId, pocket: line!.pocket || null, seatNo: seat?.seatNo, reason,
+      type, toolId: line!.toolId, pocket: line!.pocket || null, seatNo: seat?.seatNo, reason, ...(type === 'TOOL' ? { newToolId } : {}),
     }, key),
     onSuccess: (r: { message: string; stock?: { code: string; left: number; fromCrib: number } }) => {
       toast({
         title: r.message,
-        description: r.stock ? (r.stock.fromCrib ? `${r.stock.code}: 1 taken from stock, ${r.stock.left} left` : `${r.stock.code}: none in the crib — noted`) : undefined,
+        description: r.stock ? (r.stock.left >= 0 ? `${r.stock.code}: 1 used, ${r.stock.left} left` : `${r.stock.code}: 1 used (stock ${r.stock.left} — not entered yet)`) : undefined,
       })
       void qc.invalidateQueries({ queryKey: ['tool-seats', taskId] })
       void qc.invalidateQueries({ queryKey: ['task-tooling', taskId] })
@@ -96,8 +100,8 @@ export function ToolChangeDialog({ open, onOpenChange, taskId, type }: { open: b
                   <button key={keyOf(l)} type="button" onClick={() => { setLineKey(keyOf(l)); setSeatNo(null) }}
                     className={cn('rounded-xl border-2 p-2 text-left', on ? 'border-primary bg-primary/5' : 'border-border hover:border-muted-foreground')}>
                     <p className="text-xs font-bold text-muted-foreground">{l.pocket || 'Pocket —'}</p>
-                    <p className="truncate font-bold">{l.toolCode}</p>
-                    <p className="truncate text-xs text-muted-foreground">{type === 'TOOL' ? `${l.toolName} · ${l.toolStock} in stock` : `${l.insert?.code} · ${l.seats.length} insert${l.seats.length === 1 ? '' : 's'}`}</p>
+                    <p className="truncate font-bold">{type === 'TOOL' ? (l.fitted?.code ?? l.toolCode) : l.toolCode}</p>
+                    <p className="truncate text-xs text-muted-foreground">{type === 'TOOL' ? [l.fitted?.name ?? l.toolName, l.fitted?.size].filter(Boolean).join(' · ') : `${l.insert?.code} · ${l.seats.length} insert${l.seats.length === 1 ? '' : 's'}`}</p>
                   </button>
                 )
               })}
@@ -125,6 +129,29 @@ export function ToolChangeDialog({ open, onOpenChange, taskId, type }: { open: b
             </div>
           )}
 
+          {/* 2 · tool change: the new tool code that goes on (the one on the machine is rejected) */}
+          {type === 'TOOL' && line && (() => {
+            const ref = line.fitted ?? { name: line.toolName, size: null as string | null }
+            const same = (t: StoreTool) => t.name === ref.name && (t.size ?? '') === (ref.size ?? '')
+            const list = [...(data?.storeTools ?? [])].sort((a, b) => Number(same(b)) - Number(same(a)) || a.code.localeCompare(b.code))
+            return (
+              <div>
+                <p className="mb-1.5 text-sm font-semibold">New tool <span className="font-normal text-muted-foreground">— {line.fitted?.code ?? line.toolCode} will be rejected</span></p>
+                {!list.length ? <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">No tool in the store — the change is still saved.</p> : (
+                  <div className="grid max-h-48 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
+                    {list.slice(0, 60).map((t) => (
+                      <button key={t.id} type="button" onClick={() => setNewToolId(newToolId === t.id ? null : t.id)}
+                        className={cn('rounded-xl border-2 p-2 text-left', newToolId === t.id ? 'border-primary bg-primary/10' : same(t) ? 'border-green-400 bg-green-50' : 'border-border')}>
+                        <p className="truncate font-bold">{t.code}</p>
+                        <p className="truncate text-xs text-muted-foreground">{[t.name, t.size].filter(Boolean).join(' · ')}</p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })()}
+
           {/* 3 · one tap */}
           {line && (type === 'TOOL' || seat) && (
             type === 'CORNER' ? (
@@ -135,7 +162,7 @@ export function ToolChangeDialog({ open, onOpenChange, taskId, type }: { open: b
               </button>
             ) : (
               <div>
-                <p className="mb-1.5 text-sm font-semibold">Why? <span className="font-normal text-muted-foreground">(tap = saved, 1 {type === 'TOOL' ? 'tool' : 'insert'} from stock)</span></p>
+                <p className="mb-1.5 text-sm font-semibold">Why? <span className="font-normal text-muted-foreground">(tap = saved{type === 'TOOL' ? ', old tool rejected' : ', 1 insert used'})</span></p>
                 <div className="grid grid-cols-3 gap-2">
                   {REASONS.map((r) => (
                     <button key={r} type="button" disabled={save.isPending} onClick={() => save.mutate(r)}

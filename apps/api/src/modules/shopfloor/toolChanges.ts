@@ -6,7 +6,7 @@
 //   Tool change:   a tool (drill, end mill…) is replaced — one comes from stock (−1).
 // Seats are per machine + tool + pocket + seat (a tool holds tools.insert_pockets inserts). A seat never seen before
 // is taken as holding the step's insert on its first corner (it is already in the machine — no stock moves for it).
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '@/config/database'
 import {
@@ -28,6 +28,8 @@ export const toolEventBody = z.object({
   seatNo: z.coerce.number().int().min(1).max(99).optional(),
   /** INSERT: the insert fitted now (default: the one on the seat / the step's) */
   insertId: z.string().uuid().optional().nullable(),
+  /** TOOL: the tool code fitted now (one code = one tool); blank = none to hand yet */
+  newToolId: z.string().uuid().optional().nullable(),
   reason: z.string().trim().max(100).optional().nullable(),
 }).strict()
 export type ToolEventInput = z.infer<typeof toolEventBody>
@@ -70,13 +72,24 @@ export const taskToolSeats = async (taskId: string) => {
     }).from(machineInsertSeats).innerJoin(cuttingInserts, eq(cuttingInserts.id, machineInsertSeats.insertId))
       .where(and(eq(machineInsertSeats.machineId, ctx.machineId), isNull(machineInsertSeats.removedAt), inArray(machineInsertSeats.toolId, lines.map(l => l.toolId))))
     : []
+  // One code = one tool: which code is on each pocket now, and the tools in the store to change to
+  const fittedIds = ctx.machineId
+    ? await Promise.all(lines.map(l => fittedTool(db, ctx.machineId!, l.toolId, l.pocket ?? '')))
+    : lines.map(l => l.toolId)
+  const fittedRows = fittedIds.length
+    ? await db.select({ id: tools.id, code: tools.code, name: tools.name, size: tools.size }).from(tools).where(inArray(tools.id, [...new Set(fittedIds)]))
+    : []
+  const storeTools = await db.select({ id: tools.id, code: tools.code, name: tools.name, size: tools.size, toolType: tools.toolType })
+    .from(tools).where(and(eq(tools.isActive, true), isNull(tools.rejectedAt), isNull(tools.onMachineId))).orderBy(asc(tools.code)).limit(500)
   return {
     machine: ctx.machineCode,
-    lines: lines.map(l => {
+    storeTools,
+    lines: lines.map((l, li) => {
       const pocket = l.pocket ?? ''
+      const fitted = fittedRows.find(f => f.id === fittedIds[li]) ?? null
       const count = l.insertId ? Math.max(1, l.insertPockets ?? 1) : 0
       return {
-        toolId: l.toolId, toolCode: l.toolCode, toolName: l.toolName, toolStock: l.toolStock, toolWears: l.toolWears !== false, pocket,
+        toolId: l.toolId, toolCode: l.toolCode, toolName: l.toolName, toolStock: l.toolStock, toolWears: l.toolWears !== false, pocket, fitted,
         insert: l.insertId ? { id: l.insertId, code: l.insertCode, name: l.insertName, corners: l.insertCorners, stock: l.insertStock } : null,
         seats: Array.from({ length: count }, (_, i) => {
           const s = seats.find(x => x.toolId === l.toolId && x.pocket === pocket && x.seatNo === i + 1)
@@ -90,12 +103,24 @@ export const taskToolSeats = async (taskId: string) => {
   }
 }
 
-/** One from stock; with none in the crib it is still fitted (noted) — the operator must not be stopped */
+/** One out of stock — always counted: the shop may not enter what it receives, so the stock can go below 0
+ *  (used, not entered yet); the operator is never stopped */
 const takeFromStock = async (tx: Tx, kind: 'tool' | 'insert', id: string, reason: string, userId: string, employeeId: string | null, jobCardId: string | null = null) => {
   const line = await lockLine(tx, kind, id)
-  const fromCrib = line.qty > 0 ? 1 : 0
-  const r = await moveStock(tx, { kind, id, delta: -fromCrib, txnType: 'ISSUE', employeeId, userId, jobCardId, reason: fromCrib ? reason : `${reason} · none in the crib` })
-  return { code: r.code, balance: r.balance, fromCrib }
+  const r = await moveStock(tx, {
+    kind, id, delta: -1, txnType: 'ISSUE', employeeId, userId, jobCardId, allowNegative: true,
+    reason: line.qty > 0 ? reason : `${reason} · not in the entered stock`,
+  })
+  return { code: r.code, balance: r.balance, fromCrib: 1 }
+}
+
+/** The tool code on a machine's pocket now: the last tool change's new tool, else the step's own tool */
+export const fittedTool = async (tx: Tx | typeof db, machineId: string, stepToolId: string, pocket: string) => {
+  const [last] = await tx.select({ id: machineToolEvents.newToolId }).from(machineToolEvents)
+    .where(and(eq(machineToolEvents.machineId, machineId), eq(machineToolEvents.toolId, stepToolId), eq(machineToolEvents.pocket, pocket),
+      eq(machineToolEvents.type, 'TOOL'), isNotNull(machineToolEvents.newToolId)))
+    .orderBy(desc(machineToolEvents.createdAt)).limit(1)
+  return last?.id ?? stepToolId
 }
 
 export const recordToolEvent = async (taskId: string, input: ToolEventInput, userId: string) => {
@@ -111,11 +136,30 @@ export const recordToolEvent = async (taskId: string, input: ToolEventInput, use
     if (!tool) throw new AppError('Tool not found', 404)
 
     if (input.type === 'TOOL') {
-      const s = await takeFromStock(tx, 'tool', tool.id, `Tool change · ${where}${why ? ` · ${why}` : ''}`, userId, employeeId, ctx.jobCardId)
+      // One code = one tool: the one on the machine now is rejected (gone for good), the new code goes on
+      const oldId = await fittedTool(tx, ctx.machineId!, tool.id, pocket)
+      const [old] = await tx.select({ id: tools.id, code: tools.code }).from(tools).where(eq(tools.id, oldId)).limit(1)
+      const now = new Date()
+      await tx.update(tools).set({ rejectedAt: now, rejectedReason: why ?? 'Tool change', rejectedBy: employeeId, onMachineId: null, isActive: false })
+        .where(and(eq(tools.id, oldId), isNull(tools.rejectedAt)))
+      await moveStock(tx, { kind: 'tool', id: oldId, delta: 0, txnType: 'SCRAP', employeeId, userId, jobCardId: ctx.jobCardId, reason: `Rejected at tool change · ${where}${why ? ` · ${why}` : ''}` })
+      let fitted: { id: string; code: string } | null = null
+      if (input.newToolId && input.newToolId !== oldId) {
+        const [nt] = await tx.select({ id: tools.id, code: tools.code, rejectedAt: tools.rejectedAt }).from(tools).where(eq(tools.id, input.newToolId)).for('update').limit(1)
+        if (!nt) throw new AppError('New tool not found', 404)
+        if (nt.rejectedAt) throw new AppError(`${nt.code} is rejected — pick another tool`, 409)
+        await tx.update(tools).set({ onMachineId: ctx.machineId }).where(eq(tools.id, nt.id))
+        await moveStock(tx, { kind: 'tool', id: nt.id, delta: 0, txnType: 'ISSUE', employeeId, userId, jobCardId: ctx.jobCardId, reason: `Fitted at tool change · ${where}` })
+        fitted = { id: nt.id, code: nt.code }
+      }
       await tx.insert(machineToolEvents).values({
-        type: 'TOOL', machineId: ctx.machineId!, taskId, toolId: tool.id, pocket, newFromStock: s.fromCrib, reason: why, employeeId, createdBy: userId,
+        type: 'TOOL', machineId: ctx.machineId!, taskId, toolId: tool.id, newToolId: fitted?.id ?? null, pocket, newFromStock: fitted ? 1 : 0, reason: why, employeeId, createdBy: userId,
       })
-      return { type: 'TOOL', message: `${tool.code} changed`, stock: { code: s.code, left: s.balance, fromCrib: s.fromCrib } }
+      return {
+        type: 'TOOL',
+        message: fitted ? `${old?.code ?? tool.code} rejected — ${fitted.code} fitted` : `${old?.code ?? tool.code} rejected — no new tool picked`,
+        rejected: old?.code ?? null, fitted: fitted?.code ?? null,
+      }
     }
 
     // Inserts: the seat as it is now (locked), else the step's insert on its first corner

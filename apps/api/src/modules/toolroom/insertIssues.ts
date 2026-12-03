@@ -19,7 +19,8 @@ export const issueInsert = async (tx: Tx, i: {
     ...(i.at ? { issuedAt: i.at } : {}),
   }).returning({ id: insertIssues.id })
   const moved = await moveStock(tx, {
-    kind: 'insert', id: i.insertId, delta: -i.qty, txnType: 'ISSUE', jobCardId: i.jobCardId, employeeId: i.issuedTo,
+    // Usage always counts — with nothing entered as received the stock goes below 0
+    kind: 'insert', id: i.insertId, delta: -i.qty, txnType: 'ISSUE', jobCardId: i.jobCardId, employeeId: i.issuedTo, allowNegative: true,
     toolIssueId: row.id, reason: i.notes, userId: i.userId, at: i.at,
   })
   return { ...moved, issueId: row.id }

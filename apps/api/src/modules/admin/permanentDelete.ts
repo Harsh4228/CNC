@@ -102,6 +102,7 @@ export const ENTITIES = {
   tools: {
     label: 'Tool', table: tools, idCol: tools.id, nameCols: { code: tools.code, name: tools.name },
     cleanup: async (tx, id) => {
+      await tx.update(machineToolEvents).set({ newToolId: null }).where(eq(machineToolEvents.newToolId, id))
       await tx.delete(machineToolEvents).where(eq(machineToolEvents.toolId, id))
       await tx.delete(machineInsertSeats).where(eq(machineInsertSeats.toolId, id))
       await tx.delete(toolConsumptionLogs).where(eq(toolConsumptionLogs.toolId, id))

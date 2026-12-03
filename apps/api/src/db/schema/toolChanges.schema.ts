@@ -42,6 +42,8 @@ export const machineToolEvents = pgTable('machine_tool_events', {
   seatId: uuid('seat_id').references(() => machineInsertSeats.id),
   /** Corners used on the seat after this change (CORNER / INSERT) */
   cornersUsedAfter: integer('corners_used_after'),
+  /** TOOL change: the tool code fitted now (the old one is rejected); toolId stays the step's tool */
+  newToolId: uuid('new_tool_id').references(() => tools.id),
   /** A new insert / tool taken from stock by this change */
   newFromStock: integer('new_from_stock').notNull().default(0),
   reason: text('reason'),

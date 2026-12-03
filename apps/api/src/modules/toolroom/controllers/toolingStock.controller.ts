@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express'
-import { desc, eq, sql, type SQL } from 'drizzle-orm'
+import { desc, eq, isNotNull, or, sql, type SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { cuttingInserts, employees, jobCards, toolIssues, toolingLedger, tools, vendors } from '@/db/schema'
 import { success } from '@/utils/response'
@@ -25,7 +25,11 @@ export const toolingStockController = {
           qty: tools.stockQty, minQty: tools.minStockQty, maxQty: tools.maxStockQty, location: tools.storageLocation, price: tools.costPerUnit,
           out: sql<number>`(select coalesce(sum(${toolIssues.issuedQty} - coalesce(${toolIssues.returnedQty}, 0)), 0)::int from ${toolIssues} where ${toolIssues.toolId} = "tools"."id" and ${toolIssues.returnedAt} is null)`,
           lastCountAt: lastCount(toolingLedger.toolId, sql`"tools"."id"`),
-        }).from(tools).where(eq(tools.isActive, true)),
+          // One code = one tool: where it is (rejected ones stay listed, so the tool room sees what was used up)
+          size: tools.size, rejectedAt: tools.rejectedAt, rejectedReason: tools.rejectedReason,
+          onMachine: sql<string | null>`(select m.code from machines m where m.id = "tools"."on_machine_id")`,
+          usedAtMachines: sql<number>`(select count(*)::int from machine_tool_events e where e.type = 'TOOL' and (e.tool_id = "tools"."id" or e.new_tool_id = "tools"."id"))`,
+        }).from(tools).where(or(eq(tools.isActive, true), isNotNull(tools.rejectedAt))),
         db.select({
           id: cuttingInserts.id, code: cuttingInserts.code, name: insertLabelSql(), type: cuttingInserts.grade, make: cuttingInserts.make,
           qty: cuttingInserts.currentStock, minQty: cuttingInserts.minStockQty, maxQty: cuttingInserts.maxStockQty,

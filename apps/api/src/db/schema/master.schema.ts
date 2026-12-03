@@ -344,6 +344,12 @@ export const tools = pgTable('tools', {
   minStockQty: integer('min_stock_qty').notNull().default(0),
   maxStockQty: integer('max_stock_qty'),
   storageLocation: varchar('storage_location', { length: 100 }),
+  // One code = one physical tool: on a machine now (fitted by an operator's tool change), or rejected (worn / broken
+  // — it never comes back; the replacement is another code). Neither = in the store.
+  onMachineId: uuid('on_machine_id').references(() => machines.id),
+  rejectedAt: timestamp('rejected_at'),
+  rejectedReason: varchar('rejected_reason', { length: 255 }),
+  rejectedBy: uuid('rejected_by').references(() => employees.id),
   isActive: boolean('is_active').notNull().default(true),
 })
 
