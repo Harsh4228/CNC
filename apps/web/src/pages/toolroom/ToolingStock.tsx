@@ -22,7 +22,7 @@ import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import { EmployeeCombobox } from '@/components/shared/EmployeeCombobox'
 
 type Kind = 'tool' | 'insert'
-interface StockRow {
+export interface StockRow {
   kind: Kind
   id: string
   code: string
@@ -191,7 +191,7 @@ function Dialog({ row, title, onClose, action, disabled, onSave, children }: {
   )
 }
 
-function ReceiveDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
+export function ReceiveDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
   const [f, setF] = useState({ qty: '', vendorId: '', challanNo: '', unitPrice: '', notes: '' })
   const save = useStockAction(`Received ${f.qty} of ${row.code}`, onClose, () => toolroomApi.receiveTooling(row.kind, row.id, { ...f, vendorId: f.vendorId || null }))
   return (
@@ -209,7 +209,7 @@ function ReceiveDialog({ row, onClose }: { row: StockRow; onClose: () => void })
   )
 }
 
-function IssueDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
+export function IssueDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
   const [f, setF] = useState({ qty: '1', issuedTo: '', jobCardId: '', notes: '' })
   const save = useStockAction(`Issued ${f.qty} of ${row.code}`, onClose, () => toolroomApi.issueTooling(row.kind, row.id, { ...f, jobCardId: f.jobCardId || null }))
   const qty = Number(f.qty)
@@ -232,7 +232,7 @@ function IssueDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
 
 /** Spares found bad on the shelf (never fitted): written off. Inserts / tools worn or broken on a machine are booked
  *  by the operator's Corner / Insert / Tool change instead. */
-function ScrapDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
+export function ScrapDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
   const [qty, setQty] = useState('1')
   const [reason, setReason] = useState('')
   const save = useStockAction(`${row.code} written off`, onClose, () => toolroomApi.scrapTooling(row.kind, row.id, { qty: Number(qty), reason: reason.trim() }))
@@ -245,7 +245,7 @@ function ScrapDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
   )
 }
 
-function CountDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
+export function CountDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
   const [counted, setCounted] = useState(String(row.qty))
   const [reason, setReason] = useState('')
   const save = useStockAction(`${row.code} counted`, onClose, () => toolroomApi.countTooling(row.kind, row.id, { countedQty: counted, reason }))
@@ -258,7 +258,7 @@ function CountDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
   )
 }
 
-function SettingsDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
+export function SettingsDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
   const [f, setF] = useState({ minQty: String(row.minQty), maxQty: row.maxQty === null ? '' : String(row.maxQty), location: row.location ?? '' })
   const save = useStockAction('Stock settings saved', onClose, () => toolroomApi.saveToolingSettings(row.kind, row.id, f))
   const bad = f.maxQty !== '' && Number(f.maxQty) < Number(f.minQty)
@@ -273,7 +273,7 @@ function SettingsDialog({ row, onClose }: { row: StockRow; onClose: () => void }
   )
 }
 
-function HistoryDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
+export function HistoryDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
   const { data, isLoading } = useQuery<LedgerRow[]>({
     queryKey: ['tooling-ledger', row.kind, row.id],
     queryFn: () => toolroomApi.getToolingLedger(row.kind, row.id),

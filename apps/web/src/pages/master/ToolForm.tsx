@@ -14,7 +14,8 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { toast } from '@/components/ui/use-toast'
 import { usePermissions } from '@/hooks/usePermissions'
-import { masterApi } from '@/lib/api'
+import { masterApi, toolroomApi } from '@/lib/api'
+import { ToolingStockPanel } from '@/components/toolroom/ToolingStockPanel'
 import { toolCostPerPiece } from '@/lib/toolCost'
 import { cn, formatCurrency } from '@/lib/utils'
 import type { Tool } from '@/types'
@@ -46,12 +47,17 @@ const requiredPositive = z.coerce.number({ invalid_type_error: 'Required' }).pos
 /** A role that cannot see costs does not get the tool's cost, so it cannot be asked to fill it in when editing. */
 const toolSchema = (costVisible: boolean) => z.object({
   code: z.string().trim().min(1, 'Required').max(50),
-  name: z.string().trim().min(1, 'Required').max(255),
-  make: z.string().trim().min(1, 'Required').max(100),
-  specification: z.string().trim().min(1, 'Required').max(255),
-  toolType: z.string({ required_error: 'Pick a type' }).trim().min(1, 'Pick a type').max(100),
+  // Only the code and the cost are needed; the rest can be filled in later
+  name: z.string().trim().max(255).optional(),
+  make: z.string().trim().max(100).optional(),
+  specification: z.string().trim().max(255).optional(),
+  toolType: z.string().trim().max(100).optional(),
   costPerUnit: requiredPositive.optional(),
-  totalLife: requiredPositive,
+  totalLife: z.preprocess((v) => (v === '' || v === null || v === undefined ? null : v),
+    z.coerce.number().positive('Enter more than 0').nullable()).optional(),
+  /** New tool: how many are on the shelf now (booked as opening stock) */
+  openingQty: z.preprocess((v) => (v === '' || v === null || v === undefined ? null : v),
+    z.coerce.number().int('Whole number').min(0).nullable()).optional(),
   isConsumable: z.boolean(),
   insertPockets: z.preprocess((v) => (v === '' || v === null || v === undefined ? null : v),
     z.coerce.number().int('Whole number').min(1, 'At least 1').max(99).nullable()).optional(),
@@ -97,8 +103,17 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
   const pending = usePendingPhotos()
   const mutation = useMutation({
     mutationFn: (d: ToolFormData): Promise<Tool> => {
-      const body = { ...d, lifeUnit: 'PIECES' as const }
-      return editing ? masterApi.updateTool(editing.id, body) : masterApi.createTool(body)
+      const { openingQty, ...rest } = d
+      const body = { ...rest, lifeUnit: 'PIECES' as const }
+      if (editing) return masterApi.updateTool(editing.id, body)
+      return masterApi.createTool(body).then(async (t: Tool) => {
+        // Stock already on the shelf goes in as the opening stock
+        if (openingQty && openingQty > 0) {
+          await toolroomApi.receiveTooling('tool', t.id, { qty: openingQty, notes: 'Opening stock', unitPrice: rest.costPerUnit ?? null })
+            .catch(() => toast({ title: 'Opening stock not saved', description: 'Add it under Stock on the tool page.', variant: 'destructive' }))
+        }
+        return t
+      })
     },
     onSuccess: async (saved) => {
       // Photos chosen before saving go up now that the tool exists
@@ -143,13 +158,13 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
             <FormField label="Tool code" required hint="Short ID, e.g. Acpl-0026" error={errors.code?.message}>
               <Input {...register('code')} className="font-mono" autoFocus={!editing} />
             </FormField>
-            <FormField label="Tool name" required hint="e.g. Turning Tool" error={errors.name?.message}>
+            <FormField label="Tool name" hint="e.g. Turning Tool. Blank = the code" error={errors.name?.message}>
               <Input {...register('name')} />
             </FormField>
-            <FormField label="Make / Brand" required hint="e.g. Sandvik, Kennametal" error={errors.make?.message}>
+            <FormField label="Make / Brand" hint="e.g. Sandvik, Kennametal" error={errors.make?.message}>
               <Input {...register('make')} />
             </FormField>
-            <FormField label="Description" required hint="e.g. TNMG 25×25 shank" error={errors.specification?.message}>
+            <FormField label="Description" hint="e.g. TNMG 25×25 shank" error={errors.specification?.message}>
               <Input {...register('specification')} />
             </FormField>
             {costVisible && (
@@ -164,9 +179,8 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
             )}
             <FormField
               label="Life (pieces)"
-              required
               hint={[
-                'How many parts one tool makes before it is changed.',
+                'How many parts one tool makes before it is changed. Blank = not tracked.',
                 perPiece !== null && costVisible ? `That is ${formatCurrency(perPiece)} per piece.` : '',
                 editing?.currentLifeRemaining != null ? `${Number(editing.currentLifeRemaining)} left on the current one.` : '',
               ].filter(Boolean).join(' ')}
@@ -181,10 +195,15 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
             >
               <Input {...register('insertPockets')} type="number" min="1" max="99" step="1" placeholder="1" />
             </FormField>
+            {!editing && (
+              <FormField label="Opening stock (pcs)" hint="How many are on the shelf now. Blank = none; receive more later on this page." error={errors.openingQty?.message}>
+                <Input {...register('openingQty')} type="number" min="0" step="1" placeholder="0" />
+              </FormField>
+            )}
           </div>
         </FormSection>
 
-        <FormSection icon={Layers} title="Type" description="Pick a type so operators can group their tools.">
+        <FormSection icon={Layers} title="Type" description="Optional — pick a type so operators can group their tools.">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {TOOL_TYPES.map((t) => (
               <TypeCard key={t.label} icon={t.icon} label={t.label} hint={t.hint} selected={v.toolType === t.label} onClick={() => chooseType(t.label, t.consumable)} />
@@ -234,7 +253,9 @@ export function ToolForm({ editing, typesInUse }: { editing: Tool | null; typesI
           )}
         </FormSection>
       </fieldset>
-      <div className="order-first lg:order-last lg:sticky lg:top-20">
+      <div className="order-first space-y-4 lg:order-last lg:sticky lg:top-20">
+        {/* What is on the shelf: receive, count, min / max and history right here */}
+        {editing && <ToolingStockPanel kind="tool" id={editing.id} />}
         {editing
           ? <RecordPhotoPanel entity="tool" id={editing.id} canEdit={editable} onChanged={refresh} />
           // New tool: photos are chosen now and uploaded right after Save

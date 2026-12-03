@@ -45,7 +45,16 @@ export const toolController = {
 
   update: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = req.body as Partial<ToolInsert>
+      const data = { ...(req.body as Partial<ToolInsert>) }
+      // Name emptied: the tool is called by its code
+      if ('name' in data && !data.name?.trim()) {
+        if (data.code) data.name = data.code
+        else {
+          const [cur] = await db.select({ code: tools.code }).from(tools).where(eq(tools.id, req.params.id))
+          if (!cur) throw new AppError('Tool not found', 404)
+          data.name = cur.code
+        }
+      }
       const [tool] = await db.update(tools).set(data).where(eq(tools.id, req.params.id)).returning(toolCols)
       if (!tool) throw new AppError('Tool not found', 404)
       success(res, redact(role(req), tool, toolRules), 'Tool updated')

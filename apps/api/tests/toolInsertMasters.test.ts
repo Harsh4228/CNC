@@ -14,13 +14,22 @@ describe('tool master', () => {
     expect(d.lifeUnit).toBe('PIECES')
   })
 
-  for (const field of Object.keys(tool) as (keyof typeof tool)[]) {
+  // Only the code and the cost are needed; the rest can be filled in later
+  for (const field of ['code', 'costPerUnit'] as const) {
     test(`${field} is mandatory`, () => {
       expect(createToolSchema.safeParse({ ...tool, [field]: '' }).success).toBe(false)
       const { [field]: _gone, ...rest } = tool
       expect(createToolSchema.safeParse(rest).success).toBe(false)
     })
   }
+
+  test('code and cost alone make a tool; blanks are stored as empty', () => {
+    const d = createToolSchema.parse({ code: 'T-1', costPerUnit: '250' })
+    expect(d.costPerUnit).toBe('250')
+    expect(d.name ?? null).toBeNull()
+    expect(d.totalLife ?? null).toBeNull()
+    expect(createToolSchema.parse({ code: 'T-1', costPerUnit: '250', make: '', totalLife: '' }).make).toBeNull()
+  })
 
   test('cost and life must be more than 0', () => {
     expect(createToolSchema.safeParse({ ...tool, costPerUnit: '0' }).success).toBe(false)
@@ -32,10 +41,11 @@ describe('tool master', () => {
     expect(createToolSchema.parse({ ...tool, cuttingEdges: 4 })).not.toHaveProperty('cuttingEdges')
   })
 
-  test('an update may send only what changed, but cannot blank a mandatory field', () => {
+  test('an update may send only what changed, but cannot blank the code or the cost', () => {
     expect(updateToolSchema.safeParse({ isActive: false }).success).toBe(true)
-    expect(updateToolSchema.safeParse({ make: '' }).success).toBe(false)
-    expect(updateToolSchema.safeParse({ totalLife: '' }).success).toBe(false)
+    expect(updateToolSchema.safeParse({ make: '' }).success).toBe(true)
+    expect(updateToolSchema.safeParse({ code: '' }).success).toBe(false)
+    expect(updateToolSchema.safeParse({ costPerUnit: '' }).success).toBe(false)
   })
 })
 

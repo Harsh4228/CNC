@@ -16,6 +16,7 @@ import { toast } from '@/components/ui/use-toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi } from '@/lib/api'
 import type { CuttingInsert } from '@/types'
+import { ToolingStockPanel } from '@/components/toolroom/ToolingStockPanel'
 
 const requiredPositive = z.coerce.number({ invalid_type_error: 'Required' }).positive('Required: enter more than 0')
 
@@ -164,7 +165,9 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
           </FormSection>
         )}
       </fieldset>
-      <div className="order-first lg:order-last lg:sticky lg:top-20">
+      <div className="order-first space-y-4 lg:order-last lg:sticky lg:top-20">
+        {/* What is on the shelf: receive, count, min / max and history right here */}
+        {editing && <ToolingStockPanel kind="insert" id={editing.id} />}
         {editing
           ? <RecordPhotoPanel entity="insert" id={editing.id} canEdit={editable} onChanged={refresh} />
           // New insert: photos are chosen now and uploaded right after Save

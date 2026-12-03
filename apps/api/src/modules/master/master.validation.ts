@@ -389,16 +389,21 @@ const reqPositive = z.preprocess(
   v => (isBlank(v) ? undefined : Number(v)),
   z.number({ required_error: 'Required', invalid_type_error: 'Enter a number' }).positive('Must be more than 0').transform(String),
 )
+// Only the code and the cost must be filled in; a tool without a name is called by its code
+const optPositive = z.preprocess(
+  v => (isBlank(v) ? null : Number(v)),
+  z.number({ invalid_type_error: 'Enter a number' }).positive('Must be more than 0').transform(String).nullable(),
+)
 const toolFields = {
   code: reqText(50),
-  name: reqText(255),
-  make: reqText(100),
-  specification: reqText(255),
-  toolType: reqText(100),
+  name: optText(255),
+  make: optText(100),
+  specification: optText(255),
+  toolType: optText(100),
   costPerUnit: reqPositive,
-  // Parts one tool makes before it is changed (the Hours option was dropped)
+  // Parts one tool makes before it is changed (the Hours option was dropped); blank = not tracked
   lifeUnit: z.enum(toolLifeUnitEnum.enumValues).default('PIECES'),
-  totalLife: reqPositive,
+  totalLife: optPositive,
   currentLifeRemaining: optNum,
   isConsumable: bool.optional(),
   /** Inserts the tool holds (blank = 1) */

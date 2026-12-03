@@ -53,7 +53,7 @@ export const materialUpdateValues = (data: Partial<MaterialInsert>, currentUnit:
 // ── Tools ────────────────────────────────────────────────────────────────────
 /** A new tool starts with its full life remaining. */
 export const newToolValues = (data: ToolInsert): ToolInsert =>
-  ({ ...data, currentLifeRemaining: data.currentLifeRemaining ?? data.totalLife ?? null })
+  ({ ...data, name: data.name?.trim() || data.code, currentLifeRemaining: data.currentLifeRemaining ?? data.totalLife ?? null })
 
 // ── Items ────────────────────────────────────────────────────────────────────
 type NewItemFields = Omit<ItemInsert, 'code' | 'itemType'> & { itemType: ItemType; code?: string | null }
