@@ -40,7 +40,7 @@ export default function PurchaseRfqs() {
       <PageHeader
         title="Purchase RFQs"
         description="Ask several vendors for rates, compare their answers line by line, and turn the best into purchase orders"
-        breadcrumbs={[{ label: 'Procurement' }, { label: 'Purchase RFQs' }]}
+        breadcrumbs={[{ label: 'Purchase' }, { label: 'Purchase RFQs' }]}
         actions={editable && <Button onClick={() => navigate('/procurement/rfqs/new')}><Plus className="mr-2 h-4 w-4" />New RFQ</Button>}
       />
       <DataTable

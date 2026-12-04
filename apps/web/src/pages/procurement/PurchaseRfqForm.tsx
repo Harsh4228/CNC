@@ -52,7 +52,7 @@ export default function PurchaseRfqForm() {
   return (
     <FormPage
       title="New Purchase RFQ"
-      breadcrumbs={[{ label: 'Procurement' }, { label: 'Purchase RFQs', href: '/procurement/rfqs' }, { label: 'New' }]}
+      breadcrumbs={[{ label: 'Purchase' }, { label: 'Purchase RFQs', href: '/procurement/rfqs' }, { label: 'New' }]}
       backTo="/procurement/rfqs"
       onSubmit={(e) => { e.preventDefault(); setError(null); create.mutate() }}
       saving={create.isPending}

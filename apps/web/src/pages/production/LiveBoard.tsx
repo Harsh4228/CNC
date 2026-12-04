@@ -31,6 +31,24 @@ function NowOnMachine({ timer }: { timer: NonNullable<NonNullable<MachineLiveSna
   )
 }
 
+/** How long the job has been on the machine: "2h 05m" (ticks) */
+function OnJobFor({ since }: { since: string }) {
+  const sec = useElapsedSec(since)
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  return <>{h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`}</>
+}
+
+/** One label / value line of the job section */
+function Line({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-baseline gap-2 text-xs">
+      <span className="w-16 shrink-0 text-muted-foreground">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-foreground">{children}</span>
+    </div>
+  )
+}
+
 // ── Status helpers ────────────────────────────────────────────────────────────
 
 const STATUS_BADGE: Record<MachineStatus, string> = {
@@ -114,16 +132,23 @@ function MachineCard({ m }: { m: MachineLiveSnapshot }) {
       <div className="border-t border-border px-4 py-3 flex-1 flex flex-col gap-1">
         {m.currentTask ? (
           <>
-            <p className="text-xs text-foreground font-medium truncate">
+            <Line label="Item">
+              <b>{m.currentTask.itemName || '—'}</b>
+              {m.currentTask.itemCode && <span className="font-mono text-muted-foreground"> · {m.currentTask.itemCode}</span>}
+            </Line>
+            <Line label="Job">
               <span className="text-primary">{m.currentTask.woNo}</span>
-              {m.currentTask.itemName && <span className="text-muted-foreground"> · {m.currentTask.itemName}</span>}
-            </p>
-            {m.currentTask.operationName && (
-              <p className="text-xs text-muted-foreground truncate">{m.currentTask.operationName}</p>
-            )}
-            {m.currentTask.operatorName && (
-              <p className="text-xs text-muted-foreground truncate">Operator: {m.currentTask.operatorName}</p>
-            )}
+              {m.currentTask.lotNo && <> · Lot <b>{m.currentTask.lotNo}</b></>}
+            </Line>
+            <Line label="Step">
+              {m.currentTask.sequence != null && <b>Op {m.currentTask.sequence} </b>}{m.currentTask.operationName || '—'}
+            </Line>
+            <Line label="Operator">
+              {m.currentTask.operatorName
+                ? <><b>{m.currentTask.operatorName}</b>{m.currentTask.operatorCode && <span className="text-muted-foreground"> · {m.currentTask.operatorCode}</span>}</>
+                : <span className="text-amber-700">Not signed in</span>}
+            </Line>
+            {m.currentTask.startedAt && <Line label="On job"><OnJobFor since={m.currentTask.startedAt} /></Line>}
             {/* Piece level: what runs now, pieces in process, pieces open on a tablet */}
             {m.currentTask.timer && <NowOnMachine timer={m.currentTask.timer} />}
             {(m.currentTask.piecesInProcess?.length ?? 0) > 0 && (
@@ -145,11 +170,30 @@ function MachineCard({ m }: { m: MachineLiveSnapshot }) {
                   />
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground text-right">
-                  {m.currentTask.qtyOk} / {m.currentTask.plannedQty} pcs
-                  {m.currentTask.qtyRejected > 0 && (
-                    <span className="text-red-500 ml-1">({m.currentTask.qtyRejected} rej)</span>
+                  Done <b className="text-foreground">{m.currentTask.qtyOk}</b> OK
+                  {m.currentTask.qtyRejected > 0 && <span className="ml-1 text-red-600">· {m.currentTask.qtyRejected} rej</span>}
+                  {' '}of {m.currentTask.plannedQty} pcs
+                  {m.currentTask.plannedQty > m.currentTask.qtyOk + m.currentTask.qtyRejected && (
+                    <> · <b className="text-foreground">{m.currentTask.plannedQty - m.currentTask.qtyOk - m.currentTask.qtyRejected}</b> to do</>
                   )}
                 </p>
+              </div>
+            )}
+
+            {/* Tool / insert changes booked on this job */}
+            {m.currentTask.tooling && (
+              <div className="mt-1 grid grid-cols-4 gap-1 rounded-md bg-muted/40 px-1 py-1.5 text-center">
+                {([
+                  ['Corners', m.currentTask.tooling.corners, ''],
+                  ['Inserts used', m.currentTask.tooling.insertsUsed, ''],
+                  ['Broken', m.currentTask.tooling.broken, 'text-red-600'],
+                  ['Tools rej.', m.currentTask.tooling.toolsRejected, 'text-red-600'],
+                ] as const).map(([label, n, warn]) => (
+                  <div key={label}>
+                    <p className={cn('text-sm font-bold tabular-nums', n > 0 ? warn || 'text-foreground' : 'text-muted-foreground')}>{n}</p>
+                    <p className="text-2xs leading-tight text-muted-foreground">{label}</p>
+                  </div>
+                ))}
               </div>
             )}
           </>
@@ -208,6 +252,7 @@ export default function LiveBoard() {
   useEffect(() => () => { if (pending.current) clearTimeout(pending.current) }, [])
 
   const running = data.filter((m) => m.currentStatus === 'RUNNING').length
+  const shift = data[0]?.shift ?? null
   const breakdown = data.filter((m) => m.currentStatus === 'BREAKDOWN').length
 
   return (
@@ -221,6 +266,11 @@ export default function LiveBoard() {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
           </span>
+          {!loading && data.length > 0 && (
+            <span className="rounded-full border px-2 py-0.5 text-xs font-medium">
+              {shift ? <>{/shift/i.test(shift.name) ? shift.name : `${shift.name} shift`} · {shift.startTime}–{shift.endTime}</> : 'Between shifts'}
+            </span>
+          )}
           {lastUpdated && (
             <span className="text-xs text-muted-foreground">
               Updated {lastUpdated.toLocaleTimeString()}

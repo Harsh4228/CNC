@@ -90,7 +90,7 @@ export default function PurchaseOrders() {
       <PageHeader
         title="Purchase Orders"
         description="Create and manage procurement purchase orders"
-        breadcrumbs={[{ label: 'Procurement' }, { label: 'Purchase Orders' }]}
+        breadcrumbs={[{ label: 'Purchase' }, { label: 'Purchase Orders' }]}
         actions={<Button onClick={() => navigate('/procurement/purchase-orders/new')}><Plus className="mr-2 h-4 w-4" />New PO</Button>}
       />
 

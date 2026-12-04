@@ -89,7 +89,7 @@ export default function DirectReceiptForm() {
     <FormPage
       title="Receive Without PO"
       description="Book raw material and bought items (castings, forgings, parts) that arrived on the vendor's challan without a PO. Stock is available as soon as you save."
-      breadcrumbs={[{ label: 'Procurement' }, { label: 'Goods Receipt', href: '/procurement/grn' }, { label: 'Without PO' }]}
+      breadcrumbs={[{ label: 'Purchase' }, { label: 'Goods Receipt', href: '/procurement/grn' }, { label: 'Without PO' }]}
       backTo="/procurement/grn"
       onSubmit={handleSubmit((d) => save.mutate(d))}
       saving={save.isPending}

@@ -46,7 +46,7 @@ export default function PurchaseOrderForm() {
     <FormPage
       title="New Purchase Order"
       description="Select a vendor and type. You can add line items on the next screen."
-      breadcrumbs={[{ label: 'Procurement' }, { label: 'Purchase Orders', href: '/procurement/purchase-orders' }, { label: 'New' }]}
+      breadcrumbs={[{ label: 'Purchase' }, { label: 'Purchase Orders', href: '/procurement/purchase-orders' }, { label: 'New' }]}
       backTo="/procurement/purchase-orders"
       onSubmit={handleSubmit((d) => createMutation.mutate(d))}
       saving={createMutation.isPending}

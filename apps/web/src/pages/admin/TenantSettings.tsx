@@ -28,7 +28,7 @@ import { apiMessage } from '@/lib/errors'
 const ALL_MODULES = [
   { key: 'sales', label: 'Sales & CRM' },
   { key: 'engineering', label: 'Engineering' },
-  { key: 'procurement', label: 'Procurement' },
+  { key: 'procurement', label: 'Purchase' },
   { key: 'stores', label: 'Stores / Inventory' },
   { key: 'production', label: 'Production' },
   { key: 'quality', label: 'Quality' },

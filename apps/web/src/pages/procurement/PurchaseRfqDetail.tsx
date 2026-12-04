@@ -82,7 +82,7 @@ export default function PurchaseRfqDetail() {
       <PageHeader
         title={`RFQ ${rfq.rfqNo}`}
         description={`${rfq.title}${rfq.replyBy ? ` · answers by ${formatDate(rfq.replyBy)}` : ''}`}
-        breadcrumbs={[{ label: 'Procurement' }, { label: 'Purchase RFQs', href: '/procurement/rfqs' }, { label: rfq.rfqNo }]}
+        breadcrumbs={[{ label: 'Purchase' }, { label: 'Purchase RFQs', href: '/procurement/rfqs' }, { label: rfq.rfqNo }]}
         actions={editable && <Button variant="ghost" className="text-destructive" onClick={() => setConfirm('cancel')}>Cancel RFQ</Button>}
       />
       <StatusBadge status={rfq.status} />

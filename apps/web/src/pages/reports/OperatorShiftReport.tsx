@@ -26,7 +26,8 @@ export default function OperatorShiftReport() {
   const [date, setDate] = useState(() => todayIn(PLANT_TZ))
   const [excelBusy, setExcelBusy] = useState(false)
 
-  const employees = useQuery({ queryKey: ['employees-pick'], queryFn: () => masterApi.getEmployees({ pageSize: 500 }) })
+  // Operators only (they sign in on the tablet), not every employee
+  const employees = useQuery({ queryKey: ['employees-pick', 'operators'], queryFn: () => masterApi.getEmployees({ pageSize: 500, operators: true, isActive: true }) })
   const shiftsQ = useQuery({ queryKey: ['shifts'], queryFn: masterApi.getShifts })
   const shifts = list<ShiftOption>(shiftsQ.data)
   const people = list<{ id: string; code: string; name: string }>(employees.data).map(e => ({ id: e.id, name: `${e.name} (${e.code})` }))

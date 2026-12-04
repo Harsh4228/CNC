@@ -1,4 +1,5 @@
-// Live machine board: one snapshot per active machine — current task, open downtime, today's totals.
+// Live machine board: one snapshot per active machine — the shift running now, current task (item, lot, step, operator,
+// piece now, pieces done, tool / insert changes on this job), open downtime, today's totals.
 // GET /production/live → MachineLiveSnapshot[]
 import { Request, Response, NextFunction, RequestHandler } from 'express'
 import { and, asc, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
@@ -6,8 +7,9 @@ import { db } from '@/config/database'
 import { alias } from 'drizzle-orm/pg-core'
 import {
   machines, employees, items, workOrders, jobCards, operations,
-  lotTasks, downtimeLogs, jobTimeLogs, pieceOperations, productionPieces,
+  lotTasks, downtimeLogs, jobTimeLogs, pieceOperations, productionPieces, productionLots, machineToolEvents, shifts,
 } from '@/db/schema'
+import { shiftRunningAt } from '@/modules/reports/shiftReports'
 import { maybeTenant } from '@/platform/context'
 import { connectionStatus } from '@/modules/machineState/machineState.service'
 import { claimsOf } from '@/modules/shopfloor/pieceClaims'
@@ -51,8 +53,13 @@ export const liveController = {
         taskId: lotTasks.id,
         woNo: workOrders.woNo,
         itemName: items.name,
+        itemCode: items.code,
+        lotNo: productionLots.lotNo,
+        taskNo: lotTasks.taskNo,
+        sequence: lotTasks.sequence,
         operationName: operations.name,
         operatorName: employees.name,
+        operatorCode: employees.code,
         qtyOk: lotTasks.qtyOk,
         qtyRejected: lotTasks.qtyRejected,
         plannedQty: lotTasks.plannedQty,
@@ -64,6 +71,7 @@ export const liveController = {
       .leftJoin(operations, eq(jobCards.operationId, operations.id))
       .leftJoin(items, eq(workOrders.itemId, items.id))
       .leftJoin(employees, eq(lotTasks.operatorId, employees.id))
+      .leftJoin(productionLots, eq(lotTasks.lotId, productionLots.id))
       .where(
         and(
           eq(lotTasks.status, 'IN_PROGRESS'),
@@ -104,12 +112,16 @@ export const liveController = {
 
     // What the machines report themselves (machine connection module only)
     const signalsQuery = maybeTenant()?.modules.has('machine_connect') ? connectionStatus(machineIds) : Promise.resolve(null)
-    const [runningTasks, openDowntimes, todayTotals, signals] = await Promise.all([runningQuery, downtimeQuery, totalsQuery, signalsQuery])
+    // The shift running now (the same for every machine)
+    const shiftsQuery = db.select({ name: shifts.name, startTime: shifts.startTime, endTime: shifts.endTime }).from(shifts).where(eq(shifts.isActive, true))
+    const [runningTasks, openDowntimes, todayTotals, signals, shiftList] = await Promise.all([runningQuery, downtimeQuery, totalsQuery, signalsQuery, shiftsQuery])
+    const runningShift = shiftRunningAt(Date.now(), shiftList)
+    const shift = runningShift ? { name: runningShift.name, startTime: runningShift.startTime.slice(0, 5), endTime: runningShift.endTime.slice(0, 5) } : null
 
     // 5. Piece level for the running tasks: the timer running now (what, which piece, by whom) and the pieces in process
     const taskIds = runningTasks.map(t => t.taskId)
     const timerOperator = alias(employees, 'timer_operator')
-    const [timers, inProcess] = taskIds.length ? await Promise.all([
+    const [timers, inProcess, toolEvents] = taskIds.length ? await Promise.all([
       db.select({
         taskId: jobTimeLogs.taskId, activity: jobTimeLogs.activity, label: jobTimeLogs.label, startedAt: jobTimeLogs.startedAt,
         pieceNo: productionPieces.pieceNo, serialNo: productionPieces.serialNo, operatorName: timerOperator.name,
@@ -120,7 +132,15 @@ export const liveController = {
       db.select({ taskId: pieceOperations.taskId, pieceId: productionPieces.id, pieceNo: productionPieces.pieceNo })
         .from(pieceOperations).innerJoin(productionPieces, eq(pieceOperations.pieceId, productionPieces.id))
         .where(and(inArray(pieceOperations.taskId, taskIds), eq(pieceOperations.status, 'IN_PROCESS'))),
-    ]) : [[], []]
+      // Tool / insert changes the operator booked on this job: corners turned, inserts used, tools rejected
+      db.select({
+        taskId: machineToolEvents.taskId,
+        corners: sql<number>`count(*) filter (where ${machineToolEvents.type} = 'CORNER')::int`,
+        broken: sql<number>`count(*) filter (where ${machineToolEvents.type} = 'INSERT')::int`,
+        insertsUsed: sql<number>`coalesce(sum(${machineToolEvents.newFromStock}) filter (where ${machineToolEvents.type} in ('CORNER', 'INSERT')), 0)::int`,
+        toolsRejected: sql<number>`count(*) filter (where ${machineToolEvents.type} = 'TOOL')::int`,
+      }).from(machineToolEvents).where(inArray(machineToolEvents.taskId, taskIds)).groupBy(machineToolEvents.taskId),
+    ]) : [[], [], []]
     // Pieces open on a tablet right now (measuring / recording): their numbers
     const claimed = taskIds.flatMap(tid => Object.entries(claimsOf(tid)).map(([pieceId, c]) => ({ taskId: tid, pieceId, name: c.name })))
     const claimedNos = claimed.length
@@ -145,13 +165,24 @@ export const liveController = {
         name: m.name,
         machineType: m.machineType,
         currentStatus: m.currentStatus,
+        shift,
         currentTask: task
           ? {
             taskId: task.taskId,
             woNo: task.woNo,
             itemName: task.itemName ?? '',
+            itemCode: task.itemCode ?? null,
+            lotNo: task.lotNo ?? null,
+            taskNo: task.taskNo,
+            sequence: task.sequence,
             operationName: task.operationName ?? '',
             operatorName: task.operatorName ?? null,
+            operatorCode: task.operatorCode ?? null,
+            /** Tool / insert changes booked on this job */
+            tooling: (() => {
+              const t = toolEvents.find(x => x.taskId === task.taskId)
+              return { corners: t?.corners ?? 0, insertsUsed: t?.insertsUsed ?? 0, broken: t?.broken ?? 0, toolsRejected: t?.toolsRejected ?? 0 }
+            })(),
             qtyOk: Number(task.qtyOk ?? 0),
             qtyRejected: Number(task.qtyRejected ?? 0),
             plannedQty: Number(task.plannedQty ?? 0),

@@ -72,7 +72,7 @@ export default function DebitNotes() {
       <PageHeader
         title="Debit Notes"
         description="Claim money back from a vendor: material rejected and returned, short supply, or a rate above the PO"
-        breadcrumbs={[{ label: 'Procurement' }, { label: 'Debit Notes' }]}
+        breadcrumbs={[{ label: 'Purchase' }, { label: 'Debit Notes' }]}
         actions={editable && <Button onClick={() => navigate('/procurement/debit-notes/new')}><Plus className="mr-2 h-4 w-4" />New debit note</Button>}
       />
       <DataTable

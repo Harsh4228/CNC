@@ -196,7 +196,7 @@ export default function PurchaseOrderDetail() {
         title={`PO: ${po.poNo}`}
         description={po.vendor?.name ?? ''}
         breadcrumbs={[
-          { label: 'Procurement' },
+          { label: 'Purchase' },
           { label: 'Purchase Orders', href: '/procurement/purchase-orders' },
           { label: po.poNo },
         ]}

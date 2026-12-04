@@ -413,12 +413,22 @@ export interface MachineLiveSnapshot {
   name: string
   machineType: string
   currentStatus: MachineStatus
+  /** The shift running now (same on every machine); null between shifts */
+  shift?: { name: string; startTime: string; endTime: string } | null
   currentTask: {
     taskId: string
     woNo: string
     itemName: string
+    itemCode?: string | null
+    lotNo?: string | null
+    taskNo?: string
+    /** Step number (Op 10, 20…) */
+    sequence?: number
     operationName: string
     operatorName: string | null
+    operatorCode?: string | null
+    /** Tool / insert changes booked on this job: corners turned, inserts used up, inserts broken, tools rejected */
+    tooling?: { corners: number; insertsUsed: number; broken: number; toolsRejected: number }
     qtyOk: number
     qtyRejected: number
     plannedQty: number

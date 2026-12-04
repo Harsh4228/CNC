@@ -109,7 +109,7 @@ export default function GoodsReceipt() {
       <PageHeader
         title="Goods Receipt"
         description="Track all material receipts from vendors (GRNs)"
-        breadcrumbs={[{ label: 'Procurement' }, { label: 'Goods Receipt' }]}
+        breadcrumbs={[{ label: 'Purchase' }, { label: 'Goods Receipt' }]}
         actions={<Button onClick={() => navigate('/procurement/grn/new')}><Plus className="mr-2 h-4 w-4" />Receive Without PO</Button>}
       />
 

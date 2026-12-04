@@ -87,7 +87,7 @@ export default function DebitNoteForm() {
   return (
     <FormPage
       title="New Debit Note"
-      breadcrumbs={[{ label: 'Procurement' }, { label: 'Debit Notes', href: '/procurement/debit-notes' }, { label: 'New' }]}
+      breadcrumbs={[{ label: 'Purchase' }, { label: 'Debit Notes', href: '/procurement/debit-notes' }, { label: 'New' }]}
       backTo="/procurement/debit-notes"
       onSubmit={(e) => { e.preventDefault(); setError(null); create.mutate() }}
       saving={create.isPending}

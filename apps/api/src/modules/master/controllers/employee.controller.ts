@@ -22,6 +22,10 @@ export const employeeController = {
       const where = tq.whereWith(whereAll([
         searchOn(params.search, employees.name, employees.code),
         params.isActive !== undefined ? eq(employees.isActive, params.isActive) : undefined,
+        // Operators only: the employee signs in as an operator (tablet PIN)
+        (req.query as { operators?: boolean }).operators
+          ? sql`exists (select 1 from ${users} where ${users.employeeId} = ${employees.id} and ${users.role} = 'OPERATOR')`
+          : undefined,
       ]))
       const result = await paginate(params, employees, where, (limit, offset) =>
         // hasLogin: Admin → New user offers only employees without a login

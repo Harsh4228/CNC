@@ -424,6 +424,17 @@ export const machineHourlyReport = async (machineId: string, date: string, shift
 export type OperatorShiftReport = Awaited<ReturnType<typeof operatorShiftReport>>
 export type MachineHourlyReport = Awaited<ReturnType<typeof machineHourlyReport>>
 
+/** The shift running at an instant (a night shift that began yesterday counts), or null between shifts */
+export const shiftRunningAt = <S extends { startTime: string; endTime: string }>(nowMs: number, list: S[], tz = plantTimeZone()): S | null => {
+  for (const s of list) {
+    for (const day of [dateInZone(nowMs, tz), dateInZone(nowMs - 86_400_000, tz)]) {
+      const w = shiftWindow(day, { startTime: s.startTime.slice(0, 5), endTime: s.endTime.slice(0, 5) }, tz)
+      if (nowMs >= w.start && nowMs < w.end) return s
+    }
+  }
+  return null
+}
+
 /** The shift a given instant falls in, for defaulting the date picker: 'YYYY-MM-DD' of the shift that is running. */
 export const shiftDateFor = (nowMs: number, shift: { startTime: string; endTime: string }) => {
   const tz = plantTimeZone()

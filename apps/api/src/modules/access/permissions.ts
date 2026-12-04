@@ -88,7 +88,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
-    module: 'procurement', label: 'Procurement',
+    module: 'procurement', label: 'Purchase',
     permissions: [
       { key: 'procurement.view', label: 'View purchase orders & GRNs', defaults: [M, SK, F] },
       { key: 'procurement.edit', label: 'Create & edit purchase orders, receive goods', defaults: [M, SK] },

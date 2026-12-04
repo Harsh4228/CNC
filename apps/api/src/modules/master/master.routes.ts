@@ -77,7 +77,7 @@ router.get('/vendors/:id/grns', byId, vendor.getGRNs)
 
 // EMPLOYEES
 // Employees: read-only lookup for pickers on other screens — adding / editing employees and logins is in HR (/hr/employees)
-router.get('/employees', list, employee.list)
+router.get('/employees', validate({ query: v.employeeListQuery }), employee.list)
 router.get('/employees/:id', byId, employee.get)
 
 // MACHINES — reads open to all roles (machine pickers); cost fields are redacted per role

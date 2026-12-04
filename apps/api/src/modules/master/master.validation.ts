@@ -29,6 +29,8 @@ export { listQuery, emptyObject }
 
 // Routings list can filter by item
 export const routingListQuery = listQueryWith({ itemId: uuid.optional() })
+/** operators: only employees whose login is an operator (tablet PIN) — operator pickers on reports */
+export const employeeListQuery = listQueryWith({ operators: bool.optional() })
 
 // ── MACHINE TYPES (each company's own list: machine_types) ───────────────────
 /** "Turn mill" / "turn-mill" → TURN_MILL: the code stored on machines and routing steps */
