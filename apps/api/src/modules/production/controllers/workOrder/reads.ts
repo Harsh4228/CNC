@@ -13,6 +13,9 @@ import { workOrderMode } from '../../taskEngine'
 import { OPEN_WO_STATUSES, CLOSED_WO_STATUSES, DAY_MS, pctOf, isWoOverdue, jcProgress, where } from '../../production.helpers'
 import type { ListWorkOrdersQuery } from '../../production.validation'
 
+/** Running first, then released / on hold / planned, then completed, cancelled last */
+const statusRank = sql`case ${workOrders.status} when 'IN_PROGRESS' then 0 when 'RELEASED' then 1 when 'ON_HOLD' then 2 when 'PLANNED' then 3 when 'COMPLETED' then 4 else 5 end`
+
 export const readHandlers = {
   /**
    * GET /work-orders/:id/inspection-sheet?jobCardId=|routingOperationId=&pieces=5|all|final
@@ -125,7 +128,8 @@ export const readHandlers = {
         .where(tq.whereWith(where(conditions)))
         .limit(pageSize)
         .offset(offset)
-        .orderBy(...tq.orderBy(desc(workOrders.createdAt)))
+        // One item's work orders (Work Orders → item): running first, then open, then finished — newest first in each
+        .orderBy(...tq.orderBy(...(params.itemId ? [asc(statusRank), desc(workOrders.createdAt)] : [desc(workOrders.createdAt)])))
 
       const enriched = woList.map(wo => ({
         ...wo,
@@ -165,6 +169,49 @@ export const readHandlers = {
       }
       // Same shape as paginated() plus the KPI summary
       success(res, { ...r, limit: r.pageSize, totalPages: Math.ceil(r.total / r.pageSize) })
+    } catch (err) { next(err) }
+  },
+
+  /** GET /work-orders/by-item — the items that have work orders (same filters), with counts; running ones first */
+  byItem: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const params = req.query as unknown as ListWorkOrdersQuery
+      const page = params.page ?? 1
+      const pageSize = params.pageSize ?? 20
+      const conditions: SQL[] = []
+      if (params.status) conditions.push(eq(workOrders.status, params.status))
+      if (params.search) {
+        const s = `%${params.search}%`
+        conditions.push(or(ilike(workOrders.woNo, s), ilike(items.name, s), ilike(items.code, s), ilike(workOrders.lotNo, s), ilike(items.customerPartNo, s),
+          sql`exists (select 1 from production_lots pl where pl.wo_id = ${workOrders.id} and pl.lot_no ilike ${s})`)!)
+      }
+      const running = sql<number>`count(*) filter (where ${workOrders.status} = 'IN_PROGRESS')::int`
+      const open = sql<number>`count(*) filter (where ${inArray(workOrders.status, OPEN_WO_STATUSES)})::int`
+      const last = sql<Date>`max(${workOrders.createdAt})`.mapWith(workOrders.createdAt)
+      const now = new Date()
+      const rows = await db
+        .select({
+          itemId: items.id, name: items.name, code: items.code, customerPartNo: items.customerPartNo, drawingNo: items.drawingNo,
+          drawingRev: drawingRevOf(items.id),
+          total: sql<number>`count(*)::int`, running, open,
+          completed: sql<number>`count(*) filter (where ${workOrders.status} = 'COMPLETED')::int`,
+          overdue: sql<number>`count(*) filter (where ${lt(workOrders.dueDate, now)} and ${notInArray(workOrders.status, CLOSED_WO_STATUSES)})::int`,
+          // Pieces on the open work orders: ordered and made OK so far
+          openQty: sql<string>`coalesce(sum(${workOrders.qty}) filter (where ${inArray(workOrders.status, OPEN_WO_STATUSES)}), 0)`,
+          openDone: sql<string>`coalesce(sum(${workOrders.qtyCompleted}) filter (where ${inArray(workOrders.status, OPEN_WO_STATUSES)}), 0)`,
+          nextDue: sql<Date | null>`min(${workOrders.dueDate}) filter (where ${notInArray(workOrders.status, CLOSED_WO_STATUSES)})`.mapWith(workOrders.dueDate),
+          lastAt: last,
+        })
+        .from(workOrders)
+        .innerJoin(items, eq(workOrders.itemId, items.id))
+        .where(where(conditions))
+        .groupBy(items.id)
+        .orderBy(desc(running), desc(open), desc(last))
+        .limit(pageSize)
+        .offset((page - 1) * pageSize)
+      const [{ total }] = await db.select({ total: sql<number>`count(distinct ${workOrders.itemId})::int` })
+        .from(workOrders).innerJoin(items, eq(workOrders.itemId, items.id)).where(where(conditions))
+      success(res, { items: rows, total: Number(total), page, pageSize, totalPages: Math.max(1, Math.ceil(Number(total) / pageSize)) })
     } catch (err) { next(err) }
   },
 

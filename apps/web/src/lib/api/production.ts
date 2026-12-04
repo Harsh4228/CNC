@@ -21,6 +21,9 @@ export const productionApi = {
   /** Actual time per operation vs the routing plan */
   getWorkOrderJobCards: (woId: string) => api.get(`/production/work-orders/${woId}/job-cards`).then((r) => r.data),
   getTimeAnalysis: (woId: string): Promise<TimeAnalysis> => api.get(`/production/work-orders/${woId}/time-analysis`).then((r) => r.data),
+  /** Items that have work orders (same filters), with counts — Work Orders page */
+  getWorkOrdersByItem: (params?: Record<string, unknown>) =>
+    api.get('/production/work-orders/by-item', { params }).then((r) => r.data),
   getWorkOrders: (params?: Record<string, unknown>) =>
     api.get('/production/work-orders', { params }).then((r) => r.data),
   getStockToPlan: (itemId: string, soId?: string) =>

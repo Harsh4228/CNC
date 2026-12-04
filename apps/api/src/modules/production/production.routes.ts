@@ -66,6 +66,7 @@ router.post('/tasks/:id/send', planner, task(sendTaskBody), taskController.send)
 router.post('/tasks/:id/receive', planner, task(receiveTaskBody), taskController.receive)
 
 router.get('/work-orders', staff, validate({ query: listWorkOrdersQuery }), workOrder.list)
+router.get('/work-orders/by-item', staff, validate({ query: listWorkOrdersQuery }), workOrder.byItem)
 router.post('/work-orders', planner, validate({ body: createWorkOrderBody }), workOrder.create)
 router.get('/work-orders/stock-to-plan', staff, validate({ query: stockToPlanQuery }), workOrder.stockToPlan)
 router.get('/work-orders/:id', staff, woId, workOrder.get)
