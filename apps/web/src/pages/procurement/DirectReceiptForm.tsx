@@ -64,7 +64,24 @@ const EMPTY_LINE: Line = { kind: 'ITEM', materialId: '', itemId: '', qtyReceived
 const today = () => new Date().toISOString().slice(0, 10)
 const rowsOf = <T,>(d: unknown): T[] => (Array.isArray(d) ? d : ((d as { items?: T[] })?.items ?? []))
 const num = (v: unknown) => Number(v || 0) || 0
-const CLOSE_REASONS = ['Vendor cannot supply the rest', 'No longer needed', 'Ordered elsewhere']
+const TONES = {
+  plain: 'border-border bg-muted/40 text-foreground',
+  info: 'border-blue-300 bg-blue-50 text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100',
+  ok: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100',
+  warn: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100',
+  muted: 'border-border bg-muted text-muted-foreground',
+}
+/** One big quantity on a PO line (ordered / received / pending / now / left) */
+function QtyTile({ label, value, unit, tone = 'plain', note }: { label: string; value: number; unit: string | null; tone?: keyof typeof TONES; note?: string }) {
+  return (
+    <div className={cn('rounded-md border px-3 py-2', TONES[tone])}>
+      <p className="text-[11px] font-medium uppercase tracking-wide opacity-80">{label}</p>
+      <p className="text-xl font-bold tabular-nums leading-tight">{value.toLocaleString('en-IN', { maximumFractionDigits: 3 })} <span className="text-xs font-medium">{unit ?? ''}</span></p>
+      {note && <p className="text-[11px] opacity-80">{note}</p>}
+    </div>
+  )
+}
+const CLOSE_REASONS =['Vendor cannot supply the rest', 'No longer needed', 'Ordered elsewhere']
 
 export default function DirectReceiptForm() {
   const navigate = useNavigate()
@@ -243,9 +260,18 @@ export default function DirectReceiptForm() {
                 const what = l.material ?? l.item
                 return (
                   <div key={l.id} className="space-y-3 rounded-md border p-3">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <p className="text-sm font-medium">{what ? <><span className="font-mono">{what.code}</span> · {what.name}</> : l.description}</p>
-                      <p className="text-xs text-muted-foreground">Ordered {formatQty(l.qty, unit)} · received before {formatQty(l.qtyReceived, unit)} · <b className="text-foreground">pending {formatQty(pending, unit)}</b></p>
+                    <p className="text-sm font-medium">{what ? <><span className="font-mono">{what.code}</span> · {what.name}</> : l.description}</p>
+                    {/* The numbers that matter at the gate, big: what was ordered, what came before, what is still to come,
+                        what comes now and what is left after this receipt */}
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                      <QtyTile label="Ordered" value={num(l.qty)} unit={unit} />
+                      <QtyTile label="Received before" value={num(l.qtyReceived)} unit={unit} />
+                      <QtyTile label="Pending" value={pending} unit={unit} tone="info" />
+                      <QtyTile label="Receiving now" value={received} unit={unit} tone="ok" note={num(e.rejected) > 0 ? `To stock ${Math.max(received - num(e.rejected), 0)} · rejected ${num(e.rejected)}` : undefined} />
+                      {over > 1e-9
+                        ? <QtyTile label="Extra (more than pending)" value={over} unit={unit} tone="warn" />
+                        : <QtyTile label={short > 1e-9 ? (e.closeRest ? 'Rest — closed' : 'Still to come after this') : 'Still to come after this'}
+                            value={Math.max(short, 0)} unit={unit} tone={short > 1e-9 ? (e.closeRest ? 'muted' : 'warn') : 'ok'} note={short <= 1e-9 ? 'Line complete' : undefined} />}
                     </div>
                     <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
                       <FormField label={unit ? `Received now (${unit})` : 'Received now'}>
