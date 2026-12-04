@@ -17,7 +17,7 @@ interface PrintGrn {
   po: { poNo: string; poDate: string | null } | null
   items: {
     id: string; qtyReceived: string; qtyAccepted: string; qtyRejected: string; rejectionReason: string | null; description: string | null
-    drawingNo: string | null; materialSpec: string | null; unitPrice: string | null; lotNo: string | null
+    drawingNo: string | null; customerPartNo: string | null; materialSpec: string | null; unitPrice: string | null; lotNo: string | null
     material: { name: string; code: string; unit: string | null } | null
   }[]
 }
@@ -57,7 +57,8 @@ export default function GoodsReceiptPrint() {
       ...(rejected > 0 ? [['Rejected', `  ${rejected}${l.rejectionReason ? ` (${l.rejectionReason})` : ''} of ${n(l.qtyReceived)} received`] as [string, string]] : []),
     ]
     return {
-      key: l.id, name: l.material ? `${l.material.code} ${l.material.name}` : (l.description ?? ''), details,
+      // The customer's part code first (as on the paper challan), else our code
+      key: l.id, name: l.material ? `${l.customerPartNo?.trim() || l.material.code} ${l.material.name}` : (l.description ?? ''), details,
       qty: n(l.qtyAccepted), rate, amount: round2(n(l.qtyAccepted) * rate),
     }
   })

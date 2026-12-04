@@ -42,12 +42,20 @@ const quotationSummary = (subtotal: number, discountPct: number, taxPct: number)
 }
 
 /** Letterhead for customer documents: Admin → Settings (company), else the name the company signed up with. */
+/** Our address as printed: the address, then the city / district and PIN code from the settings (unless already in it) */
+export const printedAddress = (address: string | null | undefined, city: string | null | undefined, pincode: string | null | undefined) => {
+  const base = (address ?? '').trim()
+  const has = (x: string) => base.toLowerCase().includes(x.toLowerCase())
+  const tail = [city && !has(city) ? city.trim() : null, pincode && !has(pincode) ? pincode.trim() : null].filter(Boolean).join(' - ')
+  return [base, tail].filter(Boolean).join(base && tail ? ', ' : '') || null
+}
+
 export const companyDetails = async () => {
   const t = await getTenantSettings()
   return {
     name: t.company_name || currentTenant().name,
     gstNumber: t.gst_number || null,
-    address: t.address || null,
+    address: printedAddress(t.address, t.city, t.pincode),
     phone: t.phone || null,
     email: t.email || null,
     logoUrl: t.logo_url || null,

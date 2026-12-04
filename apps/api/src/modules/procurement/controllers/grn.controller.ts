@@ -462,6 +462,8 @@ export const grnController = {
           materialUnit: sql<string | null>`coalesce(${materials.unit}, ${items.unit})`,
           itemId: grItems.itemId,
           drawingNo: items.drawingNo,
+          // The customer's own part code of a bought item (printed first on the receipt line)
+          customerPartNo: items.customerPartNo,
           // What it is made of: the item's material spec, or the raw material's own name
           materialSpec: sql<string | null>`coalesce(${items.materialSpec}, ${materials.name})`,
           hsnCode: items.hsnCode,

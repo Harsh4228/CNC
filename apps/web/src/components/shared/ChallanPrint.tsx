@@ -55,9 +55,8 @@ function Page({ p, copy }: { p: ChallanPrintProps; copy: string }) {
         <div className="min-w-0 flex-1 pr-[40mm] text-center">
           <h1 className="text-[26px] font-bold leading-tight">{p.company.name}</h1>
           {p.company.address && <p className="whitespace-pre-line text-[11px]">{p.company.address}</p>}
-          {(p.company.email || p.company.phone) && (
-            <p className="text-[11px]">{[p.company.email ? `E-Mail : ${p.company.email}` : null, p.company.phone ? `Ph : ${p.company.phone}` : null].filter(Boolean).join('   ')}</p>
-          )}
+          {/* E-mail only, as on the paper challan (no phone) */}
+          {p.company.email && <p className="text-[11px]">E-Mail : {p.company.email}</p>}
         </div>
       </header>
 
