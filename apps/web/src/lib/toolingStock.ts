@@ -27,3 +27,10 @@ export const stockValue = (r: { kind: 'tool' | 'insert'; qty: number; price?: nu
   if (r.kind === 'tool') return r.rejectedAt ? 0 : Math.max(onShelf(r.qty), 1) * r.price
   return onShelf(r.qty) * r.price
 }
+
+/** What was used up, at the master price; null = no price. A rejected tool is its price; inserts: used × price. */
+export const usedCost = (r: { kind: 'tool' | 'insert'; used: number; price?: number | null; rejectedAt?: string | null }) => {
+  if (r.price == null) return null
+  if (r.kind === 'tool') return r.rejectedAt ? r.price : 0
+  return Math.max(r.used, 0) * r.price
+}

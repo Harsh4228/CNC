@@ -106,10 +106,10 @@ export const taskToolSeats = async (taskId: string) => {
 
 /** One out of stock — always counted: the shop may not enter what it receives, so the stock can go below 0
  *  (used, not entered yet); the operator is never stopped */
-const takeFromStock = async (tx: Tx, kind: 'tool' | 'insert', id: string, reason: string, userId: string, employeeId: string | null, jobCardId: string | null = null) => {
+const takeFromStock = async (tx: Tx, kind: 'tool' | 'insert', id: string, reason: string, userId: string, employeeId: string | null, jobCardId: string | null = null, machineId: string | null = null) => {
   const line = await lockLine(tx, kind, id)
   const r = await moveStock(tx, {
-    kind, id, delta: -1, txnType: 'ISSUE', employeeId, userId, jobCardId, allowNegative: true,
+    kind, id, delta: -1, txnType: 'ISSUE', employeeId, userId, jobCardId, machineId, allowNegative: true,
     reason: line.qty > 0 ? reason : `${reason} · not in the entered stock`,
   })
   return { code: r.code, balance: r.balance, fromCrib: 1 }
@@ -146,7 +146,7 @@ export const recordToolEvent = async (taskId: string, input: ToolEventInput, use
       // Out on a crib issue: it will not come back — the issue closes as rejected (no stock: it left when issued)
       await tx.update(toolIssues).set({ returnedAt: now, returnedQty: 0, conditionOnReturn: 'REJECTED' })
         .where(and(eq(toolIssues.toolId, oldId), isNull(toolIssues.returnedAt)))
-      await moveStock(tx, { kind: 'tool', id: oldId, delta: 0, txnType: 'SCRAP', employeeId, userId, jobCardId: ctx.jobCardId, reason: `Rejected at tool change · ${where}${why ? ` · ${why}` : ''}` })
+      await moveStock(tx, { kind: 'tool', id: oldId, delta: 0, txnType: 'SCRAP', employeeId, userId, jobCardId: ctx.jobCardId, machineId: ctx.machineId, reason: `Rejected at tool change · ${where}${why ? ` · ${why}` : ''}` })
       let fitted: { id: string; code: string } | null = null
       if (input.newToolId && input.newToolId !== oldId) {
         const [nt] = await tx.select({ id: tools.id, code: tools.code, rejectedAt: tools.rejectedAt }).from(tools).where(eq(tools.id, input.newToolId)).for('update').limit(1)
@@ -155,8 +155,8 @@ export const recordToolEvent = async (taskId: string, input: ToolEventInput, use
         await tx.update(tools).set({ onMachineId: ctx.machineId }).where(eq(tools.id, nt.id))
         // Off the shelf now — unless the crib already issued it and it never came back (counted once)
         const [taken] = await tx.select({ used: usedSql(toolingLedger.toolId, sql`${nt.id}::uuid`) }).from(tools).where(eq(tools.id, nt.id)).limit(1)
-        if ((taken?.used ?? 0) > 0) await moveStock(tx, { kind: 'tool', id: nt.id, delta: 0, txnType: 'ISSUE', employeeId, userId, jobCardId: ctx.jobCardId, reason: `Fitted at tool change (issued from the crib) · ${where}` })
-        else await takeFromStock(tx, 'tool', nt.id, `Fitted at tool change · ${where}`, userId, employeeId, ctx.jobCardId)
+        if ((taken?.used ?? 0) > 0) await moveStock(tx, { kind: 'tool', id: nt.id, delta: 0, txnType: 'ISSUE', employeeId, userId, jobCardId: ctx.jobCardId, machineId: ctx.machineId, reason: `Fitted at tool change (issued from the crib) · ${where}` })
+        else await takeFromStock(tx, 'tool', nt.id, `Fitted at tool change · ${where}`, userId, employeeId, ctx.jobCardId, ctx.machineId)
         fitted = { id: nt.id, code: nt.code }
       }
       await tx.insert(machineToolEvents).values({
@@ -195,7 +195,7 @@ export const recordToolEvent = async (taskId: string, input: ToolEventInput, use
       await tx.update(machineInsertSeats).set({ removedAt: now, removedReason }).where(eq(machineInsertSeats.id, seat!.id))
       const [ins] = await tx.select({ corners: cuttingInserts.cuttingEdges, code: cuttingInserts.code }).from(cuttingInserts).where(eq(cuttingInserts.id, insertId)).limit(1)
       if (!ins) throw new AppError('Insert not found', 404)
-      const s = await takeFromStock(tx, 'insert', insertId, `${note} · ${where}`, userId, employeeId, ctx.jobCardId)
+      const s = await takeFromStock(tx, 'insert', insertId, `${note} · ${where}`, userId, employeeId, ctx.jobCardId, ctx.machineId)
       const [fresh] = await tx.insert(machineInsertSeats).values({
         machineId: ctx.machineId!, toolId: tool.id, pocket, seatNo, insertId, cornersTotal: Math.max(1, ins.corners), cornersUsed: 1, fittedBy: employeeId, fittedAt: now,
       }).returning()

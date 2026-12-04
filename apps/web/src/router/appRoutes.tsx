@@ -280,6 +280,7 @@ export const appRoutes: RouteObject[] = [
     { path: 'toolroom/usage',    element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/ToolingUsage'))}</ProtectedRoute> },
     { path: 'toolroom/insert-issues', element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/InsertIssues'))}</ProtectedRoute> },
     { path: 'toolroom/crib',     element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/ToolCrib'))}</ProtectedRoute> },
+    { path: 'toolroom/consumption', element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/ToolingConsumption'))}</ProtectedRoute> },
     { path: 'toolroom/gauges',   element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/GaugeCalibration'))}</ProtectedRoute> },
     { path: 'toolroom/fixtures', element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/FixtureAssets'))}</ProtectedRoute> },
     { path: 'toolroom/fixtures/new',      element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/FixtureForm'))}</ProtectedRoute> },

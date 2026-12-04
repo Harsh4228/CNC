@@ -20,7 +20,8 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { toolroomApi } from '@/lib/api'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import { EmployeeCombobox } from '@/components/shared/EmployeeCombobox'
-import { moveText, onShelf, stockText, stockValue, usedNotEntered } from '@/lib/toolingStock'
+import { moveText, onShelf, stockText, stockValue, usedCost, usedNotEntered } from '@/lib/toolingStock'
+import { Link } from 'react-router-dom'
 
 type Kind = 'tool' | 'insert'
 export interface StockRow {
@@ -75,7 +76,7 @@ const TXN_LABEL: Record<string, string> = {
 export default function ToolingStock() {
   const { can } = usePermissions()
   const canEdit = can('toolroom.edit')
-  const [filter, setFilter] = useState<'all' | 'tool' | 'insert' | 'low' | 'rejected'>('all')
+  const [filter, setFilter] = useState<'all' | 'tool' | 'insert' | 'low' | 'used' | 'rejected'>('all')
   const [open, setOpen] = useState<{ row: StockRow; action: Action } | null>(null)
 
   const { data, isLoading, error, refetch } = useQuery<StockRow[]>({
@@ -84,11 +85,16 @@ export default function ToolingStock() {
   })
   const rows = useMemo(() => data ?? [], [data])
   // Rejected tools stay listed under their own tab (used up — the tool room sees what went)
+  // Used inserts: every insert with something used up (like the rejected tools, with what it cost)
   const shown = useMemo(() => rows.filter((r) => (filter === 'rejected' ? !!r.rejectedAt
+    : filter === 'used' ? r.kind === 'insert' && r.used > 0
     : r.rejectedAt ? false
     : filter === 'all' ? true : filter === 'low' ? r.low : r.kind === filter)), [rows, filter])
   const lowCount = rows.filter((r) => r.low && !r.rejectedAt).length
   const rejectedCount = rows.filter((r) => r.rejectedAt).length
+  const usedInsertCount = rows.filter((r) => r.kind === 'insert' && r.used > 0).length
+  // The used / rejected tabs show what was used up and its cost instead of the shelf value
+  const usedView = filter === 'used' || filter === 'rejected'
   const showPrice = rows.some((r) => r.price !== undefined)
   const value = rows.reduce((sum, r) => sum + (stockValue(r) ?? 0), 0)
   const noPrice = rows.filter((r) => !r.rejectedAt && r.price === null).length
@@ -140,7 +146,16 @@ export default function ToolingStock() {
     { id: 'order', header: 'Order', accessorFn: (r) => r.reorderQty ?? 0, cell: ({ row: { original: r } }) => (r.reorderQty ? <b className="tabular-nums">{r.reorderQty}</b> : <span className="text-muted-foreground">—</span>) },
     { accessorKey: 'location', header: 'Bin', cell: ({ getValue }) => (getValue() as string) || <span className="text-muted-foreground">—</span> },
     { id: 'counted', header: 'Last count', accessorFn: (r) => r.lastCountAt ?? '', cell: ({ row: { original: r } }) => (r.lastCountAt ? <span className="text-xs">{formatDate(r.lastCountAt)}</span> : <span className="text-xs text-muted-foreground">Never</span>) },
-    ...(showPrice ? [{
+    ...(showPrice && usedView ? [{
+      id: 'usedCost', header: 'Cost used', accessorFn: (r: StockRow) => usedCost(r) ?? -1,
+      cell: ({ row: { original: r } }: { row: { original: StockRow } }) => {
+        const v = usedCost(r)
+        return v === null
+          ? <span className="text-xs text-amber-700">No price</span>
+          : <div><span className="font-medium tabular-nums">{formatCurrency(v)}</span>{r.price != null && r.kind === 'insert' && <p className="text-xs text-muted-foreground">{r.used} × {formatCurrency(r.price)}</p>}</div>
+      },
+    } as ColumnDef<StockRow>] : []),
+    ...(showPrice && !usedView ? [{
       id: 'value', header: 'Value', accessorFn: (r: StockRow) => stockValue(r) ?? -1,
       cell: ({ row: { original: r } }: { row: { original: StockRow } }) => {
         const v = stockValue(r)
@@ -183,9 +198,16 @@ export default function ToolingStock() {
           <TabsTrigger value="tool">Tools ({rows.filter((r) => r.kind === 'tool').length})</TabsTrigger>
           <TabsTrigger value="insert">Inserts ({rows.filter((r) => r.kind === 'insert').length})</TabsTrigger>
           <TabsTrigger value="low">Low ({lowCount})</TabsTrigger>
+          {usedInsertCount > 0 && <TabsTrigger value="used">Used inserts ({usedInsertCount})</TabsTrigger>}
           {rejectedCount > 0 && <TabsTrigger value="rejected">Rejected tools ({rejectedCount})</TabsTrigger>}
         </TabsList>
       </Tabs>
+      {usedView && (
+        <p className="rounded-md bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+          {showPrice && <>Cost used here: <b className="text-foreground">{formatCurrency(shown.reduce((t, r) => t + (usedCost(r) ?? 0), 0))}</b> (all time, master price). </>}
+          By item, operator, machine or date: <Link to="/toolroom/consumption" className="font-medium text-primary underline-offset-2 hover:underline">Tooling consumption</Link>.
+        </p>
+      )}
       <DataTable
         tableId="toolroom-tooling-stock"
         columns={columns}

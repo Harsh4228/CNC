@@ -150,6 +150,7 @@ const navGroups: NavGroup[] = [
           { label: 'Usage at machines',   href: '/toolroom/usage',    icon: History, module: 'toolroom' },
           { label: 'Inserts issued',      href: '/toolroom/insert-issues', icon: Undo2, module: 'toolroom' },
           { label: 'Tools issued',        href: '/toolroom/crib',     icon: Wrench,  module: 'toolroom' },
+          { label: 'Tooling consumption', href: '/toolroom/consumption', icon: BarChart3, module: 'toolroom' },
           { label: 'Instrument calibration', href: '/toolroom/gauges',   icon: Gauge,   module: 'toolroom' },
           { label: 'Fixture Assets',  href: '/toolroom/fixtures', icon: Hammer,  module: 'toolroom' },
         ],

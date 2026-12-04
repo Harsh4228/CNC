@@ -3,7 +3,7 @@ import {
   numeric, integer, text, boolean, index
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
-import { tools, gauges, employees, cuttingInserts, vendors } from './master.schema'
+import { tools, gauges, employees, cuttingInserts, vendors, machines } from './master.schema'
 import { jobCards } from './production.schema'
 import { inspections } from './quality.schema'
 
@@ -28,6 +28,8 @@ export const toolingLedger = pgTable('tooling_ledger', {
   balanceAfter: integer('balance_after').notNull(),
   jobCardId: uuid('job_card_id').references(() => jobCards.id),
   employeeId: uuid('employee_id').references(() => employees.id),
+  // The machine it was used / rejected on (operator changes at the machine); older lines: the job card's machine
+  machineId: uuid('machine_id').references(() => machines.id),
   toolIssueId: uuid('tool_issue_id'),
   vendorId: uuid('vendor_id').references(() => vendors.id),
   challanNo: varchar('challan_no', { length: 100 }),

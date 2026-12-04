@@ -55,6 +55,8 @@ export interface Movement {
   txnType: ToolingTxn
   jobCardId?: string | null
   employeeId?: string | null
+  /** The machine it was used / rejected on */
+  machineId?: string | null
   toolIssueId?: string | null
   vendorId?: string | null
   challanNo?: string | null
@@ -83,6 +85,7 @@ export const moveStock = async (tx: Tx, m: Movement) => {
     balanceAfter: balance,
     jobCardId: m.jobCardId ?? null,
     employeeId: m.employeeId ?? null,
+    machineId: m.machineId ?? null,
     toolIssueId: m.toolIssueId ?? null,
     vendorId: m.vendorId ?? null,
     challanNo: m.challanNo ?? null,

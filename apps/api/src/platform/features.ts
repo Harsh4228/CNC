@@ -89,6 +89,7 @@ export const FEATURES: FeatureDef[] = [
   f('toolroom', 'insert-issues', 'Insert issue register (issue, good back, scrap back)', ['/toolroom/insert-issues']),
   f('toolroom', 'usage', 'Tooling usage (movements, on machines, operator changes)', ['/toolroom/usage']),
   f('toolroom', 'crib', 'Tool crib', ['/toolroom/crib'], ['/toolroom/tools', '/toolroom/issues']),
+  f('toolroom', 'consumption', 'Tooling consumption (used / rejected by item, operator, machine, with cost)', ['/toolroom/consumption']),
   f('toolroom', 'gauges', 'Gauges & calibration', ['/toolroom/gauges'], ['/toolroom/gauges', '/toolroom/gauge-issues', '/toolroom/calibration-logs']),
   f('toolroom', 'fixtures', 'Fixture assets', ['/toolroom/fixtures'], ['/toolroom/fixtures', '/toolroom/fixture-assets']),
 

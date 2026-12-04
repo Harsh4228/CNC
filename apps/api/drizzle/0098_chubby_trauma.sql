@@ -1,0 +1,2 @@
+ALTER TABLE "tooling_ledger" ADD COLUMN "machine_id" uuid;--> statement-breakpoint
+ALTER TABLE "tooling_ledger" ADD CONSTRAINT "tooling_ledger_machine_id_machines_id_fk" FOREIGN KEY ("machine_id") REFERENCES "public"."machines"("id") ON DELETE no action ON UPDATE no action;

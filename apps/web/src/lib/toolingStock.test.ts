@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { moveText, onShelf, stockText, stockValue, usedNotEntered } from './toolingStock'
+import { moveText, onShelf, stockText, stockValue, usedCost, usedNotEntered } from './toolingStock'
 
 describe('tooling stock as shown', () => {
   test('the shelf is never below 0', () => {
@@ -23,6 +23,12 @@ describe('tooling stock as shown', () => {
     expect(stockValue({ kind: 'insert', qty: 10, price: 250 })).toBe(2500)
     expect(stockValue({ kind: 'insert', qty: -3, price: 250 })).toBe(0)
     expect(stockValue({ kind: 'tool', qty: 0, price: null })).toBeNull()
+  })
+  test('cost used: a rejected tool is its price, inserts used x price', () => {
+    expect(usedCost({ kind: 'tool', used: 1, price: 1200, rejectedAt: '2026-12-04' })).toBe(1200)
+    expect(usedCost({ kind: 'tool', used: 0, price: 1200 })).toBe(0)
+    expect(usedCost({ kind: 'insert', used: 7, price: 250 })).toBe(1750)
+    expect(usedCost({ kind: 'insert', used: 7, price: null })).toBeNull()
   })
   test('movements are positive: in with +, out as "N out"', () => {
     expect(moveText(5)).toBe('+5')

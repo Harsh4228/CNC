@@ -13,6 +13,7 @@ import { toolController as tool } from './controllers/tool.controller'
 import { toolingStockController as toolingStock } from './controllers/toolingStock.controller'
 import { toolingUsageController as toolingUsage, usageQuery } from './toolingUsage'
 import { insertIssueController as insertIssue } from './insertIssues'
+import { toolingConsumptionController as consumption, consumptionQuery } from './toolingConsumption'
 import { toolIssueController as toolIssue } from './controllers/toolIssue.controller'
 import { gaugeController as gauge } from './controllers/gauge.controller'
 import { gaugeIssueController as gaugeIssue } from './controllers/gaugeIssue.controller'
@@ -40,6 +41,8 @@ router.post('/insert-issues/:id/return', TOOLROOM, validate({ params: idParams, 
 router.get('/usage/movements', TOOLROOM_READ, validate({ query: usageQuery }), toolingUsage.movements)
 router.get('/usage/on-machines', TOOLROOM_READ, validate({ query: emptyObject }), toolingUsage.onMachines)
 router.get('/usage/changes', TOOLROOM_READ, validate({ query: usageQuery }), toolingUsage.changes)
+// Tooling consumption: every tool / insert used up with when, who, item, machine and cost (cost viewers only)
+router.get('/consumption', TOOLROOM_READ, validate({ query: consumptionQuery }), consumption.list)
 router.get('/stock', TOOLROOM_READ, validate({ query: emptyObject }), toolingStock.list)
 router.get('/stock/:kind/:id/ledger', TOOLROOM_READ, validate({ params: toolingParams }), toolingStock.ledger)
 router.post('/stock/:kind/:id/receive', TOOLROOM, validate({ params: toolingParams, body: receiveToolingBody }), toolingStock.receive)
