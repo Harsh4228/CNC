@@ -45,7 +45,8 @@ type ToolIssueRow = {
   issuedAt: string
 }
 
-export default function ToolCrib() {
+/** embedded: a tab of Tool Room → Tooling (no page header of its own) */
+export default function ToolCrib({ embedded = false }: { embedded?: boolean } = {}) {
   const tableQuery = useTableQuery('pages-toolroom-tool-crib-3')
 
 
@@ -131,11 +132,11 @@ export default function ToolCrib() {
 
   return (
     <div>
-      <PageHeader
+      {!embedded && <PageHeader
         title="Tool Crib"
         description="Manage tool inventory and issuance"
         breadcrumbs={[{ label: 'Tool Room' }, { label: 'Tool Crib' }]}
-      />
+      />}
       <Tabs defaultValue="tools">
         <TabsList>
           <TabsTrigger value="tools">All Tools ({tools.length})</TabsTrigger>

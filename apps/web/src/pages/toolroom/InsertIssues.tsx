@@ -30,7 +30,8 @@ type Status = 'open' | 'all'
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10) }
 const apiErr = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message
 
-export default function InsertIssues() {
+/** embedded: a tab of Tool Room → Tooling (its button above the cards, no page header) */
+export default function InsertIssues({ embedded = false }: { embedded?: boolean } = {}) {
   const { can } = usePermissions()
   const canEdit = can('toolroom.edit')
   const [status, setStatus] = useState<Status>('open')
@@ -71,9 +72,11 @@ export default function InsertIssues() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Insert issues" description="Inserts issued to people, and the good / used ones they handed back"
-        breadcrumbs={[{ label: 'Tool Room' }, { label: 'Insert issues' }]}
-        actions={canEdit ? <Button onClick={() => setIssuing(true)}><PackageMinus className="mr-2 h-4 w-4" />Issue inserts</Button> : undefined} />
+      {embedded
+        ? canEdit && <div className="flex justify-end"><Button onClick={() => setIssuing(true)}><PackageMinus className="mr-2 h-4 w-4" />Issue inserts</Button></div>
+        : <PageHeader title="Insert issues" description="Inserts issued to people, and the good / used ones they handed back"
+          breadcrumbs={[{ label: 'Tool Room' }, { label: 'Insert issues' }]}
+          actions={canEdit ? <Button onClick={() => setIssuing(true)}><PackageMinus className="mr-2 h-4 w-4" />Issue inserts</Button> : undefined} />}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <KPICard title="Still out" value={sum.out} unit="pcs" icon={PackageMinus} color="red" />

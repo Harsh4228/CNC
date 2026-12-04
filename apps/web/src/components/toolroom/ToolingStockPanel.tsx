@@ -1,5 +1,5 @@
 // The stock of one tool / insert on its master page: what is on the shelf, the reorder point and bin, and the stock
-// actions of Tool Room → Tooling Stock (receive, count, scrap, min / max, history) without leaving the master.
+// actions of Tool Room → Tooling (receive, count, scrap, min / max, history) without leaving the master.
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Boxes, ClipboardCheck, History, PackagePlus, Settings2, Trash2 } from 'lucide-react'

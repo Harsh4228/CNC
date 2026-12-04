@@ -275,10 +275,11 @@ export const appRoutes: RouteObject[] = [
     { path: 'quality/capa',             element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/CAPAList'))}</ProtectedRoute> },
 
     // ── Tool Room ──────────────────────────────────────────────────
-    { path: 'toolroom/stock',    element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/ToolingStock'))}</ProtectedRoute> },
-    { path: 'toolroom/insert-issues', element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/InsertIssues'))}</ProtectedRoute> },
-    { path: 'toolroom/usage',    element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/ToolingUsage'))}</ProtectedRoute> },
-    { path: 'toolroom/crib',     element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/ToolCrib'))}</ProtectedRoute> },
+    // Tooling: stock, usage at machines, insert issues and tool issues in one page (old addresses open the tab)
+    { path: 'toolroom/stock',    element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/Tooling'))}</ProtectedRoute> },
+    { path: 'toolroom/insert-issues', element: <Navigate to="/toolroom/stock?tab=insert-issues" replace /> },
+    { path: 'toolroom/usage',    element: <Navigate to="/toolroom/stock?tab=usage" replace /> },
+    { path: 'toolroom/crib',     element: <Navigate to="/toolroom/stock?tab=tool-issues" replace /> },
     { path: 'toolroom/gauges',   element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/GaugeCalibration'))}</ProtectedRoute> },
     { path: 'toolroom/fixtures', element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/FixtureAssets'))}</ProtectedRoute> },
     { path: 'toolroom/fixtures/new',      element: <ProtectedRoute module="toolroom">{lp(() => import('@/pages/toolroom/FixtureForm'))}</ProtectedRoute> },

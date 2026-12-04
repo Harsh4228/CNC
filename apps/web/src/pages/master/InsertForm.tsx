@@ -176,7 +176,7 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
                   {low && <span className="inline-flex items-center gap-1 text-xs font-medium text-destructive"><AlertTriangle className="h-3 w-3" />Low</span>}
                 </p>
                 {usedNotEntered(editing.currentStock) > 0 && <p className="text-xs text-amber-700">{usedNotEntered(editing.currentStock)} used, not entered</p>}
-                <p className="text-xs text-muted-foreground">Receive, issue and count it under Tool Room → Tooling Stock.</p>
+                <p className="text-xs text-muted-foreground">Receive, issue and count it under Tool Room → Tooling.</p>
                 {can('stores.edit') && (
                   <Button type="button" variant="outline" size="sm" onClick={() => { adjustForm.reset(); setAdjusting(true) }}>Adjust stock</Button>
                 )}
