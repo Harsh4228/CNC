@@ -20,7 +20,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { toolroomApi } from '@/lib/api'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import { EmployeeCombobox } from '@/components/shared/EmployeeCombobox'
-import { moveText, onShelf, stockText, usedNotEntered } from '@/lib/toolingStock'
+import { moveText, onShelf, stockText, stockValue, usedNotEntered } from '@/lib/toolingStock'
 
 type Kind = 'tool' | 'insert'
 export interface StockRow {
@@ -90,7 +90,8 @@ export default function ToolingStock() {
   const lowCount = rows.filter((r) => r.low && !r.rejectedAt).length
   const rejectedCount = rows.filter((r) => r.rejectedAt).length
   const showPrice = rows.some((r) => r.price !== undefined)
-  const value = rows.reduce((sum, r) => sum + Math.max(r.qty, 0) * (r.price ?? 0), 0)
+  const value = rows.reduce((sum, r) => sum + (stockValue(r) ?? 0), 0)
+  const noPrice = rows.filter((r) => !r.rejectedAt && r.price === null).length
 
   const columns: ColumnDef<StockRow>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
@@ -139,7 +140,15 @@ export default function ToolingStock() {
     { id: 'order', header: 'Order', accessorFn: (r) => r.reorderQty ?? 0, cell: ({ row: { original: r } }) => (r.reorderQty ? <b className="tabular-nums">{r.reorderQty}</b> : <span className="text-muted-foreground">—</span>) },
     { accessorKey: 'location', header: 'Bin', cell: ({ getValue }) => (getValue() as string) || <span className="text-muted-foreground">—</span> },
     { id: 'counted', header: 'Last count', accessorFn: (r) => r.lastCountAt ?? '', cell: ({ row: { original: r } }) => (r.lastCountAt ? <span className="text-xs">{formatDate(r.lastCountAt)}</span> : <span className="text-xs text-muted-foreground">Never</span>) },
-    ...(showPrice ? [{ id: 'value', header: 'Value', accessorFn: (r: StockRow) => onShelf(r.qty) * (r.price ?? 0), cell: ({ getValue }: { getValue: () => unknown }) => <span className="tabular-nums">{formatCurrency(getValue() as number)}</span> } as ColumnDef<StockRow>] : []),
+    ...(showPrice ? [{
+      id: 'value', header: 'Value', accessorFn: (r: StockRow) => stockValue(r) ?? -1,
+      cell: ({ row: { original: r } }: { row: { original: StockRow } }) => {
+        const v = stockValue(r)
+        return v === null
+          ? <span className="text-xs text-amber-700">No price</span>
+          : <div><span className="tabular-nums">{formatCurrency(v)}</span>{r.price != null && <p className="text-xs text-muted-foreground">{formatCurrency(r.price)} each</p>}</div>
+      },
+    } as ColumnDef<StockRow>] : []),
     {
       id: 'actions', header: '',
       cell: ({ row: { original: r } }) => (
@@ -165,7 +174,8 @@ export default function ToolingStock() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <KPICard title="Tools and inserts" value={rows.length} icon={Boxes} color="blue" />
         <KPICard title="At or below minimum" value={lowCount} icon={AlertTriangle} color="red" />
-        {showPrice && <KPICard title="Stock value" value={formatCurrency(value)} icon={IndianRupee} color="green" description="At the price on the master" />}
+        {showPrice && <KPICard title="Stock value" value={formatCurrency(value)} icon={IndianRupee} color="green"
+          description={noPrice ? `At the master price · ${noPrice} without a price (Master → Tools / Inserts)` : 'At the price on the master · tools until rejected'} />}
       </div>
       <Tabs value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
         <TabsList className="h-auto flex-wrap justify-start">

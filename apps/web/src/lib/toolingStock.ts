@@ -16,3 +16,14 @@ export const stockText = (qty: number | null | undefined) => {
 
 /** A movement as a positive quantity: "+5" in, "3 out" */
 export const moveText = (qty: number) => (qty > 0 ? `+${qty}` : qty < 0 ? `${-qty} out` : '—')
+
+/**
+ * Value of one stock line at the master price; null = no price on the master.
+ * A tool code is one tool: worth its price until it is rejected (in store or on a machine), even when it was never
+ * received (stock 0). Inserts: what is on the shelf × price.
+ */
+export const stockValue = (r: { kind: 'tool' | 'insert'; qty: number; price?: number | null; rejectedAt?: string | null }) => {
+  if (r.price == null) return null
+  if (r.kind === 'tool') return r.rejectedAt ? 0 : Math.max(onShelf(r.qty), 1) * r.price
+  return onShelf(r.qty) * r.price
+}
