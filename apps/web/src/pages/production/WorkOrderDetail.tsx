@@ -103,8 +103,10 @@ function Board({ board }: { board: WorkOrderBoard }) {
       <PageHeader
         title={wo.woNo}
         description={[wo.item.name, itemRefsText(wo.item)].filter(Boolean).join(' — ')}
-        breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' }, { label: wo.woNo }]}
-        backHref="/production/work-orders"
+        breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' },
+          ...(wo.item?.id ? [{ label: wo.item.code ?? wo.item.name ?? 'Item', href: `/production/work-orders/item/${wo.item.id}` }] : []), { label: wo.woNo }]}
+        // Back to the item's work orders (where it was opened from), else the list
+        backHref={wo.item?.id ? `/production/work-orders/item/${wo.item.id}` : '/production/work-orders'}
         actions={
           <div className="flex flex-wrap gap-2">
             {canEdit && wo.status === 'PLANNED' && <Button onClick={() => setConfirm('release')}><Play className="mr-2 h-4 w-4" />Release</Button>}
@@ -256,8 +258,9 @@ function LegacyWorkOrder({ id }: { id: string }) {
       <PageHeader
         title={`WO: ${wo?.woNo || ''}`}
         description={wo?.item?.name}
-        breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' }, { label: wo?.woNo || '' }]}
-        backHref="/production/work-orders"
+        breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' },
+          ...(wo?.item?.id ? [{ label: wo.item.code ?? wo.item.name ?? 'Item', href: `/production/work-orders/item/${wo.item.id}` }] : []), { label: wo?.woNo || '' }]}
+        backHref={wo?.item?.id ? `/production/work-orders/item/${wo.item.id}` : '/production/work-orders'}
         actions={
           ['PLANNED', 'RELEASED'].includes(wo?.status || '') ? (
             <Button variant="destructive" onClick={() => setConfirmCancel(true)}><X className="mr-2 h-4 w-4" />Cancel</Button>
