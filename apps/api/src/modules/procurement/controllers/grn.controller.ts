@@ -15,6 +15,7 @@ import type { ReceivePoInput, ReceiveDirectInput, GrnListQuery } from '../procur
 import { pageOf, whereOf, type Tx } from '../procurement.helpers'
 import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
 import { isInterState } from './debitNote.controller'
+import { excessOf, linesForReceipt, mayAcceptExcess, overReceiptTolerance, pendingOf, refreshPoStatus } from '../poChanges'
 
 /** The part of a GRN lot number before its count: PI + challan 4521 → "LPI4521-" (spaces and odd characters dropped) */
 export const grnLotBase = (vendorPrefix: string, challan: string) => {
@@ -300,6 +301,26 @@ export const grnController = {
       const [poRef] = await db.select({ poNo: purchaseOrders.poNo }).from(purchaseOrders).where(eq(purchaseOrders.id, poId)).limit(1)
 
       const result = await db.transaction(async (tx) => {
+        // More than is pending on a line: within the company's tolerance it is fine; above it only with approval
+        const tolerance = await overReceiptTolerance(tx)
+        const locked = await linesForReceipt(tx, poId, lines.map(l => l.poItemId))
+        const excessById = new Map<string, number>()
+        const over: string[] = []
+        for (const l of lines) {
+          const pl = locked.find(x => x.id === l.poItemId)
+          if (!pl) continue
+          const pending = pendingOf(pl)
+          const e = excessOf(l.qtyReceived, pending, Number(pl.qty), tolerance)
+          excessById.set(l.poItemId, e.excess)
+          if (e.overTolerance) over.push(`${poLineById.get(l.poItemId)?.itemCode ?? 'a line'}: ${l.qtyReceived} received, ${pending} pending${e.allowed ? ` (+${e.allowed} allowed)` : ''}`)
+        }
+        if (over.length && !(receiveData.acceptExcess && mayAcceptExcess(req.user?.role))) {
+          throw new AppError(
+            `More than ordered — ${over.join('; ')}. Receive only the pending quantity, amend the PO, or ${receiveData.acceptExcess ? 'ask someone who approves purchases to accept the extra' : 'tick "Accept the extra" (needs purchase approval)'}.`,
+            422,
+          )
+        }
+
         const [grn] = await tx
           .insert(goodsReceipts)
           .values({
@@ -343,6 +364,7 @@ export const grnController = {
             qtyAccepted,
             qtyRejected: String(item.qtyRejected),
             rejectionReason: item.rejectionReason,
+            qtyExcess: String(excessById.get(item.poItemId) ?? 0),
             lotId,
           })
 
@@ -352,13 +374,8 @@ export const grnController = {
             .where(eq(poItems.id, item.poItemId))
         }
 
-        // PARTIAL if any line is still short, RECEIVED when every line is complete
-        const [{ shortLines }] = await tx
-          .select({ shortLines: count() })
-          .from(poItems)
-          .where(and(eq(poItems.poId, poId), sql`${poItems.qtyReceived} < ${poItems.qty}`))
-        const status = Number(shortLines) === 0 ? 'RECEIVED' as const : 'PARTIAL' as const
-        await tx.update(purchaseOrders).set({ status }).where(eq(purchaseOrders.id, poId))
+        // PARTIAL while anything is pending, RECEIVED (or CLOSED when lines were closed short) when nothing is
+        const status = await refreshPoStatus(tx, poId)
 
         return { ...grn, status }
       })

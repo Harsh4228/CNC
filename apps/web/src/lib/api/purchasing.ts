@@ -46,8 +46,12 @@ export const procurementApi = {
     api.post(`/procurement/purchase-orders/${id}/send`).then((r) => r.data),
   cancelPO: (id: string) =>
     api.post(`/procurement/purchase-orders/${id}/cancel`).then((r) => r.data),
-  closePO: (id: string) =>
-    api.post(`/procurement/purchase-orders/${id}/close`).then((r) => r.data),
+  /** Close the whole PO or some lines short — the rest will not come (reason needed while anything is pending) */
+  closePO: (id: string, body: { reason?: string; poItemIds?: string[] } = {}) =>
+    api.post(`/procurement/purchase-orders/${id}/close`, body).then((r) => r.data),
+  /** Change a sent PO: quantity / rate / GST of lines, or new lines (Rev 1, 2 …) */
+  amendPO: (id: string, body: { reason: string; lines?: { poItemId: string; qty?: number; unitPrice?: number; taxPct?: number }[]; add?: unknown[] }) =>
+    api.post(`/procurement/purchase-orders/${id}/amend`, body).then((r) => r.data),
   receiveGRN: (poId: string, data: unknown) =>
     api.post(`/procurement/purchase-orders/${poId}/receive`, data).then((r) => r.data),
 

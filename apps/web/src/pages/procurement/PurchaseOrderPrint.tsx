@@ -8,7 +8,7 @@ import { GstDocumentPrint, printDate } from '@/components/shared/GstDocumentPrin
 import { procurementApi } from '@/lib/api'
 
 interface PrintPo {
-  id: string; poNo: string; poDate: string; status: string; poType: string; expectedDelivery: string | null; notes: string | null
+  id: string; poNo: string; poDate: string; status: string; poType: string; amendmentNo: number; expectedDelivery: string | null; notes: string | null
   subtotal: number; taxAmount: string | number; totalAmount: string | number; interState: boolean
   vendor: { name: string; gstNumber: string | null; address: string | null; phone: string | null; email: string | null; paymentTerms: string | null } | null
   company: { name: string | null; gstNumber: string | null; address: string | null; phone: string | null; email: string | null }
@@ -38,6 +38,8 @@ export default function PurchaseOrderPrint() {
       party={{ label: 'To (vendor)', name: v?.name ?? '', gstin: v?.gstNumber ?? null, address: v?.address ?? null, extra: [v?.phone, v?.email].filter(Boolean).join(' · ') || null }}
       refs={[
         { label: 'PO type', value: PO_TYPE[po.poType] ?? po.poType },
+        // Changed after it was first sent: the vendor works to this revision
+        { label: 'Amendment', value: po.amendmentNo > 0 ? `Rev ${po.amendmentNo}` : null },
         { label: 'Deliver by', value: po.expectedDelivery ? printDate(po.expectedDelivery) : null },
         { label: 'Payment terms', value: v?.paymentTerms ?? null },
       ]}

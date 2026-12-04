@@ -95,6 +95,7 @@ export const companyRulesController = {
   },
   saveNumbering: save('numbering'),
   saveDocPrefix: save('docPrefix'),
+  savePurchase: save('purchase'),
   saveSalary: save('salary'),
   saveAttendance: save('attendance'),
   saveInvoicing: save('invoicing'),

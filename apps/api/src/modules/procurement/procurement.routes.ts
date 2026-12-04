@@ -12,6 +12,7 @@ import { success } from '@/utils/response'
 import { peekNumber } from '@/utils/numberSequence'
 import { grnLotPreview } from './controllers/grn.controller'
 import { purchaseOrderController as po } from './controllers/purchaseOrder.controller'
+import { poChangesController as poChanges, closePoSchema, amendPoSchema } from './poChanges'
 import { grnController as grn } from './controllers/grn.controller'
 import { vendorAnalyticsController as vendorAnalytics } from './controllers/vendorAnalytics.controller'
 import { debitNoteController as debitNote } from './controllers/debitNote.controller'
@@ -50,7 +51,9 @@ router.delete('/purchase-orders/:id/items/:itemId', editors, validate({ params: 
 // Status transitions
 router.post('/purchase-orders/:id/send', approvers, validate({ params: idParams, body: emptyBody }), po.send)
 router.post('/purchase-orders/:id/cancel', approvers, validate({ params: idParams, body: emptyBody }), po.cancel)
-router.post('/purchase-orders/:id/close', approvers, validate({ params: idParams, body: emptyBody }), po.close)
+// Close the whole PO or some lines short (the rest will not come), with the reason; amend a sent PO (Rev 1, 2 …)
+router.post('/purchase-orders/:id/close', approvers, validate({ params: idParams, body: closePoSchema }), poChanges.close)
+router.post('/purchase-orders/:id/amend', approvers, validate({ params: idParams, body: amendPoSchema }), poChanges.amend)
 router.post('/purchase-orders/:id/receive', editors, validate({ params: idParams, body: receivePoSchema }), grn.receive)
 
 // ─── GOODS RECEIPTS ───────────────────────────────────────────────────────────

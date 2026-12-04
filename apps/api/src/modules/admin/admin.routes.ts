@@ -6,7 +6,7 @@ import { tenantSettingsController as tenantSettings } from './controllers/tenant
 import { whatsappSettingsController as whatsapp, saveWhatsAppSchema, testWhatsAppSchema } from './whatsappSettings'
 import { companyRulesController as companyRules, groupParams } from './companyRules'
 import { countersController as counters, setCounterSchema } from './counters'
-import { numberingSchema, salaryRulesSchema, attendanceRulesSchema, invoicingSchema, docPrefixSchema } from '@/services/companySettings'
+import { numberingSchema, salaryRulesSchema, attendanceRulesSchema, invoicingSchema, docPrefixSchema, purchaseRulesSchema } from '@/services/companySettings'
 import { requireModule } from '@/platform/tenantMiddleware'
 import { moduleController as modules } from './controllers/module.controller'
 import { requirePermission, requireInternal } from '@/middleware/rbac'
@@ -68,6 +68,7 @@ router.get('/setup-status', settings, validate({ query: emptyQuery }), async (_r
 router.get('/company-rules', settings, validate({ query: emptyQuery }), companyRules.get)
 router.put('/company-rules/numbering', settings, validate({ body: numberingSchema }), companyRules.saveNumbering)
 router.put('/company-rules/doc-prefix', settings, validate({ body: docPrefixSchema }), companyRules.saveDocPrefix)
+router.put('/company-rules/purchase', settings, validate({ body: purchaseRulesSchema }), companyRules.savePurchase)
 router.put('/company-rules/salary', settings, validate({ body: salaryRulesSchema }), companyRules.saveSalary)
 router.put('/company-rules/attendance', settings, validate({ body: attendanceRulesSchema }), companyRules.saveAttendance)
 router.put('/company-rules/invoicing', settings, validate({ body: invoicingSchema }), companyRules.saveInvoicing)

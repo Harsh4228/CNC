@@ -25,8 +25,29 @@ interface RulesView {
   attendance: Group<AttendanceRules>
   invoicing: Group<InvoicingRules>
   docPrefix: Group<{ companyPrefix: string }>
+  purchase?: Group<{ overReceiptTolerancePct: number }>
 }
-type GroupKey = 'numbering' | 'salary' | 'attendance' | 'invoicing' | 'docPrefix'
+type GroupKey = 'numbering' | 'salary' | 'attendance' | 'invoicing' | 'docPrefix' | 'purchase'
+
+/** Purchase: how much more than a PO line still waits for may be received without approval */
+function PurchaseRulesEditor({ value, saving, onSave, onReset }: { value: number; saving: boolean; onSave: (v: number) => void; onReset?: () => void }) {
+  const [v, setV] = useState(String(value))
+  useEffect(() => { setV(String(value)) }, [value])
+  const n = Number(v)
+  const bad = v === '' || !Number.isFinite(n) || n < 0 || n > 50
+  return (
+    <div className="space-y-3">
+      <FormField label="Extra quantity allowed without approval (% of the ordered quantity)" error={bad ? '0 to 50' : undefined}
+        hint="A vendor sending more than is pending on a PO line: up to this % is accepted; more needs someone who approves purchases. 0 = nothing extra without approval. Bar / kg material often comes 2–5 % over." className="max-w-md">
+        <Input type="number" min={0} max={50} step="0.5" value={v} onChange={(e) => setV(e.target.value)} aria-label="Extra quantity allowed %" />
+      </FormField>
+      <div className="flex gap-2">
+        <Button type="button" disabled={saving || bad || n === value} onClick={() => onSave(n)}>Save</Button>
+        {onReset && <Button type="button" variant="outline" disabled={saving} onClick={onReset}>Back to defaults</Button>}
+      </div>
+    </div>
+  )
+}
 /** API path of a group's save (the company prefix is /company-rules/doc-prefix) */
 const savePath = (g: GroupKey) => (g === 'docPrefix' ? 'doc-prefix' : g)
 
@@ -90,6 +111,7 @@ export function CompanyRulesCard() {
               <TabsTrigger value="salary">Salary</TabsTrigger>
               <TabsTrigger value="attendance">Attendance</TabsTrigger>
               <TabsTrigger value="invoicing">Invoicing</TabsTrigger>
+              {data.purchase && <TabsTrigger value="purchase">Purchase</TabsTrigger>}
             </TabsList>
             <TabsContent value="numbering" className="mt-4">
               <CompanyPrefixField value={data.docPrefix?.inForce.companyPrefix ?? ''} saving={saving}
@@ -105,6 +127,12 @@ export function CompanyRulesCard() {
             <TabsContent value="attendance" className="mt-4">
               <AttendanceRulesEditor value={data.attendance.inForce} saving={saving} onSave={(value) => save.mutate({ group: 'attendance', value })} onReset={resetFor('attendance', data.attendance.changed)} />
             </TabsContent>
+            {data.purchase && (
+              <TabsContent value="purchase" className="mt-4">
+                <PurchaseRulesEditor value={data.purchase.inForce.overReceiptTolerancePct} saving={saving}
+                  onSave={(overReceiptTolerancePct) => save.mutate({ group: 'purchase', value: { overReceiptTolerancePct } })} onReset={resetFor('purchase', data.purchase.changed)} />
+              </TabsContent>
+            )}
             <TabsContent value="invoicing" className="mt-4">
               <InvoicingEditor value={data.invoicing.inForce} saving={saving} onSave={(value) => save.mutate({ group: 'invoicing', value })} onReset={resetFor('invoicing', data.invoicing.changed)} />
             </TabsContent>

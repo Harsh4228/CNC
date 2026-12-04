@@ -7,7 +7,7 @@ import { validate } from '@/middleware/validate'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import {
-  GROUPS, GROUP_KEYS, COMPANY_ONLY_GROUPS, NUMBERED_DOCUMENTS, GST_DOCUMENTS, platformDefaultOf, type NumberFormat, type NumberedDocument, savePlatformDefaults, numberingSchema, salaryRulesSchema,
+  GROUPS, GROUP_KEYS, COMPANY_ONLY_GROUPS, NUMBERED_DOCUMENTS, GST_DOCUMENTS, platformDefaultOf, type NumberFormat, type NumberedDocument, savePlatformDefaults, numberingSchema, salaryRulesSchema, purchaseRulesSchema,
   attendanceRulesSchema, invoicingSchema, type GroupKey,
 } from '@/services/companySettings'
 import { numberingProblems, fullFormat } from '@/modules/admin/companyRules'
@@ -57,6 +57,7 @@ saveGroup('numbering', numberingSchema)
 saveGroup('salary', salaryRulesSchema)
 saveGroup('attendance', attendanceRulesSchema)
 saveGroup('invoicing', invoicingSchema)
+saveGroup('purchase', purchaseRulesSchema)
 
 // ── Shared WhatsApp sender ───────────────────────────────────────────────────
 

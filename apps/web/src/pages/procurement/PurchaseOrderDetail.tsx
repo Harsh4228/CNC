@@ -2,10 +2,13 @@ import { ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '@/components/shared/DataTable'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { ReceiptNumbersPreview } from '@/components/procurement/ReceiptNumbersPreview'
+import { AmendPoDialog, ClosePoDialog, type PoLine } from '@/components/procurement/PoChangeDialogs'
+import { usePermissions } from '@/hooks/usePermissions'
+import { Checkbox } from '@/components/ui/checkbox'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useForm, Controller, useFieldArray } from 'react-hook-form'
-import { Truck, Send, XCircle, CheckCircle, Plus, Trash2, PackageCheck, Printer } from 'lucide-react'
+import { Truck, Send, XCircle, CheckCircle, Plus, Trash2, PackageCheck, Printer, FilePen } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -65,7 +68,14 @@ export default function PurchaseOrderDetail() {
   const [addItemOpen, setAddItemOpen] = useState(false)
   const [receiveOpen, setReceiveOpen] = useState(false)
   const [cancelConfirm, setCancelConfirm] = useState(false)
-  const [closeConfirm, setCloseConfirm] = useState(false)
+  // Close (the rest will not come) and Amend (after sending)
+  const [closeOpen, setCloseOpen] = useState(false)
+  const [amendOpen, setAmendOpen] = useState(false)
+  // Add item on a sent PO is an amendment: it needs the reason
+  const [addReason, setAddReason] = useState('')
+  // Receipt above the pending quantity: an approver may accept the extra
+  const [acceptExcess, setAcceptExcess] = useState(false)
+  const canApprove = usePermissions().can('procurement.approve')
   const [sendConfirm, setSendConfirm] = useState(false)
 
   const { data: po, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
@@ -94,18 +104,23 @@ export default function PurchaseOrderDetail() {
   const rcvItems = watchRcv('items')
 
   const addItemMutation = useMutation({
-    mutationFn: (form: AddItemForm) => procurementApi.addPoItem(id, {
-      materialId: kind === 'MATERIAL' ? form.materialId || null : null,
-      itemId: kind === 'ITEM' ? form.itemId || null : null,
-      description: form.description || null,
-      qty: form.qty,
-      unitPrice: form.unitPrice,
-      taxPct: form.taxPct,
-      notes: form.notes || null,
-    }),
+    mutationFn: (form: AddItemForm) => {
+      const line = {
+        materialId: kind === 'MATERIAL' ? form.materialId || null : null,
+        itemId: kind === 'ITEM' ? form.itemId || null : null,
+        description: form.description || null,
+        qty: form.qty,
+        unitPrice: form.unitPrice,
+        taxPct: form.taxPct,
+        notes: form.notes || null,
+      }
+      // A sent PO: the new line is an amendment (Rev n) with its reason
+      return po?.status === 'DRAFT' ? procurementApi.addPoItem(id, line) : procurementApi.amendPO(id, { reason: addReason.trim(), add: [line] })
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['po', id] })
-      toast({ title: 'Line item added' })
+      toast({ title: po?.status === 'DRAFT' ? 'Line item added' : 'Line added — PO amended. Print it again for the vendor.' })
+      setAddReason('')
       setAddItemOpen(false)
       resetItem()
       setPickedMat(null)
@@ -131,12 +146,6 @@ export default function PurchaseOrderDetail() {
     onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
-  const closeMutation = useMutation({
-    mutationFn: () => procurementApi.closePO(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['po', id] }); toast({ title: 'PO closed' }); setCloseConfirm(false) },
-    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
-  })
-
   const receiveMutation = useMutation({
     mutationFn: (form: ReceiveForm) => procurementApi.receiveGRN(id, {
       challanNo: form.challanNo || null,
@@ -144,6 +153,7 @@ export default function PurchaseOrderDetail() {
       transportName: form.transportName || null, transporter: form.transporter || null,
       loadingName: form.loadingName || null, arrivalTime: form.arrivalTime || null,
       notes: form.notes || null,
+      acceptExcess: acceptExcess || undefined,
       items: form.items.map(i => ({
         poItemId: i.poItemId,
         qtyReceived: i.qtyReceived,
@@ -167,6 +177,7 @@ export default function PurchaseOrderDetail() {
 
   const openReceiveModal = () => {
     if (!po?.items?.length) { toast({ title: 'No items in this PO', variant: 'destructive' }); return }
+    setAcceptExcess(false)
     resetRcv({
       challanNo: '', vehicleNo: '', transportName: '', transporter: '', loadingName: '', arrivalTime: '', notes: '',
       items: (po.items as any[]).map((i: any) => ({
@@ -197,8 +208,11 @@ export default function PurchaseOrderDetail() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [po, params])
   const canSend = po?.status === 'DRAFT'
-  const canCancel = po?.status === 'DRAFT' || po?.status === 'SENT'
-  const canClose = po?.status === 'RECEIVED' || po?.status === 'PARTIAL'
+  // Nothing received yet: it may be cancelled; once goods came it is closed (the rest will not come) instead
+  const canCancel = po?.status === 'DRAFT' || (po?.status === 'SENT' && !Number(po?.summary?.totalReceived ?? 0))
+  const canClose = po?.status === 'SENT' || po?.status === 'PARTIAL' || po?.status === 'RECEIVED'
+  // After sending: more quantity, a new rate or GST, new lines (Rev 1, 2 …)
+  const canAmend = po?.status === 'SENT' || po?.status === 'PARTIAL' || po?.status === 'RECEIVED'
 
   // Receipt progress, pending qty and line totals are computed by the API
   const money = (v: unknown) => (v === undefined || v === null ? '-' : formatCurrency(Number(v)))
@@ -235,9 +249,14 @@ export default function PurchaseOrderDetail() {
                 <Truck className="mr-2 h-4 w-4" />Receive
               </Button>
             )}
+            {canAmend && (
+              <Button variant="outline" onClick={() => setAmendOpen(true)}>
+                <FilePen className="mr-2 h-4 w-4" />Amend PO
+              </Button>
+            )}
             {canClose && (
-              <Button variant="outline" onClick={() => setCloseConfirm(true)}>
-                <CheckCircle className="mr-2 h-4 w-4" />Close PO
+              <Button variant="outline" onClick={() => setCloseOpen(true)}>
+                <CheckCircle className="mr-2 h-4 w-4" />{po.status === 'RECEIVED' ? 'Close PO' : 'Close — rest will not come'}
               </Button>
             )}
             {canCancel && (
@@ -308,8 +327,8 @@ export default function PurchaseOrderDetail() {
       {/* Line Items */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Line Items</CardTitle>
-          {isDraft && (
+          <CardTitle>Line Items{po.amendmentNo > 0 && <span className="ml-2 align-middle text-sm font-normal text-muted-foreground">Rev {po.amendmentNo}</span>}</CardTitle>
+          {(isDraft || canAmend) && (
             <Button size="sm" onClick={() => setAddItemOpen(true)}>
               <Plus className="mr-1 h-3.5 w-3.5" />Add Item
             </Button>
@@ -355,6 +374,15 @@ export default function PurchaseOrderDetail() {
                       }
                   },
                   {
+                      id: 'shortClosed', header: "Closed short", accessorFn: (item) => Number(item?.qtyShortClosed ?? 0), cell: ({ row: tableRow }) => {
+                          const item = tableRow.original;
+                          const short = Number(item.qtyShortClosed ?? 0);
+                          return <div className="py-2 text-right">{short > 0
+                            ? <span title={item.shortCloseReason ?? ''}>{formatQty(short, item.material?.unit)}<span className="block text-xs text-muted-foreground">{item.shortCloseReason}</span></span>
+                            : <span className="text-muted-foreground">—</span>}</div>;
+                      }
+                  },
+                  {
                       id: 'unitPrice', header: "Unit Price", accessorFn: (item) => item?.unitPrice, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                           const item = tableRow.original;
                           return <div className="py-2 text-right">{money(item.unitPrice)}</div>;
@@ -391,18 +419,38 @@ export default function PurchaseOrderDetail() {
         </CardContent>
       </Card>
 
+      {/* What changed after sending, and why the rest did not come */}
+      {(po.amendments?.length > 0 || po.closeReason) && (
+        <Card>
+          <CardHeader><CardTitle>Changes after sending</CardTitle></CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            {po.closeReason && <p><b>Closed:</b> {po.closeReason}</p>}
+            {(po.amendments ?? []).map((a: { id: string; amendmentNo: number; reason: string; createdAt: string; changes: { line: string; field: string; before: unknown; after: unknown }[] }) => (
+              <div key={a.id} className="rounded-md border p-2">
+                <p><b>Rev {a.amendmentNo}</b> · {formatDate(a.createdAt)} · {a.reason}</p>
+                <ul className="mt-1 text-xs text-muted-foreground">
+                  {a.changes.map((c, i) => (
+                    <li key={i}>{c.line}: {c.field === 'added' ? 'line added' : `${c.field} ${String(c.before)} → ${String(c.after)}`}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Add Line Item Modal */}
       <Modal
         open={addItemOpen}
         onOpenChange={(o) => { setAddItemOpen(o); if (!o) { resetItem(); setPickedMat({ unit: 'pcs' }); setKind('ITEM') } }}
-        title="Add Line Item"
-        description="Add a material, a bought item or a service to this purchase order."
+        title={isDraft ? 'Add Line Item' : `Add a line — amendment Rev ${(po.amendmentNo ?? 0) + 1}`}
+        description={isDraft ? 'Add a material, a bought item or a service to this purchase order.' : 'The PO is already sent: the new line is an amendment. Print the PO again for the vendor.'}
         footer={
           <>
             <Button variant="outline" onClick={() => { setAddItemOpen(false); resetItem(); setPickedMat({ unit: 'pcs' }); setKind('ITEM') }}>Cancel</Button>
             <Button
               onClick={submitItem((d) => addItemMutation.mutate(d))}
-              disabled={addItemMutation.isPending}
+              disabled={addItemMutation.isPending || (!isDraft && !addReason.trim())}
             >
               {addItemMutation.isPending ? 'Adding...' : 'Add Item'}
             </Button>
@@ -410,6 +458,11 @@ export default function PurchaseOrderDetail() {
         }
       >
         <div className="space-y-4">
+          {!isDraft && (
+            <FormField label="Why is this line added?" required>
+              <Input value={addReason} onChange={(e) => setAddReason(e.target.value)} placeholder="e.g. Customer added 50 more pieces" />
+            </FormField>
+          )}
           <FormField label="What are you buying?">
             <div className="grid gap-2 sm:grid-cols-3">
               {([['ITEM', 'Item', 'Casting, forging, bought part'], ['MATERIAL', 'Material', 'Bar, plate, consumables'], ['OTHER', 'Service / other', 'Job work, labour']] as const).map(([k, label, sub]) => (
@@ -545,6 +598,12 @@ export default function PurchaseOrderDetail() {
                     </span>
                   </div>
                   <input type="hidden" {...regRcv(`items.${idx}.poItemId`)} />
+                  {Number(rcvItems[idx]?.qtyReceived) > Number(poItem?.pendingQty ?? 0) && (
+                    <p className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
+                      {Number(rcvItems[idx]?.qtyReceived) - Number(poItem?.pendingQty ?? 0)} more than pending ({formatQty(poItem?.pendingQty ?? 0, poItem?.material?.unit)}).
+                      Accepted only within the company's tolerance, or with "Accept the extra" below — or amend the PO first.
+                    </p>
+                  )}
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     <FormField label="Qty Received">
                       <Input {...regRcv(`items.${idx}.qtyReceived`)} type="number" step={isPieceUnit(poItem?.material?.unit) ? 1 : 0.001} />
@@ -582,6 +641,18 @@ export default function PurchaseOrderDetail() {
           <FormField label="Notes">
             <Textarea {...regRcv('notes')} rows={2} placeholder="Condition of material, any observations..." />
           </FormField>
+          {(rcvItems ?? []).some((it, i) => Number(it?.qtyReceived) > Number((po.items as any[])[i]?.pendingQty ?? 0)) && (
+            canApprove ? (
+              <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm">
+                <Checkbox checked={acceptExcess} onCheckedChange={(v) => setAcceptExcess(v === true)} aria-label="Accept the extra quantity" />
+                <span>Accept the extra quantity (more than ordered). It is recorded on the receipt as extra.</span>
+              </label>
+            ) : (
+              <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
+                More than ordered: above the company's tolerance only someone who approves purchases can accept it. Receive the pending quantity, or ask for the PO to be amended.
+              </p>
+            )
+          )}
         </div>
       </Modal>
 
@@ -605,16 +676,8 @@ export default function PurchaseOrderDetail() {
         onConfirm={() => cancelMutation.mutate()}
         isLoading={cancelMutation.isPending}
       />
-      <ConfirmDialog
-        open={closeConfirm}
-        onOpenChange={setCloseConfirm}
-        title="Close Purchase Order?"
-        description={`Close PO ${po.poNo}? Use this after invoice receipt and payment is complete.`}
-        confirmLabel="Close PO"
-        variant="default"
-        onConfirm={() => closeMutation.mutate()}
-        isLoading={closeMutation.isPending}
-      />
+      {closeOpen && <ClosePoDialog poId={po.id} poNo={po.poNo} lines={po.items as PoLine[]} onClose={() => setCloseOpen(false)} />}
+      {amendOpen && <AmendPoDialog poId={po.id} poNo={po.poNo} amendmentNo={po.amendmentNo ?? 0} lines={po.items as PoLine[]} onClose={() => setAmendOpen(false)} />}
     </div>
   )
 }

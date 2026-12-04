@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, boolean, timestamp, pgEnum,
-  numeric, text, uniqueIndex, index, integer
+  numeric, text, uniqueIndex, index, integer, jsonb
 } from 'drizzle-orm/pg-core'
 import { relations, sql } from 'drizzle-orm'
 import { vendors, materials, items } from './master.schema'
@@ -21,9 +21,27 @@ export const purchaseOrders = pgTable('purchase_orders', {
   totalAmount: numeric('total_amount', { precision: 14, scale: 2 }),
   taxAmount: numeric('tax_amount', { precision: 14, scale: 2 }),
   notes: text('notes'),
+  /** Changes after it was sent (quantity, rate, lines): 0 = as first sent, 1 = Rev 1 … (history in po_amendments) */
+  amendmentNo: integer('amendment_no').notNull().default(0),
+  /** Why the rest was not supplied when it was closed short */
+  closeReason: text('close_reason'),
   createdBy: uuid('created_by'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
+
+/** Every change to a PO after it was sent: what changed (before → after), why, who and when */
+export const poAmendments = pgTable('po_amendments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  poId: uuid('po_id').notNull().references(() => purchaseOrders.id, { onDelete: 'cascade' }),
+  amendmentNo: integer('amendment_no').notNull(),
+  reason: text('reason').notNull(),
+  /** [{ line, field, before, after }] */
+  changes: jsonb('changes').notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  poIdx: index('po_amendments_po_idx').on(t.poId),
+}))
 
 export const poItems = pgTable('po_items', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -34,6 +52,9 @@ export const poItems = pgTable('po_items', {
   description: text('description'),
   qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
   qtyReceived: numeric('qty_received', { precision: 12, scale: 3 }).notNull().default('0'),
+  /** Not to come any more (vendor cannot supply / no longer needed): pending = qty − received − short closed */
+  qtyShortClosed: numeric('qty_short_closed', { precision: 12, scale: 3 }).notNull().default('0'),
+  shortCloseReason: text('short_close_reason'),
   unitPrice: numeric('unit_price', { precision: 12, scale: 4 }).notNull(),
   taxPct: numeric('tax_pct', { precision: 5, scale: 2 }).default('18'),
   jobCardId: uuid('job_card_id'),
@@ -80,6 +101,8 @@ export const grItems = pgTable('gr_items', {
   qtyAccepted: numeric('qty_accepted', { precision: 12, scale: 3 }),
   qtyRejected: numeric('qty_rejected', { precision: 12, scale: 3 }).default('0'),
   rejectionReason: text('rejection_reason'),
+  /** Received above what was still pending on the PO line (accepted within tolerance or with approval) */
+  qtyExcess: numeric('qty_excess', { precision: 12, scale: 3 }).notNull().default('0'),
   lotId: uuid('lot_id'),
 })
 

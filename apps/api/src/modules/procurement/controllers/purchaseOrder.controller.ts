@@ -1,6 +1,6 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
-import { eq, and, count, desc } from 'drizzle-orm'
+import { eq, and, count, desc, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { purchaseOrders, poItems, vendors, materials, items } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
@@ -8,6 +8,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
 import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
 import { isInterState } from './debitNote.controller'
+import { amendmentsOf, pendingOf } from '../poChanges'
 import type { PoListQuery, PoItemInput, CreatePoInput, UpdatePoInput } from '../procurement.validation'
 import {
   round2, round3, pageOf, whereOf, lineAmounts, recalcPoTotal, getPoHeader, statusResult, toItemRow, assertPoLinesWhole,
@@ -32,6 +33,8 @@ const findPurchaseOrder = async (id: string) => {
       totalAmount: purchaseOrders.totalAmount,
       taxAmount: purchaseOrders.taxAmount,
       notes: purchaseOrders.notes,
+      amendmentNo: purchaseOrders.amendmentNo,
+      closeReason: purchaseOrders.closeReason,
       vendorName: vendors.name,
       vendorCode: vendors.code,
       vendorPhone: vendors.phone,
@@ -54,6 +57,8 @@ const findPurchaseOrder = async (id: string) => {
       description: poItems.description,
       qty: poItems.qty,
       qtyReceived: poItems.qtyReceived,
+      qtyShortClosed: poItems.qtyShortClosed,
+      shortCloseReason: poItems.shortCloseReason,
       unitPrice: poItems.unitPrice,
       taxPct: poItems.taxPct,
       notes: poItems.notes,
@@ -73,7 +78,8 @@ const findPurchaseOrder = async (id: string) => {
     ...i,
     material: materialName ? { name: materialName, code: materialCode, unit: materialUnit } : null,
     item: itemName ? { name: itemName, code: itemCode, unit: itemUnit ?? 'pcs' } : null,
-    pendingQty: round3(Math.max(Number(i.qty) - Number(i.qtyReceived), 0)),
+    // Ordered − received − closed short (the rest the vendor will not send)
+    pendingQty: pendingOf(i),
     ...lineAmounts(Number(i.qty), Number(i.unitPrice), Number(i.taxPct ?? 0)),
   }))
 
@@ -147,8 +153,8 @@ export const purchaseOrderController = {
   get: async (req: Request, res: Response, next: NextFunction) => {
     try {
       // Our company's details for the printed / downloaded PO; across states the tax is IGST, else CGST + SGST
-      const [po, company] = await Promise.all([findPurchaseOrder(req.params.id), companyDetails()])
-      success(res, { ...po, company, interState: isInterState(company.gstNumber, po.vendor?.gstNumber ?? null) })
+      const [po, company, amendments] = await Promise.all([findPurchaseOrder(req.params.id), companyDetails(), amendmentsOf(req.params.id)])
+      success(res, { ...po, company, amendments, interState: isInterState(company.gstNumber, po.vendor?.gstNumber ?? null) })
     } catch (err) { next(err) }
   },
 
@@ -262,20 +268,12 @@ export const purchaseOrderController = {
       if (po.status === 'RECEIVED' || po.status === 'CLOSED' || po.status === 'CANCELLED') {
         throw new AppError(`Cannot cancel a ${po.status} purchase order`, 400)
       }
+      // Goods already came on it: it is closed short (the rest will not come), never cancelled
+      const [got] = await db.select({ n: count() }).from(poItems).where(and(eq(poItems.poId, id), sql`${poItems.qtyReceived} > 0`))
+      if (Number(got?.n) > 0) throw new AppError('Goods were already received on this PO — use Close (rest will not come) instead of Cancel', 400)
       const [updated] = await db.update(purchaseOrders).set({ status: 'CANCELLED' }).where(eq(purchaseOrders.id, id)).returning(statusResult)
       success(res, updated, 'Purchase order cancelled')
     } catch (err) { next(err) }
   },
 
-  close: async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const id = req.params.id
-      const po = await getPoHeader(id)
-      if (po.status === 'CANCELLED' || po.status === 'CLOSED') {
-        throw new AppError(`Cannot close a ${po.status} purchase order`, 400)
-      }
-      const [updated] = await db.update(purchaseOrders).set({ status: 'CLOSED' }).where(eq(purchaseOrders.id, id)).returning(statusResult)
-      success(res, updated, 'Purchase order closed')
-    } catch (err) { next(err) }
-  },
 }

@@ -95,6 +95,8 @@ export const receivePoSchema = z.object({
   arrivalTime: optText(10),
   // Required: it names the lots (L<vendor prefix><challan>-001-<qty>)
   challanNo: z.string().trim().min(1, 'Challan number is required').max(100),
+  /** Accept more than is pending above the tolerance (purchase approvers only) */
+  acceptExcess: z.boolean().optional(),
   notes: optText(5000),
   items: z.array(receiveLine).min(1, 'At least one line is required').max(500)
     .refine(items => items.some(i => i.qtyReceived > 0), 'Enter a received quantity for at least one line')

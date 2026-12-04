@@ -89,6 +89,13 @@ export const invoicingSchema = z.object({
 })
 export type InvoicingRules = z.infer<typeof invoicingSchema>
 
+/** Purchase: how much more than a PO line still waits for may be received without approval (bar / kg material often
+ *  comes a little over). 0 = nothing above the pending quantity without approval. */
+export const purchaseRulesSchema = z.object({
+  overReceiptTolerancePct: z.number().min(0).max(50),
+})
+export type PurchaseRules = z.infer<typeof purchaseRulesSchema>
+
 export const GROUPS = {
   numbering: { schema: numberingSchema, defaults: {} as z.infer<typeof numberingSchema> },
   docPrefix: { schema: docPrefixSchema, defaults: { companyPrefix: '' } satisfies DocPrefixRules },
@@ -99,6 +106,7 @@ export const GROUPS = {
     defaults: { halfDayBelowHours: 4.5, timerMaxHours: Number(process.env.TIMER_MAX_HOURS) > 0 ? Number(process.env.TIMER_MAX_HOURS) : 12 } satisfies AttendanceRules,
   },
   invoicing: { schema: invoicingSchema, defaults: { defaultGstRate: 18, einvoiceMode: 'FILE' } satisfies InvoicingRules },
+  purchase: { schema: purchaseRulesSchema, defaults: { overReceiptTolerancePct: 0 } satisfies PurchaseRules },
 } as const
 export type GroupKey = keyof typeof GROUPS
 /** Groups that are each company's own (its prefix): no platform default, not on the super admin's defaults screen */
