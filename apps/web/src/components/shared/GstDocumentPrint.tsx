@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Printer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { inWords } from '@/lib/amountInWords'
+import { assetUrl } from '@/lib/brand'
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 })
 export const printMoney = (v: unknown) => inr.format(Number(v) || 0)
@@ -22,7 +23,7 @@ interface Props {
   date: string | null
   cancelled?: boolean
   draft?: boolean
-  seller: { name: string | null; gstNumber: string | null; address: string | null; phone?: string | null; email?: string | null } | null
+  seller: { name: string | null; gstNumber: string | null; address: string | null; phone?: string | null; email?: string | null; printLogoUrl?: string | null } | null
   party: PrintParty
   /** Right-hand reference lines: original invoice, GRN, vehicle… */
   refs: { label: string; value: string | null | undefined }[]
@@ -69,11 +70,15 @@ export function GstDocumentPrint(p: Props) {
       )}
       <article className="mx-auto max-w-4xl bg-white p-8 text-sm text-slate-900 shadow print:max-w-none print:p-0 print:shadow-none">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-800 pb-4">
+          <div className="flex items-start gap-3">
+          {/* The company's document logo (Admin → Settings) */}
+          {p.seller?.printLogoUrl && <img src={assetUrl(p.seller.printLogoUrl) ?? undefined} alt="" className="h-14 max-w-[45mm] object-contain" />}
           <div>
             <h1 className="text-xl font-bold">{p.seller?.name ?? ''}</h1>
             {p.seller?.address && <p className="whitespace-pre-line text-xs">{p.seller.address}</p>}
             {(p.seller?.phone || p.seller?.email) && <p className="text-xs">{[p.seller.phone, p.seller.email].filter(Boolean).join(' · ')}</p>}
             {p.seller?.gstNumber && <p className="text-xs font-semibold">GSTIN: {p.seller.gstNumber}</p>}
+          </div>
           </div>
           <div className="text-right">
             <p className="text-lg font-bold uppercase tracking-wide">{p.title}</p>

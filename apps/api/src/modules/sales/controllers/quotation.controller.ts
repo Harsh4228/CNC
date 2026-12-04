@@ -51,6 +51,8 @@ export const companyDetails = async () => {
     phone: t.phone || null,
     email: t.email || null,
     logoUrl: t.logo_url || null,
+    /** Printed on documents: the company's document logo, else its logo */
+    printLogoUrl: t.print_logo_url || t.logo_url || null,
   }
 }
 

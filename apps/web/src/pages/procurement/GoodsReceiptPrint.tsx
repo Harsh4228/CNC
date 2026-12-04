@@ -12,7 +12,7 @@ import { procurementApi } from '@/lib/api'
 interface PrintGrn {
   id: string; grnNo: string; receivedDate: string; vehicleNo: string | null; challanNo: string | null; challanDate: string | null; notes: string | null
   transportName: string | null; transporter: string | null; loadingName: string | null; arrivalTime: string | null
-  company: { name: string | null; gstNumber: string | null; address: string | null; phone: string | null; email: string | null; logoUrl: string | null }
+  company: { name: string | null; gstNumber: string | null; address: string | null; phone: string | null; email: string | null; logoUrl: string | null; printLogoUrl: string | null }
   vendor: { name: string; code: string; gstNumber: string | null; address: string | null; phone: string | null } | null
   po: { poNo: string; poDate: string | null } | null
   items: {

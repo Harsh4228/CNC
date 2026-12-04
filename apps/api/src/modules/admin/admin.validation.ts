@@ -37,6 +37,8 @@ export const TENANT_SETTING_KEYS = {
   phone: 'COMPANY_PHONE',
   email: 'COMPANY_EMAIL',
   logo_url: 'COMPANY_LOGO_URL',
+  /** The logo printed on documents (challans, POs, receipts…): wide, white margins trimmed; blank = the company logo */
+  print_logo_url: 'COMPANY_PRINT_LOGO_URL',
   currency: 'CURRENCY',
   date_format: 'DATE_FORMAT',
   timezone: 'TIMEZONE',
@@ -67,6 +69,7 @@ export const updateTenantSettingsSchema = z.object({
   phone: setting(30),
   email: z.union([z.literal(''), z.string().trim().email('Invalid email').max(255)]).optional(),
   logo_url: z.union([z.literal(''), z.string().trim().max(2_000_000)]).optional(),
+  print_logo_url: z.union([z.literal(''), z.string().trim().max(2_000_000).refine(v => /^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(v), 'Upload a PNG, JPG, WebP or SVG image')]).optional(),
   currency: z.enum(['INR', 'USD', 'EUR', 'GBP']).optional(),
   date_format: z.enum(['DD MMM YYYY', 'DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD']).optional(),
   // An IANA zone ("Asia/Kolkata"); every day / shift / month boundary of the company uses it (services/companyClock)

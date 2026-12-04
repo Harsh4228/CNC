@@ -24,6 +24,7 @@ import { MachineConnectionCard } from './MachineConnectionCard'
 import { useAuth } from '@/hooks/useAuth'
 import { OperatorAvatarCard } from './OperatorAvatarCard'
 import { NcVerificationCard } from './NcVerificationCard'
+import { trimLogo } from '@/lib/trimImage'
 import { apiMessage } from '@/lib/errors'
 
 const ALL_MODULES = [
@@ -49,6 +50,7 @@ const schema = z.object({
   date_format: z.string().default('DD MMM YYYY'),
   timezone: z.string().default('Asia/Kolkata'),
   logo_url: z.string().optional(),
+  print_logo_url: z.string().optional(),
   gst_number: z.string().optional(),
   address: z.string().optional(),
   city: z.string().optional(),
@@ -82,7 +84,7 @@ export default function TenantSettings() {
 
   const isLoading = settingsLoading || modulesLoading
 
-  const { register, handleSubmit, setValue, reset, formState: { errors } } = useForm<FormData>({
+  const { register, handleSubmit, setValue, reset, watch, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
   })
 
@@ -94,6 +96,7 @@ export default function TenantSettings() {
         date_format: settings.date_format || 'DD MMM YYYY',
         timezone: settings.timezone || 'Asia/Kolkata',
         logo_url: settings.logo_url || '',
+        print_logo_url: settings.print_logo_url || '',
         gst_number: settings.gst_number || '',
         address: settings.address || '',
         city: settings.city || '',
@@ -106,6 +109,25 @@ export default function TenantSettings() {
       if (settings.logo_url) setLogoPreview(settings.logo_url)
     }
   }, [settings, reset])
+
+  // Document logo: printed on challans, POs, receipts… — white margins trimmed, no square crop (it is wide)
+  const printLogoInput = useRef<HTMLInputElement>(null)
+  const printLogo = watch('print_logo_url')
+  const handlePrintLogoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = async (ev) => {
+      try {
+        const trimmed = await trimLogo(ev.target?.result as string)
+        setValue('print_logo_url', trimmed, { shouldDirty: true })
+      } catch {
+        toast({ title: 'Could not read that image', description: 'Use a PNG, JPG or SVG file.', variant: 'destructive' })
+      }
+    }
+    reader.readAsDataURL(file)
+  }
 
   const handleLogoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -240,6 +262,26 @@ export default function TenantSettings() {
                   </button>
                 )}
                 {errors.logo_url && <p className="text-xs text-destructive">{errors.logo_url.message}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Document logo</label>
+                <p className="text-xs text-muted-foreground">Printed on challans, purchase orders, goods receipts and other documents. White margins are cut away when you upload. Blank = the company logo.</p>
+                <input type="hidden" {...register('print_logo_url')} />
+                <input ref={printLogoInput} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" onChange={handlePrintLogoFile} />
+                {printLogo ? (
+                  <div className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
+                    <img src={printLogo} alt="Document logo" className="h-14 max-w-[220px] rounded-md border bg-white object-contain p-1" />
+                    <button type="button" className="text-sm text-primary hover:underline" onClick={() => printLogoInput.current?.click()}>Change</button>
+                    <button type="button" onClick={() => setValue('print_logo_url', '', { shouldDirty: true })} className="ml-auto text-muted-foreground hover:text-destructive" aria-label="Remove the document logo">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => printLogoInput.current?.click()}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-border py-6 text-sm text-muted-foreground transition-colors hover:border-primary hover:text-primary">
+                    <Upload className="h-4 w-4" />Upload document logo (PNG, JPG, SVG)
+                  </button>
+                )}
               </div>
             </form>
           </CardContent>

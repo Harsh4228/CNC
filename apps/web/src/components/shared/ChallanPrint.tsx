@@ -24,7 +24,7 @@ export interface ChallanPrintProps {
   title: string
   /** One page each: e.g. ['Original', 'Duplicate'] */
   copies: string[]
-  company: { name: string | null; address: string | null; email: string | null; phone?: string | null; gstNumber: string | null; logoUrl?: string | null }
+  company: { name: string | null; address: string | null; email: string | null; phone?: string | null; gstNumber: string | null; logoUrl?: string | null; printLogoUrl?: string | null }
   party: { name: string; address: string | null; gstin: string | null; /** Small, under the GSTIN: the party's own challan no. */ reference?: string | null }
   /** Right-hand block, in order: Challan No., Date, Transport Name, Transport, Vehicle No., Loading Name, Time */
   fields: [string, string | null | undefined][]
@@ -40,7 +40,8 @@ const r4 = (n: number | null) => (n === null ? '' : n.toFixed(4))
 const a2 = (n: number | null) => (n === null ? '' : n.toFixed(2))
 
 function Page({ p, copy }: { p: ChallanPrintProps; copy: string }) {
-  const logo = assetUrl(p.company.logoUrl)
+  // The company's document logo (Admin → Settings), else its logo
+  const logo = assetUrl(p.company.printLogoUrl ?? p.company.logoUrl)
   const totalQty = p.lines.reduce((s, l) => s + l.qty, 0)
   const cell = 'border-l border-black px-2'
   return (
