@@ -16,7 +16,9 @@ import { toast } from '@/components/ui/use-toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi } from '@/lib/api'
 import type { CuttingInsert } from '@/types'
+import { onShelf, usedNotEntered } from '@/lib/toolingStock'
 import { ToolingStockPanel } from '@/components/toolroom/ToolingStockPanel'
+import { SuggestInput } from '@/components/shared/SuggestInput'
 
 /** A role that cannot see costs does not get the insert's cost, so it cannot be asked to fill it in when editing. */
 const blank = (v: unknown) => (v === '' || v === null || v === undefined ? undefined : v)
@@ -106,7 +108,7 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
     onError: (error: ApiError) => toast({ title: 'Stock not adjusted', description: error?.response?.data?.message, variant: 'destructive' }),
   })
 
-  const low = !!editing && editing.currentStock <= editing.minStockQty
+  const low = !!editing && editing.minStockQty > 0 && editing.currentStock <= editing.minStockQty
 
   return (
     <form onSubmit={handleSubmit((d) => save.mutate(d))} className="space-y-4" noValidate>
@@ -138,8 +140,7 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
               <Input {...register('code')} className="font-mono" placeholder={editing ? undefined : 'Made for you'} />
             </FormField>
             <FormField label="Material (what it cuts)" hint="Pick or type: MS, SS, CI…" error={errors.material?.message}>
-              <Input {...register('material')} list="insert-materials" />
-              <datalist id="insert-materials">{MATERIALS.map((m) => <option key={m} value={m} />)}</datalist>
+              <SuggestInput value={watch('material')} onChange={(v) => setValue('material', v, { shouldDirty: true })} suggestions={MATERIALS} className="h-10 text-sm" />
               <div className="mt-1 flex flex-wrap gap-1">
                 {MATERIALS.map((m) => (
                   <button key={m} type="button" onClick={() => setValue('material', m, { shouldDirty: true })}
@@ -165,15 +166,16 @@ export function InsertForm({ editing }: { editing: CuttingInsert | null }) {
         {editing && (
           <FormSection icon={PackageOpen} title="Stock" description="How many are in stock, and when to warn.">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <FormField label="Min stock" hint="Warn at or below this quantity" error={errors.minStockQty?.message}>
+              <FormField label="Min stock" hint="Warn at or below this quantity. 0 = no warning" error={errors.minStockQty?.message}>
                 <Input {...register('minStockQty')} type="number" min="0" step="1" />
               </FormField>
               <div className="space-y-1">
                 <p className="text-sm font-medium">In stock</p>
                 <p className="flex items-center gap-2 text-2xl font-semibold">
-                  {editing.currentStock}
+                  {onShelf(editing.currentStock)}
                   {low && <span className="inline-flex items-center gap-1 text-xs font-medium text-destructive"><AlertTriangle className="h-3 w-3" />Low</span>}
                 </p>
+                {usedNotEntered(editing.currentStock) > 0 && <p className="text-xs text-amber-700">{usedNotEntered(editing.currentStock)} used, not entered</p>}
                 <p className="text-xs text-muted-foreground">Receive, issue and count it under Tool Room → Tooling Stock.</p>
                 {can('stores.edit') && (
                   <Button type="button" variant="outline" size="sm" onClick={() => { adjustForm.reset(); setAdjusting(true) }}>Adjust stock</Button>

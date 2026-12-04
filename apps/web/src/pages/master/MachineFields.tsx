@@ -23,6 +23,7 @@ import { COST_BASIS_LABEL, enumLabel } from '@/lib/machineCost'
 import { useMachineTypes } from '@/hooks/useMachineTypes'
 import type { CostHead, CostBasis, Machine, MachineRatePreview, MachineStatus } from '@/types'
 import { SearchPicker } from '@/components/production/board/pickers'
+import { SuggestInput } from '@/components/shared/SuggestInput'
 
 /** The dropdown entry that opens "add a machine type" (never stored) */
 const ADD_NEW = '__add_new_type__'
@@ -200,8 +201,8 @@ export function MachineFields({ form, showCosts, part = 'all' }: { form: Form; s
               onAdded={(t) => form.setValue('machineType', t.code, { shouldDirty: true, shouldValidate: true })} />
           </FormField>
           <FormField label="Controller Make">
-            <Input {...register('controllerMake')} list="controller-makes" placeholder="Fanuc 0i-MF" className={cls} />
-            <datalist id="controller-makes">{CONTROLLER_MAKES.map((c) => <option key={c} value={c} />)}</datalist>
+            <SuggestInput value={form.watch('controllerMake')} onChange={(v) => form.setValue('controllerMake', v, { shouldDirty: true })} suggestions={CONTROLLER_MAKES}
+              placeholder="Fanuc 0i-MF" className={`h-10 text-sm ${cls}`} />
           </FormField>
           <FormField label="Manufacturer"><Input {...register('manufacturer')} placeholder="Makino" className={cls} /></FormField>
           <FormField label="Model"><Input {...register('model')} placeholder="V56i" className={cls} /></FormField>
