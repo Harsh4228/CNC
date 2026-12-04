@@ -92,16 +92,19 @@ export const toolingUsageController = {
       if (q.kind === 'tool') conds.push(eq(machineToolEvents.type, 'TOOL'))
       if (q.kind === 'insert') conds.push(sql`${machineToolEvents.type} in ('CORNER', 'INSERT')`)
       const ins = alias(cuttingInserts, 'ev_insert')
+      const newTool = alias(tools, 'ev_new_tool')
       const rows = await db.select({
         id: machineToolEvents.id, type: machineToolEvents.type, createdAt: machineToolEvents.createdAt,
         machineCode: machines.code, toolCode: tools.code, toolName: tools.name, pocket: machineToolEvents.pocket, seatNo: machineToolEvents.seatNo,
         insertCode: insertLabelSql(ins), cornersUsedAfter: machineToolEvents.cornersUsedAfter, newFromStock: machineToolEvents.newFromStock,
+        newToolCode: newTool.code,
         reason: machineToolEvents.reason, employeeName: employees.name, employeeCode: employees.code,
         taskNo: lotTasks.taskNo, woNo: workOrders.woNo,
       }).from(machineToolEvents)
         .innerJoin(machines, eq(machineToolEvents.machineId, machines.id))
         .innerJoin(tools, eq(machineToolEvents.toolId, tools.id))
         .leftJoin(ins, eq(machineToolEvents.insertId, ins.id))
+        .leftJoin(newTool, eq(machineToolEvents.newToolId, newTool.id))
         .leftJoin(employees, eq(machineToolEvents.employeeId, employees.id))
         .leftJoin(lotTasks, eq(machineToolEvents.taskId, lotTasks.id))
         .leftJoin(workOrders, eq(lotTasks.woId, workOrders.id))

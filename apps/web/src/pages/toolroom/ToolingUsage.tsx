@@ -13,13 +13,15 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toolroomApi } from '@/lib/api'
-import { formatDateTime } from '@/lib/utils'
+import { formatDate, formatDateTime } from '@/lib/utils'
 import { moveText, onShelf, usedNotEntered } from '@/lib/toolingStock'
 import { cn } from '@/lib/utils'
 
 interface Change {
   id: string; type: 'CORNER' | 'INSERT' | 'TOOL'; createdAt: string; machineCode: string; toolCode: string; toolName: string
   pocket: string; seatNo: number | null; insertCode: string | null; cornersUsedAfter: number | null; newFromStock: number
+  /** TOOL change: the tool code fitted now */
+  newToolCode?: string | null
   reason: string | null; employeeName: string | null; employeeCode: string | null; taskNo: string | null; woNo: string | null
 }
 interface Seat {
@@ -68,20 +70,30 @@ export default function ToolingUsage({ embedded = false }: { embedded?: boolean 
     }
   }, [changes.data, moves.data])
 
+  // Compact: each cell two short lines, nothing stretched — fits a laptop without sideways scrolling
   const changeCols: ColumnDef<Change>[] = [
-    { accessorKey: 'createdAt', header: 'When', cell: ({ getValue }) => <span className="whitespace-nowrap text-xs">{formatDateTime(getValue() as string)}</span> },
-    { accessorKey: 'type', header: 'Change', cell: ({ getValue }) => { const t = CHANGE[getValue() as Change['type']]; return <Badge variant="outline" className={cn('whitespace-nowrap', t.cls)}>{t.label}</Badge> }, meta: { filterType: 'select' } },
-    { accessorKey: 'machineCode', header: 'Machine', cell: ({ getValue }) => <span className="font-mono font-semibold">{getValue() as string}</span>, meta: { filterType: 'select' } },
-    { accessorKey: 'toolCode', header: 'Tool · pocket', cell: ({ row }) => <span className="whitespace-nowrap"><span className="font-mono">{row.original.toolCode}</span>{row.original.pocket && <span className="text-muted-foreground"> · {row.original.pocket}</span>}{row.original.seatNo ? <span className="text-muted-foreground"> · seat {row.original.seatNo}</span> : null}</span> },
-    { accessorKey: 'insertCode', header: 'Insert', cell: ({ row }) => row.original.insertCode
-      ? <span className="whitespace-nowrap font-mono text-xs">{row.original.insertCode}{row.original.cornersUsedAfter ? <span className="text-muted-foreground"> · corner {row.original.cornersUsedAfter}</span> : null}</span>
-      : <span className="text-muted-foreground">—</span> },
-    { accessorKey: 'newFromStock', header: 'From stock', cell: ({ row }) => row.original.type === 'CORNER'
-      ? <span className="text-xs text-muted-foreground">no (same insert)</span>
-      : row.original.newFromStock > 0 ? <b className="text-red-700">−{row.original.newFromStock}</b> : <span className="text-xs font-medium text-amber-700">none in crib</span> },
-    { accessorKey: 'reason', header: 'Why', cell: ({ getValue }) => <span className="text-xs">{(getValue() as string) || '—'}</span> },
-    { accessorKey: 'employeeName', header: 'Operator', cell: ({ row }) => <span className="whitespace-nowrap text-sm">{row.original.employeeName ?? '—'}{row.original.employeeCode && <span className="text-xs text-muted-foreground"> · {row.original.employeeCode}</span>}</span>, meta: { filterType: 'select' } },
-    { accessorKey: 'woNo', header: 'Job', cell: ({ row }) => <span className="whitespace-nowrap font-mono text-xs">{[row.original.woNo, row.original.taskNo].filter(Boolean).join(' · ') || '—'}</span> },
+    { accessorKey: 'createdAt', header: 'When', size: 110, cell: ({ getValue }) => { const d = new Date(getValue() as string)
+      return <div className="whitespace-nowrap text-xs"><p className="font-medium">{formatDate(d.toISOString())}</p><p className="text-muted-foreground">{d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p></div> } },
+    { accessorKey: 'type', header: 'Change', size: 120, cell: ({ getValue }) => { const t = CHANGE[getValue() as Change['type']]; return <Badge variant="outline" className={cn('whitespace-nowrap', t.cls)}>{t.label}</Badge> }, meta: { filterType: 'select' } },
+    { accessorKey: 'machineCode', header: 'Machine', size: 110, meta: { filterType: 'select' }, cell: ({ row: { original: c } }) => (
+      <div className="whitespace-nowrap"><p className="font-mono text-sm font-semibold">{c.machineCode}</p>{(c.pocket || c.seatNo) && <p className="text-xs text-muted-foreground">{[c.pocket, c.seatNo ? `seat ${c.seatNo}` : null].filter(Boolean).join(' · ')}</p>}</div>) },
+    { id: 'what', header: 'What changed', size: 220, accessorFn: (c) => [c.toolCode, c.newToolCode, c.insertCode].filter(Boolean).join(' '), cell: ({ row: { original: c } }) => c.type === 'TOOL' ? (
+      // One code = one tool: the old one rejected, the new code on
+      <div className="min-w-0 text-xs"><p className="truncate font-mono text-sm">{c.toolCode}</p>
+        <p className={c.newToolCode ? 'text-sky-700' : 'text-amber-700'}>{c.newToolCode ? <>→ new <b className="font-mono">{c.newToolCode}</b></> : 'no new tool picked'}</p></div>
+    ) : (
+      <div className="min-w-0 text-xs"><p className="truncate text-sm font-medium">{c.insertCode ?? '—'}</p>
+        <p className="truncate text-muted-foreground"><span className="font-mono">{c.toolCode}</span>{c.cornersUsedAfter ? ` · corner ${c.cornersUsedAfter}` : ''}</p></div>
+    ) },
+    { accessorKey: 'newFromStock', header: 'Stock', size: 110, cell: ({ row: { original: c } }) => c.type === 'CORNER' && !c.newFromStock
+      ? <span className="text-xs text-muted-foreground">same insert</span>
+      : c.type === 'TOOL' ? <span className="text-xs text-muted-foreground">old rejected</span>
+      : <b className="text-xs text-red-700">1 insert used</b> },
+    { accessorKey: 'reason', header: 'Why', size: 100, cell: ({ getValue }) => <span className="text-xs">{(getValue() as string) || '—'}</span> },
+    { accessorKey: 'employeeName', header: 'Operator', size: 130, meta: { filterType: 'select' }, cell: ({ row: { original: c } }) => (
+      <div className="whitespace-nowrap text-xs"><p className="text-sm">{c.employeeName ?? '—'}</p>{c.employeeCode && <p className="text-muted-foreground">{c.employeeCode}</p>}</div>) },
+    { accessorKey: 'woNo', header: 'Job', size: 130, cell: ({ row: { original: c } }) => (
+      <div className="whitespace-nowrap font-mono text-xs"><p>{c.woNo ?? '—'}</p>{c.taskNo && <p className="text-muted-foreground">{c.taskNo}</p>}</div>) },
   ]
   const seatCols: ColumnDef<Seat>[] = [
     { accessorKey: 'machineCode', header: 'Machine', cell: ({ row }) => <div><p className="font-mono font-semibold">{row.original.machineCode}</p><p className="text-xs text-muted-foreground">{row.original.machineName}</p></div>, meta: { filterType: 'select' } },
@@ -146,7 +158,7 @@ export default function ToolingUsage({ embedded = false }: { embedded?: boolean 
       </div>
 
       {view === 'changes' && (
-        <DataTable tableId="tooling-usage-changes" columns={changeCols} data={changes.data ?? []} isLoading={changes.isLoading}
+        <DataTable tableId="tooling-usage-changes-v2" columns={changeCols} data={changes.data ?? []} isLoading={changes.isLoading}
           error={err(changes.error)} onRetry={() => void changes.refetch()} searchable
           emptyMessage="No corner, insert or tool change booked by the operators in this period." />
       )}
@@ -160,7 +172,7 @@ export default function ToolingUsage({ embedded = false }: { embedded?: boolean 
           error={err(moves.error)} onRetry={() => void moves.refetch()} searchable
           emptyMessage="No stock movement in this period." />
       )}
-      <p className="text-xs text-muted-foreground">Shows the latest 1000 rows of the period. Receive, count and min / max are on Tool Room → Tooling Stock and on each tool / insert page.</p>
+      <p className="text-xs text-muted-foreground">Shows the latest 1000 rows of the period. Receive, count and min / max are on the Stock tab and on each tool / insert page.</p>
     </div>
   )
 }
