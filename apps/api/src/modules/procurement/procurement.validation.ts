@@ -95,8 +95,16 @@ export const receivePoSchema = z.object({
   arrivalTime: optText(10),
   // Required: it names the lots (L<vendor prefix><challan>-001-<qty>)
   challanNo: z.string().trim().min(1, 'Challan number is required').max(100),
+  challanDate: optDate,
   /** Accept more than is pending above the tolerance (purchase approvers only) */
   acceptExcess: z.boolean().optional(),
+  /** More than pending came: ACCEPT = keep the PO, record the extra; AMEND = raise the PO line to what came (Rev n) */
+  excess: z.enum(['ACCEPT', 'AMEND']).optional(),
+  /** Less came and the rest will not come: close these lines short after this receipt (purchase approvers only) */
+  closeRest: z.object({
+    poItemIds: z.array(uuid).min(1).max(500),
+    reason: z.string().trim().min(3, 'Say why the rest will not come').max(500),
+  }).optional(),
   notes: optText(5000),
   items: z.array(receiveLine).min(1, 'At least one line is required').max(500)
     .refine(items => items.some(i => i.qtyReceived > 0), 'Enter a received quantity for at least one line')

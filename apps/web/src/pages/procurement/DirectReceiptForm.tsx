@@ -1,6 +1,11 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+// Goods Receipt → Receive Goods: one form for everything that comes from a vendor.
+//   Pick the vendor → their open POs are offered. Pick a PO: its lines come with the pending quantity; receive what
+//   came. More than pending: increase the PO to what came (amendment) or keep it as extra. Less, and the rest will
+//   not come: close the rest of that line here. No PO picked: type the lines as on the vendor's challan (Without PO).
+// The PO page's Receive opens this form with the PO already picked (?poId=).
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller, useFieldArray } from 'react-hook-form'
 import { ReceiptNumbersPreview } from '@/components/procurement/ReceiptNumbersPreview'
 import { Plus, Trash2 } from 'lucide-react'
@@ -9,14 +14,17 @@ import { FormField } from '@/components/shared/FormField'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
 import { MaterialCombobox } from '@/components/shared/MaterialCombobox'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
-import { cn } from '@/lib/utils'
+import { MachineLoader } from '@/components/shared/MachineLoader'
+import { cn, formatDate } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { toast } from '@/components/ui/use-toast'
 import { procurementApi } from '@/lib/api'
 import { formatQty, isPieceUnit } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
+import { usePermissions } from '@/hooks/usePermissions'
 
 type Line = {
   /** A raw material (material lot) or a bought item (casting, forging, part → Item Stock) */
@@ -43,13 +51,26 @@ type Form = {
   items: Line[]
 }
 
+/** A PO line as the PO page gets it, with what is typed for this receipt */
+interface PoLine {
+  id: string; qty: string; qtyReceived: string; pendingQty: number; description: string | null
+  material: { name: string; code: string; unit: string | null } | null
+  item: { name: string; code: string; unit: string | null } | null
+}
+interface PoEntry { received: string; rejected: string; reason: string; heatNo: string; location: string; expiry: string; closeRest: boolean }
+interface OpenPo { id: string; poNo: string; poDate: string; expectedDelivery: string | null; status: string; vendorId: string }
+
 const EMPTY_LINE: Line = { kind: 'ITEM', materialId: '', itemId: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', supplierLotNo: '', storageLocation: '' }
 const today = () => new Date().toISOString().slice(0, 10)
+const rowsOf = <T,>(d: unknown): T[] => (Array.isArray(d) ? d : ((d as { items?: T[] })?.items ?? []))
+const num = (v: unknown) => Number(v || 0) || 0
+const CLOSE_REASONS = ['Vendor cannot supply the rest', 'No longer needed', 'Ordered elsewhere']
 
-/** Receive material that came on the vendor's challan with no purchase order. */
 export default function DirectReceiptForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const canApprove = usePermissions().can('procurement.approve')
+  const [params] = useSearchParams()
   // Unit / weight of each picked material, by line (the combobox hands the row back when one is picked)
   const [picked, setPicked] = useState<Record<number, { unit: string; weightPerPieceKg?: string | null }>>({})
 
@@ -58,33 +79,92 @@ export default function DirectReceiptForm() {
   })
   const { fields, append, remove } = useFieldArray({ control, name: 'items' })
   const lines = watch('items')
+  const vendorId = watch('vendorId')
 
-  const save = useMutation({
+  // ── The PO (optional) ────────────────────────────────────────────────────────
+  const [poId, setPoId] = useState<string>(params.get('poId') ?? '')
+  const openPos = useQuery({
+    queryKey: ['purchase-orders', 'receivable', vendorId],
+    enabled: !!vendorId,
+    queryFn: async () => {
+      const [sent, part] = await Promise.all(['SENT', 'PARTIAL'].map((status) => procurementApi.getPurchaseOrders({ vendorId, status, pageSize: 200 })))
+      return [...rowsOf<OpenPo>(sent), ...rowsOf<OpenPo>(part)].sort((a, b) => a.poNo.localeCompare(b.poNo, undefined, { numeric: true }))
+    },
+  })
+  const po = useQuery({ queryKey: ['po', poId], enabled: !!poId, queryFn: () => procurementApi.getPurchaseOrder(poId) })
+  const poLines: PoLine[] = useMemo(() => (po.data?.items ?? []) as PoLine[], [po.data])
+  // Opened from a PO page: the vendor comes from the PO
+  useEffect(() => { if (po.data?.vendorId && !vendorId) setValue('vendorId', po.data.vendorId) }, [po.data, vendorId, setValue])
+  // Another vendor picked: a PO of the old one no longer fits
+  useEffect(() => { if (poId && po.data && vendorId && po.data.vendorId !== vendorId) setPoId('') }, [vendorId, po.data, poId])
+
+  const [entry, setEntry] = useState<Record<string, PoEntry>>({})
+  // Each PO line starts with its pending quantity (what is expected)
+  useEffect(() => {
+    setEntry(Object.fromEntries(poLines.map((l) => [l.id, { received: String(num(l.pendingQty)), rejected: '', reason: '', heatNo: '', location: '', expiry: '', closeRest: false }])))
+  }, [poLines])
+  const setE = (id: string, patch: Partial<PoEntry>) => setEntry((s) => ({ ...s, [id]: { ...s[id], ...patch } }))
+  const [excess, setExcess] = useState<'AMEND' | 'ACCEPT'>('AMEND')
+  const [closeReason, setCloseReason] = useState('')
+
+  const withPo = !!poId && !!po.data
+  const unitOf = (l: PoLine) => (l.material ?? l.item)?.unit ?? (l.item ? 'pcs' : null)
+  const overLines = poLines.filter((l) => num(entry[l.id]?.received) > num(l.pendingQty) + 1e-9)
+  const closing = poLines.filter((l) => entry[l.id]?.closeRest && num(entry[l.id]?.received) < num(l.pendingQty) - 1e-9)
+
+  const done = (title: string, description: string) => {
+    for (const k of ['grns', 'stock', 'materials', 'lots', 'item-lots', 'item-stock-ledger', 'po', 'purchase-orders']) void qc.invalidateQueries({ queryKey: [k] })
+    toast({ title, description })
+    navigate('/procurement/grn')
+  }
+  const header = (f: Form) => ({
+    challanNo: f.challanNo, challanDate: f.challanDate || null, vehicleNo: f.vehicleNo || null,
+    transportName: f.transportName || null, transporter: f.transporter || null,
+    loadingName: f.loadingName || null, arrivalTime: f.arrivalTime || null, notes: f.notes || null,
+  })
+
+  const saveDirect = useMutation({
     mutationFn: (f: Form) => procurementApi.receiveDirectGRN({
-      vendorId: f.vendorId,
-      challanNo: f.challanNo,
-      challanDate: f.challanDate,
-      vehicleNo: f.vehicleNo || null,
-      transportName: f.transportName || null, transporter: f.transporter || null,
-      loadingName: f.loadingName || null, arrivalTime: f.arrivalTime || null,
-      notes: f.notes || null,
+      vendorId: f.vendorId, ...header(f),
       items: f.items.map((l) => ({
         ...(l.kind === 'ITEM' ? { itemId: l.itemId } : { materialId: l.materialId }),
-        qtyReceived: l.qtyReceived,
-        qtyRejected: l.qtyRejected || 0,
-        rejectionReason: l.rejectionReason || null,
-        supplierLotNo: l.supplierLotNo || null,
-        storageLocation: l.storageLocation || null,
+        qtyReceived: l.qtyReceived, qtyRejected: l.qtyRejected || 0, rejectionReason: l.rejectionReason || null,
+        supplierLotNo: l.supplierLotNo || null, storageLocation: l.storageLocation || null,
       })),
     }),
-    onSuccess: (grn: any) => {
-      for (const k of ['grns', 'stock', 'materials', 'lots']) qc.invalidateQueries({ queryKey: [k] })
-      for (const k of ['item-lots', 'item-stock-ledger']) qc.invalidateQueries({ queryKey: [k] })
-      toast({ title: `${grn.grnNo} booked`, description: 'Stock lots created from the challan: materials in Material Stock, items in Item Stock.' })
-      navigate('/procurement/grn')
-    },
+    onSuccess: (grn: { grnNo: string }) => done(`${grn.grnNo} booked`, 'Received without PO. Materials are in Material Stock, items in Item Stock.'),
     onError: (e: unknown) => toast({ title: 'Could not book receipt', description: apiMessage(e), variant: 'destructive' }),
   })
+  const savePo = useMutation({
+    mutationFn: (f: Form) => procurementApi.receiveGRN(poId, {
+      ...header(f),
+      excess: overLines.length ? excess : undefined,
+      closeRest: closing.length ? { poItemIds: closing.map((l) => l.id), reason: closeReason.trim() } : undefined,
+      items: poLines.map((l) => {
+        const e = entry[l.id]
+        const received = num(e?.received)
+        const rejected = Math.min(num(e?.rejected), received)
+        return {
+          poItemId: l.id, qtyReceived: received, qtyAccepted: Math.max(received - rejected, 0), qtyRejected: rejected,
+          rejectionReason: e?.reason || null, supplierLotNo: e?.heatNo || null, storageLocation: e?.location || null, expiryDate: e?.expiry || null,
+        }
+      }),
+    }),
+    onSuccess: (r: { grnNo: string; status: string; amended?: boolean; closedShort?: number }) => done(
+      `${r.grnNo} booked against PO ${po.data?.poNo ?? ''}`,
+      [`PO is now ${r.status}.`, r.amended ? 'The PO was increased to what came (new revision).' : null, r.closedShort ? `${r.closedShort} line${r.closedShort === 1 ? '' : 's'} closed — the rest will not come.` : null].filter(Boolean).join(' '),
+    ),
+    onError: (e: unknown) => toast({ title: 'Could not book receipt', description: apiMessage(e), variant: 'destructive' }),
+  })
+
+  const submit = (f: Form) => {
+    if (!withPo) return saveDirect.mutate(f)
+    if (!poLines.some((l) => num(entry[l.id]?.received) > 0)) return toast({ title: 'Enter what came', description: 'At least one line needs a received quantity.', variant: 'destructive' })
+    const noReason = poLines.find((l) => num(entry[l.id]?.rejected) > 0 && !entry[l.id]?.reason.trim())
+    if (noReason) return toast({ title: 'Say why it was rejected', description: (noReason.material ?? noReason.item)?.code ?? '', variant: 'destructive' })
+    if (closing.length && closeReason.trim().length < 3) return toast({ title: 'Say why the rest will not come', variant: 'destructive' })
+    savePo.mutate(f)
+  }
 
   const removeLine = (i: number) => {
     remove(i)
@@ -92,20 +172,24 @@ export default function DirectReceiptForm() {
     setPicked((p) => Object.fromEntries(Object.entries(p).filter(([k]) => +k !== i).map(([k, v]) => [+k > i ? +k - 1 : +k, v])))
   }
 
+  const previewQtys = withPo
+    ? poLines.map((l) => Math.max(num(entry[l.id]?.received) - num(entry[l.id]?.rejected), 0)).filter((q) => q > 0)
+    : (lines ?? []).filter((l) => (l.kind === 'ITEM' ? l.itemId : l.materialId)).map((l) => num(l.qtyReceived) - num(l.qtyRejected))
+  const pos = openPos.data ?? []
+
   return (
     <FormPage
-      title="Receive Without PO"
-      description="Book raw material and bought items (castings, forgings, parts) that arrived on the vendor's challan without a PO. Stock is available as soon as you save."
-      breadcrumbs={[{ label: 'Purchase' }, { label: 'Goods Receipt', href: '/procurement/grn' }, { label: 'Without PO' }]}
+      title="Receive Goods"
+      description="Pick the vendor, then the PO the goods came on — or no PO for goods on the vendor's challan only. Stock is available as soon as you save."
+      breadcrumbs={[{ label: 'Purchase' }, { label: 'Goods Receipt', href: '/procurement/grn' }, { label: 'Receive' }]}
       backTo="/procurement/grn"
-      onSubmit={handleSubmit((d) => save.mutate(d))}
-      saving={save.isPending}
-      submitLabel="Book Receipt"
+      onSubmit={handleSubmit(submit)}
+      saving={saveDirect.isPending || savePo.isPending}
+      submitLabel={withPo ? `Book Receipt against ${po.data?.poNo ?? 'PO'}` : 'Book Receipt'}
     >
       <div className="space-y-6">
         {/* The GRN number and lot numbers this receipt will get (accepted = received − rejected) */}
-        <ReceiptNumbersPreview vendorId={watch('vendorId')} challanNo={watch('challanNo')}
-          qtys={(lines ?? []).filter((l) => (l.kind === 'ITEM' ? l.itemId : l.materialId)).map((l) => Number(l.qtyReceived || 0) - Number(l.qtyRejected || 0))} />
+        <ReceiptNumbersPreview vendorId={vendorId} challanNo={watch('challanNo')} qtys={previewQtys} />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormField label="Vendor" required error={errors.vendorId?.message}>
             <Controller
@@ -114,6 +198,15 @@ export default function DirectReceiptForm() {
               rules={{ required: 'Select a vendor' }}
               render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} addNew />}
             />
+          </FormField>
+          <FormField label="Purchase order" hint={!vendorId ? 'Pick the vendor first' : openPos.isLoading ? 'Loading the open POs…' : pos.length ? `${pos.length} open PO${pos.length === 1 ? '' : 's'} for this vendor` : 'No open PO for this vendor — receive without PO'}>
+            <select className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:opacity-50" disabled={!vendorId}
+              value={poId} onChange={(e) => setPoId(e.target.value)} aria-label="Purchase order">
+              <option value="">Without PO — on the vendor's challan</option>
+              {pos.map((p) => <option key={p.id} value={p.id}>{p.poNo} · {formatDate(p.poDate)}{p.expectedDelivery ? ` · due ${formatDate(p.expectedDelivery)}` : ''}{p.status === 'PARTIAL' ? ' · part received' : ''}</option>)}
+              {/* Opened from a PO page before the list loaded */}
+              {poId && po.data && !pos.some((p) => p.id === poId) && <option value={poId}>{po.data.poNo}</option>}
+            </select>
           </FormField>
           <FormField label="Challan No." required error={errors.challanNo?.message} hint="As written on the vendor's challan — it goes into the lot numbers">
             <Input {...register('challanNo', { required: 'Required', validate: (v) => v.trim() !== '' || 'Required' })} className="font-mono" />
@@ -124,7 +217,7 @@ export default function DirectReceiptForm() {
           <FormField label="Vehicle No.">
             <Input {...register('vehicleNo')} placeholder="GJ-03-AB-1234" className="font-mono" />
           </FormField>
-          {/* Printed on the receipt note like the paper challan */}
+          {/* Printed on the receipt note */}
           <FormField label="Transport Name"><Input {...register('transportName')} placeholder="Who brought it" /></FormField>
           <FormField label="Transport"><Input {...register('transporter')} placeholder="e.g. Activa, tempo, courier" /></FormField>
           <FormField label="Loading Name"><Input {...register('loadingName')} placeholder="Who unloaded it" /></FormField>
@@ -134,9 +227,82 @@ export default function DirectReceiptForm() {
           </FormField>
         </div>
 
+        {poId ? (
+          po.isLoading ? <MachineLoader label="Loading the PO…" size="sm" /> : po.isError || !po.data ? <p className="text-sm text-destructive">Could not load the PO.</p> : (
+            <div className="space-y-3">
+              <p className="text-sm font-medium">Lines of PO {po.data.poNo} — enter what came</p>
+              {poLines.map((l) => {
+                const e = entry[l.id]
+                if (!e) return null
+                const unit = unitOf(l)
+                const step = isPieceUnit(unit) ? 1 : 0.001
+                const pending = num(l.pendingQty)
+                const received = num(e.received)
+                const over = received - pending
+                const short = pending - received
+                const what = l.material ?? l.item
+                return (
+                  <div key={l.id} className="space-y-3 rounded-md border p-3">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="text-sm font-medium">{what ? <><span className="font-mono">{what.code}</span> · {what.name}</> : l.description}</p>
+                      <p className="text-xs text-muted-foreground">Ordered {formatQty(l.qty, unit)} · received before {formatQty(l.qtyReceived, unit)} · <b className="text-foreground">pending {formatQty(pending, unit)}</b></p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+                      <FormField label={unit ? `Received now (${unit})` : 'Received now'}>
+                        <Input type="number" min={0} step={step} value={e.received} onChange={(ev) => setE(l.id, { received: ev.target.value })} />
+                      </FormField>
+                      <FormField label="Rejected"><Input type="number" min={0} step={step} value={e.rejected} placeholder="0" onChange={(ev) => setE(l.id, { rejected: ev.target.value })} /></FormField>
+                      <FormField label="Supplier Lot / Heat No."><Input className="font-mono" value={e.heatNo} onChange={(ev) => setE(l.id, { heatNo: ev.target.value })} /></FormField>
+                      <FormField label="Storage Location"><Input value={e.location} placeholder="e.g. Bar Rack A-1" onChange={(ev) => setE(l.id, { location: ev.target.value })} /></FormField>
+                      <FormField label="Expiry"><Input type="date" value={e.expiry} onChange={(ev) => setE(l.id, { expiry: ev.target.value })} /></FormField>
+                    </div>
+                    {num(e.rejected) > 0 && (
+                      <FormField label="Rejection Reason" required><Input value={e.reason} onChange={(ev) => setE(l.id, { reason: ev.target.value })} placeholder="Dimension out, surface damage…" /></FormField>
+                    )}
+                    {over > 1e-9 && (
+                      <p className="rounded-md bg-amber-50 px-3 py-1.5 text-xs text-amber-900">{formatQty(over, unit)} more than pending — choose below what to do with the extra.</p>
+                    )}
+                    {pending > 0 && short > 1e-9 && (
+                      canApprove ? (
+                        <label className="flex items-center gap-2 text-xs">
+                          <Checkbox checked={e.closeRest} onCheckedChange={(v) => setE(l.id, { closeRest: v === true })} aria-label="Rest will not come" />
+                          The rest ({formatQty(short, unit)}) will not come — close this line
+                        </label>
+                      ) : <p className="text-xs text-muted-foreground">{formatQty(short, unit)} stays pending on the PO.</p>
+                    )}
+                  </div>
+                )
+              })}
+
+              {overLines.length > 0 && (
+                <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                  <p className="font-medium">The vendor sent more than pending on {overLines.length} line{overLines.length === 1 ? '' : 's'}</p>
+                  {([['AMEND', 'Increase the PO to what came', 'The PO line is raised (new revision, reason: this receipt) — nothing is extra.'],
+                    ['ACCEPT', 'Keep the PO as it is, record the extra', 'The extra is noted on this receipt; the PO quantity does not change.']] as const).map(([v, label, sub]) => (
+                    <label key={v} className="flex items-start gap-2">
+                      <input type="radio" name="excess" className="mt-1" checked={excess === v} onChange={() => setExcess(v)} />
+                      <span><b>{label}</b><br /><span className="text-xs">{sub}</span></span>
+                    </label>
+                  ))}
+                  {!canApprove && <p className="text-xs">Above the company's allowed extra (Company rules → Purchase) this needs someone who approves purchases.</p>}
+                </div>
+              )}
+
+              {closing.length > 0 && (
+                <FormField label="Why will the rest not come?" required>
+                  <div className="mb-2 flex flex-wrap gap-1.5">
+                    {CLOSE_REASONS.map((r) => <button key={r} type="button" onClick={() => setCloseReason(r)}
+                      className={cn('rounded-full border px-2.5 py-0.5 text-xs', closeReason === r ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-muted')}>{r}</button>)}
+                  </div>
+                  <Input value={closeReason} onChange={(ev) => setCloseReason(ev.target.value)} placeholder="e.g. Vendor's mill stopped this grade" />
+                </FormField>
+              )}
+            </div>
+          )
+        ) : (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-medium">Material and items on the challan</p>
+            <p className="text-sm font-medium">Material and items on the challan (without PO)</p>
             <Button type="button" size="sm" variant="outline" onClick={() => append({ ...EMPTY_LINE })}>
               <Plus className="mr-1 h-3.5 w-3.5" />Add line
             </Button>
@@ -171,7 +337,7 @@ export default function DirectReceiptForm() {
                         <Controller
                           control={control}
                           name={`items.${i}.itemId`}
-                          rules={{ validate: (v, all) => all.items[i]?.kind !== 'ITEM' || !!v || 'Select an item' }}
+                          rules={{ validate: (v, all) => !!poId || all.items[i]?.kind !== 'ITEM' || !!v || 'Select an item' }}
                           render={({ field: f }) => <ItemCombobox addNew value={f.value} onChange={(id) => f.onChange(id)} />}
                         />
                       </FormField>
@@ -180,10 +346,10 @@ export default function DirectReceiptForm() {
                       <Controller
                         control={control}
                         name={`items.${i}.materialId`}
-                        rules={{ validate: (v, all) => all.items[i]?.kind === 'ITEM' || !!v || 'Select a material' }}
+                        rules={{ validate: (v, all) => !!poId || all.items[i]?.kind === 'ITEM' || !!v || 'Select a material' }}
                         render={({ field: f }) => (
                           <MaterialCombobox
-                  addNew
+                            addNew
                             value={f.value}
                             onChange={(id, m) => {
                               f.onChange(id)
@@ -207,8 +373,7 @@ export default function DirectReceiptForm() {
                     <Input
                       type="number" step={step} min={step} placeholder={whole ? '0' : '0.000'}
                       {...register(`items.${i}.qtyReceived`, {
-                        required: 'Required',
-                        validate: (v) => Number(v) > 0 && (!whole || Number.isInteger(Number(v))) || (whole ? 'Whole number of pieces' : 'Must be greater than 0'),
+                        validate: (v) => !!poId || (Number(v) > 0 && (!whole || Number.isInteger(Number(v)))) || (whole ? 'Whole number of pieces' : 'Must be greater than 0'),
                       })}
                     />
                   </FormField>
@@ -217,7 +382,7 @@ export default function DirectReceiptForm() {
                       type="number" step={step} min={0} placeholder="0"
                       {...register(`items.${i}.qtyRejected`, {
                         validate: (v) => {
-                          if (!v) return true
+                          if (!v || poId) return true
                           if (whole && !Number.isInteger(Number(v))) return 'Whole number of pieces'
                           return Number(v) <= received || 'More than received'
                         },
@@ -234,7 +399,7 @@ export default function DirectReceiptForm() {
 
                 {rejected > 0 && (
                   <FormField label="Rejection Reason" required error={lineErr?.rejectionReason?.message}>
-                    <Input {...register(`items.${i}.rejectionReason`, { validate: (v) => rejected <= 0 || v.trim() !== '' || 'Say why it was rejected' })} />
+                    <Input {...register(`items.${i}.rejectionReason`, { validate: (v) => !!poId || rejected <= 0 || v.trim() !== '' || 'Say why it was rejected' })} />
                   </FormField>
                 )}
 
@@ -248,6 +413,7 @@ export default function DirectReceiptForm() {
             )
           })}
         </div>
+        )}
       </div>
     </FormPage>
   )

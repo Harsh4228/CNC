@@ -4,12 +4,11 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ColumnDef } from '@tanstack/react-table'
-import { Eye, PackageCheck, CheckCircle, XCircle, Plus, FileText, Printer, X } from 'lucide-react'
+import { Eye, PackageCheck, CheckCircle, XCircle, Plus, Printer, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
 import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
-import { ReceiveAgainstPoDialog } from '@/components/procurement/ReceiveAgainstPoDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { DataTable } from '@/components/shared/DataTable'
@@ -54,8 +53,6 @@ export default function GoodsReceipt() {
 
 
   const navigate = useNavigate()
-  // Receive against PO: pick the PO, its receive form opens
-  const [pickPo, setPickPo] = useState(false)
   const [selectedGrn, setSelectedGrn] = useState<string | null>(null)
 
   // Filters: date range, vendor, customer, with / without PO, part code / name / drawing / lot
@@ -152,12 +149,9 @@ export default function GoodsReceipt() {
         title="Goods Receipt"
         description="Goods from vendors: against a purchase order, or on the vendor's challan without one"
         breadcrumbs={[{ label: 'Purchase' }, { label: 'Goods Receipt' }]}
-        actions={<div className="flex flex-wrap gap-2">
-          <Button onClick={() => setPickPo(true)}><FileText className="mr-2 h-4 w-4" />Receive against PO</Button>
-          <Button variant="outline" onClick={() => navigate('/procurement/grn/new')}><Plus className="mr-2 h-4 w-4" />Receive Without PO</Button>
-        </div>}
+        // One form: pick the vendor, then its PO — or none (on the vendor's challan only)
+        actions={<Button onClick={() => navigate('/procurement/grn/new')}><Plus className="mr-2 h-4 w-4" />Receive Goods</Button>}
       />
-      {pickPo && <ReceiveAgainstPoDialog onClose={() => setPickPo(false)} />}
 
       <div className="mb-4 space-y-3 rounded-lg border bg-card p-3">
         <div className="flex flex-wrap items-end gap-3">

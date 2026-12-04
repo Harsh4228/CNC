@@ -15,7 +15,7 @@ import type { ReceivePoInput, ReceiveDirectInput, GrnListQuery } from '../procur
 import { pageOf, whereOf, type Tx } from '../procurement.helpers'
 import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
 import { isInterState } from './debitNote.controller'
-import { excessOf, linesForReceipt, mayAcceptExcess, overReceiptTolerance, pendingOf, refreshPoStatus } from '../poChanges'
+import { closeLinesShort, excessOf, linesForReceipt, mayAcceptExcess, overReceiptTolerance, pendingOf, raisePoForExcess, refreshPoStatus } from '../poChanges'
 
 /** The part of a GRN lot number before its count: PI + challan 4521 → "LPI4521-" (spaces and odd characters dropped) */
 export const grnLotBase = (vendorPrefix: string, challan: string) => {
@@ -332,12 +332,16 @@ export const grnController = {
           excessById.set(l.poItemId, e.excess)
           if (e.overTolerance) over.push(`${poLineById.get(l.poItemId)?.itemCode ?? 'a line'}: ${l.qtyReceived} received, ${pending} pending${e.allowed ? ` (+${e.allowed} allowed)` : ''}`)
         }
-        if (over.length && !(receiveData.acceptExcess && mayAcceptExcess(req.user?.role))) {
+        // ACCEPT (or the older acceptExcess flag) keeps the PO and records the extra; AMEND raises the PO to what came
+        const excessMode = receiveData.excess ?? (receiveData.acceptExcess ? 'ACCEPT' : undefined)
+        const approver = mayAcceptExcess(req.user?.role)
+        if (over.length && !(excessMode && approver)) {
           throw new AppError(
-            `More than ordered — ${over.join('; ')}. Receive only the pending quantity, amend the PO, or ${receiveData.acceptExcess ? 'ask someone who approves purchases to accept the extra' : 'tick "Accept the extra" (needs purchase approval)'}.`,
+            `More than ordered — ${over.join('; ')}. Receive only the pending quantity, or ${excessMode ? 'ask someone who approves purchases to accept the extra or increase the PO' : 'choose "Increase the PO" or "Keep as extra" (needs purchase approval)'}.`,
             422,
           )
         }
+        if (receiveData.closeRest && !approver) throw new AppError('Closing the rest of a PO needs purchase approval — ask someone who approves purchases', 403)
 
         const [grn] = await tx
           .insert(goodsReceipts)
@@ -349,10 +353,16 @@ export const grnController = {
             vehicleNo: receiveData.vehicleNo,
             transportName: receiveData.transportName, transporter: receiveData.transporter, loadingName: receiveData.loadingName, arrivalTime: receiveData.arrivalTime,
             challanNo: receiveData.challanNo,
+            challanDate: receiveData.challanDate ?? null,
             notes: receiveData.notes,
             createdBy,
           })
           .returning({ id: goodsReceipts.id, grnNo: goodsReceipts.grnNo })
+
+        // AMEND: the PO line is raised by the extra (an amendment with this receipt as the reason), so nothing is extra
+        const amend = excessMode === 'AMEND' ? [...excessById].filter(([, e]) => e > 0) : []
+        if (amend.length) await raisePoForExcess(tx, poId, amend, grn.grnNo, createdBy)
+        if (amend.length) for (const [id] of amend) excessById.set(id, 0)
 
         const nextLotNo = await grnLotNumbers(tx, po.vendorId, receiveData.challanNo)
         const toItemStock = itemStockForGrn(tx, {
@@ -392,10 +402,14 @@ export const grnController = {
             .where(eq(poItems.id, item.poItemId))
         }
 
+        // Less came and the rest will not come: those lines are closed short with the reason
+        let closedShort = 0
+        if (receiveData.closeRest) closedShort = await closeLinesShort(tx, poId, receiveData.closeRest.poItemIds, receiveData.closeRest.reason)
+
         // PARTIAL while anything is pending, RECEIVED (or CLOSED when lines were closed short) when nothing is
         const status = await refreshPoStatus(tx, poId)
 
-        return { ...grn, status }
+        return { ...grn, status, amended: amend.length > 0, closedShort }
       })
       success(res, result, 'GRN created', 201)
     } catch (err) { next(err) }

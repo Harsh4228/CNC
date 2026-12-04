@@ -197,3 +197,41 @@ export const amendmentsOf = (poId: string) =>
 export const linesForReceipt = (tx: Tx, poId: string, ids: string[]) =>
   tx.select({ id: poItems.id, qty: poItems.qty, qtyReceived: poItems.qtyReceived, qtyShortClosed: poItems.qtyShortClosed })
     .from(poItems).where(and(eq(poItems.poId, poId), inArray(poItems.id, ids))).for('update')
+
+/** At a receipt: more came than was pending and the PO is raised to cover it — one amendment (Rev n) for the lines */
+export const raisePoForExcess = async (tx: Tx, poId: string, extra: [string, number][], grnNo: string, userId: string | null) => {
+  const [po] = await tx.select({ amendmentNo: purchaseOrders.amendmentNo }).from(purchaseOrders).where(eq(purchaseOrders.id, poId)).for('update').limit(1)
+  const all = await tx.select({ id: poItems.id, qty: poItems.qty }).from(poItems).where(eq(poItems.poId, poId)).orderBy(poItems.id)
+  const changes: { line: string; field: string; before: unknown; after: unknown }[] = []
+  for (const [id, e] of extra) {
+    const l = all.find(x => x.id === id)
+    if (!l) continue
+    const after = round3(n(l.qty) + e)
+    await tx.update(poItems).set({ qty: String(after) }).where(eq(poItems.id, id))
+    changes.push({ line: `Line ${all.indexOf(l) + 1}`, field: 'qty', before: n(l.qty), after })
+  }
+  if (!changes.length) return
+  const amendmentNo = (po?.amendmentNo ?? 0) + 1
+  await tx.insert(poAmendments).values({ poId, amendmentNo, reason: `Vendor sent more — received on ${grnNo}`, changes, createdBy: userId })
+  await tx.update(purchaseOrders).set({ amendmentNo }).where(eq(purchaseOrders.id, poId))
+  await recalcPoTotal(tx, poId)
+}
+
+/** At a receipt: these lines' pending quantity will not come — closed short with the reason. Returns lines closed. */
+export const closeLinesShort = async (tx: Tx, poId: string, ids: string[], reason: string) => {
+  const lines = await tx.select().from(poItems).where(and(eq(poItems.poId, poId), inArray(poItems.id, ids))).for('update')
+  if (lines.length !== new Set(ids).size) throw new AppError('A line to close does not belong to this PO', 400)
+  let closed = 0
+  for (const l of lines) {
+    const p = pendingOf(l)
+    if (p <= 0) continue
+    await tx.update(poItems).set({ qtyShortClosed: String(round3(n(l.qtyShortClosed) + p)), shortCloseReason: reason }).where(eq(poItems.id, l.id))
+    closed++
+  }
+  if (closed) {
+    const [left] = await tx.select({ n: sql<number>`count(*)::int` }).from(poItems)
+      .where(and(eq(poItems.poId, poId), sql`${poItems.qty} - ${poItems.qtyReceived} - ${poItems.qtyShortClosed} > 0`))
+    if (!left?.n) await tx.update(purchaseOrders).set({ closeReason: reason }).where(eq(purchaseOrders.id, poId))
+  }
+  return closed
+}

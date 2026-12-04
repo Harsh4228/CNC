@@ -1,13 +1,10 @@
 import { ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '@/components/shared/DataTable'
-import { useParams, useSearchParams } from 'react-router-dom'
-import { ReceiptNumbersPreview } from '@/components/procurement/ReceiptNumbersPreview'
+import { useNavigate, useParams } from 'react-router-dom'
 import { AmendPoDialog, ClosePoDialog, type PoLine } from '@/components/procurement/PoChangeDialogs'
-import { usePermissions } from '@/hooks/usePermissions'
-import { Checkbox } from '@/components/ui/checkbox'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
-import { useForm, Controller, useFieldArray } from 'react-hook-form'
+import { useState } from 'react'
+import { useForm, Controller } from 'react-hook-form'
 import { Truck, Send, XCircle, CheckCircle, Plus, Trash2, PackageCheck, Printer, FilePen } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -20,7 +17,6 @@ import { ItemCombobox } from '@/components/shared/ItemCombobox'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
@@ -41,41 +37,18 @@ type AddItemForm = {
   notes: string
 }
 
-type ReceiveForm = {
-  challanNo: string
-  vehicleNo: string
-  transportName: string
-  transporter: string
-  loadingName: string
-  arrivalTime: string
-  notes: string
-  items: Array<{
-    poItemId: string
-    qtyReceived: string
-    qtyAccepted: string
-    qtyRejected: string
-    rejectionReason: string
-    supplierLotNo: string
-    expiryDate: string
-    storageLocation: string
-  }>
-}
-
 export default function PurchaseOrderDetail() {
   const { id = '' } = useParams<{ id: string }>()
   const qc = useQueryClient()
+  const navigate = useNavigate()
 
   const [addItemOpen, setAddItemOpen] = useState(false)
-  const [receiveOpen, setReceiveOpen] = useState(false)
   const [cancelConfirm, setCancelConfirm] = useState(false)
   // Close (the rest will not come) and Amend (after sending)
   const [closeOpen, setCloseOpen] = useState(false)
   const [amendOpen, setAmendOpen] = useState(false)
   // Add item on a sent PO is an amendment: it needs the reason
   const [addReason, setAddReason] = useState('')
-  // Receipt above the pending quantity: an approver may accept the extra
-  const [acceptExcess, setAcceptExcess] = useState(false)
-  const canApprove = usePermissions().can('procurement.approve')
   const [sendConfirm, setSendConfirm] = useState(false)
 
   const { data: po, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
@@ -96,12 +69,6 @@ export default function PurchaseOrderDetail() {
   const qtyUnit = pickedMat?.unit
   const qtyWhole = isPieceUnit(qtyUnit)
 
-  // Receive form — pre-fill with PO items
-  const { register: regRcv, handleSubmit: submitRcv, control: ctrlRcv, reset: resetRcv, watch: watchRcv } = useForm<ReceiveForm>({
-    defaultValues: { challanNo: '', vehicleNo: '', transportName: '', transporter: '', loadingName: '', arrivalTime: '', notes: '', items: [] },
-  })
-  const { fields: rcvFields } = useFieldArray({ control: ctrlRcv, name: 'items' })
-  const rcvItems = watchRcv('items')
 
   const addItemMutation = useMutation({
     mutationFn: (form: AddItemForm) => {
@@ -146,67 +113,8 @@ export default function PurchaseOrderDetail() {
     onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
   })
 
-  const receiveMutation = useMutation({
-    mutationFn: (form: ReceiveForm) => procurementApi.receiveGRN(id, {
-      challanNo: form.challanNo || null,
-      vehicleNo: form.vehicleNo || null,
-      transportName: form.transportName || null, transporter: form.transporter || null,
-      loadingName: form.loadingName || null, arrivalTime: form.arrivalTime || null,
-      notes: form.notes || null,
-      acceptExcess: acceptExcess || undefined,
-      items: form.items.map(i => ({
-        poItemId: i.poItemId,
-        qtyReceived: i.qtyReceived,
-        qtyAccepted: i.qtyAccepted || i.qtyReceived,
-        qtyRejected: i.qtyRejected || '0',
-        rejectionReason: i.rejectionReason || null,
-        supplierLotNo: i.supplierLotNo || null,
-        expiryDate: i.expiryDate || null,
-        storageLocation: i.storageLocation || null,
-      })),
-    }),
-    onSuccess: (result: any) => {
-      qc.invalidateQueries({ queryKey: ['po', id] })
-      qc.invalidateQueries({ queryKey: ['grns'] })
-      toast({ title: `GRN ${result.grnNo} created — PO is now ${result.status}` })
-      setReceiveOpen(false)
-      resetRcv()
-    },
-    onError: (e: unknown) => toast({ title: 'Error', description: apiMessage(e), variant: 'destructive' }),
-  })
-
-  const openReceiveModal = () => {
-    if (!po?.items?.length) { toast({ title: 'No items in this PO', variant: 'destructive' }); return }
-    setAcceptExcess(false)
-    resetRcv({
-      challanNo: '', vehicleNo: '', transportName: '', transporter: '', loadingName: '', arrivalTime: '', notes: '',
-      items: (po.items as any[]).map((i: any) => ({
-        poItemId: i.id,
-        qtyReceived: String(i.pendingQty ?? 0),
-        qtyAccepted: String(i.pendingQty ?? 0),
-        qtyRejected: '0',
-        rejectionReason: '',
-        supplierLotNo: '',
-        expiryDate: '',
-        storageLocation: '',
-      })),
-    })
-    setReceiveOpen(true)
-  }
-
   const isDraft = po?.status === 'DRAFT'
   const canReceive = po?.status === 'SENT' || po?.status === 'PARTIAL'
-  // Goods Receipt → Receive against PO opens here with ?receive=1: the receive form opens once the PO is loaded
-  const [params, setParams] = useSearchParams()
-  const autoOpened = useRef(false)
-  useEffect(() => {
-    if (autoOpened.current || params.get('receive') !== '1' || !po) return
-    autoOpened.current = true
-    setParams({}, { replace: true })
-    if (canReceive) openReceiveModal()
-    else toast({ title: `PO ${po.poNo} is ${po.status}`, description: 'Only a sent or part-received PO can be received.', variant: 'destructive' })
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [po, params])
   const canSend = po?.status === 'DRAFT'
   // Nothing received yet: it may be cancelled; once goods came it is closed (the rest will not come) instead
   const canCancel = po?.status === 'DRAFT' || (po?.status === 'SENT' && !Number(po?.summary?.totalReceived ?? 0))
@@ -245,7 +153,7 @@ export default function PurchaseOrderDetail() {
               </Button>
             )}
             {canReceive && (
-              <Button onClick={openReceiveModal}>
+              <Button onClick={() => navigate(`/procurement/grn/new?poId=${po.id}`)}>
                 <Truck className="mr-2 h-4 w-4" />Receive
               </Button>
             )}
@@ -548,115 +456,7 @@ export default function PurchaseOrderDetail() {
         </div>
       </Modal>
 
-      {/* Receive Material Modal */}
-      <Modal
-        open={receiveOpen}
-        onOpenChange={(o) => { setReceiveOpen(o); if (!o) resetRcv() }}
-        title="Receive — Create GRN"
-        description={`GRN for PO ${po.poNo}. Enter delivery challan details and inspection quantities.`}
-        footer={
-          <>
-            <Button variant="outline" onClick={() => { setReceiveOpen(false); resetRcv() }}>Cancel</Button>
-            <Button
-              onClick={submitRcv((d) => receiveMutation.mutate(d), () => toast({ title: 'Enter the vendor challan no.', description: 'The lot numbers are made from it.', variant: 'destructive' }))}
-              disabled={receiveMutation.isPending || !watchRcv('challanNo')?.trim()}
-            >
-              {receiveMutation.isPending ? 'Creating GRN...' : 'Create GRN'}
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <ReceiptNumbersPreview vendorId={po.vendorId} challanNo={watchRcv('challanNo')}
-            qtys={(rcvItems ?? []).map((i) => Number(i.qtyAccepted || i.qtyReceived) || 0)} />
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Vendor Challan No." required hint="Names the lots: L<vendor prefix><challan>-001-<qty>">
-              <Input {...regRcv('challanNo', { required: true })} placeholder="DC-12345" className="font-mono" aria-required />
-            </FormField>
-            <FormField label="Vehicle No.">
-              <Input {...regRcv('vehicleNo')} placeholder="GJ-01-AB-1234" className="font-mono" />
-            </FormField>
-            {/* Printed on the receipt note like the paper challan */}
-            <FormField label="Transport Name"><Input {...regRcv('transportName')} placeholder="Who brought it" /></FormField>
-            <FormField label="Transport"><Input {...regRcv('transporter')} placeholder="e.g. Activa, tempo, courier" /></FormField>
-            <FormField label="Loading Name"><Input {...regRcv('loadingName')} placeholder="Who unloaded it" /></FormField>
-            <FormField label="Time"><Input type="time" {...regRcv('arrivalTime')} /></FormField>
-          </div>
 
-          <div className="space-y-3">
-            <p className="text-sm font-medium">Item-wise Receipt</p>
-            {rcvFields.map((field, idx) => {
-              const poItem = (po.items as any[])[idx]
-              return (
-                <div key={field.id} className="rounded-md border p-3 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-medium">
-                      {poItem?.material?.name || poItem?.description || `Item ${idx + 1}`}
-                    </p>
-                    <span className="text-xs text-muted-foreground font-mono">
-                      Ordered: {formatQty(poItem?.qty, poItem?.material?.unit)} | Prev received: {formatQty(poItem?.qtyReceived, poItem?.material?.unit)}
-                    </span>
-                  </div>
-                  <input type="hidden" {...regRcv(`items.${idx}.poItemId`)} />
-                  {Number(rcvItems[idx]?.qtyReceived) > Number(poItem?.pendingQty ?? 0) && (
-                    <p className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
-                      {Number(rcvItems[idx]?.qtyReceived) - Number(poItem?.pendingQty ?? 0)} more than pending ({formatQty(poItem?.pendingQty ?? 0, poItem?.material?.unit)}).
-                      Accepted only within the company's tolerance, or with "Accept the extra" below — or amend the PO first.
-                    </p>
-                  )}
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    <FormField label="Qty Received">
-                      <Input {...regRcv(`items.${idx}.qtyReceived`)} type="number" step={isPieceUnit(poItem?.material?.unit) ? 1 : 0.001} />
-                    </FormField>
-                    <FormField label="Qty Accepted">
-                      <Input {...regRcv(`items.${idx}.qtyAccepted`)} type="number" step={isPieceUnit(poItem?.material?.unit) ? 1 : 0.001} />
-                    </FormField>
-                    <FormField label="Qty Rejected">
-                      <Input {...regRcv(`items.${idx}.qtyRejected`)} type="number" step={isPieceUnit(poItem?.material?.unit) ? 1 : 0.001} defaultValue="0" />
-                    </FormField>
-                  </div>
-                  {Number(rcvItems[idx]?.qtyRejected) > 0 && (
-                    <FormField label="Rejection Reason">
-                      <Input {...regRcv(`items.${idx}.rejectionReason`)} placeholder="Dimensional out of tolerance, surface damage..." />
-                    </FormField>
-                  )}
-                  {poItem?.material && (
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 border-t pt-2">
-                      <FormField label="Supplier Lot No." hint="Vendor's heat/batch number">
-                        <Input {...regRcv(`items.${idx}.supplierLotNo`)} placeholder="HT-2024-001" className="font-mono text-xs" />
-                      </FormField>
-                      <FormField label="Storage Location">
-                        <Input {...regRcv(`items.${idx}.storageLocation`)} placeholder="Rack A-3, Bin 12..." />
-                      </FormField>
-                      {!poItem?.isItem && <FormField label="Expiry Date">
-                        <Input {...regRcv(`items.${idx}.expiryDate`)} type="date" />
-                      </FormField>}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-
-          <FormField label="Notes">
-            <Textarea {...regRcv('notes')} rows={2} placeholder="Condition of material, any observations..." />
-          </FormField>
-          {(rcvItems ?? []).some((it, i) => Number(it?.qtyReceived) > Number((po.items as any[])[i]?.pendingQty ?? 0)) && (
-            canApprove ? (
-              <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm">
-                <Checkbox checked={acceptExcess} onCheckedChange={(v) => setAcceptExcess(v === true)} aria-label="Accept the extra quantity" />
-                <span>Accept the extra quantity (more than ordered). It is recorded on the receipt as extra.</span>
-              </label>
-            ) : (
-              <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
-                More than ordered: above the company's tolerance only someone who approves purchases can accept it. Receive the pending quantity, or ask for the PO to be amended.
-              </p>
-            )
-          )}
-        </div>
-      </Modal>
-
-      {/* Confirm dialogs */}
       <ConfirmDialog
         open={sendConfirm}
         onOpenChange={setSendConfirm}
