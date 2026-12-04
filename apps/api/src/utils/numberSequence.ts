@@ -1,5 +1,5 @@
 import { db } from '../config/database'
-import { numberSequences } from '../db/schema'
+import { items, numberSequences } from '../db/schema'
 import { eq, sql } from 'drizzle-orm'
 import { DEFAULT_SEQUENCES } from './sequenceDefaults'
 import { DEFAULT_FORMAT, counterKey, formatNumber } from './documentNumber'
@@ -20,14 +20,26 @@ type Db = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
 export const generateNumber = async (entityType: string, tx?: Db): Promise<string> =>
   nextAtomic(tx ?? db, entityType)
 
+/** The document's look: the company's choice (Document numbering) over the sequence row's prefix and padding */
+const documentFormat = async (tx: Db, entityType: string, row: { prefix: string; padLength: number }): Promise<NumberFormat> => {
+  const chosen = ((await rulesOf('numbering', tx)) as Record<string, Partial<NumberFormat> | undefined>)[entityType] ?? {}
+  return { ...DEFAULT_FORMAT, prefix: row.prefix, padLength: row.padLength, ...chosen }
+}
+
+/** The company prefix put in front of every document number (blank = none) */
+export const companyPrefixOf = async (tx: Db = db) => (await rulesOf('docPrefix', tx)).companyPrefix ?? ''
+
 /**
  * Atomic increment (insert on first use) — one INSERT … ON CONFLICT DO UPDATE … RETURNING statement. The look of
- * the number is the company's choice (Company rules → Document numbering, utils/documentNumber.ts); without one it
- * stays PREFIX-YY-00001 with the prefix and padding stored on the sequence row. The year is the company's calendar.
+ * the number is the company's choice (Company rules → Document numbering, utils/documentNumber.ts) with the company
+ * prefix in front; without a choice it stays PREFIX-YY-00001 with the prefix and padding stored on the sequence row.
+ * The year is the company's calendar.
  */
 const nextAtomic = async (tx: Db, entityType: string): Promise<string> => {
   const day = companyDay()
-  const chosen = ((await rulesOf('numbering', tx)) as Record<string, Partial<NumberFormat> | undefined>)[entityType] ?? {}
+  // Both rules read once, side by side (each may fall back to the platform default)
+  const [numbering, docPrefix] = await Promise.all([rulesOf('numbering', tx), rulesOf('docPrefix', tx)])
+  const chosen = (numbering as Record<string, Partial<NumberFormat> | undefined>)[entityType] ?? {}
   const defaults = DEFAULT_SEQUENCES[entityType] ?? { prefix: entityType.slice(0, 3), padLength: 5 }
   const key = counterKey(entityType, { ...DEFAULT_FORMAT, ...chosen }, day)
   const [row] = await tx
@@ -36,7 +48,51 @@ const nextAtomic = async (tx: Db, entityType: string): Promise<string> => {
     .onConflictDoUpdate({ target: numberSequences.entityType, set: { lastNumber: sql`${numberSequences.lastNumber} + 1` } })
     .returning({ prefix: numberSequences.prefix, lastNumber: numberSequences.lastNumber, padLength: numberSequences.padLength })
   const format: NumberFormat = { ...DEFAULT_FORMAT, prefix: row.prefix, padLength: row.padLength, ...chosen }
-  return formatNumber(format, row.lastNumber, day)
+  return formatNumber(format, row.lastNumber, day, docPrefix.companyPrefix ?? '')
+}
+
+/** A day inside a counter's period (X@2026 → a 2026 day, X@FY2026 → a day of FY 26-27), else today */
+const dayOfCounter = (key: string) => {
+  const period = key.split('@')[1]
+  if (!period) return companyDay()
+  const fy = /^FY(\d{4})$/.exec(period)
+  if (fy) return `${fy[1]}-06-01`
+  return /^\d{4}$/.test(period) ? `${period}-06-01` : companyDay()
+}
+
+/**
+ * The number a counter gives for running number `n`, exactly as the next save would make it (Admin → Settings →
+ * Auto counters). Documents: their format with the company prefix; batches of a part: "<part>-<n>-<batch size>" (the
+ * size is the batch's own, so '*' stands for it); master codes (GI0007, VEN00012…): prefix + padded number.
+ */
+export const formatCounter = async (row: { entityType: string; prefix: string; padLength: number }, n: number, tx: Db = db): Promise<string> => {
+  const base = row.entityType.split('@')[0]
+  if (base.startsWith(BATCH_KEY)) return `${base.slice(BATCH_KEY.length)}-${n}-*`
+  if (DEFAULT_SEQUENCES[base]) return formatNumber(await documentFormat(tx, base, row), n, dayOfCounter(row.entityType), await companyPrefixOf(tx))
+  return `${row.prefix}${String(n).padStart(row.padLength, '0')}`
+}
+
+/** The code a batch is named after: the item's customer part no., else its own code */
+export const partCodeOf = async (tx: Db, itemId: string) => {
+  const [it] = await tx.select({ code: items.code, customerPartNo: items.customerPartNo }).from(items).where(eq(items.id, itemId)).limit(1)
+  return it?.customerPartNo?.trim() || it?.code || 'PART'
+}
+
+/** Counter of a part's batches: BATCH:<customer part code> */
+export const BATCH_KEY = 'BATCH:'
+
+/**
+ * Production batch number: <customer part code>-<count>-<batch size>, the count running per part with no zeros
+ * (7845-A-1-50, 7845-A-2-50, 7845-A-3-25). The part code is the item's customer part no., else its own code.
+ */
+export const nextBatchNumber = async (tx: Db, partCode: string, batchSize: number): Promise<string> => {
+  const part = partCode.trim().replace(/\s+/g, '').slice(0, 36) || 'PART'
+  const [row] = await tx
+    .insert(numberSequences)
+    .values({ entityType: `${BATCH_KEY}${part}`, prefix: part.slice(0, 20), lastNumber: 1, padLength: 1 })
+    .onConflictDoUpdate({ target: numberSequences.entityType, set: { lastNumber: sql`${numberSequences.lastNumber} + 1` } })
+    .returning({ lastNumber: numberSequences.lastNumber })
+  return `${part}-${row.lastNumber}-${batchSize}`
 }
 
 export const initializeSequences = async (): Promise<void> => {

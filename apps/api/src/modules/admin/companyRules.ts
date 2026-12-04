@@ -7,8 +7,8 @@ import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { auditSafely } from '@/modules/auth/audit'
 import {
-  GROUPS, GROUP_KEYS, NUMBERED_DOCUMENTS, GST_DOCUMENTS, rulesOf, companyOverrideOf, platformDefaultOf, saveCompanyRules,
-  clearCompanyRules, numberingSchema, type GroupKey, type NumberFormat, type NumberedDocument,
+  GROUPS, GROUP_KEYS, COMPANY_ONLY_GROUPS, NUMBERED_DOCUMENTS, GST_DOCUMENTS, rulesOf, companyOverrideOf, platformDefaultOf, saveCompanyRules,
+  clearCompanyRules, numberingSchema, type GroupKey, type NumberFormat, type NumberedDocument, type DocPrefixRules,
 } from '@/services/companySettings'
 import { DEFAULT_SEQUENCES } from '@/utils/sequenceDefaults'
 import { DEFAULT_FORMAT, formatNumber, gstNumberProblem, longestNumber } from '@/utils/documentNumber'
@@ -22,21 +22,21 @@ export const fullFormat = (doc: NumberedDocument, ...layers: (Partial<NumberForm
 
 /** Every numbered document with its format and an example number */
 const numberingView = async () => {
-  const [platform, company] = await Promise.all([platformDefaultOf('numbering'), companyOverrideOf('numbering')])
+  const [platform, company, { companyPrefix }] = await Promise.all([platformDefaultOf('numbering'), companyOverrideOf('numbering'), rulesOf('docPrefix')])
   const day = companyDay()
   return (Object.keys(NUMBERED_DOCUMENTS) as NumberedDocument[]).map(doc => {
     const format = fullFormat(doc, platform[doc], company[doc])
     return {
       doc, label: NUMBERED_DOCUMENTS[doc], format, changed: !!company[doc], gst: GST_DOCUMENTS.includes(doc),
-      example: formatNumber(format, 42, day), longest: longestNumber(format),
+      example: formatNumber(format, 42, day, companyPrefix), longest: longestNumber(format, companyPrefix),
     }
   })
 }
 
 /** Checks a numbering change: every GST document must stay within 16 characters */
-export const numberingProblems = (value: z.infer<typeof numberingSchema>, platform: z.infer<typeof numberingSchema>) =>
+export const numberingProblems = (value: z.infer<typeof numberingSchema>, platform: z.infer<typeof numberingSchema>, companyPrefix = '') =>
   GST_DOCUMENTS.map(doc => {
-    const p = gstNumberProblem(fullFormat(doc, platform[doc], value[doc]))
+    const p = gstNumberProblem(fullFormat(doc, platform[doc], value[doc]), companyPrefix)
     return p ? `${NUMBERED_DOCUMENTS[doc]}: ${p}` : null
   }).filter((x): x is string => !!x)
 
@@ -44,8 +44,13 @@ const save = <G extends GroupKey>(g: G) => async (req: Request, res: Response, n
   try {
     const value = req.body as z.infer<(typeof GROUPS)[G]['schema']>
     if (g === 'numbering') {
-      const problems = numberingProblems(value as z.infer<typeof numberingSchema>, await platformDefaultOf('numbering'))
+      const problems = numberingProblems(value as z.infer<typeof numberingSchema>, await platformDefaultOf('numbering'), (await rulesOf('docPrefix')).companyPrefix)
       if (problems.length) throw new AppError(problems.join(' · '), 400)
+    }
+    if (g === 'docPrefix') {
+      // The company prefix goes in front of tax invoices and notes too: they must stay within 16 characters
+      const problems = numberingProblems(await companyOverrideOf('numbering'), await platformDefaultOf('numbering'), (value as DocPrefixRules).companyPrefix)
+      if (problems.length) throw new AppError(`Company prefix too long: ${problems.join(' · ')}`, 400)
     }
     const before = await companyOverrideOf(g)
     await saveCompanyRules(g, value, req.user?.userId)
@@ -63,13 +68,14 @@ export const companyRulesController = {
       const view: Record<string, unknown> = {}
       for (const g of GROUP_KEYS) {
         if (g === 'numbering') continue
-        const [inForce, platform, company] = await Promise.all([rulesOf(g), platformDefaultOf(g), companyOverrideOf(g)])
+        const [inForce, platform, company] = await Promise.all([rulesOf(g), COMPANY_ONLY_GROUPS.has(g) ? {} : platformDefaultOf(g), companyOverrideOf(g)])
         view[g] = { inForce, defaults: { ...GROUPS[g].defaults, ...platform }, changed: Object.keys(company).length > 0 }
       }
       success(res, { ...view, numbering: await numberingView() })
     } catch (err) { next(err) }
   },
   saveNumbering: save('numbering'),
+  saveDocPrefix: save('docPrefix'),
   saveSalary: save('salary'),
   saveAttendance: save('attendance'),
   saveInvoicing: save('invoicing'),

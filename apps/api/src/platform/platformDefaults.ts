@@ -7,7 +7,7 @@ import { validate } from '@/middleware/validate'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import {
-  GROUPS, GROUP_KEYS, NUMBERED_DOCUMENTS, GST_DOCUMENTS, platformDefaultOf, type NumberFormat, type NumberedDocument, savePlatformDefaults, numberingSchema, salaryRulesSchema,
+  GROUPS, GROUP_KEYS, COMPANY_ONLY_GROUPS, NUMBERED_DOCUMENTS, GST_DOCUMENTS, platformDefaultOf, type NumberFormat, type NumberedDocument, savePlatformDefaults, numberingSchema, salaryRulesSchema,
   attendanceRulesSchema, invoicingSchema, type GroupKey,
 } from '@/services/companySettings'
 import { numberingProblems, fullFormat } from '@/modules/admin/companyRules'
@@ -26,6 +26,7 @@ router.get('/company-defaults', async (_req, res, next) => {
   try {
     const out: Record<string, unknown> = {}
     for (const g of GROUP_KEYS) {
+      if (COMPANY_ONLY_GROUPS.has(g)) continue
       const platform = await platformDefaultOf(g)
       out[g] = g === 'numbering' ? platform : { builtIn: GROUPS[g].defaults, value: { ...GROUPS[g].defaults, ...platform } }
     }

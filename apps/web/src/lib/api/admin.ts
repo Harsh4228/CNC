@@ -34,6 +34,10 @@ export const adminApi = {
   getCompanyRules: () => api.get('/admin/company-rules').then((r) => r.data),
   saveCompanyRules: (group: string, value: unknown) => api.put(`/admin/company-rules/${group}`, value).then((r) => r.data),
   resetCompanyRules: (group: string) => api.delete(`/admin/company-rules/${group}`).then((r) => r.data),
+  /** Every auto counter (documents, batches, master codes) with its last and next number */
+  getCounters: () => api.get('/admin/counters').then((r) => r.data),
+  /** Sets a counter; setting it back works only past numbers that no longer exist */
+  setCounter: (key: string, lastNumber: number) => api.put('/admin/counters', { key, lastNumber }).then((r) => r.data),
   // WhatsApp alerts (module "whatsapp")
   getWhatsApp: () => api.get('/admin/whatsapp').then((r) => r.data),
   saveWhatsApp: (data: unknown) => api.put('/admin/whatsapp', data).then((r) => r.data),

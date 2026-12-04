@@ -1,0 +1,32 @@
+// Run: bun test   (from apps/api) — company prefix on document numbers, GRN lot numbers, counter names (no database)
+import { test, expect } from 'bun:test'
+import { formatNumber, gstNumberProblem } from '../src/utils/documentNumber'
+import { grnLotBase } from '../src/modules/procurement/controllers/grn.controller'
+import { describeCounter } from '../src/modules/admin/counters'
+
+const PO = { prefix: 'PO', year: 'YY' as const, separator: '-' as const, padLength: 5, resetEachYear: false }
+
+test('the company prefix goes first, in the document\'s own separator', () => {
+  expect(formatNumber(PO, 1, '2026-12-04')).toBe('PO-26-00001')
+  expect(formatNumber(PO, 1, '2026-12-04', 'GO')).toBe('GO-PO-26-00001')
+  expect(formatNumber({ ...PO, separator: '/', year: 'FY' }, 7, '2026-12-04', 'GO')).toBe('GO/PO/26-27/00007')
+})
+
+test('the company prefix counts toward the 16 characters of a GST invoice', () => {
+  const INV = { ...PO, prefix: 'INV' }
+  expect(gstNumberProblem(INV, 'GO')).toBeNull()            // GO-INV-26-99999 = 15
+  expect(gstNumberProblem(INV, 'GLOBEX')).not.toBeNull()    // GLOBEX-INV-26-99999 = 19
+})
+
+test('GRN lot base: L-<vendor prefix>-<challan>-, spaces and odd characters dropped', () => {
+  expect(grnLotBase('TATA', '4521')).toBe('L-TATA-4521-')
+  expect(grnLotBase('TATA', ' CH 45/21 ')).toBe('L-TATA-CH45/21-')
+  expect(grnLotBase('', '')).toBe('L-V-0-')
+})
+
+test('counters are named and grouped', () => {
+  expect(describeCounter('PURCHASE_ORDER').group).toBe('Documents')
+  expect(describeCounter('PURCHASE_ORDER@FY2026').period).toBe('FY 2026-27')
+  expect(describeCounter('BATCH:7845-A')).toMatchObject({ group: 'Batches', label: 'Batches of part 7845-A' })
+  expect(describeCounter('ITEM_GI')).toMatchObject({ group: 'Master codes', label: 'Item code (in-house)' })
+})

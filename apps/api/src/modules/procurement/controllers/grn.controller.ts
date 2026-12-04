@@ -14,11 +14,39 @@ import { success, paginated } from '@/utils/response'
 import type { ReceivePoInput, ReceiveDirectInput, GrnListQuery } from '../procurement.validation'
 import { pageOf, whereOf, type Tx } from '../procurement.helpers'
 
+/** The part of a GRN lot number before its count: TATA + challan 4521 → "L-TATA-4521-" (spaces and odd characters dropped) */
+export const grnLotBase = (vendorPrefix: string, challan: string) => {
+  const clean = (x: string) => x.trim().replace(/\s+/g, '').replace(/[^A-Za-z0-9/._-]/g, '')
+  return `L-${clean(vendorPrefix).slice(0, 10) || 'V'}-${clean(challan).slice(0, 30) || '0'}-`
+}
+
+/**
+ * Lot numbers of one GRN: L-<vendor prefix>-<challan no>-001, -002 … counting the accepted lines of that vendor's
+ * challan (a challan split over two GRNs keeps counting; material and bought-item lots share the count). The vendor's
+ * prefix (Master → Vendors), else its code; no challan on the receipt → the GRN number stands in.
+ */
+const grnLotNumbers = async (tx: Tx, vendorId: string, challanOrGrn: string) => {
+  const [v] = await tx.select({ prefix: vendors.prefix, code: vendors.code }).from(vendors).where(eq(vendors.id, vendorId)).limit(1)
+  const base = grnLotBase(v?.prefix || v?.code || '', challanOrGrn)
+  // Two receipts of the same challan at once wait for each other: never the same number
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${base}))`)
+  // The lots already made on this challan (both stores): the highest count after the base
+  const like = `${base.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+  const rows = await tx.execute<{ last: number | null }>(sql`
+    select max(case when x.s ~ '^[0-9]+$' then x.s::int end) as last from (
+      select substring(lot_no from ${base.length + 1}::int) as s from material_lots where lot_no like ${like}
+      union all
+      select substring(lot_no from ${base.length + 1}::int) as s from item_lots where lot_no like ${like}
+    ) as x`)
+  let n = Number(rows[0]?.last ?? 0)
+  return () => `${base}${String(++n).padStart(3, '0')}`
+}
+
 /**
  * Bought items on a GRN go into Item Stock exactly as Item Inward does: one item receipt per GRN (the GRN number as
  * its challan reference, so a challan split over several GRNs never clashes) and one lot per accepted line.
  */
-const itemStockForGrn = (tx: Tx, g: { grnNo: string; vendorId: string; vehicleNo?: string | null; challanNo?: string | null; note: string; userId: string }) => {
+const itemStockForGrn = (tx: Tx, g: { grnNo: string; vendorId: string; vehicleNo?: string | null; challanNo?: string | null; note: string; userId: string; nextLotNo: () => string }) => {
   let receipt: { id: string; receiptNo: string } | null = null
   return async (l: { itemId: string; qtyReceived: number; qtyAccepted: number; qtyRejected: number; rejectionReason?: string | null; storageLocation?: string | null; supplierLotNo?: string | null }) => {
     if (!receipt) {
@@ -31,7 +59,7 @@ const itemStockForGrn = (tx: Tx, g: { grnNo: string; vendorId: string; vehicleNo
     let lotId: string | null = null
     if (l.qtyAccepted > 0) {
       const [lot] = await tx.insert(itemLots).values({
-        lotNo: await generateNumber('ITEM_LOT', tx), itemId: l.itemId, ownerType: 'OWN', customerId: null,
+        lotNo: g.nextLotNo(), itemId: l.itemId, ownerType: 'OWN', customerId: null,
         receiptId: receipt.id, qtyReceived: String(l.qtyAccepted), qtyAvailable: String(l.qtyAccepted),
         storageLocation: l.storageLocation ?? null, supplierLotNo: l.supplierLotNo ?? null, status: 'AVAILABLE',
       }).returning({ id: itemLots.id })
@@ -61,11 +89,11 @@ const getRunningBalance = async (tx: Tx, materialId: string) => {
 }
 
 /** Accepted stock of one receipt line: one lot plus its RECEIPT ledger entry. Returns the lot id. */
-const bookLot = async (tx: Tx, grnId: string, createdBy: string, l: {
+const bookLot = async (tx: Tx, grnId: string, createdBy: string, nextLotNo: () => string, l: {
   materialId: string; unit: string; qtyReceived: number; qtyAccepted: number
   supplierLotNo?: string | null; expiryDate?: Date | null; storageLocation?: string | null
 }) => {
-  const lotNo = await generateNumber('LOT', tx)
+  const lotNo = nextLotNo()
   const balanceAfter = (await getRunningBalance(tx, l.materialId)) + l.qtyAccepted
   const [lot] = await tx
     .insert(materialLots)
@@ -168,9 +196,10 @@ export const grnController = {
           })
           .returning({ id: goodsReceipts.id, grnNo: goodsReceipts.grnNo })
 
+        const nextLotNo = await grnLotNumbers(tx, data.vendorId, data.challanNo)
         const toItemStock = itemStockForGrn(tx, {
           grnNo: grn.grnNo, vendorId: data.vendorId, vehicleNo: data.vehicleNo, challanNo: data.challanNo,
-          note: `${grn.grnNo} without PO · vendor challan ${data.challanNo}`, userId: createdBy,
+          note: `${grn.grnNo} without PO · vendor challan ${data.challanNo}`, userId: createdBy, nextLotNo,
         })
         for (const l of data.items) {
           if (l.itemId) {
@@ -184,7 +213,7 @@ export const grnController = {
           }
           const unit = matById.get(l.materialId!)!.unit
           const lotId = l.qtyAccepted > 0
-            ? await bookLot(tx, grn.id, createdBy, { ...l, materialId: l.materialId!, unit })
+            ? await bookLot(tx, grn.id, createdBy, nextLotNo, { ...l, materialId: l.materialId!, unit })
             : null
           await tx.insert(grItems).values({
             grId: grn.id,
@@ -260,8 +289,9 @@ export const grnController = {
           })
           .returning({ id: goodsReceipts.id, grnNo: goodsReceipts.grnNo })
 
+        const nextLotNo = await grnLotNumbers(tx, po.vendorId, receiveData.challanNo || grn.grnNo)
         const toItemStock = itemStockForGrn(tx, {
-          grnNo: grn.grnNo, vendorId: po.vendorId, vehicleNo: receiveData.vehicleNo, challanNo: receiveData.challanNo,
+          grnNo: grn.grnNo, vendorId: po.vendorId, vehicleNo: receiveData.vehicleNo, challanNo: receiveData.challanNo, nextLotNo,
           note: `${grn.grnNo} against ${poRef?.poNo ?? 'PO'}${receiveData.challanNo ? ` · vendor challan ${receiveData.challanNo}` : ''}`, userId: createdBy,
         })
 
@@ -272,7 +302,7 @@ export const grnController = {
 
           let lotId: string | null = null
           if (poLine.materialId && item.qtyAccepted > 0) {
-            lotId = await bookLot(tx, grn.id, createdBy, { ...item, materialId: poLine.materialId, unit: poLine.materialUnit ?? 'pcs' })
+            lotId = await bookLot(tx, grn.id, createdBy, nextLotNo, { ...item, materialId: poLine.materialId, unit: poLine.materialUnit ?? 'pcs' })
           } else if (poLine.itemId) {
             lotId = await toItemStock({ ...item, itemId: poLine.itemId })
           }

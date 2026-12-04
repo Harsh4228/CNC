@@ -6,7 +6,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, asc, notInArray, isNull } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { workOrders, jobCards, itemRoutings, routingOperations, operations, productionLots, productionPieces, lotTasks, jobTimeLogs, materialIssues } from '@/db/schema'
-import { generateNumber } from '@/utils/numberSequence'
+import { generateNumber, nextBatchNumber, partCodeOf } from '@/utils/numberSequence'
 import { generateJobCardQR } from '@/utils/qrcode'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
@@ -157,8 +157,8 @@ const lifecycleHandlers = {
           }
         }
 
-        // 1 lot = the whole work order, pieces 1…qty
-        const lotNo = wo.lotNo ?? await generateNumber('PRODUCTION_LOT', tx)
+        // 1 lot = the whole work order, pieces 1…qty. Batch number: <customer part code>-<count of that part's batches>-<qty>
+        const lotNo = wo.lotNo ?? await nextBatchNumber(tx, await partCodeOf(tx, wo.itemId), qty)
         // The bar's lot goes with the pieces: its heat number traces them (several lots: the first one issued)
         const [barLot] = await tx.select({ id: materialIssues.materialLotId }).from(materialIssues)
           .where(eq(materialIssues.woId, wo.id)).orderBy(asc(materialIssues.issuedAt)).limit(1)

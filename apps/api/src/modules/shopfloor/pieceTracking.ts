@@ -16,7 +16,7 @@ import {
   operations, routingOperations, items, machines, employees, type ActivityType,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
-import { generateNumber } from '@/utils/numberSequence'
+import { nextBatchNumber, partCodeOf } from '@/utils/numberSequence'
 import type { Db } from '@/modules/engineering/drawingLinks'
 import { getMachineTypeRates } from '@/modules/master/machineRates'
 import { getCostingSettings } from '@/services/costingSettings'
@@ -48,7 +48,7 @@ export interface CreateLotInput { qty: number; materialLotId?: string | null; no
 export const createLot = async (woId: string, input: CreateLotInput, createdBy: string | null) => {
   const qty = Math.floor(input.qty)
   if (qty < 1 || qty > MAX_LOT_PIECES) throw new AppError(`A lot holds 1 to ${MAX_LOT_PIECES} pieces`, 422)
-  const [wo] = await db.select({ id: workOrders.id, woNo: workOrders.woNo, qty: workOrders.qty, status: workOrders.status })
+  const [wo] = await db.select({ id: workOrders.id, woNo: workOrders.woNo, qty: workOrders.qty, status: workOrders.status, itemId: workOrders.itemId })
     .from(workOrders).where(eq(workOrders.id, woId)).limit(1)
   if (!wo) throw new AppError('Work order not found', 404)
   if (!['RELEASED', 'IN_PROGRESS'].includes(wo.status)) throw new AppError(`Lots can be added to a released work order (this one is ${wo.status})`, 400)
@@ -64,7 +64,6 @@ export const createLot = async (woId: string, input: CreateLotInput, createdBy: 
     if (!ml) throw new AppError('Material lot not found', 404)
   }
 
-  const lotNo = await generateNumber('PRODUCTION_LOT')
   return db.transaction(async (tx) => {
     // Checked again with the work order locked: a completion / cancel or another lot that committed meanwhile
     const [locked] = await tx.select({ qty: workOrders.qty, status: workOrders.status })
@@ -77,6 +76,8 @@ export const createLot = async (woId: string, input: CreateLotInput, createdBy: 
     if (qty > roomNow && !input.allowExcess) {
       throw new AppError(`The work order is for ${Number(locked.qty)} pcs and ${nowInLots} are already in lots — at most ${Math.max(roomNow, 0)} more`, 422)
     }
+    // Batch number: <customer part code>-<count of that part's batches>-<batch size>
+    const lotNo = await nextBatchNumber(tx, await partCodeOf(tx, wo.itemId), qty)
     const [lot] = await tx.insert(productionLots).values({
       lotNo, woId, qty, materialLotId: input.materialLotId ?? null, notes: input.notes ?? null, createdBy,
     }).returning()

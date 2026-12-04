@@ -35,6 +35,12 @@ const numberFormat = z.object({
 })
 export type NumberFormat = z.infer<typeof numberFormat>
 
+/** The company's own short code, put in front of every document number: GO → GO-PO-26-00001 (blank = none) */
+export const docPrefixSchema = z.object({
+  companyPrefix: z.string().trim().max(10).regex(/^[A-Za-z0-9]*$/, 'Company prefix: letters and digits only'),
+})
+export type DocPrefixRules = z.infer<typeof docPrefixSchema>
+
 export const numberingSchema = z.record(z.enum(Object.keys(NUMBERED_DOCUMENTS) as [NumberedDocument, ...NumberedDocument[]]), numberFormat.partial())
 
 export const salaryRulesSchema = z.object({
@@ -75,6 +81,7 @@ export type InvoicingRules = z.infer<typeof invoicingSchema>
 
 export const GROUPS = {
   numbering: { schema: numberingSchema, defaults: {} as z.infer<typeof numberingSchema> },
+  docPrefix: { schema: docPrefixSchema, defaults: { companyPrefix: '' } satisfies DocPrefixRules },
   salary: { schema: salaryRulesSchema, defaults: DEFAULT_SALARY_RULES },
   attendance: {
     schema: attendanceRulesSchema,
@@ -84,6 +91,8 @@ export const GROUPS = {
   invoicing: { schema: invoicingSchema, defaults: { defaultGstRate: 18, einvoiceMode: 'FILE' } satisfies InvoicingRules },
 } as const
 export type GroupKey = keyof typeof GROUPS
+/** Groups that are each company's own (its prefix): no platform default, not on the super admin's defaults screen */
+export const COMPANY_ONLY_GROUPS: ReadonlySet<GroupKey> = new Set(['docPrefix'])
 export type GroupValue<G extends GroupKey> = z.infer<(typeof GROUPS)[G]['schema']>
 export const GROUP_KEYS = Object.keys(GROUPS) as GroupKey[]
 
@@ -138,7 +147,7 @@ const mergeNumbering = (...layers: Record<string, Partial<NumberFormat> | undefi
 
 /** The rules in force for the current company */
 export const rulesOf = async <G extends GroupKey>(g: G, exec: Exec = db): Promise<GroupValue<G>> => {
-  const [platform, company] = await Promise.all([platformDefaultOf(g), companyOverrideOf(g, exec)])
+  const [platform, company] = await Promise.all([COMPANY_ONLY_GROUPS.has(g) ? {} : platformDefaultOf(g), companyOverrideOf(g, exec)])
   if (g === 'numbering') return mergeNumbering(platform as never, company as never) as GroupValue<G>
   return { ...GROUPS[g].defaults, ...platform, ...company } as GroupValue<G>
 }

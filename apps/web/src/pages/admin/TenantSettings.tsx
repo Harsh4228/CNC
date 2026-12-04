@@ -19,6 +19,7 @@ import { adminApi } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
 import { WhatsAppCard } from './WhatsAppCard'
 import { CompanyRulesCard } from './CompanyRulesCard'
+import { CountersCard } from './CountersCard'
 import { MachineConnectionCard } from './MachineConnectionCard'
 import { useAuth } from '@/hooks/useAuth'
 import { OperatorAvatarCard } from './OperatorAvatarCard'
@@ -353,6 +354,7 @@ export default function TenantSettings() {
       </Card>
 
       <CompanyRulesCard />
+      <CountersCard />
       <WhatsAppCard />
       {user?.company?.modules.includes('machine_connect') && <MachineConnectionCard />}
     </div>
