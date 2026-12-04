@@ -3,7 +3,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { ColumnDef } from '@tanstack/react-table'
-import { Factory, Send } from 'lucide-react'
+import { Factory, PackageCheck, Send } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
@@ -19,6 +19,7 @@ import { storesApi, productionApi } from '@/lib/api'
 import { formatDate, formatQty, isPieceUnit } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
 import { WoStatusBadge } from '@/components/production/board/boardUi'
+import { FinishedGoodsDialog } from '@/components/production/board/WorkOrderDialogs'
 
 type Lot = {
   id: string; lotNo: string; itemId: string; itemCode: string; itemName: string; unit: string
@@ -27,7 +28,7 @@ type Lot = {
   /** Issued from this lot to open work orders: which work order, which production lot, how many */
   inProduction: { woId: string; woNo: string; lotNo: string | null; status: string; qty: number }[]
   /** Every batch made from this lot (work orders it fed, finished ones too) */
-  batches?: { woId: string; woNo: string; batchNo: string | null; status: string; qty: number; ok: number; rejected: number; woQty: number }[]
+  batches?: { woId: string; woNo: string; batchNo: string | null; status: string; qty: number; ok: number; rejected: number; woQty: number; ready: number; inFg: number; dispatched: number; fgTotal: number }[]
 }
 type IssueForm = { woId: string; qty: string }
 
@@ -39,6 +40,8 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
   const [owner, setOwner] = useState<'ALL' | 'OWN' | 'CUSTOMER'>('ALL')
   const [issuing, setIssuing] = useState<Lot | null>(null)
   const [making, setMaking] = useState<Lot | null>(null)
+  /** A batch whose finished pieces are being moved to finished goods */
+  const [moving, setMoving] = useState<NonNullable<Lot['batches']>[number] | null>(null)
   const canPlan = usePermissions().can('production.edit')
   const canCorrect = usePermissions().can('stores.edit')
   const [correcting, setCorrecting] = useState<Lot | null>(null)
@@ -121,6 +124,19 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
                   {b.woNo} · took <b className="text-foreground">{formatQty(b.qty, r.unit)}</b> · <span className="font-semibold text-emerald-700">{b.ok} OK</span>
                   {b.rejected > 0 && <span className="font-semibold text-red-600"> · {b.rejected} rej</span>} of {b.woQty}
                 </p>
+                {/* Where the finished pieces are: ready to move (done, not in FG yet), in finished goods, dispatched */}
+                {(b.ready > 0 || b.inFg > 0 || b.dispatched > 0) && (
+                  <div className="mt-1 flex flex-wrap items-center gap-1">
+                    {b.ready > 0 && <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">{b.ready} ready to move</span>}
+                    {b.inFg > 0 && <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">{b.inFg} in finished goods</span>}
+                    {b.dispatched > 0 && <span className="rounded bg-blue-100 px-1.5 py-0.5 font-semibold text-blue-900 dark:bg-blue-950/50 dark:text-blue-200">{b.dispatched} dispatched</span>}
+                    {b.ready > 0 && canPlan && (
+                      <Button variant="outline" size="sm" className="ml-auto h-6 px-2 text-xs" onClick={(e) => { e.stopPropagation(); setMoving(b) }}>
+                        <PackageCheck className="mr-1 h-3 w-3" />Move to FG
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -181,6 +197,10 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
         searchPlaceholder="Search item or lot..."
       />
 
+      {moving && (
+        <FinishedGoodsDialog open woId={moving.woId} woNo={moving.batchNo ?? moving.woNo} available={moving.ready} moved={moving.fgTotal}
+          onClose={() => { setMoving(null); qc.invalidateQueries({ queryKey: ['item-lots'] }) }} />
+      )}
       <Modal
         open={!!issuing}
         onOpenChange={(o) => { if (!o) setIssuing(null) }}

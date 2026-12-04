@@ -24,6 +24,12 @@ import { recordItemMovement, issuedQtyForWo } from '../itemStockLedger'
 
 const OPEN_WO = ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
 
+/** For a work order aliased `w`: pieces OK at its last operation not yet moved to finished goods (same rule as Move to finished goods) */
+const READY_SQL = `greatest(0, (select count(*) from piece_operations po where po.status = 'OK' and po.job_card_id = (
+    select jc.id from job_cards jc where jc.wo_id = w.id and jc.skipped_at is null order by jc.sequence desc limit 1))
+  - (select coalesce(sum(fg.qty), 0) from finished_goods fg where fg.wo_id = w.id))`
+const FG_SQL = (status: string) => `(select coalesce(sum(fg.qty), 0) from finished_goods fg where fg.wo_id = w.id and fg.status = '${status}')`
+
 /**
  * Hands item stock from one lot to a work order (the lot and the work order are locked): same item, the owner's
  * stock for a customer's order, never more than the work order still needs or the lot holds. Used by Issue and by
@@ -311,11 +317,13 @@ export const itemStockController = {
               group by w.id having sum(ii.qty) > 0
             ) x), '[]'::json)`,
           // Every batch made from this lot (work orders it fed, finished ones too): batch no., pieces taken, OK, rejected
-          batches: sql<{ woId: string; woNo: string; batchNo: string | null; status: string; qty: number; ok: number; rejected: number; woQty: number }[]>`coalesce((
-            select json_agg(x order by x."at" desc) from (
+          batches: sql<{ woId: string; woNo: string; batchNo: string | null; status: string; qty: number; ok: number; rejected: number; woQty: number; ready: number; inFg: number; dispatched: number; fgTotal: number }[]>`coalesce((
+            select json_agg(x order by x."ready" > 0 desc, x."at" desc) from (
               select w.id as "woId", w.wo_no as "woNo", coalesce((select pl.lot_no from production_lots pl where pl.wo_id = w.id order by pl.created_at limit 1), w.lot_no) as "batchNo",
                      w.status as "status", sum(ii.qty)::float as "qty", w.qty_completed::float as "ok", w.qty_rejected::float as "rejected", w.qty::float as "woQty",
-                     min(ii.issued_at) as "at"
+                     min(ii.issued_at) as "at",
+                     ${sql.raw(READY_SQL)}::float as "ready", ${sql.raw(FG_SQL('AVAILABLE'))}::float as "inFg", ${sql.raw(FG_SQL('DISPATCHED'))}::float as "dispatched",
+                     (select coalesce(sum(fg.qty), 0) from finished_goods fg where fg.wo_id = w.id)::float as "fgTotal"
               from item_issues ii join work_orders w on w.id = ii.wo_id
               where ii.lot_id = "item_lots"."id"
               group by w.id having sum(ii.qty) > 0
@@ -345,7 +353,8 @@ export const itemStockController = {
           or ${itemLots.lotNo} ilike ${'%' + q.search + '%'})` : undefined,
       ])
       // Work orders fed from the item's lots (each once): what is in production and what came out of them
-      const fed = sql`(select w.id, w.status, w.qty_completed, w.qty_rejected, sum(ii.qty) as issued
+      const fed = sql`(select w.id, w.status, w.qty_completed, w.qty_rejected, sum(ii.qty) as issued,
+        ${sql.raw(READY_SQL)} as ready, ${sql.raw(FG_SQL('AVAILABLE'))} as in_fg, ${sql.raw(FG_SQL('DISPATCHED'))} as dispatched
         from item_issues ii join item_lots l2 on l2.id = ii.lot_id join work_orders w on w.id = ii.wo_id
         where l2.item_id = ${items.id} group by w.id)`
       const rows = await db
@@ -360,6 +369,10 @@ export const itemStockController = {
           madeOk: sql<number>`coalesce((select sum(f.qty_completed) from ${fed} f), 0)::float`,
           rejected: sql<number>`coalesce((select sum(f.qty_rejected) from ${fed} f), 0)::float`,
           workOrders: sql<number>`coalesce((select count(*) from ${fed} f where f.status not in ('COMPLETED', 'CLOSED', 'CANCELLED')), 0)::int`,
+          ready: sql<number>`coalesce((select sum(f.ready) from ${fed} f), 0)::float`,
+          readyBatches: sql<number>`coalesce((select count(*) from ${fed} f where f.ready > 0), 0)::int`,
+          inFg: sql<number>`coalesce((select sum(f.in_fg) from ${fed} f), 0)::float`,
+          dispatched: sql<number>`coalesce((select sum(f.dispatched) from ${fed} f), 0)::float`,
           lastIn: sql<Date>`max(${itemLots.createdAt})`.mapWith(itemLots.createdAt),
         })
         .from(itemLots)

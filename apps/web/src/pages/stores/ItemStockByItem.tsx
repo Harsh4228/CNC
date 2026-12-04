@@ -16,6 +16,8 @@ export interface ItemStockLine {
   itemId: string; code: string; name: string; unit: string | null; customerPartNo: string | null; drawingNo: string | null
   lots: number; openLots: number; received: number; inStore: number; inProduction: number; madeOk: number; rejected: number
   workOrders: number; owners: string | null; lastIn: string
+  /** Finished at the last operation, not yet in finished goods; in finished goods; dispatched */
+  ready: number; readyBatches: number; inFg: number; dispatched: number
 }
 
 const n = (v: number) => (Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 })
@@ -86,6 +88,9 @@ export function ItemStockByItem() {
               <StockFigure label={`In production${r.workOrders ? ` (${r.workOrders} WO)` : ''}`} value={r.inProduction} unit={r.unit} tone="amber" />
               <StockFigure label="Made OK" value={r.madeOk} unit={r.unit} tone="green" />
               <StockFigure label="Rejected" value={r.rejected} unit={r.unit} tone={r.rejected > 0 ? 'red' : 'plain'} />
+              <StockFigure label={`Ready to move${r.readyBatches ? ` (${r.readyBatches} batch${r.readyBatches === 1 ? '' : 'es'})` : ''}`} value={r.ready} unit={r.unit} tone={r.ready > 0 ? 'amber' : 'plain'} />
+              <StockFigure label="In FG" value={r.inFg} unit={r.unit} tone={r.inFg > 0 ? 'green' : 'plain'} />
+              <StockFigure label="Dispatched" value={r.dispatched} unit={r.unit} tone="plain" />
               <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
             </button>
           ))}

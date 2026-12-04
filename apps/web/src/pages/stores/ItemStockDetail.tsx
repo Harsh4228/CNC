@@ -45,12 +45,15 @@ export default function ItemStockDetail() {
         backHref="/stores/stock"
       />
       {isLoading ? <MachineLoader label="Loading…" size="sm" /> : it && (
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8">
           <Tile label="Received" value={it.received} unit={it.unit} tone="plain" note={`${it.lots} lot${it.lots === 1 ? '' : 's'}`} />
           <Tile label="In store" value={it.inStore} unit={it.unit} tone="blue" note={`${it.openLots} lot${it.openLots === 1 ? '' : 's'} with stock`} />
           <Tile label="In production" value={it.inProduction} unit={it.unit} tone="amber" note={`${it.workOrders} open work order${it.workOrders === 1 ? '' : 's'}`} />
           <Tile label="Made OK" value={it.madeOk} unit={it.unit} tone="green" />
           <Tile label="Rejected" value={it.rejected} unit={it.unit} tone={it.rejected > 0 ? 'red' : 'plain'} />
+          <Tile label="Ready to move" value={it.ready} unit={it.unit} tone={it.ready > 0 ? 'amber' : 'plain'} note={it.readyBatches ? `${it.readyBatches} batch${it.readyBatches === 1 ? '' : 'es'} — Move to FG below` : 'done, not in finished goods'} />
+          <Tile label="In finished goods" value={it.inFg} unit={it.unit} tone={it.inFg > 0 ? 'green' : 'plain'} note="ready for dispatch" />
+          <Tile label="Dispatched" value={it.dispatched} unit={it.unit} tone="plain" />
         </div>
       )}
       <h2 className="pt-2 text-sm font-semibold">Lots of this item — and the batches made from each</h2>
