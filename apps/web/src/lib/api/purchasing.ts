@@ -27,9 +27,9 @@ export const procurementApi = {
   /** The number the next save of this document gets (shown on the form; nothing used up) */
   getNextNumber: (doc: 'PURCHASE_ORDER' | 'GRN' | 'PURCHASE_RFQ' | 'DEBIT_NOTE'): Promise<{ next: string }> =>
     api.get('/procurement/next-number', { params: { doc } }).then((r) => r.data),
-  /** The lot numbers a receipt on this vendor's challan will make: first … last */
-  getLotPreview: (vendorId: string, challanNo: string | undefined, lines: number): Promise<{ first: string; last: string }> =>
-    api.get('/procurement/grn/lot-preview', { params: { vendorId, challanNo: challanNo || undefined, lines } }).then((r) => r.data),
+  /** The lot numbers a receipt on this vendor's challan will make, one per accepted quantity: LPI4521-001-100 … */
+  getLotPreview: (vendorId: string, challanNo: string, qtys: number[]): Promise<{ lots: string[] }> =>
+    api.get('/procurement/grn/lot-preview', { params: { vendorId, challanNo, qtys: qtys.join(',') } }).then((r) => r.data),
   getPurchaseOrder: (id: string) =>
     api.get(`/procurement/purchase-orders/${id}`).then((r) => r.data),
   createPurchaseOrder: (data: unknown) =>

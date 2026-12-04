@@ -99,7 +99,7 @@ export default function DirectReceiptForm() {
       <div className="space-y-6">
         {/* The GRN number and lot numbers this receipt will get (accepted = received − rejected) */}
         <ReceiptNumbersPreview vendorId={watch('vendorId')} challanNo={watch('challanNo')}
-          lots={(lines ?? []).filter((l) => (l.kind === 'ITEM' ? l.itemId : l.materialId) && Number(l.qtyReceived || 0) - Number(l.qtyRejected || 0) > 0).length} />
+          qtys={(lines ?? []).filter((l) => (l.kind === 'ITEM' ? l.itemId : l.materialId)).map((l) => Number(l.qtyReceived || 0) - Number(l.qtyRejected || 0))} />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormField label="Vendor" required error={errors.vendorId?.message}>
             <Controller

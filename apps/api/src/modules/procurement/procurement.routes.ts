@@ -31,8 +31,8 @@ router.get('/next-number', editors, validate({ query: nextNumberQuery }), async 
 })
 router.get('/grn/lot-preview', editors, validate({ query: lotPreviewQuery }), async (req, res, next) => {
   try {
-    const q = req.query as unknown as { vendorId: string; challanNo?: string; lines: number }
-    success(res, await grnLotPreview(q.vendorId, q.challanNo ?? await peekNumber('GRN'), q.lines))
+    const q = req.query as unknown as { vendorId: string; challanNo: string; qtys: number[] }
+    success(res, await grnLotPreview(q.vendorId, q.challanNo, q.qtys))
   } catch (err) { next(err) }
 })
 

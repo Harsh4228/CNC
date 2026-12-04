@@ -286,7 +286,8 @@ describe('shared validators (utils/validation.ts)', () => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 describe('procurement / stores validators', () => {
-  const line = (l: Record<string, unknown>) => ({ items: [{ poItemId: UUID, ...l }] })
+  // A PO receipt needs the vendor's challan number (it names the lots)
+  const line = (l: Record<string, unknown>) => ({ challanNo: 'DC-1', items: [{ poItemId: UUID, ...l }] })
 
   test('GRN: accepted defaults to received − rejected', () => {
     const r = receivePoSchema.parse(line({ qtyReceived: '10', qtyRejected: '2' }))
@@ -316,5 +317,11 @@ describe('procurement / stores validators', () => {
 
   test('material return needs a positive qty', () => {
     expect(returnMaterialSchema.safeParse({ materialLotId: UUID, materialId: UUID, qtyReturned: 0, notes: 'x' }).success).toBe(false)
+  })
+})
+
+describe('PO receipt challan', () => {
+  test('a PO receipt without the challan number is refused (the lots are named after it)', () => {
+    expect(receivePoSchema.safeParse({ items: [{ poItemId: UUID, qtyReceived: '10' }] }).success).toBe(false)
   })
 })

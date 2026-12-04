@@ -499,8 +499,8 @@ export default function PurchaseOrderDetail() {
           <>
             <Button variant="outline" onClick={() => { setReceiveOpen(false); resetRcv() }}>Cancel</Button>
             <Button
-              onClick={submitRcv((d) => receiveMutation.mutate(d))}
-              disabled={receiveMutation.isPending}
+              onClick={submitRcv((d) => receiveMutation.mutate(d), () => toast({ title: 'Enter the vendor challan no.', description: 'The lot numbers are made from it.', variant: 'destructive' }))}
+              disabled={receiveMutation.isPending || !watchRcv('challanNo')?.trim()}
             >
               {receiveMutation.isPending ? 'Creating GRN...' : 'Create GRN'}
             </Button>
@@ -509,10 +509,10 @@ export default function PurchaseOrderDetail() {
       >
         <div className="space-y-4">
           <ReceiptNumbersPreview vendorId={po.vendorId} challanNo={watchRcv('challanNo')}
-            lots={(rcvItems ?? []).filter((i) => Number(i.qtyAccepted || i.qtyReceived) > 0).length} />
+            qtys={(rcvItems ?? []).map((i) => Number(i.qtyAccepted || i.qtyReceived) || 0)} />
           <div className="grid grid-cols-2 gap-3">
-            <FormField label="Vendor Challan No." hint="Goes into the lot numbers: L-<vendor prefix>-<challan>-001">
-              <Input {...regRcv('challanNo')} placeholder="DC-12345" className="font-mono" />
+            <FormField label="Vendor Challan No." required hint="Names the lots: L<vendor prefix><challan>-001-<qty>">
+              <Input {...regRcv('challanNo', { required: true })} placeholder="DC-12345" className="font-mono" aria-required />
             </FormField>
             <FormField label="Vehicle No.">
               <Input {...regRcv('vehicleNo')} placeholder="GJ-01-AB-1234" className="font-mono" />

@@ -1,7 +1,7 @@
 // Run: bun test   (from apps/api) — company prefix on document numbers, GRN lot numbers, counter names (no database)
 import { test, expect } from 'bun:test'
 import { formatNumber, gstNumberProblem } from '../src/utils/documentNumber'
-import { grnLotBase } from '../src/modules/procurement/controllers/grn.controller'
+import { grnLotBase, grnLotNo, lotQtyText } from '../src/modules/procurement/controllers/grn.controller'
 import { describeCounter } from '../src/modules/admin/counters'
 
 const PO = { prefix: 'PO', year: 'YY' as const, separator: '-' as const, padLength: 5, resetEachYear: false }
@@ -18,10 +18,13 @@ test('the company prefix counts toward the 16 characters of a GST invoice', () =
   expect(gstNumberProblem(INV, 'GLOBEX')).not.toBeNull()    // GLOBEX-INV-26-99999 = 19
 })
 
-test('GRN lot base: L-<vendor prefix>-<challan>-, spaces and odd characters dropped', () => {
-  expect(grnLotBase('TATA', '4521')).toBe('L-TATA-4521-')
-  expect(grnLotBase('TATA', ' CH 45/21 ')).toBe('L-TATA-CH45/21-')
-  expect(grnLotBase('', '')).toBe('L-V-0-')
+test('GRN lot number: L<vendor prefix><challan>-<count>-<qty>, spaces and odd characters dropped', () => {
+  expect(grnLotBase('PI', '4521')).toBe('LPI4521-')
+  expect(grnLotBase('PI', ' DC 45/21 ')).toBe('LPIDC45/21-')
+  expect(grnLotBase('', '')).toBe('LV0-')
+  expect(grnLotNo('LPI4521-', 1, 100)).toBe('LPI4521-001-100')
+  expect(grnLotNo('LPI4521-', 12, '12.5')).toBe('LPI4521-012-12.5')
+  expect(lotQtyText('40.000')).toBe('40')
 })
 
 test('counters are named and grouped', () => {

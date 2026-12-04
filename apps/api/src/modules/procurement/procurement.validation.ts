@@ -88,7 +88,8 @@ const receiveLine = z.object({ poItemId: uuid, ...lineFields }).transform(withSp
 
 export const receivePoSchema = z.object({
   vehicleNo: optText(50),
-  challanNo: optText(100),
+  // Required: it names the lots (L<vendor prefix><challan>-001-<qty>)
+  challanNo: z.string().trim().min(1, 'Challan number is required').max(100),
   notes: optText(5000),
   items: z.array(receiveLine).min(1, 'At least one line is required').max(500)
     .refine(items => items.some(i => i.qtyReceived > 0), 'Enter a received quantity for at least one line')
@@ -159,9 +160,9 @@ export type CreateDebitNote = z.infer<typeof createDebitNoteSchema>
 export const nextNumberQuery = z.object({ doc: z.enum(['PURCHASE_ORDER', 'GRN', 'PURCHASE_RFQ', 'DEBIT_NOTE']) }).strict()
 export const lotPreviewQuery = z.object({
   vendorId: uuid,
-  /** The vendor's challan; blank → the GRN number stands in (shown as the next GRN number) */
-  challanNo: z.preprocess(v => (isBlank(v) ? undefined : v), z.string().trim().max(100).optional()),
-  lines: z.coerce.number().int().min(1).max(500).default(1),
+  challanNo: z.string().trim().min(1).max(100),
+  /** Accepted quantity of each line that makes a lot, comma separated: "100,40" */
+  qtys: z.string().trim().max(5000).transform(s => s.split(',').map(Number).filter(n => Number.isFinite(n) && n > 0).slice(0, 500)),
 }).strict()
 
 // ── Purchase RFQs ────────────────────────────────────────────────────────────
