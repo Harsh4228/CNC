@@ -1,8 +1,9 @@
 // A printed challan in the shop's own paper layout (the "Jobwork In Issue" challan the company uses): logo and company
 // on top, a ruled box with the title and copy name, M/s. party with GSTIN on the left, challan no. / date / transport
 // on the right, Sr. · Product Name · Quantity · Rate · Amount with full-height column rules, Grand Total, rupees in
-// words, our GSTIN, note, terms and "For, <company> (Authorised Signatory)". Prints one page per copy (Original,
-// Duplicate…). Used by the goods receipt note; other challans can take it as they are moved to the same look.
+// words, our GSTIN, note, terms and "For, <company> (Authorised Signatory)". Prints one page, marked with the copy
+// chosen above it (Original, Duplicate…). Used by the goods receipt note; other challans can take it as they are moved to the same look.
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Printer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -22,7 +23,7 @@ export interface ChallanLine {
 
 export interface ChallanPrintProps {
   title: string
-  /** One page each: e.g. ['Original', 'Duplicate'] */
+  /** The copy names to choose from (e.g. ['Original', 'Duplicate']): one page is printed, with the chosen name */
   copies: string[]
   company: { name: string | null; address: string | null; email: string | null; phone?: string | null; gstNumber: string | null; logoUrl?: string | null; printLogoUrl?: string | null }
   party: { name: string; address: string | null; gstin: string | null; /** Small, under the GSTIN: the party's own challan no. */ reference?: string | null }
@@ -161,16 +162,24 @@ function Page({ p, copy }: { p: ChallanPrintProps; copy: string }) {
 
 export function ChallanPrint(p: ChallanPrintProps) {
   const navigate = useNavigate()
+  // One page: the copy name printed at the top right
+  const [copy, setCopy] = useState(p.copies[0] ?? '')
   return (
     <div className="min-h-screen bg-slate-100 py-6 print:bg-white print:py-0">
-      <style>{'@page { size: A4; margin: 8mm; } @media print { .no-print { display: none !important; } .challan-copy { break-after: page; } .challan-copy:last-child { break-after: auto; } }'}</style>
-      <div className="no-print mx-auto mb-4 flex max-w-[200mm] justify-between gap-2 px-4">
+      <style>{'@page { size: A4; margin: 8mm; } @media print { .no-print { display: none !important; } }'}</style>
+      <div className="no-print mx-auto mb-4 flex max-w-[200mm] flex-wrap items-center justify-between gap-2 px-4">
         <Button variant="outline" onClick={() => navigate(p.backTo)}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
+        {p.copies.length > 1 && (
+          <div className="flex rounded-md border bg-white p-0.5 text-sm" role="group" aria-label="Which copy">
+            {p.copies.map((c) => (
+              <button key={c} type="button" aria-pressed={copy === c} onClick={() => setCopy(c)}
+                className={`rounded px-3 py-1 ${copy === c ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}>{c}</button>
+            ))}
+          </div>
+        )}
         <Button onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Print / Save PDF</Button>
       </div>
-      <div className="space-y-6 print:space-y-0">
-        {p.copies.map((c) => <div key={c} className="challan-copy bg-white p-4 shadow print:p-0 print:shadow-none"><Page p={p} copy={c} /></div>)}
-      </div>
+      <div className="bg-white p-4 shadow print:p-0 print:shadow-none"><Page p={p} copy={copy} /></div>
     </div>
   )
 }
