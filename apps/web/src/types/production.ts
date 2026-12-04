@@ -181,7 +181,8 @@ export interface WorkOrderBoard {
   mode: WoMode
   lots: ProductionLot[]
   operations: BoardOperation[]
-  pieces: { total: number; ok: number; rejected: number; open: number }
+  /** returned = sent back to the customer part-way (return challan) */
+  pieces: { total: number; ok: number; rejected: number; returned: number; open: number }
   /** Pieces OK at the last operation already moved / still available for finished goods (null = legacy) */
   finishedGoods: { moved: number; available: number } | null
 }

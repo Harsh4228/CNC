@@ -99,8 +99,9 @@ export function OperationsBoard({ woId, operations, woStatus, canEdit }: { woId:
       <DropdownMenuItem key="split" disabled={notStarted < 1 || t.plannedQty < 2} onClick={() => open('split', t)}><Scissors className="mr-2 h-4 w-4" />Split…</DropdownMenuItem>,
       <DropdownMenuItem key="move" disabled={!sibs.length || notStarted < 1} onClick={() => open('move', t)}><MoveRight className="mr-2 h-4 w-4" />Move pieces to another task…</DropdownMenuItem>,
       <DropdownMenuItem key="merge" disabled={!sibs.length} onClick={() => open('merge', t)}><GitMerge className="mr-2 h-4 w-4" />Merge another task into this…</DropdownMenuItem>,
-      t.isExternal && <DropdownMenuSeparator key="sep-ext" />,
-      t.isExternal && <DropdownMenuItem key="send" disabled={t.readyQty < 1 && t.qtyRework < 1} onClick={() => open('send', t)}><Truck className="mr-2 h-4 w-4" />Send to vendor…</DropdownMenuItem>,
+      <DropdownMenuSeparator key="sep-ext" />,
+      // An in-house step can go outside this time too (some or all of its ready pieces): the routing stays as it is
+      <DropdownMenuItem key="send" disabled={t.readyQty < 1 && t.qtyRework < 1} onClick={() => open('send', t)}><Truck className="mr-2 h-4 w-4" />{t.isExternal ? 'Send to vendor…' : 'Send outside (vendor)…'}</DropdownMenuItem>,
       t.isExternal && <DropdownMenuItem key="receive" disabled={t.atVendorQty < 1} onClick={() => open('receive', t)}><PackageOpen className="mr-2 h-4 w-4" />Receive from vendor…</DropdownMenuItem>,
       onMachine && ['PENDING', 'REQUESTED', 'REJECTED'].includes(t.firstOffStatus) && <DropdownMenuSeparator key="sep-fo" />,
       onMachine && ['PENDING', 'REQUESTED', 'REJECTED'].includes(t.firstOffStatus) && (

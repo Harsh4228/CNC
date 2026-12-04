@@ -45,7 +45,7 @@ export const ageAtVendor = (challanDate: Date, now: Date) => {
 }
 
 /** Taxable value per piece for the challan: the order's rate, else the last invoiced rate, else 0 */
-const valuePerPiece = async (tx: Db, woId: string, itemId: string) => {
+export const valuePerPiece = async (tx: Db, woId: string, itemId: string) => {
   const [wo] = await tx.select({ price: soItems.unitPrice }).from(workOrders)
     .leftJoin(soItems, eq(workOrders.soItemId, soItems.id)).where(eq(workOrders.id, woId)).limit(1)
   if (wo?.price && Number(wo.price) > 0) return Number(wo.price)

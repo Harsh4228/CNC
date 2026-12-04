@@ -58,7 +58,7 @@ const syncFinishedPieces = async (tx: Db, woId: string) => {
 
 /** Pieces the route still has to carry: not rejected or scrapped */
 const livePieces = (tx: Db, lotId: string) => tx.select({ id: productionPieces.id }).from(productionPieces)
-  .where(and(eq(productionPieces.lotId, lotId), notInArray(productionPieces.status, ['REJECTED', 'SCRAPPED'])))
+  .where(and(eq(productionPieces.lotId, lotId), notInArray(productionPieces.status, ['REJECTED', 'SCRAPPED', 'RETURNED'])))
   .orderBy(asc(productionPieces.pieceNo))
 
 /** Pieces already started at any of these operations (only pieces still carried by the route count) */
@@ -67,7 +67,7 @@ const startedAt = async (tx: Db, jobCardIds: string[]) => {
   const [r] = await tx.select({ n: sql<number>`count(*)::int` }).from(pieceOperations)
     .innerJoin(productionPieces, eq(pieceOperations.pieceId, productionPieces.id))
     .where(and(inArray(pieceOperations.jobCardId, jobCardIds), notInArray(pieceOperations.status, ['QUEUED']),
-      notInArray(productionPieces.status, ['REJECTED', 'SCRAPPED'])))
+      notInArray(productionPieces.status, ['REJECTED', 'SCRAPPED', 'RETURNED'])))
   return Number(r?.n ?? 0)
 }
 

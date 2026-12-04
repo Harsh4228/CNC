@@ -23,9 +23,11 @@ import { machines, employees, shifts, vendors } from './master.schema'
 import { inspections, paramResultEnum } from './quality.schema'
 import { drawingDimensions } from './engineering.schema'
 import { users } from './auth.schema'
+import { materialReturns } from './materialReturn.schema'
 
 export const productionLotStatusEnum = pgEnum('production_lot_status', ['OPEN', 'IN_PROCESS', 'COMPLETED', 'ON_HOLD'])
-export const pieceStatusTrackEnum = pgEnum('piece_track_status', ['IN_PROCESS', 'OK', 'REJECTED', 'REWORK', 'SCRAPPED'])
+/** RETURNED = sent back to the customer as it was (material_returns), out of production */
+export const pieceStatusTrackEnum = pgEnum('piece_track_status', ['IN_PROCESS', 'OK', 'REJECTED', 'REWORK', 'SCRAPPED', 'RETURNED'])
 /** QUEUED = in a task, not started; AT_VENDOR = outsourced, sent */
 export const pieceOpStatusEnum = pgEnum('piece_op_status', ['IN_PROCESS', 'OK', 'REJECTED', 'REWORK', 'QUEUED', 'AT_VENDOR'])
 /** OPEN = no machine yet */
@@ -72,6 +74,8 @@ export const productionPieces = pgTable('production_pieces', {
   /** Summary of its measurements: OK, NG, or null when none recorded */
   inspectionResult: varchar('inspection_result', { length: 10 }),
   rejectReason: varchar('reject_reason', { length: 100 }),
+  /** The return challan it went back to the customer on (status RETURNED) */
+  returnId: uuid('return_id').references(() => materialReturns.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 }, (t) => ({
   lotPieceUq: uniqueIndex('production_pieces_lot_piece_uq').on(t.lotId, t.pieceNo),

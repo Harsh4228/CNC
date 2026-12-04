@@ -13,7 +13,8 @@ export interface FinishedGood {
   qty: number | string
   inspectionId?: string
   storageLocation?: string
-  status: 'AVAILABLE' | 'ON_HOLD' | 'DISPATCHED' | 'SCRAPPED'
+  /** RETURNED = finished pieces sent back to the customer on a return challan */
+  status: 'AVAILABLE' | 'ON_HOLD' | 'DISPATCHED' | 'SCRAPPED' | 'RETURNED'
   receivedAt: string
 }
 

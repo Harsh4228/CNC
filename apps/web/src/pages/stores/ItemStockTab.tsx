@@ -3,7 +3,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { ColumnDef } from '@tanstack/react-table'
-import { Factory, PackageCheck, Send } from 'lucide-react'
+import { Factory, PackageCheck, Send, Undo2 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
@@ -20,6 +20,7 @@ import { formatDate, formatQty, isPieceUnit } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
 import { WoStatusBadge } from '@/components/production/board/boardUi'
 import { FinishedGoodsDialog } from '@/components/production/board/WorkOrderDialogs'
+import { ReturnHeaderFields, emptyReturnHeader, returnHeaderBody, type ReturnHeaderState } from '@/components/production/board/ReturnToCustomerDialog'
 
 type Lot = {
   id: string; lotNo: string; itemId: string; itemCode: string; itemName: string; unit: string
@@ -28,7 +29,7 @@ type Lot = {
   /** Issued from this lot to open work orders: which work order, which production lot, how many */
   inProduction: { woId: string; woNo: string; lotNo: string | null; status: string; qty: number }[]
   /** Every batch made from this lot (work orders it fed, finished ones too) */
-  batches?: { woId: string; woNo: string; batchNo: string | null; status: string; qty: number; ok: number; rejected: number; woQty: number; ready: number; inFg: number; dispatched: number; fgTotal: number }[]
+  batches?: { woId: string; woNo: string; batchNo: string | null; status: string; qty: number; ok: number; rejected: number; woQty: number; ready: number; inFg: number; dispatched: number; fgTotal: number; returned: number }[]
 }
 type IssueForm = { woId: string; qty: string }
 
@@ -37,11 +38,26 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
   const tableQuery = useTableQuery(itemId ? 'pages-stores-item-lots-of-item' : 'pages-stores-item-stock-tab')
 
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const [owner, setOwner] = useState<'ALL' | 'OWN' | 'CUSTOMER'>('ALL')
   const [issuing, setIssuing] = useState<Lot | null>(null)
   const [making, setMaking] = useState<Lot | null>(null)
   /** A batch whose finished pieces are being moved to finished goods */
   const [moving, setMoving] = useState<NonNullable<Lot['batches']>[number] | null>(null)
+  /** A customer's lot going back to the customer unworked (return challan) */
+  const [returning, setReturning] = useState<Lot | null>(null)
+  const [returnQty, setReturnQty] = useState('')
+  const [returnHead, setReturnHead] = useState<ReturnHeaderState>(emptyReturnHeader)
+  const sendBack = useMutation({
+    mutationFn: () => storesApi.returnLotToCustomer(returning!.id, { ...returnHeaderBody(returnHead), qty: Number(returnQty) }),
+    onSuccess: (r: { returnNo: string; qty: number; lotNo: string; id: string }) => {
+      for (const k of ['item-lots', 'item-stock-ledger', 'material-returns', 'customer-item-ledger']) qc.invalidateQueries({ queryKey: [k] })
+      toast({ title: `${r.qty} of ${r.lotNo} go back on ${r.returnNo}`, description: 'Opening the return challan to print.' })
+      setReturning(null)
+      navigate(`/production/material-returns/${r.id}/print`)
+    },
+    onError: (e: unknown) => toast({ title: 'Could not make the return challan', description: apiMessage(e), variant: 'destructive' }),
+  })
   const canPlan = usePermissions().can('production.edit')
   const canCorrect = usePermissions().can('stores.edit')
   const [correcting, setCorrecting] = useState<Lot | null>(null)
@@ -125,11 +141,12 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
                   {b.rejected > 0 && <span className="font-semibold text-red-600"> · {b.rejected} rej</span>} of {b.woQty}
                 </p>
                 {/* Where the finished pieces are: ready to move (done, not in FG yet), in finished goods, dispatched */}
-                {(b.ready > 0 || b.inFg > 0 || b.dispatched > 0) && (
+                {(b.ready > 0 || b.inFg > 0 || b.dispatched > 0 || b.returned > 0) && (
                   <div className="mt-1 flex flex-wrap items-center gap-1">
                     {b.ready > 0 && <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">{b.ready} ready to move</span>}
                     {b.inFg > 0 && <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">{b.inFg} in finished goods</span>}
                     {b.dispatched > 0 && <span className="rounded bg-blue-100 px-1.5 py-0.5 font-semibold text-blue-900 dark:bg-blue-950/50 dark:text-blue-200">{b.dispatched} dispatched</span>}
+                    {b.returned > 0 && <span className="rounded bg-violet-100 px-1.5 py-0.5 font-semibold text-violet-900 dark:bg-violet-950/50 dark:text-violet-200">{b.returned} returned to customer</span>}
                     {b.ready > 0 && canPlan && (
                       <Button variant="outline" size="sm" className="ml-auto h-6 px-2 text-xs" onClick={(e) => { e.stopPropagation(); setMoving(b) }}>
                         <PackageCheck className="mr-1 h-3 w-3" />Move to FG
@@ -168,6 +185,12 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
               <Factory className="mr-1 h-3 w-3" />Make work order
             </Button>
           ) : null}
+          {canCorrect && r.ownerType === 'CUSTOMER' && (
+            <Button variant="outline" size="sm" disabled={r.status !== 'AVAILABLE' || Number(r.qtyAvailable) <= 0}
+              onClick={() => { setReturnQty(''); setReturnHead(emptyReturnHeader()); setReturning(r) }}>
+              <Undo2 className="mr-1 h-3 w-3" />Return to customer
+            </Button>
+          )}
           {canCorrect && <Button variant="ghost" size="sm" onClick={() => { setDelta(''); setReason(''); setCorrecting(r) }}>Correct</Button>}
         </div>
       ),
@@ -197,6 +220,28 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
         searchPlaceholder="Search item or lot..."
       />
 
+      <Modal
+        open={!!returning}
+        onOpenChange={(o) => { if (!o) setReturning(null) }}
+        title="Return to customer (unworked)"
+        description={returning ? `${returning.itemCode} · Lot ${returning.lotNo} · ${returning.customerName ?? ''} · Available ${formatQty(returning.qtyAvailable, returning.unit)}` : ''}
+        footer={<>
+          <Button variant="outline" onClick={() => setReturning(null)}>Cancel</Button>
+          <Button onClick={() => sendBack.mutate()} disabled={sendBack.isPending || !(Number(returnQty) > 0) || Number(returnQty) > Number(returning?.qtyAvailable ?? 0) || returnHead.reason.trim().length < 3}>
+            {sendBack.isPending ? 'Saving…' : 'Make return challan'}
+          </Button>
+        </>}
+      >
+        <div className="space-y-4">
+          <FormField label="Quantity going back" required hint="Pieces already issued to a work order go back from the work order (Return to customer there)">
+            <div className="flex gap-2">
+              <Input type="number" min={0} max={Number(returning?.qtyAvailable ?? 0)} value={returnQty} onChange={(e) => setReturnQty(e.target.value)} className="h-10 w-40 text-lg font-semibold" />
+              <Button type="button" variant="ghost" onClick={() => setReturnQty(String(Number(returning?.qtyAvailable ?? 0)))}>All</Button>
+            </div>
+          </FormField>
+          <ReturnHeaderFields value={returnHead} onChange={setReturnHead} />
+        </div>
+      </Modal>
       {moving && (
         <FinishedGoodsDialog open woId={moving.woId} woNo={moving.batchNo ?? moving.woNo} available={moving.ready} moved={moving.fgTotal}
           onClose={() => { setMoving(null); qc.invalidateQueries({ queryKey: ['item-lots'] }) }} />

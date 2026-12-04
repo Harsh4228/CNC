@@ -172,6 +172,7 @@ const pieceTotals = async (woId: string) => {
       total: sql<number>`count(*)::int`,
       ok: sql<number>`count(*) FILTER (WHERE ${productionPieces.status} = 'OK')::int`,
       rejected: sql<number>`count(*) FILTER (WHERE ${productionPieces.status} IN ('REJECTED', 'SCRAPPED'))::int`,
+      returned: sql<number>`count(*) FILTER (WHERE ${productionPieces.status} = 'RETURNED')::int`,
     })
     .from(productionPieces)
     .innerJoin(productionLots, eq(productionPieces.lotId, productionLots.id))
@@ -179,7 +180,9 @@ const pieceTotals = async (woId: string) => {
   const total = Number(p?.total ?? 0)
   const ok = Number(p?.ok ?? 0)
   const rejected = Number(p?.rejected ?? 0)
-  return { total, ok, rejected, open: Math.max(0, total - ok - rejected) }
+  /** Sent back to the customer part-way (return challan) */
+  const returned = Number(p?.returned ?? 0)
+  return { total, ok, rejected, returned, open: Math.max(0, total - ok - rejected - returned) }
 }
 
 /** Board: per operation (stepper order) its totals and task cards. Legacy work orders: job-card totals, no tasks. */

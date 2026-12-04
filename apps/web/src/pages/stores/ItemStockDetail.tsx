@@ -53,7 +53,7 @@ export default function ItemStockDetail() {
           <Tile label="Rejected" value={it.rejected} unit={it.unit} tone={it.rejected > 0 ? 'red' : 'plain'} />
           <Tile label="Ready to move" value={it.ready} unit={it.unit} tone={it.ready > 0 ? 'amber' : 'plain'} note={it.readyBatches ? `${it.readyBatches} batch${it.readyBatches === 1 ? '' : 'es'} — Move to FG below` : 'done, not in finished goods'} />
           <Tile label="In finished goods" value={it.inFg} unit={it.unit} tone={it.inFg > 0 ? 'green' : 'plain'} note="ready for dispatch" />
-          <Tile label="Dispatched" value={it.dispatched} unit={it.unit} tone="plain" />
+          <Tile label="Dispatched" value={it.dispatched} unit={it.unit} tone="plain" note={it.returned ? `${it.returned} returned to customer` : undefined} />
         </div>
       )}
       <h2 className="pt-2 text-sm font-semibold">Lots of this item — and the batches made from each</h2>

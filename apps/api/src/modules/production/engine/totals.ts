@@ -22,7 +22,7 @@ export const recomputeWorkOrder = async (tx: Db, woId: string) => {
   const now = new Date()
   await tx.execute(sql`
     UPDATE lot_tasks t SET (planned_qty, qty_ok, qty_rejected, qty_rework) = (
-      SELECT count(*) FILTER (WHERE NOT (po.status = 'QUEUED' AND pp.status IN ('REJECTED', 'SCRAPPED')))::int,
+      SELECT count(*) FILTER (WHERE NOT (po.status = 'QUEUED' AND pp.status IN ('REJECTED', 'SCRAPPED', 'RETURNED')))::int,
              count(*) FILTER (WHERE po.status = 'OK')::int,
              count(*) FILTER (WHERE po.status = 'REJECTED')::int,
              count(*) FILTER (WHERE po.status = 'REWORK')::int
@@ -41,8 +41,10 @@ export const recomputeWorkOrder = async (tx: Db, woId: string) => {
     .innerJoin(productionLots, eq(productionPieces.lotId, productionLots.id))
     .where(eq(productionLots.woId, woId))
   const [okLast] = lastId
+    // Pieces sent back to the customer are not made pieces of this order any more
     ? await tx.select({ n: sql<number>`count(*)::int` }).from(pieceOperations)
-      .where(and(eq(pieceOperations.jobCardId, lastId), eq(pieceOperations.status, 'OK')))
+      .innerJoin(productionPieces, eq(pieceOperations.pieceId, productionPieces.id))
+      .where(and(eq(pieceOperations.jobCardId, lastId), eq(pieceOperations.status, 'OK'), ne(productionPieces.status, 'RETURNED')))
     : [{ n: 0 }]
   const [started] = await tx.select({ n: sql<number>`count(*)::int` }).from(lotTasks)
     .where(and(eq(lotTasks.woId, woId), isNotNull(lotTasks.startedAt)))
@@ -268,7 +270,7 @@ export const finishedGoodsRoom = async (tx: Db, woId: string) => {
     ? await tx.select({ lotId: productionPieces.lotId, n: sql<number>`count(*)::int` })
       .from(pieceOperations)
       .innerJoin(productionPieces, eq(pieceOperations.pieceId, productionPieces.id))
-      .where(and(eq(pieceOperations.jobCardId, lastId), eq(pieceOperations.status, 'OK')))
+      .where(and(eq(pieceOperations.jobCardId, lastId), eq(pieceOperations.status, 'OK'), ne(productionPieces.status, 'RETURNED')))
       .groupBy(productionPieces.lotId)
     : []
   const moved = await tx.select({ lotNo: finishedGoods.lotNo, qty: sql<string>`coalesce(sum(${finishedGoods.qty}), 0)` })
@@ -333,7 +335,7 @@ export const assertSameOperation = (a: Task, b: Task) => {
 export const cancelIfEmpty = async (tx: Db, task: Task) => {
   const [{ n, live }] = await tx.select({
     n: count(),
-    live: sql<number>`count(*) FILTER (WHERE NOT (${pieceOperations.status} = 'QUEUED' AND ${productionPieces.status} IN ('REJECTED', 'SCRAPPED')))::int`,
+    live: sql<number>`count(*) FILTER (WHERE NOT (${pieceOperations.status} = 'QUEUED' AND ${productionPieces.status} IN ('REJECTED', 'SCRAPPED', 'RETURNED')))::int`,
   }).from(pieceOperations)
     .innerJoin(productionPieces, eq(pieceOperations.pieceId, productionPieces.id))
     .where(eq(pieceOperations.taskId, task.id))

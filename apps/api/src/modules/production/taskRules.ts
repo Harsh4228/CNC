@@ -2,7 +2,7 @@
 // tests/taskRules.test.ts. The services load the rows; these decide what they mean.
 
 export type PieceOpStatus = 'QUEUED' | 'IN_PROCESS' | 'OK' | 'REJECTED' | 'REWORK' | 'AT_VENDOR'
-export type PieceTrackStatus = 'IN_PROCESS' | 'OK' | 'REJECTED' | 'REWORK' | 'SCRAPPED'
+export type PieceTrackStatus = 'IN_PROCESS' | 'OK' | 'REJECTED' | 'REWORK' | 'SCRAPPED' | 'RETURNED'
 export type FirstOffStatus = 'NOT_REQUIRED' | 'PENDING' | 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'OVERRIDDEN' | 'REUSED'
 export type TaskStatus = 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'PAUSED' | 'DONE' | 'CANCELLED'
 
@@ -24,7 +24,8 @@ export interface PieceAtOperation {
   hasPrev: boolean
 }
 
-const DEAD: PieceTrackStatus[] = ['REJECTED', 'SCRAPPED']
+/** Out of production: rejected / scrapped, or sent back to the customer as it was */
+const DEAD: PieceTrackStatus[] = ['REJECTED', 'SCRAPPED', 'RETURNED']
 
 export const classifyPiece = (p: PieceAtOperation): TaskPieceState => {
   if (p.opStatus !== 'QUEUED') return p.opStatus

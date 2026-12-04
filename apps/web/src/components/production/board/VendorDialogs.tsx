@@ -42,8 +42,8 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
     mutationFn: () => productionApi.sendTaskToVendor(task!.id, {
       pieceIds: [...picked], vendorId: vendorId || null, challanNo: challanNo.trim() || undefined, expectedReturn: expectedReturn || null,
     }),
-    onSuccess: (r: { sent?: number; vendor?: { name?: string }; challanNo?: string }) => {
-      toast({ title: `${r?.sent ?? picked.size} pcs sent${r?.vendor?.name ? ` to ${r.vendor.name}` : ''}`, description: `Job-work challan ${r?.challanNo ?? challanNo.trim()} — print it from Production → Job work` })
+    onSuccess: (r: { sent?: number; vendor?: { name?: string }; challanNo?: string; outsourcedFrom?: string | null }) => {
+      toast({ title: `${r?.sent ?? picked.size} pcs sent${r?.vendor?.name ? ` to ${r.vendor.name}` : ''}`, description: `Job-work challan ${r?.challanNo ?? challanNo.trim()} — print it from Production → Job work${r?.outsourcedFrom ? `. The rest stays on ${r.outsourcedFrom}` : ''}` })
       refresh()
       onClose()
     },
@@ -52,7 +52,7 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
 
   return (
     <Modal open={!!task} onOpenChange={(o) => { if (!o) onClose() }} size="lg" title={`Send to vendor — ${task?.taskNo ?? ''}`}
-      description={task ? `Op ${task.sequence}${task.operationName ? ` · ${task.operationName}` : ''}. Pieces must be OK at the previous operation to be sent.` : undefined}
+      description={task ? `Op ${task.sequence}${task.operationName ? ` · ${task.operationName}` : ''}. Pieces must be OK at the previous operation to be sent.${task.isExternal ? '' : ' This step is in-house: the pieces you pick are done outside this time (a job-work challan goes with them) and the rest stays here. The routing is not changed.'}` : undefined}
       footer={<>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
         <Button onClick={() => send.mutate()} disabled={send.isPending || !picked.size || !vendorId}>

@@ -18,6 +18,8 @@ export interface ItemStockLine {
   workOrders: number; owners: string | null; lastIn: string
   /** Finished at the last operation, not yet in finished goods; in finished goods; dispatched */
   ready: number; readyBatches: number; inFg: number; dispatched: number
+  /** Sent back to the customer on return challans (part-way or unworked) */
+  returned: number
 }
 
 const n = (v: number) => (Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 })
@@ -91,6 +93,7 @@ export function ItemStockByItem() {
               <StockFigure label={`Ready to move${r.readyBatches ? ` (${r.readyBatches} batch${r.readyBatches === 1 ? '' : 'es'})` : ''}`} value={r.ready} unit={r.unit} tone={r.ready > 0 ? 'amber' : 'plain'} />
               <StockFigure label="In FG" value={r.inFg} unit={r.unit} tone={r.inFg > 0 ? 'green' : 'plain'} />
               <StockFigure label="Dispatched" value={r.dispatched} unit={r.unit} tone="plain" />
+              {r.returned > 0 && <StockFigure label="Returned" value={r.returned} unit={r.unit} tone="plain" />}
               <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
             </button>
           ))}

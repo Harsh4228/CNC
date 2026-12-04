@@ -21,6 +21,8 @@ const TXN_COLORS: Record<string, string> = {
   RECEIPT: 'bg-green-100 text-green-800',
   ISSUE: 'bg-red-100 text-red-800',
   ADJUSTMENT: 'bg-yellow-100 text-yellow-800',
+  /** Sent back to the customer unworked (return challan) */
+  RETURN: 'bg-violet-100 text-violet-800',
 }
 
 /** Every movement of item stock: what, how much, the balance after it, the paper it came from, and who did it. The "Items" tab of Stores → Ledger. */

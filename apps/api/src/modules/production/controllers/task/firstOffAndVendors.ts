@@ -8,7 +8,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { generateNumber } from '@/utils/numberSequence'
 import { writeAudit } from '@/services/auditLog'
 import { STARTABLE, OPEN_STATES, BUSY_STATES, FIRST_OFF_CLEARED, type FirstOffStatus } from '../../taskRules'
-import { announce, lockTask, refOf, lastJobCardId, taskPieces, pickPieces, recomputeWorkOrder, serialList, employeeOfUser } from '../../taskEngine'
+import { announce, lockTask, refOf, lastJobCardId, taskPieces, pickPieces, recomputeWorkOrder, serialList, employeeOfUser, splitOff, refreshMachine } from '../../taskEngine'
 import * as views from '../../tasks.queries'
 import { createChallanOnSend, bookReceiptOnChallans } from '../../jobWork'
 import type { SendTaskBody, ReceiveTaskBody } from '../../tasks.validation'
@@ -75,17 +75,47 @@ export const qcHandlers = {
   }),
 
   // ── Outsourcing ─────────────────────────────────────────────────────────
-  /** Ready pieces (default: all of them) to the vendor → AT_VENDOR; the task is in progress. */
+  /**
+   * Ready pieces (default: all of them) to the vendor → AT_VENDOR; the task is in progress. An in-house step can be
+   * sent out too (a running batch whose setup is done outside this time): the chosen pieces become an outsourced task
+   * of the same operation — the whole task when it has not started and every piece goes, else a split-off — and
+   * the rest stays in-house. The routing is not changed.
+   */
   send: handle(async (req, res) => {
-    const taskId = req.params.id
     const input: SendInput = bodyOf<SendTaskBody>(req)
     const result = await db.transaction(async (tx) => {
-      const { task, op } = await lockTask(tx, taskId, 'sent')
-      if (!task.isExternal) throw new AppError(`${task.taskNo} is an in-house step — only outsourced steps go to a vendor`, 400)
+      let { task, op } = await lockTask(tx, req.params.id, 'sent')
       const vendorId = input.vendorId ?? task.vendorId
       if (!vendorId) throw new AppError('Pick the vendor', 422)
       const [vendor] = await tx.select({ id: vendors.id, name: vendors.name }).from(vendors).where(eq(vendors.id, vendorId)).limit(1)
       if (!vendor) throw new AppError('Vendor not found', 404)
+
+      let outsourcedFrom: string | null = null
+      if (!task.isExternal) {
+        const all = await taskPieces(tx, task)
+        const going = input.pieceIds?.length
+          ? pickPieces(task, all, input.pieceIds, STARTABLE, 'sent').todo
+          : all.filter(r => STARTABLE.includes(r.state))
+        if (!going.length) throw new AppError(`No piece of ${task.taskNo} is ready to send (pieces must be OK at the previous operation)`, 422)
+        const carried = all.filter(r => r.state !== 'REJECTED_EARLIER')
+        const now = new Date()
+        const outside = { isExternal: true, vendorId, machineId: null, operatorId: null, firstOffStatus: 'NOT_REQUIRED' as const, trialQty: 0, status: 'OPEN' as const, updatedAt: now }
+        let outsideTaskId = task.id
+        if (!task.startedAt && going.length === carried.length) {
+          // Nothing done here yet and every piece goes: this task itself becomes the outside one
+          await tx.update(lotTasks).set({ ...outside, notes: `${task.notes ?? ''}
+Done outside at ${vendor.name} this time (in-house step)`.trim() }).where(eq(lotTasks.id, task.id))
+          await refreshMachine(tx, task.machineId)
+        } else {
+          // Some pieces go out, the rest stays on the in-house task
+          const created = await splitOff(tx, task, going, { userId: userIdOf(req), note: `Sent outside from ${task.taskNo} (in-house step done at ${vendor.name})` })
+          await tx.update(lotTasks).set(outside).where(eq(lotTasks.id, created.id))
+          outsideTaskId = created.id
+          outsourcedFrom = task.taskNo
+        }
+        input.pieceIds = going.map(p => p.pieceId)
+        ;({ task, op } = await lockTask(tx, outsideTaskId, 'sent'))
+      }
 
       const rows = await taskPieces(tx, task, input.pieceIds?.length ? input.pieceIds : undefined)
       const chosen = input.pieceIds?.length
@@ -113,9 +143,9 @@ export const qcHandlers = {
       // The operation's subcontracting fields, as before
       await tx.update(jobCards).set({ vendorId, sendDate: now, expectedReturn: expectedReturn ?? undefined }).where(eq(jobCards.id, task.jobCardId))
       await recomputeWorkOrder(tx, task.woId)
-      return { id: task.id, taskNo: task.taskNo, sent: chosen.length, vendor, challanNo, woId: task.woId }
+      return { id: task.id, taskNo: task.taskNo, sent: chosen.length, vendor, challanNo, woId: task.woId, outsourcedFrom }
     })
-    announce('task-updated', { taskId, woId: result.woId })
+    announce('task-updated', { taskId: result.id, woId: result.woId })
     const { woId: _w, ...rest } = result
     success(res, rest, 'Sent to vendor')
   }),

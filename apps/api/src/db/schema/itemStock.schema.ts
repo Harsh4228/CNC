@@ -7,7 +7,8 @@ import { lotStatusEnum } from './stores.schema'
 // Items that ARRIVE to be machined (a casting, a blank): bought from a vendor (the shop's own stock) or sent by a
 // customer on their challan (the customer's stock — job work). Materials (bar, inserts, coolant) are a separate master.
 export const itemOwnerEnum = pgEnum('item_owner', ['OWN', 'CUSTOMER'])
-export const itemTxnTypeEnum = pgEnum('item_txn_type', ['RECEIPT', 'ISSUE', 'ADJUSTMENT'])
+/** RETURN = sent back to the customer unworked (material_returns) */
+export const itemTxnTypeEnum = pgEnum('item_txn_type', ['RECEIPT', 'ISSUE', 'ADJUSTMENT', 'RETURN'])
 export const itemReceiptSourceEnum = pgEnum('item_receipt_source', ['VENDOR', 'CUSTOMER'])
 
 /** One inward challan: what arrived, from whom, on which challan. */

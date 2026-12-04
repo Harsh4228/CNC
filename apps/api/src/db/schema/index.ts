@@ -46,6 +46,9 @@ export * from './safety.schema'
 // System
 export * from './system.schema'
 
+// Customer's material sent back to the customer (return challans)
+export * from './materialReturn.schema'
+
 // Piece traceability & operator time recording
 export * from './traceability.schema'
 

@@ -136,15 +136,16 @@ export const itemStockController = {
           good: sql<number>`count(*) filter (where ${productionPieces.status} = 'OK')::int`,
           rejected: sql<number>`count(*) filter (where ${productionPieces.status} in ('REJECTED', 'SCRAPPED'))::int`,
           open: sql<number>`count(*) filter (where ${productionPieces.status} in ('IN_PROCESS', 'REWORK'))::int`,
+          returned: sql<number>`count(*) filter (where ${productionPieces.status} = 'RETURNED')::int`,
         })
         .from(productionPieces).innerJoin(productionLots, eq(productionPieces.lotId, productionLots.id)).where(eq(productionLots.woId, wo.id))
       const issued = round3(issues.reduce((s, i) => s + Number(i.qty), 0))
-      const good = Number(pc?.good ?? 0), rejected = Number(pc?.rejected ?? 0), open = Number(pc?.open ?? 0)
+      const good = Number(pc?.good ?? 0), rejected = Number(pc?.rejected ?? 0), open = Number(pc?.open ?? 0), returned = Number(pc?.returned ?? 0)
       success(res, {
         workOrder: { ...wo, qty: Number(wo.qty) },
-        issued, good, rejected, open,
+        issued, good, rejected, open, returned,
         // Issued minus every piece that is accounted for. Positive = pieces we gave out but cannot find in production.
-        unaccounted: round3(issued - good - rejected - open),
+        unaccounted: round3(issued - good - rejected - open - returned),
         issues,
       })
     } catch (err) { next(err) }
@@ -317,13 +318,14 @@ export const itemStockController = {
               group by w.id having sum(ii.qty) > 0
             ) x), '[]'::json)`,
           // Every batch made from this lot (work orders it fed, finished ones too): batch no., pieces taken, OK, rejected
-          batches: sql<{ woId: string; woNo: string; batchNo: string | null; status: string; qty: number; ok: number; rejected: number; woQty: number; ready: number; inFg: number; dispatched: number; fgTotal: number }[]>`coalesce((
+          batches: sql<{ woId: string; woNo: string; batchNo: string | null; status: string; qty: number; ok: number; rejected: number; woQty: number; ready: number; inFg: number; dispatched: number; fgTotal: number; returned: number }[]>`coalesce((
             select json_agg(x order by x."ready" > 0 desc, x."at" desc) from (
               select w.id as "woId", w.wo_no as "woNo", coalesce((select pl.lot_no from production_lots pl where pl.wo_id = w.id order by pl.created_at limit 1), w.lot_no) as "batchNo",
                      w.status as "status", sum(ii.qty)::float as "qty", w.qty_completed::float as "ok", w.qty_rejected::float as "rejected", w.qty::float as "woQty",
                      min(ii.issued_at) as "at",
                      ${sql.raw(READY_SQL)}::float as "ready", ${sql.raw(FG_SQL('AVAILABLE'))}::float as "inFg", ${sql.raw(FG_SQL('DISPATCHED'))}::float as "dispatched",
-                     (select coalesce(sum(fg.qty), 0) from finished_goods fg where fg.wo_id = w.id)::float as "fgTotal"
+                     (select coalesce(sum(fg.qty), 0) from finished_goods fg where fg.wo_id = w.id)::float as "fgTotal",
+                     (select coalesce(sum(mr.qty), 0) from material_returns mr where mr.wo_id = w.id)::float as "returned"
               from item_issues ii join work_orders w on w.id = ii.wo_id
               where ii.lot_id = "item_lots"."id"
               group by w.id having sum(ii.qty) > 0
@@ -373,6 +375,8 @@ export const itemStockController = {
           readyBatches: sql<number>`coalesce((select count(*) from ${fed} f where f.ready > 0), 0)::int`,
           inFg: sql<number>`coalesce((select sum(f.in_fg) from ${fed} f), 0)::float`,
           dispatched: sql<number>`coalesce((select sum(f.dispatched) from ${fed} f), 0)::float`,
+          // Sent back to the customer on return challans (from work orders part-way, or unworked from a lot)
+          returned: sql<number>`coalesce((select sum(mr.qty) from material_returns mr where mr.item_id = ${items.id}), 0)::float`,
           lastIn: sql<Date>`max(${itemLots.createdAt})`.mapWith(itemLots.createdAt),
         })
         .from(itemLots)

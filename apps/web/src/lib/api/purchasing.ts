@@ -114,6 +114,8 @@ export const storesApi = {
   getItemStockByItem: (params?: Record<string, unknown>) => api.get('/stores/item-lots/by-item', { params }).then((r) => r.data),
   issueItem: (data: unknown) => api.post('/stores/item-issues', data).then((r) => r.data),
   returnItem: (data: { lotId: string; woId: string; qty: number; reason: string }) => api.post('/stores/item-issues/return', data).then((r) => r.data),
+  /** The customer's stock, never issued, back to the customer (return challan) */
+  returnLotToCustomer: (lotId: string, data: unknown) => api.post(`/stores/item-lots/${lotId}/return-to-customer`, data).then((r) => r.data),
   adjustItemLot: (lotId: string, delta: number, reason: string) => api.post(`/stores/item-lots/${lotId}/adjust`, { delta, reason }).then((r) => r.data),
   getItemStockLedger: (params?: Record<string, unknown>) => api.get('/stores/item-stock-ledger', { params }).then((r) => r.data),
   getWorkOrderItemReconciliation: (woId: string) => api.get(`/stores/item-stock/work-orders/${woId}`).then((r) => r.data),

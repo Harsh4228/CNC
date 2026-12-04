@@ -47,6 +47,7 @@ const statusConfig: Record<string, { label: string; className: string }> = {
   CLOSED: { label: 'Closed', className: 'bg-muted text-muted-foreground border-border' },
   PAID: { label: 'Paid', className: 'bg-muted text-muted-foreground border-border' },
   DISPATCHED: { label: 'Dispatched', className: 'bg-muted text-muted-foreground border-border' },
+  RETURNED: { label: 'Returned', className: 'bg-violet-100 text-violet-800 border-violet-200' },
   INVOICED: { label: 'Invoiced', className: 'bg-muted text-muted-foreground border-border' },
   DISPOSITIONED: { label: 'Dispositioned', className: 'bg-muted text-muted-foreground border-border' },
   EXPIRED: { label: 'Expired', className: 'bg-muted text-muted-foreground border-border' },

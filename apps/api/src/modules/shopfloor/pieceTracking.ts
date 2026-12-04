@@ -176,7 +176,7 @@ export const jobPieces = async (jobCardId: string) => {
     let state: PieceState
     // QUEUED (task-based work orders) reads like no row yet; AT_VENDOR like in process
     if (op && op.status !== 'QUEUED') state = op.status === 'AT_VENDOR' ? 'IN_PROCESS' : op.status
-    else if (p.status === 'REJECTED' || p.status === 'SCRAPPED') state = 'REJECTED_EARLIER'
+    else if (p.status === 'REJECTED' || p.status === 'SCRAPPED' || p.status === 'RETURNED') state = 'REJECTED_EARLIER'
     else if (!previous || before.get(p.id)?.status === 'OK') state = 'AVAILABLE'
     else state = 'WAITING_PREVIOUS'
     return { ...p, state, startedAt: op?.startedAt ?? null, completedAt: op?.completedAt ?? null, rejectReason: op?.rejectReason ?? null }

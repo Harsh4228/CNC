@@ -9,8 +9,9 @@ import {
 } from './production.validation'
 import {
   taskParams, assignTaskBody, splitTaskBody, distributeTaskBody, planMachinesBody, movePiecesBody, mergeTaskBody, machineQueuesQuery, reorderQueueBody,
-  finishedGoodsBody, decideFirstOffBody, overrideFirstOffBody, sendTaskBody, receiveTaskBody,
+  finishedGoodsBody, decideFirstOffBody, overrideFirstOffBody, sendTaskBody, receiveTaskBody, returnFromWorkOrderBody, materialReturnsQuery,
 } from './tasks.validation'
+import { materialReturnController as materialReturn } from './controllers/materialReturn.controller'
 import { workOrderController as workOrder } from './controllers/workOrder.controller'
 import { jobCardController as jobCard } from './controllers/jobCard.controller'
 import { lotController as lot } from './controllers/lot.controller'
@@ -51,6 +52,11 @@ router.get('/work-orders/:id/board', viewer, woId, taskController.board)
 router.get('/work-orders/:id/pieces', viewer, woId, taskController.pieces)
 router.post('/work-orders/:id/resume', planner, woId, taskController.resumeWorkOrder)
 router.post('/work-orders/:id/finished-goods', planner, validate({ params: workOrderParams, body: finishedGoodsBody }), taskController.finishedGoods)
+// The customer takes pieces back part-way (return challan)
+router.get('/work-orders/:id/return-stages', viewer, woId, materialReturn.stages)
+router.post('/work-orders/:id/return-to-customer', planner, validate({ params: workOrderParams, body: returnFromWorkOrderBody }), materialReturn.fromWorkOrder)
+router.get('/material-returns', staff, validate({ query: materialReturnsQuery }), materialReturn.list)
+router.get('/material-returns/:id', staff, validate({ params: z.object({ id: z.string().uuid() }) }), materialReturn.get)
 router.post('/tasks/:id/assign', planner, task(assignTaskBody), taskController.assign)
 router.post('/tasks/:id/split', planner, task(splitTaskBody), taskController.split)
 router.post('/tasks/:id/distribute', planner, task(distributeTaskBody), taskController.distribute)

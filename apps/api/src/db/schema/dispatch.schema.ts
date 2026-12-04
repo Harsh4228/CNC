@@ -8,7 +8,8 @@ import { salesOrders, soItems } from './sales.schema'
 import { workOrders, jobCards } from './production.schema'
 import { inspections } from './quality.schema'
 
-export const fgStatusEnum = pgEnum('fg_status', ['AVAILABLE', 'DISPATCHED', 'SCRAPPED', 'ON_HOLD'])
+/** RETURNED = finished pieces sent back to the customer on a return challan (material_returns), not dispatched */
+export const fgStatusEnum = pgEnum('fg_status', ['AVAILABLE', 'DISPATCHED', 'SCRAPPED', 'ON_HOLD', 'RETURNED'])
 export const dnStatusEnum = pgEnum('dn_status', ['DRAFT', 'DISPATCHED', 'DELIVERED'])
 export const invoiceStatusEnum = pgEnum('invoice_status', ['DRAFT', 'SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED'])
 export const paymentModeEnum = pgEnum('payment_mode', ['CASH', 'CHEQUE', 'NEFT', 'RTGS', 'UPI'])

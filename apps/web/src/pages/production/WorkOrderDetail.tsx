@@ -3,7 +3,7 @@ import { ItemRefs, itemRefsText } from '@/components/shared/ItemRefs'
 import { useState } from 'react'
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, PackageCheck, Pause, Play, X, AlertTriangle, Layers, Grid3x3, Timer, FileDown } from 'lucide-react'
+import { CalendarClock, PackageCheck, Pause, Play, X, AlertTriangle, Layers, Grid3x3, Timer, FileDown, Undo2 } from 'lucide-react'
 import { InspectionSheetDialog } from '@/components/production/board/InspectionSheetDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -23,6 +23,7 @@ import { OperationsBoard } from '@/components/production/board/OperationsBoard'
 import { PiecesMatrix } from '@/components/production/board/PiecesMatrix'
 import { WorkOrderIssuedPanel } from '@/components/production/board/WorkOrderIssuedPanel'
 import { CancelWorkOrderDialog, FinishedGoodsDialog } from '@/components/production/board/WorkOrderDialogs'
+import { ReturnChallansList, ReturnToCustomerDialog } from '@/components/production/board/ReturnToCustomerDialog'
 import { PriorityBadge, QtyBar, WoStatusBadge, errMsg, isWoOverdue, toNum, useRefreshProduction } from '@/components/production/board/boardUi'
 
 /**
@@ -70,6 +71,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
   const [confirm, setConfirm] = useState<'release' | 'hold' | 'resume' | null>(null)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [fgOpen, setFgOpen] = useState(false)
+  const [returnOpen, setReturnOpen] = useState(false)
   const [sheetsOpen, setSheetsOpen] = useState(false)
 
   const wo = board.wo
@@ -97,6 +99,8 @@ function Board({ board }: { board: WorkOrderBoard }) {
   const canHold = ['PLANNED', 'RELEASED', 'IN_PROGRESS'].includes(wo.status)
   const canCancel = ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'].includes(wo.status)
   const canFg = !!fg && fg.available > 0 && ['RELEASED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED'].includes(wo.status)
+  // The customer takes pieces back part-way (any stage) on a return challan
+  const canReturn = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'].includes(wo.status)
 
   return (
     <div className="space-y-6">
@@ -112,6 +116,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
             {canEdit && wo.status === 'PLANNED' && <Button onClick={() => setConfirm('release')}><Play className="mr-2 h-4 w-4" />Release</Button>}
             {wo.status !== 'CANCELLED' && <Button variant="outline" onClick={() => setSheetsOpen(true)}><FileDown className="mr-2 h-4 w-4" />Quality reports</Button>}
             {canEdit && canFg && <Button variant="outline" onClick={() => setFgOpen(true)}><PackageCheck className="mr-2 h-4 w-4" />Move to finished goods ({fg?.available})</Button>}
+            {canEdit && canReturn && <Button variant="outline" onClick={() => setReturnOpen(true)}><Undo2 className="mr-2 h-4 w-4" />Return to customer</Button>}
             {canEdit && canHold && <Button variant="outline" onClick={() => setConfirm('hold')}><Pause className="mr-2 h-4 w-4" />Hold</Button>}
             {canEdit && wo.status === 'ON_HOLD' && <Button onClick={() => setConfirm('resume')}><Play className="mr-2 h-4 w-4" />Resume</Button>}
             {canEdit && canCancel && <Button variant="destructive" onClick={() => setCancelOpen(true)}><X className="mr-2 h-4 w-4" />Cancel</Button>}
@@ -139,6 +144,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
             <Stat label="OK (last operation)" value={ok} cls="text-green-700" />
             <Stat label="Rejected" value={rejected} cls={rejected ? 'text-red-600' : 'text-muted-foreground'} />
             <Stat label="Open pieces" value={board.pieces.open} cls="text-blue-700" />
+            {board.pieces.returned > 0 && <Stat label="Returned part-way" value={board.pieces.returned} cls="text-violet-700" />}
             <div>
               <p className="text-xs text-muted-foreground">Due date</p>
               <p className={cn('flex items-center gap-1 text-lg font-semibold', overdue && 'text-red-600')}>
@@ -168,6 +174,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
             </p>
           )}
           {wo.notes && <p className="whitespace-pre-line rounded-md bg-muted/50 p-2 text-xs">{wo.notes}</p>}
+          <ReturnChallansList woId={wo.id} />
         </CardContent>
       </Card>
 
@@ -226,6 +233,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
         variant="default"
       />
       <CancelWorkOrderDialog open={cancelOpen} woId={wo.id} woNo={wo.woNo} onClose={() => setCancelOpen(false)} />
+      <ReturnToCustomerDialog open={returnOpen} woId={wo.id} woNo={wo.woNo} onClose={() => setReturnOpen(false)} />
       {fg && <FinishedGoodsDialog open={fgOpen} woId={wo.id} woNo={wo.woNo} available={fg.available} moved={fg.moved} onClose={() => setFgOpen(false)} />}
     </div>
   )

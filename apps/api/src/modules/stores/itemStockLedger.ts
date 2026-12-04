@@ -13,10 +13,10 @@ export interface LedgerEntry {
   lotId: string | null
   ownerType: 'OWN' | 'CUSTOMER'
   customerId: string | null
-  txnType: 'RECEIPT' | 'ISSUE' | 'ADJUSTMENT'
+  txnType: 'RECEIPT' | 'ISSUE' | 'ADJUSTMENT' | 'RETURN'
   /** Signed: + in, − out */
   qty: number
-  referenceType: 'ITEM_RECEIPT' | 'WORK_ORDER' | 'MANUAL'
+  referenceType: 'ITEM_RECEIPT' | 'WORK_ORDER' | 'MANUAL' | 'MATERIAL_RETURN'
   referenceId: string
   referenceNo: string
   challanNo?: string | null

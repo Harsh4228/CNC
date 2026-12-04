@@ -1,4 +1,7 @@
 import { Router, type RequestHandler } from 'express'
+import { z } from 'zod'
+import { returnFromLotBody } from '@/modules/production/tasks.validation'
+import { materialReturnController } from '@/modules/production/controllers/materialReturn.controller'
 import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
@@ -70,6 +73,8 @@ router.get('/item-lots', staff, validate({ query: itemLotListQuery }), itemStock
 router.get('/item-lots/by-item', staff, validate({ query: itemLotListQuery }), itemStock.byItem)
 router.post('/item-issues', storeKeepers, validate({ body: issueItemSchema }), itemStock.issue)
 router.post('/item-issues/return', storeKeepers, validate({ body: returnItemSchema }), itemStock.returnToStore)
+// The customer's stock, never issued, back to the customer (return challan)
+router.post('/item-lots/:id/return-to-customer', storeKeepers, validate({ params: z.object({ id: z.string().uuid() }), body: returnFromLotBody }), materialReturnController.fromLot)
 router.post('/item-lots/:id/adjust', storeKeepers, validate({ params: idParams, body: adjustItemLotSchema }), itemStock.adjustLot)
 router.get('/item-stock-ledger', staff, validate({ query: itemLedgerQuery }), itemStock.ledger)
 router.get('/item-stock/work-orders/:id', staff, validate({ params: idParams }), itemStock.workOrderReconciliation)

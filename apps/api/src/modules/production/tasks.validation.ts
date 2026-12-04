@@ -150,3 +150,25 @@ export type CompletePiecesBody = z.infer<typeof completePiecesBody>
 export type TaskActivityBody = z.infer<typeof taskActivityBody>
 export type TaskStopActivityBody = z.infer<typeof taskStopActivityBody>
 export type PauseTaskBody = z.infer<typeof pauseTaskBody>
+
+// ── Return to customer (return challan) ─────────────────────────────────────
+const returnHeader = {
+  returnNo: optText(100).optional(),
+  returnDate: optDate.optional(),
+  customerId: optUuid.optional(),
+  reason: z.string().trim().min(3, 'Say why the material goes back').max(1000),
+  vehicleNo: optText(50).optional(),
+  transporter: optText(255).optional(),
+  notes: optText(2000).optional(),
+}
+/** Pieces of a work order back to the customer: how many from which stage (see workOrderReturnStages) */
+export const returnFromWorkOrderBody = z.object({
+  ...returnHeader,
+  lines: z.array(z.object({
+    stage: z.string().regex(/^(NOT_STARTED|FINISHED|FG|AFTER:[0-9a-f-]{36})$/, 'Unknown stage'),
+    qty: z.coerce.number().int('Whole pieces only').min(0).max(1_000_000),
+  })).min(1).max(100),
+})
+/** Customer's stock never issued, back from its store lot */
+export const returnFromLotBody = z.object({ ...returnHeader, qty: z.coerce.number().positive().max(1_000_000) })
+export const materialReturnsQuery = z.object({ woId: optUuid.optional(), itemLotId: optUuid.optional(), itemId: optUuid.optional(), customerId: optUuid.optional() })
