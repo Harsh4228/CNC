@@ -43,7 +43,11 @@ export const issueTool = async (
         ...(line.isConsumable ? { returnedAt: new Date(), conditionOnReturn: 'CONSUMED' } : {}),
       })
       .returning({ id: toolIssues.id })
-    await moveStock(tx, { kind: 'tool', id: toolId, delta: -issuedQty, txnType: 'ISSUE', jobCardId, employeeId: issuedTo, toolIssueId: issue.id, reason: notes, userId })
+    // Usage always counts: a tool code never entered as received can still be issued (shown as used, not entered)
+    await moveStock(tx, {
+      kind: 'tool', id: toolId, delta: -issuedQty, txnType: 'ISSUE', jobCardId, employeeId: issuedTo, toolIssueId: issue.id, userId, allowNegative: true,
+      reason: line.qty >= issuedQty ? notes : [notes, 'not in the entered stock'].filter(Boolean).join(' · '),
+    })
     return issue.id
   })
   return getToolIssue(id)

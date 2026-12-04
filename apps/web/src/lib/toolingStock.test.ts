@@ -1,0 +1,24 @@
+import { describe, expect, test } from 'bun:test'
+import { moveText, onShelf, stockText, usedNotEntered } from './toolingStock'
+
+describe('tooling stock as shown', () => {
+  test('the shelf is never below 0', () => {
+    expect(onShelf(5)).toBe(5)
+    expect(onShelf(0)).toBe(0)
+    expect(onShelf(-3)).toBe(0)
+    expect(onShelf(null)).toBe(0)
+  })
+  test('used before stock was entered is a positive count', () => {
+    expect(usedNotEntered(-3)).toBe(3)
+    expect(usedNotEntered(4)).toBe(0)
+  })
+  test('stock text has no minus', () => {
+    expect(stockText(12)).toBe('12 in stock')
+    expect(stockText(-3)).toBe('0 in stock · 3 used, not entered')
+  })
+  test('movements are positive: in with +, out as "N out"', () => {
+    expect(moveText(5)).toBe('+5')
+    expect(moveText(-1)).toBe('1 out')
+    expect(moveText(0)).toBe('—')
+  })
+})

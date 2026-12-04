@@ -15,6 +15,11 @@ describe('tooling balance', () => {
   })
   test('never below zero, and it says how many there are', () => {
     expect(() => nextBalance(3, -4, 'T1')).toThrow('Only 3 of T1 in stock')
+    // Below 0 (used before stock was entered): history lines and receipts still go through, taking more out does not
+    expect(nextBalance(-2, 0, 'T1')).toBe(-2)
+    expect(nextBalance(-5, 2, 'T1')).toBe(-3)
+    expect(() => nextBalance(-2, -1, 'T1')).toThrow('Only 0 of T1 in stock')
+    expect(nextBalance(-2, -1, 'T1', true)).toBe(-3)
   })
 })
 
@@ -28,6 +33,10 @@ describe('reorder', () => {
     expect(reorderQty(4, 5, 20)).toBe(16)
     expect(reorderQty(6, 5, 20)).toBeNull()
     expect(reorderQty(4, 5, null)).toBeNull()
+  })
+  test('used before stock was entered: the shelf counts as empty, order the full maximum', () => {
+    expect(reorderQty(-3, 5, 20)).toBe(20)
+    expect(isLow(-3, 0)).toBe(false)
   })
 })
 

@@ -1,6 +1,6 @@
-// Tool Room → Insert issues: the crib's issue register. Inserts handed to a person (off the shelf), and later what
-// that person hands back — good ones go back on the shelf, used ones are handed in for scrap. A line stays open until
-// everything issued is accounted for, so the crib always sees who still holds inserts.
+// Tool Room → Insert issues: the crib's issue register — who holds how many inserts, and what they hand back (good
+// ones, used ones for scrap). It does not move the stock: an insert comes off the shelf when the operator books the
+// insert change at the machine, so it is counted once. A line stays open until everything issued is accounted for.
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -114,7 +114,7 @@ function IssueDialog({ onClose }: { onClose: () => void }) {
   })
   const ok = f.insertId && Number(f.qty) >= 1 && f.issuedTo
   return (
-    <Modal open onOpenChange={(o) => { if (!o) onClose() }} title="Issue inserts" description="Taken off the shelf; stays here until handed back" size="md"
+    <Modal open onOpenChange={(o) => { if (!o) onClose() }} title="Issue inserts" description="Records who holds them. The stock comes off when the operator changes the insert at the machine." size="md"
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={!ok || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Issue'}</Button></>}>
       <div className="space-y-3">
         <FormField label="Insert" required><InsertCombobox value={f.insertId} onChange={(v) => setF({ ...f, insertId: v })} /></FormField>
@@ -147,7 +147,7 @@ function ReturnDialog({ row, onClose }: { row: IssueRow; onClose: () => void }) 
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={good + scrap < 1 || left < 0 || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save'}</Button></>}>
       <div className="space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <FormField label="Good (back to the shelf)" hint="Unused / still usable"><Input type="number" min="0" step="1" value={f.good} onChange={(e) => setF({ ...f, good: e.target.value })} /></FormField>
+          <FormField label="Good (unused)" hint="Not fitted / still usable"><Input type="number" min="0" step="1" value={f.good} onChange={(e) => setF({ ...f, good: e.target.value })} /></FormField>
           <FormField label="Used, handed in for scrap" hint="Worn out"><Input type="number" min="0" step="1" value={f.scrap} onChange={(e) => setF({ ...f, scrap: e.target.value })} /></FormField>
         </div>
         <p className={cn('rounded-md px-3 py-2 text-sm', left < 0 ? 'bg-red-50 text-red-800' : left > 0 ? 'bg-amber-50 text-amber-800' : 'bg-green-50 text-green-800')}>

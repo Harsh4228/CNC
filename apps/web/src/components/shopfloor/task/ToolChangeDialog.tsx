@@ -11,6 +11,7 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { toast } from '@/components/ui/use-toast'
 import { shopfloorApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { stockText } from '@/lib/toolingStock'
 import { errMsg } from './taskUi'
 
 export type ToolChangeType = 'CORNER' | 'INSERT' | 'TOOL'
@@ -67,7 +68,7 @@ export function ToolChangeDialog({ open, onOpenChange, taskId, type }: { open: b
     onSuccess: (r: { message: string; stock?: { code: string; left: number; fromCrib: number } }) => {
       toast({
         title: r.message,
-        description: r.stock ? (r.stock.left >= 0 ? `${r.stock.code}: 1 used, ${r.stock.left} left` : `${r.stock.code}: 1 used (stock ${r.stock.left} — not entered yet)`) : undefined,
+        description: r.stock ? `${r.stock.code}: 1 used · ${stockText(r.stock.left)}` : undefined,
       })
       void qc.invalidateQueries({ queryKey: ['tool-seats', taskId] })
       void qc.invalidateQueries({ queryKey: ['task-tooling', taskId] })
@@ -125,7 +126,7 @@ export function ToolChangeDialog({ open, onOpenChange, taskId, type }: { open: b
                   )
                 })}
               </div>
-              {line.insert && <p className="mt-1 text-xs text-muted-foreground">{line.insert.code}: {line.insert.stock} in stock</p>}
+              {line.insert && <p className="mt-1 text-xs text-muted-foreground">{line.insert.code}: {stockText(line.insert.stock)}</p>}
             </div>
           )}
 

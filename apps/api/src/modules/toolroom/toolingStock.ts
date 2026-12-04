@@ -1,8 +1,9 @@
 // Tool crib stock of tools and cutting inserts. Every change goes through moveStock: the row is locked, the balance can
 // never go below zero, and the movement lands in tooling_ledger with who, why and the balance after it.
-// Consumables (inserts, tools that wear out) are used up when issued; reusable tools (holders, boring bars) are checked
-// out through tool_issues and come back.
-import { eq } from 'drizzle-orm'
+// Inserts come off the shelf only at the operator's insert change on the machine (a crib issue just records who holds
+// them). Tools come off when issued from the crib or fitted at a tool change. Usage always counts: with nothing entered
+// as received the balance goes below 0, and the screens show that as "0 in stock · N used, not entered" — never a minus.
+import { eq, sql, type SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { cuttingInserts, toolingLedger, tools } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -11,19 +12,28 @@ export type ToolingKind = 'tool' | 'insert'
 export type ToolingTxn = typeof toolingLedger.$inferInsert['txnType']
 export type Tx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
 
-/** The balance after a movement; an issue can never take more than is there. */
+/** The balance after a movement; a take-out can never take more than is there. Below 0 (used before any stock was
+ *  entered) a history line (0) or a receipt still goes through — only taking more out is refused. */
 export const nextBalance = (current: number, delta: number, code: string, allowNegative = false) => {
   const next = current + delta
-  if (next < 0 && !allowNegative) throw new AppError(`Only ${current} of ${code} in stock`, 422)
+  if (delta < 0 && next < 0 && !allowNegative) throw new AppError(`Only ${Math.max(current, 0)} of ${code} in stock`, 422)
   return next
 }
 
 /** At or below the minimum (a minimum of 0 means nobody asked to be warned). */
 export const isLow = (qty: number, min: number) => min > 0 && qty <= min
 
-/** How many to order: up to the maximum when one is set, else nothing is suggested. */
-export const reorderQty = (qty: number, min: number, max: number | null) =>
-  isLow(qty, min) && max !== null && max > qty ? max - qty : null
+/** How many to order: up to the maximum when one is set, else nothing is suggested. Below 0 (used before any stock
+ *  was entered) the shelf is empty, so the order is the full maximum. */
+export const reorderQty = (qty: number, min: number, max: number | null) => {
+  const shelf = Math.max(qty, 0)
+  return isLow(qty, min) && max !== null && max > shelf ? max - shelf : null
+}
+
+/** Pieces gone to use, as a positive count: what issues took off the shelf less what came back (ledger qty is − for
+ *  an issue, + for a return). Operator changes at the machine are ISSUE lines too. */
+export const usedSql = (column: typeof toolingLedger.toolId | typeof toolingLedger.insertId, outerId: SQL) =>
+  sql<number>`(select coalesce(-sum(${toolingLedger.qty}), 0)::int from ${toolingLedger} where ${column} = ${outerId} and ${toolingLedger.txnType} in ('ISSUE', 'RETURN'))`
 
 export const lockLine = async (tx: Tx, kind: ToolingKind, id: string) => {
   if (kind === 'tool') {

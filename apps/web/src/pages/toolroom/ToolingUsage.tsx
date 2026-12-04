@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toolroomApi } from '@/lib/api'
 import { formatDateTime } from '@/lib/utils'
+import { moveText, onShelf, usedNotEntered } from '@/lib/toolingStock'
 import { cn } from '@/lib/utils'
 
 interface Change {
@@ -31,7 +32,7 @@ interface Move {
 }
 
 const TXN: Record<string, string> = {
-  OPENING: 'Opening', RECEIPT: 'Received', ISSUE: 'Issued', RETURN: 'Returned', ADJUSTMENT: 'Adjusted', COUNT: 'Counted', SCRAP: 'Scrapped',
+  OPENING: 'Opening', RECEIPT: 'Received', ISSUE: 'Issued / used', RETURN: 'Returned', ADJUSTMENT: 'Adjusted', COUNT: 'Counted', SCRAP: 'Scrapped',
 }
 const CHANGE: Record<Change['type'], { label: string; cls: string }> = {
   CORNER: { label: 'Corner change', cls: 'border-sky-200 bg-sky-50 text-sky-800' },
@@ -100,8 +101,8 @@ export default function ToolingUsage() {
         <p className="truncate text-xs text-muted-foreground">{row.original.name}</p>
       </Link>) },
     { accessorKey: 'txnType', header: 'Movement', cell: ({ getValue }) => <span className="text-sm font-medium">{TXN[getValue() as string] ?? (getValue() as string)}</span>, meta: { filterType: 'select' } },
-    { accessorKey: 'qty', header: 'Qty', cell: ({ getValue }) => { const n = getValue() as number; return <b className={cn('tabular-nums', n < 0 ? 'text-red-700' : n > 0 ? 'text-green-700' : 'text-muted-foreground')}>{n > 0 ? `+${n}` : n}</b> }, meta: { filterType: 'number' } },
-    { accessorKey: 'balanceAfter', header: 'Stock after', cell: ({ getValue }) => <span className="tabular-nums">{getValue() as number}</span> },
+    { accessorKey: 'qty', header: 'Qty', cell: ({ getValue }) => { const n = getValue() as number; return <b className={cn('whitespace-nowrap tabular-nums', n < 0 ? 'text-red-700' : n > 0 ? 'text-green-700' : 'text-muted-foreground')}>{moveText(n)}</b> }, meta: { filterType: 'number' } },
+    { accessorKey: 'balanceAfter', header: 'Stock after', cell: ({ getValue }) => { const b = getValue() as number; return <div><span className="tabular-nums">{onShelf(b)}</span>{b < 0 && <p className="whitespace-nowrap text-xs text-amber-700">{usedNotEntered(b)} used, not entered</p>}</div> } },
     { id: 'who', header: 'Who / where', accessorFn: (r) => [r.employeeName, r.vendorName, r.jcNo, r.challanNo].filter(Boolean).join(' · '), cell: ({ getValue }) => <span className="text-xs">{(getValue() as string) || '—'}</span> },
     { accessorKey: 'reason', header: 'Note', cell: ({ getValue }) => <span className="text-xs text-muted-foreground">{(getValue() as string) || '—'}</span> },
   ]

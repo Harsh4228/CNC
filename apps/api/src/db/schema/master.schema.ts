@@ -543,7 +543,7 @@ export const cuttingInserts = pgTable('cutting_inserts', {
   pricePerInsert: numeric('price_per_insert', { precision: 10, scale: 2 }).notNull().default('0'),
   piecesPerEdge: integer('pieces_per_edge'),          // expected life per cutting edge
   currentStock: integer('current_stock').notNull().default(0),
-  minStockQty: integer('min_stock_qty').notNull().default(5),
+  minStockQty: integer('min_stock_qty').notNull().default(0),
   maxStockQty: integer('max_stock_qty'),
   storageLocation: varchar('storage_location', { length: 100 }),
   notes: text('notes'),                               // "Description" on the screen

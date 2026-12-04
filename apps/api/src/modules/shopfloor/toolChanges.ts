@@ -3,17 +3,18 @@
 //                  is finished (WORN): a new one comes from stock (−1) and starts on its first corner.
 //   Insert change: the insert is damaged / broken — it comes off at once (DAMAGED; the corners it used stay in its
 //                  history), a new one comes from stock (−1) and starts on its first corner.
-//   Tool change:   a tool (drill, end mill…) is replaced — one comes from stock (−1).
+//   Tool change:   one code = one tool: the code on the machine is rejected, the new code fitted comes off the shelf
+//                  (−1; not again when the crib already issued it).
 // Seats are per machine + tool + pocket + seat (a tool holds tools.insert_pockets inserts). A seat never seen before
 // is taken as holding the step's insert on its first corner (it is already in the machine — no stock moves for it).
-import { and, asc, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '@/config/database'
 import {
-  cuttingInserts, jobCards, lotTasks, machineInsertSeats, machineToolEvents, machines, operations, operationTools, productionLots, tools,
+  cuttingInserts, jobCards, lotTasks, machineInsertSeats, machineToolEvents, machines, operations, operationTools, productionLots, toolIssues, toolingLedger, tools,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
-import { lockLine, moveStock } from '@/modules/toolroom/toolingStock'
+import { lockLine, moveStock, usedSql } from '@/modules/toolroom/toolingStock'
 import { resolveEmployeeId } from './shopfloorOps'
 import { insertLabelSql } from '@/modules/master/master.types'
 
@@ -142,6 +143,9 @@ export const recordToolEvent = async (taskId: string, input: ToolEventInput, use
       const now = new Date()
       await tx.update(tools).set({ rejectedAt: now, rejectedReason: why ?? 'Tool change', rejectedBy: employeeId, onMachineId: null, isActive: false })
         .where(and(eq(tools.id, oldId), isNull(tools.rejectedAt)))
+      // Out on a crib issue: it will not come back — the issue closes as rejected (no stock: it left when issued)
+      await tx.update(toolIssues).set({ returnedAt: now, returnedQty: 0, conditionOnReturn: 'REJECTED' })
+        .where(and(eq(toolIssues.toolId, oldId), isNull(toolIssues.returnedAt)))
       await moveStock(tx, { kind: 'tool', id: oldId, delta: 0, txnType: 'SCRAP', employeeId, userId, jobCardId: ctx.jobCardId, reason: `Rejected at tool change · ${where}${why ? ` · ${why}` : ''}` })
       let fitted: { id: string; code: string } | null = null
       if (input.newToolId && input.newToolId !== oldId) {
@@ -149,7 +153,10 @@ export const recordToolEvent = async (taskId: string, input: ToolEventInput, use
         if (!nt) throw new AppError('New tool not found', 404)
         if (nt.rejectedAt) throw new AppError(`${nt.code} is rejected — pick another tool`, 409)
         await tx.update(tools).set({ onMachineId: ctx.machineId }).where(eq(tools.id, nt.id))
-        await moveStock(tx, { kind: 'tool', id: nt.id, delta: 0, txnType: 'ISSUE', employeeId, userId, jobCardId: ctx.jobCardId, reason: `Fitted at tool change · ${where}` })
+        // Off the shelf now — unless the crib already issued it and it never came back (counted once)
+        const [taken] = await tx.select({ used: usedSql(toolingLedger.toolId, sql`${nt.id}::uuid`) }).from(tools).where(eq(tools.id, nt.id)).limit(1)
+        if ((taken?.used ?? 0) > 0) await moveStock(tx, { kind: 'tool', id: nt.id, delta: 0, txnType: 'ISSUE', employeeId, userId, jobCardId: ctx.jobCardId, reason: `Fitted at tool change (issued from the crib) · ${where}` })
+        else await takeFromStock(tx, 'tool', nt.id, `Fitted at tool change · ${where}`, userId, employeeId, ctx.jobCardId)
         fitted = { id: nt.id, code: nt.code }
       }
       await tx.insert(machineToolEvents).values({

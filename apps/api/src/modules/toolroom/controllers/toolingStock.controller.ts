@@ -4,7 +4,7 @@ import { db } from '@/config/database'
 import { cuttingInserts, employees, jobCards, toolIssues, toolingLedger, tools, vendors } from '@/db/schema'
 import { success } from '@/utils/response'
 import { canSeeCosts } from '@/utils/visibility'
-import { isLow, moveStock, reorderQty, type ToolingKind } from '../toolingStock'
+import { isLow, moveStock, reorderQty, usedSql, type ToolingKind } from '../toolingStock'
 import { issueTool } from '../toolIssue'
 import { issueInsert } from '../insertIssues'
 import { insertLabelSql } from '@/modules/master/master.types'
@@ -16,7 +16,8 @@ const lastCount = (column: typeof toolingLedger.toolId | typeof toolingLedger.in
   sql<Date | null>`(select max(${toolingLedger.createdAt}) from ${toolingLedger} where ${column} = ${outerId} and ${toolingLedger.txnType} = 'COUNT')`
 
 export const toolingStockController = {
-  /** Every active tool and insert with its stock: one list for the crib window. */
+  /** Every active tool and insert with its stock: one list for the crib window. qty is the true balance (below 0 =
+   *  used before any stock was entered); used is the positive count gone to use. */
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const [toolRows, insertRows] = await Promise.all([
@@ -25,6 +26,7 @@ export const toolingStockController = {
           qty: tools.stockQty, minQty: tools.minStockQty, maxQty: tools.maxStockQty, location: tools.storageLocation, price: tools.costPerUnit,
           out: sql<number>`(select coalesce(sum(${toolIssues.issuedQty} - coalesce(${toolIssues.returnedQty}, 0)), 0)::int from ${toolIssues} where ${toolIssues.toolId} = "tools"."id" and ${toolIssues.returnedAt} is null)`,
           lastCountAt: lastCount(toolingLedger.toolId, sql`"tools"."id"`),
+          used: usedSql(toolingLedger.toolId, sql`"tools"."id"`),
           // One code = one tool: where it is (rejected ones stay listed, so the tool room sees what was used up)
           size: tools.size, rejectedAt: tools.rejectedAt, rejectedReason: tools.rejectedReason,
           onMachine: sql<string | null>`(select m.code from machines m where m.id = "tools"."on_machine_id")`,
@@ -35,6 +37,7 @@ export const toolingStockController = {
           qty: cuttingInserts.currentStock, minQty: cuttingInserts.minStockQty, maxQty: cuttingInserts.maxStockQty,
           location: cuttingInserts.storageLocation, price: cuttingInserts.pricePerInsert,
           lastCountAt: lastCount(toolingLedger.insertId, sql`"cutting_inserts"."id"`),
+          used: usedSql(toolingLedger.insertId, sql`"cutting_inserts"."id"`),
         }).from(cuttingInserts).where(eq(cuttingInserts.isActive, true)),
       ])
       const showPrice = canSeeCosts(req.user?.role)

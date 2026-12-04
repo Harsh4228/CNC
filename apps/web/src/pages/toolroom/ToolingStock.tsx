@@ -20,6 +20,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { toolroomApi } from '@/lib/api'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import { EmployeeCombobox } from '@/components/shared/EmployeeCombobox'
+import { moveText, onShelf, stockText, usedNotEntered } from '@/lib/toolingStock'
 
 type Kind = 'tool' | 'insert'
 export interface StockRow {
@@ -30,7 +31,10 @@ export interface StockRow {
   type: string | null
   make: string | null
   isConsumable: boolean
+  /** True balance: below 0 = used before any stock was entered (shown as 0 + "N used, not entered") */
   qty: number
+  /** Gone to use (issued and not back, operator changes), positive */
+  used: number
   minQty: number
   maxQty: number | null
   location: string | null
@@ -63,7 +67,7 @@ const today = () => { const d = new Date(); return new Date(d.getTime() - d.getT
 type Action = 'receive' | 'issue' | 'count' | 'scrap' | 'settings' | 'history'
 
 const TXN_LABEL: Record<string, string> = {
-  OPENING: 'Opening', RECEIPT: 'Received', ISSUE: 'Issued', RETURN: 'Returned', ADJUSTMENT: 'Adjusted', COUNT: 'Counted', SCRAP: 'Rejected / scrapped',
+  OPENING: 'Opening', RECEIPT: 'Received', ISSUE: 'Issued / used', RETURN: 'Returned', ADJUSTMENT: 'Adjusted', COUNT: 'Counted', SCRAP: 'Rejected / scrapped',
 }
 
 /** Tool Room → Tooling Stock: every tool and insert, what is on the shelf, and every movement of it. */
@@ -113,10 +117,10 @@ export default function ToolingStock() {
           {!!r.usedAtMachines && <p className="mt-0.5 text-xs text-muted-foreground">{r.usedAtMachines} tool change{r.usedAtMachines === 1 ? '' : 's'}</p>}
         </div>
       ) : r.qty < 0 ? (
-        // Usage always counts: below 0 = used at the machines, not entered as received yet
+        // Usage always counts: used at the machines before any stock was entered — shelf 0, never a minus
         <div>
-          <span className="font-semibold tabular-nums text-red-700">{r.qty}</span>
-          <p className="text-xs text-red-700">{-r.qty} used, not entered</p>
+          <span className="font-semibold tabular-nums">0</span>
+          <p className="text-xs text-amber-700">{usedNotEntered(r.qty)} used, not entered</p>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -126,11 +130,15 @@ export default function ToolingStock() {
         </div>
       ),
     },
+    {
+      accessorKey: 'used', header: 'Used', meta: { filterType: 'number' },
+      cell: ({ row: { original: r } }) => (r.used > 0 ? <span className="tabular-nums">{r.used}</span> : <span className="text-muted-foreground">—</span>),
+    },
     { id: 'minMax', header: 'Min / Max', accessorFn: (r) => `${r.minQty} / ${r.maxQty ?? '—'}`, cell: ({ getValue }) => <span className="tabular-nums">{getValue() as string}</span> },
     { id: 'order', header: 'Order', accessorFn: (r) => r.reorderQty ?? 0, cell: ({ row: { original: r } }) => (r.reorderQty ? <b className="tabular-nums">{r.reorderQty}</b> : <span className="text-muted-foreground">—</span>) },
     { accessorKey: 'location', header: 'Bin', cell: ({ getValue }) => (getValue() as string) || <span className="text-muted-foreground">—</span> },
     { id: 'counted', header: 'Last count', accessorFn: (r) => r.lastCountAt ?? '', cell: ({ row: { original: r } }) => (r.lastCountAt ? <span className="text-xs">{formatDate(r.lastCountAt)}</span> : <span className="text-xs text-muted-foreground">Never</span>) },
-    ...(showPrice ? [{ id: 'value', header: 'Value', accessorFn: (r: StockRow) => r.qty * (r.price ?? 0), cell: ({ getValue }: { getValue: () => unknown }) => <span className="tabular-nums">{formatCurrency(getValue() as number)}</span> } as ColumnDef<StockRow>] : []),
+    ...(showPrice ? [{ id: 'value', header: 'Value', accessorFn: (r: StockRow) => onShelf(r.qty) * (r.price ?? 0), cell: ({ getValue }: { getValue: () => unknown }) => <span className="tabular-nums">{formatCurrency(getValue() as number)}</span> } as ColumnDef<StockRow>] : []),
     {
       id: 'actions', header: '',
       cell: ({ row: { original: r } }) => (
@@ -138,7 +146,7 @@ export default function ToolingStock() {
           <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Actions for ${r.code}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {canEdit && <DropdownMenuItem onClick={() => setOpen({ row: r, action: 'receive' })}>Receive</DropdownMenuItem>}
-            {canEdit && <DropdownMenuItem disabled={r.qty < 1} onClick={() => setOpen({ row: r, action: 'issue' })}>Issue</DropdownMenuItem>}
+            {canEdit && <DropdownMenuItem disabled={!!r.rejectedAt} onClick={() => setOpen({ row: r, action: 'issue' })}>Issue</DropdownMenuItem>}
             {canEdit && <DropdownMenuItem onClick={() => setOpen({ row: r, action: 'count' })}>Stock count</DropdownMenuItem>}
             {canEdit && <DropdownMenuItem onClick={() => setOpen({ row: r, action: 'scrap' })}>Scrap (bad spares)</DropdownMenuItem>}
             {canEdit && <DropdownMenuItem onClick={() => setOpen({ row: r, action: 'settings' })}>Min, max and bin</DropdownMenuItem>}
@@ -209,7 +217,7 @@ function Dialog({ row, title, onClose, action, disabled, onSave, children }: {
       open
       onOpenChange={(o) => { if (!o) onClose() }}
       title={`${title}: ${row.code}`}
-      description={`${row.name} · ${row.qty} in stock`}
+      description={`${row.name} · ${stockText(row.qty)}`}
       size="md"
       footer={<>
         <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
@@ -252,14 +260,14 @@ export function IssueDialog({ row, onClose }: { row: StockRow; onClose: () => vo
   const save = useStockAction(`Issued ${f.qty} of ${row.code}`, onClose, () => toolroomApi.issueTooling(row.kind, row.id, { ...f, jobCardId: f.jobCardId || null, date: f.date || null }))
   const qty = Number(f.qty)
   return (
-    <Dialog row={row} title="Issue" action="Issue" onClose={onClose} disabled={save.isPending || !(qty >= 1) || qty > row.qty || !f.issuedTo} onSave={() => save.mutate()}>
+    <Dialog row={row} title="Issue" action="Issue" onClose={onClose} disabled={save.isPending || !(qty >= 1) || !f.issuedTo} onSave={() => save.mutate()}>
       <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
         {row.kind === 'tool' && !row.isConsumable ? 'A reusable tool: it stays out until it is returned under Tool Crib → Issued.'
-          : row.kind === 'insert' ? 'Goes into the Insert issue register: when the person hands inserts back (good ones, or used ones for scrap), book it there.'
+          : row.kind === 'insert' ? 'Records who holds them in the Insert issue register. The stock comes off when the operator books the insert change at the machine.'
           : 'Used up when issued: it does not come back to stock.'}
       </p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <FormField label="Quantity" required hint={qty > row.qty ? `Only ${row.qty} in stock` : undefined}><Input aria-label="Quantity issued" type="number" min="1" max={row.qty} step="1" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></FormField>
+        <FormField label="Quantity" required hint={row.kind === 'tool' && qty > onShelf(row.qty) ? 'More than the entered stock — counted as used, not entered' : undefined}><Input aria-label="Quantity issued" type="number" min="1" step="1" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></FormField>
         <FormField label="Issued to" required>
           <EmployeeCombobox addNew value={f.issuedTo} onChange={(v) => setF({ ...f, issuedTo: v })} placeholder="Pick the operator" />
         </FormField>
@@ -279,21 +287,21 @@ export function ScrapDialog({ row, onClose }: { row: StockRow; onClose: () => vo
   const save = useStockAction(`${row.code} written off`, onClose, () => toolroomApi.scrapTooling(row.kind, row.id, { qty: Number(qty), reason: reason.trim() }))
   const n = Number(qty)
   return (
-    <Dialog row={row} title="Scrap bad spares" action="Write off" onClose={onClose} disabled={save.isPending || !(n >= 1) || n > row.qty || !reason.trim()} onSave={() => save.mutate()}>
-      <FormField label="How many" required hint={`${row.qty} on the shelf`}><Input aria-label="How many to write off" type="number" min="1" max={row.qty} step="1" value={qty} onChange={(e) => setQty(e.target.value)} /></FormField>
+    <Dialog row={row} title="Scrap bad spares" action="Write off" onClose={onClose} disabled={save.isPending || !(n >= 1) || n > onShelf(row.qty) || !reason.trim()} onSave={() => save.mutate()}>
+      <FormField label="How many" required hint={`${onShelf(row.qty)} on the shelf`}><Input aria-label="How many to write off" type="number" min="1" max={onShelf(row.qty)} step="1" value={qty} onChange={(e) => setQty(e.target.value)} /></FormField>
       <FormField label="Why" required hint="Worn or broken on a machine is booked by the operator (Corner / Insert / Tool change)"><Input aria-label="Why" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Damaged on arrival, dropped, wrong grade" /></FormField>
     </Dialog>
   )
 }
 
 export function CountDialog({ row, onClose }: { row: StockRow; onClose: () => void }) {
-  const [counted, setCounted] = useState(String(row.qty))
+  const [counted, setCounted] = useState(String(onShelf(row.qty)))
   const [reason, setReason] = useState('')
   const save = useStockAction(`${row.code} counted`, onClose, () => toolroomApi.countTooling(row.kind, row.id, { countedQty: counted, reason }))
-  const diff = Number(counted) - row.qty
+  const diff = Number(counted) - onShelf(row.qty)
   return (
     <Dialog row={row} title="Stock count" action="Save count" onClose={onClose} disabled={save.isPending || counted === '' || Number(counted) < 0 || !reason.trim()} onSave={() => save.mutate()}>
-      <FormField label="Counted on the shelf" required hint={diff ? `${diff > 0 ? '+' : ''}${diff} against the system` : 'Matches the system'}><Input aria-label="Counted on the shelf" type="number" min="0" step="1" value={counted} onChange={(e) => setCounted(e.target.value)} /></FormField>
+      <FormField label="Counted on the shelf" required hint={diff ? `${diff > 0 ? `${diff} more` : `${-diff} fewer`} than the system` : 'Matches the system'}><Input aria-label="Counted on the shelf" type="number" min="0" step="1" value={counted} onChange={(e) => setCounted(e.target.value)} /></FormField>
       <FormField label="Reason" required><Input aria-label="Reason for the count" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Monthly count, or Opening stock" /></FormField>
     </Dialog>
   )
@@ -320,19 +328,19 @@ export function HistoryDialog({ row, onClose }: { row: StockRow; onClose: () => 
     queryFn: () => toolroomApi.getToolingLedger(row.kind, row.id),
   })
   return (
-    <Modal open onOpenChange={(o) => { if (!o) onClose() }} title={`History: ${row.code}`} description={`${row.name} · ${row.qty} in stock`} size="xl">
+    <Modal open onOpenChange={(o) => { if (!o) onClose() }} title={`History: ${row.code}`} description={`${row.name} · ${stockText(row.qty)}`} size="xl">
       {isLoading ? <MachineLoader label="Loading history..." size="sm" /> : !data?.length ? (
         <p className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground"><PackagePlus className="h-4 w-4" />Nothing has moved yet.</p>
       ) : (
         <ul className="divide-y rounded-lg border text-sm">
           {data.map((l) => (
-            <li key={l.id} className="grid grid-cols-[6rem_4rem_4rem_minmax(0,1fr)] items-start gap-2 px-3 py-2">
+            <li key={l.id} className="grid grid-cols-[6.5rem_4rem_3rem_minmax(0,1fr)] items-start gap-2 px-3 py-2">
               <span className="font-medium">{TXN_LABEL[l.txnType] ?? l.txnType}</span>
-              <span className={`text-right tabular-nums ${l.qty < 0 ? 'text-destructive' : l.qty > 0 ? 'text-green-700' : 'text-muted-foreground'}`}>{l.qty > 0 ? `+${l.qty}` : l.qty}</span>
-              <span className="text-right tabular-nums text-muted-foreground">= {l.balanceAfter}</span>
+              <span className={`text-right tabular-nums ${l.qty < 0 ? 'text-red-700' : l.qty > 0 ? 'text-green-700' : 'text-muted-foreground'}`}>{moveText(l.qty)}</span>
+              <span className="text-right tabular-nums text-muted-foreground">= {onShelf(l.balanceAfter)}</span>
               <span className="min-w-0 text-xs text-muted-foreground">
                 {formatDateTime(l.createdAt)}
-                {[l.employeeName, l.jcNo, l.vendorName, l.challanNo, l.reason].filter(Boolean).map((t) => ` · ${t}`).join('')}
+                {[l.employeeName, l.jcNo, l.vendorName, l.challanNo, l.reason, l.balanceAfter < 0 ? `${usedNotEntered(l.balanceAfter)} used, not entered` : null].filter(Boolean).map((t) => ` · ${t}`).join('')}
               </span>
             </li>
           ))}

@@ -10,6 +10,7 @@ import { toolroomApi } from '@/lib/api'
 import {
   CountDialog, HistoryDialog, ReceiveDialog, ScrapDialog, SettingsDialog, type StockRow,
 } from '@/pages/toolroom/ToolingStock'
+import { onShelf, usedNotEntered } from '@/lib/toolingStock'
 
 type Action = 'receive' | 'count' | 'scrap' | 'settings' | 'history'
 
@@ -37,11 +38,14 @@ export function ToolingStockPanel({ kind, id }: { kind: 'tool' | 'insert'; id: s
         <>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className={`rounded-lg border p-2 ${row.low ? 'border-amber-300 bg-amber-50' : ''}`}>
-              <p className="text-2xl font-bold tabular-nums">{row.qty}</p><p className="text-2xs text-muted-foreground">on the shelf</p>
+              <p className="text-2xl font-bold tabular-nums">{onShelf(row.qty)}</p><p className="text-2xs text-muted-foreground">on the shelf</p>
             </div>
-            <div className="rounded-lg border p-2"><p className="text-2xl font-bold tabular-nums">{row.out}</p><p className="text-2xs text-muted-foreground">issued out</p></div>
+            {row.kind === 'tool' && !row.isConsumable
+              ? <div className="rounded-lg border p-2"><p className="text-2xl font-bold tabular-nums">{row.out}</p><p className="text-2xs text-muted-foreground">issued out</p></div>
+              : <div className="rounded-lg border p-2"><p className="text-2xl font-bold tabular-nums">{row.used}</p><p className="text-2xs text-muted-foreground">used</p></div>}
             <div className="rounded-lg border p-2"><p className="text-2xl font-bold tabular-nums">{row.minQty}</p><p className="text-2xs text-muted-foreground">min{row.maxQty !== null ? ` · max ${row.maxQty}` : ''}</p></div>
           </div>
+          {usedNotEntered(row.qty) > 0 && <p className="mt-2 text-xs text-amber-800">{usedNotEntered(row.qty)} used, not entered — Receive or Stock count to put the real stock in.</p>}
           <p className="mt-2 text-xs text-muted-foreground">Bin: <b className="text-foreground">{row.location || '—'}</b></p>
           {row.low && (
             <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-amber-800">
@@ -52,7 +56,7 @@ export function ToolingStockPanel({ kind, id }: { kind: 'tool' | 'insert'; id: s
             {canEdit && <Button type="button" size="sm" onClick={() => setOpen('receive')}><PackagePlus className="mr-1.5 h-4 w-4" />Receive</Button>}
             {canEdit && <Button type="button" size="sm" variant="outline" onClick={() => setOpen('count')}><ClipboardCheck className="mr-1.5 h-4 w-4" />Stock count</Button>}
             {canEdit && <Button type="button" size="sm" variant="outline" onClick={() => setOpen('settings')}><Settings2 className="mr-1.5 h-4 w-4" />Min, max, bin</Button>}
-            {canEdit && <Button type="button" size="sm" variant="outline" disabled={row.qty < 1} onClick={() => setOpen('scrap')}><Trash2 className="mr-1.5 h-4 w-4" />Scrap</Button>}
+            {canEdit && <Button type="button" size="sm" variant="outline" disabled={onShelf(row.qty) < 1} onClick={() => setOpen('scrap')}><Trash2 className="mr-1.5 h-4 w-4" />Scrap</Button>}
             <Button type="button" size="sm" variant="ghost" className="col-span-2" onClick={() => setOpen('history')}><History className="mr-1.5 h-4 w-4" />History</Button>
           </div>
           {open === 'receive' && <ReceiveDialog row={row} onClose={() => setOpen(null)} />}

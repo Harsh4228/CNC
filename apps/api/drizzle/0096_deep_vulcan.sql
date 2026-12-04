@@ -1,0 +1,1 @@
+ALTER TABLE "cutting_inserts" ALTER COLUMN "min_stock_qty" SET DEFAULT 0;

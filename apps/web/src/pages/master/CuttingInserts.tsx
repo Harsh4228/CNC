@@ -17,11 +17,13 @@ import { formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { InsertForm } from './InsertForm'
 import type { CuttingInsert } from '@/types'
+import { onShelf, usedNotEntered } from '@/lib/toolingStock'
 import { insertLabel } from '@/lib/toolCost'
 
 type StatusFilter = 'active' | 'inactive' | 'all'
 const BREADCRUMB = { label: 'Master Data' }
-const isLow = (i: CuttingInsert) => i.currentStock <= i.minStockQty
+/** A minimum of 0 means nobody asked to be warned */
+const isLow = (i: CuttingInsert) => i.minStockQty > 0 && i.currentStock <= i.minStockQty
 
 /** All three insert routes: the list (/master/cutting-inserts), a new insert (/new) or one insert (/:id/edit). */
 export default function CuttingInserts() {
@@ -94,8 +96,9 @@ export default function CuttingInserts() {
         const i = row.original
         return (
           <span className="whitespace-nowrap">
-            {i.currentStock}
-            <span className="text-xs text-muted-foreground"> / min {i.minStockQty}</span>
+            {onShelf(i.currentStock)}
+            {i.minStockQty > 0 && <span className="text-xs text-muted-foreground"> / min {i.minStockQty}</span>}
+            {usedNotEntered(i.currentStock) > 0 && <span className="ml-1.5 text-xs text-amber-700">{usedNotEntered(i.currentStock)} used, not entered</span>}
             {isLow(i) && <span className="ml-1.5 inline-flex items-center gap-1 text-xs font-medium text-destructive"><AlertTriangle className="h-3 w-3" />Low</span>}
           </span>
         )

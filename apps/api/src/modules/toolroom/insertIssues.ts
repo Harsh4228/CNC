@@ -1,11 +1,14 @@
-// Insert issue register: inserts handed to a person (off the shelf), and later what that person hands back — good
-// inserts (back on the shelf, RETURN) and used ones for scrap (counted, no stock: they were used up when issued).
+// Insert issue register: who holds how many inserts. Handing inserts to a person does not touch the stock — an insert
+// comes off the shelf only when the operator books the insert change at the machine (shopfloor/toolChanges.ts), so it
+// is never counted twice. Hand-backs (good ones, used ones for scrap) only close the line.
+// Lines issued before this rule took stock at the issue (their ISSUE ledger line has a − qty): good ones handed back
+// on those still go back on the shelf.
 // A line stays open while issued > good back + scrap back, so the crib sees who still holds inserts.
 import type { Request, Response, NextFunction } from 'express'
 import { and, desc, eq, gte, lte, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '@/config/database'
-import { cuttingInserts, employees, insertIssues, jobCards } from '@/db/schema'
+import { cuttingInserts, employees, insertIssues, jobCards, toolingLedger } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { insertLabelSql } from '@/modules/master/master.types'
@@ -18,12 +21,19 @@ export const issueInsert = async (tx: Tx, i: {
     insertId: i.insertId, issuedTo: i.issuedTo, qty: i.qty, jobCardId: i.jobCardId, notes: i.notes, createdBy: i.userId,
     ...(i.at ? { issuedAt: i.at } : {}),
   }).returning({ id: insertIssues.id })
+  // Kept in the history with no stock change: the stock moves at the machine's insert change
   const moved = await moveStock(tx, {
-    // Usage always counts — with nothing entered as received the stock goes below 0
-    kind: 'insert', id: i.insertId, delta: -i.qty, txnType: 'ISSUE', jobCardId: i.jobCardId, employeeId: i.issuedTo, allowNegative: true,
-    toolIssueId: row.id, reason: i.notes, userId: i.userId, at: i.at,
+    kind: 'insert', id: i.insertId, delta: 0, txnType: 'ISSUE', jobCardId: i.jobCardId, employeeId: i.issuedTo,
+    toolIssueId: row.id, reason: [`${i.qty} handed over`, i.notes].filter(Boolean).join(' · '), userId: i.userId, at: i.at,
   })
   return { ...moved, issueId: row.id }
+}
+
+/** Did this issue take the inserts off the shelf? (Only issues made before the machine-change rule did.) */
+const tookStock = async (tx: Tx, issueId: string) => {
+  const [l] = await tx.select({ qty: toolingLedger.qty }).from(toolingLedger)
+    .where(and(eq(toolingLedger.toolIssueId, issueId), eq(toolingLedger.txnType, 'ISSUE'))).limit(1)
+  return (l?.qty ?? 0) < 0
 }
 
 const endOfDay = (d: Date) => { const e = new Date(d); e.setHours(23, 59, 59, 999); return e }
@@ -73,9 +83,11 @@ export const insertIssueController = {
           receivedBy: receivedBy ?? line.receivedBy, returnNotes: [line.returnNotes, notes].filter(Boolean).join(' · ') || null,
         }).where(eq(insertIssues.id, line.id))
         if (goodQty > 0) {
+          // Back on the shelf only when this issue took them off it (issues made before the machine-change rule)
+          const back = await tookStock(tx, line.id) ? goodQty : 0
           await moveStock(tx, {
-            kind: 'insert', id: line.insertId, delta: goodQty, txnType: 'RETURN', employeeId: receivedBy ?? null, toolIssueId: line.id,
-            reason: `Good back from the issue${notes ? ` · ${notes}` : ''}`, userId: req.user?.userId ?? null, at,
+            kind: 'insert', id: line.insertId, delta: back, txnType: 'RETURN', employeeId: receivedBy ?? null, toolIssueId: line.id,
+            reason: `${goodQty} good handed back${notes ? ` · ${notes}` : ''}`, userId: req.user?.userId ?? null, at,
           })
         }
         if (scrapQty > 0) {
