@@ -66,7 +66,9 @@ export function NumberingEditor({ rows, onSave, saving, onReset, companyPrefix =
 }) {
   const longest = (f: NumberFormat) => previewNumber({ ...f, padLength: Math.max(f.padLength, 5) }, 99999, companyPrefix).length
   const [edits, setEdits] = useState<Record<string, NumberFormat>>({})
-  useEffect(() => { setEdits({}) }, [rows])
+  // Digits as typed (may be empty or out of range while typing); applied when the box is left
+  const [digitText, setDigitText] = useState<Record<string, string>>({})
+  useEffect(() => { setEdits({}); setDigitText({}) }, [rows])
   const fmt = (r: NumberingRow) => edits[r.doc] ?? r.format
   const set = (r: NumberingRow, patch: Partial<NumberFormat>) => setEdits(e => ({ ...e, [r.doc]: { ...fmt(r), ...patch } }))
   const tooLong = rows.filter(r => r.gst && longest(fmt(r)) > 16)
@@ -102,7 +104,26 @@ export function NumberingEditor({ rows, onSave, saving, onReset, companyPrefix =
                       value={f.separator} placeholder="none" title={`Allowed: ${separatorsOf(r).map(x => x || 'none').join('  ')}`}
                       onChange={(e) => set(r, { separator: e.target.value as Separator })} aria-label={`Separator in ${r.label}`} />
                   </td>
-                  <td className="p-2"><Input type="number" min={3} max={8} className="h-9 w-16" value={f.padLength} onChange={(e) => set(r, { padLength: Math.min(8, Math.max(3, Number(e.target.value) || 3)) })} aria-label={`Digits in ${r.label}`} /></td>
+                  <td className="p-2">
+                    {(() => {
+                      const typed = digitText[r.doc]
+                      const n = Number(typed)
+                      const wrong = typed !== undefined && (typed === '' || !Number.isInteger(n) || n < 3 || n > 8)
+                      return (
+                        <Input type="number" min={3} max={8} step={1} className={`h-9 w-16 ${wrong ? 'border-destructive' : ''}`}
+                          value={typed ?? String(f.padLength)} title="3 to 8 digits"
+                          onChange={(e) => {
+                            const v = e.target.value
+                            setDigitText(t => ({ ...t, [r.doc]: v }))
+                            const d = Number(v)
+                            if (v !== '' && Number.isInteger(d) && d >= 3 && d <= 8) set(r, { padLength: d })
+                          }}
+                          // Left empty or out of range: back to the last good value
+                          onBlur={() => setDigitText(t => { const { [r.doc]: _drop, ...rest } = t; return rest })}
+                          aria-label={`Digits in ${r.label}`} />
+                      )
+                    })()}
+                  </td>
                   <td className="p-2"><Checkbox checked={f.resetEachYear} onCheckedChange={(v) => set(r, { resetEachYear: v === true })} aria-label={`Restart ${r.label} numbers every year`} /></td>
                   <td className={`p-2 font-mono text-xs ${bad ? 'text-destructive' : ''}`}>{previewNumber(f, 42, companyPrefix)}{bad && <span className="block">too long ({longest(f)})</span>}</td>
                   {onEditCounter && (
