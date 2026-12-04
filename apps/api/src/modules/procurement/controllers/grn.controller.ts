@@ -149,6 +149,24 @@ const bookLot = async (tx: Tx, grnId: string, createdBy: string, nextLotNo: (qty
   return lot.id
 }
 
+/** Midnight of that day / of the day after (the "to" date includes the whole day) */
+const dayStart = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
+const dayAfter = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1))
+/** A receipt with a line for this customer's item and / or whose part code, item, material, drawing or lot matches */
+const linesMatch = (customerId?: string, part?: string) => {
+  const like = part ? `%${part.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null
+  return sql`exists (select 1 from gr_items gi
+    left join po_items pi on pi.id = gi.po_item_id
+    left join items i on i.id = gi.item_id
+    left join materials m on m.id = coalesce(gi.material_id, pi.material_id)
+    where gi.gr_id = ${goodsReceipts.id}
+    ${customerId ? sql`and i.customer_id = ${customerId}` : sql``}
+    ${like ? sql`and (i.customer_part_no ilike ${like} or i.code ilike ${like} or i.name ilike ${like} or i.drawing_no ilike ${like}
+      or m.code ilike ${like} or m.name ilike ${like} or pi.description ilike ${like}
+      or (select lot_no from material_lots where id = gi.lot_id) ilike ${like}
+      or (select lot_no from item_lots where id = gi.lot_id) ilike ${like})` : sql``})`
+}
+
 export const grnController = {
   /**
    * POST /receive-direct — books a GRN on the vendor's challan with no PO. Same stock effect as a PO receipt
@@ -392,6 +410,9 @@ export const grnController = {
         params.vendorId ? eq(goodsReceipts.vendorId, params.vendorId) : undefined,
         params.poId ? eq(goodsReceipts.poId, params.poId) : undefined,
         params.source ? eq(goodsReceipts.source, params.source) : undefined,
+        params.from ? sql`${goodsReceipts.receivedDate} >= ${dayStart(params.from).toISOString()}` : undefined,
+        params.to ? sql`${goodsReceipts.receivedDate} < ${dayAfter(params.to).toISOString()}` : undefined,
+        params.customerId || params.part ? linesMatch(params.customerId, params.part) : undefined,
       ]))
 
       const grnList = await db
@@ -410,6 +431,13 @@ export const grnController = {
           vendorCode: vendors.code,
           poNo: purchaseOrders.poNo,
           poType: purchaseOrders.poType,
+          // What came, for the list: customer part code (else our code) of each line
+          parts: sql<string | null>`(select string_agg(distinct coalesce(nullif(trim(i.customer_part_no), ''), i.code, m.code), ', ')
+            from gr_items gi left join po_items pi on pi.id = gi.po_item_id
+            left join items i on i.id = gi.item_id
+            left join materials m on m.id = coalesce(gi.material_id, pi.material_id)
+            where gi.gr_id = ${goodsReceipts.id})`,
+          totalQty: sql<string | null>`(select sum(gi.qty_received) from gr_items gi where gi.gr_id = ${goodsReceipts.id})`,
         })
         .from(goodsReceipts)
         .leftJoin(vendors, eq(goodsReceipts.vendorId, vendors.id))

@@ -124,10 +124,18 @@ export const receiveDirectSchema = z.object({
     .refine(items => new Set(items.map(i => i.materialId ?? i.itemId)).size === items.length, 'Each material or item can appear once — combine the quantities'),
 })
 
+const blankOr = <T extends z.ZodTypeAny>(t: T) => z.preprocess((v) => (v === '' || v === null ? undefined : v), t.optional())
 export const grnListQuery = listQueryWith({
-  vendorId: uuid.optional(),
-  poId: uuid.optional(),
-  source: z.enum(grnSourceEnum.enumValues).optional(),
+  vendorId: blankOr(uuid),
+  poId: blankOr(uuid),
+  source: blankOr(z.enum(grnSourceEnum.enumValues)),
+  /** Received on or after / on or before (dates, whole days) */
+  from: blankOr(z.coerce.date()),
+  to: blankOr(z.coerce.date()),
+  /** A line's item belongs to this customer */
+  customerId: blankOr(uuid),
+  /** A line's customer part code, item / material code or name, drawing no. or lot no. contains this */
+  part: blankOr(z.string().trim().max(100)),
 })
 
 export type PoListQuery = z.infer<typeof poListQuery>

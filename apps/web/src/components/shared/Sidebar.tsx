@@ -72,20 +72,20 @@ const navGroups: NavGroup[] = [
         ],
       },
       {
-        label: 'Engineering', icon: DraftingCompass, module: 'engineering',
-        children: [
-          { label: 'Drawings',    href: '/engineering/drawings',    icon: DraftingCompass, module: 'engineering' },
-          { label: 'NC Programs', href: '/engineering/nc-programs', icon: Code2,           module: 'engineering' },
-          { label: 'PPAP',        href: '/engineering/ppap',        icon: ClipboardCheck,  module: 'engineering' },
-        ],
-      },
-      {
         label: 'Purchase', icon: ShoppingBag, module: 'procurement',
         children: [
           { label: 'Purchase RFQs',   href: '/procurement/rfqs',            icon: ClipboardList, module: 'procurement' },
           { label: 'Purchase Orders', href: '/procurement/purchase-orders', icon: ReceiptText, module: 'procurement' },
           { label: 'Goods Receipt',   href: '/procurement/grn',             icon: Truck,       module: 'procurement' },
           { label: 'Debit Notes',     href: '/procurement/debit-notes',     icon: FileText,    module: 'procurement' },
+        ],
+      },
+      {
+        label: 'Engineering', icon: DraftingCompass, module: 'engineering',
+        children: [
+          { label: 'Drawings',    href: '/engineering/drawings',    icon: DraftingCompass, module: 'engineering' },
+          { label: 'NC Programs', href: '/engineering/nc-programs', icon: Code2,           module: 'engineering' },
+          { label: 'PPAP',        href: '/engineering/ppap',        icon: ClipboardCheck,  module: 'engineering' },
         ],
       },
     ],
