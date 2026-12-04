@@ -155,6 +155,15 @@ export const cancelDebitNoteSchema = z.object({ reason: optText(1000) })
 export type DebitNoteListQuery = z.infer<typeof debitNoteListQuery>
 export type CreateDebitNote = z.infer<typeof createDebitNoteSchema>
 
+// ── Form previews: the number a save will get, and a receipt's lot numbers ──
+export const nextNumberQuery = z.object({ doc: z.enum(['PURCHASE_ORDER', 'GRN', 'PURCHASE_RFQ', 'DEBIT_NOTE']) }).strict()
+export const lotPreviewQuery = z.object({
+  vendorId: uuid,
+  /** The vendor's challan; blank → the GRN number stands in (shown as the next GRN number) */
+  challanNo: z.preprocess(v => (isBlank(v) ? undefined : v), z.string().trim().max(100).optional()),
+  lines: z.coerce.number().int().min(1).max(500).default(1),
+}).strict()
+
 // ── Purchase RFQs ────────────────────────────────────────────────────────────
 export const purchaseRfqListQuery = listQueryWith({ status: z.enum(['OPEN', 'AWARDED', 'CANCELLED']).optional() })
 export const createPurchaseRfqSchema = z.object({

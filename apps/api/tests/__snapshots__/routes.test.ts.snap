@@ -470,6 +470,8 @@ exports[`routes of every module stay the same 1`] = `
     "POST /complaints  handlers=4",
   ],
   "procurement/procurement.routes.ts": [
+    "GET /next-number  handlers=3",
+    "GET /grn/lot-preview  handlers=3",
     "GET /purchase-orders  handlers=3",
     "POST /purchase-orders  handlers=3",
     "GET /purchase-orders/:id  handlers=3",

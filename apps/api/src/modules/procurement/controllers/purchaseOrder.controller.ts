@@ -6,6 +6,8 @@ import { purchaseOrders, poItems, vendors, materials, items } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
+import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
+import { isInterState } from './debitNote.controller'
 import type { PoListQuery, PoItemInput, CreatePoInput, UpdatePoInput } from '../procurement.validation'
 import {
   round2, round3, pageOf, whereOf, lineAmounts, recalcPoTotal, getPoHeader, statusResult, toItemRow, assertPoLinesWhole,
@@ -36,6 +38,7 @@ const findPurchaseOrder = async (id: string) => {
       vendorEmail: vendors.email,
       vendorGstNumber: vendors.gstNumber,
       vendorPaymentTerms: vendors.paymentTerms,
+      vendorAddress: vendors.address, vendorCity: vendors.city, vendorState: vendors.state, vendorPincode: vendors.pincode,
     })
     .from(purchaseOrders)
     .leftJoin(vendors, eq(purchaseOrders.vendorId, vendors.id))
@@ -77,7 +80,8 @@ const findPurchaseOrder = async (id: string) => {
   const totalQty = lines.reduce((s, i) => s + Number(i.qty), 0)
   const totalReceived = lines.reduce((s, i) => s + Number(i.qtyReceived), 0)
   const {
-    vendorName, vendorCode, vendorPhone, vendorEmail, vendorGstNumber, vendorPaymentTerms, ...header
+    vendorName, vendorCode, vendorPhone, vendorEmail, vendorGstNumber, vendorPaymentTerms,
+    vendorAddress, vendorCity, vendorState, vendorPincode, ...header
   } = po
 
   return {
@@ -86,6 +90,7 @@ const findPurchaseOrder = async (id: string) => {
     vendor: vendorName ? {
       name: vendorName, code: vendorCode, phone: vendorPhone,
       email: vendorEmail, gstNumber: vendorGstNumber, paymentTerms: vendorPaymentTerms,
+      address: [vendorAddress, [vendorCity, vendorState].filter(Boolean).join(', '), vendorPincode].filter(Boolean).join(' · ') || null,
     } : null,
     items: lines,
     summary: {
@@ -141,7 +146,9 @@ export const purchaseOrderController = {
 
   get: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      success(res, await findPurchaseOrder(req.params.id))
+      // Our company's details for the printed / downloaded PO; across states the tax is IGST, else CGST + SGST
+      const [po, company] = await Promise.all([findPurchaseOrder(req.params.id), companyDetails()])
+      success(res, { ...po, company, interState: isInterState(company.gstNumber, po.vendor?.gstNumber ?? null) })
     } catch (err) { next(err) }
   },
 

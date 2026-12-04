@@ -29,7 +29,7 @@ const header = {
 }
 
 /** Across states → IGST. An unregistered vendor (no GSTIN) is taken as inside our state. */
-const isInterState = (ourGstin: string | null, vendorGstin: string | null) => {
+export const isInterState = (ourGstin: string | null, vendorGstin: string | null) => {
   const a = gstStateCode(ourGstin)
   const b = gstStateCode(vendorGstin)
   return !!a && !!b && a !== b

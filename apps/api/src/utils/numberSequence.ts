@@ -51,6 +51,22 @@ const nextAtomic = async (tx: Db, entityType: string): Promise<string> => {
   return formatNumber(format, row.lastNumber, day, docPrefix.companyPrefix ?? '')
 }
 
+/**
+ * The number the next save of this document will get — shown on the form while it is being made. Read only: nothing is
+ * used up (someone saving first gets it, and the form's own save then takes the one after).
+ */
+export const peekNumber = async (entityType: string, tx: Db = db): Promise<string> => {
+  const day = companyDay()
+  const [numbering, docPrefix] = await Promise.all([rulesOf('numbering', tx), rulesOf('docPrefix', tx)])
+  const chosen = (numbering as Record<string, Partial<NumberFormat> | undefined>)[entityType] ?? {}
+  const defaults = DEFAULT_SEQUENCES[entityType] ?? { prefix: entityType.slice(0, 3), padLength: 5 }
+  const key = counterKey(entityType, { ...DEFAULT_FORMAT, ...chosen }, day)
+  const [row] = await tx.select({ prefix: numberSequences.prefix, lastNumber: numberSequences.lastNumber, padLength: numberSequences.padLength })
+    .from(numberSequences).where(eq(numberSequences.entityType, key)).limit(1)
+  const format: NumberFormat = { ...DEFAULT_FORMAT, prefix: row?.prefix ?? defaults.prefix, padLength: row?.padLength ?? defaults.padLength, ...chosen }
+  return formatNumber(format, (row?.lastNumber ?? 0) + 1, day, docPrefix.companyPrefix ?? '')
+}
+
 /** A day inside a counter's period (X@2026 → a 2026 day, X@FY2026 → a day of FY 26-27), else today */
 const dayOfCounter = (key: string) => {
   const period = key.split('@')[1]

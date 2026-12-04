@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
@@ -27,6 +27,9 @@ export default function PurchaseOrderForm() {
     defaultValues: { vendorId: '', poType: 'MATERIAL', expectedDelivery: '', notes: '' },
   })
 
+  // The number this PO will get (given on save — someone saving first takes it, then this one gets the next)
+  const nextNo = useQuery({ queryKey: ['next-number', 'PURCHASE_ORDER'], queryFn: () => procurementApi.getNextNumber('PURCHASE_ORDER'), refetchInterval: 30_000 })
+
   const createMutation = useMutation({
     mutationFn: (form: CreateForm) => procurementApi.createPurchaseOrder({
       vendorId: form.vendorId,
@@ -53,6 +56,11 @@ export default function PurchaseOrderForm() {
       submitLabel="Create PO"
     >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <FormField label="PO number" hint="Given automatically when you create it" className="md:col-span-2">
+          <p className="flex h-10 items-center rounded-md border bg-muted/40 px-3 font-mono font-semibold" aria-live="polite">
+            {nextNo.data?.next ?? (nextNo.isError ? '—' : '…')}
+          </p>
+        </FormField>
         <FormField label="Vendor" required error={errors.vendorId?.message}>
           <Controller
             control={control}

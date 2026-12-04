@@ -20,25 +20,42 @@ export const grnLotBase = (vendorPrefix: string, challan: string) => {
   return `L-${clean(vendorPrefix).slice(0, 10) || 'V'}-${clean(challan).slice(0, 30) || '0'}-`
 }
 
-/**
- * Lot numbers of one GRN: L-<vendor prefix>-<challan no>-001, -002 … counting the accepted lines of that vendor's
- * challan (a challan split over two GRNs keeps counting; material and bought-item lots share the count). The vendor's
- * prefix (Master → Vendors), else its code; no challan on the receipt → the GRN number stands in.
- */
-const grnLotNumbers = async (tx: Tx, vendorId: string, challanOrGrn: string) => {
-  const [v] = await tx.select({ prefix: vendors.prefix, code: vendors.code }).from(vendors).where(eq(vendors.id, vendorId)).limit(1)
-  const base = grnLotBase(v?.prefix || v?.code || '', challanOrGrn)
-  // Two receipts of the same challan at once wait for each other: never the same number
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${base}))`)
-  // The lots already made on this challan (both stores): the highest count after the base
+/** The base of a vendor's challan: "L-<vendor prefix>-<challan>-" (the vendor's prefix, else its code) */
+const grnLotBaseOf = async (exec: Tx | typeof db, vendorId: string, challanOrGrn: string) => {
+  const [v] = await exec.select({ prefix: vendors.prefix, code: vendors.code }).from(vendors).where(eq(vendors.id, vendorId)).limit(1)
+  return grnLotBase(v?.prefix || v?.code || '', challanOrGrn)
+}
+
+/** The highest count already made after a base, over both stores (material and item lots) */
+const grnLotLast = async (exec: Tx | typeof db, base: string) => {
   const like = `${base.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
-  const rows = await tx.execute<{ last: number | null }>(sql`
+  const rows = await exec.execute<{ last: number | null }>(sql`
     select max(case when x.s ~ '^[0-9]+$' then x.s::int end) as last from (
       select substring(lot_no from ${base.length + 1}::int) as s from material_lots where lot_no like ${like}
       union all
       select substring(lot_no from ${base.length + 1}::int) as s from item_lots where lot_no like ${like}
     ) as x`)
-  let n = Number(rows[0]?.last ?? 0)
+  return Number(rows[0]?.last ?? 0)
+}
+
+/** The lot numbers a receipt on this challan will get (form preview, nothing is used up) */
+export const grnLotPreview = async (vendorId: string, challanOrGrn: string, lines: number) => {
+  const base = await grnLotBaseOf(db, vendorId, challanOrGrn)
+  const last = await grnLotLast(db, base)
+  const at = (k: number) => `${base}${String(last + k).padStart(3, '0')}`
+  return { first: at(1), last: at(Math.max(lines, 1)) }
+}
+
+/**
+ * Lot numbers of one GRN: L-<vendor prefix>-<challan no>-001, -002 … counting the accepted lines of that vendor's
+ * challan (a challan split over two GRNs keeps counting; material and bought-item lots share the count). No challan
+ * on the receipt → the GRN number stands in.
+ */
+const grnLotNumbers = async (tx: Tx, vendorId: string, challanOrGrn: string) => {
+  const base = await grnLotBaseOf(tx, vendorId, challanOrGrn)
+  // Two receipts of the same challan at once wait for each other: never the same number
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${base}))`)
+  let n = await grnLotLast(tx, base)
   return () => `${base}${String(++n).padStart(3, '0')}`
 }
 

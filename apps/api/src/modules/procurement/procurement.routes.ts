@@ -6,7 +6,11 @@ import {
   receivePoSchema, receiveDirectSchema, grnListQuery, emptyBody,
   debitNoteListQuery, debitNoteGrnQuery, createDebitNoteSchema, cancelDebitNoteSchema,
   purchaseRfqListQuery, createPurchaseRfqSchema, addRfqVendorSchema, saveRfqQuotesSchema, awardRfqSchema,
+  nextNumberQuery, lotPreviewQuery,
 } from './procurement.validation'
+import { success } from '@/utils/response'
+import { peekNumber } from '@/utils/numberSequence'
+import { grnLotPreview } from './controllers/grn.controller'
 import { purchaseOrderController as po } from './controllers/purchaseOrder.controller'
 import { grnController as grn } from './controllers/grn.controller'
 import { vendorAnalyticsController as vendorAnalytics } from './controllers/vendorAnalytics.controller'
@@ -19,6 +23,18 @@ const router = Router()
 const readers = requirePermission('procurement.view')
 const editors = requirePermission('procurement.edit')
 const approvers = requirePermission('procurement.approve')
+
+// ─── FORM PREVIEWS ───────────────────────────────────────────────────────────
+// The number the next save gets (shown on the form; nothing used up) and the lot numbers a receipt will make
+router.get('/next-number', editors, validate({ query: nextNumberQuery }), async (req, res, next) => {
+  try { success(res, { next: await peekNumber((req.query as { doc: string }).doc) }) } catch (err) { next(err) }
+})
+router.get('/grn/lot-preview', editors, validate({ query: lotPreviewQuery }), async (req, res, next) => {
+  try {
+    const q = req.query as unknown as { vendorId: string; challanNo?: string; lines: number }
+    success(res, await grnLotPreview(q.vendorId, q.challanNo ?? await peekNumber('GRN'), q.lines))
+  } catch (err) { next(err) }
+})
 
 // ─── PURCHASE ORDERS ─────────────────────────────────────────────────────────
 

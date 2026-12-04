@@ -24,6 +24,12 @@ export const procurementApi = {
   // Purchase Orders
   getPurchaseOrders: (params?: Record<string, unknown>) =>
     api.get('/procurement/purchase-orders', { params }).then((r) => r.data),
+  /** The number the next save of this document gets (shown on the form; nothing used up) */
+  getNextNumber: (doc: 'PURCHASE_ORDER' | 'GRN' | 'PURCHASE_RFQ' | 'DEBIT_NOTE'): Promise<{ next: string }> =>
+    api.get('/procurement/next-number', { params: { doc } }).then((r) => r.data),
+  /** The lot numbers a receipt on this vendor's challan will make: first … last */
+  getLotPreview: (vendorId: string, challanNo: string | undefined, lines: number): Promise<{ first: string; last: string }> =>
+    api.get('/procurement/grn/lot-preview', { params: { vendorId, challanNo: challanNo || undefined, lines } }).then((r) => r.data),
   getPurchaseOrder: (id: string) =>
     api.get(`/procurement/purchase-orders/${id}`).then((r) => r.data),
   createPurchaseOrder: (data: unknown) =>

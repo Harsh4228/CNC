@@ -1,10 +1,11 @@
 import { ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '@/components/shared/DataTable'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
+import { ReceiptNumbersPreview } from '@/components/procurement/ReceiptNumbersPreview'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm, Controller, useFieldArray } from 'react-hook-form'
-import { Truck, Send, XCircle, CheckCircle, Plus, Trash2, PackageCheck } from 'lucide-react'
+import { Truck, Send, XCircle, CheckCircle, Plus, Trash2, PackageCheck, Printer } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -178,6 +179,17 @@ export default function PurchaseOrderDetail() {
 
   const isDraft = po?.status === 'DRAFT'
   const canReceive = po?.status === 'SENT' || po?.status === 'PARTIAL'
+  // Goods Receipt → Receive against PO opens here with ?receive=1: the receive form opens once the PO is loaded
+  const [params, setParams] = useSearchParams()
+  const autoOpened = useRef(false)
+  useEffect(() => {
+    if (autoOpened.current || params.get('receive') !== '1' || !po) return
+    autoOpened.current = true
+    setParams({}, { replace: true })
+    if (canReceive) openReceiveModal()
+    else toast({ title: `PO ${po.poNo} is ${po.status}`, description: 'Only a sent or part-received PO can be received.', variant: 'destructive' })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [po, params])
   const canSend = po?.status === 'DRAFT'
   const canCancel = po?.status === 'DRAFT' || po?.status === 'SENT'
   const canClose = po?.status === 'RECEIVED' || po?.status === 'PARTIAL'
@@ -203,6 +215,10 @@ export default function PurchaseOrderDetail() {
         backHref="/procurement/purchase-orders"
         actions={
           <div className="flex flex-wrap gap-2">
+            {/* Any status, before it is sent too: print, or "Save as PDF" in the print dialog to download */}
+            <Button variant="outline" asChild>
+              <a href={`/procurement/purchase-orders/${po.id}/print`} target="_blank" rel="noreferrer"><Printer className="mr-2 h-4 w-4" />Print / Download PDF</a>
+            </Button>
             {canSend && (
               <Button variant="outline" onClick={() => setSendConfirm(true)}>
                 <Send className="mr-2 h-4 w-4" />Send to Vendor
@@ -492,8 +508,10 @@ export default function PurchaseOrderDetail() {
         }
       >
         <div className="space-y-4">
+          <ReceiptNumbersPreview vendorId={po.vendorId} challanNo={watchRcv('challanNo')}
+            lots={(rcvItems ?? []).filter((i) => Number(i.qtyAccepted || i.qtyReceived) > 0).length} />
           <div className="grid grid-cols-2 gap-3">
-            <FormField label="Vendor Challan No.">
+            <FormField label="Vendor Challan No." hint="Goes into the lot numbers: L-<vendor prefix>-<challan>-001">
               <Input {...regRcv('challanNo')} placeholder="DC-12345" className="font-mono" />
             </FormField>
             <FormField label="Vehicle No.">

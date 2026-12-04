@@ -4,7 +4,8 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ColumnDef } from '@tanstack/react-table'
-import { Eye, PackageCheck, CheckCircle, XCircle, Plus } from 'lucide-react'
+import { Eye, PackageCheck, CheckCircle, XCircle, Plus, FileText } from 'lucide-react'
+import { ReceiveAgainstPoDialog } from '@/components/procurement/ReceiveAgainstPoDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { DataTable } from '@/components/shared/DataTable'
@@ -34,6 +35,8 @@ export default function GoodsReceipt() {
 
 
   const navigate = useNavigate()
+  // Receive against PO: pick the PO, its receive form opens
+  const [pickPo, setPickPo] = useState(false)
   const [selectedGrn, setSelectedGrn] = useState<string | null>(null)
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
@@ -108,10 +111,14 @@ export default function GoodsReceipt() {
     <div>
       <PageHeader
         title="Goods Receipt"
-        description="Track all material receipts from vendors (GRNs)"
+        description="Goods from vendors: against a purchase order, or on the vendor's challan without one"
         breadcrumbs={[{ label: 'Purchase' }, { label: 'Goods Receipt' }]}
-        actions={<Button onClick={() => navigate('/procurement/grn/new')}><Plus className="mr-2 h-4 w-4" />Receive Without PO</Button>}
+        actions={<div className="flex flex-wrap gap-2">
+          <Button onClick={() => setPickPo(true)}><FileText className="mr-2 h-4 w-4" />Receive against PO</Button>
+          <Button variant="outline" onClick={() => navigate('/procurement/grn/new')}><Plus className="mr-2 h-4 w-4" />Receive Without PO</Button>
+        </div>}
       />
+      {pickPo && <ReceiveAgainstPoDialog onClose={() => setPickPo(false)} />}
 
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<GrnRow>(params => procurementApi.getGRNs({ ...params }))}
         columns={columns}

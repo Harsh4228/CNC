@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller, useFieldArray } from 'react-hook-form'
+import { ReceiptNumbersPreview } from '@/components/procurement/ReceiptNumbersPreview'
 import { Plus, Trash2 } from 'lucide-react'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
@@ -96,6 +97,9 @@ export default function DirectReceiptForm() {
       submitLabel="Book Receipt"
     >
       <div className="space-y-6">
+        {/* The GRN number and lot numbers this receipt will get (accepted = received − rejected) */}
+        <ReceiptNumbersPreview vendorId={watch('vendorId')} challanNo={watch('challanNo')}
+          lots={(lines ?? []).filter((l) => (l.kind === 'ITEM' ? l.itemId : l.materialId) && Number(l.qtyReceived || 0) - Number(l.qtyRejected || 0) > 0).length} />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormField label="Vendor" required error={errors.vendorId?.message}>
             <Controller
@@ -105,7 +109,7 @@ export default function DirectReceiptForm() {
               render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} addNew />}
             />
           </FormField>
-          <FormField label="Challan No." required error={errors.challanNo?.message} hint="As written on the vendor's delivery challan">
+          <FormField label="Challan No." required error={errors.challanNo?.message} hint="As written on the vendor's challan — it goes into the lot numbers">
             <Input {...register('challanNo', { required: 'Required', validate: (v) => v.trim() !== '' || 'Required' })} className="font-mono" />
           </FormField>
           <FormField label="Challan Date" required error={errors.challanDate?.message}>

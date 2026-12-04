@@ -90,6 +90,10 @@ export const router = createBrowserRouter([
         element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/JobWorkChallanPrint'))}</ProtectedRoute>,
       },
       {
+        path: '/procurement/purchase-orders/:id/print',
+        element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/PurchaseOrderPrint'))}</ProtectedRoute>,
+      },
+      {
         path: '/procurement/rfqs/:id/print',
         element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/PurchaseRfqPrint'))}</ProtectedRoute>,
       },
