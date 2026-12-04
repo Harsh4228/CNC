@@ -71,8 +71,8 @@ const TXN_LABEL: Record<string, string> = {
 }
 
 /** Tool Room → Tooling Stock: every tool and insert, what is on the shelf, and every movement of it. */
-/** embedded: a tab of Tool Room → Tooling (no page header of its own) */
-export default function ToolingStock({ embedded = false }: { embedded?: boolean } = {}) {
+/** Tool Room → Tool & insert stock: what is on the shelf. Usage at the machines and what people hold have their own pages. */
+export default function ToolingStock() {
   const { can } = usePermissions()
   const canEdit = can('toolroom.edit')
   const [filter, setFilter] = useState<'all' | 'tool' | 'insert' | 'low' | 'rejected'>('all')
@@ -160,7 +160,8 @@ export default function ToolingStock({ embedded = false }: { embedded?: boolean 
 
   return (
     <div className="space-y-6">
-      {!embedded && <PageHeader title="Tooling Stock" description="What is on the shelf: receive, issue and count tools and inserts" breadcrumbs={[{ label: 'Tool Room' }, { label: 'Tooling Stock' }]} />}
+      <PageHeader title="Tool & insert stock" description="What is on the shelf. Receive what you buy, count the shelf, write off bad spares. What the operators used is under Usage at machines."
+        breadcrumbs={[{ label: 'Tool Room' }, { label: 'Tool & insert stock' }]} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <KPICard title="Tools and inserts" value={rows.length} icon={Boxes} color="blue" />
         <KPICard title="At or below minimum" value={lowCount} icon={AlertTriangle} color="red" />

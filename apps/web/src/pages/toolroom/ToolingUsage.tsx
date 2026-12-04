@@ -45,8 +45,8 @@ const day = (d: Date) => d.toISOString().slice(0, 10)
 type View = 'changes' | 'machines' | 'movements'
 type Kind = '' | 'tool' | 'insert'
 
-/** embedded: a tab of Tool Room → Tooling (no page header of its own) */
-export default function ToolingUsage({ embedded = false }: { embedded?: boolean } = {}) {
+/** Tool Room → Usage at machines: what the operators changed, what is fitted now, and every stock movement */
+export default function ToolingUsage() {
   const [view, setView] = useState<View>('changes')
   const [kind, setKind] = useState<Kind>('')
   const [from, setFrom] = useState(() => day(new Date(Date.now() - 29 * 86_400_000)))
@@ -123,8 +123,8 @@ export default function ToolingUsage({ embedded = false }: { embedded?: boolean 
   const err = (e: unknown) => (e ? 'Could not load — try again' : undefined)
   return (
     <div className="space-y-4">
-      {!embedded && <PageHeader title="Tooling usage" description="Where the tools and inserts went: operator changes at the machines, what is fitted now, and every stock movement"
-        breadcrumbs={[{ label: 'Tool Room' }, { label: 'Tooling usage' }]} />}
+      <PageHeader title="Usage at machines" description="What the operators changed at the machines (corner, insert, tool), what is fitted on each machine now, and every stock movement"
+        breadcrumbs={[{ label: 'Tool Room' }, { label: 'Usage at machines' }]} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <KPICard title="Corner changes" value={sum.corners} icon={RotateCw} />

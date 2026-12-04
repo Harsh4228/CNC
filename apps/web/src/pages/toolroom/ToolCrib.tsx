@@ -9,13 +9,12 @@ import { ColumnDef } from '@tanstack/react-table'
 import { AlertTriangle, Undo2 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
-import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { toolroomApi } from '@/lib/api'
-import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { formatDateTime } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
 
 /** Row shape from GET /toolroom/tools — life % and low-life alert are computed by the API. */
@@ -45,8 +44,9 @@ type ToolIssueRow = {
   issuedAt: string
 }
 
-/** embedded: a tab of Tool Room → Tooling (no page header of its own) */
-export default function ToolCrib({ embedded = false }: { embedded?: boolean } = {}) {
+/** Tool Room → Tools issued: tools out with people (returned good → back on the shelf) and tools low on life.
+ *  Every tool and its stock is under Tool & insert stock (a tool is issued from there). */
+export default function ToolCrib() {
   const tableQuery = useTableQuery('pages-toolroom-tool-crib-3')
 
 
@@ -77,7 +77,6 @@ export default function ToolCrib({ embedded = false }: { embedded?: boolean } = 
 
   const tools: ToolRow[] = Array.isArray(toolsData) ? toolsData : (toolsData?.items ?? [])
   const lowLifeTools = tools.filter((t) => t.lifeLowAlert)
-  const showCost = tools.some((t) => t.costPerUnit !== undefined)
 
   const lifeCell = (t: ToolRow) => (
     <span className={t.lifeLowAlert ? 'text-red-600 font-medium flex items-center gap-1' : 'font-medium'}>
@@ -86,24 +85,6 @@ export default function ToolCrib({ embedded = false }: { embedded?: boolean } = 
       {t.lifeRemainingPct != null && <span className="text-muted-foreground font-normal">({t.lifeRemainingPct}%)</span>}
     </span>
   )
-
-  const toolColumns: ColumnDef<ToolRow>[] = [
-    { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
-    { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'toolType', header: 'Type', cell: ({ getValue }) => (getValue() as string) || '—' , meta: { filterType: 'select' }},
-    { accessorKey: 'stockQty', header: 'In stock', cell: ({ getValue }) => <span className="font-medium tabular-nums">{Number(getValue()) || 0}</span> , meta: { filterType: 'number' }},
-    { id: 'life', header: 'Life Remaining', cell: ({ row }) => lifeCell(row.original) },
-    ...(showCost
-      ? [{
-        id: 'cost', header: 'Cost / Unit',
-        cell: ({ row }: { row: { original: ToolRow } }) =>
-          row.original.costPerUnit != null ? formatCurrency(Number(row.original.costPerUnit)) : '—',
-      } as ColumnDef<ToolRow>]
-      : []),
-    {
-      accessorKey: 'isActive', header: 'Status',
-      cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} />, meta: { filterType: 'select' }},
-  ]
 
   const alertColumns: ColumnDef<ToolRow>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
@@ -132,29 +113,25 @@ export default function ToolCrib({ embedded = false }: { embedded?: boolean } = 
 
   return (
     <div>
-      {!embedded && <PageHeader
-        title="Tool Crib"
-        description="Manage tool inventory and issuance"
-        breadcrumbs={[{ label: 'Tool Room' }, { label: 'Tool Crib' }]}
-      />}
-      <Tabs defaultValue="tools">
+      <PageHeader
+        title="Tools issued"
+        description="Tools out with people, and tools low on life. Issue a tool from Tool & insert stock; a tool returned good goes back on the shelf."
+        breadcrumbs={[{ label: 'Tool Room' }, { label: 'Tools issued' }]}
+      />
+      <Tabs defaultValue="issued">
         <TabsList>
-          <TabsTrigger value="tools">All Tools ({tools.length})</TabsTrigger>
+          <TabsTrigger value="issued">Out with people ({openIssues?.total ?? 0})</TabsTrigger>
           <TabsTrigger value="alerts">
-            Low Life Alerts
+            Low life
             {lowLifeTools.length > 0 && (
               <Badge variant="destructive" className="ml-2 h-5 w-5 rounded-full p-0 text-xs flex items-center justify-center">
                 {lowLifeTools.length}
               </Badge>
             )}
           </TabsTrigger>
-          <TabsTrigger value="issued">Issued ({openIssues?.total ?? 0})</TabsTrigger>
         </TabsList>
-        <TabsContent value="tools" className="mt-4">
-          <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-toolroom-tool-crib-1" columns={toolColumns} data={tools} isLoading={isLoading} />
-        </TabsContent>
         <TabsContent value="alerts" className="mt-4">
-          <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-toolroom-tool-crib-2" columns={alertColumns} data={lowLifeTools} emptyMessage="No tools with low life remaining" />
+          <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-toolroom-tool-crib-2" columns={alertColumns} data={lowLifeTools} isLoading={isLoading} emptyMessage="No tools with low life remaining" />
         </TabsContent>
         <TabsContent value="issued" className="mt-4">
           <DataTable error={tableError2 ? String(tableError2) : undefined} onRetry={() => { void retryTable2() }} capabilities={openIssues?.tableCapabilities} onExport={() => tableQuery.exportAll<ToolIssueRow>(params => toolroomApi.getToolIssues({ status: 'open', ...params }))}
@@ -163,7 +140,7 @@ export default function ToolCrib({ embedded = false }: { embedded?: boolean } = 
             isLoading={issuesLoading}
             pagination={openIssues ? { page: openIssues.page, limit: openIssues.pageSize, total: openIssues.total, totalPages: openIssues.totalPages } : undefined}
             {...tableQuery.tableProps}
-            emptyMessage="No tools currently issued"
+            emptyMessage="No tools out with people. Issue one from Tool & insert stock."
           />
         </TabsContent>
       </Tabs>

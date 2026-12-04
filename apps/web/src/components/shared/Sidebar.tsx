@@ -145,7 +145,11 @@ const navGroups: NavGroup[] = [
       {
         label: 'Tool Room', icon: Wrench, module: 'toolroom',
         children: [
-          { label: 'Tooling',         href: '/toolroom/stock',    icon: Boxes,   module: 'toolroom' },
+          // In the order the work happens: what is on the shelf → what the machines used → what people hold
+          { label: 'Tool & insert stock', href: '/toolroom/stock',    icon: Boxes,   module: 'toolroom' },
+          { label: 'Usage at machines',   href: '/toolroom/usage',    icon: History, module: 'toolroom' },
+          { label: 'Inserts issued',      href: '/toolroom/insert-issues', icon: Undo2, module: 'toolroom' },
+          { label: 'Tools issued',        href: '/toolroom/crib',     icon: Wrench,  module: 'toolroom' },
           { label: 'Instrument calibration', href: '/toolroom/gauges',   icon: Gauge,   module: 'toolroom' },
           { label: 'Fixture Assets',  href: '/toolroom/fixtures', icon: Hammer,  module: 'toolroom' },
         ],
