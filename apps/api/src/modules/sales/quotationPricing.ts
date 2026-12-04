@@ -89,7 +89,7 @@ export const assertDraftQuotation = async (quotationId: string) => {
 /** Costs of one piece from the item's routing; `input` values that are set override the calculated ones. */
 export const costedLine = async (
   itemId: string, input: QuotationCostInput, lotSize: number | null | undefined, defaults: PricingDefaults,
-  shared?: { typeRates: MachineTypeRate[]; settings: CostingSettings; overhead?: ShopOverhead },
+  shared?: { typeRates?: MachineTypeRate[]; settings?: CostingSettings; overhead?: ShopOverhead; revisionId?: string | null },
 ) => {
   const estimate = await costItem(itemId, { qty: input.qty, lotSize, ...shared })
   // Freight from the finished weight when the shop quotes freight per kg (else ex-works, freight extra)

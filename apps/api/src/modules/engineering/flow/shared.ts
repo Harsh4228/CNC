@@ -51,8 +51,9 @@ export const balloonOrder = (a: { balloonNo: string | null; dimensionName: strin
   return a.dimensionName.localeCompare(b.dimensionName)
 }
 
-/** Dimension sources a re-read of the drawing keeps (entered by a person or imported from the Excel template) */
-const KEPT_SOURCES = ['MANUAL', 'EXCEL']
+/** Dimension sources a re-read of the drawing keeps (entered by a person, imported from the Excel template, or copied
+ *  from an older revision) */
+const KEPT_SOURCES = ['MANUAL', 'EXCEL', 'COPY']
 
 export const dimensionColumns = {
   id: drawingDimensions.id,

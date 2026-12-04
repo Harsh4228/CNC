@@ -177,6 +177,21 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
     onError: (e) => toast({ title: 'Could not apply', description: errMsg(e), variant: 'destructive' }),
   })
 
+  // A new revision starts empty: offer the dimensions of an older revision of the same drawing
+  const { data: copySources = [] } = useQuery({
+    queryKey: ['dimension-copy-sources', revId],
+    queryFn: () => engineeringApi.getDimensionCopySources(revId!),
+    enabled: !!revId && canEditDims && !isLoading && dims.length === 0,
+  })
+  const copyDims = useMutation({
+    mutationFn: (fromId: string) => engineeringApi.copyDimensions(revId!, fromId),
+    onSuccess: (r) => {
+      invalidate()
+      toast({ title: `${r.copied} dimension${r.copied === 1 ? '' : 's'} copied from Rev ${r.from}`, description: `${r.linked ? `${r.linked} put on the same setups of Rev ${r.to}. ` : ''}Check each one against the new drawing and tick it.` })
+    },
+    onError: (e) => toast({ title: 'Not copied', description: errMsg(e), variant: 'destructive' }),
+  })
+
   const sorted = useMemo(() => [...dims].sort((a, b) =>
     String(a.balloonNo ?? '~').localeCompare(String(b.balloonNo ?? '~'), undefined, { numeric: true })), [dims])
 
@@ -338,6 +353,18 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
           ) : sorted.length === 0 && newRows.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">
               <p>No dimensions yet.</p>
+              {canEditDims && copySources.length > 0 && (
+                <div className="mx-auto mt-3 max-w-md rounded-lg border bg-muted/30 px-4 py-3">
+                  <p className="text-xs">Same part as an older revision? Start from its dimensions, then check each one against this drawing.</p>
+                  <div className="mt-2 flex flex-wrap justify-center gap-2">
+                    {copySources.map((src) => (
+                      <Button key={src.id} size="sm" variant="outline" disabled={copyDims.isPending || changeCount > 0} onClick={() => copyDims.mutate(src.id)}>
+                        Copy from Rev {src.revision} ({src.dimensions})
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {editing ? (
                 <p className="mt-1 text-xs">Use "Read with AI", "Add dimension" or "Excel" above.</p>
               ) : canEditDims ? (

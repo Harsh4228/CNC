@@ -10,7 +10,7 @@
 // Routing readiness: needs review → error; not approved → estimate (can't be sent); none → machining not costed.
 // `gaps`: inputs missing so the price is too LOW (no BOM, no machine rate, no vendor rate…) — the quote shows them
 // and asks before sending. `warnings` = gaps + notes that don't lower the price.
-import { eq, and, inArray, isNotNull, asc, sql } from 'drizzle-orm'
+import { eq, and, inArray, isNotNull, asc, desc, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   items, itemBom, materials, scrapTypes, itemRoutings, routingOperations, operations, vendors, operationTools, tools,
@@ -38,6 +38,8 @@ export interface CostItemOptions {
   typeRates?: MachineTypeRate[]
   settings?: CostingSettings
   overhead?: ShopOverhead
+  /** Cost of the routing kept for this drawing revision (each revision keeps its own); default = the active routing */
+  revisionId?: string | null
 }
 
 /** The item's active routing with its approval / review state. */
@@ -51,6 +53,21 @@ export const activeRouting = async (itemId: string) => {
     .where(and(eq(itemRoutings.itemId, itemId), eq(itemRoutings.isActive, true)))
     .limit(1)
   return routing ?? null
+}
+
+/** The routing kept for one drawing revision of the item (the active one first, should there be two) */
+export const revisionRouting = async (itemId: string, revisionId: string) => {
+  const [routing] = await db
+    .select({
+      id: itemRoutings.id, approvedAt: itemRoutings.approvedAt, updatedAt: itemRoutings.updatedAt,
+      needsReview: itemRoutings.needsReview, drawingRevisionId: itemRoutings.drawingRevisionId,
+    })
+    .from(itemRoutings)
+    .where(and(eq(itemRoutings.itemId, itemId), eq(itemRoutings.drawingRevisionId, revisionId)))
+    .orderBy(desc(itemRoutings.isActive), desc(itemRoutings.updatedAt))
+    .limit(1)
+  if (!routing) throw new AppError('No routing is kept for that drawing revision', 404)
+  return routing
 }
 
 /** Shop-floor actuals per operation of the item: run minutes per piece, setup minutes, rejection. */
@@ -227,7 +244,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     : null
 
   // ── Routing readiness ──
-  const routing = await activeRouting(itemId)
+  const routing = opts.revisionId ? await revisionRouting(itemId, opts.revisionId) : await activeRouting(itemId)
   if (routing?.needsReview) {
     throw new AppError(`The routing of ${item.code} needs review (the drawing changed) — update it or mark it reviewed before quoting`, 422)
   }

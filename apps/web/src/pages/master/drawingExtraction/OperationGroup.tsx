@@ -184,7 +184,7 @@ export function OperationGroup({
                         <option value="INTERNAL">inside</option>
                       </select>
                     )}
-                    {dim.source !== 'AI' && dim.source !== 'TEXT' && <span className="ml-1 text-2xs text-muted-foreground">{dim.source === 'EXCEL' ? 'excel' : 'manual'}</span>}
+                    {dim.source !== 'AI' && dim.source !== 'TEXT' && <span className="ml-1 text-2xs text-muted-foreground">{dim.source === 'EXCEL' ? 'excel' : dim.source === 'COPY' ? 'copied' : 'manual'}</span>}
                   </td>
                   <td className="px-2 py-1.5 w-14 text-right font-mono" title="Number of identical features (4X = 4)">
                     {activeCell?.dimId === dim.id && activeCell?.field === 'quantity'

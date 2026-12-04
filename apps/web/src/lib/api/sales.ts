@@ -55,7 +55,7 @@ export const salesApi = {
   estimateItem: (params: { itemId: string; qty: number; lotSize?: number }) =>
     api.get('/sales/quotations/estimate', { params }).then((r) => r.data),
   /** Piece cost + suggested price of an item from its routing (needs costing.view) */
-  itemCost: (itemId: string, params: { qty: number; lotSize?: number }): Promise<PieceCost> =>
+  itemCost: (itemId: string, params: { qty: number; lotSize?: number; revisionId?: string }): Promise<PieceCost> =>
     api.get(`/master/items/${itemId}/cost`, { params }).then((r) => r.data),
   /** The customer's quotation: prices and terms only */
   quotationDocument: (id: string): Promise<QuotationDocument> =>

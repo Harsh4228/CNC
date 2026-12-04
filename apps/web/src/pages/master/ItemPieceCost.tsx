@@ -34,11 +34,16 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
   const [lotSize, setLotSize] = useState('')
   const q = useDebounced(Math.max(Number(qty) || 1, 1))
   const lot = useDebounced(lotSize ? Math.max(Number(lotSize) || 1, 1) : undefined)
+  // A drawing revision's own routing (each revision keeps its own); none picked = the current one
+  const [revisionId, setRevisionId] = useState<string | undefined>()
 
   const { data, isFetching, error } = useQuery<PieceCost>({
-    queryKey: ['item-cost', itemId, q, lot],
-    queryFn: () => salesApi.itemCost(itemId, { qty: q, lotSize: lot }),
+    queryKey: ['item-cost', itemId, q, lot, revisionId ?? 'current'],
+    queryFn: () => salesApi.itemCost(itemId, { qty: q, lotSize: lot, revisionId }),
+    placeholderData: (prev) => prev,
   })
+  const revisions = data?.revisions ?? []
+  const shownRevision = revisions.find((r) => r.id === data?.drawingRevisionId)
 
   const p = data?.price
   const b = data?.breakdown
@@ -68,6 +73,25 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
               </FormField>
             </div>
           </div>
+          {revisions.length > 1 && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-sm text-muted-foreground">Cost of drawing revision:</span>
+              {revisions.map((r) => {
+                const on = revisionId ? r.id === revisionId : r.isCurrent
+                return (
+                  <Button key={r.id} type="button" size="sm" variant={on ? 'default' : 'outline'} aria-pressed={on}
+                    onClick={() => setRevisionId(r.isCurrent ? undefined : r.id)}>
+                    Rev {r.revision}{r.isCurrent ? ' (current)' : ''}{!r.approved ? ' · draft' : ''}
+                  </Button>
+                )
+              })}
+            </div>
+          )}
+          {shownRevision && !shownRevision.isCurrent && (
+            <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Rev {shownRevision.revision}: its own setups, times, tools and outside work. Material, weights and rates are today's.
+            </p>
+          )}
         </CardHeader>
         <CardContent>
           {error ? (

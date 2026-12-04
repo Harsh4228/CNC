@@ -146,7 +146,11 @@ export interface PieceCost {
   isEstimate: boolean
   drawingNo: string | null
   drawingRevision: string | null
+  /** The drawing revision whose routing was costed */
+  drawingRevisionId: string | null
   price: PriceLine
+  /** Every drawing revision with a routing kept for it (isCurrent = the item's active routing) */
+  revisions: { id: string; revision: string; drawingNo: string; isCurrent: boolean; approved: boolean }[]
 }
 
 /** GET /sales/quotations/:id/document — what the customer receives */

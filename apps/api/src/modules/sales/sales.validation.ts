@@ -225,6 +225,8 @@ export type ListParams = { page?: number; pageSize?: number; search?: string; st
 export const pieceCostQuery = z.object({
   qty: z.preprocess(v => (isBlank(v) ? 1 : v), z.coerce.number().positive()),
   lotSize: optLotSize,
+  /** A drawing revision: cost of the routing kept for it (blank = the current one) */
+  revisionId: z.preprocess(v => (isBlank(v) ? undefined : v), z.string().uuid().optional()),
 })
 
 /** GET /quotations/estimate — cost build-up of one item for a qty / lot size. */

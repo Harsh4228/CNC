@@ -8,6 +8,7 @@ import { verifyDimensions, unverifyDimensions } from '../drawingQuality'
 import { buildDimensionTemplate, importDimensions } from '../dimensionExcel'
 import { saveDimensionBatch } from '../dimensionBatch'
 import { assignDimensions, dimensionSteps, type AssignMode } from '../dimensionAssign'
+import { copyDimensions, copySources } from '../dimensionCopy'
 
 export const dimensionController = {
   /** Entered by a person → counts as verified. */
@@ -49,6 +50,21 @@ export const dimensionController = {
   },
 
   /** Routing tab: every setup each dimension is on (a dimension can be checked on several) */
+  /** Older revisions of the same drawing with dimensions to copy */
+  copySources: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await copySources(req.params.revId))
+    } catch (err) { next(err) }
+  },
+
+  /** Starts this revision with an older revision's dimensions (to verify against the new drawing) */
+  copy: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const r = await copyDimensions(req.params.revId, req.body.fromRevisionId)
+      success(res, r, `${r.copied} dimension${r.copied === 1 ? '' : 's'} copied from Rev ${r.from} — check each against the new drawing`, 201)
+    } catch (err) { next(err) }
+  },
+
   steps: async (req: Request, res: Response, next: NextFunction) => {
     try { success(res, await dimensionSteps(req.params.revId)) } catch (err) { next(err) }
   },

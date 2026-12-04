@@ -26,6 +26,12 @@ export const engineeringApi = {
   revertDrawingApproval: (revId: string, reason: string) =>
     api.post(`/engineering/drawings/revisions/${revId}/revert-approval`, { reason }).then((r) => r.data),
   /** Dimensions tab Save: every pending edit / new row / deleted row / verify tick of a revision */
+  /** Older revisions of the same drawing that have dimensions to copy */
+  getDimensionCopySources: (revId: string): Promise<{ id: string; revision: string; dimensions: number }[]> =>
+    api.get(`/engineering/drawings/revisions/${revId}/dimensions/copy-sources`).then((r) => r.data),
+  /** Starts this revision with an older revision's dimensions (left to verify against the new drawing) */
+  copyDimensions: (revId: string, fromRevisionId: string): Promise<{ copied: number; linked: number; from: string; to: string }> =>
+    api.post(`/engineering/drawings/revisions/${revId}/dimensions/copy`, { fromRevisionId }).then((r) => r.data),
   saveDimensionBatch: (revId: string, batch: { updates: { id: string; data: Record<string, unknown> }[]; creates: Record<string, unknown>[]; deletes: string[]; verify: string[]; unverify: string[] }) =>
     api.post(`/engineering/drawings/revisions/${revId}/dimensions/batch`, batch).then((r) => r.data),
 

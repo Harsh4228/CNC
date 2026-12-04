@@ -43,6 +43,8 @@ const optQueryBool = z.preprocess(blankToUndef, bool.optional())
 export const listDrawingsQuery = listQueryWith({ itemId: optQueryUuid, unassigned: optQueryBool })
 export const drawingIdParams = idParams
 export const revisionIdParams = uuidParams('revId')
+/** Copy dimensions from an older revision of the same drawing */
+export const copyDimensionsSchema = z.object({ fromRevisionId: uuid }).strict()
 
 // '' / null clear the field (null); omitted = leave unchanged
 const optBodyUuid = z.preprocess(v => (v === '' ? null : v), uuid.nullable().optional())

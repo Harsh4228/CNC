@@ -8,7 +8,7 @@ import { EDITABLE } from '@/components/shared/EditMode'
 import { errorText } from '@/lib/errors'
 
 export const DIMENSION_TYPES = ['DIAMETER', 'RADIUS', 'LENGTH', 'ANGLE', 'THREAD', 'GDT', 'DEPTH', 'CHAMFER', 'OTHER']
-export const SOURCE_LABEL: Record<string, string> = { AI: 'AI', TEXT: 'Text', EXCEL: 'Excel', MANUAL: 'Manual' }
+export const SOURCE_LABEL: Record<string, string> = { AI: 'AI', TEXT: 'Text', EXCEL: 'Excel', MANUAL: 'Manual', COPY: 'Copied' }
 export const errMsg = (e: unknown) => errorText(e)
 
 export type Dim = Record<string, any> & { id: string }
