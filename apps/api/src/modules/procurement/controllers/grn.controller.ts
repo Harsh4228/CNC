@@ -13,6 +13,8 @@ import { AppError } from '@/middleware/errorHandler'
 import { success, paginated } from '@/utils/response'
 import type { ReceivePoInput, ReceiveDirectInput, GrnListQuery } from '../procurement.validation'
 import { pageOf, whereOf, type Tx } from '../procurement.helpers'
+import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
+import { isInterState } from './debitNote.controller'
 
 /** The part of a GRN lot number before its count: PI + challan 4521 → "LPI4521-" (spaces and odd characters dropped) */
 export const grnLotBase = (vendorPrefix: string, challan: string) => {
@@ -426,8 +428,12 @@ export const grnController = {
           createdAt: goodsReceipts.createdAt,
           vendorName: vendors.name,
           vendorCode: vendors.code,
+          vendorGstNumber: vendors.gstNumber,
+          vendorAddress: sql<string | null>`nullif(concat_ws(' · ', ${vendors.address}, nullif(concat_ws(', ', ${vendors.city}, ${vendors.state}), ''), ${vendors.pincode}), '')`,
+          vendorPhone: vendors.phone,
           poNo: purchaseOrders.poNo,
           poType: purchaseOrders.poType,
+          poDate: purchaseOrders.poDate,
         })
         .from(goodsReceipts)
         .leftJoin(vendors, eq(goodsReceipts.vendorId, vendors.id))
@@ -436,7 +442,7 @@ export const grnController = {
         .limit(1)
       if (!grn) throw new AppError('GRN not found', 404)
 
-      // Unit price is not needed on the GRN view, so it is not selected
+      // The PO's rate and GST on a PO line (the printed receipt values what was accepted); the lot it made
       const itemRows = await db
         .select({
           id: grItems.id,
@@ -451,6 +457,11 @@ export const grnController = {
           materialCode: sql<string | null>`coalesce(${materials.code}, ${items.code})`,
           materialUnit: sql<string | null>`coalesce(${materials.unit}, ${items.unit})`,
           itemId: grItems.itemId,
+          drawingNo: items.drawingNo,
+          hsnCode: items.hsnCode,
+          unitPrice: poItems.unitPrice,
+          taxPct: poItems.taxPct,
+          lotNo: sql<string | null>`coalesce((select lot_no from material_lots where id = ${grItems.lotId}), (select lot_no from item_lots where id = ${grItems.lotId}))`,
         })
         .from(grItems)
         .leftJoin(poItems, eq(grItems.poItemId, poItems.id))
@@ -459,11 +470,15 @@ export const grnController = {
         .leftJoin(items, eq(items.id, grItems.itemId))
         .where(eq(grItems.grId, id))
 
-      const { vendorName, vendorCode, poNo, poType, ...header } = grn
+      const { vendorName, vendorCode, vendorGstNumber, vendorAddress, vendorPhone, poNo, poType, poDate, ...header } = grn
+      // Our company for the printed receipt; across states the PO's GST is IGST, else CGST + SGST
+      const company = await companyDetails()
       success(res, {
         ...header,
-        vendor: vendorName ? { name: vendorName, code: vendorCode } : null,
-        po: poNo ? { poNo, poType } : null,
+        company,
+        interState: isInterState(company.gstNumber, vendorGstNumber ?? null),
+        vendor: vendorName ? { name: vendorName, code: vendorCode, gstNumber: vendorGstNumber, address: vendorAddress, phone: vendorPhone } : null,
+        po: poNo ? { poNo, poType, poDate } : null,
         items: itemRows.map(({ materialName, materialCode, materialUnit, ...i }) => {
           const received = Number(i.qtyReceived)
           const accepted = Number(i.qtyAccepted ?? i.qtyReceived)

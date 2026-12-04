@@ -4,7 +4,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ColumnDef } from '@tanstack/react-table'
-import { Eye, PackageCheck, CheckCircle, XCircle, Plus, FileText } from 'lucide-react'
+import { Eye, PackageCheck, CheckCircle, XCircle, Plus, FileText, Printer } from 'lucide-react'
 import { ReceiveAgainstPoDialog } from '@/components/procurement/ReceiveAgainstPoDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -136,6 +136,12 @@ export default function GoodsReceipt() {
         onOpenChange={(o) => { if (!o) setSelectedGrn(null) }}
         title={grnDetail ? `GRN: ${grnDetail.grnNo}` : 'GRN Detail'}
         description={grnDetail ? `${grnDetail.vendor?.name || ''} • ${formatDate(grnDetail.receivedDate)}` : ''}
+        footer={selectedGrn ? (
+          // The receipt note (inward challan): print, or "Save as PDF" in the print dialog to download
+          <Button variant="outline" asChild>
+            <a href={`/procurement/grn/${selectedGrn}/print`} target="_blank" rel="noreferrer"><Printer className="mr-2 h-4 w-4" />Print / Download PDF</a>
+          </Button>
+        ) : undefined}
       >
         {detailLoading ? (
           <MachineLoader label="Loading goods receipts..." size="sm" />
