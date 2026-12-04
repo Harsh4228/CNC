@@ -310,6 +310,16 @@ export const itemStockController = {
               where ii.lot_id = "item_lots"."id" and w.status not in ('COMPLETED', 'CLOSED', 'CANCELLED')
               group by w.id having sum(ii.qty) > 0
             ) x), '[]'::json)`,
+          // Every batch made from this lot (work orders it fed, finished ones too): batch no., pieces taken, OK, rejected
+          batches: sql<{ woId: string; woNo: string; batchNo: string | null; status: string; qty: number; ok: number; rejected: number; woQty: number }[]>`coalesce((
+            select json_agg(x order by x."at" desc) from (
+              select w.id as "woId", w.wo_no as "woNo", coalesce((select pl.lot_no from production_lots pl where pl.wo_id = w.id order by pl.created_at limit 1), w.lot_no) as "batchNo",
+                     w.status as "status", sum(ii.qty)::float as "qty", w.qty_completed::float as "ok", w.qty_rejected::float as "rejected", w.qty::float as "woQty",
+                     min(ii.issued_at) as "at"
+              from item_issues ii join work_orders w on w.id = ii.wo_id
+              where ii.lot_id = "item_lots"."id"
+              group by w.id having sum(ii.qty) > 0
+            ) x), '[]'::json)`,
         })
         .from(itemLots)
         .innerJoin(items, eq(itemLots.itemId, items.id))
@@ -318,6 +328,49 @@ export const itemStockController = {
         .where(where).orderBy(...tq.orderBy(desc(itemLots.createdAt))).limit(pageSize).offset(offset)
       const [{ total }] = await db.select({ total: count() }).from(itemLots)
         .innerJoin(items, eq(itemLots.itemId, items.id)).where(where)
+      paginated(res, rows, Number(total), page, pageSize)
+    } catch (err) { next(err) }
+  },
+
+  /** GET /item-lots/by-item — one line per item: pieces received, in the store, in production, made OK, rejected */
+  byItem: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const q = req.query as unknown as ItemLotListQuery
+      const { page, pageSize, offset } = pageOf(q)
+      const where = whereOf([
+        q.itemId ? eq(itemLots.itemId, q.itemId) : undefined,
+        q.customerId ? eq(itemLots.customerId, q.customerId) : undefined,
+        q.owner ? eq(itemLots.ownerType, q.owner) : undefined,
+        q.search ? sql`(${items.code} ilike ${'%' + q.search + '%'} or ${items.name} ilike ${'%' + q.search + '%'} or ${items.customerPartNo} ilike ${'%' + q.search + '%'}
+          or ${itemLots.lotNo} ilike ${'%' + q.search + '%'})` : undefined,
+      ])
+      // Work orders fed from the item's lots (each once): what is in production and what came out of them
+      const fed = sql`(select w.id, w.status, w.qty_completed, w.qty_rejected, sum(ii.qty) as issued
+        from item_issues ii join item_lots l2 on l2.id = ii.lot_id join work_orders w on w.id = ii.wo_id
+        where l2.item_id = ${items.id} group by w.id)`
+      const rows = await db
+        .select({
+          itemId: items.id, code: items.code, name: items.name, unit: items.unit, customerPartNo: items.customerPartNo, drawingNo: items.drawingNo,
+          lots: sql<number>`count(*)::int`,
+          openLots: sql<number>`(count(*) filter (where ${itemLots.qtyAvailable} > 0))::int`,
+          received: sql<number>`sum(${itemLots.qtyReceived})::float`,
+          inStore: sql<number>`sum(${itemLots.qtyAvailable})::float`,
+          owners: sql<string | null>`string_agg(distinct case when ${itemLots.ownerType} = 'CUSTOMER' then ${vendors.name} else 'Own' end, ', ')`,
+          inProduction: sql<number>`coalesce((select sum(f.issued) from ${fed} f where f.status not in ('COMPLETED', 'CLOSED', 'CANCELLED')), 0)::float`,
+          madeOk: sql<number>`coalesce((select sum(f.qty_completed) from ${fed} f), 0)::float`,
+          rejected: sql<number>`coalesce((select sum(f.qty_rejected) from ${fed} f), 0)::float`,
+          workOrders: sql<number>`coalesce((select count(*) from ${fed} f where f.status not in ('COMPLETED', 'CLOSED', 'CANCELLED')), 0)::int`,
+          lastIn: sql<Date>`max(${itemLots.createdAt})`.mapWith(itemLots.createdAt),
+        })
+        .from(itemLots)
+        .innerJoin(items, eq(itemLots.itemId, items.id))
+        .leftJoin(vendors, eq(itemLots.customerId, vendors.id))
+        .where(where)
+        .groupBy(items.id)
+        .orderBy(desc(sql`max(${itemLots.createdAt})`))
+        .limit(pageSize).offset(offset)
+      const [{ total }] = await db.select({ total: sql<number>`count(distinct ${itemLots.itemId})::int` }).from(itemLots)
+        .innerJoin(items, eq(itemLots.itemId, items.id)).leftJoin(vendors, eq(itemLots.customerId, vendors.id)).where(where)
       paginated(res, rows, Number(total), page, pageSize)
     } catch (err) { next(err) }
   },

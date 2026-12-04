@@ -223,6 +223,7 @@ export const appRoutes: RouteObject[] = [
     { path: 'procurement/vendors',             element: <ProcurementVendorRedirect /> },
 
     // ── Stores ─────────────────────────────────────────────────────
+    { path: 'stores/stock/item/:itemId', element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemStockDetail'))}</ProtectedRoute> },
     { path: 'stores/stock',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/Stock'))}</ProtectedRoute> },
     // Material Lots is now a tab of Stock; the old address keeps working and keeps the ?materialId= filter
     { path: 'stores/lots',      element: <LotsRedirect /> },

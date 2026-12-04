@@ -18,6 +18,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { storesApi, productionApi } from '@/lib/api'
 import { formatDate, formatQty, isPieceUnit } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
+import { WoStatusBadge } from '@/components/production/board/boardUi'
 
 type Lot = {
   id: string; lotNo: string; itemId: string; itemCode: string; itemName: string; unit: string
@@ -25,12 +26,14 @@ type Lot = {
   status: string; storageLocation: string | null; supplierLotNo: string | null; certificateFile: string | null; receiptNo: string; challanNo: string; challanDate: string
   /** Issued from this lot to open work orders: which work order, which production lot, how many */
   inProduction: { woId: string; woNo: string; lotNo: string | null; status: string; qty: number }[]
+  /** Every batch made from this lot (work orders it fed, finished ones too) */
+  batches?: { woId: string; woNo: string; batchNo: string | null; status: string; qty: number; ok: number; rejected: number; woQty: number }[]
 }
 type IssueForm = { woId: string; qty: string }
 
-/** Items on the shelf with their owner: your own (bought from a vendor) or a customer's (job work). The "Items" tab of Stores → Stock. */
-export function ItemStockTab() {
-  const tableQuery = useTableQuery('pages-stores-item-stock-tab')
+/** The lots of item stock with their owner (own / a customer's) and the batches made from each. With `itemId`: one item's lots (Stores → Stock → an item). */
+export function ItemLotsTable({ itemId }: { itemId?: string }) {
+  const tableQuery = useTableQuery(itemId ? 'pages-stores-item-lots-of-item' : 'pages-stores-item-stock-tab')
 
   const qc = useQueryClient()
   const [owner, setOwner] = useState<'ALL' | 'OWN' | 'CUSTOMER'>('ALL')
@@ -52,8 +55,8 @@ export function ItemStockTab() {
   })
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
-    queryKey: ['item-lots', owner, ...tableQuery.queryKey],
-    queryFn: () => storesApi.getItemLots({ owner: owner === 'ALL' ? undefined : owner, ...tableQuery.params }),
+    queryKey: ['item-lots', itemId, owner, ...tableQuery.queryKey],
+    queryFn: () => storesApi.getItemLots({ itemId, owner: owner === 'ALL' ? undefined : owner, ...tableQuery.params }),
   })
 
   // Open work orders of the lot's item (the incoming item is the item being made)
@@ -101,24 +104,29 @@ export function ItemStockTab() {
         </div>
       ), accessorFn: (record) => [record?.qtyReceived, record?.unit, record?.qtyAvailable].filter(value => value !== null && value !== undefined).join(' ')},
     {
-      id: 'inProduction', header: 'In production', size: 220,
+      // The batches made from this lot: batch no. (opens the work order), pieces taken, OK / rejected, status
+      id: 'batches', header: 'Batches made from it', size: 300,
       cell: ({ row: { original: r } }) => {
-        const list = r.inProduction ?? []
-        if (!list.length) return <span className="text-xs text-muted-foreground">—</span>
-        const total = list.reduce((s, w) => s + w.qty, 0)
+        const list = r.batches ?? []
+        if (!list.length) return <span className="text-xs text-muted-foreground">None yet</span>
         return (
-          <div className="space-y-0.5 text-xs">
-            <p className="font-semibold">{formatQty(total, r.unit)}</p>
-            {list.map((w) => (
-              <p key={w.woId} className="text-muted-foreground">
-                <Link to={`/production/work-orders/${w.woId}`} className="font-mono text-primary hover:underline" onClick={(e) => e.stopPropagation()}>{w.woNo}</Link>
-                {w.lotNo && <> · lot <span className="font-mono">{w.lotNo}</span></>}: {formatQty(w.qty, r.unit)}
-              </p>
+          <div className="space-y-1 text-xs">
+            {list.map((b) => (
+              <div key={b.woId} className="rounded border px-2 py-1">
+                <div className="flex items-center justify-between gap-2">
+                  <Link to={`/production/work-orders/${b.woId}`} className="font-mono font-semibold text-primary hover:underline" onClick={(e) => e.stopPropagation()}>{b.batchNo ?? b.woNo}</Link>
+                  <WoStatusBadge status={b.status} />
+                </div>
+                <p className="text-muted-foreground">
+                  {b.woNo} · took <b className="text-foreground">{formatQty(b.qty, r.unit)}</b> · <span className="font-semibold text-emerald-700">{b.ok} OK</span>
+                  {b.rejected > 0 && <span className="font-semibold text-red-600"> · {b.rejected} rej</span>} of {b.woQty}
+                </p>
+              </div>
             ))}
           </div>
         )
       },
-      accessorFn: (r) => (r.inProduction ?? []).map((w) => `${w.woNo} ${w.lotNo ?? ''}`).join(' '),
+      accessorFn: (r) => (r.batches ?? []).map((b) => `${b.batchNo ?? ''} ${b.woNo}`).join(' '),
     },
     {
       id: 'challan', header: 'Challan',
@@ -162,7 +170,7 @@ export function ItemStockTab() {
           </SelectContent>
         </Select>
       </div>
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Lot>(params => storesApi.getItemLots({ owner: owner === 'ALL' ? undefined : owner, ...params }))}
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Lot>(params => storesApi.getItemLots({ itemId, owner: owner === 'ALL' ? undefined : owner, ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}

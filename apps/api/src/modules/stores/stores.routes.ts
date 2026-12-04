@@ -67,6 +67,7 @@ router.get('/item-receipts', staff, validate({ query: itemReceiptListQuery }), i
 router.get('/item-receipts/:id', staff, validate({ params: idParams }), itemStock.getReceipt)
 router.post('/item-receipts', storeKeepers, validate({ body: receiveItemsSchema }), itemStock.receive)
 router.get('/item-lots', staff, validate({ query: itemLotListQuery }), itemStock.listLots)
+router.get('/item-lots/by-item', staff, validate({ query: itemLotListQuery }), itemStock.byItem)
 router.post('/item-issues', storeKeepers, validate({ body: issueItemSchema }), itemStock.issue)
 router.post('/item-issues/return', storeKeepers, validate({ body: returnItemSchema }), itemStock.returnToStore)
 router.post('/item-lots/:id/adjust', storeKeepers, validate({ params: idParams, body: adjustItemLotSchema }), itemStock.adjustLot)

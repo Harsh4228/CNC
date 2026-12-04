@@ -2,10 +2,10 @@ import { useSearchParams } from 'react-router-dom'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MaterialStock } from './MaterialStock'
-import { ItemStockTab } from './ItemStockTab'
+import { ItemStockByItem } from './ItemStockByItem'
 import { MaterialLotsTab } from './MaterialLotsTab'
 
-const TABS = ['materials', 'items', 'lots'] as const
+const TABS = ['items', 'materials', 'lots'] as const
 type Tab = (typeof TABS)[number]
 
 /**
@@ -15,12 +15,12 @@ type Tab = (typeof TABS)[number]
  */
 export default function Stock() {
   const [params, setParams] = useSearchParams()
-  const tab: Tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'materials'
+  const tab: Tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'items'
 
   const choose = (v: string) => {
     // the material filter belongs to the lots tab only
     const next = new URLSearchParams()
-    if (v !== 'materials') next.set('tab', v)
+    if (v !== 'items') next.set('tab', v)
     setParams(next, { replace: true })
   }
 
@@ -28,17 +28,17 @@ export default function Stock() {
     <div className="space-y-4">
       <PageHeader
         title="Stock"
-        description="What is on the shelf: materials, items and material lots"
+        description="What is on the shelf: items, materials and material lots"
         breadcrumbs={[{ label: 'Stores' }, { label: 'Stock' }]}
       />
       <Tabs value={tab} onValueChange={choose}>
         <TabsList>
-          <TabsTrigger value="materials">Materials</TabsTrigger>
           <TabsTrigger value="items">Items</TabsTrigger>
+          <TabsTrigger value="materials">Materials</TabsTrigger>
           <TabsTrigger value="lots">Material lots</TabsTrigger>
         </TabsList>
+        <TabsContent value="items" className="mt-4"><ItemStockByItem /></TabsContent>
         <TabsContent value="materials" className="mt-4"><MaterialStock /></TabsContent>
-        <TabsContent value="items" className="mt-4"><ItemStockTab /></TabsContent>
         <TabsContent value="lots" className="mt-4"><MaterialLotsTab /></TabsContent>
       </Tabs>
     </div>

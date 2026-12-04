@@ -110,6 +110,8 @@ export const storesApi = {
   getItemReceipts: (params?: Record<string, unknown>) => api.get('/stores/item-receipts', { params }).then((r) => r.data),
   getItemReceipt: (id: string) => api.get(`/stores/item-receipts/${id}`).then((r) => r.data),
   getItemLots: (params?: Record<string, unknown>) => api.get('/stores/item-lots', { params }).then((r) => r.data),
+  /** One line per item: received, in the store, in production, made OK, rejected (Stores → Stock → Items) */
+  getItemStockByItem: (params?: Record<string, unknown>) => api.get('/stores/item-lots/by-item', { params }).then((r) => r.data),
   issueItem: (data: unknown) => api.post('/stores/item-issues', data).then((r) => r.data),
   returnItem: (data: { lotId: string; woId: string; qty: number; reason: string }) => api.post('/stores/item-issues/return', data).then((r) => r.data),
   adjustItemLot: (lotId: string, delta: number, reason: string) => api.post(`/stores/item-lots/${lotId}/adjust`, { delta, reason }).then((r) => r.data),
