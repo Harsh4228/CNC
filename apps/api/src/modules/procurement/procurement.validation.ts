@@ -88,6 +88,11 @@ const receiveLine = z.object({ poItemId: uuid, ...lineFields }).transform(withSp
 
 export const receivePoSchema = z.object({
   vehicleNo: optText(50),
+  // Printed on the receipt note: transport name, transporter, loading name, arrival time ("03:00")
+  transportName: optText(100),
+  transporter: optText(100),
+  loadingName: optText(100),
+  arrivalTime: optText(10),
   // Required: it names the lots (L<vendor prefix><challan>-001-<qty>)
   challanNo: z.string().trim().min(1, 'Challan number is required').max(100),
   notes: optText(5000),
@@ -106,6 +111,11 @@ export const receiveDirectSchema = z.object({
   challanNo: z.string().trim().min(1, 'Challan number is required').max(100),
   challanDate: optDate.refine(d => !!d, 'Challan date is required'),
   vehicleNo: optText(50),
+  // Printed on the receipt note: transport name, transporter, loading name, arrival time ("03:00")
+  transportName: optText(100),
+  transporter: optText(100),
+  loadingName: optText(100),
+  arrivalTime: optText(10),
   notes: optText(5000),
   items: z.array(directLine).min(1, 'At least one line is required').max(500)
     .refine(items => items.every(i => i.qtyReceived > 0), 'Every line needs a received quantity')

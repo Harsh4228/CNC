@@ -41,6 +41,10 @@ type AddItemForm = {
 type ReceiveForm = {
   challanNo: string
   vehicleNo: string
+  transportName: string
+  transporter: string
+  loadingName: string
+  arrivalTime: string
   notes: string
   items: Array<{
     poItemId: string
@@ -84,7 +88,7 @@ export default function PurchaseOrderDetail() {
 
   // Receive form — pre-fill with PO items
   const { register: regRcv, handleSubmit: submitRcv, control: ctrlRcv, reset: resetRcv, watch: watchRcv } = useForm<ReceiveForm>({
-    defaultValues: { challanNo: '', vehicleNo: '', notes: '', items: [] },
+    defaultValues: { challanNo: '', vehicleNo: '', transportName: '', transporter: '', loadingName: '', arrivalTime: '', notes: '', items: [] },
   })
   const { fields: rcvFields } = useFieldArray({ control: ctrlRcv, name: 'items' })
   const rcvItems = watchRcv('items')
@@ -137,6 +141,8 @@ export default function PurchaseOrderDetail() {
     mutationFn: (form: ReceiveForm) => procurementApi.receiveGRN(id, {
       challanNo: form.challanNo || null,
       vehicleNo: form.vehicleNo || null,
+      transportName: form.transportName || null, transporter: form.transporter || null,
+      loadingName: form.loadingName || null, arrivalTime: form.arrivalTime || null,
       notes: form.notes || null,
       items: form.items.map(i => ({
         poItemId: i.poItemId,
@@ -162,7 +168,7 @@ export default function PurchaseOrderDetail() {
   const openReceiveModal = () => {
     if (!po?.items?.length) { toast({ title: 'No items in this PO', variant: 'destructive' }); return }
     resetRcv({
-      challanNo: '', vehicleNo: '', notes: '',
+      challanNo: '', vehicleNo: '', transportName: '', transporter: '', loadingName: '', arrivalTime: '', notes: '',
       items: (po.items as any[]).map((i: any) => ({
         poItemId: i.id,
         qtyReceived: String(i.pendingQty ?? 0),
@@ -517,6 +523,11 @@ export default function PurchaseOrderDetail() {
             <FormField label="Vehicle No.">
               <Input {...regRcv('vehicleNo')} placeholder="GJ-01-AB-1234" className="font-mono" />
             </FormField>
+            {/* Printed on the receipt note like the paper challan */}
+            <FormField label="Transport Name"><Input {...regRcv('transportName')} placeholder="Who brought it" /></FormField>
+            <FormField label="Transport"><Input {...regRcv('transporter')} placeholder="e.g. Activa, tempo, courier" /></FormField>
+            <FormField label="Loading Name"><Input {...regRcv('loadingName')} placeholder="Who unloaded it" /></FormField>
+            <FormField label="Time"><Input type="time" {...regRcv('arrivalTime')} /></FormField>
           </div>
 
           <div className="space-y-3">

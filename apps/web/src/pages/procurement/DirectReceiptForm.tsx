@@ -35,6 +35,10 @@ type Form = {
   challanNo: string
   challanDate: string
   vehicleNo: string
+  transportName: string
+  transporter: string
+  loadingName: string
+  arrivalTime: string
   notes: string
   items: Line[]
 }
@@ -50,7 +54,7 @@ export default function DirectReceiptForm() {
   const [picked, setPicked] = useState<Record<number, { unit: string; weightPerPieceKg?: string | null }>>({})
 
   const { register, handleSubmit, control, watch, setValue, formState: { errors } } = useForm<Form>({
-    defaultValues: { vendorId: '', challanNo: '', challanDate: today(), vehicleNo: '', notes: '', items: [{ ...EMPTY_LINE }] },
+    defaultValues: { vendorId: '', challanNo: '', challanDate: today(), vehicleNo: '', transportName: '', transporter: '', loadingName: '', arrivalTime: '', notes: '', items: [{ ...EMPTY_LINE }] },
   })
   const { fields, append, remove } = useFieldArray({ control, name: 'items' })
   const lines = watch('items')
@@ -61,6 +65,8 @@ export default function DirectReceiptForm() {
       challanNo: f.challanNo,
       challanDate: f.challanDate,
       vehicleNo: f.vehicleNo || null,
+      transportName: f.transportName || null, transporter: f.transporter || null,
+      loadingName: f.loadingName || null, arrivalTime: f.arrivalTime || null,
       notes: f.notes || null,
       items: f.items.map((l) => ({
         ...(l.kind === 'ITEM' ? { itemId: l.itemId } : { materialId: l.materialId }),
@@ -118,6 +124,11 @@ export default function DirectReceiptForm() {
           <FormField label="Vehicle No.">
             <Input {...register('vehicleNo')} placeholder="GJ-03-AB-1234" className="font-mono" />
           </FormField>
+          {/* Printed on the receipt note like the paper challan */}
+          <FormField label="Transport Name"><Input {...register('transportName')} placeholder="Who brought it" /></FormField>
+          <FormField label="Transport"><Input {...register('transporter')} placeholder="e.g. Activa, tempo, courier" /></FormField>
+          <FormField label="Loading Name"><Input {...register('loadingName')} placeholder="Who unloaded it" /></FormField>
+          <FormField label="Time"><Input type="time" {...register('arrivalTime')} /></FormField>
           <FormField label="Notes" className="md:col-span-2">
             <Textarea {...register('notes')} rows={2} placeholder="Anything the store should know about this delivery…" />
           </FormField>

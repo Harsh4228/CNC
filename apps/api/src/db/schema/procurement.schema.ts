@@ -49,6 +49,11 @@ export const goodsReceipts = pgTable('goods_receipts', {
   vendorId: uuid('vendor_id').notNull().references(() => vendors.id),
   receivedDate: timestamp('received_date').notNull(),
   vehicleNo: varchar('vehicle_no', { length: 50 }),
+  // Printed on the receipt note like the paper challan: who brought it, by which transporter, who unloaded, when
+  transportName: varchar('transport_name', { length: 100 }),
+  transporter: varchar('transporter', { length: 100 }),
+  loadingName: varchar('loading_name', { length: 100 }),
+  arrivalTime: varchar('arrival_time', { length: 10 }),
   challanNo: varchar('challan_no', { length: 100 }),
   challanDate: timestamp('challan_date'),
   notes: text('notes'),
