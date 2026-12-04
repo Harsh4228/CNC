@@ -30,3 +30,8 @@ test('counters are named and grouped', () => {
   expect(describeCounter('BATCH:7845-A')).toMatchObject({ group: 'Batches', label: 'Batches of part 7845-A' })
   expect(describeCounter('ITEM_GI')).toMatchObject({ group: 'Master codes', label: 'Item code (in-house)' })
 })
+
+test('more separators: "_", "." or none', () => {
+  expect(formatNumber({ ...PO, separator: '_' }, 3, '2026-12-04', 'GO')).toBe('GO_PO_26_00003')
+  expect(formatNumber({ ...PO, separator: '' }, 3, '2026-12-04')).toBe('PO2600003')
+})

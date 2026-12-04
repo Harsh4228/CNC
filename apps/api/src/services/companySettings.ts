@@ -14,21 +14,31 @@ import { DEFAULT_SALARY_RULES } from '@/modules/hr/salaryMaths'
 
 // ── Groups ───────────────────────────────────────────────────────────────────
 
-/** Documents whose numbers a company formats itself */
+/** Documents whose numbers a company formats itself (every running document number; the old LOT / PRODUCTION_LOT
+ *  series are left out — GRN lots are L-<vendor>-<challan>-001 and batches <part>-<n>-<size> now) */
 export const NUMBERED_DOCUMENTS = {
   INVOICE: 'Tax invoice', CREDIT_NOTE: 'Credit note', DEBIT_NOTE: 'Debit note', DISPATCH_NOTE: 'Dispatch note',
-  QUOTATION: 'Quotation', SALES_ORDER: 'Sales order', PURCHASE_ORDER: 'Purchase order', PURCHASE_RFQ: 'Purchase RFQ',
-  GRN: 'Goods receipt', JOB_WORK_CHALLAN: 'Job-work challan', CUSTOMER_RETURN: 'Customer return', WORK_ORDER: 'Work order',
+  QUOTATION: 'Quotation', SALES_ORDER: 'Sales order', RFQ: 'Sales RFQ', COMPLAINT: 'Customer complaint',
+  PURCHASE_ORDER: 'Purchase order', PURCHASE_RFQ: 'Purchase RFQ', GRN: 'Goods receipt', ITEM_RECEIPT: 'Item receipt',
+  ITEM_LOT: 'Item lot (item inward)', JOB_WORK_CHALLAN: 'Job-work challan', CUSTOMER_RETURN: 'Customer return',
+  WORK_ORDER: 'Work order', JOB_CARD: 'Job card', LOT_TASK: 'Task', MATERIAL_REQUEST: 'Material request', MATERIAL_ISSUE: 'Material issue',
+  INSPECTION: 'Inspection', SA: 'Setting approval', NCR: 'NCR', CAPA: 'CAPA', MAINTENANCE: 'Maintenance ticket',
+  SAFETY_INCIDENT: 'Safety incident', SCRAP_SALE: 'Scrap sale',
 } as const
 export type NumberedDocument = keyof typeof NUMBERED_DOCUMENTS
-/** GST rule 46: invoice / note numbers at most 16 characters */
+/** GST rule 46: invoice / note numbers at most 16 characters, letters, digits, "-" and "/" only */
 export const GST_DOCUMENTS: NumberedDocument[] = ['INVOICE', 'CREDIT_NOTE', 'DEBIT_NOTE']
+/** Numbers read back from a QR code / address split on "/": they may not use it */
+export const NO_SLASH_DOCUMENTS: NumberedDocument[] = ['JOB_CARD', 'LOT_TASK']
+/** Separators a number may use: "-", "/", "_", "." or none */
+export const SEPARATORS = ['-', '/', '_', '.', ''] as const
 
 const numberFormat = z.object({
   prefix: z.string().trim().max(10).regex(/^[A-Za-z0-9]*$/, 'Prefix: letters and digits only'),
   /** NONE · YY 26 · YYYY 2026 · FY 26-27 (Indian financial year, April–March) */
   year: z.enum(['NONE', 'YY', 'YYYY', 'FY']),
-  separator: z.enum(['-', '/']),
+  /** "-", "/", "_", "." or none (GST documents: "-", "/" or none) */
+  separator: z.enum(SEPARATORS),
   padLength: z.number().int().min(3).max(8),
   /** Start again at 1 every (financial) year */
   resetEachYear: z.boolean(),

@@ -9,8 +9,11 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { FormField } from '@/components/shared/FormField'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
-export interface NumberFormat { prefix: string; year: 'NONE' | 'YY' | 'YYYY' | 'FY'; separator: '-' | '/'; padLength: number; resetEachYear: boolean }
-export interface NumberingRow { doc: string; label: string; format: NumberFormat; changed: boolean; gst: boolean; example: string; longest: number }
+export type Separator = '-' | '/' | '_' | '.' | ''
+export interface NumberFormat { prefix: string; year: 'NONE' | 'YY' | 'YYYY' | 'FY'; separator: Separator; padLength: number; resetEachYear: boolean }
+/** A document's counter now: where it has reached and what comes next (company screen only) */
+export interface DocCounter { key: string; lastNumber: number; last: string | null; next: string }
+export interface NumberingRow { doc: string; label: string; format: NumberFormat; changed: boolean; gst: boolean; noSlash?: boolean; example: string; longest: number; counter?: DocCounter }
 export interface SalaryRules {
   pfRatePct: number; pfWageCeiling: number; esiRatePct: number; esiWageLimit: number; esiRoundUp: boolean; otMultiplier: number
   hoursPerDay: number; dailyWageDaysPerMonth: number; monthlyPaysLeave: boolean; monthlyPaysWeekOff: boolean; monthlyPaysHoliday: boolean
@@ -45,19 +48,29 @@ const fyLabel = (d = new Date()) => {
   return `${String(start).slice(-2)}-${String(start + 1).slice(-2)}`
 }
 /** Same look as the server's utils/documentNumber.ts (the server's example is what counts) */
-export const previewNumber = (f: NumberFormat, n = 42) => {
+export const previewNumber = (f: NumberFormat, n = 42, companyPrefix = '') => {
   const now = new Date()
   const year = f.year === 'NONE' ? '' : f.year === 'YY' ? String(now.getFullYear()).slice(-2) : f.year === 'YYYY' ? String(now.getFullYear()) : fyLabel(now)
-  return [f.prefix, year, String(n).padStart(f.padLength, '0')].filter(Boolean).join(f.separator)
+  return [companyPrefix, f.prefix, year, String(n).padStart(f.padLength, '0')].filter(Boolean).join(f.separator)
 }
-const longest = (f: NumberFormat) => previewNumber({ ...f, padLength: Math.max(f.padLength, 5) }, 99999).length
+const ALL_SEPARATORS: Separator[] = ['-', '/', '_', '.', '']
+/** Separators a document may use: GST documents "-", "/" or none; numbers read back from QR codes no "/" */
+const separatorsOf = (r: NumberingRow): Separator[] => (r.gst ? ['-', '/', ''] : r.noSlash ? ['-', '_', '.', ''] : ALL_SEPARATORS)
 
-export function NumberingEditor({ rows, onSave, saving, onReset }: { rows: NumberingRow[]; onSave: (changes: Record<string, NumberFormat>) => void; saving: boolean; onReset?: () => void }) {
+export function NumberingEditor({ rows, onSave, saving, onReset, companyPrefix = '', onEditCounter }: {
+  rows: NumberingRow[]; onSave: (changes: Record<string, NumberFormat>) => void; saving: boolean; onReset?: () => void
+  /** The company prefix in front of every number (company screen) */
+  companyPrefix?: string
+  /** Company screen: the counter column with its Edit */
+  onEditCounter?: (r: NumberingRow) => void
+}) {
+  const longest = (f: NumberFormat) => previewNumber({ ...f, padLength: Math.max(f.padLength, 5) }, 99999, companyPrefix).length
   const [edits, setEdits] = useState<Record<string, NumberFormat>>({})
   useEffect(() => { setEdits({}) }, [rows])
   const fmt = (r: NumberingRow) => edits[r.doc] ?? r.format
   const set = (r: NumberingRow, patch: Partial<NumberFormat>) => setEdits(e => ({ ...e, [r.doc]: { ...fmt(r), ...patch } }))
   const tooLong = rows.filter(r => r.gst && longest(fmt(r)) > 16)
+  const badSep = rows.filter(r => !separatorsOf(r).includes(fmt(r).separator))
   // Saves every document that is changed now or was changed before, so earlier choices are kept
   const save = () => onSave(Object.fromEntries(rows.filter(r => edits[r.doc] || r.changed).map(r => [r.doc, fmt(r)])))
   return (
@@ -67,6 +80,7 @@ export function NumberingEditor({ rows, onSave, saving, onReset }: { rows: Numbe
           <thead><tr className="border-b text-left text-xs text-muted-foreground">
             <th className="p-2">Document</th><th className="p-2">Prefix</th><th className="p-2">Year</th><th className="p-2">Separator</th>
             <th className="p-2">Digits</th><th className="p-2">Restart yearly</th><th className="p-2">Example</th>
+            {onEditCounter && <th className="p-2">Counter</th>}
           </tr></thead>
           <tbody className="divide-y">
             {rows.map(r => {
@@ -83,14 +97,27 @@ export function NumberingEditor({ rows, onSave, saving, onReset }: { rows: Numbe
                     </Select>
                   </td>
                   <td className="p-2">
-                    <Select value={f.separator} onValueChange={(v) => set(r, { separator: v as NumberFormat['separator'] })}>
-                      <SelectTrigger className="h-9 w-16" aria-label={`Separator in ${r.label}`}><SelectValue /></SelectTrigger>
-                      <SelectContent><SelectItem value="-">-</SelectItem><SelectItem value="/">/</SelectItem></SelectContent>
-                    </Select>
+                    {/* Typed: - / _ . or blank (none); only the ones this document may use are accepted */}
+                    <Input className={`h-9 w-14 text-center font-mono ${separatorsOf(r).includes(f.separator) ? '' : 'border-destructive'}`} maxLength={1}
+                      value={f.separator} placeholder="none" title={`Allowed: ${separatorsOf(r).map(x => x || 'none').join('  ')}`}
+                      onChange={(e) => set(r, { separator: e.target.value as Separator })} aria-label={`Separator in ${r.label}`} />
                   </td>
                   <td className="p-2"><Input type="number" min={3} max={8} className="h-9 w-16" value={f.padLength} onChange={(e) => set(r, { padLength: Math.min(8, Math.max(3, Number(e.target.value) || 3)) })} aria-label={`Digits in ${r.label}`} /></td>
                   <td className="p-2"><Checkbox checked={f.resetEachYear} onCheckedChange={(v) => set(r, { resetEachYear: v === true })} aria-label={`Restart ${r.label} numbers every year`} /></td>
-                  <td className={`p-2 font-mono text-xs ${bad ? 'text-destructive' : ''}`}>{previewNumber(f)}{bad && <span className="block">too long ({longest(f)})</span>}</td>
+                  <td className={`p-2 font-mono text-xs ${bad ? 'text-destructive' : ''}`}>{previewNumber(f, 42, companyPrefix)}{bad && <span className="block">too long ({longest(f)})</span>}</td>
+                  {onEditCounter && (
+                    <td className="p-2">
+                      {r.counter && (
+                        <div className="flex items-center gap-2">
+                          <div className="min-w-0 text-xs">
+                            <p className="whitespace-nowrap">Last: <span className="font-mono">{r.counter.last ?? 'none yet'}</span></p>
+                            <p className="whitespace-nowrap text-muted-foreground">Next: <span className="font-mono text-primary">{r.counter.next}</span></p>
+                          </div>
+                          <Button type="button" variant="outline" size="sm" onClick={() => onEditCounter(r)} aria-label={`Set the counter of ${r.label}`}>Edit</Button>
+                        </div>
+                      )}
+                    </td>
+                  )}
                 </tr>
               )
             })}
@@ -102,7 +129,14 @@ export function NumberingEditor({ rows, onSave, saving, onReset }: { rows: Numbe
         Old documents keep their numbers.
       </p>
       {tooLong.length > 0 && <p role="alert" className="text-sm text-destructive">{tooLong.map(r => r.label).join(', ')}: longer than 16 characters — GST does not allow it. Shorten the prefix or the year.</p>}
-      <SaveBar saving={saving} dirty={Object.keys(edits).length > 0 && !tooLong.length} onSave={save} onReset={onReset} />
+      {badSep.length > 0 && (
+        <p role="alert" className="text-sm text-destructive">
+          Separator not allowed: {badSep.map(r => `${r.label} (use ${separatorsOf(r).map(x => x || 'none').join(' ')})`).join(' · ')}.
+          GST documents take only - or /; job card and task numbers no / (read back from QR codes).
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">Separator: - / _ . or leave it blank for none.</p>
+      <SaveBar saving={saving} dirty={Object.keys(edits).length > 0 && !tooLong.length && !badSep.length} onSave={save} onReset={onReset} />
     </div>
   )
 }

@@ -94,7 +94,14 @@ export const countersController = {
       const { key, lastNumber } = req.body as z.infer<typeof setCounterSchema>
       const result = await db.transaction(async (tx) => {
         // Locked: no number is given out from this counter while it is being changed
-        const [row] = await tx.select().from(numberSequences).where(eq(numberSequences.entityType, key)).for('update').limit(1)
+        let [row] = await tx.select().from(numberSequences).where(eq(numberSequences.entityType, key)).for('update').limit(1)
+        // A document counter not used yet (e.g. this year's when it restarts yearly): made at 0
+        const doc = DEFAULT_SEQUENCES[key.split('@')[0]]
+        if (!row && doc) {
+          ;[row] = await tx.insert(numberSequences).values({ entityType: key, prefix: doc.prefix, lastNumber: 0, padLength: doc.padLength })
+            .onConflictDoNothing().returning()
+          if (!row) [row] = await tx.select().from(numberSequences).where(eq(numberSequences.entityType, key)).for('update').limit(1)
+        }
         if (!row) throw new AppError('Counter not found', 404)
         if (lastNumber === row.lastNumber) return { row, before: row.lastNumber }
         if (lastNumber < row.lastNumber) {

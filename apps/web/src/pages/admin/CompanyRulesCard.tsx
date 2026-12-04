@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { adminApi } from '@/lib/api'
 import { serverMessage } from '@/lib/gstNotes'
+import { EditCounter } from './CountersCard'
 import {
   NumberingEditor, SalaryRulesEditor, AttendanceRulesEditor, InvoicingEditor,
   type NumberingRow, type SalaryRules, type AttendanceRules, type InvoicingRules,
@@ -70,6 +71,8 @@ export function CompanyRulesCard() {
     onError: (e) => toast({ title: 'Not reset', description: serverMessage(e), variant: 'destructive' }),
   })
   const resetFor = (g: GroupKey, changed: boolean) => (changed ? () => reset.mutate(g) : undefined)
+  // A document's counter being set (Counter column of Document numbers)
+  const [counterOf, setCounterOf] = useState<NumberingRow | null>(null)
   const saving = save.isPending || reset.isPending
   return (
     <Card>
@@ -93,6 +96,7 @@ export function CompanyRulesCard() {
                 po={data.numbering.find((n) => n.doc === 'PURCHASE_ORDER')}
                 onSave={(companyPrefix) => save.mutate({ group: 'docPrefix', value: { companyPrefix } })} />
               <NumberingEditor rows={data.numbering} saving={saving} onSave={(value) => save.mutate({ group: 'numbering', value })}
+                companyPrefix={data.docPrefix?.inForce.companyPrefix ?? ''} onEditCounter={setCounterOf}
                 onReset={resetFor('numbering', data.numbering.some(r => r.changed))} />
             </TabsContent>
             <TabsContent value="salary" className="mt-4">
@@ -105,6 +109,10 @@ export function CompanyRulesCard() {
               <InvoicingEditor value={data.invoicing.inForce} saving={saving} onSave={(value) => save.mutate({ group: 'invoicing', value })} onReset={resetFor('invoicing', data.invoicing.changed)} />
             </TabsContent>
           </Tabs>
+        )}
+        {counterOf?.counter && (
+          <EditCounter c={{ key: counterOf.counter.key, label: counterOf.label, lastNumber: counterOf.counter.lastNumber, last: counterOf.counter.last, next: counterOf.counter.next }}
+            onClose={() => setCounterOf(null)} />
         )}
       </CardContent>
     </Card>

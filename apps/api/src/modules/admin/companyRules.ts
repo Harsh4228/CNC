@@ -7,11 +7,13 @@ import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { auditSafely } from '@/modules/auth/audit'
 import {
-  GROUPS, GROUP_KEYS, COMPANY_ONLY_GROUPS, NUMBERED_DOCUMENTS, GST_DOCUMENTS, rulesOf, companyOverrideOf, platformDefaultOf, saveCompanyRules,
+  GROUPS, GROUP_KEYS, COMPANY_ONLY_GROUPS, NUMBERED_DOCUMENTS, GST_DOCUMENTS, NO_SLASH_DOCUMENTS, rulesOf, companyOverrideOf, platformDefaultOf, saveCompanyRules,
   clearCompanyRules, numberingSchema, type GroupKey, type NumberFormat, type NumberedDocument, type DocPrefixRules,
 } from '@/services/companySettings'
 import { DEFAULT_SEQUENCES } from '@/utils/sequenceDefaults'
-import { DEFAULT_FORMAT, formatNumber, gstNumberProblem, longestNumber } from '@/utils/documentNumber'
+import { DEFAULT_FORMAT, counterKey, formatNumber, gstNumberProblem, longestNumber } from '@/utils/documentNumber'
+import { db } from '@/config/database'
+import { numberSequences } from '@/db/schema'
 import { companyDay } from '@/services/companyClock'
 
 /** A document's full format: the company's choice over the platform's over today's (prefix and padding of its sequence) */
@@ -20,25 +22,42 @@ export const fullFormat = (doc: NumberedDocument, ...layers: (Partial<NumberForm
   return Object.assign({ ...DEFAULT_FORMAT, prefix: seq.prefix, padLength: seq.padLength }, ...layers.filter(Boolean))
 }
 
-/** Every numbered document with its format and an example number */
+/** Every numbered document with its format, an example number and its counter (where it has reached, what is next) */
 const numberingView = async () => {
-  const [platform, company, { companyPrefix }] = await Promise.all([platformDefaultOf('numbering'), companyOverrideOf('numbering'), rulesOf('docPrefix')])
+  const [platform, company, { companyPrefix }, seqs] = await Promise.all([
+    platformDefaultOf('numbering'), companyOverrideOf('numbering'), rulesOf('docPrefix'),
+    db.select({ key: numberSequences.entityType, lastNumber: numberSequences.lastNumber }).from(numberSequences),
+  ])
   const day = companyDay()
+  const lastOf = new Map(seqs.map(s => [s.key, s.lastNumber]))
   return (Object.keys(NUMBERED_DOCUMENTS) as NumberedDocument[]).map(doc => {
     const format = fullFormat(doc, platform[doc], company[doc])
+    // The counter in use now: the document's own, or this year's when it restarts every year
+    const counterKeyNow = counterKey(doc, format, day)
+    const lastNumber = lastOf.get(counterKeyNow) ?? 0
     return {
-      doc, label: NUMBERED_DOCUMENTS[doc], format, changed: !!company[doc], gst: GST_DOCUMENTS.includes(doc),
+      doc, label: NUMBERED_DOCUMENTS[doc], format, changed: !!company[doc], gst: GST_DOCUMENTS.includes(doc), noSlash: NO_SLASH_DOCUMENTS.includes(doc),
       example: formatNumber(format, 42, day, companyPrefix), longest: longestNumber(format, companyPrefix),
+      counter: {
+        key: counterKeyNow, lastNumber,
+        last: lastNumber > 0 ? formatNumber(format, lastNumber, day, companyPrefix) : null,
+        next: formatNumber(format, lastNumber + 1, day, companyPrefix),
+      },
     }
   })
 }
 
 /** Checks a numbering change: every GST document must stay within 16 characters */
-export const numberingProblems = (value: z.infer<typeof numberingSchema>, platform: z.infer<typeof numberingSchema>, companyPrefix = '') =>
-  GST_DOCUMENTS.map(doc => {
-    const p = gstNumberProblem(fullFormat(doc, platform[doc], value[doc]), companyPrefix)
+export const numberingProblems = (value: z.infer<typeof numberingSchema>, platform: z.infer<typeof numberingSchema>, companyPrefix = '') => [
+  ...GST_DOCUMENTS.map(doc => {
+    const f = fullFormat(doc, platform[doc], value[doc])
+    if (!['-', '/', ''].includes(f.separator)) return `${NUMBERED_DOCUMENTS[doc]}: GST allows only "-" or "/" (or none) between the parts`
+    const p = gstNumberProblem(f, companyPrefix)
     return p ? `${NUMBERED_DOCUMENTS[doc]}: ${p}` : null
-  }).filter((x): x is string => !!x)
+  }),
+  ...NO_SLASH_DOCUMENTS.map(doc => (fullFormat(doc, platform[doc], value[doc]).separator === '/'
+    ? `${NUMBERED_DOCUMENTS[doc]}: "/" cannot be used (it is read back from QR codes) — use "-", "_" or "."` : null)),
+].filter((x): x is string => !!x)
 
 const save = <G extends GroupKey>(g: G) => async (req: Request, res: Response, next: NextFunction) => {
   try {

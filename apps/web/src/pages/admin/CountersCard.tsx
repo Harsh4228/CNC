@@ -19,14 +19,15 @@ import { serverMessage } from '@/lib/gstNotes'
 type Group = 'Documents' | 'Batches' | 'Master codes'
 interface Counter { key: string; group: Group; label: string; period: string | null; lastNumber: number; last: string | null; next: string }
 
-function EditCounter({ c, onClose }: { c: Counter; onClose: () => void }) {
+/** Sets one counter (documents from Company rules → Document numbers, batches and master codes from here) */
+export function EditCounter({ c, onClose }: { c: Pick<Counter, 'key' | 'label' | 'lastNumber' | 'last' | 'next'>; onClose: () => void }) {
   const qc = useQueryClient()
   const [v, setV] = useState(String(c.lastNumber))
   const n = Number(v)
   const ok = v !== '' && Number.isInteger(n) && n >= 0 && n !== c.lastNumber
   const save = useMutation({
     mutationFn: () => adminApi.setCounter(c.key, n),
-    onSuccess: (r: { next: string }) => { void qc.invalidateQueries({ queryKey: ['counters'] }); toast({ title: 'Counter set', description: `The next one is ${r.next}` }); onClose() },
+    onSuccess: (r: { next: string }) => { void qc.invalidateQueries({ queryKey: ['counters'] }); void qc.invalidateQueries({ queryKey: ['company-rules'] }); toast({ title: 'Counter set', description: `The next one is ${r.next}` }); onClose() },
     onError: (e) => toast({ title: 'Not changed', description: serverMessage(e), variant: 'destructive' }),
   })
   return (
@@ -51,7 +52,8 @@ function EditCounter({ c, onClose }: { c: Counter; onClose: () => void }) {
 
 export function CountersCard() {
   const { data, isLoading, error, refetch } = useQuery<Counter[]>({ queryKey: ['counters'], queryFn: () => adminApi.getCounters() })
-  const [group, setGroup] = useState<Group>('Documents')
+  // Document counters are set in Company rules → Document numbers (beside their format)
+  const [group, setGroup] = useState<Group>('Batches')
   const [editing, setEditing] = useState<Counter | null>(null)
   const rows = useMemo(() => (data ?? []).filter((c) => c.group === group), [data, group])
   const count = (g: Group) => (data ?? []).filter((c) => c.group === g).length
@@ -72,14 +74,14 @@ export function CountersCard() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base"><Hash className="h-4 w-4" />Auto counters</CardTitle>
         <CardDescription>
-          Every running number the software gives out and where it has reached. A wrong record deleted? Set its counter back —
-          only past numbers that no longer exist, so no number is ever used twice.
+          Batch counts of each part and master codes: where each has reached. A wrong record deleted? Set its counter back —
+          only past numbers that no longer exist, so no number is ever used twice. Document number counters are under
+          Company rules → Document numbers.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <Tabs value={group} onValueChange={(v) => setGroup(v as Group)}>
           <TabsList>
-            <TabsTrigger value="Documents">Documents ({count('Documents')})</TabsTrigger>
             <TabsTrigger value="Batches">Batches ({count('Batches')})</TabsTrigger>
             <TabsTrigger value="Master codes">Master codes ({count('Master codes')})</TabsTrigger>
           </TabsList>
