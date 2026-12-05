@@ -257,12 +257,13 @@ export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace, focus
   const linked = dims.filter(d => on(d).length).length
   const opLabel = (o: any) => `Op ${o.sequence} — ${o.operation?.name ?? '?'}${o.machineType ? ` (${o.machineType})` : ''}`
   const shown = dims.filter(d => show === 'ALL' || (show === 'NONE' ? !on(d).length : on(d).includes(show)))
-  // Opened from a setup: that setup is picked, and its dimensions are shown (the ones not linked yet when it has none)
+  // Opened from a setup: that setup is picked, all dimensions shown, the ones already on it ticked
   useEffect(() => {
     if (!focusStep || !ops.some(o => o.id === focusStep.id)) return
     setTarget(focusStep.id)
-    setShow(dims.some(d => on(d).includes(focusStep.id)) ? focusStep.id : 'NONE')
-    setPicked(new Set())
+    // Every dimension listed; the ones already on this setup come ticked
+    setShow('ALL')
+    setPicked(new Set(dims.filter(d => on(d).includes(focusStep.id)).map(d => d.id)))
   }, [focusStep]) // eslint-disable-line react-hooks/exhaustive-deps
   const allShownPicked = shown.length > 0 && shown.every(d => picked.has(d.id))
   const toggle = (id: string) => setPicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
