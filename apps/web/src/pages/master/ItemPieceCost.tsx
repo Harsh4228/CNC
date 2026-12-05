@@ -48,6 +48,25 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
   const gaps = b?.gaps ?? []
   const manufacturingCost = p ? p.baseCost + p.scrapAmount + p.overheadAmount : 0
   const machining = b ? b.operations.reduce((s, o) => s + o.setupCost + o.cycleCost, 0) : 0
+  // Other cost typed on the steps (₹ / pc): in the direct cost, shown on its own line with what it is for
+  const otherSteps = b ? b.operations.filter((o) => (o.otherCost ?? 0) > 0) : []
+  const otherTotal = otherSteps.reduce((s, o) => s + (o.otherCost ?? 0), 0)
+
+  // Margin and packing & forwarding: the shop default %, or your own — as % or as ₹ per piece (to try a price here;
+  // a quotation line keeps its own)
+  const [marginMode, setMarginMode] = useState<'%' | '₹'>('%')
+  const [marginVal, setMarginVal] = useState<string | null>(null)
+  const [packMode, setPackMode] = useState<'%' | '₹'>('%')
+  const [packVal, setPackVal] = useState<string | null>(null)
+  const marginInput = marginVal ?? (p ? String(marginMode === '%' ? p.marginPct : Math.round((p.exWorksPrice - manufacturingCost) * 100) / 100) : '')
+  const packInput = packVal ?? (p ? String(packMode === '%' ? p.packingPct : Math.round(p.packingAmount * 100) / 100) : '')
+  const marginRs = p ? (marginMode === '%' ? manufacturingCost * (Number(marginInput) || 0) / 100 : Number(marginInput) || 0) : 0
+  const exWorks = manufacturingCost + marginRs
+  const packRs = p ? (packMode === '%' ? exWorks * (Number(packInput) || 0) / 100 : Number(packInput) || 0) : 0
+  // Tooling charges spread over the quantity (NRE), as the server priced them
+  const nrePerPiece = p ? Math.max(0, p.unitPrice - p.exWorksPrice - p.packingAmount - p.freightCost) : 0
+  const unitPrice = p ? exWorks + packRs + p.freightCost + nrePerPiece : 0
+  const changed = marginVal !== null || packVal !== null
 
   return (
     <div className="space-y-4">
@@ -113,6 +132,10 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
                   <Row label="Machining & hand work" value={machining} hint={`${b.operations.filter((o) => !o.isExternal).length} steps · machine rates include shop cost`} />
                   <Row label="Tooling wear" value={p.toolingCost} />
                   <Row label="Outsourced processes" value={p.outsourcingCost} />
+                  {otherTotal > 0 && (
+                    <Row label="Other costs (on the steps)" value={otherTotal}
+                      hint={otherSteps.map((o) => `${o.operationName ?? `Step ${o.sequence}`}${o.otherCostNote ? `: ${o.otherCostNote}` : ''}`).join(' · ')} />
+                  )}
                   <Row label="Direct cost" value={p.baseCost} strong />
                   <Row label={`Rejection allowance (${rejectionText(p.scrapPct)}${b.scrap.source === 'HISTORY' ? `, from ${b.scrap.pieces} pcs made` : ', shop default'})`} value={p.scrapAmount} />
                   {/* Shop costs are in the machine hour rates (machines that carry shop cost) — no separate overhead */}
@@ -135,15 +158,23 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
                 <div className="rounded-lg border bg-muted/30 p-4">
                   <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Price for the customer (shop defaults)</p>
                   <Row label="Cost per piece" value={manufacturingCost} />
-                  <Row label={`Margin (${p.marginPct}%)`} value={p.exWorksPrice - manufacturingCost} />
-                  <Row label="Ex-works price" value={p.exWorksPrice} strong />
-                  <Row label={`Packing & forwarding (${p.packingPct}%)`} value={p.packingAmount} />
+                  <EditRow label="Margin" mode={marginMode} value={marginInput} amount={marginRs}
+                    onMode={(m) => { setMarginMode(m); setMarginVal(null) }} onValue={setMarginVal} />
+                  <Row label="Ex-works price" value={exWorks} strong />
+                  <EditRow label="Packing & forwarding" mode={packMode} value={packInput} amount={packRs}
+                    onMode={(m) => { setPackMode(m); setPackVal(null) }} onValue={setPackVal} />
                   <Row label="Freight" value={p.freightCost} hint={p.freightCost ? undefined : 'ex-works'} />
-                  <Row label="Price per piece" value={p.unitPrice} strong big />
-                  <Row label={`Total for ${p.qty} pcs (before GST)`} value={p.totalPrice} />
+                  {nrePerPiece > 0.0049 && <Row label="Tooling charges (spread)" value={nrePerPiece} />}
+                  <Row label="Price per piece" value={unitPrice} strong big />
+                  <Row label={`Total for ${p.qty} pcs (before GST)`} value={unitPrice * p.qty} />
+                  {changed && (
+                    <button type="button" className="mt-1 text-xs text-primary underline" onClick={() => { setMarginVal(null); setPackVal(null); setMarginMode('%'); setPackMode('%') }}>
+                      Back to the shop defaults
+                    </button>
+                  )}
                   <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
                     <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    Defaults come from Sales → Quotations → Quote settings; each quotation line can change them.
+                    Margin and packing start at the shop defaults (Sales → Quotations → Quote settings); change them here as % or ₹ per piece to try a price. Each quotation line keeps its own.
                   </p>
                 </div>
               </div>
@@ -179,6 +210,27 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
           <CardContent><CostBreakdownView breakdown={b} /></CardContent>
         </Card>
       )}
+    </div>
+  )
+}
+
+/** A price line you can change: % of the amount above, or ₹ per piece */
+function EditRow({ label, mode, value, amount, onMode, onValue }: {
+  label: string; mode: '%' | '₹'; value: string; amount: number; onMode: (m: '%' | '₹') => void; onValue: (v: string) => void
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-1 text-sm">
+      <span className="flex items-center gap-2 text-muted-foreground">
+        {label}
+        <span className="inline-flex rounded-md border bg-background p-0.5 text-xs" role="group" aria-label={`${label} as`}>
+          {(['%', '₹'] as const).map((m) => (
+            <button key={m} type="button" aria-pressed={mode === m} onClick={() => onMode(m)}
+              className={`rounded px-2 py-0.5 ${mode === m ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}>{m === '%' ? '%' : '₹ / pc'}</button>
+          ))}
+        </span>
+        <Input type="number" min={0} step="0.01" value={value} onChange={(e) => onValue(e.target.value)} className="h-8 w-24" aria-label={`${label} ${mode === '%' ? 'percent' : 'rupees per piece'}`} />
+      </span>
+      <span className="tabular-nums">{money(amount)}</span>
     </div>
   )
 }
