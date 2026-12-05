@@ -2,7 +2,7 @@
 // machine each runs on and its times — priced like the item costing: time per piece (cycle + load + unload) × the
 // machine's hour rate (its own, else its type's; hand work at the labour rate), plus the step's other cost; setup is
 // not in the piece price (the shop's rule) and is shown for reference. + material and other cost per piece, + margin.
-import { desc, eq, ilike, or } from 'drizzle-orm'
+import { desc, eq, ilike, or, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { machines, operations, quickQuoteSteps, quickQuotes, routingOperations, vendors } from '@/db/schema'
 import { insertVendor } from '@/modules/master/vendorCode'
@@ -256,4 +256,16 @@ export const convertQuickQuote = async (id: string, input: ConvertInput, userId:
     return { itemId: item.id, itemCode: item.code, customerId }
   })
   return result
+}
+
+/** Charge names used before (most used first) plus the common ones — the pick list on the form */
+export const chargeNames = async () => {
+  const used = async (col: 'per_piece_charges' | 'one_time_charges') => (await db.execute(sql`
+    select c->>'name' as name, count(*)::int as n from quick_quotes q, jsonb_array_elements(q.${sql.raw(col)}) c
+    where coalesce(c->>'name', '') <> '' group by 1 order by 2 desc, 1 limit 100`) as unknown as { name: string }[]).map(r => r.name)
+  const merge = (a: string[], b: string[]) => [...new Map([...a, ...b].map(x => [x.trim().toLowerCase(), x.trim()])).values()]
+  return {
+    perPiece: merge(await used('per_piece_charges'), ['Material', 'Packing', 'Freight', 'Coating', 'Plating', 'Heat treatment', 'Grinding', 'Inspection']),
+    oneTime: merge(await used('one_time_charges'), ['Fixture', 'Programming', 'Pattern', 'Tooling', 'CMM report', 'First article inspection', 'Gauge']),
+  }
 }

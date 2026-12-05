@@ -19,7 +19,7 @@ import { salesOrderController as salesOrder } from './controllers/salesOrder.con
 import { complaintController as complaint } from './controllers/complaint.controller'
 import { deliveryScheduleController as schedule } from './controllers/deliverySchedule.controller'
 
-import { convertQuickQuote, deleteQuickQuote, getQuickQuote, listQuickQuotes, priceOnly, priceQuote, quickQuoteDefaults, quickQuotePrint, quoteMachines, saveQuickQuote } from './quickQuotes'
+import { chargeNames, convertQuickQuote, deleteQuickQuote, getQuickQuote, listQuickQuotes, priceOnly, priceQuote, quickQuoteDefaults, quickQuotePrint, quoteMachines, saveQuickQuote } from './quickQuotes'
 import { canSeeCosts } from '@/utils/visibility'
 import { success } from '@/utils/response'
 
@@ -45,6 +45,7 @@ router.delete('/rfq/:id/items/:itemId', SALES_WRITE, validate({ params: rfqItemP
 // Quote items: quick rough quotations for leads (temporary parts, not in the item master)
 router.get('/quick-quotes', SALES_READ, validate({ query: quickQuoteListQuery }), (req, res, next) => { listQuickQuotes(req.query.search as string | undefined).then(r => success(res, r)).catch(next) })
 router.get('/quick-quotes/machines', SALES_READ, validate({ query: emptyObject }), (req, res, next) => { Promise.all([quoteMachines(), quickQuoteDefaults()]).then(([m, d]) => success(res, canSeeCosts(req.user?.role) ? { machines: m, ...d } : { machines: m.map(x => ({ ...x, rate: null, setupRate: null })), marginPct: d.marginPct, labourRate: null })).catch(next) })
+router.get('/quick-quotes/charge-names', SALES_READ, validate({ query: emptyObject }), (_req, res, next) => { chargeNames().then(r => success(res, r)).catch(next) })
 router.post('/quick-quotes/price', SALES_READ, validate({ body: quickQuoteSchema }), (req, res, next) => { priceQuote(req.body, req.body.steps).then(r => success(res, canSeeCosts(req.user?.role) ? r : priceOnly({ priced: r }).priced)).catch(next) })
 router.post('/quick-quotes', SALES_WRITE, validate({ body: quickQuoteSchema }), (req, res, next) => { saveQuickQuote(null, req.body, req.user?.userId ?? null).then(r => success(res, canSeeCosts(req.user?.role) ? r : priceOnly(r), `${r.quoteNo} saved`, 201)).catch(next) })
 router.get('/quick-quotes/:id', SALES_READ, validate({ params: idParams }), (req, res, next) => { getQuickQuote(req.params.id).then(r => success(res, canSeeCosts(req.user?.role) ? r : priceOnly(r))).catch(next) })

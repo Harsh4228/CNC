@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PackagePlus, Plus, Printer, Trash2 } from 'lucide-react'
 import { Modal } from '@/components/shared/Modal'
+import { SuggestInput } from '@/components/shared/SuggestInput'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { FormField } from '@/components/shared/FormField'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -57,6 +58,8 @@ export default function QuickQuoteForm() {
   const canMakeItem = perms.can('items.edit')
   const [converting, setConverting] = useState(false)
   const { data: setup } = useQuery({ queryKey: ['quick-quote-machines'], queryFn: () => salesApi.getQuickQuoteMachines() })
+  // The charge names to pick from: used before + the common ones (a new name can be typed)
+  const { data: chargeNames } = useQuery({ queryKey: ['quick-quote-charge-names'], queryFn: () => salesApi.getQuickQuoteChargeNames() })
   const { data: saved, isLoading } = useQuery({ queryKey: ['quick-quote', id], queryFn: () => salesApi.getQuickQuote(id!), enabled: !isNew })
   const [head, setHead] = useState<Head | null>(null)
   const [steps, setSteps] = useState<Step[]>([blankStep()])
@@ -68,11 +71,12 @@ export default function QuickQuoteForm() {
       setHead({
         leadName: saved.leadName ?? '', customerId: saved.customerId ?? '', contactName: saved.contactName ?? '', contactPhone: saved.contactPhone ?? '',
         contactEmail: saved.contactEmail ?? '', leadAddress: saved.leadAddress ?? '', itemName: saved.itemName ?? '', partNo: saved.partNo ?? '', drawingNo: saved.drawingNo ?? '',
-        material: saved.material ?? '', qty: String(saved.qty ?? 1), materialCostPerPiece: s(saved.materialCostPerPiece),
+        material: saved.material ?? '', qty: String(saved.qty ?? 1), materialCostPerPiece: '',
         marginPct: s(saved.marginPct), validityDays: String(saved.validityDays ?? 15), notes: saved.notes ?? '', status: saved.status ?? 'DRAFT',
         // The single "other ₹ / pc" of older quotes becomes the first every-piece charge
         otherCostPerPiece: '', otherCostNote: '',
         perPieceCharges: [
+          ...(Number(saved.materialCostPerPiece) > 0 ? [{ name: 'Material', amount: s(saved.materialCostPerPiece) }] : []),
           ...(Number(saved.otherCostPerPiece) > 0 ? [{ name: saved.otherCostNote || 'Other', amount: s(saved.otherCostPerPiece) }] : []),
           ...((saved.perPieceCharges ?? []) as { name: string; amount: number }[]).map((c) => ({ name: c.name, amount: s(c.amount) })),
           { name: '', amount: '' },
@@ -89,7 +93,7 @@ export default function QuickQuoteForm() {
   }, [head, isNew, saved, setup])
 
   const body = useMemo(() => head && ({
-    ...head, qty: Number(head.qty) || 1, customerId: head.customerId || null, otherCostPerPiece: 0, otherCostNote: null,
+    ...head, qty: Number(head.qty) || 1, customerId: head.customerId || null, otherCostPerPiece: 0, otherCostNote: null, materialCostPerPiece: 0,
     perPieceCharges: head.perPieceCharges.filter((c) => c.name.trim() || Number(c.amount) > 0).map((c) => ({ name: c.name.trim() || 'Charge', amount: Number(c.amount) || 0 })),
     oneTimeCharges: head.oneTimeCharges.filter((c) => c.name.trim() || Number(c.amount) > 0).map((c) => ({ name: c.name.trim() || 'Charge', amount: Number(c.amount) || 0 })),
     steps: steps.filter((x) => x.name.trim() || x.machinePrice !== '').map((x) => ({
@@ -261,15 +265,14 @@ export default function QuickQuoteForm() {
 
           {/* Costs: material, charges on every piece, charges once, margin */}
           <section className="space-y-4 rounded-lg border bg-card p-4">
-            <h2 className="text-sm font-semibold">4. Material, charges, margin</h2>
+            <h2 className="text-sm font-semibold">4. Charges and margin</h2>
             <div className="grid gap-3 sm:grid-cols-4">
-              <FormField label="Material ₹ / pc" hint="0 for job work (their material)"><Input type="number" min={0} step="0.01" value={head.materialCostPerPiece} onChange={set('materialCostPerPiece')} /></FormField>
               <FormField label="Margin %" hint="On the cost per piece"><Input type="number" min={0} step="0.5" value={head.marginPct} onChange={set('marginPct')} /></FormField>
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
-              <ChargeList title="Every-piece charges" hint="₹ on each piece — packing, coating, freight… (in the price per piece)" unit="₹ / pc"
+              <ChargeList title="Every-piece charges" hint="₹ on each piece — material, packing, coating, freight… (in the price per piece)" unit="₹ / pc" names={chargeNames?.perPiece ?? []}
                 rows={head.perPieceCharges} onChange={(rows) => setHead({ ...head, perPieceCharges: rows })} />
-              <ChargeList title="One-time charges" hint="₹ once for the order — fixture, programming, tooling… (added to the total)" unit="₹ once"
+              <ChargeList title="One-time charges" hint="₹ once for the order — fixture, programming, tooling… (added to the total)" unit="₹ once" names={chargeNames?.oneTime ?? []}
                 rows={head.oneTimeCharges} onChange={(rows) => setHead({ ...head, oneTimeCharges: rows })} />
             </div>
             <div className="grid gap-3 sm:grid-cols-4">
@@ -293,7 +296,7 @@ export default function QuickQuoteForm() {
             {seeCost && priced.cost !== null && (
               <div className="space-y-1 text-sm">
                 {/* Every cost of one piece: material, machining (total of the setups), each every-piece charge by name */}
-                <p className="flex justify-between"><span className="text-muted-foreground">Material</span><span>{money(priced.material)}</span></p>
+                {(priced.material ?? 0) > 0 && <p className="flex justify-between"><span className="text-muted-foreground">Material</span><span>{money(priced.material)}</span></p>}
                 <p className="flex justify-between"><span className="text-muted-foreground">Machining</span><span>{money(priced.machining)}</span></p>
                 {(priced.perPieceCharges ?? []).map((c, i) => (
                   <p key={c.name + i} className="flex justify-between"><span className="text-muted-foreground">{c.name}</span><span>{money(c.amount)}</span></p>
@@ -375,7 +378,7 @@ function ConvertDialog({ quote, onClose, onDone }: {
 }
 
 /** A list of charges, each a name and an amount; an empty row at the end to add the next */
-function ChargeList({ title, hint, unit, rows, onChange }: { title: string; hint: string; unit: string; rows: ChargeRow[]; onChange: (rows: ChargeRow[]) => void }) {
+function ChargeList({ title, hint, unit, rows, onChange, names }: { title: string; hint: string; unit: string; rows: ChargeRow[]; onChange: (rows: ChargeRow[]) => void; names: string[] }) {
   const setRow = (i: number, k: keyof ChargeRow, v: string) => {
     const next = rows.map((r, j) => (j === i ? { ...r, [k]: v } : r))
     // Typing in the last row opens a new empty one
@@ -390,7 +393,10 @@ function ChargeList({ title, hint, unit, rows, onChange }: { title: string; hint
       <div className="space-y-2">
         {rows.map((r, i) => (
           <div key={i} className="flex items-center gap-2">
-            <Input value={r.name} maxLength={255} onChange={(e) => setRow(i, 'name', e.target.value)} placeholder="Charge name" aria-label={`${title}: name ${i + 1}`} className="flex-1" />
+            <div className="min-w-0 flex-1">
+              <SuggestInput value={r.name} onChange={(v) => setRow(i, 'name', v)} suggestions={names.filter((n) => !rows.some((x, j) => j !== i && x.name.trim().toLowerCase() === n.toLowerCase()))}
+                placeholder="Pick or type a charge" className="h-10 text-sm" emptyText="Type the new charge name" />
+            </div>
             <Input type="number" min={0} step="0.01" value={r.amount} onChange={(e) => setRow(i, 'amount', e.target.value)} placeholder={unit} aria-label={`${title}: amount ${i + 1}`} className="w-32" />
             <Button type="button" variant="ghost" size="icon" className="text-destructive" aria-label={`Remove ${title} ${i + 1}`} disabled={rows.length === 1 && !r.name && !r.amount}
               onClick={() => onChange(rows.length > 1 ? rows.filter((_, j) => j !== i) : [{ name: '', amount: '' }])}><Trash2 className="h-4 w-4" /></Button>

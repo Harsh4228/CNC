@@ -654,6 +654,7 @@ exports[`routes of every module stay the same 1`] = `
     "DELETE /rfq/:id/items/:itemId  handlers=3",
     "GET /quick-quotes  handlers=3",
     "GET /quick-quotes/machines  handlers=3",
+    "GET /quick-quotes/charge-names  handlers=3",
     "POST /quick-quotes/price  handlers=3",
     "POST /quick-quotes  handlers=3",
     "GET /quick-quotes/:id  handlers=3",

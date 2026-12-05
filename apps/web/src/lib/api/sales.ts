@@ -10,6 +10,7 @@ export const salesApi = {
   getQuickQuote: (id: string) => api.get(`/sales/quick-quotes/${id}`).then((r) => r.data),
   getQuickQuoteMachines: (): Promise<{ machines: { id: string; code: string; name: string; machineType: string; typeName: string; rate: number | null; setupRate: number | null }[]; marginPct: number; labourRate: number | null }> =>
     api.get('/sales/quick-quotes/machines').then((r) => r.data),
+  getQuickQuoteChargeNames: (): Promise<{ perPiece: string[]; oneTime: string[] }> => api.get('/sales/quick-quotes/charge-names').then((r) => r.data),
   priceQuickQuote: (data: unknown) => api.post('/sales/quick-quotes/price', data).then((r) => r.data),
   saveQuickQuote: (id: string | null, data: unknown) => (id ? api.put(`/sales/quick-quotes/${id}`, data) : api.post('/sales/quick-quotes', data)).then((r) => r.data),
   convertQuickQuote: (id: string, data: { itemType: 'JOB_WORK' | 'IN_HOUSE'; customerId?: string | null; newCustomer?: boolean }): Promise<{ itemId: string; itemCode: string }> =>
