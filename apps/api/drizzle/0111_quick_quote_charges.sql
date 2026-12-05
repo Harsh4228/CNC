@@ -1,0 +1,2 @@
+ALTER TABLE "quick_quotes" ADD COLUMN "per_piece_charges" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "quick_quotes" ADD COLUMN "one_time_charges" jsonb DEFAULT '[]'::jsonb NOT NULL;

@@ -1,7 +1,7 @@
 // Quote items: a quick, rough quotation for a lead — a temporary part (not in the item master) with its steps on
 // machines and times, priced from the machines' hour rates, other costs and a margin. Made in minutes to answer an
 // enquiry; the item master and the full quotation come later, once the lead turns real.
-import { pgTable, uuid, varchar, timestamp, numeric, text, integer, pgEnum, index } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, varchar, timestamp, numeric, text, integer, pgEnum, index, jsonb } from 'drizzle-orm/pg-core'
 import { vendors, machines, items } from './master.schema'
 
 export const quickQuoteStatusEnum = pgEnum('quick_quote_status', ['DRAFT', 'SENT', 'WON', 'LOST'])
@@ -28,6 +28,10 @@ export const quickQuotes = pgTable('quick_quotes', {
   /** Any other cost of one piece (₹) and what it is for */
   otherCostPerPiece: numeric('other_cost_per_piece', { precision: 12, scale: 2 }).notNull().default('0'),
   otherCostNote: varchar('other_cost_note', { length: 255 }),
+  /** Charges on every piece (₹ / pc: packing, coating, freight…) — in the cost per piece */
+  perPieceCharges: jsonb('per_piece_charges').$type<{ name: string; amount: number }[]>().notNull().default([]),
+  /** Charges once for the order (₹: fixture, programming, tooling…) — added to the total, not to the piece price */
+  oneTimeCharges: jsonb('one_time_charges').$type<{ name: string; amount: number }[]>().notNull().default([]),
   marginPct: numeric('margin_pct', { precision: 6, scale: 2 }).notNull().default('20'),
   validityDays: integer('validity_days').notNull().default(15),
   notes: text('notes'),

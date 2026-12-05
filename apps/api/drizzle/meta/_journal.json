@@ -778,6 +778,13 @@
       "when": 1796470402537,
       "tag": "0110_quick_step_price",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1796471818227,
+      "tag": "0111_quick_quote_charges",
+      "breakpoints": true
     }
   ]
 }

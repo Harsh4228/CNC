@@ -27,16 +27,21 @@ interface Head {
   leadName: string; customerId: string; contactName: string; contactPhone: string; contactEmail: string; leadAddress: string
   itemName: string; partNo: string; drawingNo: string; material: string; qty: string
   materialCostPerPiece: string; otherCostPerPiece: string; otherCostNote: string; marginPct: string; validityDays: string; notes: string; status: string
+  /** Charges on every piece (₹ / pc) and charges once for the order (₹) — each a name and an amount */
+  perPieceCharges: ChargeRow[]; oneTimeCharges: ChargeRow[]
 }
+interface ChargeRow { name: string; amount: string }
 interface Priced {
   lines: { sequence: number; name: string; machineCode: string | null; rate?: number | null; pieceMin: number; timeCost?: number; otherCost?: number; costPerPiece?: number; setupInfo?: number; missingRate?: boolean; priceTyped?: boolean }[]
   material: number | null; machining: number | null; other: number | null; cost: number | null; marginPct: number; margin: number | null; price: number; qty: number; total: number; setupInfo: number | null; warnings: string[]
+  piecesTotal?: number; oneTimeTotal?: number; oneTimeCharges?: { name: string; amount: number }[]
 }
 
 const blankStep = (): Step => ({ name: '', machineId: '', setupMin: '', timeMin: '', machinePrice: '', otherCost: '', otherCostNote: '' })
 const blankHead = (margin: number): Head => ({
   leadName: '', customerId: '', contactName: '', contactPhone: '', contactEmail: '', leadAddress: '', itemName: '', partNo: '', drawingNo: '', material: '', qty: '1',
   materialCostPerPiece: '', otherCostPerPiece: '', otherCostNote: '', marginPct: String(margin), validityDays: '15', notes: '', status: 'DRAFT',
+  perPieceCharges: [{ name: '', amount: '' }], oneTimeCharges: [{ name: '', amount: '' }],
 })
 const money = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `₹${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`)
 const s = (v: unknown) => (v === null || v === undefined ? '' : String(Number(v) || v))
@@ -63,8 +68,16 @@ export default function QuickQuoteForm() {
       setHead({
         leadName: saved.leadName ?? '', customerId: saved.customerId ?? '', contactName: saved.contactName ?? '', contactPhone: saved.contactPhone ?? '',
         contactEmail: saved.contactEmail ?? '', leadAddress: saved.leadAddress ?? '', itemName: saved.itemName ?? '', partNo: saved.partNo ?? '', drawingNo: saved.drawingNo ?? '',
-        material: saved.material ?? '', qty: String(saved.qty ?? 1), materialCostPerPiece: s(saved.materialCostPerPiece), otherCostPerPiece: s(saved.otherCostPerPiece),
-        otherCostNote: saved.otherCostNote ?? '', marginPct: s(saved.marginPct), validityDays: String(saved.validityDays ?? 15), notes: saved.notes ?? '', status: saved.status ?? 'DRAFT',
+        material: saved.material ?? '', qty: String(saved.qty ?? 1), materialCostPerPiece: s(saved.materialCostPerPiece),
+        marginPct: s(saved.marginPct), validityDays: String(saved.validityDays ?? 15), notes: saved.notes ?? '', status: saved.status ?? 'DRAFT',
+        // The single "other ₹ / pc" of older quotes becomes the first every-piece charge
+        otherCostPerPiece: '', otherCostNote: '',
+        perPieceCharges: [
+          ...(Number(saved.otherCostPerPiece) > 0 ? [{ name: saved.otherCostNote || 'Other', amount: s(saved.otherCostPerPiece) }] : []),
+          ...((saved.perPieceCharges ?? []) as { name: string; amount: number }[]).map((c) => ({ name: c.name, amount: s(c.amount) })),
+          { name: '', amount: '' },
+        ],
+        oneTimeCharges: [...((saved.oneTimeCharges ?? []) as { name: string; amount: number }[]).map((c) => ({ name: c.name, amount: s(c.amount) })), { name: '', amount: '' }],
       })
       setSteps(saved.steps?.length ? saved.steps.map((x: Record<string, unknown>) => ({
         name: String(x.name ?? ''), machineId: String(x.machineId ?? ''), setupMin: s(x.setupMin),
@@ -76,7 +89,9 @@ export default function QuickQuoteForm() {
   }, [head, isNew, saved, setup])
 
   const body = useMemo(() => head && ({
-    ...head, qty: Number(head.qty) || 1, customerId: head.customerId || null,
+    ...head, qty: Number(head.qty) || 1, customerId: head.customerId || null, otherCostPerPiece: 0, otherCostNote: null,
+    perPieceCharges: head.perPieceCharges.filter((c) => c.name.trim() || Number(c.amount) > 0).map((c) => ({ name: c.name.trim() || 'Charge', amount: Number(c.amount) || 0 })),
+    oneTimeCharges: head.oneTimeCharges.filter((c) => c.name.trim() || Number(c.amount) > 0).map((c) => ({ name: c.name.trim() || 'Charge', amount: Number(c.amount) || 0 })),
     steps: steps.filter((x) => x.name.trim() || x.machinePrice !== '').map((x) => ({
       name: x.name.trim() || 'Machining charge', machineId: x.machineId || null, setupMin: x.setupMin || null, cycleMin: x.timeMin || null, loadMin: null, unloadMin: null,
       machinePrice: x.machinePrice === '' ? null : x.machinePrice, otherCost: x.otherCost || null, otherCostNote: x.otherCostNote || null,
@@ -244,14 +259,20 @@ export default function QuickQuoteForm() {
             <p className="text-xs text-muted-foreground">Machine ₹ / pc fills in from the machine&apos;s hour rate × the time; type your own amount to use it instead. No setup details? Just type the machine charge in a row.</p>
           </section>
 
-          {/* Costs */}
-          <section className="space-y-3 rounded-lg border bg-card p-4">
-            <h2 className="text-sm font-semibold">4. Material, other cost, margin</h2>
+          {/* Costs: material, charges on every piece, charges once, margin */}
+          <section className="space-y-4 rounded-lg border bg-card p-4">
+            <h2 className="text-sm font-semibold">4. Material, charges, margin</h2>
             <div className="grid gap-3 sm:grid-cols-4">
               <FormField label="Material ₹ / pc" hint="0 for job work (their material)"><Input type="number" min={0} step="0.01" value={head.materialCostPerPiece} onChange={set('materialCostPerPiece')} /></FormField>
-              <FormField label="Other ₹ / pc"><Input type="number" min={0} step="0.01" value={head.otherCostPerPiece} onChange={set('otherCostPerPiece')} /></FormField>
-              <FormField label="Description"><Input value={head.otherCostNote} maxLength={255} onChange={set('otherCostNote')} placeholder="packing, freight…" /></FormField>
-              <FormField label="Margin %"><Input type="number" min={0} step="0.5" value={head.marginPct} onChange={set('marginPct')} /></FormField>
+              <FormField label="Margin %" hint="On the cost per piece"><Input type="number" min={0} step="0.5" value={head.marginPct} onChange={set('marginPct')} /></FormField>
+            </div>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <ChargeList title="Every-piece charges" hint="₹ on each piece — packing, coating, freight… (in the price per piece)" unit="₹ / pc"
+                rows={head.perPieceCharges} onChange={(rows) => setHead({ ...head, perPieceCharges: rows })} />
+              <ChargeList title="One-time charges" hint="₹ once for the order — fixture, programming, tooling… (added to the total)" unit="₹ once"
+                rows={head.oneTimeCharges} onChange={(rows) => setHead({ ...head, oneTimeCharges: rows })} />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-4">
               <FormField label="Valid for (days)"><Input type="number" min={1} value={head.validityDays} onChange={set('validityDays')} /></FormField>
               <FormField label="Status">
                 <Select value={head.status} onValueChange={(v) => setHead({ ...head, status: v })}>
@@ -280,7 +301,10 @@ export default function QuickQuoteForm() {
             <div className="rounded-md bg-primary/10 p-3">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Price per piece</p>
               <p className="text-3xl font-bold tabular-nums">{money(priced.price)}</p>
-              <p className="text-sm">× {priced.qty} pcs = <b>{money(priced.total)}</b> <span className="text-xs text-muted-foreground">(before GST)</span></p>
+              <p className="text-sm">× {priced.qty} pcs = <b>{money(priced.piecesTotal ?? priced.total)}</b></p>
+              {(priced.oneTimeCharges ?? []).map((c) => <p key={c.name} className="flex justify-between text-sm"><span>+ {c.name} (once)</span><span>{money(c.amount)}</span></p>)}
+              <p className="mt-1 flex justify-between border-t pt-1 font-bold"><span>Total</span><span>{money(priced.total)}</span></p>
+              <p className="text-xs text-muted-foreground">before GST</p>
             </div>
             {seeCost && !!priced.setupInfo && <p className="text-xs text-muted-foreground">Setups cost {money(priced.setupInfo)} once — not in the price.</p>}
             {priced.warnings.map((w) => <p key={w} className="text-xs font-semibold text-destructive">{w}</p>)}
@@ -339,5 +363,33 @@ function ConvertDialog({ quote, onClose, onDone }: {
         <p className="text-xs text-muted-foreground">The item gets the next item code. Steps become its routing (draft): operation by name, machine, setup / cycle / load / unload and other cost.</p>
       </div>
     </Modal>
+  )
+}
+
+/** A list of charges, each a name and an amount; an empty row at the end to add the next */
+function ChargeList({ title, hint, unit, rows, onChange }: { title: string; hint: string; unit: string; rows: ChargeRow[]; onChange: (rows: ChargeRow[]) => void }) {
+  const setRow = (i: number, k: keyof ChargeRow, v: string) => {
+    const next = rows.map((r, j) => (j === i ? { ...r, [k]: v } : r))
+    // Typing in the last row opens a new empty one
+    if (i === rows.length - 1 && v) next.push({ name: '', amount: '' })
+    onChange(next)
+  }
+  const total = rows.reduce((t, r) => t + (Number(r.amount) || 0), 0)
+  return (
+    <div className="rounded-md border p-3">
+      <p className="text-sm font-semibold">{title}</p>
+      <p className="mb-2 text-xs text-muted-foreground">{hint}</p>
+      <div className="space-y-2">
+        {rows.map((r, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <Input value={r.name} maxLength={255} onChange={(e) => setRow(i, 'name', e.target.value)} placeholder="Charge name" aria-label={`${title}: name ${i + 1}`} className="flex-1" />
+            <Input type="number" min={0} step="0.01" value={r.amount} onChange={(e) => setRow(i, 'amount', e.target.value)} placeholder={unit} aria-label={`${title}: amount ${i + 1}`} className="w-32" />
+            <Button type="button" variant="ghost" size="icon" className="text-destructive" aria-label={`Remove ${title} ${i + 1}`} disabled={rows.length === 1 && !r.name && !r.amount}
+              onClick={() => onChange(rows.length > 1 ? rows.filter((_, j) => j !== i) : [{ name: '', amount: '' }])}><Trash2 className="h-4 w-4" /></Button>
+          </div>
+        ))}
+      </div>
+      {total > 0 && <p className="mt-2 text-right text-sm font-semibold">Total {money(total)} {unit.replace('₹ ', '')}</p>}
+    </div>
   )
 }

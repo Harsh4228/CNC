@@ -16,6 +16,7 @@ interface PrintData {
   lead: { name: string; contact: string | null; phone: string | null; email: string | null; address: string | null }
   item: { name: string; partNo: string | null; drawingNo: string | null; material: string | null }
   operations: string[]; qty: number; price: number; total: number
+  piecesTotal?: number; oneTimeCharges?: { name: string; amount: number }[]
   company: { name: string | null; address: string | null; email: string | null; phone: string | null; gstNumber: string | null; printLogoUrl: string | null; logoUrl: string | null }
 }
 const money = (v: number) => Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -83,8 +84,17 @@ export default function QuickQuotePrint() {
               </td>
               <td className="border border-black px-2 py-1 text-right">{d.qty}</td>
               <td className="border border-black px-2 py-1 text-right">{money(d.price)}</td>
-              <td className="border border-black px-2 py-1 text-right font-semibold">{money(d.total)}</td>
+              <td className="border border-black px-2 py-1 text-right font-semibold">{money(d.piecesTotal ?? d.total)}</td>
             </tr>
+            {(d.oneTimeCharges ?? []).map((c, i) => (
+              <tr key={c.name + i}>
+                <td className="border border-black px-2 py-1">{i + 2}</td>
+                <td className="border border-black px-2 py-1">{c.name} <span className="text-slate-500">(one time)</span></td>
+                <td className="border border-black px-2 py-1 text-right">1</td>
+                <td className="border border-black px-2 py-1 text-right">{money(c.amount)}</td>
+                <td className="border border-black px-2 py-1 text-right font-semibold">{money(c.amount)}</td>
+              </tr>
+            ))}
           </tbody>
           <tfoot>
             <tr><td colSpan={4} className="border border-black px-2 py-1 text-right font-bold">Total (before GST)</td><td className="border border-black px-2 py-1 text-right font-bold">{money(d.total)}</td></tr>

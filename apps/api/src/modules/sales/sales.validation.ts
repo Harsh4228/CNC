@@ -263,6 +263,8 @@ export const quickQuoteSchema = z.object({
   partNo: optText(100), drawingNo: optText(100), material: optText(255),
   qty: z.coerce.number().int().min(1).max(10_000_000),
   materialCostPerPiece: optRs, otherCostPerPiece: optRs, otherCostNote: optText(255),
+  perPieceCharges: z.array(z.object({ name: z.string().trim().max(255), amount: z.coerce.number().min(0).max(100_000_000) })).max(50).optional(),
+  oneTimeCharges: z.array(z.object({ name: z.string().trim().max(255), amount: z.coerce.number().min(0).max(1_000_000_000) })).max(50).optional(),
   marginPct: z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.number().min(0).max(1000).optional()),
   validityDays: z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.number().int().min(1).max(365).optional()),
   notes: optText(5000),
