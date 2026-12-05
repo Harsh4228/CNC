@@ -66,6 +66,8 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
 
   const [historyOpen, setHistoryOpen] = useState(false)
   const [linksPlace, setLinksPlace] = useLinksPlace()
+  // The setup the dimensions window was opened from: picked in it to start with
+  const [linksStep, setLinksStep] = useState<{ id: string; at: number } | null>(null)
   // Unsaved changes in the process sheet: approve / AI planning wait until they are saved or discarded
   const [opsDirty, setOpsDirty] = useState(false)
 
@@ -109,7 +111,7 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
     <div className="space-y-4">
       {/* Which operation makes / checks each dimension: always there, also with unsaved routing edits (the editor
           keeps the checks it adds when it saves). Setups not saved yet are offered after Save. */}
-      <DimensionLinksCard itemId={itemId} ops={ops} place={linksPlace} onPlace={setLinksPlace} />
+      <DimensionLinksCard itemId={itemId} ops={ops} place={linksPlace} onPlace={setLinksPlace} focusStep={linksStep} />
       {routing.needsReview && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-900">
           <span>
@@ -199,7 +201,7 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
           {editing ? (
             // ── Edit mode: the full process sheet (same editor as Master → Routings) ──
             <div className="px-4 pb-4">
-              <RoutingProcessEditor routing={routing} readOnly={false} onSaved={refresh} onDirtyChange={setOpsDirty} itemCode={itemCode} onOpenDimensions={() => setLinksPlace('window')} />
+              <RoutingProcessEditor routing={routing} readOnly={false} onSaved={refresh} onDirtyChange={setOpsDirty} itemCode={itemCode} onOpenDimensions={(stepId) => { if (stepId) setLinksStep({ id: stepId, at: Date.now() }); setLinksPlace('window') }} />
             </div>
           ) : ops.length === 0 ? (
             <p className="px-4 pb-4 text-sm text-muted-foreground">

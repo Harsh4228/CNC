@@ -36,7 +36,7 @@ import { type EditableOp, blankGauge, blankOp, fromRouting, num, tempId, toolPro
 
 export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange, itemCode, onOpenDimensions }: {
   /** Opens the drawing's dimensions in a window beside the setups (Quality tab → Add from drawing dimensions) */
-  onOpenDimensions?: () => void
+  onOpenDimensions?: (stepId?: string) => void
   /** Full routing (GET /master/routings/:id or /master/items/:id/routing) */
   routing: any
   readOnly: boolean

@@ -204,7 +204,7 @@ export function useLinksPlace() {
   return [place, choose] as const
 }
 
-export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace }: { itemId: string; ops: any[]; place?: LinksPlace; onPlace?: (p: LinksPlace) => void }) {
+export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace, focusStep }: { itemId: string; ops: any[]; place?: LinksPlace; onPlace?: (p: LinksPlace) => void; focusStep?: { id: string; at: number } | null }) {
   const qc = useQueryClient()
   const { editing } = useEditMode()
   const { revId } = usePrimaryRevision(itemId)
@@ -257,6 +257,13 @@ export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace }: { i
   const linked = dims.filter(d => on(d).length).length
   const opLabel = (o: any) => `Op ${o.sequence} — ${o.operation?.name ?? '?'}${o.machineType ? ` (${o.machineType})` : ''}`
   const shown = dims.filter(d => show === 'ALL' || (show === 'NONE' ? !on(d).length : on(d).includes(show)))
+  // Opened from a setup: that setup is picked, and its dimensions are shown (the ones not linked yet when it has none)
+  useEffect(() => {
+    if (!focusStep || !ops.some(o => o.id === focusStep.id)) return
+    setTarget(focusStep.id)
+    setShow(dims.some(d => on(d).includes(focusStep.id)) ? focusStep.id : 'NONE')
+    setPicked(new Set())
+  }, [focusStep]) // eslint-disable-line react-hooks/exhaustive-deps
   const allShownPicked = shown.length > 0 && shown.every(d => picked.has(d.id))
   const toggle = (id: string) => setPicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const toggleAll = () => setPicked(prev => {
