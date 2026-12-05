@@ -144,6 +144,11 @@ export const masterApi = {
     api.delete(`/master/cost-heads/${id}`, confirmWith(password)).then((r) => r.data),
 
   // Operations
+  /** Operation types: built-in kinds + the company's own (each works like a built-in kind) */
+  getOperationTypes: (): Promise<{ code: string; name: string; baseType: string; builtIn: boolean; used: number }[]> =>
+    api.get('/master/operation-types').then((r) => r.data),
+  addOperationType: (data: { name: string; baseType: string }) => api.post('/master/operation-types', data).then((r) => r.data),
+  removeOperationType: (code: string) => api.delete(`/master/operation-types/${encodeURIComponent(code)}`).then((r) => r.data),
   getOperations: (params?: Record<string, unknown>) =>
     api.get('/master/operations', { params }).then((r) => r.data),
   createOperation: (data: unknown) =>

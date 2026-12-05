@@ -278,8 +278,19 @@ export const operations = pgTable('operations', {
   code: varchar('code', { length: 50 }).notNull().unique(),
   name: varchar('name', { length: 255 }).notNull(),
   description: text('description'),
+  /** The built-in kind (decides machine / by hand / outside); a type the company added sets it from its "works like" */
   operationType: operationTypeEnum('operation_type').notNull(),
+  /** A type the company added (operation_types.code), shown instead of the built-in kind's name */
+  typeCode: varchar('type_code', { length: 40 }),
   isActive: boolean('is_active').notNull().default(true),
+})
+
+/** Operation types the company added (Grinding, Welding…): each works like one built-in kind */
+export const operationTypes = pgTable('operation_types', {
+  code: varchar('code', { length: 40 }).primaryKey(),
+  name: varchar('name', { length: 60 }).notNull().unique(),
+  baseType: operationTypeEnum('base_type').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
 // A routing per drawing revision of the item: the ACTIVE row is the one of the current primary revision (edited in

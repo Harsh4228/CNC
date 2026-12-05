@@ -36,10 +36,20 @@ export default function Operations() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['operations'] }); toast({ title: 'Operation deleted' }) },
   })
 
+  const { data: types } = useQuery({ queryKey: ['operation-types'], queryFn: () => masterApi.getOperationTypes() })
+  const typeNames = new Map((types ?? []).map((t) => [t.code, t.name]))
+
   const columns: ColumnDef<Operation>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'operationType', header: 'Type' , meta: { filterType: 'select' }},
+    {
+      accessorKey: 'operationType', header: 'Type', meta: { filterType: 'select' },
+      // The company's own type by its name, else the built-in kind's name
+      cell: ({ row }) => {
+        const r = row.original as { operationType: string; typeCode?: string | null }
+        return typeNames.get(r.typeCode ?? r.operationType) ?? r.operationType.replace('_', ' ')
+      },
+    },
     { accessorKey: 'description', header: 'Description', cell: ({ getValue }) => <span className="text-muted-foreground text-sm">{(getValue() as string) || '-'}</span> },
     {
       id: 'actions', header: 'Actions',

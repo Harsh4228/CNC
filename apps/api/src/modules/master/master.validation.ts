@@ -346,7 +346,8 @@ const operationFields = {
   code: reqText(50),
   name: reqText(255),
   description: optText(5000),
-  operationType: z.enum(operationTypeEnum.enumValues),
+  /** A built-in kind, or the code of a type the company added */
+  operationType: z.string().trim().min(1, 'Pick the type').max(40),
   isActive: bool.optional(),
 }
 export const createOperationSchema = z.object({
@@ -535,3 +536,6 @@ export const masterImportQuery = z.object({
   mode: z.enum(['create', 'upsert']).default('create'),
   onlyValid: bool.default(false),
 })
+
+export const createOperationTypeSchema = z.object({ name: z.string().trim().min(2, 'Name the type').max(60), baseType: z.enum(operationTypeEnum.enumValues) })
+export const operationTypeCodeParams = z.object({ code: z.string().trim().min(1).max(40) })

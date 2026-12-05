@@ -163,7 +163,7 @@ export const itemCols = {
 }
 
 export const operationCols = {
-  id: operations.id, code: operations.code, name: operations.name, operationType: operations.operationType,
+  id: operations.id, code: operations.code, name: operations.name, operationType: operations.operationType, typeCode: operations.typeCode,
   description: operations.description, isActive: operations.isActive,
 }
 

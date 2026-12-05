@@ -792,6 +792,13 @@
       "when": 1796475345595,
       "tag": "0112_quick_quote_gst",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1796476632746,
+      "tag": "0113_operation_types",
+      "breakpoints": true
     }
   ]
 }

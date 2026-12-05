@@ -146,6 +146,10 @@ router.put('/cost-heads/:id', requirePermission('costing.edit'), validate({ para
 router.delete('/cost-heads/:id', requirePermission('costing.delete'), requirePasswordConfirmation, byId, costHead.remove)
 
 // OPERATIONS
+// Operation types: built-in kinds + the company's own (add / remove when unused)
+router.get('/operation-types', validate({ query: v.emptyObject }), operation.types)
+router.post('/operation-types', requirePermission('operations.edit'), validate({ body: v.createOperationTypeSchema }), operation.addType)
+router.delete('/operation-types/:code', requirePermission('operations.edit'), validate({ params: v.operationTypeCodeParams }), operation.removeType)
 router.get('/operations', list, operation.list)
 router.post('/operations', requirePermission('operations.edit'), validate({ body: v.createOperationSchema }), operation.create)
 router.put('/operations/:id', requirePermission('operations.edit'), validate({ params: v.idParams, body: v.updateOperationSchema }), operation.update)
