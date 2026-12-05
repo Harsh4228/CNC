@@ -8,6 +8,7 @@ import { KPICard } from '@/components/shared/KPICard'
 import { dispatchApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import { Package, CheckCircle, Truck, AlertTriangle } from 'lucide-react'
+import { ReadyToMovePanel } from '@/components/dispatch/ReadyToMovePanel'
 
 interface FinishedGoodRow {
   id: string
@@ -82,6 +83,8 @@ export default function FinishedGoods() {
         description="Finished goods inventory ready for dispatch"
         breadcrumbs={[{ label: 'Dispatch' }, { label: 'Finished Goods' }]}
       />
+
+      <ReadyToMovePanel />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KPICard title="Total FG" value={totalCount} icon={Package} color="blue" />

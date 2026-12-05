@@ -38,6 +38,9 @@ export interface PieceResultInput { pieceIds: string[]; result: 'OK' | 'REJECTED
 export interface TimerTap { clientAt?: Date | null; clientId?: string | null }
 export interface TaskActivityInput extends TimerTap { activity: ActivityType; label?: string | null; pieceId?: string | null; notes?: string | null }
 
-export interface SendInput { pieceIds?: string[]; vendorId?: string | null; challanNo?: string; expectedReturn?: Date | null; vehicleNo?: string }
+export interface SendInput {
+  pieceIds?: string[]; vendorId?: string | null; challanNo?: string; expectedReturn?: Date | null; vehicleNo?: string
+  process?: string | null; valuePerPiece?: number; transporter?: string | null; transporterId?: string | null; lrNo?: string | null; distanceKm?: number; notes?: string | null
+}
 
 export interface ReceiveInput { okPieceIds: string[]; rejectedPieceIds: string[]; reason?: string | null }

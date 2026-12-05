@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { dispatchApi, productionApi, type MaterialReturnRow } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
+import { EwayBillButton } from '@/components/dispatch/EwayBillButton'
 import { formatDate } from '@/lib/utils'
 import { errMsg, useRefreshProduction } from './boardUi'
 
@@ -39,15 +40,20 @@ export function ReturnHeaderFields({ value, onChange, askCustomer }: {
       <FormField label="Challan no." hint="Blank = next number (RC-…)"><Input value={value.returnNo} maxLength={100} onChange={set('returnNo')} placeholder="Automatic" /></FormField>
       <FormField label="Vehicle no."><Input value={value.vehicleNo} maxLength={50} onChange={set('vehicleNo')} placeholder="GJ-01-AA-1234" /></FormField>
       <FormField label="Transporter"><Input value={value.transporter} maxLength={255} onChange={set('transporter')} /></FormField>
+      <FormField label="Transporter ID" hint="GSTIN / TRANSIN, for the e-way bill"><Input value={value.transporterId} maxLength={15} onChange={set('transporterId')} className="font-mono uppercase" /></FormField>
+      <FormField label="LR no."><Input value={value.lrNo} maxLength={100} onChange={set('lrNo')} /></FormField>
+      <FormField label="Distance (km)" hint="Road distance, for the e-way bill (blank = from PIN codes)"><Input type="number" min={0} max={4000} value={value.distanceKm} onChange={set('distanceKm')} /></FormField>
     </div>
   )
 }
 
-export interface ReturnHeaderState { customerId: string; reason: string; returnDate: string; returnNo: string; vehicleNo: string; transporter: string }
-export const emptyReturnHeader = (): ReturnHeaderState => ({ customerId: '', reason: '', returnDate: today(), returnNo: '', vehicleNo: '', transporter: '' })
+export interface ReturnHeaderState { customerId: string; reason: string; returnDate: string; returnNo: string; vehicleNo: string; transporter: string; transporterId: string; lrNo: string; distanceKm: string }
+export const emptyReturnHeader = (): ReturnHeaderState => ({ customerId: '', reason: '', returnDate: today(), returnNo: '', vehicleNo: '', transporter: '', transporterId: '', lrNo: '', distanceKm: '' })
 export const returnHeaderBody = (h: ReturnHeaderState) => ({
   reason: h.reason.trim(), returnDate: h.returnDate || undefined, returnNo: h.returnNo.trim() || undefined,
-  vehicleNo: h.vehicleNo.trim() || undefined, transporter: h.transporter.trim() || undefined, ...(h.customerId ? { customerId: h.customerId } : {}),
+  vehicleNo: h.vehicleNo.trim() || undefined, transporter: h.transporter.trim() || undefined,
+  transporterId: h.transporterId.trim().toUpperCase() || undefined, lrNo: h.lrNo.trim() || undefined, distanceKm: h.distanceKm === '' ? undefined : Number(h.distanceKm),
+  ...(h.customerId ? { customerId: h.customerId } : {}),
 })
 
 export function ReturnToCustomerDialog({ open, woId, woNo, onClose }: { open: boolean; woId: string; woNo: string; onClose: () => void }) {
@@ -55,19 +61,39 @@ export function ReturnToCustomerDialog({ open, woId, woNo, onClose }: { open: bo
   const qc = useQueryClient()
   const [qtys, setQtys] = useState<Record<string, string>>({})
   const [head, setHead] = useState<ReturnHeaderState>(emptyReturnHeader)
-  useEffect(() => { if (open) { setQtys({}); setHead(emptyReturnHeader()) } }, [open])
+  const [rates, setRates] = useState<Record<string, string>>({})
+  const [margin, setMargin] = useState<string | null>(null)
+  const perms = usePermissions()
+  const canInvoice = perms.can('finance.edit')
+  const seeCosts = perms.can('costing.view')
+  useEffect(() => { if (open) { setQtys({}); setHead(emptyReturnHeader()); setRates({}); setMargin(null) } }, [open])
   const { data, isLoading } = useQuery({ queryKey: ['wo-return-stages', woId], queryFn: () => productionApi.getReturnStages(woId), enabled: open })
   const stages = data?.stages ?? []
-  const total = stages.reduce((s, st) => s + (Math.floor(Number(qtys[st.key]) || 0)), 0)
+  const own = !!data?.ownGoods
+  // Our own goods are sold: the rate per stage starts from what the pieces cost so far + the margin
+  const { data: cost } = useQuery({ queryKey: ['wo-stage-costs', woId], queryFn: () => dispatchApi.getStageCosts(woId), enabled: open && own && seeCosts })
+  const marginPct = margin === null ? cost?.marginPct ?? 0 : Number(margin) || 0
+  const costOf = (st: { jobCardId: string | null }) => cost ? (st.jobCardId ? cost.byJobCard[st.jobCardId] ?? cost.notStarted : cost.notStarted) : null
+  const suggested = (st: { jobCardId: string | null }) => { const c = costOf(st); return c && c.costPerPiece > 0 ? Math.round(c.costPerPiece * (1 + marginPct / 100) * 100) / 100 : 0 }
+  const rateOf = (st: { key: string; jobCardId: string | null }) => rates[st.key] ?? (suggested(st) ? String(suggested(st)) : '')
+  const qtyOf = (key: string) => Math.floor(Number(qtys[key]) || 0)
+  const total = stages.reduce((s, st) => s + qtyOf(st.key), 0)
+  const value = stages.reduce((s, st) => s + qtyOf(st.key) * (Number(rateOf(st)) || 0), 0)
+  const unpriced = own && stages.some((st) => qtyOf(st.key) > 0 && !(Number(rateOf(st)) > 0))
   const over = stages.find((st) => (Number(qtys[st.key]) || 0) > st.qty)
+  const money = (v: number) => `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 
   const save = useMutation({
     mutationFn: () => productionApi.returnToCustomer(woId, {
       ...returnHeaderBody(head),
-      lines: stages.map((st) => ({ stage: st.key, qty: Math.floor(Number(qtys[st.key]) || 0) })).filter((l) => l.qty > 0),
+      lines: stages.map((st) => ({ stage: st.key, qty: qtyOf(st.key) })).filter((l) => l.qty > 0),
+      ...(own ? { rates: stages.filter((st) => qtyOf(st.key) > 0).map((st) => ({ stage: st.key, unitPrice: Number(rateOf(st)) || 0 })) } : {}),
     }),
-    onSuccess: (r: { id: string; returnNo: string; qty: number }) => {
-      toast({ title: `${r.qty} pcs go back on ${r.returnNo}`, description: 'Print the return challan from the work order (Returned to customer).' })
+    onSuccess: (r: { id: string; returnNo: string; qty: number; invoice?: { invNo: string } | null }) => {
+      toast({
+        title: r.invoice ? `${r.qty} pcs go on invoice ${r.invoice.invNo} with challan ${r.returnNo}` : `${r.qty} pcs go back on ${r.returnNo}`,
+        description: r.invoice ? 'Dispatch → Invoices: send the invoice, then E-invoice / E-way bill. Print the challan from the work order.' : 'Print the challan and make its e-way bill from the work order (Returned to the customer).',
+      })
       refresh()
       for (const k of ['wo-return-stages', 'material-returns', 'item-lots', 'finished-goods']) void qc.invalidateQueries({ queryKey: [k] })
       onClose()
@@ -80,8 +106,8 @@ export function ReturnToCustomerDialog({ open, woId, woNo, onClose }: { open: bo
       description="The batch stops and the pieces go to the customer in the state they are in now. Pick how many from each stage; a challan goes with them and the pieces leave production. Then bill the work done on the challan (cost so far + margin)."
       footer={<>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button onClick={() => save.mutate()} disabled={save.isPending || total < 1 || !!over || head.reason.trim().length < 3 || (!data?.customer && !head.customerId)}>
-          <Undo2 className="mr-2 h-4 w-4" />{save.isPending ? 'Saving…' : `Return ${total || ''} pcs`}
+        <Button onClick={() => save.mutate()} disabled={save.isPending || total < 1 || !!over || head.reason.trim().length < 3 || (!data?.customer && !head.customerId) || unpriced || (own && !canInvoice)}>
+          <Undo2 className="mr-2 h-4 w-4" />{save.isPending ? 'Saving…' : own ? `Send ${total || ''} pcs + make invoice${value ? ` (${money(value)} + GST)` : ''}` : `Send back ${total || ''} pcs`}
         </Button>
       </>}>
       {isLoading ? <MachineLoader label="Loading the pieces…" size="sm" /> : (
@@ -90,6 +116,22 @@ export function ReturnToCustomerDialog({ open, woId, woNo, onClose }: { open: bo
             <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
               {data.status === 'PLANNED' ? 'This work order is not released: send the issued stock back to its lot (Issued vs made), then return it from Stores → Stock.' : `This work order is ${data.status.toLowerCase()} — nothing can go back from it.`}
             </p>
+          )}
+          {data && (own ? (
+            <p className="rounded-md border border-blue-300 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100">
+              <b>Our own material — this is a sale.</b> The tax invoice is made in this same step (it must go with the goods), at the rate per piece below: what each stage cost so far + your margin. The challan goes along; the e-way bill is made from the invoice.
+              {!canInvoice && <b className="block pt-1 text-red-700">You cannot make invoices — ask someone from Finance to send these goods.</b>}
+            </p>
+          ) : (
+            <p className="rounded-md border border-violet-300 bg-violet-50 p-3 text-sm text-violet-900 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-100">
+              <b>The customer's own material — not a sale.</b> It goes back on a delivery challan (with their challan no.) and its e-way bill; bill the work done afterwards (Bill work done, cost + margin).
+            </p>
+          ))}
+          {own && seeCosts && cost && (
+            <div className="flex flex-wrap items-end gap-3">
+              <FormField label="Margin on cost %"><Input type="number" min={0} max={500} step="0.5" className="h-9 w-28" value={margin ?? String(cost.marginPct)} onChange={(e) => { setMargin(e.target.value); setRates({}) }} /></FormField>
+              {cost.material && <p className="pb-2 text-xs text-muted-foreground">Material {cost.material.code ?? ''}: {cost.material.kgPerPiece} kg × ₹{cost.material.ratePerKg} = {money(cost.material.perPiece)} / pc</p>}
+            </div>
           )}
           {stages.length === 0 ? (
             <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">No piece can go back right now.</p>
@@ -104,15 +146,27 @@ export function ReturnToCustomerDialog({ open, woId, woNo, onClose }: { open: bo
                   <Button type="button" variant="ghost" size="sm" onClick={() => setQtys((q) => ({ ...q, [st.key]: String(st.qty) }))}>All</Button>
                   <Input type="number" min={0} max={st.qty} step={1} placeholder="0" aria-label={`Pieces from ${st.label}`}
                     className="h-9 w-24" value={qtys[st.key] ?? ''} onChange={(e) => setQtys((q) => ({ ...q, [st.key]: e.target.value }))} />
+                  {own && (<>
+                    <span className="text-sm text-muted-foreground">@ ₹</span>
+                    <Input type="number" min={0} step="0.01" placeholder="Rate / pc" aria-label={`Rate for ${st.label}`} className="h-9 w-28"
+                      value={rateOf(st)} onChange={(e) => setRates((r) => ({ ...r, [st.key]: e.target.value }))} />
+                  </>)}
+                  {own && costOf(st) && (
+                    <p className="w-full text-xs text-muted-foreground">
+                      Cost so far {money(costOf(st)!.costPerPiece)} / pc{costOf(st)!.breakdown.filter((b) => b.perPiece).length ? ` (${costOf(st)!.breakdown.filter((b) => b.perPiece).map((b) => `Op ${b.seq} ${b.name} ${money(b.perPiece ?? 0)}`).join(' + ')}${costOf(st)!.materialPerPiece ? ` + material ${money(costOf(st)!.materialPerPiece)}` : ''})` : ''}
+                      {costOf(st)!.missing.length > 0 && <span className="text-amber-700"> · not in the cost: {costOf(st)!.missing.join(', ')}</span>}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
           )}
           {over && <p className="text-sm text-destructive">{over.label}: only {over.qty} pcs.</p>}
+          {unpriced && <p className="text-sm text-destructive">Give the rate per piece for every stage you send — our own goods are sold.</p>}
           {!!data?.busy && (
             <p className="text-xs text-muted-foreground">{data.busy} pcs are being worked, at a vendor or in rework — record or receive them first to send them back.</p>
           )}
-          {data?.customer && <p className="text-sm">Goes back to <b>{data.customer.name}</b></p>}
+          {data?.customer && <p className="text-sm">Goes to <b>{data.customer.name}</b></p>}
           <ReturnHeaderFields value={head} onChange={setHead} askCustomer={!!data && !data.customer} />
         </div>
       )}
@@ -129,7 +183,7 @@ export function ReturnChallansList({ woId, itemLotId }: { woId?: string; itemLot
   if (!rows.length) return null
   return (
     <div className="rounded-md border border-violet-200 bg-violet-50/60 p-3 dark:border-violet-900 dark:bg-violet-950/30">
-      <p className="mb-2 text-sm font-semibold">Returned to the customer</p>
+      <p className="mb-2 text-sm font-semibold">Sent to the customer as it is</p>
       <ul className="space-y-1.5 text-sm">
         {rows.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -140,6 +194,8 @@ export function ReturnChallansList({ woId, itemLotId }: { woId?: string; itemLot
               {r.woId && (r.invoiceNo
                 ? <Link to="/dispatch/invoices" className="text-xs text-emerald-700 hover:underline">Billed on {r.invoiceNo}</Link>
                 : canBill && <button type="button" className="inline-flex items-center gap-1 text-primary hover:underline" onClick={() => setBilling(r)}><Receipt className="h-3.5 w-3.5" />Bill work done</button>)}
+              {/* The customer's own material: the e-way bill goes on the challan (our own goods: on the invoice) */}
+              {r.itemType === 'JOB_WORK' && <EwayBillButton url={`/production/material-returns/${r.id}/eway-bill`} />}
               <Link to={`/production/material-returns/${r.id}/print`} className="inline-flex items-center gap-1 text-primary hover:underline"><Printer className="h-3.5 w-3.5" />Print challan</Link>
             </span>
           </li>

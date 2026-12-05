@@ -1,6 +1,7 @@
 // Return challans: the customer's material sent back as it is (from a work order part-way, or a store lot never issued).
 import { Request, Response, NextFunction } from 'express'
 import { success } from '@/utils/response'
+import { hasAnyPermission } from '@/modules/access/rolePermissions'
 import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
 import { getReturn, listReturns, returnFromLot, returnFromWorkOrder, returnInwardRejects, workOrderReturnStages } from '../materialReturns'
 
@@ -12,8 +13,8 @@ export const materialReturnController = {
   stages: wrap(async (req, res) => success(res, await workOrderReturnStages(req.params.id))),
   /** POST /work-orders/:id/return-to-customer */
   fromWorkOrder: wrap(async (req, res) => {
-    const r = await returnFromWorkOrder(req.params.id, req.body, req.user?.userId ?? null)
-    success(res, r, `${r.qty} pcs of ${r.woNo} go back on ${r.returnNo}`, 201)
+    const r = await returnFromWorkOrder(req.params.id, req.body, req.user?.userId ?? null, { canInvoice: hasAnyPermission(req.user?.role ?? '', ['finance.edit']) })
+    success(res, r, r.invoice ? `${r.qty} pcs of ${r.woNo} go on ${r.returnNo} with invoice ${r.invoice.invNo}` : `${r.qty} pcs of ${r.woNo} go back on ${r.returnNo}`, 201)
   }),
   /** POST /item-lots/:id/return-to-customer (stores) */
   fromLot: wrap(async (req, res) => {

@@ -9,7 +9,7 @@
 //   pieces already left on the return challan, so its quantity counts as delivered).
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { items, invoiceItems, invoices, jobCards, materialReturnLines, materialReturns, materials, salesOrders, soItems, vendors, workOrders } from '@/db/schema'
+import { items, invoiceItems, invoices, materialReturnLines, materialReturns, materials, salesOrders, soItems, vendors, workOrders } from '@/db/schema'
 import { workOrderTimeAnalysis } from '@/modules/shopfloor/pieceTracking'
 import { getCostingSettings } from '@/services/costingSettings'
 import { AppError } from '@/middleware/errorHandler'
@@ -98,8 +98,13 @@ export const createJobWorkOrder = async (input: { customerId: string; customerPo
 }
 
 /** POST /dispatch/invoices/from-return/:id — the bill for the work done on pieces returned part-way */
-export const billReturn = async (returnId: string, input: { rates: { stage: string; unitPrice: number }[]; taxPct?: number | null; invoiceDate?: Date | null; notes?: string | null }, userId: string | null) => {
-  return db.transaction(async (tx) => {
+export interface BillInput { rates: { stage: string; unitPrice: number }[]; taxPct?: number | null; invoiceDate?: Date | null; notes?: string | null }
+export const billReturn = (returnId: string, input: BillInput, userId: string | null) =>
+  db.transaction(tx => billReturnTx(tx, returnId, input, userId))
+
+/** The bill inside a running transaction (Send as it is makes it in the same step for our own goods) */
+export const billReturnTx = async (tx: Db, returnId: string, input: BillInput, userId: string | null) => {
+  {
     const [r] = await tx.select({
       id: materialReturns.id, returnNo: materialReturns.returnNo, customerId: materialReturns.customerId, itemId: materialReturns.itemId,
       woId: materialReturns.woId, invoiceId: materialReturns.invoiceId, itemType: items.itemType, hsnCode: items.hsnCode,
@@ -153,53 +158,63 @@ export const billReturn = async (returnId: string, input: { rates: { stage: stri
       qty: String(l.qty), unitPrice: String(l.unitPrice), taxPct: String(l.taxPct), amount: money(l.amount),
     })))
     await tx.update(materialReturns).set({ invoiceId: invoice.id }).where(eq(materialReturns.id, r.id))
+    // The billed pieces left with the challan: they count as dispatched on the work order's own order line
+    if (r.soItemId) {
+      const billedQty = billed.reduce((t, b) => t + b.qty, 0)
+      await tx.update(soItems).set({ qtyDispatched: sql`least(${soItems.qty}, ${soItems.qtyDispatched} + ${billedQty})` }).where(eq(soItems.id, r.soItemId))
+    }
     await syncSalesOrderStatus(tx, soId)
     return invoice
-  })
+  }
 }
 
 /**
- * GET /dispatch/invoices/from-return/:id/cost — what the pieces of a return challan really cost so far, per stage:
- * the actual cost per piece of every operation done up to that stage (time booked on the shop floor × the machine
- * type's hourly rate, setup spread over the pieces done there) plus, for our own material, the raw material per
- * piece. The company's default margin comes along so the bill can be cost + margin.
+ * What pieces of a work order really cost so far, per operation reached: the actual cost per piece of every operation
+ * done up to it (time booked on the shop floor × the machine type's hourly rate, setup spread over the pieces done
+ * there) plus, for our own material, the raw material per piece. byJobCard[op] = a piece done up to that operation;
+ * notStarted = a piece nothing was done on. The company's default margin comes along (cost + margin = the rate).
  */
-export const returnCost = async (returnId: string) => {
-  const [r] = await db.select({
-    id: materialReturns.id, returnNo: materialReturns.returnNo, woId: materialReturns.woId, itemType: items.itemType,
-    inputKg: items.stockWeightKg, materialRate: materials.unitCost, materialCode: materials.code,
-  }).from(materialReturns).innerJoin(items, eq(materialReturns.itemId, items.id)).leftJoin(materials, eq(items.rawMaterialId, materials.id))
-    .where(eq(materialReturns.id, returnId)).limit(1)
-  if (!r) throw new AppError('Return challan not found', 404)
-  if (!r.woId) throw new AppError(`${r.returnNo} sent back material we never worked on — there is no cost to bill`, 422)
-  const lines = await db.select({ stage: materialReturnLines.stage, qty: materialReturnLines.qty, jobCardId: materialReturnLines.jobCardId, seq: jobCards.sequence })
-    .from(materialReturnLines).leftJoin(jobCards, eq(materialReturnLines.jobCardId, jobCards.id)).where(eq(materialReturnLines.returnId, returnId))
-  const analysis = await workOrderTimeAnalysis(r.woId)
-  const ops = analysis.operations as { id: string; sequence: number; operationName: string | null; jcNo: string; external?: boolean; skippedAt?: unknown; actualCostPerPiece?: number | null; piecesDone?: number }[]
+export const stageCosts = async (woId: string) => {
+  const [w] = await db.select({ itemType: items.itemType, inputKg: items.stockWeightKg, materialRate: materials.unitCost, materialCode: materials.code })
+    .from(workOrders).innerJoin(items, eq(workOrders.itemId, items.id)).leftJoin(materials, eq(items.rawMaterialId, materials.id))
+    .where(eq(workOrders.id, woId)).limit(1)
+  if (!w) throw new AppError('Work order not found', 404)
+  const analysis = await workOrderTimeAnalysis(woId)
+  const ops = analysis.operations as { id: string; sequence: number; operationName: string | null; jcNo: string; external?: boolean; actualCostPerPiece?: number | null; piecesDone?: number }[]
   // Our own material is part of what the pieces cost; the customer's is not
-  const own = r.itemType !== 'JOB_WORK'
-  const materialPerPiece = own && Number(r.inputKg) > 0 && Number(r.materialRate) > 0 ? round(Number(r.inputKg) * Number(r.materialRate)) : 0
+  const own = w.itemType !== 'JOB_WORK'
+  const materialPerPiece = own && Number(w.inputKg) > 0 && Number(w.materialRate) > 0 ? round(Number(w.inputKg) * Number(w.materialRate)) : 0
+  const costTo = (seq: number) => {
+    // Operations up to it that pieces really went through (a skipped one has none)
+    const breakdown = ops.filter(o => o.sequence <= seq && (o.external || (o.piecesDone ?? 0) > 0)).map(o => ({
+      seq: o.sequence, name: o.operationName ?? o.jcNo, perPiece: o.external ? null : o.actualCostPerPiece ?? null, outside: !!o.external,
+    }))
+    const machining = round(breakdown.reduce((t, b) => t + (b.perPiece ?? 0), 0))
+    return {
+      breakdown, machiningPerPiece: machining, materialPerPiece, costPerPiece: round(machining + materialPerPiece),
+      // Operations with no time booked, or done outside, are not in the cost — said on the screen
+      missing: breakdown.filter(b => !b.perPiece).map(b => b.outside ? `${b.name} (outside work)` : `${b.name} (no time booked)`),
+    }
+  }
   const settings = await getCostingSettings()
   return {
-    returnNo: r.returnNo,
-    marginPct: settings.defaultMarginPercent,
-    material: own ? { code: r.materialCode, kgPerPiece: Number(r.inputKg) || 0, ratePerKg: Number(r.materialRate) || 0, perPiece: materialPerPiece } : null,
-    lines: lines.map((l) => {
-      // Rejected / not started pieces: nothing done on them (jobCardId null) — only the material, when ours
-      // Operations up to the stage that pieces really went through (a skipped one has none)
-      const done = l.seq === null ? [] : ops.filter(o => o.sequence <= (l.seq as number) && (o.external || (o.piecesDone ?? 0) > 0))
-      const breakdown = done.map(o => ({
-        seq: o.sequence, name: o.operationName ?? o.jcNo,
-        perPiece: o.external ? null : o.actualCostPerPiece ?? null,
-        outside: !!o.external,
-      }))
-      const machining = round(breakdown.reduce((s, b) => s + (b.perPiece ?? 0), 0))
-      return {
-        stage: l.stage, qty: Number(l.qty), breakdown, machiningPerPiece: machining, materialPerPiece,
-        costPerPiece: round(machining + materialPerPiece),
-        // Operations with no time booked (or done outside) are not in the cost — said on the screen
-        missing: breakdown.filter(b => !b.perPiece).map(b => b.outside ? `${b.name} (outside work)` : `${b.name} (no time booked)`),
-      }
-    }),
+    own, marginPct: settings.defaultMarginPercent,
+    material: own ? { code: w.materialCode, kgPerPiece: Number(w.inputKg) || 0, ratePerKg: Number(w.materialRate) || 0, perPiece: materialPerPiece } : null,
+    notStarted: { breakdown: [], machiningPerPiece: 0, materialPerPiece, costPerPiece: materialPerPiece, missing: [] as string[] },
+    byJobCard: Object.fromEntries(ops.map(o => [o.id, costTo(o.sequence)])),
+  }
+}
+
+/** GET /dispatch/invoices/from-return/:id/cost — the same, for the stages of one return challan */
+export const returnCost = async (returnId: string) => {
+  const [r] = await db.select({ returnNo: materialReturns.returnNo, woId: materialReturns.woId }).from(materialReturns).where(eq(materialReturns.id, returnId)).limit(1)
+  if (!r) throw new AppError('Return challan not found', 404)
+  if (!r.woId) throw new AppError(`${r.returnNo} sent back material we never worked on — there is no cost to bill`, 422)
+  const lines = await db.select({ stage: materialReturnLines.stage, qty: materialReturnLines.qty, jobCardId: materialReturnLines.jobCardId })
+    .from(materialReturnLines).where(eq(materialReturnLines.returnId, returnId))
+  const c = await stageCosts(r.woId)
+  return {
+    returnNo: r.returnNo, marginPct: c.marginPct, material: c.material,
+    lines: lines.map(l => ({ stage: l.stage, qty: Number(l.qty), ...(l.jobCardId ? c.byJobCard[l.jobCardId] ?? c.notStarted : c.notStarted) })),
   }
 }

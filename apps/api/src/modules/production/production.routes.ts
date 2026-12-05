@@ -12,6 +12,10 @@ import {
   finishedGoodsBody, decideFirstOffBody, overrideFirstOffBody, sendTaskBody, receiveTaskBody, returnFromWorkOrderBody, materialReturnsQuery,
 } from './tasks.validation'
 import { materialReturnController as materialReturn } from './controllers/materialReturn.controller'
+import { stageCosts } from '@/modules/dispatch/jobWorkBilling'
+import { finishedGoodsReady } from './finishedGoodsReady'
+import { einvoiceController } from '@/modules/dispatch/controllers/einvoice.controller'
+import { canSeeCosts } from '@/utils/visibility'
 import { workOrderController as workOrder } from './controllers/workOrder.controller'
 import { jobCardController as jobCard } from './controllers/jobCard.controller'
 import { lotController as lot } from './controllers/lot.controller'
@@ -51,11 +55,23 @@ router.get('/live', requirePermission('production.view', 'dashboard.view'), live
 router.get('/work-orders/:id/board', viewer, woId, taskController.board)
 router.get('/work-orders/:id/pieces', viewer, woId, taskController.pieces)
 router.post('/work-orders/:id/resume', planner, woId, taskController.resumeWorkOrder)
+// Every batch with pieces done at the last operation and not in finished goods yet (move them in one place)
+router.get('/finished-goods/ready', viewer, validate({ query: z.object({}).passthrough() }), (_req, res, next) => {
+  finishedGoodsReady().then(r => success(res, r)).catch(next)
+})
 router.post('/work-orders/:id/finished-goods', planner, validate({ params: workOrderParams, body: finishedGoodsBody }), taskController.finishedGoods)
 // The customer takes pieces back part-way (return challan)
 router.get('/work-orders/:id/return-stages', viewer, woId, materialReturn.stages)
 router.post('/work-orders/:id/return-to-customer', planner, validate({ params: workOrderParams, body: returnFromWorkOrderBody }), materialReturn.fromWorkOrder)
 router.get('/material-returns', staff, validate({ query: materialReturnsQuery }), materialReturn.list)
+// What the pieces cost so far per stage (Send as it is: the rate of our own goods; Bill work done)
+router.get('/work-orders/:id/stage-costs', planner, woId, (req, res, next) => {
+  if (!canSeeCosts(req.user?.role)) { res.status(403).json({ success: false, message: 'Costs are not shown to your role' }); return }
+  stageCosts(req.params.id).then(r => success(res, r)).catch(next)
+})
+// E-way bill JSON of a challan: the customer's own material going back, or goods to a job worker
+router.get('/material-returns/:id/eway-bill', viewer, validate({ params: z.object({ id: z.string().uuid() }) }), einvoiceController.challanEwayJson('return'))
+router.get('/job-work/challans/:id/eway-bill', viewer, validate({ params: z.object({ id: z.string().uuid() }) }), einvoiceController.challanEwayJson('jobwork'))
 router.get('/material-returns/:id', staff, validate({ params: z.object({ id: z.string().uuid() }) }), materialReturn.get)
 router.post('/tasks/:id/assign', planner, task(assignTaskBody), taskController.assign)
 router.post('/tasks/:id/split', planner, task(splitTaskBody), taskController.split)

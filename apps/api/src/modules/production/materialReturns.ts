@@ -27,6 +27,7 @@ import { scrapForWorkOrder, scrapPerPiece } from '@/modules/scrap/scrap.rules'
 import type { Db } from '@/modules/engineering/drawingLinks'
 import { announce, cancelIfEmpty, closeTaskActivity, finishedGoodsRoom, lockWorkOrder, recomputeWorkOrder, refreshMachine, workOrderMode } from './taskEngine'
 import { valuePerPiece } from './jobWork'
+import { billReturnTx } from '@/modules/dispatch/jobWorkBilling'
 
 const NO_WO = '00000000-0000-0000-0000-000000000000'
 const RETURNABLE_WO = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CLOSED']
@@ -51,8 +52,15 @@ export interface ReturnHeader {
   reason: string
   vehicleNo?: string | null
   transporter?: string | null
+  /** E-way bill: transporter's GSTIN / TRANSIN, LR, road distance */
+  transporterId?: string | null
+  lrNo?: string | null
+  distanceKm?: number | null
   notes?: string | null
 }
+const transportOf = (h: ReturnHeader) => ({
+  vehicleNo: h.vehicleNo ?? null, transporter: h.transporter ?? null, transporterId: h.transporterId ?? null, lrNo: h.lrNo ?? null, distanceKm: h.distanceKm ?? null,
+})
 
 /** Unfinished pieces of the work order with the stage each reached; busy ones counted apart. */
 const unfinishedPieces = async (tx: Db, woId: string) => {
@@ -120,7 +128,9 @@ export const workOrderReturnStages = async (woId: string, tx: Db = db) => {
   }
   const [returned] = await tx.select({ qty: sql<string>`coalesce(sum(${materialReturns.qty}), 0)` }).from(materialReturns).where(eq(materialReturns.woId, woId))
   return {
-    woId, woNo: wo.woNo, status: wo.status, itemCode: wo.itemCode, itemName: wo.itemName, unit: wo.unit,
+    woId, woNo: wo.woNo, status: wo.status, itemCode: wo.itemCode, itemName: wo.itemName, unit: wo.unit, itemType: wo.itemType,
+    /** Our own material: the pieces are sold (tax invoice in the same step); the customer's: they go back on a challan */
+    ownGoods: wo.itemType !== 'JOB_WORK',
     returnable: RETURNABLE_WO.includes(wo.status) && (await workOrderMode(woId, tx)) === 'tasks',
     stages, busy, alreadyReturned: Number(returned?.qty ?? 0),
     customer: await customerOfWorkOrder(tx, woId),
@@ -200,7 +210,12 @@ export const resyncRejectionScrap = async (tx: Db, woId: string, userId: string 
 }
 
 /** Pieces of a work order back to the customer: `lines` = how many from which stage. */
-export async function returnFromWorkOrder(woId: string, input: ReturnHeader & { lines: { stage: string; qty: number }[] }, userId: string | null) {
+export async function returnFromWorkOrder(
+  woId: string,
+  input: ReturnHeader & { lines: { stage: string; qty: number }[]; rates?: { stage: string; unitPrice: number }[] | null },
+  userId: string | null,
+  opts: { canInvoice?: boolean } = {},
+) {
   const result = await db.transaction(async (tx) => {
     const wo = await lockWorkOrder(tx, woId)
     if (!RETURNABLE_WO.includes(wo.status)) {
@@ -227,7 +242,7 @@ export async function returnFromWorkOrder(woId: string, input: ReturnHeader & { 
     const [ret] = await tx.insert(materialReturns).values({
       returnNo, returnDate: at, customerId, itemId: wo.itemId, woId, qty: String(total),
       valuePerPiece: (await valuePerPiece(tx, woId, wo.itemId)).toFixed(2),
-      reason: input.reason, vehicleNo: input.vehicleNo ?? null, transporter: input.transporter ?? null, notes: input.notes ?? null, createdBy: userId,
+      reason: input.reason, ...transportOf(input), notes: input.notes ?? null, createdBy: userId,
     }).returning({ id: materialReturns.id })
 
     // Unfinished pieces: RETURNED, their queued work removed
@@ -285,8 +300,21 @@ export async function returnFromWorkOrder(woId: string, input: ReturnHeader & { 
       const st = view.stages.find(s => s.key === key)!
       return { returnId: ret.id, stage: st.label, jobCardId: st.jobCardId, qty: String(qty) }
     }))
+    // Our own goods leaving is a sale: the tax invoice is made now, before they go (GST s.31), at the rate per stage
+    let invoice: { id: string; invNo: string } | null = null
+    const [it] = await tx.select({ itemType: items.itemType }).from(items).where(eq(items.id, wo.itemId)).limit(1)
+    if (it?.itemType !== 'JOB_WORK') {
+      if (!opts.canInvoice) throw new AppError('These are our own goods: they leave on a tax invoice — someone who can make invoices (Finance) must send them', 403)
+      const rateOf = (key: string) => input.rates?.find(x => x.stage === key)?.unitPrice ?? 0
+      const missing = [...want.keys()].filter(k => !(rateOf(k) > 0))
+      if (missing.length) throw new AppError(`Give the rate per piece for: ${missing.map(k => view.stages.find(st => st.key === k)?.label ?? k).join(', ')} — our own goods are sold, not returned`, 422)
+      invoice = await billReturnTx(tx, ret.id, {
+        rates: [...want.keys()].map(k => ({ stage: view.stages.find(st => st.key === k)!.label, unitPrice: rateOf(k) })),
+        invoiceDate: at, notes: `Goods sent as they are (work stopped) — challan ${returnNo}. ${input.reason}`,
+      }, userId)
+    }
     await recomputeWorkOrder(tx, woId)
-    return { id: ret.id, returnNo, qty: total, woNo: wo.woNo }
+    return { id: ret.id, returnNo, qty: total, woNo: wo.woNo, invoice }
   })
   announce('tasks-changed', { woId })
   return result
@@ -311,7 +339,7 @@ export async function returnFromLot(lotId: string, input: ReturnHeader & { qty: 
     const [ret] = await tx.insert(materialReturns).values({
       returnNo, returnDate: input.returnDate ?? new Date(), customerId: lot.customerId, itemId: lot.itemId, itemLotId: lot.id, qty: String(input.qty),
       valuePerPiece: (await valuePerPiece(tx, NO_WO, lot.itemId)).toFixed(2),
-      reason: input.reason, vehicleNo: input.vehicleNo ?? null, transporter: input.transporter ?? null, notes: input.notes ?? null, createdBy: userId,
+      reason: input.reason, ...transportOf(input), notes: input.notes ?? null, createdBy: userId,
     }).returning({ id: materialReturns.id })
     await tx.insert(materialReturnLines).values({ returnId: ret.id, stage: `Unworked, from store lot ${lot.lotNo}`, qty: String(input.qty) })
     const left = Math.round((have - input.qty) * 1000) / 1000
@@ -350,7 +378,7 @@ export async function returnInwardRejects(receiptLineId: string, input: ReturnHe
     const [ret] = await tx.insert(materialReturns).values({
       returnNo, returnDate: input.returnDate ?? new Date(), customerId: l.customerId, itemId: l.itemId, receiptLineId, qty: String(input.qty),
       valuePerPiece: (await valuePerPiece(tx, NO_WO, l.itemId)).toFixed(2),
-      reason: input.reason, vehicleNo: input.vehicleNo ?? null, transporter: input.transporter ?? null, notes: input.notes ?? null, createdBy: userId,
+      reason: input.reason, ...transportOf(input), notes: input.notes ?? null, createdBy: userId,
     }).returning({ id: materialReturns.id })
     await tx.insert(materialReturnLines).values({ returnId: ret.id, stage: `Rejected on arrival${l.reason ? ` — ${l.reason}` : ''}`, qty: String(input.qty) })
     return { id: ret.id, returnNo, qty: input.qty, challanNo: l.challanNo, pending: Math.round((pending - input.qty) * 1000) / 1000 }

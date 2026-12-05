@@ -38,7 +38,10 @@ export interface DocLine {
 }
 
 export interface GstDoc {
-  kind: 'INV' | 'CRN'
+  /** CHL = delivery challan (no sale: goods to a job worker, or the customer's own material going back) */
+  kind: 'INV' | 'CRN' | 'CHL'
+  /** E-way bill sub-supply type: 1 supply (default), 4 job work, 6 job-work returns */
+  subSupplyType?: number
   no: string
   /** Document date as YYYY-MM-DD on the plant calendar */
   date: string
@@ -174,7 +177,7 @@ export const ewayBillProblems = (doc: GstDoc): string[] => {
   doc.lines.forEach((l, i) => {
     if (!l.hsn || !/^\d{4,8}$/.test(l.hsn)) out.push(`Line ${i + 1} (${l.description.slice(0, 40)}) has no HSN code — set the default HSN / job-work SAC in Admin → Company settings`)
   })
-  if (!doc.transport?.vehicleNo && !doc.transport?.transporterId) out.push('Enter the vehicle number or the transporter ID on the dispatch note')
+  if (!doc.transport?.vehicleNo && !doc.transport?.transporterId) out.push(`Enter the vehicle number or the transporter ID on the ${doc.kind === 'CHL' ? 'challan' : 'dispatch note (or the challan the goods went on)'}`)
   return out
 }
 
@@ -198,7 +201,7 @@ export const buildEwayBill = (doc: GstDoc) => {
     version: '1.0.0621',
     billLists: [{
       userGstin: doc.seller.gstin ?? '',
-      supplyType: 'O', subSupplyType: 1, subSupplyDesc: '', docType: doc.kind === 'CRN' ? 'CNT' : 'INV',
+      supplyType: 'O', subSupplyType: doc.subSupplyType ?? 1, subSupplyDesc: '', docType: doc.kind === 'CRN' ? 'CNT' : doc.kind === 'CHL' ? 'CHL' : 'INV',
       docNo: doc.no, docDate: nicDate(doc.date), transactionType: 1,
       fromGstin: doc.seller.gstin ?? '', fromTrdName: doc.seller.legalName.slice(0, 100), fromAddr1: from.addr1, fromAddr2: from.addr2,
       fromPlace: doc.seller.city ?? '', fromPincode: Number(doc.seller.pincode), actFromStateCode: fromState, fromStateCode: fromState,

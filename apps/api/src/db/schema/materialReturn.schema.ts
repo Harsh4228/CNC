@@ -2,7 +2,7 @@
 // and takes the pieces as they are, or takes back material we never started. One return = one item, from one work
 // order (pieces at whatever stage they reached: not started, done up to an operation, finished, from finished goods)
 // or from one store lot (never issued). The pieces returned carry the return (production_pieces.return_id).
-import { pgTable, uuid, varchar, timestamp, numeric, text, index } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, varchar, timestamp, numeric, text, index, integer } from 'drizzle-orm/pg-core'
 import { vendors, items } from './master.schema'
 import { workOrders, jobCards } from './production.schema'
 import { itemLots, itemReceiptLines } from './itemStock.schema'
@@ -28,6 +28,10 @@ export const materialReturns = pgTable('material_returns', {
   reason: text('reason').notNull(),
   vehicleNo: varchar('vehicle_no', { length: 50 }),
   transporter: varchar('transporter', { length: 255 }),
+  /** E-way bill: transporter's GSTIN / TRANSIN, LR, road distance to the customer */
+  transporterId: varchar('transporter_id', { length: 15 }),
+  lrNo: varchar('lr_no', { length: 100 }),
+  distanceKm: integer('distance_km'),
   notes: text('notes'),
   createdBy: uuid('created_by'),
   createdAt: timestamp('created_at').notNull().defaultNow(),

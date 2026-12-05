@@ -722,6 +722,13 @@
       "when": 1796416265917,
       "tag": "0102_inward_hold_return_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796447569321,
+      "tag": "0103_transport_on_challans",
+      "breakpoints": true
     }
   ]
 }

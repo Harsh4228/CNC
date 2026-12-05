@@ -24,6 +24,7 @@ import { productionApi } from '@/lib/api'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { serverMessage } from '@/lib/gstNotes'
 import { OpeningChallanDialog, ReceiveChallanDialog } from '@/components/production/OpeningChallanDialogs'
+import { EwayBillButton } from '@/components/dispatch/EwayBillButton'
 
 interface Challan {
   id: string; challanNo: string; challanDate: string; vendorName: string; vendorGstin: string | null; itemCode: string; itemName: string
@@ -101,6 +102,7 @@ function ChallanList() {
       cell: ({ row }) => (
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => navigate(`/production/job-work/${row.original.id}/print`)}><FileText className="mr-1 h-3 w-3" />Print</Button>
+          <EwayBillButton url={`/production/job-work/challans/${row.original.id}/eway-bill`} className="inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs hover:bg-muted disabled:opacity-50" />
           {editable && row.original.status === 'OPEN' && !row.original.taskId && (
             <Button size="sm" onClick={() => setReceiving(row.original)}>Receive</Button>
           )}

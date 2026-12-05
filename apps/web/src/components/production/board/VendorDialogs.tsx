@@ -1,6 +1,9 @@
 // Outsourced steps: send ready pieces to the vendor (challan), receive them back OK / rejected.
 import { useEffect, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { Printer } from 'lucide-react'
+import { EwayBillButton } from '@/components/dispatch/EwayBillButton'
 import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
@@ -21,7 +24,13 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
   const [vendorId, setVendorId] = useState('')
   const [challanNo, setChallanNo] = useState('')
   const [expectedReturn, setExpectedReturn] = useState('')
+  /** The challan and its e-way bill: what the vendor does, value per piece, transport, notes */
+  const [extra, setExtra] = useState({ process: '', valuePerPiece: '', vehicleNo: '', transporter: '', transporterId: '', lrNo: '', distanceKm: '', notes: '' })
+  const [sent, setSent] = useState<{ challanId: string | null; challanNo: string; vendor: string } | null>(null)
+  const setX = (k: keyof typeof extra) => (e: React.ChangeEvent<HTMLInputElement>) => setExtra((x) => ({ ...x, [k]: e.target.value }))
   useEffect(() => {
+    setExtra({ process: task?.operationName ?? '', valuePerPiece: '', vehicleNo: '', transporter: '', transporterId: '', lrNo: '', distanceKm: '', notes: '' })
+    setSent(null)
     setVendorId(task?.vendor?.id ?? '')
     setChallanNo('')
     // Back in the step's usual vendor days (routing → Outside → Back in)
@@ -41,11 +50,15 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
   const send = useMutation({
     mutationFn: () => productionApi.sendTaskToVendor(task!.id, {
       pieceIds: [...picked], vendorId: vendorId || null, challanNo: challanNo.trim() || undefined, expectedReturn: expectedReturn || null,
+      process: extra.process.trim() || undefined, valuePerPiece: extra.valuePerPiece === '' ? undefined : Number(extra.valuePerPiece),
+      vehicleNo: extra.vehicleNo.trim() || undefined, transporter: extra.transporter.trim() || undefined, transporterId: extra.transporterId.trim().toUpperCase() || undefined,
+      lrNo: extra.lrNo.trim() || undefined, distanceKm: extra.distanceKm === '' ? undefined : Number(extra.distanceKm), notes: extra.notes.trim() || undefined,
     }),
-    onSuccess: (r: { sent?: number; vendor?: { name?: string }; challanNo?: string; outsourcedFrom?: string | null }) => {
-      toast({ title: `${r?.sent ?? picked.size} pcs sent${r?.vendor?.name ? ` to ${r.vendor.name}` : ''}`, description: `Job-work challan ${r?.challanNo ?? challanNo.trim()} — print it from Production → Job work${r?.outsourcedFrom ? `. The rest stays on ${r.outsourcedFrom}` : ''}` })
+    onSuccess: (r: { sent?: number; vendor?: { name?: string }; challanNo?: string; challanId?: string | null; outsourcedFrom?: string | null }) => {
+      toast({ title: `${r?.sent ?? picked.size} pcs sent${r?.vendor?.name ? ` to ${r.vendor.name}` : ''}`, description: `Job-work challan ${r?.challanNo ?? challanNo.trim()}${r?.outsourcedFrom ? `. The rest stays on ${r.outsourcedFrom}` : ''}` })
       refresh()
-      onClose()
+      // Stay open on the challan: print it and make its e-way bill before the goods leave
+      setSent({ challanId: r?.challanId ?? null, challanNo: r?.challanNo ?? challanNo.trim(), vendor: r?.vendor?.name ?? '' })
     },
     onError: (e) => toast({ title: 'Could not send to the vendor', description: errMsg(e), variant: 'destructive' }),
   })
@@ -53,12 +66,25 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
   return (
     <Modal open={!!task} onOpenChange={(o) => { if (!o) onClose() }} size="lg" title={`Send to vendor — ${task?.taskNo ?? ''}`}
       description={task ? `Op ${task.sequence}${task.operationName ? ` · ${task.operationName}` : ''}. Pieces must be OK at the previous operation to be sent.${task.isExternal ? '' : ' This step is in-house: the pieces you pick are done outside this time (a job-work challan goes with them) and the rest stays here. The routing is not changed.'}` : undefined}
-      footer={<>
+      footer={sent ? <Button onClick={onClose}>Done</Button> : <>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
         <Button onClick={() => send.mutate()} disabled={send.isPending || !picked.size || !vendorId}>
           {send.isPending ? 'Sending…' : `Send ${picked.size || ''} pcs`}
         </Button>
       </>}>
+      {sent ? (
+        <div className="space-y-3 rounded-md border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">
+          <p className="font-semibold">Sent to {sent.vendor} on job-work challan {sent.challanNo}.</p>
+          <p>Before the goods leave: print the challan (3 copies) and, above ₹50,000, make the e-way bill.</p>
+          {sent.challanId && (
+            <div className="flex flex-wrap gap-4">
+              <Link to={`/production/job-work/${sent.challanId}/print`} className="inline-flex items-center gap-1 font-semibold underline"><Printer className="h-4 w-4" />Print challan</Link>
+              <EwayBillButton url={`/production/job-work/challans/${sent.challanId}/eway-bill`} className="inline-flex items-center gap-1 font-semibold underline" />
+            </div>
+          )}
+          <p className="text-xs">When the pieces come back: task menu → Receive from vendor.</p>
+        </div>
+      ) : (
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-3">
           <FormField label="Vendor" required className="sm:col-span-3">
@@ -70,12 +96,23 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
           <FormField label="Expected return">
             <Input type="date" value={expectedReturn} onChange={(e) => setExpectedReturn(e.target.value)} />
           </FormField>
+          <FormField label="Value / pc (₹)" hint="On the challan; blank = order rate">
+            <Input type="number" min={0} step="0.01" value={extra.valuePerPiece} onChange={setX('valuePerPiece')} placeholder="Automatic" />
+          </FormField>
+          <FormField label="Work the vendor does" className="sm:col-span-3"><Input value={extra.process} maxLength={255} onChange={setX('process')} placeholder="e.g. VMC setup 2, plating, heat treatment" /></FormField>
+          <FormField label="Vehicle no."><Input value={extra.vehicleNo} maxLength={50} onChange={setX('vehicleNo')} placeholder="GJ-01-AA-1234" /></FormField>
+          <FormField label="Transporter"><Input value={extra.transporter} maxLength={255} onChange={setX('transporter')} /></FormField>
+          <FormField label="Transporter ID" hint="GSTIN / TRANSIN"><Input value={extra.transporterId} maxLength={15} onChange={setX('transporterId')} className="font-mono uppercase" /></FormField>
+          <FormField label="LR no."><Input value={extra.lrNo} maxLength={100} onChange={setX('lrNo')} /></FormField>
+          <FormField label="Distance (km)" hint="For the e-way bill"><Input type="number" min={0} max={4000} value={extra.distanceKm} onChange={setX('distanceKm')} /></FormField>
+          <FormField label="Notes"><Input value={extra.notes} maxLength={2000} onChange={setX('notes')} /></FormField>
         </div>
         <FormField label="Pieces to send" required>
           <PiecePicker pieces={pieces.data} isLoading={pieces.isLoading} allowed={['READY', 'REWORK']} selected={picked} onChange={setPicked}
             emptyText="No piece is ready to send yet — pieces become ready when they are OK at the previous operation." />
         </FormField>
       </div>
+      )}
     </Modal>
   )
 }

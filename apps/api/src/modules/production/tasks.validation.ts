@@ -80,6 +80,14 @@ export const sendTaskBody = z.object({
   challanNo: z.preprocess(v => (v === '' ? undefined : v), z.string().trim().max(100).optional()),
   expectedReturn: optDate.optional(),
   vehicleNo: z.preprocess(v => (v === '' ? undefined : v), z.string().trim().max(50).optional()),
+  /** The challan: what the vendor does, value per piece, transport for the e-way bill, notes */
+  process: optText(255).optional(),
+  valuePerPiece: z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.number().min(0).max(100_000_000).optional()),
+  transporter: optText(255).optional(),
+  transporterId: optText(15).optional(),
+  lrNo: optText(100).optional(),
+  distanceKm: z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.number().int().min(0).max(4000).optional()),
+  notes: optText(2000).optional(),
 })
 
 export const receiveTaskBody = z
@@ -159,6 +167,9 @@ const returnHeader = {
   reason: z.string().trim().min(3, 'Say why the material goes back').max(1000),
   vehicleNo: optText(50).optional(),
   transporter: optText(255).optional(),
+  transporterId: optText(15).optional(),
+  lrNo: optText(100).optional(),
+  distanceKm: z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.number().int().min(0).max(4000).optional()),
   notes: optText(2000).optional(),
 }
 /** Pieces of a work order back to the customer: how many from which stage (see workOrderReturnStages) */
@@ -168,6 +179,8 @@ export const returnFromWorkOrderBody = z.object({
     stage: z.string().regex(/^(NOT_STARTED|FINISHED|FG|AFTER:[0-9a-f-]{36})$/, 'Unknown stage'),
     qty: z.coerce.number().int('Whole pieces only').min(0).max(1_000_000),
   })).min(1).max(100),
+  /** Our own goods: the rate per piece of each stage (they are sold — the tax invoice is made in the same step) */
+  rates: z.array(z.object({ stage: z.string().min(1).max(60), unitPrice: z.coerce.number().min(0).max(100_000_000) })).max(100).optional(),
 })
 /** Customer's stock never issued, back from its store lot */
 export const returnFromLotBody = z.object({ ...returnHeader, qty: z.coerce.number().positive().max(1_000_000) })

@@ -135,7 +135,14 @@ Done outside at ${vendor.name} this time (in-house step)`.trim() }).where(eq(lot
         taskId: task.id, woId: task.woId, jobCardId: task.jobCardId, vendorId, process: op.operationName ?? null,
         qty: chosen.length, challanNo: input.challanNo, expectedReturn, userId: userIdOf(req), at: now,
       })
-      if (input.vehicleNo) await tx.update(jobWorkChallans).set({ vehicleNo: input.vehicleNo }).where(eq(jobWorkChallans.challanNo, challanNo))
+      // Everything the challan and its e-way bill need, as typed on the send screen
+      await tx.update(jobWorkChallans).set({
+        ...(input.vehicleNo ? { vehicleNo: input.vehicleNo } : {}),
+        ...(input.process ? { process: input.process } : {}),
+        ...(input.valuePerPiece !== undefined ? { valuePerPiece: input.valuePerPiece.toFixed(2) } : {}),
+        transporter: input.transporter ?? null, transporterId: input.transporterId ?? null, lrNo: input.lrNo ?? null,
+        distanceKm: input.distanceKm ?? null, notes: input.notes ?? null,
+      }).where(eq(jobWorkChallans.challanNo, challanNo))
       await tx.update(lotTasks).set({
         status: 'IN_PROGRESS', startedAt: task.startedAt ?? now, vendorId, challanNo, sentAt: now,
         sentQty: task.sentQty + chosen.length, expectedReturn, updatedAt: now,
@@ -143,7 +150,8 @@ Done outside at ${vendor.name} this time (in-house step)`.trim() }).where(eq(lot
       // The operation's subcontracting fields, as before
       await tx.update(jobCards).set({ vendorId, sendDate: now, expectedReturn: expectedReturn ?? undefined }).where(eq(jobCards.id, task.jobCardId))
       await recomputeWorkOrder(tx, task.woId)
-      return { id: task.id, taskNo: task.taskNo, sent: chosen.length, vendor, challanNo, woId: task.woId, outsourcedFrom }
+      const [ch] = await tx.select({ id: jobWorkChallans.id }).from(jobWorkChallans).where(eq(jobWorkChallans.challanNo, challanNo)).limit(1)
+      return { id: task.id, taskNo: task.taskNo, sent: chosen.length, vendor, challanNo, challanId: ch?.id ?? null, woId: task.woId, outsourcedFrom }
     })
     announce('task-updated', { taskId: result.id, woId: result.woId })
     const { woId: _w, ...rest } = result

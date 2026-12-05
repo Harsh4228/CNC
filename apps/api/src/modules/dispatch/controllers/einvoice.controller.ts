@@ -9,7 +9,7 @@ import { getHsnDefaults, hsnFor } from '@/services/hsnDefaults'
 import { and, eq } from 'drizzle-orm'
 import QRCode from 'qrcode'
 import { db } from '@/config/database'
-import { invoices, invoiceItems, vendors, items, dispatchNotes, creditNotes, creditNoteItems } from '@/db/schema'
+import { invoices, invoiceItems, vendors, items, dispatchNotes, creditNotes, creditNoteItems, materialReturns, jobWorkChallans } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { auditInTx } from '@/modules/auth/audit'
@@ -57,6 +57,12 @@ const invoiceDoc = async (invoiceId: string) => {
     hsn: invoiceItems.hsnCode, description: invoiceItems.description, code: items.code, name: items.name, unit: items.unit, itemHsn: items.hsnCode, itemType: items.itemType,
   }).from(invoiceItems).innerJoin(items, eq(invoiceItems.itemId, items.id)).where(eq(invoiceItems.invoiceId, invoiceId))
   const hsnDefaults = await getHsnDefaults()
+  // No dispatch note: the goods went on a challan (sent as they are) — its transport is the invoice's
+  const [viaChallan] = inv.dnId ? [] : await db.select({
+    vehicleNo: materialReturns.vehicleNo, transporter: materialReturns.transporter, transporterId: materialReturns.transporterId,
+    lrNo: materialReturns.lrNo, distanceKm: materialReturns.distanceKm, date: materialReturns.returnDate,
+  }).from(materialReturns).where(eq(materialReturns.invoiceId, inv.id)).limit(1)
+  const tr = viaChallan ?? { vehicleNo: inv.vehicleNo, transporter: inv.transporter, transporterId: inv.transporterId, lrNo: inv.lrNo, distanceKm: inv.distanceKm, date: inv.dispatchDate }
   const doc: GstDoc = {
     kind: 'INV', no: inv.invNo, date: plantDay(inv.invoiceDate), seller: await sellerParty(),
     buyer: { gstin: inv.cGstin, legalName: inv.cName, address: inv.cAddress, city: inv.cCity, pincode: inv.cPin, stateName: inv.cState, phone: inv.cPhone, email: inv.cEmail },
@@ -68,8 +74,8 @@ const invoiceDoc = async (invoiceId: string) => {
     discount: num(inv.discountAmount),
     totals: { subtotal: num(inv.subtotal), taxAmount: num(inv.taxAmount), cgst: num(inv.cgst), sgst: num(inv.sgst), igst: num(inv.igst), total: num(inv.total) },
     transport: {
-      transporterId: inv.transporterId, transporterName: inv.transporter, distanceKm: inv.distanceKm, vehicleNo: inv.vehicleNo,
-      lrNo: inv.lrNo, lrDate: inv.lrNo && inv.dispatchDate ? plantDay(inv.dispatchDate) : null,
+      transporterId: tr.transporterId, transporterName: tr.transporter, distanceKm: tr.distanceKm, vehicleNo: tr.vehicleNo,
+      lrNo: tr.lrNo, lrDate: tr.lrNo && tr.date ? plantDay(tr.date) : null,
     },
   }
   return { inv, doc }
@@ -108,6 +114,51 @@ const creditNoteDoc = async (noteId: string) => {
   return { note: n, doc }
 }
 
+/**
+ * A delivery challan as a GST document for its e-way bill — no tax is charged, the value is what the rules ask for:
+ * the customer's own material going back (job-work returns), or goods sent to a job worker (job work).
+ */
+const challanDoc = async (kind: 'return' | 'jobwork', id: string): Promise<{ no: string; doc: GstDoc }> => {
+  const hsnDefaults = await getHsnDefaults()
+  const party = (v: { name: string; gstin: string | null; address: string | null; city: string | null; pin: string | null; state: string | null; phone: string | null; email: string | null }) =>
+    ({ gstin: v.gstin, legalName: v.name, address: v.address, city: v.city, pincode: v.pin, stateName: v.state, phone: v.phone, email: v.email })
+  const pcols = { name: vendors.name, gstin: vendors.gstNumber, address: vendors.address, city: vendors.city, pin: vendors.pincode, state: vendors.state, phone: vendors.phone, email: vendors.email }
+  const seller = await sellerParty()
+  if (kind === 'return') {
+    const [r] = await db.select({
+      ...pcols, no: materialReturns.returnNo, date: materialReturns.returnDate, qty: materialReturns.qty, value: materialReturns.valuePerPiece,
+      vehicleNo: materialReturns.vehicleNo, transporter: materialReturns.transporter, transporterId: materialReturns.transporterId,
+      lrNo: materialReturns.lrNo, distanceKm: materialReturns.distanceKm, invoiceId: materialReturns.invoiceId,
+      code: items.code, itemName: items.name, unit: items.unit, itemHsn: items.hsnCode, itemType: items.itemType,
+    }).from(materialReturns).innerJoin(vendors, eq(materialReturns.customerId, vendors.id)).innerJoin(items, eq(materialReturns.itemId, items.id))
+      .where(eq(materialReturns.id, id)).limit(1)
+    if (!r) throw new AppError('Challan not found', 404)
+    if (r.itemType !== 'JOB_WORK') throw new AppError(`${r.no} sent our own goods — their e-way bill is made from the tax invoice that went with them`, 409)
+    const qty = num(r.qty), rate = num(r.value)
+    return { no: r.no, doc: {
+      kind: 'CHL', subSupplyType: 6, no: r.no, date: plantDay(r.date), seller, buyer: party(r), interState: false,
+      lines: [{ description: `${r.code} ${r.itemName} (returned)`, hsn: hsnFor({ hsnCode: r.itemHsn, itemType: 'IN_HOUSE' }, hsnDefaults), qty, unit: r.unit, unitPrice: rate, amount: Math.round(qty * rate * 100) / 100, taxPct: 0 }],
+      discount: 0, totals: { subtotal: qty * rate, taxAmount: 0, cgst: 0, sgst: 0, igst: 0, total: Math.round(qty * rate * 100) / 100 },
+      transport: { transporterId: r.transporterId, transporterName: r.transporter, distanceKm: r.distanceKm, vehicleNo: r.vehicleNo, lrNo: r.lrNo, lrDate: r.lrNo ? plantDay(r.date) : null },
+    } }
+  }
+  const [j] = await db.select({
+    ...pcols, no: jobWorkChallans.challanNo, date: jobWorkChallans.challanDate, qty: jobWorkChallans.qtySent, value: jobWorkChallans.valuePerPiece,
+    hsn: jobWorkChallans.hsnCode, process: jobWorkChallans.process, unit: jobWorkChallans.unit,
+    vehicleNo: jobWorkChallans.vehicleNo, transporter: jobWorkChallans.transporter, transporterId: jobWorkChallans.transporterId,
+    lrNo: jobWorkChallans.lrNo, distanceKm: jobWorkChallans.distanceKm, code: items.code, itemName: items.name, itemHsn: items.hsnCode,
+  }).from(jobWorkChallans).innerJoin(vendors, eq(jobWorkChallans.vendorId, vendors.id)).innerJoin(items, eq(jobWorkChallans.itemId, items.id))
+    .where(eq(jobWorkChallans.id, id)).limit(1)
+  if (!j) throw new AppError('Challan not found', 404)
+  const qty = num(j.qty), rate = num(j.value)
+  return { no: j.no, doc: {
+    kind: 'CHL', subSupplyType: 4, no: j.no, date: plantDay(j.date), seller, buyer: party(j), interState: false,
+    lines: [{ description: `${j.code} ${j.itemName}${j.process ? ` for ${j.process}` : ''}`, hsn: j.hsn ?? hsnFor({ hsnCode: j.itemHsn, itemType: 'IN_HOUSE' }, hsnDefaults), qty, unit: j.unit, unitPrice: rate, amount: Math.round(qty * rate * 100) / 100, taxPct: 0 }],
+    discount: 0, totals: { subtotal: qty * rate, taxAmount: 0, cgst: 0, sgst: 0, igst: 0, total: Math.round(qty * rate * 100) / 100 },
+    transport: { transporterId: j.transporterId, transporterName: j.transporter, distanceKm: j.distanceKm, vehicleNo: j.vehicleNo, lrNo: j.lrNo, lrDate: j.lrNo ? plantDay(j.date) : null },
+  } }
+}
+
 /** The portal's answer, pasted as JSON, or the fields typed in */
 const irpResultOf = (body: SaveIrn): IrpResult => {
   if (body.response) {
@@ -140,6 +191,15 @@ export const einvoiceController = {
       const { inv, doc } = await invoiceDoc(req.params.id)
       const problems = einvoiceProblems(doc)
       success(res, { problems, fileName: `einvoice-${inv.invNo}.json`, json: problems.length ? null : buildEinvoice(doc), irn: inv.irn })
+    } catch (err) { next(err) }
+  },
+
+  /** GET …/eway-bill of a return challan (customer's material) or a job-work challan */
+  challanEwayJson: (kind: 'return' | 'jobwork') => async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { no, doc } = await challanDoc(kind, req.params.id)
+      const problems = ewayBillProblems(doc)
+      success(res, { problems, fileName: `ewaybill-${no}.json`, json: problems.length ? null : buildEwayBill(doc) })
     } catch (err) { next(err) }
   },
 

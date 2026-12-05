@@ -3,7 +3,7 @@
 // supplied. One challan per "send" of an outsourced task; every receipt from the vendor is booked against the
 // task's oldest open challan. ITC-04 is reported from these two tables.
 import {
-  pgTable, uuid, varchar, timestamp, pgEnum, numeric, text, index,
+  pgTable, uuid, varchar, timestamp, pgEnum, numeric, text, index, integer,
 } from 'drizzle-orm/pg-core'
 import { vendors, items } from './master.schema'
 import { workOrders, jobCards } from './production.schema'
@@ -34,6 +34,11 @@ export const jobWorkChallans = pgTable('job_work_challans', {
   taxPct: numeric('tax_pct', { precision: 5, scale: 2 }).notNull().default('18'),
   expectedReturn: timestamp('expected_return'),
   vehicleNo: varchar('vehicle_no', { length: 50 }),
+  /** E-way bill: transporter, their GSTIN / TRANSIN, LR, road distance to the vendor */
+  transporter: varchar('transporter', { length: 255 }),
+  transporterId: varchar('transporter_id', { length: 15 }),
+  lrNo: varchar('lr_no', { length: 100 }),
+  distanceKm: integer('distance_km'),
   status: jobWorkChallanStatusEnum('status').notNull().default('OPEN'),
   closedAt: timestamp('closed_at'),
   notes: text('notes'),

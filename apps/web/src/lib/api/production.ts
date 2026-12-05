@@ -11,10 +11,12 @@ export interface MaterialReturnRow {
   id: string; returnNo: string; returnDate: string; qty: number; reason: string; vehicleNo: string | null; transporter: string | null; notes: string | null
   valuePerPiece: string; woId: string | null; itemLotId: string | null; customerId: string; customerName: string; itemId: string; itemCode: string; itemName: string
   unit: string | null; hsnCode: string | null; woNo: string | null; lotNo: string | null; lines: { stage: string; qty: number }[]
-  receiptLineId: string | null; invoiceId: string | null; invoiceNo: string | null
+  receiptLineId: string | null; invoiceId: string | null; invoiceNo: string | null; itemType: string | null
 }
 export interface ReturnStages {
   woId: string; woNo: string; status: string; returnable: boolean; busy: number; alreadyReturned: number
+  /** Our own material (sold, tax invoice in the same step) vs the customer's (goes back on a challan) */
+  ownGoods: boolean; itemType: string | null
   stages: { key: string; label: string; jobCardId: string | null; qty: number }[]
   customer: { id: string; name: string } | null
 }
@@ -78,6 +80,9 @@ export const productionApi = {
   /** Pieces OK at the last operation → finished goods; qty omitted = all available; expectedMoved = FG total shown (a retry is refused) */
   moveToFinishedGoods: (woId: string, data: { qty?: number; storageLocation?: string; expectedMoved?: number } = {}): Promise<FinishedGoodsResult> =>
     api.post(`/production/work-orders/${woId}/finished-goods`, data).then((r) => r.data),
+  /** Every batch with pieces done at the last operation, not in finished goods yet (all work orders) */
+  getFinishedGoodsReady: (): Promise<{ woId: string; woNo: string; status: string; qty: number; dueDate: string | null; itemId: string; itemCode: string; itemName: string; unit: string | null; customerName: string | null; soNo: string | null; lastOperation: string; batchNo: string | null; okAtLast: number; moved: number; ready: number }[]> =>
+    api.get('/production/finished-goods/ready').then((r) => r.data),
   /** Return to customer: what can go back from the work order, stage by stage */
   getReturnStages: (woId: string): Promise<ReturnStages> => api.get(`/production/work-orders/${woId}/return-stages`).then((r) => r.data),
   returnToCustomer: (woId: string, data: unknown) => api.post(`/production/work-orders/${woId}/return-to-customer`, data).then((r) => r.data),
@@ -129,7 +134,7 @@ export const productionApi = {
   overrideFirstOff: (taskId: string, reason: string) =>
     api.post(`/production/tasks/${taskId}/first-off/override`, { reason }).then((r) => r.data),
   /** Outsourced step: pieceIds omitted = all ready pieces */
-  sendTaskToVendor: (taskId: string, data: { pieceIds?: string[]; vendorId?: string | null; challanNo?: string; expectedReturn?: string | null; vehicleNo?: string }) =>
+  sendTaskToVendor: (taskId: string, data: { pieceIds?: string[]; vendorId?: string | null; challanNo?: string; expectedReturn?: string | null; vehicleNo?: string; process?: string; valuePerPiece?: number; transporter?: string; transporterId?: string; lrNo?: string; distanceKm?: number; notes?: string }) =>
     api.post(`/production/tasks/${taskId}/send`, data).then((r) => r.data),
 
   // Job work: challans of outsourced steps, ITC-04

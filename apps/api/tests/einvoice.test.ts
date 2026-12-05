@@ -75,7 +75,7 @@ test('e-way bill: unregistered buyer as URP, vehicle cleaned, distance and state
   expect(b).toMatchObject({ toGstin: 'URP', toStateCode: 27, fromStateCode: 24, vehicleNo: 'GJ01AB1234', transDistance: '18', docDate: '23/11/2026', supplyType: 'O' })
   expect(b.itemList[0]).toMatchObject({ hsnCode: 84879000, qtyUnit: 'PCS', igstRate: 18, cgstRate: 0 })
   expect(ewayBillProblems(doc({ transport: { transporterId: null, transporterName: null, distanceKm: null, vehicleNo: null, lrNo: null, lrDate: null } })))
-    .toContain('Enter the vehicle number or the transporter ID on the dispatch note')
+    .toContain('Enter the vehicle number or the transporter ID on the dispatch note (or the challan the goods went on)')
 })
 
 test('portal answers are read whether plain, wrapped or with the e-way bill', () => {
