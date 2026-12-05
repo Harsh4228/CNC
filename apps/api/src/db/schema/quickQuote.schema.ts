@@ -56,6 +56,8 @@ export const quickQuoteSteps = pgTable('quick_quote_steps', {
   /** Other cost of one piece on this step (₹) and what it is for */
   otherCost: numeric('other_cost', { precision: 12, scale: 2 }),
   otherCostNote: varchar('other_cost_note', { length: 255 }),
+  /** Machine ₹ per piece typed directly — used instead of time × the machine's hour rate */
+  machinePrice: numeric('machine_price', { precision: 12, scale: 2 }),
 }, (t) => ({
   quoteIdx: index('quick_quote_steps_quote_idx').on(t.quoteId),
   machineIdx: index('quick_quote_steps_machine_idx').on(t.machineId),

@@ -771,6 +771,13 @@
       "when": 1796466666360,
       "tag": "0109_quick_quote_converted",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1796470402537,
+      "tag": "0110_quick_step_price",
+      "breakpoints": true
     }
   ]
 }

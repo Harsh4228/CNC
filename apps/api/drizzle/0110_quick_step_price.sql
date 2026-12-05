@@ -1,0 +1,1 @@
+ALTER TABLE "quick_quote_steps" ADD COLUMN "machine_price" numeric(12, 2);

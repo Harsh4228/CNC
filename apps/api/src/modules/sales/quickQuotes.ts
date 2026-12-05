@@ -20,6 +20,8 @@ const n = (v: unknown) => Number(v ?? 0) || 0
 export interface QuickStepInput {
   name: string; machineId?: string | null; setupMin?: number | null; cycleMin?: number | null; loadMin?: number | null; unloadMin?: number | null
   otherCost?: number | null; otherCostNote?: string | null
+  /** Machine ₹ per piece typed directly (instead of time × rate) */
+  machinePrice?: number | null
 }
 export interface QuickQuoteInput {
   leadName: string; customerId?: string | null; contactName?: string | null; contactPhone?: string | null; contactEmail?: string | null; leadAddress?: string | null
@@ -37,7 +39,9 @@ export const priceQuote = async (q: { qty: number; materialCostPerPiece: unknown
     const rate = (machine && machine.rate > 0 ? machine.rate : null) ?? typeRate?.rate ?? (s.machineId ? null : settings.labourRatePerHour || null)
     const setupRate = machine?.setupRate ?? typeRate?.setupRate ?? rate
     const pieceMin = n(s.cycleMin) + n(s.loadMin) + n(s.unloadMin)
-    const timeCost = r2(pieceMin * (rate ?? 0) / 60)
+    // A machine price typed for the step wins over time × rate
+    const typed = s.machinePrice === null || s.machinePrice === undefined || (s.machinePrice as unknown) === '' ? null : n(s.machinePrice)
+    const timeCost = typed !== null ? r2(typed) : r2(pieceMin * (rate ?? 0) / 60)
     return {
       sequence: i + 1, name: s.name, machineId: s.machineId ?? null, machineCode: machine?.code ?? s.machineCode ?? null,
       rate, rateSource: machine && machine.rate > 0 ? 'MACHINE' : typeRate?.rate ? 'TYPE' : rate ? 'LABOUR' : null,
@@ -46,7 +50,8 @@ export const priceQuote = async (q: { qty: number; materialCostPerPiece: unknown
       costPerPiece: r2(timeCost + n(s.otherCost)),
       /** The setup's cost once — for reference, not in the price */
       setupInfo: r2(n(s.setupMin) * (setupRate ?? 0) / 60),
-      missingRate: pieceMin > 0 && !rate,
+      priceTyped: typed !== null,
+      missingRate: typed === null && pieceMin > 0 && !rate,
     }
   })
   const machining = r2(lines.reduce((t, l) => t + l.costPerPiece, 0))
@@ -78,10 +83,10 @@ export const getQuickQuote = async (id: string) => {
     id: quickQuoteSteps.id, sequence: quickQuoteSteps.sequence, name: quickQuoteSteps.name, machineId: quickQuoteSteps.machineId,
     machineCode: machines.code, machineName: machines.name, machineType: machines.machineType,
     setupMin: quickQuoteSteps.setupMin, cycleMin: quickQuoteSteps.cycleMin, loadMin: quickQuoteSteps.loadMin, unloadMin: quickQuoteSteps.unloadMin,
-    otherCost: quickQuoteSteps.otherCost, otherCostNote: quickQuoteSteps.otherCostNote,
+    otherCost: quickQuoteSteps.otherCost, otherCostNote: quickQuoteSteps.otherCostNote, machinePrice: quickQuoteSteps.machinePrice,
   }).from(quickQuoteSteps).leftJoin(machines, eq(quickQuoteSteps.machineId, machines.id))
     .where(eq(quickQuoteSteps.quoteId, id)).orderBy(quickQuoteSteps.sequence)
-  const priced = await priceQuote(q, steps.map(s => ({ ...s, setupMin: n(s.setupMin), cycleMin: n(s.cycleMin), loadMin: n(s.loadMin), unloadMin: n(s.unloadMin), otherCost: n(s.otherCost) })))
+  const priced = await priceQuote(q, steps.map(s => ({ ...s, setupMin: n(s.setupMin), cycleMin: n(s.cycleMin), loadMin: n(s.loadMin), unloadMin: n(s.unloadMin), otherCost: n(s.otherCost), machinePrice: s.machinePrice == null ? null : n(s.machinePrice) })))
   return { ...q, steps, priced }
 }
 
@@ -93,7 +98,7 @@ export const listQuickQuotes = async (search?: string) => {
   const out = []
   for (const q of rows) {
     const steps = await db.select().from(quickQuoteSteps).where(eq(quickQuoteSteps.quoteId, q.id)).orderBy(quickQuoteSteps.sequence)
-    const p = await priceQuote(q, steps.map(s => ({ ...s, setupMin: n(s.setupMin), cycleMin: n(s.cycleMin), loadMin: n(s.loadMin), unloadMin: n(s.unloadMin), otherCost: n(s.otherCost) })))
+    const p = await priceQuote(q, steps.map(s => ({ ...s, setupMin: n(s.setupMin), cycleMin: n(s.cycleMin), loadMin: n(s.loadMin), unloadMin: n(s.unloadMin), otherCost: n(s.otherCost), machinePrice: s.machinePrice == null ? null : n(s.machinePrice) })))
     out.push({ ...q, price: p.price, total: p.total, steps: steps.length })
   }
   return out
@@ -125,6 +130,7 @@ export const saveQuickQuote = async (id: string | null, d: QuickQuoteInput, user
         setupMin: s.setupMin == null ? null : String(s.setupMin), cycleMin: s.cycleMin == null ? null : String(s.cycleMin),
         loadMin: s.loadMin == null ? null : String(s.loadMin), unloadMin: s.unloadMin == null ? null : String(s.unloadMin),
         otherCost: s.otherCost == null ? null : String(s.otherCost), otherCostNote: s.otherCostNote ?? null,
+        machinePrice: s.machinePrice == null ? null : String(s.machinePrice),
       })))
     }
     return quoteId!

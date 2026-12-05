@@ -21,18 +21,19 @@ import { salesApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 
-interface Step { name: string; machineId: string; setupMin: string; cycleMin: string; loadMin: string; unloadMin: string; otherCost: string; otherCostNote: string }
+/** One row: the setup (step), its machine, the total time per piece, the machine ₹/pc (worked out, or typed), other ₹/pc */
+interface Step { name: string; machineId: string; setupMin: string; timeMin: string; machinePrice: string; otherCost: string; otherCostNote: string }
 interface Head {
   leadName: string; customerId: string; contactName: string; contactPhone: string; contactEmail: string; leadAddress: string
   itemName: string; partNo: string; drawingNo: string; material: string; qty: string
   materialCostPerPiece: string; otherCostPerPiece: string; otherCostNote: string; marginPct: string; validityDays: string; notes: string; status: string
 }
 interface Priced {
-  lines: { sequence: number; name: string; machineCode: string | null; rate?: number | null; pieceMin: number; timeCost?: number; otherCost?: number; costPerPiece?: number; setupInfo?: number; missingRate?: boolean }[]
+  lines: { sequence: number; name: string; machineCode: string | null; rate?: number | null; pieceMin: number; timeCost?: number; otherCost?: number; costPerPiece?: number; setupInfo?: number; missingRate?: boolean; priceTyped?: boolean }[]
   material: number | null; machining: number | null; other: number | null; cost: number | null; marginPct: number; margin: number | null; price: number; qty: number; total: number; setupInfo: number | null; warnings: string[]
 }
 
-const blankStep = (): Step => ({ name: '', machineId: '', setupMin: '', cycleMin: '', loadMin: '', unloadMin: '', otherCost: '', otherCostNote: '' })
+const blankStep = (): Step => ({ name: '', machineId: '', setupMin: '', timeMin: '', machinePrice: '', otherCost: '', otherCostNote: '' })
 const blankHead = (margin: number): Head => ({
   leadName: '', customerId: '', contactName: '', contactPhone: '', contactEmail: '', leadAddress: '', itemName: '', partNo: '', drawingNo: '', material: '', qty: '1',
   materialCostPerPiece: '', otherCostPerPiece: '', otherCostNote: '', marginPct: String(margin), validityDays: '15', notes: '', status: 'DRAFT',
@@ -66,15 +67,20 @@ export default function QuickQuoteForm() {
         otherCostNote: saved.otherCostNote ?? '', marginPct: s(saved.marginPct), validityDays: String(saved.validityDays ?? 15), notes: saved.notes ?? '', status: saved.status ?? 'DRAFT',
       })
       setSteps(saved.steps?.length ? saved.steps.map((x: Record<string, unknown>) => ({
-        name: String(x.name ?? ''), machineId: String(x.machineId ?? ''), setupMin: s(x.setupMin), cycleMin: s(x.cycleMin), loadMin: s(x.loadMin), unloadMin: s(x.unloadMin),
-        otherCost: s(x.otherCost), otherCostNote: String(x.otherCostNote ?? ''),
+        name: String(x.name ?? ''), machineId: String(x.machineId ?? ''), setupMin: s(x.setupMin),
+        // Total time per piece (older quotes kept cycle, load and unload apart)
+        timeMin: s((Number(x.cycleMin) || 0) + (Number(x.loadMin) || 0) + (Number(x.unloadMin) || 0) || ''),
+        machinePrice: s(x.machinePrice), otherCost: s(x.otherCost), otherCostNote: String(x.otherCostNote ?? ''),
       })) : [blankStep()])
     } else if (isNew && setup) setHead(blankHead(setup.marginPct))
   }, [head, isNew, saved, setup])
 
   const body = useMemo(() => head && ({
     ...head, qty: Number(head.qty) || 1, customerId: head.customerId || null,
-    steps: steps.filter((x) => x.name.trim()).map((x) => ({ ...x, machineId: x.machineId || null })),
+    steps: steps.filter((x) => x.name.trim()).map((x) => ({
+      name: x.name, machineId: x.machineId || null, setupMin: x.setupMin || null, cycleMin: x.timeMin || null, loadMin: null, unloadMin: null,
+      machinePrice: x.machinePrice === '' ? null : x.machinePrice, otherCost: x.otherCost || null, otherCostNote: x.otherCostNote || null,
+    })),
   }), [head, steps])
   // The price as you type (server works it out from the machine rates)
   const [debounced, setDebounced] = useState(body)
@@ -157,49 +163,78 @@ export default function QuickQuoteForm() {
             </div>
           </section>
 
-          {/* Steps */}
+          {/* Steps: one row each — setup, machine, time, machine ₹ (worked out or typed), other ₹ */}
           <section className="space-y-3 rounded-lg border bg-card p-4">
             <div className="flex items-center gap-3">
-              <h2 className="text-sm font-semibold">3. Steps — machine and times (minutes)</h2>
-              <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setSteps((a) => [...a, blankStep()])}><Plus className="mr-1 h-3.5 w-3.5" />Add step</Button>
+              <h2 className="text-sm font-semibold">3. Setups — machine, time and price</h2>
+              <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setSteps((a) => [...a, blankStep()])}><Plus className="mr-1 h-3.5 w-3.5" />Add setup</Button>
             </div>
-            {steps.map((st, i) => {
-              const m = machines.find((x) => x.id === st.machineId)
-              const line = priced?.lines.find((l) => l.sequence === steps.filter((x, j) => j <= i && x.name.trim()).length && st.name.trim())
-              return (
-                <div key={i} className="space-y-2 rounded-md border p-3">
-                  <div className="flex flex-wrap items-end gap-2">
-                    <span className="pb-2 text-sm font-semibold text-muted-foreground">{i + 1}.</span>
-                    <FormField label="Step" className="min-w-[160px] flex-1"><Input value={st.name} maxLength={255} onChange={(e) => setStep(i, 'name', e.target.value)} placeholder="e.g. Turning, VMC setup 1, Deburring" /></FormField>
-                    <FormField label="Machine" className="w-64">
-                      <Select value={st.machineId || NO_MACHINE} onValueChange={(v) => setStep(i, 'machineId', v === NO_MACHINE ? '' : v)}>
-                        <SelectTrigger aria-label={`Machine for step ${i + 1}`}><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={NO_MACHINE}>By hand (labour rate)</SelectItem>
-                          {machines.map((x) => <SelectItem key={x.id} value={x.id}>{x.code} · {x.typeName}{seeCost && x.rate ? ` — ₹${x.rate}/h` : ''}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    </FormField>
-                    <Button type="button" variant="ghost" size="icon" className="mb-0.5 text-destructive" aria-label={`Remove step ${i + 1}`} onClick={() => setSteps((a) => (a.length > 1 ? a.filter((_, j) => j !== i) : [blankStep()]))}><Trash2 className="h-4 w-4" /></Button>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                    {([['setupMin', 'Setup'], ['cycleMin', 'Cycle'], ['loadMin', 'Load'], ['unloadMin', 'Unload']] as const).map(([k, label]) => (
-                      <FormField key={k} label={`${label} (min)`}><Input type="number" min={0} step="any" value={st[k]} onChange={(e) => setStep(i, k, e.target.value)} /></FormField>
-                    ))}
-                    <FormField label="Other ₹ / pc"><Input type="number" min={0} step="0.01" value={st.otherCost} onChange={(e) => setStep(i, 'otherCost', e.target.value)} /></FormField>
-                    <FormField label="Description"><Input value={st.otherCostNote} maxLength={255} onChange={(e) => setStep(i, 'otherCostNote', e.target.value)} placeholder="fixture, gauge…" /></FormField>
-                  </div>
-                  {seeCost && line && (
-                    <p className={cn('text-xs', line.missingRate ? 'font-semibold text-destructive' : 'text-muted-foreground')}>
-                      {line.missingRate ? `${m?.code ?? 'This machine'} has no hour rate yet — its time is not priced (Master → Machines)` : <>
-                        {line.pieceMin} min / pc × ₹{line.rate ?? 0}/h = <b className="text-foreground">{money(line.timeCost)}</b>{line.otherCost ? <> + other {money(line.otherCost)}</> : null} → <b className="text-foreground">{money(line.costPerPiece)} / pc</b>
-                        {line.setupInfo ? <> · setup costs {money(line.setupInfo)} once (not in the price)</> : null}
-                      </>}
-                    </p>
-                  )}
-                </div>
-              )
-            })}
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[820px] text-sm">
+                <thead>
+                  <tr className="border-b text-left text-xs text-muted-foreground">
+                    <th className="w-8 py-2 font-medium">#</th>
+                    <th className="py-2 pr-2 font-medium">Setup</th>
+                    <th className="w-60 py-2 pr-2 font-medium">Machine</th>
+                    <th className="w-28 py-2 pr-2 font-medium">Time / pc (min)</th>
+                    <th className="w-36 py-2 pr-2 font-medium">Machine ₹ / pc</th>
+                    <th className="w-28 py-2 pr-2 font-medium">Other ₹ / pc</th>
+                    <th className="w-40 py-2 pr-2 font-medium">Description</th>
+                    <th className="w-28 py-2 pr-2 text-right font-medium">Total ₹ / pc</th>
+                    <th className="w-8" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {steps.map((st, i) => {
+                    const named = steps.filter((x, j) => j <= i && x.name.trim()).length
+                    const line = st.name.trim() ? priced?.lines.find((l) => l.sequence === named) : undefined
+                    const worked = line && !line.priceTyped ? line.timeCost : undefined
+                    return (
+                      <tr key={i} className="align-top">
+                        <td className="py-2 pt-4 font-semibold text-muted-foreground">{i + 1}</td>
+                        <td className="py-2 pr-2"><Input value={st.name} maxLength={255} onChange={(e) => setStep(i, 'name', e.target.value)} placeholder="e.g. VTL setup 1" aria-label={`Setup ${i + 1}`} /></td>
+                        <td className="py-2 pr-2">
+                          <Select value={st.machineId || NO_MACHINE} onValueChange={(v) => setStep(i, 'machineId', v === NO_MACHINE ? '' : v)}>
+                            <SelectTrigger aria-label={`Machine for setup ${i + 1}`}><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={NO_MACHINE}>By hand (labour rate)</SelectItem>
+                              {machines.map((x) => <SelectItem key={x.id} value={x.id}>{x.code} · {x.typeName}{seeCost && x.rate ? ` — ₹${x.rate}/h` : ''}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        </td>
+                        <td className="py-2 pr-2"><Input type="number" min={0} step="any" value={st.timeMin} onChange={(e) => setStep(i, 'timeMin', e.target.value)} aria-label={`Time per piece, setup ${i + 1}`} /></td>
+                        <td className="py-2 pr-2">
+                          <Input type="number" min={0} step="0.01" value={st.machinePrice} onChange={(e) => setStep(i, 'machinePrice', e.target.value)}
+                            placeholder={worked !== undefined ? String(worked) : 'auto'} aria-label={`Machine price per piece, setup ${i + 1}`}
+                            className={cn(st.machinePrice !== '' && 'border-amber-400')} />
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {st.machinePrice !== ''
+                              ? <button type="button" className="text-primary underline" onClick={() => setStep(i, 'machinePrice', '')}>typed — use the rate</button>
+                              : seeCost && line?.rate ? `${line.pieceMin} min × ₹${line.rate}/h` : line?.missingRate ? <span className="text-destructive">no hour rate — type the price</span> : 'from the machine rate'}
+                          </p>
+                        </td>
+                        <td className="py-2 pr-2"><Input type="number" min={0} step="0.01" value={st.otherCost} onChange={(e) => setStep(i, 'otherCost', e.target.value)} aria-label={`Other cost per piece, setup ${i + 1}`} /></td>
+                        <td className="py-2 pr-2"><Input value={st.otherCostNote} maxLength={255} onChange={(e) => setStep(i, 'otherCostNote', e.target.value)} placeholder="fixture, gauge…" aria-label={`Other cost description, setup ${i + 1}`} /></td>
+                        <td className="py-2 pr-2 pt-4 text-right font-semibold tabular-nums">{line?.costPerPiece !== undefined ? money(line.costPerPiece) : '—'}</td>
+                        <td className="py-2 pt-3">
+                          <Button type="button" variant="ghost" size="icon" className="text-destructive" aria-label={`Remove setup ${i + 1}`} onClick={() => setSteps((a) => (a.length > 1 ? a.filter((_, j) => j !== i) : [blankStep()]))}><Trash2 className="h-4 w-4" /></Button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+                {seeCost && priced?.machining !== null && priced?.machining !== undefined && (
+                  <tfoot>
+                    <tr className="border-t-2 font-semibold">
+                      <td colSpan={7} className="py-2 pr-2 text-right">Total of all setups / pc</td>
+                      <td className="py-2 pr-2 text-right text-base tabular-nums">{money(priced.machining)}</td>
+                      <td />
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+            <p className="text-xs text-muted-foreground">Machine ₹ / pc is worked out from the machine&apos;s hour rate × the time; type your own amount to use it instead.</p>
           </section>
 
           {/* Costs */}

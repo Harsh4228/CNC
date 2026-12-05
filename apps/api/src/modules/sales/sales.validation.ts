@@ -269,7 +269,7 @@ export const quickQuoteSchema = z.object({
   status: z.enum(['DRAFT', 'SENT', 'WON', 'LOST']).optional(),
   steps: z.array(z.object({
     name: z.string().trim().max(255), machineId: optUuid, setupMin: optMin, cycleMin: optMin, loadMin: optMin, unloadMin: optMin,
-    otherCost: optRs, otherCostNote: optText(255),
+    otherCost: optRs, otherCostNote: optText(255), machinePrice: optRs,
   })).max(50),
 })
 export const quickQuoteListQuery = z.object({ search: optText(100) })
