@@ -59,7 +59,7 @@ export const grnLotPreview = async (vendorId: string, challan: string, qtys: num
  * Lot numbers of one GRN: L<vendor prefix><challan no>-001-<qty>, -002-<qty> … counting the accepted lines of that
  * vendor's challan (a challan split over two GRNs keeps counting; material and bought-item lots share the count).
  */
-const grnLotNumbers = async (tx: Tx, vendorId: string, challan: string) => {
+export const grnLotNumbers = async (tx: Tx, vendorId: string, challan: string) => {
   const base = await grnLotBaseOf(tx, vendorId, challan)
   // Two receipts of the same challan at once wait for each other: never the same number
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${base}))`)

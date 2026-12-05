@@ -19,6 +19,7 @@ import { pageOf, whereOf, round3 } from '../stores.helpers'
 const customerParty = alias(vendors, 'customer_party')
 import type { Tx } from '../stores.types'
 import { recordItemMovement, issuedQtyForWo } from '../itemStockLedger'
+import { grnLotNumbers } from '@/modules/procurement/controllers/grn.controller'
 
 // Items are counted in the item's own unit (pieces for a casting, kg for a bar-like item).
 // An item is either the shop's own stock (bought from a vendor) or a customer's (job work, sent on their challan).
@@ -212,11 +213,13 @@ export const itemStockController = {
           challanNo: data.challanNo, challanDate: data.challanDate!, vehicleNo: data.vehicleNo, notes: data.notes, createdBy,
         }).returning({ id: itemReceipts.id, receiptNo: itemReceipts.receiptNo })
 
+        // Lot numbers like a goods receipt: L<party prefix (else code)><their challan>-001-<qty>
+        const nextLotNo = await grnLotNumbers(tx, senderId, data.challanNo)
         for (const l of data.items) {
           let lotId: string | null = null
           if (l.qtyAccepted > 0) {
             const [lot] = await tx.insert(itemLots).values({
-              lotNo: await generateNumber('ITEM_LOT', tx), itemId: l.itemId,
+              lotNo: nextLotNo(l.qtyAccepted), itemId: l.itemId,
               ownerType: isCustomer ? 'CUSTOMER' : 'OWN', customerId: isCustomer ? data.customerId : null,
               receiptId: receipt.id, qtyReceived: String(l.qtyAccepted), qtyAvailable: String(l.qtyAccepted),
               storageLocation: l.storageLocation, supplierLotNo: l.supplierLotNo, status: 'AVAILABLE',

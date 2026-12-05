@@ -98,14 +98,14 @@ export type CalculateRateInput = MachineRateInput & { carriesShopCost?: boolean;
 export const customerCols = {
   id: vendors.id, code: vendors.code, name: vendors.name, contactPerson: vendors.contactPerson,
   phone: vendors.phone, email: vendors.email, address: vendors.address, city: vendors.city,
-  state: vendors.state, pincode: vendors.pincode, gstNumber: vendors.gstNumber, creditTermsDays: vendors.creditTermsDays,
+  state: vendors.state, pincode: vendors.pincode, gstNumber: vendors.gstNumber, prefix: vendors.prefix, creditTermsDays: vendors.creditTermsDays,
   notes: vendors.notes, isActive: vendors.isActive,
 }
 
 export const vendorCols = {
   id: vendors.id, code: vendors.code, name: vendors.name, contactPerson: vendors.contactPerson,
   phone: vendors.phone, email: vendors.email, address: vendors.address, city: vendors.city, state: vendors.state,
-  pincode: vendors.pincode, gstNumber: vendors.gstNumber,
+  pincode: vendors.pincode, gstNumber: vendors.gstNumber, prefix: vendors.prefix,
   vendorType: vendors.vendorType, rating: vendors.rating, leadTimeDays: vendors.leadTimeDays,
   paymentTerms: vendors.paymentTerms, creditTermsDays: vendors.creditTermsDays, notes: vendors.notes, isActive: vendors.isActive,
 }
