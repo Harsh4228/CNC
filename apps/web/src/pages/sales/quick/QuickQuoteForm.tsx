@@ -77,8 +77,8 @@ export default function QuickQuoteForm() {
 
   const body = useMemo(() => head && ({
     ...head, qty: Number(head.qty) || 1, customerId: head.customerId || null,
-    steps: steps.filter((x) => x.name.trim()).map((x) => ({
-      name: x.name, machineId: x.machineId || null, setupMin: x.setupMin || null, cycleMin: x.timeMin || null, loadMin: null, unloadMin: null,
+    steps: steps.filter((x) => x.name.trim() || x.machinePrice !== '').map((x) => ({
+      name: x.name.trim() || 'Machining charge', machineId: x.machineId || null, setupMin: x.setupMin || null, cycleMin: x.timeMin || null, loadMin: null, unloadMin: null,
       machinePrice: x.machinePrice === '' ? null : x.machinePrice, otherCost: x.otherCost || null, otherCostNote: x.otherCostNote || null,
     })),
   }), [head, steps])
@@ -170,24 +170,23 @@ export default function QuickQuoteForm() {
               <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setSteps((a) => [...a, blankStep()])}><Plus className="mr-1 h-3.5 w-3.5" />Add setup</Button>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] text-sm">
+              <table className="w-full min-w-[760px] text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs text-muted-foreground">
                     <th className="w-8 py-2 font-medium">#</th>
-                    <th className="py-2 pr-2 font-medium">Setup</th>
+                    <th className="min-w-[240px] py-2 pr-2 font-medium">Setup</th>
                     <th className="w-60 py-2 pr-2 font-medium">Machine</th>
                     <th className="w-28 py-2 pr-2 font-medium">Time / pc (min)</th>
-                    <th className="w-36 py-2 pr-2 font-medium">Machine ₹ / pc</th>
-                    <th className="w-28 py-2 pr-2 font-medium">Other ₹ / pc</th>
-                    <th className="w-40 py-2 pr-2 font-medium">Description</th>
+                    <th className="w-40 py-2 pr-2 font-medium">Machine ₹ / pc</th>
                     <th className="w-28 py-2 pr-2 text-right font-medium">Total ₹ / pc</th>
                     <th className="w-8" />
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {steps.map((st, i) => {
-                    const named = steps.filter((x, j) => j <= i && x.name.trim()).length
-                    const line = st.name.trim() ? priced?.lines.find((l) => l.sequence === named) : undefined
+                    const counts = (x: Step) => !!x.name.trim() || x.machinePrice !== ''
+                    const named = steps.filter((x, j) => j <= i && counts(x)).length
+                    const line = counts(st) ? priced?.lines.find((l) => l.sequence === named) : undefined
                     // Worked out at once from the machine's hour rate × the time (the server's figure when the rate is hidden)
                     const mc = machines.find((x) => x.id === st.machineId)
                     const rate = st.machineId ? mc?.rate ?? null : setup?.labourRate ?? null
@@ -198,7 +197,7 @@ export default function QuickQuoteForm() {
                     return (
                       <tr key={i} className="align-top">
                         <td className="py-2 pt-4 font-semibold text-muted-foreground">{i + 1}</td>
-                        <td className="py-2 pr-2"><Input value={st.name} maxLength={255} onChange={(e) => setStep(i, 'name', e.target.value)} placeholder="e.g. VTL setup 1" aria-label={`Setup ${i + 1}`} /></td>
+                        <td className="py-2 pr-2"><Input value={st.name} maxLength={255} onChange={(e) => setStep(i, 'name', e.target.value)} placeholder="e.g. VTL setup 1 (blank = just a machine charge)" aria-label={`Setup ${i + 1}`} className="h-11 text-base" /></td>
                         <td className="py-2 pr-2">
                           <Select value={st.machineId || NO_MACHINE} onValueChange={(v) => setStep(i, 'machineId', v === NO_MACHINE ? '' : v)}>
                             <SelectTrigger aria-label={`Machine for setup ${i + 1}`}><SelectValue /></SelectTrigger>
@@ -223,8 +222,6 @@ export default function QuickQuoteForm() {
                               : 'auto from the machine'}
                           </p>
                         </td>
-                        <td className="py-2 pr-2"><Input type="number" min={0} step="0.01" value={st.otherCost} onChange={(e) => setStep(i, 'otherCost', e.target.value)} aria-label={`Other cost per piece, setup ${i + 1}`} /></td>
-                        <td className="py-2 pr-2"><Input value={st.otherCostNote} maxLength={255} onChange={(e) => setStep(i, 'otherCostNote', e.target.value)} placeholder="fixture, gauge…" aria-label={`Other cost description, setup ${i + 1}`} /></td>
                         <td className="py-2 pr-2 pt-4 text-right font-semibold tabular-nums">{line?.costPerPiece !== undefined ? money(line.costPerPiece) : '—'}</td>
                         <td className="py-2 pt-3">
                           <Button type="button" variant="ghost" size="icon" className="text-destructive" aria-label={`Remove setup ${i + 1}`} onClick={() => setSteps((a) => (a.length > 1 ? a.filter((_, j) => j !== i) : [blankStep()]))}><Trash2 className="h-4 w-4" /></Button>
@@ -236,7 +233,7 @@ export default function QuickQuoteForm() {
                 {seeCost && priced?.machining !== null && priced?.machining !== undefined && (
                   <tfoot>
                     <tr className="border-t-2 font-semibold">
-                      <td colSpan={7} className="py-2 pr-2 text-right">Total of all setups / pc</td>
+                      <td colSpan={5} className="py-2 pr-2 text-right">Total of all setups / pc</td>
                       <td className="py-2 pr-2 text-right text-base tabular-nums">{money(priced.machining)}</td>
                       <td />
                     </tr>
@@ -244,7 +241,7 @@ export default function QuickQuoteForm() {
                 )}
               </table>
             </div>
-            <p className="text-xs text-muted-foreground">Machine ₹ / pc is worked out from the machine&apos;s hour rate × the time; type your own amount to use it instead.</p>
+            <p className="text-xs text-muted-foreground">Machine ₹ / pc fills in from the machine&apos;s hour rate × the time; type your own amount to use it instead. No setup details? Just type the machine charge in a row.</p>
           </section>
 
           {/* Costs */}
