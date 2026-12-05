@@ -1,0 +1,1 @@
+ALTER TABLE "quick_quotes" ADD COLUMN "gst_pct" numeric(5, 2) DEFAULT '18' NOT NULL;

@@ -33,6 +33,8 @@ export const quickQuotes = pgTable('quick_quotes', {
   /** Charges once for the order (₹: fixture, programming, tooling…) — added to the total, not to the piece price */
   oneTimeCharges: jsonb('one_time_charges').$type<{ name: string; amount: number }[]>().notNull().default([]),
   marginPct: numeric('margin_pct', { precision: 6, scale: 2 }).notNull().default('20'),
+  /** GST on the quotation (%): shown on top of the total */
+  gstPct: numeric('gst_pct', { precision: 5, scale: 2 }).notNull().default('18'),
   validityDays: integer('validity_days').notNull().default(15),
   notes: text('notes'),
   status: quickQuoteStatusEnum('status').notNull().default('DRAFT'),

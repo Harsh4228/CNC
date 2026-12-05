@@ -30,16 +30,19 @@ interface Head {
   materialCostPerPiece: string; otherCostPerPiece: string; otherCostNote: string; marginPct: string; validityDays: string; notes: string; status: string
   /** Charges on every piece (₹ / pc) and charges once for the order (₹) — each a name and an amount */
   perPieceCharges: ChargeRow[]; oneTimeCharges: ChargeRow[]
+  gstPct: string
 }
 interface ChargeRow { name: string; amount: string }
 interface Priced {
   lines: { sequence: number; name: string; machineCode: string | null; rate?: number | null; pieceMin: number; timeCost?: number; otherCost?: number; costPerPiece?: number; setupInfo?: number; missingRate?: boolean; priceTyped?: boolean }[]
   material: number | null; machining: number | null; other: number | null; cost: number | null; marginPct: number; margin: number | null; price: number; qty: number; total: number; setupInfo: number | null; warnings: string[]
+  gstPct?: number; gstAmount?: number; grandTotal?: number
   piecesTotal?: number; oneTimeTotal?: number; oneTimeCharges?: { name: string; amount: number }[]; perPieceCharges?: { name: string; amount: number }[]
 }
 
 const blankStep = (): Step => ({ name: '', machineId: '', setupMin: '', timeMin: '', machinePrice: '', otherCost: '', otherCostNote: '' })
-const blankHead = (margin: number): Head => ({
+const blankHead = (margin: number, gst: number): Head => ({
+  gstPct: String(gst),
   leadName: '', customerId: '', contactName: '', contactPhone: '', contactEmail: '', leadAddress: '', itemName: '', partNo: '', drawingNo: '', material: '', qty: '1',
   materialCostPerPiece: '', otherCostPerPiece: '', otherCostNote: '', marginPct: String(margin), validityDays: '15', notes: '', status: 'DRAFT',
   perPieceCharges: [{ name: '', amount: '' }], oneTimeCharges: [{ name: '', amount: '' }],
@@ -72,7 +75,7 @@ export default function QuickQuoteForm() {
         leadName: saved.leadName ?? '', customerId: saved.customerId ?? '', contactName: saved.contactName ?? '', contactPhone: saved.contactPhone ?? '',
         contactEmail: saved.contactEmail ?? '', leadAddress: saved.leadAddress ?? '', itemName: saved.itemName ?? '', partNo: saved.partNo ?? '', drawingNo: saved.drawingNo ?? '',
         material: saved.material ?? '', qty: String(saved.qty ?? 1), materialCostPerPiece: '',
-        marginPct: s(saved.marginPct), validityDays: String(saved.validityDays ?? 15), notes: saved.notes ?? '', status: saved.status ?? 'DRAFT',
+        marginPct: s(saved.marginPct), gstPct: s(saved.gstPct ?? 18), validityDays: String(saved.validityDays ?? 15), notes: saved.notes ?? '', status: saved.status ?? 'DRAFT',
         // The single "other ₹ / pc" of older quotes becomes the first every-piece charge
         otherCostPerPiece: '', otherCostNote: '',
         perPieceCharges: [
@@ -89,7 +92,7 @@ export default function QuickQuoteForm() {
         timeMin: s((Number(x.cycleMin) || 0) + (Number(x.loadMin) || 0) + (Number(x.unloadMin) || 0) || ''),
         machinePrice: s(x.machinePrice), otherCost: s(x.otherCost), otherCostNote: String(x.otherCostNote ?? ''),
       })) : [blankStep()])
-    } else if (isNew && setup) setHead(blankHead(setup.marginPct))
+    } else if (isNew && setup) setHead(blankHead(setup.marginPct, setup.gstPct ?? 18))
   }, [head, isNew, saved, setup])
 
   const body = useMemo(() => head && ({
@@ -265,17 +268,17 @@ export default function QuickQuoteForm() {
 
           {/* Costs: material, charges on every piece, charges once, margin */}
           <section className="space-y-4 rounded-lg border bg-card p-4">
-            <h2 className="text-sm font-semibold">4. Charges and margin</h2>
-            <div className="grid gap-3 sm:grid-cols-4">
-              <FormField label="Margin %" hint="On the cost per piece"><Input type="number" min={0} step="0.5" value={head.marginPct} onChange={set('marginPct')} /></FormField>
-            </div>
+            <h2 className="text-sm font-semibold">4. Charges, margin and GST</h2>
             <div className="grid gap-4 lg:grid-cols-2">
               <ChargeList title="Every-piece charges" hint="₹ on each piece — material, packing, coating, freight… (in the price per piece)" unit="₹ / pc" names={chargeNames?.perPiece ?? []}
                 rows={head.perPieceCharges} onChange={(rows) => setHead({ ...head, perPieceCharges: rows })} />
               <ChargeList title="One-time charges" hint="₹ once for the order — fixture, programming, tooling… (added to the total)" unit="₹ once" names={chargeNames?.oneTime ?? []}
                 rows={head.oneTimeCharges} onChange={(rows) => setHead({ ...head, oneTimeCharges: rows })} />
             </div>
-            <div className="grid gap-3 sm:grid-cols-4">
+            {/* Below the charges: margin, GST, validity, status */}
+            <div className="grid gap-3 rounded-md border bg-muted/30 p-3 sm:grid-cols-4">
+              <FormField label="Margin %" hint="On the cost per piece"><Input type="number" min={0} step="0.5" value={head.marginPct} onChange={set('marginPct')} /></FormField>
+              <FormField label="GST %" hint="On the total"><Input type="number" min={0} max={100} step="0.5" value={head.gstPct} onChange={set('gstPct')} /></FormField>
               <FormField label="Valid for (days)"><Input type="number" min={1} value={head.validityDays} onChange={set('validityDays')} /></FormField>
               <FormField label="Status">
                 <Select value={head.status} onValueChange={(v) => setHead({ ...head, status: v })}>
@@ -283,8 +286,8 @@ export default function QuickQuoteForm() {
                   <SelectContent>{['DRAFT', 'SENT', 'WON', 'LOST'].map((x) => <SelectItem key={x} value={x}>{x.charAt(0) + x.slice(1).toLowerCase()}</SelectItem>)}</SelectContent>
                 </Select>
               </FormField>
-              <FormField label="Notes on the quotation" className="sm:col-span-2"><Textarea rows={2} value={head.notes} maxLength={5000} onChange={set('notes')} placeholder="e.g. Rate is for machining only; material by you" /></FormField>
             </div>
+            <FormField label="Notes on the quotation"><Textarea rows={2} value={head.notes} maxLength={5000} onChange={set('notes')} placeholder="e.g. Rate is for machining only; material by you" /></FormField>
           </section>
         </div>
 
@@ -314,8 +317,9 @@ export default function QuickQuoteForm() {
               <p className="text-3xl font-bold tabular-nums">{money(priced.price)}</p>
               <p className="text-sm">× {priced.qty} pcs = <b>{money(priced.piecesTotal ?? priced.total)}</b></p>
               {(priced.oneTimeCharges ?? []).map((c) => <p key={c.name} className="flex justify-between text-sm"><span>+ {c.name} (once)</span><span>{money(c.amount)}</span></p>)}
-              <p className="mt-1 flex justify-between border-t pt-1 font-bold"><span>Total</span><span>{money(priced.total)}</span></p>
-              <p className="text-xs text-muted-foreground">before GST</p>
+              <p className="mt-1 flex justify-between border-t pt-1 font-semibold"><span>Total before GST</span><span>{money(priced.total)}</span></p>
+              <p className="flex justify-between text-sm"><span>+ GST {priced.gstPct ?? 0}%</span><span>{money(priced.gstAmount ?? 0)}</span></p>
+              <p className="mt-1 flex justify-between border-t pt-1 text-lg font-bold"><span>Total with GST</span><span>{money(priced.grandTotal ?? priced.total)}</span></p>
             </div>
             {seeCost && !!priced.setupInfo && <p className="text-xs text-muted-foreground">Setups cost {money(priced.setupInfo)} once — not in the price.</p>}
             {priced.warnings.map((w) => <p key={w} className="text-xs font-semibold text-destructive">{w}</p>)}
@@ -395,7 +399,7 @@ function ChargeList({ title, hint, unit, rows, onChange, names }: { title: strin
           <div key={i} className="flex items-center gap-2">
             <div className="min-w-0 flex-1">
               <SuggestInput value={r.name} onChange={(v) => setRow(i, 'name', v)} suggestions={names.filter((n) => !rows.some((x, j) => j !== i && x.name.trim().toLowerCase() === n.toLowerCase()))}
-                placeholder="Pick or type a charge" className="h-10 text-sm" emptyText="Type the new charge name" />
+                placeholder="Pick or type a charge" className="h-10 text-sm" emptyText="Type the new charge name" addNewLabel="Add new charge" />
             </div>
             <Input type="number" min={0} step="0.01" value={r.amount} onChange={(e) => setRow(i, 'amount', e.target.value)} placeholder={unit} aria-label={`${title}: amount ${i + 1}`} className="w-32" />
             <Button type="button" variant="ghost" size="icon" className="text-destructive" aria-label={`Remove ${title} ${i + 1}`} disabled={rows.length === 1 && !r.name && !r.amount}

@@ -19,6 +19,7 @@ interface PrintData {
   piecesTotal?: number; oneTimeCharges?: { name: string; amount: number }[]
   /** The price per piece in parts (margin spread in, adds up to the price) */
   buildUp?: { name: string; amount: number }[]
+  gstPct?: number; gstAmount?: number; grandTotal?: number
   company: { name: string | null; address: string | null; email: string | null; phone: string | null; gstNumber: string | null; printLogoUrl: string | null; logoUrl: string | null }
 }
 const money = (v: number) => Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -103,10 +104,12 @@ export default function QuickQuotePrint() {
             ))}
           </tbody>
           <tfoot>
-            <tr><td colSpan={4} className="border border-black px-2 py-1 text-right font-bold">Total (before GST)</td><td className="border border-black px-2 py-1 text-right font-bold">{money(d.total)}</td></tr>
+            <tr><td colSpan={4} className="border border-black px-2 py-1 text-right font-semibold">Total before GST</td><td className="border border-black px-2 py-1 text-right font-semibold">{money(d.total)}</td></tr>
+            <tr><td colSpan={4} className="border border-black px-2 py-1 text-right">GST {d.gstPct ?? 0}%</td><td className="border border-black px-2 py-1 text-right">{money(d.gstAmount ?? 0)}</td></tr>
+            <tr><td colSpan={4} className="border border-black px-2 py-1 text-right font-bold">Total with GST</td><td className="border border-black px-2 py-1 text-right font-bold">{money(d.grandTotal ?? d.total)}</td></tr>
           </tfoot>
         </table>
-        <p className="mt-1 text-xs"><b>Rupees:</b> {inWords(d.total)}</p>
+        <p className="mt-1 text-xs"><b>Rupees:</b> {inWords(d.grandTotal ?? d.total)}</p>
         {/* What the price per piece is made of — material, machining and each charge, adding up to the rate */}
         {showBuildUp && (d.buildUp ?? []).length > 0 && (
           <div className="mt-4 max-w-[110mm] text-xs">
@@ -124,7 +127,6 @@ export default function QuickQuotePrint() {
         <div className="mt-4 text-xs">
           <p className="font-semibold">Terms</p>
           <ul className="list-disc pl-5">
-            <li>GST extra as applicable.</li>
             <li>This is a budgetary quotation; the final price is confirmed on the approved drawing and quantity.</li>
             <li>Valid for {d.validityDays} days from the date above.</li>
             {d.notes && <li className="whitespace-pre-line">{d.notes}</li>}

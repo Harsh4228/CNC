@@ -12,6 +12,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { generateNumber } from '@/utils/numberSequence'
 import { getMachineTypeRates } from '@/modules/master/machineRates'
 import { getCostingSettings } from '@/services/costingSettings'
+import { rulesOf } from '@/services/companySettings'
 import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
 
 const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100
@@ -30,12 +31,12 @@ export interface QuickQuoteInput {
   leadName: string; customerId?: string | null; contactName?: string | null; contactPhone?: string | null; contactEmail?: string | null; leadAddress?: string | null
   itemName: string; partNo?: string | null; drawingNo?: string | null; material?: string | null; qty: number
   materialCostPerPiece?: number | null; otherCostPerPiece?: number | null; otherCostNote?: string | null; marginPct?: number | null
-  perPieceCharges?: Charge[]; oneTimeCharges?: Charge[]
+  perPieceCharges?: Charge[]; oneTimeCharges?: Charge[]; gstPct?: number | null
   validityDays?: number | null; notes?: string | null; status?: 'DRAFT' | 'SENT' | 'WON' | 'LOST'; steps: QuickStepInput[]
 }
 
 /** The price: per step its rate and cost, per piece cost, margin, price, total */
-export const priceQuote = async (q: { qty: number; materialCostPerPiece: unknown; otherCostPerPiece: unknown; marginPct: unknown; perPieceCharges?: unknown; oneTimeCharges?: unknown }, steps: (QuickStepInput & { machineCode?: string | null; machineType?: string | null })[]) => {
+export const priceQuote = async (q: { qty: number; materialCostPerPiece: unknown; otherCostPerPiece: unknown; marginPct: unknown; perPieceCharges?: unknown; oneTimeCharges?: unknown; gstPct?: unknown }, steps: (QuickStepInput & { machineCode?: string | null; machineType?: string | null })[]) => {
   const [rates, settings] = await Promise.all([getMachineTypeRates(), getCostingSettings()])
   const lines = steps.map((s, i) => {
     const machine = s.machineId ? rates.flatMap(t => t.machines.map(m => ({ ...m, type: t }))).find(m => m.id === s.machineId) : undefined
@@ -70,7 +71,10 @@ export const priceQuote = async (q: { qty: number; materialCostPerPiece: unknown
   return {
     lines, material: r2(n(q.materialCostPerPiece)), machining, other, perPieceCharges: perPiece, oneTimeCharges: oneTime, oneTimeTotal, cost, marginPct,
     // total = the pieces + the one-time charges
-    margin: r2(price - cost), price, qty, piecesTotal: r2(price * qty), total: r2(price * qty + oneTimeTotal), setupInfo: r2(lines.reduce((t, l) => t + l.setupInfo, 0)),
+    margin: r2(price - cost), price, qty, piecesTotal: r2(price * qty), total: r2(price * qty + oneTimeTotal),
+    // GST on the total, and the total with GST
+    gstPct: n(q.gstPct ?? 18), gstAmount: r2((price * qty + oneTimeTotal) * n(q.gstPct ?? 18) / 100), grandTotal: r2((price * qty + oneTimeTotal) * (1 + n(q.gstPct ?? 18) / 100)),
+    setupInfo: r2(lines.reduce((t, l) => t + l.setupInfo, 0)),
     warnings: lines.filter(l => l.missingRate).map(l => `${l.name}: the machine has no hour rate yet — its time is not priced`),
   }
 }
@@ -81,7 +85,7 @@ const head = {
   itemName: quickQuotes.itemName, partNo: quickQuotes.partNo, drawingNo: quickQuotes.drawingNo, material: quickQuotes.material, qty: quickQuotes.qty,
   materialCostPerPiece: quickQuotes.materialCostPerPiece, otherCostPerPiece: quickQuotes.otherCostPerPiece, otherCostNote: quickQuotes.otherCostNote,
   perPieceCharges: quickQuotes.perPieceCharges, oneTimeCharges: quickQuotes.oneTimeCharges,
-  marginPct: quickQuotes.marginPct, validityDays: quickQuotes.validityDays, notes: quickQuotes.notes, status: quickQuotes.status,
+  marginPct: quickQuotes.marginPct, gstPct: quickQuotes.gstPct, validityDays: quickQuotes.validityDays, notes: quickQuotes.notes, status: quickQuotes.status,
   convertedItemId: quickQuotes.convertedItemId,
   createdAt: quickQuotes.createdAt, updatedAt: quickQuotes.updatedAt,
 }
@@ -120,7 +124,7 @@ const values = (d: QuickQuoteInput) => ({
   drawingNo: d.drawingNo ?? null, material: d.material ?? null, qty: Math.max(1, Math.floor(d.qty)),
   materialCostPerPiece: String(n(d.materialCostPerPiece)), otherCostPerPiece: String(n(d.otherCostPerPiece)), otherCostNote: d.otherCostNote ?? null,
   perPieceCharges: charges(d.perPieceCharges), oneTimeCharges: charges(d.oneTimeCharges),
-  marginPct: String(d.marginPct ?? 20), validityDays: d.validityDays ?? 15, notes: d.notes ?? null, ...(d.status ? { status: d.status } : {}),
+  marginPct: String(d.marginPct ?? 20), gstPct: String(d.gstPct ?? 18), validityDays: d.validityDays ?? 15, notes: d.notes ?? null, ...(d.status ? { status: d.status } : {}),
 })
 
 export const saveQuickQuote = async (id: string | null, d: QuickQuoteInput, userId: string | null) => {
@@ -181,6 +185,7 @@ export const quickQuotePrint = async (id: string) => {
     item: { name: q.itemName, partNo: q.partNo, drawingNo: q.drawingNo, material: q.material },
     operations: q.steps.map(s => s.name),
     qty: q.priced.qty, price: q.priced.price, piecesTotal: q.priced.piecesTotal, oneTimeCharges: q.priced.oneTimeCharges, total: q.priced.total, notes: q.notes, company,
+    gstPct: q.priced.gstPct, gstAmount: q.priced.gstAmount, grandTotal: q.priced.grandTotal,
     buildUp: buildUpOf(q.priced),
   }
 }
@@ -197,7 +202,10 @@ export const quoteMachines = async () => {
   })
 }
 
-export const quickQuoteDefaults = async () => ({ marginPct: (await getCostingSettings()).defaultMarginPercent, labourRate: (await getCostingSettings()).labourRatePerHour })
+export const quickQuoteDefaults = async () => ({
+  marginPct: (await getCostingSettings()).defaultMarginPercent, labourRate: (await getCostingSettings()).labourRatePerHour,
+  gstPct: (await rulesOf('invoicing')).defaultGstRate,
+})
 
 /** Roles that may not see costs get the price only (no hour rates, no cost build-up) */
 export const priceOnly = <T extends { priced?: Awaited<ReturnType<typeof priceQuote>> }>(q: T) => q.priced ? {

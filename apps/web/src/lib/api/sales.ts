@@ -8,7 +8,7 @@ export const salesApi = {
   /** Quote items: quick rough quotations for leads */
   getQuickQuotes: (search?: string) => api.get('/sales/quick-quotes', { params: { search } }).then((r) => r.data),
   getQuickQuote: (id: string) => api.get(`/sales/quick-quotes/${id}`).then((r) => r.data),
-  getQuickQuoteMachines: (): Promise<{ machines: { id: string; code: string; name: string; machineType: string; typeName: string; rate: number | null; setupRate: number | null }[]; marginPct: number; labourRate: number | null }> =>
+  getQuickQuoteMachines: (): Promise<{ machines: { id: string; code: string; name: string; machineType: string; typeName: string; rate: number | null; setupRate: number | null }[]; marginPct: number; gstPct?: number; labourRate: number | null }> =>
     api.get('/sales/quick-quotes/machines').then((r) => r.data),
   getQuickQuoteChargeNames: (): Promise<{ perPiece: string[]; oneTime: string[] }> => api.get('/sales/quick-quotes/charge-names').then((r) => r.data),
   priceQuickQuote: (data: unknown) => api.post('/sales/quick-quotes/price', data).then((r) => r.data),

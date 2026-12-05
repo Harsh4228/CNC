@@ -785,6 +785,13 @@
       "when": 1796471818227,
       "tag": "0111_quick_quote_charges",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1796475345595,
+      "tag": "0112_quick_quote_gst",
+      "breakpoints": true
     }
   ]
 }
