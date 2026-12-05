@@ -105,10 +105,12 @@ export function usePermanentDelete<T extends { id: string } = Row>(entity: strin
       count: selected.length,
     },
     /** The toolbar button (nothing when the user may not delete) */
-    // Shown only once rows are ticked: no red button waiting on an empty selection
-    button: allowed && selected.length > 0 ? (
-      <Button type="button" variant="destructive" size="sm" disabled={checking} onClick={() => { void start() }}>
-        <Trash2 className="mr-1.5 h-4 w-4" />{checking ? 'Checking…' : `Delete permanently${selected.length ? ` (${selected.length})` : ''}`}
+    // Always shown to who may delete, so it is clear records can be deleted: greyed until rows are ticked
+    button: allowed ? (
+      <Button type="button" variant={selected.length ? 'destructive' : 'outline'} size="sm" disabled={checking || !selected.length}
+        title={selected.length ? undefined : 'Tick the rows to delete in the list first'}
+        className={selected.length ? undefined : 'text-destructive/70'} onClick={() => { void start() }}>
+        <Trash2 className="mr-1.5 h-4 w-4" />{checking ? 'Checking…' : selected.length ? `Delete permanently (${selected.length})` : 'Delete — tick rows first'}
       </Button>
     ) : null,
     dialog: allowed ? (
