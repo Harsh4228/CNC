@@ -2,7 +2,7 @@
 // Lead (a company not in the system yet, or an existing customer) · the temporary part · its steps (machine + times)
 // · material, other cost, margin. The price is worked out as you type from the machines' hour rates: time per piece
 // (cycle + load + unload) × rate, + the step's other cost; setup is not in the price (shown for reference).
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PackagePlus, Plus, Printer, Trash2 } from 'lucide-react'
@@ -60,6 +60,21 @@ export default function QuickQuoteForm() {
   const seeCost = perms.can('costing.view')
   const canMakeItem = perms.can('items.edit')
   const [converting, setConverting] = useState(false)
+  // The price panel sits in the middle of what is visible under the fixed top bar and the open-pages tabs
+  const priceRef = useRef<HTMLElement>(null)
+  const [priceTop, setPriceTop] = useState(112)
+  useEffect(() => {
+    const HEADER = 112
+    const place = () => {
+      const h = priceRef.current?.offsetHeight ?? 0
+      setPriceTop(Math.max(HEADER, HEADER + (window.innerHeight - HEADER - h) / 2))
+    }
+    place()
+    const ro = new ResizeObserver(place)
+    if (priceRef.current) ro.observe(priceRef.current)
+    window.addEventListener('resize', place)
+    return () => { ro.disconnect(); window.removeEventListener('resize', place) }
+  })
   const { data: setup } = useQuery({ queryKey: ['quick-quote-machines'], queryFn: () => salesApi.getQuickQuoteMachines() })
   // The charge names to pick from: used before + the common ones (a new name can be typed)
   const { data: chargeNames } = useQuery({ queryKey: ['quick-quote-charge-names'], queryFn: () => salesApi.getQuickQuoteChargeNames() })
@@ -293,7 +308,7 @@ export default function QuickQuoteForm() {
 
         {/* Price */}
         {/* Stays on screen while the form scrolls */}
-        <aside className="h-fit max-h-[calc(100vh-2rem)] space-y-3 overflow-y-auto rounded-lg border-2 border-primary/40 bg-card p-4 lg:sticky lg:top-4">
+        <aside ref={priceRef} style={{ top: priceTop }} className="h-fit max-h-[calc(100vh-8rem)] space-y-3 overflow-y-auto rounded-lg border-2 border-primary/40 bg-card p-4 lg:sticky">
           <h2 className="text-sm font-semibold">Price</h2>
           {!priced ? <MachineLoader label="Working out…" size="sm" /> : (<>
             {seeCost && priced.cost !== null && (
