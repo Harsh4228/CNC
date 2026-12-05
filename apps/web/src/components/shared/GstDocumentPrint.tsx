@@ -36,6 +36,8 @@ interface Props {
   receiverSignature?: string
   /** E-invoice details printed with the QR (credit notes with an IRN) */
   einvoice?: { irn: string; ackNo: string | null; ackDate: string | null; qrImage: string | null } | null
+  /** Extra buttons next to Print (e.g. E-way bill JSON of a challan) */
+  toolbar?: ReactNode
 }
 
 /** IRN, acknowledgement and the signed QR, as the GST rules want them on the printed document */
@@ -61,7 +63,10 @@ export function GstDocumentPrint(p: Props) {
       <style>{'@page { size: A4; margin: 12mm; } @media print { .no-print { display: none !important; } }'}</style>
       <div className="no-print mx-auto mb-4 flex max-w-4xl justify-between gap-2 px-4">
         <Button variant="outline" onClick={() => navigate(p.backTo)}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
-        <Button onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Print / Save PDF</Button>
+        <div className="flex flex-wrap items-center gap-3">
+          {p.toolbar}
+          <Button onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Print / Save PDF</Button>
+        </div>
       </div>
       {!p.seller?.gstNumber && (
         <p role="alert" className="no-print mx-auto mb-4 max-w-4xl rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">

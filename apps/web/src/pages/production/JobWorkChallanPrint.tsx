@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { GstDocumentPrint, printDate } from '@/components/shared/GstDocumentPrint'
 import { productionApi } from '@/lib/api'
+import { EwayBillButton } from '@/components/dispatch/EwayBillButton'
 
 interface Challan {
   challanNo: string; challanDate: string; status: string; vendorName: string; vendorGstin: string | null; vendorAddress: string | null
@@ -52,6 +53,7 @@ export default function JobWorkChallanPrint() {
         <p className="pt-1 font-semibold">Original — job worker · Duplicate — transporter · Triplicate — consigner</p>
       </>}
       backTo="/production/job-work"
+      toolbar={<EwayBillButton url={`/production/job-work/challans/${id}/eway-bill`} className="inline-flex h-10 items-center gap-1 rounded-md border bg-white px-3 text-sm font-medium hover:bg-muted disabled:opacity-50" />}
       receiverSignature="Received by (job worker)"
     />
   )

@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { GstDocumentPrint, printDate } from '@/components/shared/GstDocumentPrint'
 import { productionApi, type MaterialReturnRow } from '@/lib/api'
+import { EwayBillButton } from '@/components/dispatch/EwayBillButton'
 
 type Challan = MaterialReturnRow & {
   itemType: string | null
@@ -54,6 +55,8 @@ export default function MaterialReturnPrint() {
         <p className="pt-1 font-semibold">Original — consignee · Duplicate — transporter · Triplicate — consigner</p>
       </>}
       backTo={c.woId ? `/production/work-orders/${c.woId}` : '/stores/stock'}
+      // The customer's own material: its e-way bill is made on this challan (our own goods: on the tax invoice)
+      toolbar={c.itemType === 'JOB_WORK' ? <EwayBillButton url={`/production/material-returns/${id}/eway-bill`} className="inline-flex h-10 items-center gap-1 rounded-md border bg-white px-3 text-sm font-medium hover:bg-muted disabled:opacity-50" /> : null}
       receiverSignature="Received by (customer)"
     />
   )
