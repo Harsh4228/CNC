@@ -729,6 +729,13 @@
       "when": 1796447569321,
       "tag": "0103_transport_on_challans",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1796449478603,
+      "tag": "0104_job_work_lots_are_customers",
+      "breakpoints": true
     }
   ]
 }

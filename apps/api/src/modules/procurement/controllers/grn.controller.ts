@@ -68,29 +68,40 @@ const grnLotNumbers = async (tx: Tx, vendorId: string, challan: string) => {
 }
 
 /**
- * Bought items on a GRN go into Item Stock exactly as Item Inward does: one item receipt per GRN (the GRN number as
+ * Items on a GRN go into Item Stock exactly as Item Inward does: one item receipt per GRN and owner (the GRN number as
  * its challan reference, so a challan split over several GRNs never clashes) and one lot per accepted line.
+ * Owner follows the item: an in-house item is ours (bought); a job-work item is the customer's material (the item's
+ * customer, else the sender) — never in our stock value, and it goes back on a challan.
  */
 const itemStockForGrn = (tx: Tx, g: { grnNo: string; vendorId: string; vehicleNo?: string | null; challanNo?: string | null; note: string; userId: string; nextLotNo: (qty: number) => string }) => {
-  let receipt: { id: string; receiptNo: string } | null = null
+  const receipts = new Map<string, { id: string; receiptNo: string }>()
+  const receiptFor = async (customerId: string | null) => {
+    const key = customerId ?? 'OWN'
+    const have = receipts.get(key)
+    if (have) return have
+    const [r] = await tx.insert(itemReceipts).values({
+      receiptNo: await generateNumber('ITEM_RECEIPT', tx),
+      source: customerId ? 'CUSTOMER' : 'VENDOR', vendorId: customerId ? null : g.vendorId, customerId,
+      challanNo: g.grnNo, challanDate: new Date(), vehicleNo: g.vehicleNo ?? null, notes: g.note, createdBy: g.userId,
+    }).returning({ id: itemReceipts.id, receiptNo: itemReceipts.receiptNo })
+    receipts.set(key, r)
+    return r
+  }
   return async (l: { itemId: string; qtyReceived: number; qtyAccepted: number; qtyRejected: number; rejectionReason?: string | null; storageLocation?: string | null; supplierLotNo?: string | null }) => {
-    if (!receipt) {
-      const [r] = await tx.insert(itemReceipts).values({
-        receiptNo: await generateNumber('ITEM_RECEIPT', tx), source: 'VENDOR', vendorId: g.vendorId,
-        challanNo: g.grnNo, challanDate: new Date(), vehicleNo: g.vehicleNo ?? null, notes: g.note, createdBy: g.userId,
-      }).returning({ id: itemReceipts.id, receiptNo: itemReceipts.receiptNo })
-      receipt = r
-    }
+    const [it] = await tx.select({ itemType: items.itemType, customerId: items.customerId }).from(items).where(eq(items.id, l.itemId)).limit(1)
+    const customerId = it?.itemType === 'JOB_WORK' ? it.customerId ?? g.vendorId : null
+    const ownerType = customerId ? 'CUSTOMER' as const : 'OWN' as const
+    const receipt = await receiptFor(customerId)
     let lotId: string | null = null
     if (l.qtyAccepted > 0) {
       const [lot] = await tx.insert(itemLots).values({
-        lotNo: g.nextLotNo(l.qtyAccepted), itemId: l.itemId, ownerType: 'OWN', customerId: null,
+        lotNo: g.nextLotNo(l.qtyAccepted), itemId: l.itemId, ownerType, customerId,
         receiptId: receipt.id, qtyReceived: String(l.qtyAccepted), qtyAvailable: String(l.qtyAccepted),
         storageLocation: l.storageLocation ?? null, supplierLotNo: l.supplierLotNo ?? null, status: 'AVAILABLE',
       }).returning({ id: itemLots.id })
       lotId = lot.id
       await recordItemMovement(tx, {
-        itemId: l.itemId, lotId: lot.id, ownerType: 'OWN', customerId: null,
+        itemId: l.itemId, lotId: lot.id, ownerType, customerId,
         txnType: 'RECEIPT', qty: l.qtyAccepted, referenceType: 'ITEM_RECEIPT', referenceId: receipt.id, referenceNo: receipt.receiptNo,
         challanNo: g.challanNo ?? g.grnNo,
         notes: `${g.note}${l.qtyRejected > 0 ? ` · ${l.qtyRejected} rejected: ${l.rejectionReason}` : ''}`,
