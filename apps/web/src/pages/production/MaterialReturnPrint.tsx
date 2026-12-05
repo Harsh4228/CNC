@@ -8,6 +8,7 @@ import { GstDocumentPrint, printDate } from '@/components/shared/GstDocumentPrin
 import { productionApi, type MaterialReturnRow } from '@/lib/api'
 
 type Challan = MaterialReturnRow & {
+  itemType: string | null
   customerGstin: string | null; customerAddress: string | null
   inwardChallans: { challanNo: string; challanDate: string; lotNo: string }[]
   salesOrder: { soNo: string; poNo: string | null } | null
@@ -28,13 +29,14 @@ export default function MaterialReturnPrint() {
   const unit = /^pcs?$/i.test(c.unit ?? '') ? 'NOS' : (c.unit ?? 'NOS').toUpperCase()
   return (
     <GstDocumentPrint
-      title="Delivery Challan — Return of Material"
+      // The customer's own material goes back (job work); our own goods go out as they are (billed on the invoice)
+      title={c.itemType === 'JOB_WORK' ? 'Delivery Challan — Return of Material' : 'Delivery Challan — Goods as they are'}
       number={c.returnNo}
       date={c.returnDate}
       seller={c.company}
       party={{ label: 'Consignee (owner of the goods)', name: c.customerName, gstin: c.customerGstin, address: c.customerAddress }}
       refs={[
-        { label: 'Purpose', value: 'Return of the customer\'s own material' },
+        { label: 'Purpose', value: c.itemType === 'JOB_WORK' ? 'Return of the customer\'s own material' : 'Goods sent as they are (work stopped)' },
         { label: 'Your challan', value: c.inwardChallans.map((i) => `${i.challanNo} dt ${printDate(i.challanDate)}`).join(', ') || null },
         { label: 'Your order', value: c.salesOrder ? [c.salesOrder.poNo, c.salesOrder.soNo].filter(Boolean).join(' / ') : null },
         { label: 'Work order', value: c.woNo },
@@ -47,7 +49,7 @@ export default function MaterialReturnPrint() {
         rate: rate > 0 ? rate : null, amount: rate > 0 ? Math.round(rate * l.qty * 100) / 100 : null,
       }))}
       remarks={<>
-        <p>Your goods returned to you as they are (not a supply). Reason: {c.reason}</p>
+        <p>{c.itemType === 'JOB_WORK' ? 'Your goods returned to you as they are (not a supply).' : 'Goods sent in their present state; the work done is billed on our tax invoice.'} Reason: {c.reason}</p>
         {c.notes && <p className="whitespace-pre-line">{c.notes}</p>}
         <p className="pt-1 font-semibold">Original — consignee · Duplicate — transporter · Triplicate — consigner</p>
       </>}

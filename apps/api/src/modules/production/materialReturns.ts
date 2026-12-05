@@ -362,7 +362,7 @@ const listColumns = {
   reason: materialReturns.reason, vehicleNo: materialReturns.vehicleNo, transporter: materialReturns.transporter, notes: materialReturns.notes,
   valuePerPiece: materialReturns.valuePerPiece, woId: materialReturns.woId, itemLotId: materialReturns.itemLotId,
   customerId: materialReturns.customerId, customerName: vendors.name, itemId: materialReturns.itemId, itemCode: items.code, itemName: items.name,
-  unit: items.unit, hsnCode: items.hsnCode, woNo: workOrders.woNo, lotNo: itemLots.lotNo, createdAt: materialReturns.createdAt,
+  unit: items.unit, hsnCode: items.hsnCode, itemType: items.itemType, woNo: workOrders.woNo, lotNo: itemLots.lotNo, createdAt: materialReturns.createdAt,
   receiptLineId: materialReturns.receiptLineId,
   /** The bill for the work done, when made and not cancelled */
   invoiceId: sql<string | null>`(select i.id from invoices i where i.id = ${materialReturns.invoiceId} and i.status <> 'CANCELLED')`,

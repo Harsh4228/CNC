@@ -112,6 +112,7 @@ exports[`routes of every module stay the same 1`] = `
     "POST /invoices  handlers=3",
     "GET /job-work/ready  handlers=3",
     "POST /job-work/orders  handlers=3",
+    "GET /invoices/from-return/:id/cost  handlers=3",
     "POST /invoices/from-return/:id  handlers=3",
     "GET /invoices  handlers=3",
     "POST /invoices/payments  handlers=3",

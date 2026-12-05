@@ -76,8 +76,8 @@ export function ReturnToCustomerDialog({ open, woId, woNo, onClose }: { open: bo
   })
 
   return (
-    <Modal open={open} onOpenChange={(o) => { if (!o) onClose() }} size="lg" title={`Return to customer — ${woNo}`}
-      description="The customer takes pieces back as they are. Pick how many from each stage; a return challan goes with them and the pieces leave production."
+    <Modal open={open} onOpenChange={(o) => { if (!o) onClose() }} size="lg" title={`Send to customer as it is — ${woNo}`}
+      description="The batch stops and the pieces go to the customer in the state they are in now. Pick how many from each stage; a challan goes with them and the pieces leave production. Then bill the work done on the challan (cost so far + margin)."
       footer={<>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
         <Button onClick={() => save.mutate()} disabled={save.isPending || total < 1 || !!over || head.reason.trim().length < 3 || (!data?.customer && !head.customerId)}>
@@ -150,15 +150,28 @@ export function ReturnChallansList({ woId, itemLotId }: { woId?: string; itemLot
   )
 }
 
-/** One invoice for the work done on pieces returned part-way: a rate per stage (blank = not billed) */
+/**
+ * One invoice for the work done on pieces sent as they are: per stage the actual cost so far (time booked × machine
+ * rate for every operation done, + our own material) and the company margin fill the rate; it can be changed.
+ */
 function BillReturnDialog({ ret, onClose }: { ret: MaterialReturnRow | null; onClose: () => void }) {
   const qc = useQueryClient()
   const [rates, setRates] = useState<Record<string, string>>({})
-  useEffect(() => { setRates({}) }, [ret])
+  const [margin, setMargin] = useState<string | null>(null)
+  useEffect(() => { setRates({}); setMargin(null) }, [ret])
+  const { data: cost, isLoading } = useQuery({ queryKey: ['return-cost', ret?.id], queryFn: () => dispatchApi.getReturnCost(ret!.id), enabled: !!ret })
+  const marginPct = margin === null ? cost?.marginPct ?? 0 : Number(margin) || 0
   const lines = ret?.lines ?? []
-  const total = lines.reduce((s, l) => s + l.qty * (Number(rates[l.stage]) || 0), 0)
+  const costOf = (stage: string) => cost?.lines.find((c) => c.stage === stage)
+  const suggested = (stage: string) => {
+    const c = costOf(stage)
+    return c && c.costPerPiece > 0 ? Math.round(c.costPerPiece * (1 + marginPct / 100) * 100) / 100 : 0
+  }
+  const rateOf = (stage: string) => rates[stage] ?? (suggested(stage) ? String(suggested(stage)) : '')
+  const total = lines.reduce((s, l) => s + l.qty * (Number(rateOf(l.stage)) || 0), 0)
+  const money = (v: number) => `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
   const bill = useMutation({
-    mutationFn: () => dispatchApi.billReturn(ret!.id, { rates: lines.map((l) => ({ stage: l.stage, unitPrice: Number(rates[l.stage]) || 0 })).filter((x) => x.unitPrice > 0) }),
+    mutationFn: () => dispatchApi.billReturn(ret!.id, { rates: lines.map((l) => ({ stage: l.stage, unitPrice: Number(rateOf(l.stage)) || 0 })).filter((x) => x.unitPrice > 0) }),
     onSuccess: (inv) => {
       toast({ title: `Invoice ${inv.invNo} made (draft)`, description: 'Check it and send it from Dispatch → Invoices.' })
       for (const k of ['material-returns', 'invoices']) void qc.invalidateQueries({ queryKey: [k] })
@@ -167,23 +180,47 @@ function BillReturnDialog({ ret, onClose }: { ret: MaterialReturnRow | null; onC
     onError: (e) => toast({ title: 'Could not make the invoice', description: errMsg(e), variant: 'destructive' }),
   })
   return (
-    <Modal open={!!ret} onOpenChange={(o) => { if (!o) onClose() }} title={`Bill the work done — ${ret?.returnNo ?? ''}`}
-      description="The customer took these pieces back part-way. Give the rate per piece for the work done on each stage; leave a line blank to not bill it. GST is added at the company rate."
+    <Modal open={!!ret} onOpenChange={(o) => { if (!o) onClose() }} size="lg" title={`Bill the work done — ${ret?.returnNo ?? ''}`}
+      description="The rate per piece is filled from what the work really cost so far (time booked on each operation × the machine rate, plus our own material) and your margin. Change any rate; leave one blank to not bill it. GST is added at the company rate."
       footer={<>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button onClick={() => bill.mutate()} disabled={bill.isPending || total <= 0}><Receipt className="mr-2 h-4 w-4" />{bill.isPending ? 'Making…' : `Make invoice (₹${total.toLocaleString('en-IN', { maximumFractionDigits: 2 })} + GST)`}</Button>
+        <Button onClick={() => bill.mutate()} disabled={bill.isPending || total <= 0}><Receipt className="mr-2 h-4 w-4" />{bill.isPending ? 'Making…' : `Make invoice (${money(total)} + GST)`}</Button>
       </>}>
-      <div className="divide-y rounded-md border">
-        {lines.map((l) => (
-          <div key={l.stage} className="flex flex-wrap items-center gap-3 px-3 py-2">
-            <div className="min-w-0 flex-1"><p className="text-sm font-medium">{l.stage}</p><p className="text-xs text-muted-foreground">{l.qty} pcs</p></div>
-            <span className="text-sm text-muted-foreground">₹</span>
-            <Input type="number" min={0} step="0.01" placeholder="Rate / pc" aria-label={`Rate for ${l.stage}`} className="h-9 w-28"
-              value={rates[l.stage] ?? ''} onChange={(e) => setRates((r) => ({ ...r, [l.stage]: e.target.value }))} />
-            <span className="w-24 text-right text-sm font-semibold tabular-nums">₹{(l.qty * (Number(rates[l.stage]) || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+      {isLoading ? <MachineLoader label="Working out the cost…" size="sm" /> : (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <FormField label="Margin on cost %" hint="Company default from costing settings">
+              <Input type="number" min={0} max={500} step="0.5" className="h-9 w-28" value={margin ?? String(cost?.marginPct ?? 0)}
+                onChange={(e) => { setMargin(e.target.value); setRates({}) }} />
+            </FormField>
+            {cost?.material && <p className="text-xs text-muted-foreground">Our material {cost.material.code ?? ''}: {cost.material.kgPerPiece} kg × ₹{cost.material.ratePerKg}/kg = <b>{money(cost.material.perPiece)}</b> per piece</p>}
           </div>
-        ))}
-      </div>
+          <div className="divide-y rounded-md border">
+            {lines.map((l) => {
+              const c = costOf(l.stage)
+              return (
+                <div key={l.stage} className="space-y-1 px-3 py-2">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="min-w-0 flex-1"><p className="text-sm font-medium">{l.stage}</p><p className="text-xs text-muted-foreground">{l.qty} pcs</p></div>
+                    <span className="text-sm text-muted-foreground">₹</span>
+                    <Input type="number" min={0} step="0.01" placeholder="Rate / pc" aria-label={`Rate for ${l.stage}`} className="h-9 w-28"
+                      value={rateOf(l.stage)} onChange={(e) => setRates((r) => ({ ...r, [l.stage]: e.target.value }))} />
+                    <span className="w-28 text-right text-sm font-semibold tabular-nums">{money(l.qty * (Number(rateOf(l.stage)) || 0))}</span>
+                  </div>
+                  {c && (c.breakdown.length > 0 || c.materialPerPiece > 0) && (
+                    <p className="text-xs text-muted-foreground">
+                      Cost so far per piece: {[...c.breakdown.filter((b) => b.perPiece).map((b) => `Op ${b.seq} ${b.name} ${money(b.perPiece ?? 0)}`), ...(c.materialPerPiece ? [`material ${money(c.materialPerPiece)}`] : [])].join(' + ') || '—'}
+                      {' '}= <b className="text-foreground">{money(c.costPerPiece)}</b>{marginPct ? <> → with {marginPct}% margin <b className="text-foreground">{money(suggested(l.stage))}</b></> : null}
+                    </p>
+                  )}
+                  {c && c.missing.length > 0 && <p className="text-xs text-amber-700">Not in the cost: {c.missing.join(', ')} — add it to the rate yourself.</p>}
+                  {c && !c.breakdown.length && !c.materialPerPiece && <p className="text-xs text-muted-foreground">No work was done on these pieces.</p>}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
     </Modal>
   )
 }

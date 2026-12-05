@@ -116,7 +116,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
             {canEdit && wo.status === 'PLANNED' && <Button onClick={() => setConfirm('release')}><Play className="mr-2 h-4 w-4" />Release</Button>}
             {wo.status !== 'CANCELLED' && <Button variant="outline" onClick={() => setSheetsOpen(true)}><FileDown className="mr-2 h-4 w-4" />Quality reports</Button>}
             {canEdit && canFg && <Button variant="outline" onClick={() => setFgOpen(true)}><PackageCheck className="mr-2 h-4 w-4" />Move to finished goods ({fg?.available})</Button>}
-            {canEdit && canReturn && <Button variant="outline" onClick={() => setReturnOpen(true)}><Undo2 className="mr-2 h-4 w-4" />Return to customer</Button>}
+            {canEdit && canReturn && <Button variant="outline" onClick={() => setReturnOpen(true)}><Undo2 className="mr-2 h-4 w-4" />Send to customer as it is</Button>}
             {canEdit && canHold && <Button variant="outline" onClick={() => setConfirm('hold')}><Pause className="mr-2 h-4 w-4" />Hold</Button>}
             {canEdit && wo.status === 'ON_HOLD' && <Button onClick={() => setConfirm('resume')}><Play className="mr-2 h-4 w-4" />Resume</Button>}
             {canEdit && canCancel && <Button variant="destructive" onClick={() => setCancelOpen(true)}><X className="mr-2 h-4 w-4" />Cancel</Button>}

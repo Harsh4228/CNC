@@ -39,6 +39,7 @@ export const dispatchApi = {
   createJobWorkOrder: (data: { customerId: string; customerPoNo?: string; lines: { itemId: string; qty: number; unitPrice: number }[] }): Promise<{ id: string; soNo: string }> =>
     api.post('/dispatch/job-work/orders', data).then((r) => r.data),
   /** The bill for the work done on pieces returned part-way (return challan) */
+  getReturnCost: (returnId: string): Promise<ReturnCost> => api.get(`/dispatch/invoices/from-return/${returnId}/cost`).then((r) => r.data),
   billReturn: (returnId: string, data: { rates: { stage: string; unitPrice: number }[]; taxPct?: number; invoiceDate?: string; notes?: string }): Promise<{ id: string; invNo: string }> =>
     api.post(`/dispatch/invoices/from-return/${returnId}`, data).then((r) => r.data),
   createInvoice: (data: unknown) =>
@@ -118,4 +119,12 @@ export const financeApi = {
   updateShopCost: (id: string, data: unknown) => api.put(`/finance/shop-costs/${id}`, data).then((r) => r.data),
   deleteShopCost: (id: string) => api.delete(`/finance/shop-costs/${id}`).then((r) => r.data),
   updateShopCalendar: (data: unknown) => api.put('/finance/shop-costs/calendar', data).then((r) => r.data),
+}
+
+/** What the pieces of a return challan cost so far, per stage (actual time × machine rate, + our own material) */
+export interface ReturnCost {
+  returnNo: string
+  marginPct: number
+  material: { code: string | null; kgPerPiece: number; ratePerKg: number; perPiece: number } | null
+  lines: { stage: string; qty: number; breakdown: { seq: number; name: string; perPiece: number | null; outside: boolean }[]; machiningPerPiece: number; materialPerPiece: number; costPerPiece: number; missing: string[] }[]
 }

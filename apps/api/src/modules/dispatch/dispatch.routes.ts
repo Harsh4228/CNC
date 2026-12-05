@@ -16,7 +16,7 @@ import { invoiceController as invoice } from './controllers/invoice.controller'
 import { creditNoteController as creditNote } from './controllers/creditNote.controller'
 import { customerReturnController as customerReturn } from './controllers/customerReturn.controller'
 import { einvoiceController as einvoice } from './controllers/einvoice.controller'
-import { billReturn, createJobWorkOrder, jobWorkReady } from './jobWorkBilling'
+import { billReturn, createJobWorkOrder, jobWorkReady, returnCost } from './jobWorkBilling'
 import { success } from '@/utils/response'
 
 const router = Router()
@@ -58,6 +58,9 @@ router.post('/job-work/orders', DISPATCH_WRITE, validate({ body: createJobWorkOr
   createJobWorkOrder(req.body, req.user?.userId ?? null).then(r => success(res, r, `Order ${r.soNo} made — dispatch against it now`, 201)).catch(next)
 })
 // The bill for the work done on pieces returned part-way (return challan)
+router.get('/invoices/from-return/:id/cost', FINANCE, validate({ params: idParams }), (req, res, next) => {
+  returnCost(req.params.id).then(r => success(res, r)).catch(next)
+})
 router.post('/invoices/from-return/:id', FINANCE_WRITE, validate({ params: idParams, body: billReturnSchema }), (req, res, next) => {
   billReturn(req.params.id, req.body, req.user?.userId ?? null).then(r => success(res, r, `Invoice ${r.invNo} made (draft)`, 201)).catch(next)
 })

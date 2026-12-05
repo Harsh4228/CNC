@@ -9,7 +9,9 @@
 //   pieces already left on the return challan, so its quantity counts as delivered).
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { items, invoiceItems, invoices, materialReturnLines, materialReturns, salesOrders, soItems, vendors, workOrders } from '@/db/schema'
+import { items, invoiceItems, invoices, jobCards, materialReturnLines, materialReturns, materials, salesOrders, soItems, vendors, workOrders } from '@/db/schema'
+import { workOrderTimeAnalysis } from '@/modules/shopfloor/pieceTracking'
+import { getCostingSettings } from '@/services/costingSettings'
 import { AppError } from '@/middleware/errorHandler'
 import { generateNumber } from '@/utils/numberSequence'
 import { getHsnDefaults, hsnFor } from '@/services/hsnDefaults'
@@ -154,4 +156,50 @@ export const billReturn = async (returnId: string, input: { rates: { stage: stri
     await syncSalesOrderStatus(tx, soId)
     return invoice
   })
+}
+
+/**
+ * GET /dispatch/invoices/from-return/:id/cost — what the pieces of a return challan really cost so far, per stage:
+ * the actual cost per piece of every operation done up to that stage (time booked on the shop floor × the machine
+ * type's hourly rate, setup spread over the pieces done there) plus, for our own material, the raw material per
+ * piece. The company's default margin comes along so the bill can be cost + margin.
+ */
+export const returnCost = async (returnId: string) => {
+  const [r] = await db.select({
+    id: materialReturns.id, returnNo: materialReturns.returnNo, woId: materialReturns.woId, itemType: items.itemType,
+    inputKg: items.stockWeightKg, materialRate: materials.unitCost, materialCode: materials.code,
+  }).from(materialReturns).innerJoin(items, eq(materialReturns.itemId, items.id)).leftJoin(materials, eq(items.rawMaterialId, materials.id))
+    .where(eq(materialReturns.id, returnId)).limit(1)
+  if (!r) throw new AppError('Return challan not found', 404)
+  if (!r.woId) throw new AppError(`${r.returnNo} sent back material we never worked on — there is no cost to bill`, 422)
+  const lines = await db.select({ stage: materialReturnLines.stage, qty: materialReturnLines.qty, jobCardId: materialReturnLines.jobCardId, seq: jobCards.sequence })
+    .from(materialReturnLines).leftJoin(jobCards, eq(materialReturnLines.jobCardId, jobCards.id)).where(eq(materialReturnLines.returnId, returnId))
+  const analysis = await workOrderTimeAnalysis(r.woId)
+  const ops = analysis.operations as { id: string; sequence: number; operationName: string | null; jcNo: string; external?: boolean; skippedAt?: unknown; actualCostPerPiece?: number | null; piecesDone?: number }[]
+  // Our own material is part of what the pieces cost; the customer's is not
+  const own = r.itemType !== 'JOB_WORK'
+  const materialPerPiece = own && Number(r.inputKg) > 0 && Number(r.materialRate) > 0 ? round(Number(r.inputKg) * Number(r.materialRate)) : 0
+  const settings = await getCostingSettings()
+  return {
+    returnNo: r.returnNo,
+    marginPct: settings.defaultMarginPercent,
+    material: own ? { code: r.materialCode, kgPerPiece: Number(r.inputKg) || 0, ratePerKg: Number(r.materialRate) || 0, perPiece: materialPerPiece } : null,
+    lines: lines.map((l) => {
+      // Rejected / not started pieces: nothing done on them (jobCardId null) — only the material, when ours
+      // Operations up to the stage that pieces really went through (a skipped one has none)
+      const done = l.seq === null ? [] : ops.filter(o => o.sequence <= (l.seq as number) && (o.external || (o.piecesDone ?? 0) > 0))
+      const breakdown = done.map(o => ({
+        seq: o.sequence, name: o.operationName ?? o.jcNo,
+        perPiece: o.external ? null : o.actualCostPerPiece ?? null,
+        outside: !!o.external,
+      }))
+      const machining = round(breakdown.reduce((s, b) => s + (b.perPiece ?? 0), 0))
+      return {
+        stage: l.stage, qty: Number(l.qty), breakdown, machiningPerPiece: machining, materialPerPiece,
+        costPerPiece: round(machining + materialPerPiece),
+        // Operations with no time booked (or done outside) are not in the cost — said on the screen
+        missing: breakdown.filter(b => !b.perPiece).map(b => b.outside ? `${b.name} (outside work)` : `${b.name} (no time booked)`),
+      }
+    }),
+  }
 }
