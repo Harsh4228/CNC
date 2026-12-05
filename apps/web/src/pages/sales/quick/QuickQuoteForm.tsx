@@ -188,7 +188,13 @@ export default function QuickQuoteForm() {
                   {steps.map((st, i) => {
                     const named = steps.filter((x, j) => j <= i && x.name.trim()).length
                     const line = st.name.trim() ? priced?.lines.find((l) => l.sequence === named) : undefined
-                    const worked = line && !line.priceTyped ? line.timeCost : undefined
+                    // Worked out at once from the machine's hour rate × the time (the server's figure when the rate is hidden)
+                    const mc = machines.find((x) => x.id === st.machineId)
+                    const rate = st.machineId ? mc?.rate ?? null : setup?.labourRate ?? null
+                    const auto = rate && Number(st.timeMin) > 0
+                      ? Math.round(Number(st.timeMin) * rate / 60 * 100) / 100
+                      : line && !line.priceTyped ? line.timeCost : undefined
+                    const typed = st.machinePrice !== ''
                     return (
                       <tr key={i} className="align-top">
                         <td className="py-2 pt-4 font-semibold text-muted-foreground">{i + 1}</td>
@@ -204,13 +210,17 @@ export default function QuickQuoteForm() {
                         </td>
                         <td className="py-2 pr-2"><Input type="number" min={0} step="any" value={st.timeMin} onChange={(e) => setStep(i, 'timeMin', e.target.value)} aria-label={`Time per piece, setup ${i + 1}`} /></td>
                         <td className="py-2 pr-2">
-                          <Input type="number" min={0} step="0.01" value={st.machinePrice} onChange={(e) => setStep(i, 'machinePrice', e.target.value)}
-                            placeholder={worked !== undefined ? String(worked) : 'auto'} aria-label={`Machine price per piece, setup ${i + 1}`}
-                            className={cn(st.machinePrice !== '' && 'border-amber-400')} />
+                          {/* Filled from the machine by itself; typing a different amount uses that instead */}
+                          <Input type="number" min={0} step="0.01" value={typed ? st.machinePrice : auto !== undefined ? String(auto) : ''}
+                            onChange={(e) => setStep(i, 'machinePrice', e.target.value === String(auto) ? '' : e.target.value)}
+                            placeholder={st.machineId && !rate ? 'type ₹' : ''} aria-label={`Machine price per piece, setup ${i + 1}`}
+                            className={cn('font-semibold', typed ? 'border-amber-400' : 'bg-emerald-50 dark:bg-emerald-950/30')} />
                           <p className="mt-0.5 text-[11px] text-muted-foreground">
-                            {st.machinePrice !== ''
-                              ? <button type="button" className="text-primary underline" onClick={() => setStep(i, 'machinePrice', '')}>typed — use the rate</button>
-                              : seeCost && line?.rate ? `${line.pieceMin} min × ₹${line.rate}/h` : line?.missingRate ? <span className="text-destructive">no hour rate — type the price</span> : 'from the machine rate'}
+                            {typed
+                              ? <button type="button" className="text-primary underline" onClick={() => setStep(i, 'machinePrice', '')}>typed — use the machine rate</button>
+                              : rate && Number(st.timeMin) > 0 ? <span className="text-emerald-700">auto: {st.timeMin} min × ₹{rate}/h</span>
+                              : st.machineId && !rate && seeCost ? <span className="text-destructive">machine has no hour rate — type the price</span>
+                              : 'auto from the machine'}
                           </p>
                         </td>
                         <td className="py-2 pr-2"><Input type="number" min={0} step="0.01" value={st.otherCost} onChange={(e) => setStep(i, 'otherCost', e.target.value)} aria-label={`Other cost per piece, setup ${i + 1}`} /></td>
