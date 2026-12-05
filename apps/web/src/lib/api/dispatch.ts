@@ -33,6 +33,14 @@ export const dispatchApi = {
     api.get('/dispatch/invoices', { params }).then((r) => r.data),
   getInvoice: (id: string) =>
     api.get(`/dispatch/invoices/${id}`).then((r) => r.data),
+  /** Job work with no sales order: the customer's finished goods waiting without an order, per item */
+  getJobWorkReady: (customerId: string): Promise<{ itemId: string; code: string; name: string; unit: string | null; qty: number; lastRate: number | null; inwardChallans: string | null }[]> =>
+    api.get('/dispatch/job-work/ready', { params: { customerId } }).then((r) => r.data),
+  createJobWorkOrder: (data: { customerId: string; customerPoNo?: string; lines: { itemId: string; qty: number; unitPrice: number }[] }): Promise<{ id: string; soNo: string }> =>
+    api.post('/dispatch/job-work/orders', data).then((r) => r.data),
+  /** The bill for the work done on pieces returned part-way (return challan) */
+  billReturn: (returnId: string, data: { rates: { stage: string; unitPrice: number }[]; taxPct?: number; invoiceDate?: string; notes?: string }): Promise<{ id: string; invNo: string }> =>
+    api.post(`/dispatch/invoices/from-return/${returnId}`, data).then((r) => r.data),
   createInvoice: (data: unknown) =>
     api.post('/dispatch/invoices', data).then((r) => r.data),
   updateInvoice: (id: string, data: unknown) =>

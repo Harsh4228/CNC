@@ -18,7 +18,7 @@ import { materialRequestController as mreq } from './controllers/materialRequest
 import { itemStockController as itemStock } from './controllers/itemStock.controller'
 import { itemLotCertificate, materialLotCertificate } from './lotCertificates'
 import { uploadFile } from '@/middleware/upload'
-import { receiveItemsSchema, issueItemSchema, returnItemSchema, adjustItemLotSchema, itemLotListQuery, itemReceiptListQuery, itemLedgerQuery } from './itemStock.validation'
+import { receiveItemsSchema, issueItemSchema, returnItemSchema, adjustItemLotSchema, holdItemLotSchema, itemLotListQuery, itemReceiptListQuery, itemLedgerQuery } from './itemStock.validation'
 
 const router = Router()
 
@@ -71,6 +71,13 @@ router.get('/item-receipts/:id', staff, validate({ params: idParams }), itemStoc
 router.post('/item-receipts', storeKeepers, validate({ body: receiveItemsSchema }), itemStock.receive)
 router.get('/item-lots', staff, validate({ query: itemLotListQuery }), itemStock.listLots)
 router.get('/item-lots/by-item', staff, validate({ query: itemLotListQuery }), itemStock.byItem)
+// Customers' material lying with us long (180 / 365 days)
+router.get('/item-lots/ageing', staff, validate({ query: z.object({}).passthrough() }), itemStock.ageing)
+// Hold a lot (QC, waiting for the customer…) and release it
+router.post('/item-lots/:id/hold', storeKeepers, validate({ params: idParams, body: holdItemLotSchema }), itemStock.holdLot)
+router.post('/item-lots/:id/release', storeKeepers, validate({ params: idParams }), itemStock.releaseLot)
+// Pieces rejected on arrival back to the customer (return challan)
+router.post('/item-receipt-lines/:id/return-rejected', storeKeepers, validate({ params: idParams, body: returnFromLotBody }), materialReturnController.fromInwardRejects)
 router.post('/item-issues', storeKeepers, validate({ body: issueItemSchema }), itemStock.issue)
 router.post('/item-issues/return', storeKeepers, validate({ body: returnItemSchema }), itemStock.returnToStore)
 // The customer's stock, never issued, back to the customer (return challan)

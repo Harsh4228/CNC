@@ -2,7 +2,7 @@
 import { Request, Response, NextFunction } from 'express'
 import { success } from '@/utils/response'
 import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
-import { getReturn, listReturns, returnFromLot, returnFromWorkOrder, workOrderReturnStages } from '../materialReturns'
+import { getReturn, listReturns, returnFromLot, returnFromWorkOrder, returnInwardRejects, workOrderReturnStages } from '../materialReturns'
 
 type Handler = (req: Request, res: Response) => Promise<unknown>
 const wrap = (fn: Handler) => (req: Request, res: Response, next: NextFunction) => { fn(req, res).catch(next) }
@@ -19,6 +19,11 @@ export const materialReturnController = {
   fromLot: wrap(async (req, res) => {
     const r = await returnFromLot(req.params.id, req.body, req.user!.userId)
     success(res, r, `${r.qty} from ${r.lotNo} go back on ${r.returnNo}`, 201)
+  }),
+  /** POST /item-receipt-lines/:id/return-rejected (stores) — pieces rejected on arrival */
+  fromInwardRejects: wrap(async (req, res) => {
+    const r = await returnInwardRejects(req.params.id, req.body, req.user!.userId)
+    success(res, r, `${r.qty} rejected pieces go back on ${r.returnNo}`, 201)
   }),
   list: wrap(async (req, res) => success(res, await listReturns(req.query as never))),
   get: wrap(async (req, res) => success(res, { ...(await getReturn(req.params.id)), company: await companyDetails() })),

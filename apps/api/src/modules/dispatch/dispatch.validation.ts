@@ -184,3 +184,21 @@ export const saveIrnSchema = z.object({
   ewbValidUntil: optDate,
 }).refine(v => !!v.response || !!v.irn, { message: 'Paste the portal answer or enter the IRN', path: ['response'] })
 export type SaveIrn = z.infer<typeof saveIrnSchema>
+
+// ── Job work without a sales order / billing pieces returned part-way ───────────
+export const jobWorkReadyQuery = z.object({ customerId: uuid })
+export const createJobWorkOrderSchema = z.object({
+  customerId: uuid,
+  customerPoNo: optText(100),
+  lines: z.array(z.object({
+    itemId: uuid,
+    qty: z.coerce.number().positive().max(10_000_000),
+    unitPrice: z.coerce.number().min(0).max(100_000_000),
+  })).min(1).max(200).refine(l => new Set(l.map(x => x.itemId)).size === l.length, 'Each item once'),
+})
+export const billReturnSchema = z.object({
+  rates: z.array(z.object({ stage: z.string().min(1).max(255), unitPrice: z.coerce.number().min(0).max(100_000_000) })).min(1).max(50),
+  taxPct: optPct,
+  invoiceDate: optDate,
+  notes: optText(5000),
+})

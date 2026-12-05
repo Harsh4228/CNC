@@ -8,6 +8,7 @@ import {
   recordPaymentSchema, recordPaymentWithInvoiceSchema,
   creditNoteListQuery, creditNoteInvoiceQuery, createCreditNoteSchema, cancelNoteSchema,
   customerReturnListQuery, returnDispatchQuery, createCustomerReturnSchema, decideCustomerReturnSchema, saveIrnSchema,
+  jobWorkReadyQuery, createJobWorkOrderSchema, billReturnSchema,
 } from './dispatch.validation'
 import { finishedGoodsController as fg } from './controllers/finishedGoods.controller'
 import { dispatchNoteController as dispatchNote } from './controllers/dispatchNote.controller'
@@ -15,6 +16,8 @@ import { invoiceController as invoice } from './controllers/invoice.controller'
 import { creditNoteController as creditNote } from './controllers/creditNote.controller'
 import { customerReturnController as customerReturn } from './controllers/customerReturn.controller'
 import { einvoiceController as einvoice } from './controllers/einvoice.controller'
+import { billReturn, createJobWorkOrder, jobWorkReady } from './jobWorkBilling'
+import { success } from '@/utils/response'
 
 const router = Router()
 
@@ -47,6 +50,17 @@ for (const base of ['/dispatch-notes', '/notes']) {
 
 // INVOICES
 router.post('/invoices', FINANCE_WRITE, validate({ body: createInvoiceSchema }), invoice.create)
+// Job work with no sales order: make the order from the customer's finished goods, then dispatch as usual
+router.get('/job-work/ready', DISPATCH_READ, validate({ query: jobWorkReadyQuery }), (req, res, next) => {
+  jobWorkReady(String(req.query.customerId)).then(r => success(res, r)).catch(next)
+})
+router.post('/job-work/orders', DISPATCH_WRITE, validate({ body: createJobWorkOrderSchema }), (req, res, next) => {
+  createJobWorkOrder(req.body, req.user?.userId ?? null).then(r => success(res, r, `Order ${r.soNo} made — dispatch against it now`, 201)).catch(next)
+})
+// The bill for the work done on pieces returned part-way (return challan)
+router.post('/invoices/from-return/:id', FINANCE_WRITE, validate({ params: idParams, body: billReturnSchema }), (req, res, next) => {
+  billReturn(req.params.id, req.body, req.user?.userId ?? null).then(r => success(res, r, `Invoice ${r.invNo} made (draft)`, 201)).catch(next)
+})
 router.get('/invoices', FINANCE, validate({ query: invoiceListQuery }), invoice.list)
 router.post('/invoices/payments', FINANCE_WRITE, validate({ body: recordPaymentWithInvoiceSchema }), invoice.recordPayment)
 router.get('/invoices/:id', FINANCE, validate({ params: idParams }), invoice.get)

@@ -3,7 +3,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { ColumnDef } from '@tanstack/react-table'
-import { Factory, PackageCheck, Send, Undo2 } from 'lucide-react'
+import { Factory, PackageCheck, Pause, Play, Send, Undo2 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
@@ -26,6 +26,8 @@ type Lot = {
   id: string; lotNo: string; itemId: string; itemCode: string; itemName: string; unit: string
   ownerType: 'OWN' | 'CUSTOMER'; customerName: string | null; qtyReceived: string; qtyAvailable: string
   status: string; storageLocation: string | null; supplierLotNo: string | null; certificateFile: string | null; receiptNo: string; challanNo: string; challanDate: string
+  /** On hold (QUARANTINE): why, since when; days since the sender's challan */
+  holdReason: string | null; heldAt: string | null; ageDays: number
   /** Issued from this lot to open work orders: which work order, which production lot, how many */
   inProduction: { woId: string; woNo: string; lotNo: string | null; status: string; qty: number }[]
   /** Every batch made from this lot (work orders it fed, finished ones too) */
@@ -44,6 +46,19 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
   const [making, setMaking] = useState<Lot | null>(null)
   /** A batch whose finished pieces are being moved to finished goods */
   const [moving, setMoving] = useState<NonNullable<Lot['batches']>[number] | null>(null)
+  /** A lot being put on hold (nothing is issued from it until released) */
+  const [holding, setHolding] = useState<Lot | null>(null)
+  const [holdReason, setHoldReason] = useState('')
+  const hold = useMutation({
+    mutationFn: () => storesApi.holdItemLot(holding!.id, holdReason.trim()),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['item-lots'] }); toast({ title: `${holding?.lotNo} is on hold`, description: 'Nothing is issued from it until you release it.' }); setHolding(null) },
+    onError: (e: unknown) => toast({ title: 'Could not hold the lot', description: apiMessage(e), variant: 'destructive' }),
+  })
+  const release = useMutation({
+    mutationFn: (l: Lot) => storesApi.releaseItemLot(l.id),
+    onSuccess: (_r, l) => { qc.invalidateQueries({ queryKey: ['item-lots'] }); toast({ title: `${l.lotNo} released` }) },
+    onError: (e: unknown) => toast({ title: 'Could not release the lot', description: apiMessage(e), variant: 'destructive' }),
+  })
   /** A customer's lot going back to the customer unworked (return challan) */
   const [returning, setReturning] = useState<Lot | null>(null)
   const [returnQty, setReturnQty] = useState('')
@@ -103,7 +118,23 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
   })
 
   const columns: ColumnDef<Lot>[] = [
-    { accessorKey: 'lotNo', header: 'Lot', cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() as string}</span> },
+    {
+      accessorKey: 'lotNo', header: 'Lot',
+      cell: ({ row: { original: r } }) => (
+        <div className="space-y-1">
+          <span className="font-mono text-xs">{r.lotNo}</span>
+          {r.status === 'QUARANTINE' && (
+            <p className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200" title={r.heldAt ? `Since ${formatDate(r.heldAt)}` : undefined}>
+              On hold{r.holdReason ? `: ${r.holdReason}` : ''}
+            </p>
+          )}
+          {/* The customer's material with us a long time (days since their challan) */}
+          {r.ownerType === 'CUSTOMER' && Number(r.qtyAvailable) > 0 && r.ageDays >= 180 && (
+            <p className={r.ageDays >= 365 ? 'text-xs font-semibold text-red-600' : 'text-xs font-semibold text-amber-700'}>{r.ageDays} days with us</p>
+          )}
+        </div>
+      ),
+    },
     {
       id: 'item', header: 'Item',
       cell: ({ row: { original: r } }) => (
@@ -185,8 +216,14 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
               <Factory className="mr-1 h-3 w-3" />Make work order
             </Button>
           ) : null}
+          {canCorrect && r.status === 'AVAILABLE' && Number(r.qtyAvailable) > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => { setHoldReason(''); setHolding(r) }}><Pause className="mr-1 h-3 w-3" />Hold</Button>
+          )}
+          {canCorrect && r.status === 'QUARANTINE' && (
+            <Button variant="outline" size="sm" disabled={release.isPending} onClick={() => release.mutate(r)}><Play className="mr-1 h-3 w-3" />Release</Button>
+          )}
           {canCorrect && r.ownerType === 'CUSTOMER' && (
-            <Button variant="outline" size="sm" disabled={r.status !== 'AVAILABLE' || Number(r.qtyAvailable) <= 0}
+            <Button variant="outline" size="sm" disabled={!['AVAILABLE', 'QUARANTINE'].includes(r.status) || Number(r.qtyAvailable) <= 0}
               onClick={() => { setReturnQty(''); setReturnHead(emptyReturnHeader()); setReturning(r) }}>
               <Undo2 className="mr-1 h-3 w-3" />Return to customer
             </Button>
@@ -220,6 +257,20 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
         searchPlaceholder="Search item or lot..."
       />
 
+      <Modal
+        open={!!holding}
+        onOpenChange={(o) => { if (!o) setHolding(null) }}
+        title={`Hold lot ${holding?.lotNo ?? ''}`}
+        description="Nothing is issued or made into a work order from it until you release it. It can still go back to the customer."
+        footer={<>
+          <Button variant="outline" onClick={() => setHolding(null)}>Cancel</Button>
+          <Button onClick={() => hold.mutate()} disabled={hold.isPending || holdReason.trim().length < 3}><Pause className="mr-2 h-4 w-4" />{hold.isPending ? 'Saving…' : 'Hold'}</Button>
+        </>}
+      >
+        <FormField label="Why is it held?" required>
+          <Input value={holdReason} maxLength={500} onChange={(e) => setHoldReason(e.target.value)} placeholder="e.g. QC check pending, waiting for customer approval" autoFocus />
+        </FormField>
+      </Modal>
       <Modal
         open={!!returning}
         onOpenChange={(o) => { if (!o) setReturning(null) }}

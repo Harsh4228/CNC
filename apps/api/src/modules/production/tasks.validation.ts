@@ -171,4 +171,4 @@ export const returnFromWorkOrderBody = z.object({
 })
 /** Customer's stock never issued, back from its store lot */
 export const returnFromLotBody = z.object({ ...returnHeader, qty: z.coerce.number().positive().max(1_000_000) })
-export const materialReturnsQuery = z.object({ woId: optUuid.optional(), itemLotId: optUuid.optional(), itemId: optUuid.optional(), customerId: optUuid.optional() })
+export const materialReturnsQuery = z.object({ woId: optUuid.optional(), itemLotId: optUuid.optional(), itemId: optUuid.optional(), customerId: optUuid.optional(), receiptLineId: optUuid.optional() })

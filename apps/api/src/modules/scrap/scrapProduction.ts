@@ -26,7 +26,7 @@ export const bookScrapForCompletedWorkOrder = async (tx: Tx, woId: string, userI
   const [wo] = await tx
     .select({
       id: workOrders.id, soId: workOrders.soId, itemId: workOrders.itemId, itemCode: items.code,
-      inputKg: items.stockWeightKg, finishKg: items.weightKg, rawMaterialId: items.rawMaterialId,
+      inputKg: items.stockWeightKg, finishKg: items.weightKg, rawMaterialId: items.rawMaterialId, itemType: items.itemType,
     })
     .from(workOrders).innerJoin(items, eq(workOrders.itemId, items.id)).where(eq(workOrders.id, woId)).limit(1)
   if (!wo) return { booked: false, reason: 'work order not found' }
@@ -47,7 +47,10 @@ export const bookScrapForCompletedWorkOrder = async (tx: Tx, woId: string, userI
   const [pc] = await tx
     .select({
       good: sql<number>`count(*) filter (where ${productionPieces.status} = 'OK')::int`,
-      rejected: sql<number>`count(*) filter (where ${productionPieces.status} in ('REJECTED', 'SCRAPPED'))::int`,
+      // Not our scrap: rejected pieces sent back to the customer, and on a job-work item (the customer's material) the
+      // pieces rejected for a material defect — they belong to the customer and go back to them
+      rejected: sql<number>`count(*) filter (where ${productionPieces.status} in ('REJECTED', 'SCRAPPED') and ${productionPieces.returnId} is null
+        and not (${wo.itemType === 'JOB_WORK'} and upper(coalesce(${productionPieces.rejectReason}, '')) like 'MATERIAL%'))::int`,
     })
     .from(productionPieces).innerJoin(productionLots, eq(productionPieces.lotId, productionLots.id)).where(eq(productionLots.woId, woId))
   const { machiningKg, rejectionKg } = scrapForWorkOrder(per, Number(pc?.good ?? 0), Number(pc?.rejected ?? 0))

@@ -10,6 +10,7 @@ import {
 import { generateNumber } from '@/utils/numberSequence'
 import { assertWholeQty } from '@/utils/units'
 import { AppError } from '@/middleware/errorHandler'
+import { auditInTx } from '@/modules/auth/audit'
 import { success, paginated } from '@/utils/response'
 import type { ReceiveItemsInput, IssueItemInput, ReturnItemInput, AdjustItemLotInput, ItemLotListQuery, ItemReceiptListQuery, ItemLedgerQuery } from '../itemStock.validation'
 import { pageOf, whereOf, round3 } from '../stores.helpers'
@@ -23,6 +24,9 @@ import { recordItemMovement, issuedQtyForWo } from '../itemStockLedger'
 // An item is either the shop's own stock (bought from a vendor) or a customer's (job work, sent on their challan).
 
 const OPEN_WO = ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
+/** Customers' material with us longer than this is flagged (Stores → Stock); past the second, overdue */
+const AGE_WARN_DAYS = 180
+const AGE_OVERDUE_DAYS = 365
 
 /** For a work order aliased `w`: pieces OK at its last operation not yet moved to finished goods (same rule as Move to finished goods) */
 const READY_SQL = `greatest(0, (select count(*) from piece_operations po where po.status = 'OK' and po.job_card_id = (
@@ -37,10 +41,11 @@ const FG_SQL = (status: string) => `(select coalesce(sum(fg.qty), 0) from finish
  */
 export const issueItemToWo = async (tx: Tx, data: { lotId: string; woId: string; qty: number }, issuedBy: string) => {
     const [lot] = await tx
-      .select({ id: itemLots.id, itemId: itemLots.itemId, ownerType: itemLots.ownerType, customerId: itemLots.customerId, status: itemLots.status, qtyAvailable: itemLots.qtyAvailable, unit: items.unit, lotNo: itemLots.lotNo })
+      .select({ id: itemLots.id, itemId: itemLots.itemId, ownerType: itemLots.ownerType, customerId: itemLots.customerId, status: itemLots.status, qtyAvailable: itemLots.qtyAvailable, unit: items.unit, lotNo: itemLots.lotNo, holdReason: itemLots.holdReason })
       .from(itemLots).innerJoin(items, eq(itemLots.itemId, items.id))
       .where(eq(itemLots.id, data.lotId)).for('update', { of: itemLots }).limit(1)
     if (!lot) throw new AppError('Lot not found', 404)
+    if (lot.status === 'QUARANTINE') throw new AppError(`Lot ${lot.lotNo} is on hold${lot.holdReason ? ` (${lot.holdReason})` : ''} — release it in Stores → Stock first`, 409)
     if (lot.status !== 'AVAILABLE') throw new AppError(`Lot ${lot.lotNo} is not available for issue`, 400)
 
     const [wo] = await tx
@@ -226,6 +231,7 @@ export const itemStockController = {
           await tx.insert(itemReceiptLines).values({
             receiptId: receipt.id, itemId: l.itemId, qtyReceived: String(l.qtyReceived), qtyAccepted: String(l.qtyAccepted),
             qtyRejected: String(l.qtyRejected), rejectionReason: l.rejectionReason, lotId,
+            qtyOnChallan: l.qtyOnChallan === undefined || l.qtyOnChallan === l.qtyReceived ? null : String(l.qtyOnChallan),
           })
         }
         return receipt
@@ -251,6 +257,10 @@ export const itemStockController = {
           challanDate: itemReceipts.challanDate, vehicleNo: itemReceipts.vehicleNo, createdAt: itemReceipts.createdAt,
           vendorName: vendors.name, customerName: customerParty.name,
           lineCount: sql<number>`(select count(*)::int from ${itemReceiptLines} l where l.receipt_id = ${itemReceipts.id})`,
+          // Short / excess against the sender's challan, and rejected pieces not yet sent back
+          shortQty: sql<number>`(select coalesce(sum(greatest(l.qty_on_challan - l.qty_received, 0)), 0)::float from ${itemReceiptLines} l where l.receipt_id = ${itemReceipts.id})`,
+          excessQty: sql<number>`(select coalesce(sum(greatest(l.qty_received - l.qty_on_challan, 0)), 0)::float from ${itemReceiptLines} l where l.receipt_id = ${itemReceipts.id})`,
+          rejectsPending: sql<number>`(select coalesce(sum(l.qty_rejected), 0)::float - coalesce((select sum(mr.qty) from material_returns mr join ${itemReceiptLines} l2 on l2.id = mr.receipt_line_id where l2.receipt_id = ${itemReceipts.id}), 0)::float from ${itemReceiptLines} l where l.receipt_id = ${itemReceipts.id})`,
           totalQty: sql<string>`(select coalesce(sum(l.qty_accepted), 0)::text from ${itemReceiptLines} l where l.receipt_id = ${itemReceipts.id})`,
         })
         .from(itemReceipts)
@@ -280,7 +290,9 @@ export const itemStockController = {
         .select({
           id: itemReceiptLines.id, itemId: itemReceiptLines.itemId, itemCode: items.code, itemName: items.name, unit: items.unit,
           qtyReceived: itemReceiptLines.qtyReceived, qtyAccepted: itemReceiptLines.qtyAccepted, qtyRejected: itemReceiptLines.qtyRejected,
-          rejectionReason: itemReceiptLines.rejectionReason, lotId: itemReceiptLines.lotId,
+          rejectionReason: itemReceiptLines.rejectionReason, lotId: itemReceiptLines.lotId, qtyOnChallan: itemReceiptLines.qtyOnChallan,
+          // Rejected on arrival and already sent back to the customer (return challans)
+          rejectsReturned: sql<number>`(select coalesce(sum(mr.qty), 0)::float from material_returns mr where mr.receipt_line_id = ${itemReceiptLines.id})`,
         })
         .from(itemReceiptLines).innerJoin(items, eq(itemReceiptLines.itemId, items.id))
         .where(eq(itemReceiptLines.receiptId, r.id))
@@ -308,6 +320,8 @@ export const itemStockController = {
           qtyReceived: itemLots.qtyReceived, qtyAvailable: itemLots.qtyAvailable, status: itemLots.status,
           storageLocation: itemLots.storageLocation, supplierLotNo: itemLots.supplierLotNo, certificateFile: itemLots.certificateFile, receiptNo: itemReceipts.receiptNo, challanNo: itemReceipts.challanNo,
           challanDate: itemReceipts.challanDate, createdAt: itemLots.createdAt,
+          holdReason: itemLots.holdReason, heldAt: itemLots.heldAt,
+          ageDays: sql<number>`(current_date - ${itemReceipts.challanDate}::date)::int`,
           // Issued from this lot to work orders still open: which work order, which production lot, how many
           inProduction: sql<{ woId: string; woNo: string; lotNo: string | null; status: string; qty: number }[]>`coalesce((
             select json_agg(x order by x."woNo") from (
@@ -356,7 +370,9 @@ export const itemStockController = {
       ])
       // Work orders fed from the item's lots (each once): what is in production and what came out of them
       const fed = sql`(select w.id, w.status, w.qty_completed, w.qty_rejected, sum(ii.qty) as issued,
-        ${sql.raw(READY_SQL)} as ready, ${sql.raw(FG_SQL('AVAILABLE'))} as in_fg, ${sql.raw(FG_SQL('DISPATCHED'))} as dispatched
+        ${sql.raw(READY_SQL)} as ready, ${sql.raw(FG_SQL('AVAILABLE'))} as in_fg, ${sql.raw(FG_SQL('DISPATCHED'))} as dispatched,
+        (select count(*) from production_pieces pp join production_lots pl on pl.id = pp.lot_id
+          where pl.wo_id = w.id and pp.status in ('REJECTED', 'SCRAPPED') and pp.return_id is not null) as rej_returned
         from item_issues ii join item_lots l2 on l2.id = ii.lot_id join work_orders w on w.id = ii.wo_id
         where l2.item_id = ${items.id} group by w.id)`
       const rows = await db
@@ -369,14 +385,18 @@ export const itemStockController = {
           owners: sql<string | null>`string_agg(distinct case when ${itemLots.ownerType} = 'CUSTOMER' then ${vendors.name} else 'Own' end, ', ')`,
           inProduction: sql<number>`coalesce((select sum(f.issued) from ${fed} f where f.status not in ('COMPLETED', 'CLOSED', 'CANCELLED')), 0)::float`,
           madeOk: sql<number>`coalesce((select sum(f.qty_completed) from ${fed} f), 0)::float`,
-          rejected: sql<number>`coalesce((select sum(f.qty_rejected) from ${fed} f), 0)::float`,
+          // Rejected pieces sent back to the customer show under Returned, not here
+          rejected: sql<number>`coalesce((select sum(f.qty_rejected - f.rej_returned) from ${fed} f), 0)::float`,
           workOrders: sql<number>`coalesce((select count(*) from ${fed} f where f.status not in ('COMPLETED', 'CLOSED', 'CANCELLED')), 0)::int`,
           ready: sql<number>`coalesce((select sum(f.ready) from ${fed} f), 0)::float`,
           readyBatches: sql<number>`coalesce((select count(*) from ${fed} f where f.ready > 0), 0)::int`,
           inFg: sql<number>`coalesce((select sum(f.in_fg) from ${fed} f), 0)::float`,
           dispatched: sql<number>`coalesce((select sum(f.dispatched) from ${fed} f), 0)::float`,
           // Sent back to the customer on return challans (from work orders part-way, or unworked from a lot)
-          returned: sql<number>`coalesce((select sum(mr.qty) from material_returns mr where mr.item_id = ${items.id}), 0)::float`,
+          returned: sql<number>`coalesce((select sum(mr.qty) from material_returns mr where mr.item_id = ${items.id} and mr.receipt_line_id is null), 0)::float`,
+          // Customers' lots on hold, and the oldest customer's material still with us (days since their challan)
+          onHold: sql<number>`coalesce(sum(${itemLots.qtyAvailable}) filter (where ${itemLots.status} = 'QUARANTINE'), 0)::float`,
+          oldestDays: sql<number | null>`max(case when ${itemLots.ownerType} = 'CUSTOMER' and ${itemLots.qtyAvailable} > 0 then (current_date - (select r.challan_date from item_receipts r where r.id = ${itemLots.receiptId})::date) end)::int`,
           lastIn: sql<Date>`max(${itemLots.createdAt})`.mapWith(itemLots.createdAt),
         })
         .from(itemLots)
@@ -420,7 +440,7 @@ export const itemStockController = {
         const net = Number(row?.net ?? 0)
         if (data.qty > net + 1e-9) throw new AppError(`Only ${net} from ${lot.lotNo} are on ${wo.woNo}`, 422)
         const left = round3(Number(lot.qtyAvailable) + data.qty)
-        await tx.update(itemLots).set({ qtyAvailable: String(left), status: 'AVAILABLE' }).where(eq(itemLots.id, lot.id))
+        await tx.update(itemLots).set({ qtyAvailable: String(left), status: lot.status === 'QUARANTINE' ? 'QUARANTINE' : 'AVAILABLE' }).where(eq(itemLots.id, lot.id))
         // A minus row: what a work order holds is always the sum of its rows
         await tx.insert(itemIssues).values({ lotId: lot.id, woId: data.woId, qty: String(-data.qty), issuedBy: userId })
         await recordItemMovement(tx, {
@@ -433,19 +453,77 @@ export const itemStockController = {
     } catch (err) { next(err) }
   },
 
+  /** POST /item-lots/:id/hold — QC hold, waiting for the customer's approval…: nothing is issued from it until released */
+  holdLot: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const userId = req.user!.userId
+      const result = await db.transaction(async (tx) => {
+        const [lot] = await tx.select({ id: itemLots.id, lotNo: itemLots.lotNo, status: itemLots.status }).from(itemLots).where(eq(itemLots.id, req.params.id)).for('update').limit(1)
+        if (!lot) throw new AppError('Lot not found', 404)
+        if (lot.status !== 'AVAILABLE') throw new AppError(`${lot.lotNo} is ${lot.status === 'QUARANTINE' ? 'already on hold' : lot.status.toLowerCase()}`, 409)
+        await tx.update(itemLots).set({ status: 'QUARANTINE', holdReason: req.body.reason, heldAt: new Date(), heldBy: userId }).where(eq(itemLots.id, lot.id))
+        await auditInTx(tx, { userId, action: 'ITEM_LOT_HOLD', entityType: 'item_lot', entityId: lot.id, newValues: { lotNo: lot.lotNo, reason: req.body.reason } })
+        return { lotNo: lot.lotNo }
+      })
+      success(res, result, `${result.lotNo} is on hold`)
+    } catch (err) { next(err) }
+  },
+
+  /** POST /item-lots/:id/release — back to available (or used up when nothing is left) */
+  releaseLot: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const userId = req.user!.userId
+      const result = await db.transaction(async (tx) => {
+        const [lot] = await tx.select({ id: itemLots.id, lotNo: itemLots.lotNo, status: itemLots.status, qty: itemLots.qtyAvailable, reason: itemLots.holdReason })
+          .from(itemLots).where(eq(itemLots.id, req.params.id)).for('update').limit(1)
+        if (!lot) throw new AppError('Lot not found', 404)
+        if (lot.status !== 'QUARANTINE') throw new AppError(`${lot.lotNo} is not on hold`, 409)
+        await tx.update(itemLots).set({ status: Number(lot.qty) > 0 ? 'AVAILABLE' : 'DEPLETED', holdReason: null, heldAt: null, heldBy: null }).where(eq(itemLots.id, lot.id))
+        await auditInTx(tx, { userId, action: 'ITEM_LOT_RELEASE', entityType: 'item_lot', entityId: lot.id, oldValues: { reason: lot.reason }, newValues: { lotNo: lot.lotNo } })
+        return { lotNo: lot.lotNo }
+      })
+      success(res, result, `${result.lotNo} released`)
+    } catch (err) { next(err) }
+  },
+
+  /**
+   * GET /item-lots/ageing — customers' material lying with us a long time: lots with stock in the store and work orders
+   * still holding their pieces, by days since the customer's challan. Warn from 180 days, overdue from 365.
+   */
+  ageing: async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      const rows = await db.execute(sql`
+        select l.id as "lotId", l.lot_no as "lotNo", l.status, i.id as "itemId", i.code as "itemCode", i.name as "itemName", i.unit,
+               v.name as "customerName", r.challan_no as "challanNo", r.challan_date as "challanDate",
+               (current_date - r.challan_date::date)::int as days,
+               l.qty_available::float as "inStore",
+               coalesce((select sum(ii.qty) from item_issues ii join work_orders w on w.id = ii.wo_id
+                         where ii.lot_id = l.id and w.status not in ('COMPLETED', 'CLOSED', 'CANCELLED')), 0)::float as "inProduction"
+        from item_lots l
+        join item_receipts r on r.id = l.receipt_id
+        join items i on i.id = l.item_id
+        left join vendors v on v.id = l.customer_id
+        where l.owner_type = 'CUSTOMER' and r.challan_date < now() - interval '${sql.raw(String(AGE_WARN_DAYS))} days'
+        order by r.challan_date asc`) as unknown as { inStore: number; inProduction: number; days: number }[]
+      const open = rows.filter(r => r.inStore > 0 || r.inProduction > 0)
+        .map(r => ({ ...r, level: r.days >= AGE_OVERDUE_DAYS ? 'overdue' : 'warning' }))
+      success(res, { warnDays: AGE_WARN_DAYS, overdueDays: AGE_OVERDUE_DAYS, lots: open })
+    } catch (err) { next(err) }
+  },
+
   /** POST /item-lots/:id/adjust — a counted correction; the reason stays in the ledger. */
   adjustLot: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = req.body as AdjustItemLotInput
       const userId = req.user!.userId
       const result = await db.transaction(async (tx) => {
-        const [lot] = await tx.select({ id: itemLots.id, lotNo: itemLots.lotNo, itemId: itemLots.itemId, ownerType: itemLots.ownerType, customerId: itemLots.customerId, qtyAvailable: itemLots.qtyAvailable, unit: items.unit })
+        const [lot] = await tx.select({ id: itemLots.id, lotNo: itemLots.lotNo, itemId: itemLots.itemId, ownerType: itemLots.ownerType, customerId: itemLots.customerId, qtyAvailable: itemLots.qtyAvailable, unit: items.unit, status: itemLots.status })
           .from(itemLots).innerJoin(items, eq(itemLots.itemId, items.id)).where(eq(itemLots.id, req.params.id)).for('update', { of: itemLots }).limit(1)
         if (!lot) throw new AppError('Lot not found', 404)
         assertWholeQty(lot.unit, Math.abs(data.delta), 'Adjustment')
         const left = round3(Number(lot.qtyAvailable) + data.delta)
         if (left < 0) throw new AppError(`Only ${Number(lot.qtyAvailable)} in ${lot.lotNo}: it cannot go below zero`, 422)
-        await tx.update(itemLots).set({ qtyAvailable: String(left), status: left === 0 ? 'DEPLETED' : 'AVAILABLE' }).where(eq(itemLots.id, lot.id))
+        await tx.update(itemLots).set({ qtyAvailable: String(left), status: left === 0 ? 'DEPLETED' : lot.status === 'QUARANTINE' ? 'QUARANTINE' : 'AVAILABLE' }).where(eq(itemLots.id, lot.id))
         await recordItemMovement(tx, {
           itemId: lot.itemId, lotId: lot.id, ownerType: lot.ownerType, customerId: lot.customerId, txnType: 'ADJUSTMENT', qty: data.delta,
           referenceType: 'MANUAL', referenceId: lot.id, referenceNo: lot.lotNo, notes: data.reason, userId,

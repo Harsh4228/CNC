@@ -114,6 +114,14 @@ export const storesApi = {
   getItemStockByItem: (params?: Record<string, unknown>) => api.get('/stores/item-lots/by-item', { params }).then((r) => r.data),
   issueItem: (data: unknown) => api.post('/stores/item-issues', data).then((r) => r.data),
   returnItem: (data: { lotId: string; woId: string; qty: number; reason: string }) => api.post('/stores/item-issues/return', data).then((r) => r.data),
+  /** Hold a lot (nothing is issued from it) / release it */
+  holdItemLot: (lotId: string, reason: string) => api.post(`/stores/item-lots/${lotId}/hold`, { reason }).then((r) => r.data),
+  releaseItemLot: (lotId: string) => api.post(`/stores/item-lots/${lotId}/release`, {}).then((r) => r.data),
+  /** Customers' material with us longer than 180 days (overdue from 365) */
+  getItemLotAgeing: (): Promise<{ warnDays: number; overdueDays: number; lots: { lotId: string; lotNo: string; itemId: string; itemCode: string; itemName: string; unit: string | null; customerName: string | null; challanNo: string; challanDate: string; days: number; inStore: number; inProduction: number; level: 'warning' | 'overdue' }[] }> =>
+    api.get('/stores/item-lots/ageing').then((r) => r.data),
+  /** Pieces rejected on arrival back to the customer (return challan) */
+  returnInwardRejects: (receiptLineId: string, data: unknown) => api.post(`/stores/item-receipt-lines/${receiptLineId}/return-rejected`, data).then((r) => r.data),
   /** The customer's stock, never issued, back to the customer (return challan) */
   returnLotToCustomer: (lotId: string, data: unknown) => api.post(`/stores/item-lots/${lotId}/return-to-customer`, data).then((r) => r.data),
   adjustItemLot: (lotId: string, delta: number, reason: string) => api.post(`/stores/item-lots/${lotId}/adjust`, { delta, reason }).then((r) => r.data),

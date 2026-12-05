@@ -20,6 +20,8 @@ export interface ItemStockLine {
   ready: number; readyBatches: number; inFg: number; dispatched: number
   /** Sent back to the customer on return challans (part-way or unworked) */
   returned: number
+  /** On hold; the oldest customer's material still in the store (days since their challan) */
+  onHold: number; oldestDays: number | null
 }
 
 const n = (v: number) => (Number(v) || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 })
@@ -66,6 +68,7 @@ export function ItemStockByItem() {
         </Select>
       </div>
 
+      <AgeingBanner />
       {isLoading ? <MachineLoader label="Loading item stock…" /> : error ? (
         <div className="rounded-lg border border-destructive/40 p-6 text-center text-sm">
           <p className="text-destructive">Could not load the item stock.</p>
@@ -81,7 +84,10 @@ export function ItemStockByItem() {
             <button key={r.itemId} type="button" onClick={() => navigate(`/stores/stock/item/${r.itemId}`)}
               className="flex w-full flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-left hover:bg-muted/50">
               <div className="min-w-0 flex-1 basis-60">
-                <p className="truncate font-semibold" title={r.name}>{r.name}</p>
+                <p className="truncate font-semibold" title={r.name}>{r.name}
+                {r.oldestDays !== null && r.oldestDays >= 180 && <span className={cn('ml-2 rounded px-1.5 py-0.5 text-xs', r.oldestDays >= 365 ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-900')}>oldest {r.oldestDays} days</span>}
+                {r.onHold > 0 && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">{n(r.onHold)} on hold</span>}
+              </p>
                 <ItemRefs item={r} />
                 <p className="mt-0.5 text-xs text-muted-foreground">{r.owners ?? 'Own'} · {r.lots} lot{r.lots === 1 ? '' : 's'}{r.openLots !== r.lots ? ` (${r.openLots} with stock)` : ''} · last in {formatDate(r.lastIn)}</p>
               </div>
@@ -106,6 +112,37 @@ export function ItemStockByItem() {
           <span className="tabular-nums">Page {page} of {totalPages}</span>
           <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button>
         </div>
+      )}
+    </div>
+  )
+}
+
+/** Customers' material lying with us 180+ days (red from 365): lots in the store and pieces still in open work orders */
+function AgeingBanner() {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const { data } = useQuery({ queryKey: ['item-lots', 'ageing'], queryFn: () => storesApi.getItemLotAgeing() })
+  const lots = data?.lots ?? []
+  if (!lots.length) return null
+  const overdue = lots.filter((l) => l.level === 'overdue').length
+  return (
+    <div className={cn('rounded-lg border p-3 text-sm', overdue ? 'border-red-300 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100' : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100')}>
+      <button type="button" className="flex w-full items-center justify-between gap-2 text-left font-semibold" onClick={() => setOpen(!open)}>
+        <span>{lots.length} customer lot{lots.length === 1 ? ' has' : 's have'} been with us over {data?.warnDays} days{overdue ? ` — ${overdue} over ${data?.overdueDays} days` : ''}</span>
+        <span className="text-xs underline">{open ? 'Hide' : 'Show'}</span>
+      </button>
+      {open && (
+        <ul className="mt-2 space-y-1">
+          {lots.map((l) => (
+            <li key={l.lotId}>
+              <button type="button" className="flex w-full flex-wrap gap-x-3 text-left hover:underline" onClick={() => navigate(`/stores/stock/item/${l.itemId}`)}>
+                <span className="font-mono">{l.lotNo}</span><span>{l.itemCode} · {l.customerName}</span>
+                <span>challan {l.challanNo} · <b>{l.days} days</b></span>
+                <span>{l.inStore ? `${n(l.inStore)} in store` : ''}{l.inStore && l.inProduction ? ' · ' : ''}{l.inProduction ? `${n(l.inProduction)} in production` : ''}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   )

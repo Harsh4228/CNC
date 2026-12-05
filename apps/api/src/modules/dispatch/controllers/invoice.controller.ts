@@ -33,7 +33,7 @@ const invoiceComputed = (inv: { totalAmount: string; paidAmount: string; credite
 })
 
 /** The invoice's tax columns; they always add up to the tax. */
-const gstColumns = (tax: number, seller: string | null | undefined, buyer: string | null | undefined, buyerState?: string | null) => {
+export const gstColumns = (tax: number, seller: string | null | undefined, buyer: string | null | undefined, buyerState?: string | null) => {
   const s = splitGst(tax, seller, buyer, buyerState)
   return { cgstAmount: s.cgst.toFixed(2), sgstAmount: s.sgst.toFixed(2), igstAmount: s.igst.toFixed(2) }
 }

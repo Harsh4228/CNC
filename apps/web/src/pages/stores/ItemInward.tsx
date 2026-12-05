@@ -2,20 +2,34 @@ import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useState } from 'react'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Eye } from 'lucide-react'
+import { Plus, Eye, Undo2 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { storesApi } from '@/lib/api'
+import { FormField } from '@/components/shared/FormField'
+import { Input } from '@/components/ui/input'
+import { toast } from '@/components/ui/use-toast'
+import { apiMessage } from '@/lib/errors'
+import { usePermissions } from '@/hooks/usePermissions'
+import { ReturnHeaderFields, emptyReturnHeader, returnHeaderBody, type ReturnHeaderState } from '@/components/production/board/ReturnToCustomerDialog'
 import { formatDate, formatQty } from '@/lib/utils'
 
 type Row = {
   id: string; receiptNo: string; source: 'VENDOR' | 'CUSTOMER'; challanNo: string; challanDate: string
   vehicleNo: string | null; party: string | null; lineCount: number; totalQty: string
+  /** Against the sender's challan */
+  shortQty: number; excessQty: number
+  /** Rejected on arrival, not yet sent back to the customer */
+  rejectsPending: number
+}
+type DetailLine = {
+  id: string; itemName: string; itemCode: string; unit: string | null; qtyReceived: string; qtyAccepted: string; qtyRejected: string
+  rejectionReason: string | null; qtyOnChallan: string | null; rejectsReturned: number
 }
 
 export default function ItemInward() {
@@ -24,7 +38,24 @@ export default function ItemInward() {
 
 
   const navigate = useNavigate()
+  const qc = useQueryClient()
+  const canReturn = usePermissions().can('stores.edit')
   const [selected, setSelected] = useState<string | null>(null)
+  /** An inward line whose rejected pieces go back to the customer */
+  const [sending, setSending] = useState<DetailLine | null>(null)
+  const [sendQty, setSendQty] = useState('')
+  const [head, setHead] = useState<ReturnHeaderState>(emptyReturnHeader)
+  const pendingOf = (l: DetailLine) => Math.max(0, Number(l.qtyRejected) - Number(l.rejectsReturned ?? 0))
+  const sendBack = useMutation({
+    mutationFn: () => storesApi.returnInwardRejects(sending!.id, { ...returnHeaderBody(head), qty: Number(sendQty) }),
+    onSuccess: (r: { id: string; returnNo: string; qty: number }) => {
+      for (const k of ['item-receipts', 'item-receipt', 'material-returns']) qc.invalidateQueries({ queryKey: [k] })
+      toast({ title: `${r.qty} rejected pieces go back on ${r.returnNo}`, description: 'Opening the return challan to print.' })
+      setSending(null)
+      navigate(`/production/material-returns/${r.id}/print`)
+    },
+    onError: (e: unknown) => toast({ title: 'Could not make the return challan', description: apiMessage(e), variant: 'destructive' }),
+  })
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
     queryKey: ['item-receipts', ...tableQuery.queryKey],
@@ -53,6 +84,18 @@ export default function ItemInward() {
     { accessorKey: 'lineCount', header: 'Lines' , meta: { filterType: 'number' }},
     { accessorKey: 'totalQty', header: 'Accepted qty', cell: ({ getValue }) => Number(getValue()).toLocaleString('en-IN') , meta: { filterType: 'number' }},
     {
+      // What does not match: short / excess against their challan, rejected pieces still with us
+      id: 'flags', header: 'Check',
+      cell: ({ row: { original: r } }) => (
+        <div className="flex flex-wrap gap-1">
+          {r.shortQty > 0 && <Badge variant="warning" className="whitespace-nowrap text-xs">Short {r.shortQty}</Badge>}
+          {r.excessQty > 0 && <Badge variant="info" className="whitespace-nowrap text-xs">Excess {r.excessQty}</Badge>}
+          {r.rejectsPending > 0 && <Badge variant="destructive" className="whitespace-nowrap text-xs">{r.rejectsPending} rejected to send back</Badge>}
+        </div>
+      ),
+      accessorFn: (r) => [r.shortQty ? 'short' : '', r.excessQty ? 'excess' : '', r.rejectsPending ? 'rejected' : ''].join(' '),
+    },
+    {
       id: 'actions', header: '',
       cell: ({ row }) => <Button variant="outline" size="sm" onClick={() => setSelected(row.original.id)}><Eye className="mr-1 h-3 w-3" />View</Button>,
     },
@@ -78,17 +121,51 @@ export default function ItemInward() {
         title={detail ? `Receipt ${detail.receiptNo}` : 'Receipt'} description={detail ? `${detail.party ?? ''} · Challan ${detail.challanNo}` : ''}>
         {detail && (
           <div className="space-y-2">
-            {detail.lines.map((l: any) => (
-              <div key={l.id} className="rounded-md border p-3 text-sm">
-                <p className="font-medium">{l.itemName} <span className="font-mono text-xs text-muted-foreground">{l.itemCode}</span></p>
-                <p className="text-xs text-muted-foreground">
-                  Received {formatQty(l.qtyReceived, l.unit)} · Accepted {formatQty(l.qtyAccepted, l.unit)}
-                  {Number(l.qtyRejected) > 0 && <> · Rejected {formatQty(l.qtyRejected, l.unit)}{l.rejectionReason ? ` (${l.rejectionReason})` : ''}</>}
-                </p>
-              </div>
-            ))}
+            {(detail.lines as DetailLine[]).map((l) => {
+              const gap = l.qtyOnChallan === null ? 0 : Number(l.qtyOnChallan) - Number(l.qtyReceived)
+              const pending = pendingOf(l)
+              return (
+                <div key={l.id} className="rounded-md border p-3 text-sm">
+                  <p className="font-medium">{l.itemName} <span className="font-mono text-xs text-muted-foreground">{l.itemCode}</span></p>
+                  <p className="text-xs text-muted-foreground">
+                    {l.qtyOnChallan !== null && <>On their challan {formatQty(l.qtyOnChallan, l.unit)} · </>}
+                    Received {formatQty(l.qtyReceived, l.unit)} · Accepted {formatQty(l.qtyAccepted, l.unit)}
+                    {Number(l.qtyRejected) > 0 && <> · Rejected {formatQty(l.qtyRejected, l.unit)}{l.rejectionReason ? ` (${l.rejectionReason})` : ''}</>}
+                  </p>
+                  {gap !== 0 && <p className={gap > 0 ? 'mt-1 text-xs font-semibold text-amber-700' : 'mt-1 text-xs font-semibold text-blue-700'}>{gap > 0 ? `Short ${formatQty(gap, l.unit)}` : `Excess ${formatQty(-gap, l.unit)}`} against their challan</p>}
+                  {Number(l.qtyRejected) > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {pending > 0
+                        ? <span className="text-xs font-semibold text-red-600">{formatQty(pending, l.unit)} rejected still with us</span>
+                        : <span className="text-xs font-semibold text-emerald-700">Rejected pieces sent back</span>}
+                      {pending > 0 && canReturn && detail.source === 'CUSTOMER' && (
+                        <Button size="sm" variant="outline" className="ml-auto" onClick={() => { setSendQty(String(pending)); setHead(emptyReturnHeader()); setSending(l) }}>
+                          <Undo2 className="mr-1 h-3 w-3" />Return rejected to customer
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
           </div>
         )}
+      </Modal>
+      <Modal open={!!sending} onOpenChange={(o) => { if (!o) setSending(null) }}
+        title="Return rejected pieces to the customer"
+        description={sending ? `${sending.itemCode} · rejected on arrival${sending.rejectionReason ? ` (${sending.rejectionReason})` : ''} · ${formatQty(pendingOf(sending), sending.unit)} still with us` : ''}
+        footer={<>
+          <Button variant="outline" onClick={() => setSending(null)}>Cancel</Button>
+          <Button onClick={() => sendBack.mutate()} disabled={sendBack.isPending || !(Number(sendQty) > 0) || (sending ? Number(sendQty) > pendingOf(sending) : true) || head.reason.trim().length < 3}>
+            {sendBack.isPending ? 'Saving…' : 'Make return challan'}
+          </Button>
+        </>}>
+        <div className="space-y-4">
+          <FormField label="Pieces going back" required>
+            <Input type="number" min={0} value={sendQty} onChange={(e) => setSendQty(e.target.value)} className="h-10 w-40 text-lg font-semibold" />
+          </FormField>
+          <ReturnHeaderFields value={head} onChange={setHead} />
+        </div>
       </Modal>
     </div>
   )

@@ -5,6 +5,9 @@ import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { Modal } from '@/components/shared/Modal'
+import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { dispatchApi, salesApi } from '@/lib/api'
@@ -26,6 +29,7 @@ export default function DispatchNoteForm() {
   /** finished goods row id → quantity typed */
   const [qtys, setQtys] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
+  const [jwOpen, setJwOpen] = useState(false)
 
   const { data: orders } = useQuery({
     queryKey: ['dispatch-orders'],
@@ -84,6 +88,10 @@ export default function DispatchNoteForm() {
               </SelectContent>
             </Select>
           </FormField>
+          <p className="-mt-2 text-sm text-muted-foreground md:col-span-2">
+            Job work with no order in the software?{' '}
+            <button type="button" className="font-medium text-primary underline" onClick={() => setJwOpen(true)}>Make the order from the customer's finished goods</button>
+          </p>
           <FormField label="Dispatch Date" required><Input type="date" value={header.dispatchDate} onChange={set('dispatchDate')} /></FormField>
           <FormField label="Vehicle Number"><Input value={header.vehicleNo} onChange={set('vehicleNo')} placeholder="e.g. GJ-01-AA-1234" /></FormField>
           <FormField label="Transporter"><Input value={header.transporter} onChange={set('transporter')} placeholder="Transporter / courier" /></FormField>
@@ -135,6 +143,67 @@ export default function DispatchNoteForm() {
         })}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
+      <JobWorkOrderDialog open={jwOpen} onClose={() => setJwOpen(false)}
+        onMade={(id) => { void qc.invalidateQueries({ queryKey: ['dispatch-orders'] }); setSoId(id); setQtys({}); setError(null); setJwOpen(false) }} />
     </FormPage>
+  )
+}
+
+/**
+ * Job work with no order: the customer's finished goods whose work orders have no sales order, per item. Quantity
+ * and rate (default: the last invoiced rate) make a job-work order, which this dispatch note then goes against.
+ */
+function JobWorkOrderDialog({ open, onClose, onMade }: { open: boolean; onClose: () => void; onMade: (soId: string) => void }) {
+  const [customerId, setCustomerId] = useState('')
+  const [poNo, setPoNo] = useState('')
+  const [lines, setLines] = useState<Record<string, { qty: string; rate: string }>>({})
+  const { data: ready, isLoading } = useQuery({
+    queryKey: ['job-work-ready', customerId],
+    enabled: open && !!customerId,
+    queryFn: () => dispatchApi.getJobWorkReady(customerId),
+  })
+  const rows = ready ?? []
+  const valueOf = (itemId: string, key: 'qty' | 'rate', fallback: number | null) => lines[itemId]?.[key] ?? (fallback === null ? '' : String(fallback))
+  const make = useMutation({
+    mutationFn: () => dispatchApi.createJobWorkOrder({
+      customerId, customerPoNo: poNo.trim() || undefined,
+      lines: rows.map((r) => ({ itemId: r.itemId, qty: Number(valueOf(r.itemId, 'qty', r.qty)) || 0, unitPrice: Number(valueOf(r.itemId, 'rate', r.lastRate)) || 0 })).filter((l) => l.qty > 0),
+    }),
+    onSuccess: (so) => { toast({ title: `Order ${so.soNo} made`, description: 'Now enter how many go on this dispatch note.' }); onMade(so.id) },
+    onError: (e: Error & { response?: { data?: { message?: string } } }) => toast({ title: 'Could not make the order', description: e?.response?.data?.message ?? e.message, variant: 'destructive' }),
+  })
+  const missingRate = rows.some((r) => (Number(valueOf(r.itemId, 'qty', r.qty)) || 0) > 0 && !(Number(valueOf(r.itemId, 'rate', r.lastRate)) > 0))
+  return (
+    <Modal open={open} onOpenChange={(o) => { if (!o) onClose() }} size="lg" title="Job work with no order"
+      description="The customer's finished goods whose work orders have no sales order. Give the quantity and the job-work rate per piece: a job-work order is made and the dispatch note goes against it."
+      footer={<>
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button onClick={() => make.mutate()} disabled={make.isPending || !rows.length || missingRate}>{make.isPending ? 'Making…' : 'Make the order'}</Button>
+      </>}>
+      <div className="space-y-4">
+        <FormField label="Customer" required><CustomerCombobox value={customerId} onChange={(v) => { setCustomerId(v); setLines({}) }} /></FormField>
+        {customerId && (isLoading ? <MachineLoader label="Loading finished goods…" size="sm" /> : !rows.length ? (
+          <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">No finished goods of this customer are waiting without an order.</p>
+        ) : (<>
+          <div className="divide-y rounded-md border">
+            {rows.map((r) => (
+              <div key={r.itemId} className="flex flex-wrap items-center gap-3 px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium"><span className="font-mono">{r.code}</span> {r.name}</p>
+                  <p className="text-xs text-muted-foreground"><b className="text-foreground">{formatQty(r.qty, r.unit ?? 'pcs')}</b> in finished goods{r.inwardChallans ? ` · their challan ${r.inwardChallans}` : ''}</p>
+                </div>
+                <Input type="number" min={0} max={r.qty} aria-label={`Quantity of ${r.code}`} className="h-9 w-24" value={valueOf(r.itemId, 'qty', r.qty)}
+                  onChange={(e) => setLines((l) => ({ ...l, [r.itemId]: { qty: e.target.value, rate: valueOf(r.itemId, 'rate', r.lastRate) } }))} />
+                <span className="text-sm text-muted-foreground">₹</span>
+                <Input type="number" min={0} step="0.01" placeholder="Rate / pc" aria-label={`Rate of ${r.code}`} className="h-9 w-28" value={valueOf(r.itemId, 'rate', r.lastRate)}
+                  onChange={(e) => setLines((l) => ({ ...l, [r.itemId]: { qty: valueOf(r.itemId, 'qty', r.qty), rate: e.target.value } }))} />
+              </div>
+            ))}
+          </div>
+          {missingRate && <p className="text-sm text-destructive">Give the job-work rate for every item going out.</p>}
+          <FormField label="Customer PO / reference" hint="Blank = their inward challan numbers"><Input value={poNo} maxLength={100} onChange={(e) => setPoNo(e.target.value)} /></FormField>
+        </>))}
+      </div>
+    </Modal>
   )
 }

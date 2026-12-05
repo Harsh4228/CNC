@@ -5,7 +5,7 @@
 import { pgTable, uuid, varchar, timestamp, numeric, text, index } from 'drizzle-orm/pg-core'
 import { vendors, items } from './master.schema'
 import { workOrders, jobCards } from './production.schema'
-import { itemLots } from './itemStock.schema'
+import { itemLots, itemReceiptLines } from './itemStock.schema'
 
 export const materialReturns = pgTable('material_returns', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -16,6 +16,12 @@ export const materialReturns = pgTable('material_returns', {
   itemId: uuid('item_id').notNull().references(() => items.id),
   woId: uuid('wo_id').references(() => workOrders.id),
   itemLotId: uuid('item_lot_id').references(() => itemLots.id),
+  /** Rejected on arrival: the inward line whose rejected pieces go back (they never entered stock) */
+  receiptLineId: uuid('receipt_line_id').references(() => itemReceiptLines.id),
+  /** The bill for the work done on these pieces (returned part-way), once made. No foreign key on purpose: deleting
+   *  the invoice must not delete the challan (the permanent delete follows foreign keys) — a missing or cancelled
+   *  invoice simply means "not billed". */
+  invoiceId: uuid('invoice_id'),
   qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
   /** Value per piece printed on the challan (the order's rate, else the last invoiced rate) */
   valuePerPiece: numeric('value_per_piece', { precision: 12, scale: 2 }).notNull().default('0'),
@@ -29,6 +35,7 @@ export const materialReturns = pgTable('material_returns', {
   customerIdx: index('material_returns_customer_idx').on(t.customerId),
   woIdx: index('material_returns_wo_idx').on(t.woId),
   lotIdx: index('material_returns_lot_idx').on(t.itemLotId),
+  receiptLineIdx: index('material_returns_receipt_line_idx').on(t.receiptLineId),
   itemIdx: index('material_returns_item_idx').on(t.itemId),
   dateIdx: index('material_returns_date_idx').on(t.returnDate),
 }))

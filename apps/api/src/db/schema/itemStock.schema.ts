@@ -39,6 +39,8 @@ export const itemReceiptLines = pgTable('item_receipt_lines', {
   qtyAccepted: numeric('qty_accepted', { precision: 12, scale: 3 }).notNull(),
   qtyRejected: numeric('qty_rejected', { precision: 12, scale: 3 }).notNull().default('0'),
   rejectionReason: text('rejection_reason'),
+  /** What the sender's challan says (null = same as received): less arrived = short, more = excess */
+  qtyOnChallan: numeric('qty_on_challan', { precision: 12, scale: 3 }),
   lotId: uuid('lot_id'),
 })
 
@@ -57,6 +59,10 @@ export const itemLots = pgTable('item_lots', {
   // Heat / supplier lot no. of a casting, and its test certificate (upload); both optional
   supplierLotNo: varchar('supplier_lot_no', { length: 100 }),
   certificateFile: varchar('certificate_file', { length: 500 }),
+  /** On hold (status QUARANTINE): nothing is issued from it until it is released — why, when, by whom */
+  holdReason: text('hold_reason'),
+  heldAt: timestamp('held_at'),
+  heldBy: uuid('held_by'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 }, (t) => ({
   itemIdx: index('item_lots_item_idx').on(t.itemId),

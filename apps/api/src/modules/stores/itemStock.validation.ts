@@ -16,6 +16,8 @@ const receiptLine = z
     qtyAccepted: optQtyNum,
     qtyRejected: optQtyNum,
     rejectionReason: optText(2000),
+    /** What the sender's challan says, when it differs from what arrived (short / excess) */
+    qtyOnChallan: z.preprocess(v => (v === '' || v === null || v === undefined ? undefined : v), z.coerce.number().min(0).max(10_000_000).optional()),
     storageLocation: optText(255),
     supplierLotNo: optText(100),
   })
@@ -62,6 +64,8 @@ export const issueItemSchema = z.object({
 
 /** Back to the shelf: only from a work order that has not started */
 export const returnItemSchema = z.object({ lotId: uuid, woId: uuid, qty: posQty, reason: reqText(500) })
+/** Hold a lot (nothing is issued from it) — always with a reason; release takes none */
+export const holdItemLotSchema = z.object({ reason: reqText(500) })
 /** A counted correction of one lot; never without a reason */
 export const adjustItemLotSchema = z.object({
   delta: z.coerce.number().refine(v => v !== 0, 'Must not be zero'),

@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Printer, Undo2 } from 'lucide-react'
+import { Printer, Receipt, Undo2 } from 'lucide-react'
 import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
@@ -13,7 +13,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
-import { productionApi, type MaterialReturnRow } from '@/lib/api'
+import { dispatchApi, productionApi, type MaterialReturnRow } from '@/lib/api'
+import { usePermissions } from '@/hooks/usePermissions'
 import { formatDate } from '@/lib/utils'
 import { errMsg, useRefreshProduction } from './boardUi'
 
@@ -119,9 +120,11 @@ export function ReturnToCustomerDialog({ open, woId, woNo, onClose }: { open: bo
   )
 }
 
-/** Return challans of a work order (or a lot): number, date, how many from which stage, print */
+/** Return challans of a work order (or a lot): number, date, how many from which stage, print, bill the work done */
 export function ReturnChallansList({ woId, itemLotId }: { woId?: string; itemLotId?: string }) {
   const { data } = useQuery({ queryKey: ['material-returns', woId, itemLotId], queryFn: () => productionApi.getMaterialReturns({ woId, itemLotId }) })
+  const canBill = usePermissions().can('finance.edit')
+  const [billing, setBilling] = useState<MaterialReturnRow | null>(null)
   const rows: MaterialReturnRow[] = data ?? []
   if (!rows.length) return null
   return (
@@ -133,10 +136,54 @@ export function ReturnChallansList({ woId, itemLotId }: { woId?: string; itemLot
             <span className="font-mono font-semibold">{r.returnNo}</span>
             <span className="text-muted-foreground">{formatDate(r.returnDate)}</span>
             <span><b>{r.qty}</b> pcs — {r.lines.map((l) => `${l.qty} ${l.stage.charAt(0).toLowerCase()}${l.stage.slice(1)}`).join(', ')}</span>
-            <Link to={`/production/material-returns/${r.id}/print`} className="ml-auto inline-flex items-center gap-1 text-primary hover:underline"><Printer className="h-3.5 w-3.5" />Print challan</Link>
+            <span className="ml-auto flex items-center gap-3">
+              {r.woId && (r.invoiceNo
+                ? <Link to="/dispatch/invoices" className="text-xs text-emerald-700 hover:underline">Billed on {r.invoiceNo}</Link>
+                : canBill && <button type="button" className="inline-flex items-center gap-1 text-primary hover:underline" onClick={() => setBilling(r)}><Receipt className="h-3.5 w-3.5" />Bill work done</button>)}
+              <Link to={`/production/material-returns/${r.id}/print`} className="inline-flex items-center gap-1 text-primary hover:underline"><Printer className="h-3.5 w-3.5" />Print challan</Link>
+            </span>
           </li>
         ))}
       </ul>
+      <BillReturnDialog ret={billing} onClose={() => setBilling(null)} />
     </div>
+  )
+}
+
+/** One invoice for the work done on pieces returned part-way: a rate per stage (blank = not billed) */
+function BillReturnDialog({ ret, onClose }: { ret: MaterialReturnRow | null; onClose: () => void }) {
+  const qc = useQueryClient()
+  const [rates, setRates] = useState<Record<string, string>>({})
+  useEffect(() => { setRates({}) }, [ret])
+  const lines = ret?.lines ?? []
+  const total = lines.reduce((s, l) => s + l.qty * (Number(rates[l.stage]) || 0), 0)
+  const bill = useMutation({
+    mutationFn: () => dispatchApi.billReturn(ret!.id, { rates: lines.map((l) => ({ stage: l.stage, unitPrice: Number(rates[l.stage]) || 0 })).filter((x) => x.unitPrice > 0) }),
+    onSuccess: (inv) => {
+      toast({ title: `Invoice ${inv.invNo} made (draft)`, description: 'Check it and send it from Dispatch → Invoices.' })
+      for (const k of ['material-returns', 'invoices']) void qc.invalidateQueries({ queryKey: [k] })
+      onClose()
+    },
+    onError: (e) => toast({ title: 'Could not make the invoice', description: errMsg(e), variant: 'destructive' }),
+  })
+  return (
+    <Modal open={!!ret} onOpenChange={(o) => { if (!o) onClose() }} title={`Bill the work done — ${ret?.returnNo ?? ''}`}
+      description="The customer took these pieces back part-way. Give the rate per piece for the work done on each stage; leave a line blank to not bill it. GST is added at the company rate."
+      footer={<>
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button onClick={() => bill.mutate()} disabled={bill.isPending || total <= 0}><Receipt className="mr-2 h-4 w-4" />{bill.isPending ? 'Making…' : `Make invoice (₹${total.toLocaleString('en-IN', { maximumFractionDigits: 2 })} + GST)`}</Button>
+      </>}>
+      <div className="divide-y rounded-md border">
+        {lines.map((l) => (
+          <div key={l.stage} className="flex flex-wrap items-center gap-3 px-3 py-2">
+            <div className="min-w-0 flex-1"><p className="text-sm font-medium">{l.stage}</p><p className="text-xs text-muted-foreground">{l.qty} pcs</p></div>
+            <span className="text-sm text-muted-foreground">₹</span>
+            <Input type="number" min={0} step="0.01" placeholder="Rate / pc" aria-label={`Rate for ${l.stage}`} className="h-9 w-28"
+              value={rates[l.stage] ?? ''} onChange={(e) => setRates((r) => ({ ...r, [l.stage]: e.target.value }))} />
+            <span className="w-24 text-right text-sm font-semibold tabular-nums">₹{(l.qty * (Number(rates[l.stage]) || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+          </div>
+        ))}
+      </div>
+    </Modal>
   )
 }

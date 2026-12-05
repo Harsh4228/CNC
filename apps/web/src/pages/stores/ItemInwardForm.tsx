@@ -17,7 +17,7 @@ import { storesApi } from '@/lib/api'
 import { formatQty, isPieceUnit } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
 
-type Line = { itemId: string; qtyReceived: string; qtyRejected: string; rejectionReason: string; storageLocation: string; supplierLotNo: string }
+type Line = { itemId: string; qtyOnChallan: string; qtyReceived: string; qtyRejected: string; rejectionReason: string; storageLocation: string; supplierLotNo: string }
 type Form = {
   source: 'VENDOR' | 'CUSTOMER'
   vendorId: string
@@ -29,7 +29,7 @@ type Form = {
   items: Line[]
 }
 
-const EMPTY_LINE: Line = { itemId: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', storageLocation: '', supplierLotNo: '' }
+const EMPTY_LINE: Line = { itemId: '', qtyOnChallan: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', storageLocation: '', supplierLotNo: '' }
 const today = () => new Date().toISOString().slice(0, 10)
 
 /** Items arriving on a challan: from a vendor (your own stock) or from a customer (job work, the customer's stock). */
@@ -60,6 +60,8 @@ export default function ItemInwardForm() {
       items: f.items.map((l) => ({
         itemId: l.itemId,
         qtyReceived: l.qtyReceived,
+        // Blank = the challan says what arrived
+        qtyOnChallan: l.qtyOnChallan === '' ? undefined : l.qtyOnChallan,
         qtyRejected: l.qtyRejected || 0,
         rejectionReason: l.rejectionReason || null,
         storageLocation: l.storageLocation || null,
@@ -144,6 +146,8 @@ export default function ItemInwardForm() {
             const whole = isPieceUnit(unit)
             const received = Number(lines?.[i]?.qtyReceived || 0)
             const rejected = Number(lines?.[i]?.qtyRejected || 0)
+            const onChallan = lines?.[i]?.qtyOnChallan === '' || lines?.[i]?.qtyOnChallan === undefined ? null : Number(lines[i].qtyOnChallan)
+            const gap = onChallan === null || !received ? 0 : Math.round((onChallan - received) * 1000) / 1000
             const step = whole ? 1 : 0.001
             const lineErr = errors.items?.[i]
             return (
@@ -180,7 +184,10 @@ export default function ItemInwardForm() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+                  <FormField label={unit ? `Qty on their challan (${unit})` : 'Qty on their challan'} hint="Blank = same as received">
+                    <Input type="number" step={step} min={0} placeholder="Same" {...register(`items.${i}.qtyOnChallan`)} />
+                  </FormField>
                   <FormField label={unit ? `Qty Received (${unit})` : 'Qty Received'} required error={lineErr?.qtyReceived?.message}>
                     <Input type="number" step={step} min={step} placeholder={whole ? '0' : '0.000'}
                       {...register(`items.${i}.qtyReceived`, {
@@ -205,6 +212,12 @@ export default function ItemInwardForm() {
                     <Input {...register(`items.${i}.storageLocation`)} />
                   </FormField>
                 </div>
+
+                {gap !== 0 && (
+                  <p className={gap > 0 ? 'rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100' : 'rounded-md border border-blue-300 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100'}>
+                    {gap > 0 ? `Short ${formatQty(gap, unit)} against their challan — it is recorded on the receipt` : `${formatQty(-gap, unit)} more than their challan says — recorded as excess`}
+                  </p>
+                )}
 
                 {rejected > 0 && (
                   <FormField label="Rejection Reason" required error={lineErr?.rejectionReason?.message}>
