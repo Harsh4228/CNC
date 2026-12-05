@@ -142,6 +142,7 @@ Done outside at ${vendor.name} this time (in-house step)`.trim() }).where(eq(lot
         ...(input.valuePerPiece !== undefined ? { valuePerPiece: input.valuePerPiece.toFixed(2) } : {}),
         transporter: input.transporter ?? null, transporterId: input.transporterId ?? null, lrNo: input.lrNo ?? null,
         distanceKm: input.distanceKm ?? null, notes: input.notes ?? null,
+        transportName: input.transportName ?? null, loadingName: input.loadingName ?? null, loadingTime: input.loadingTime ?? null,
       }).where(eq(jobWorkChallans.challanNo, challanNo))
       await tx.update(lotTasks).set({
         status: 'IN_PROGRESS', startedAt: task.startedAt ?? now, vendorId, challanNo, sentAt: now,

@@ -39,7 +39,10 @@ export function ReturnHeaderFields({ value, onChange, askCustomer }: {
       <FormField label="Date" required><Input type="date" value={value.returnDate} onChange={set('returnDate')} /></FormField>
       <FormField label="Challan no." hint="Blank = next number (RC-…)"><Input value={value.returnNo} maxLength={100} onChange={set('returnNo')} placeholder="Automatic" /></FormField>
       <FormField label="Vehicle no."><Input value={value.vehicleNo} maxLength={50} onChange={set('vehicleNo')} placeholder="GJ-01-AA-1234" /></FormField>
-      <FormField label="Transporter"><Input value={value.transporter} maxLength={255} onChange={set('transporter')} /></FormField>
+      <FormField label="Transport name" hint="Who takes it (printed on the challan)"><Input value={value.transportName} maxLength={100} onChange={set('transportName')} /></FormField>
+      <FormField label="Transport" hint="Vehicle / courier kind (e.g. Activa, tempo)"><Input value={value.transporter} maxLength={255} onChange={set('transporter')} /></FormField>
+      <FormField label="Loading name"><Input value={value.loadingName} maxLength={100} onChange={set('loadingName')} /></FormField>
+      <FormField label="Time"><Input type="time" value={value.loadingTime} onChange={set('loadingTime')} /></FormField>
       <FormField label="Transporter ID" hint="GSTIN / TRANSIN, for the e-way bill"><Input value={value.transporterId} maxLength={15} onChange={set('transporterId')} className="font-mono uppercase" /></FormField>
       <FormField label="LR no."><Input value={value.lrNo} maxLength={100} onChange={set('lrNo')} /></FormField>
       <FormField label="Distance (km)" hint="Road distance, for the e-way bill (blank = from PIN codes)"><Input type="number" min={0} max={4000} value={value.distanceKm} onChange={set('distanceKm')} /></FormField>
@@ -47,12 +50,13 @@ export function ReturnHeaderFields({ value, onChange, askCustomer }: {
   )
 }
 
-export interface ReturnHeaderState { customerId: string; reason: string; returnDate: string; returnNo: string; vehicleNo: string; transporter: string; transporterId: string; lrNo: string; distanceKm: string }
-export const emptyReturnHeader = (): ReturnHeaderState => ({ customerId: '', reason: '', returnDate: today(), returnNo: '', vehicleNo: '', transporter: '', transporterId: '', lrNo: '', distanceKm: '' })
+export interface ReturnHeaderState { customerId: string; reason: string; returnDate: string; returnNo: string; vehicleNo: string; transporter: string; transporterId: string; lrNo: string; distanceKm: string; transportName: string; loadingName: string; loadingTime: string }
+export const emptyReturnHeader = (): ReturnHeaderState => ({ customerId: '', reason: '', returnDate: today(), returnNo: '', vehicleNo: '', transporter: '', transporterId: '', lrNo: '', distanceKm: '', transportName: '', loadingName: '', loadingTime: '' })
 export const returnHeaderBody = (h: ReturnHeaderState) => ({
   reason: h.reason.trim(), returnDate: h.returnDate || undefined, returnNo: h.returnNo.trim() || undefined,
   vehicleNo: h.vehicleNo.trim() || undefined, transporter: h.transporter.trim() || undefined,
   transporterId: h.transporterId.trim().toUpperCase() || undefined, lrNo: h.lrNo.trim() || undefined, distanceKm: h.distanceKm === '' ? undefined : Number(h.distanceKm),
+  transportName: h.transportName.trim() || undefined, loadingName: h.loadingName.trim() || undefined, loadingTime: h.loadingTime || undefined,
   ...(h.customerId ? { customerId: h.customerId } : {}),
 })
 

@@ -134,7 +134,7 @@ export const productionApi = {
   overrideFirstOff: (taskId: string, reason: string) =>
     api.post(`/production/tasks/${taskId}/first-off/override`, { reason }).then((r) => r.data),
   /** Outsourced step: pieceIds omitted = all ready pieces */
-  sendTaskToVendor: (taskId: string, data: { pieceIds?: string[]; vendorId?: string | null; challanNo?: string; expectedReturn?: string | null; vehicleNo?: string; process?: string; valuePerPiece?: number; transporter?: string; transporterId?: string; lrNo?: string; distanceKm?: number; notes?: string }) =>
+  sendTaskToVendor: (taskId: string, data: { pieceIds?: string[]; vendorId?: string | null; challanNo?: string; expectedReturn?: string | null; vehicleNo?: string; process?: string; valuePerPiece?: number; transporter?: string; transporterId?: string; lrNo?: string; distanceKm?: number; notes?: string; transportName?: string; loadingName?: string; loadingTime?: string }) =>
     api.post(`/production/tasks/${taskId}/send`, data).then((r) => r.data),
 
   // Job work: challans of outsourced steps, ITC-04

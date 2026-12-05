@@ -58,6 +58,8 @@ export const companyDetails = async () => {
     address: printedAddress(t.address, t.city, t.pincode),
     phone: t.phone || null,
     email: t.email || null,
+    /** The city of "Subject to <city> jurisdiction" on challans */
+    city: t.city || null,
     logoUrl: t.logo_url || null,
     /** Printed on documents: the company's document logo, else its logo */
     printLogoUrl: t.print_logo_url || t.logo_url || null,

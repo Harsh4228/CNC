@@ -25,11 +25,11 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
   const [challanNo, setChallanNo] = useState('')
   const [expectedReturn, setExpectedReturn] = useState('')
   /** The challan and its e-way bill: what the vendor does, value per piece, transport, notes */
-  const [extra, setExtra] = useState({ process: '', valuePerPiece: '', vehicleNo: '', transporter: '', transporterId: '', lrNo: '', distanceKm: '', notes: '' })
+  const [extra, setExtra] = useState({ process: '', valuePerPiece: '', vehicleNo: '', transporter: '', transporterId: '', lrNo: '', distanceKm: '', notes: '', transportName: '', loadingName: '', loadingTime: '' })
   const [sent, setSent] = useState<{ challanId: string | null; challanNo: string; vendor: string } | null>(null)
   const setX = (k: keyof typeof extra) => (e: React.ChangeEvent<HTMLInputElement>) => setExtra((x) => ({ ...x, [k]: e.target.value }))
   useEffect(() => {
-    setExtra({ process: task?.operationName ?? '', valuePerPiece: '', vehicleNo: '', transporter: '', transporterId: '', lrNo: '', distanceKm: '', notes: '' })
+    setExtra({ process: task?.operationName ?? '', valuePerPiece: '', vehicleNo: '', transporter: '', transporterId: '', lrNo: '', distanceKm: '', notes: '', transportName: '', loadingName: '', loadingTime: '' })
     setSent(null)
     setVendorId(task?.vendor?.id ?? '')
     setChallanNo('')
@@ -53,6 +53,7 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
       process: extra.process.trim() || undefined, valuePerPiece: extra.valuePerPiece === '' ? undefined : Number(extra.valuePerPiece),
       vehicleNo: extra.vehicleNo.trim() || undefined, transporter: extra.transporter.trim() || undefined, transporterId: extra.transporterId.trim().toUpperCase() || undefined,
       lrNo: extra.lrNo.trim() || undefined, distanceKm: extra.distanceKm === '' ? undefined : Number(extra.distanceKm), notes: extra.notes.trim() || undefined,
+      transportName: extra.transportName.trim() || undefined, loadingName: extra.loadingName.trim() || undefined, loadingTime: extra.loadingTime || undefined,
     }),
     onSuccess: (r: { sent?: number; vendor?: { name?: string }; challanNo?: string; challanId?: string | null; outsourcedFrom?: string | null }) => {
       toast({ title: `${r?.sent ?? picked.size} pcs sent${r?.vendor?.name ? ` to ${r.vendor.name}` : ''}`, description: `Job-work challan ${r?.challanNo ?? challanNo.trim()}${r?.outsourcedFrom ? `. The rest stays on ${r.outsourcedFrom}` : ''}` })
@@ -101,7 +102,10 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
           </FormField>
           <FormField label="Work the vendor does" className="sm:col-span-3"><Input value={extra.process} maxLength={255} onChange={setX('process')} placeholder="e.g. VMC setup 2, plating, heat treatment" /></FormField>
           <FormField label="Vehicle no."><Input value={extra.vehicleNo} maxLength={50} onChange={setX('vehicleNo')} placeholder="GJ-01-AA-1234" /></FormField>
-          <FormField label="Transporter"><Input value={extra.transporter} maxLength={255} onChange={setX('transporter')} /></FormField>
+          <FormField label="Transport name" hint="Who takes it"><Input value={extra.transportName} maxLength={100} onChange={setX('transportName')} /></FormField>
+          <FormField label="Transport" hint="e.g. Activa, tempo"><Input value={extra.transporter} maxLength={255} onChange={setX('transporter')} /></FormField>
+          <FormField label="Loading name"><Input value={extra.loadingName} maxLength={100} onChange={setX('loadingName')} /></FormField>
+          <FormField label="Time"><Input type="time" value={extra.loadingTime} onChange={setX('loadingTime')} /></FormField>
           <FormField label="Transporter ID" hint="GSTIN / TRANSIN"><Input value={extra.transporterId} maxLength={15} onChange={setX('transporterId')} className="font-mono uppercase" /></FormField>
           <FormField label="LR no."><Input value={extra.lrNo} maxLength={100} onChange={setX('lrNo')} /></FormField>
           <FormField label="Distance (km)" hint="For the e-way bill"><Input type="number" min={0} max={4000} value={extra.distanceKm} onChange={setX('distanceKm')} /></FormField>

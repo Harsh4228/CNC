@@ -2,7 +2,7 @@
 // pieces still at vendors (1-year limit) and the ITC-04 return (goods sent in the period: table 4; received back:
 // table 5A). Logic in ../jobWork.ts.
 import { Request, Response, NextFunction } from 'express'
-import { and, count, desc, eq, gte, ilike, lt, or, asc } from 'drizzle-orm'
+import { and, count, desc, eq, gte, ilike, lt, or, asc, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { jobWorkChallans, jobWorkReceipts, vendors, items, workOrders } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -143,7 +143,18 @@ export const jobWorkController = {
 
   get: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const [row] = await db.select({ ...columns, vendorAddress: vendors.address, itemUnit: items.unit })
+      const [row] = await db.select({
+        ...columns, vendorAddress: vendors.address, itemUnit: items.unit,
+        // What the paper challan prints: the part code, drawing, material; transport and loading
+        customerPartNo: items.customerPartNo, drawingNo: items.drawingNo, materialSpec: items.materialSpec,
+        materialName: sql<string | null>`(select m.name from materials m where m.id = ${items.rawMaterialId})`,
+        transporter: jobWorkChallans.transporter, transportName: jobWorkChallans.transportName, loadingName: jobWorkChallans.loadingName,
+        loadingTime: jobWorkChallans.loadingTime, lrNo: jobWorkChallans.lrNo, woId: jobWorkChallans.woId,
+        // The customer's challans the material came on (job work for a customer)
+        inwardChallans: sql<{ challanNo: string; challanDate: string }[]>`coalesce((select json_agg(distinct jsonb_build_object('challanNo', r.challan_no, 'challanDate', r.challan_date))
+          from item_issues ii join item_lots l on l.id = ii.lot_id join item_receipts r on r.id = l.receipt_id
+          where ii.wo_id = ${jobWorkChallans.woId} and l.owner_type = 'CUSTOMER'), '[]'::json)`,
+      })
         .from(jobWorkChallans)
         .innerJoin(vendors, eq(jobWorkChallans.vendorId, vendors.id))
         .innerJoin(items, eq(jobWorkChallans.itemId, items.id))

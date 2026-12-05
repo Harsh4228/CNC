@@ -41,6 +41,7 @@ export interface TaskActivityInput extends TimerTap { activity: ActivityType; la
 export interface SendInput {
   pieceIds?: string[]; vendorId?: string | null; challanNo?: string; expectedReturn?: Date | null; vehicleNo?: string
   process?: string | null; valuePerPiece?: number; transporter?: string | null; transporterId?: string | null; lrNo?: string | null; distanceKm?: number; notes?: string | null
+  transportName?: string | null; loadingName?: string | null; loadingTime?: string | null
 }
 
 export interface ReceiveInput { okPieceIds: string[]; rejectedPieceIds: string[]; reason?: string | null }

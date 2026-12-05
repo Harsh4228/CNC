@@ -736,6 +736,13 @@
       "when": 1796449478603,
       "tag": "0104_job_work_lots_are_customers",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1796449920385,
+      "tag": "0105_challan_loading",
+      "breakpoints": true
     }
   ]
 }

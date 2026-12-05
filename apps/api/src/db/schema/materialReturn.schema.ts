@@ -28,6 +28,10 @@ export const materialReturns = pgTable('material_returns', {
   reason: text('reason').notNull(),
   vehicleNo: varchar('vehicle_no', { length: 50 }),
   transporter: varchar('transporter', { length: 255 }),
+  /** Printed on the paper challan: who takes it (Transport Name), who loaded it and when (Loading Name, Time) */
+  transportName: varchar('transport_name', { length: 100 }),
+  loadingName: varchar('loading_name', { length: 100 }),
+  loadingTime: varchar('loading_time', { length: 10 }),
   /** E-way bill: transporter's GSTIN / TRANSIN, LR, road distance to the customer */
   transporterId: varchar('transporter_id', { length: 15 }),
   lrNo: varchar('lr_no', { length: 100 }),

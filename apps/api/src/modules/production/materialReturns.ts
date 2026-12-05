@@ -56,10 +56,15 @@ export interface ReturnHeader {
   transporterId?: string | null
   lrNo?: string | null
   distanceKm?: number | null
+  /** Printed on the challan: Transport Name, Loading Name, Time */
+  transportName?: string | null
+  loadingName?: string | null
+  loadingTime?: string | null
   notes?: string | null
 }
 const transportOf = (h: ReturnHeader) => ({
   vehicleNo: h.vehicleNo ?? null, transporter: h.transporter ?? null, transporterId: h.transporterId ?? null, lrNo: h.lrNo ?? null, distanceKm: h.distanceKm ?? null,
+  transportName: h.transportName ?? null, loadingName: h.loadingName ?? null, loadingTime: h.loadingTime ?? null,
 })
 
 /** Unfinished pieces of the work order with the stage each reached; busy ones counted apart. */
@@ -420,7 +425,14 @@ export const listReturns = async (q: { woId?: string; itemLotId?: string; itemId
 
 /** One return challan for printing: lines, customer address, and the customer's own challans the material came on */
 export const getReturn = async (id: string) => {
-  const [r] = await db.select({ ...listColumns, customerGstin: vendors.gstNumber, customerAddress: vendors.address })
+  const [r] = await db.select({
+    ...listColumns, customerGstin: vendors.gstNumber, customerAddress: vendors.address,
+    // What the paper challan prints: their part code, drawing, material; transport and loading
+    customerPartNo: items.customerPartNo, drawingNo: items.drawingNo, materialSpec: items.materialSpec,
+    materialName: sql<string | null>`(select m.name from materials m where m.id = ${items.rawMaterialId})`,
+    transportName: materialReturns.transportName, loadingName: materialReturns.loadingName, loadingTime: materialReturns.loadingTime,
+    transporterId: materialReturns.transporterId, lrNo: materialReturns.lrNo, distanceKm: materialReturns.distanceKm, notes: materialReturns.notes,
+  })
     .from(materialReturns)
     .innerJoin(vendors, eq(materialReturns.customerId, vendors.id))
     .innerJoin(items, eq(materialReturns.itemId, items.id))

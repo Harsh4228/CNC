@@ -2,8 +2,9 @@
 // on top, a ruled box with the title and copy name, M/s. party with GSTIN on the left, challan no. / date / transport
 // on the right, Sr. · Product Name · Quantity · Rate · Amount with full-height column rules, Grand Total, rupees in
 // words, our GSTIN, note, terms and "For, <company> (Authorised Signatory)". Prints one page, marked with the copy
-// chosen above it (Original, Duplicate…). Used by the goods receipt note; other challans can take it as they are moved to the same look.
-import { useState } from 'react'
+// chosen above it (Original, Duplicate…). Used by every challan we send out: job work in issue (the customer's material
+// going back), goods sent as they are, job work out issue (to a vendor).
+import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Printer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -34,6 +35,8 @@ export interface ChallanPrintProps {
   note?: string | null
   terms: string[]
   backTo: string
+  /** Extra buttons next to Print (e.g. E-way bill JSON) */
+  toolbar?: ReactNode
 }
 
 const q3 = (n: number) => n.toFixed(3)
@@ -176,7 +179,10 @@ export function ChallanPrint(p: ChallanPrintProps) {
             ))}
           </div>
         )}
-        <Button onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Print / Save PDF</Button>
+        <div className="flex flex-wrap items-center gap-3">
+          {p.toolbar}
+          <Button onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Print / Save PDF</Button>
+        </div>
       </div>
       <div className="bg-white p-4 shadow print:p-0 print:shadow-none"><Page p={p} copy={copy} /></div>
     </div>

@@ -87,6 +87,9 @@ export const sendTaskBody = z.object({
   transporterId: optText(15).optional(),
   lrNo: optText(100).optional(),
   distanceKm: z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.number().int().min(0).max(4000).optional()),
+  transportName: optText(100).optional(),
+  loadingName: optText(100).optional(),
+  loadingTime: optText(10).optional(),
   notes: optText(2000).optional(),
 })
 
@@ -170,6 +173,9 @@ const returnHeader = {
   transporterId: optText(15).optional(),
   lrNo: optText(100).optional(),
   distanceKm: z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.number().int().min(0).max(4000).optional()),
+  transportName: optText(100).optional(),
+  loadingName: optText(100).optional(),
+  loadingTime: optText(10).optional(),
   notes: optText(2000).optional(),
 }
 /** Pieces of a work order back to the customer: how many from which stage (see workOrderReturnStages) */

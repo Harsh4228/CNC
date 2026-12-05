@@ -36,6 +36,10 @@ export const jobWorkChallans = pgTable('job_work_challans', {
   vehicleNo: varchar('vehicle_no', { length: 50 }),
   /** E-way bill: transporter, their GSTIN / TRANSIN, LR, road distance to the vendor */
   transporter: varchar('transporter', { length: 255 }),
+  /** Printed on the paper challan: who takes it (Transport Name), who loaded it and when (Loading Name, Time) */
+  transportName: varchar('transport_name', { length: 100 }),
+  loadingName: varchar('loading_name', { length: 100 }),
+  loadingTime: varchar('loading_time', { length: 10 }),
   transporterId: varchar('transporter_id', { length: 15 }),
   lrNo: varchar('lr_no', { length: 100 }),
   distanceKm: integer('distance_km'),
