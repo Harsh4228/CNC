@@ -1,7 +1,7 @@
 // Quote costing engine: the cost of ONE piece of an item, built from its BOM and active routing.
 //   material  = item input weight × raw material price (the full input weight — machining scrap is never
 //               deducted, it is the shop's own income) + Σ other BOM lines qty/piece × unit cost
-//   machining = Σ per step (setup min ÷ lot size + cycle min) × machine-TYPE rate ÷ 60
+//   machining = Σ per step (cycle + load + unload + measuring min) × machine-TYPE rate ÷ 60 — setup is not costed
 //               (the job runs on whichever machine of the type is free, so the type rate is used — machineRates.ts);
 //               hand work (inspection, deburring, no machine type) uses the shop labour rate
 //   tooling   = Σ per step tool cost × qty ÷ pieces per tool life
@@ -258,6 +258,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
         id: routingOperations.id, sequence: routingOperations.sequence, operationId: routingOperations.operationId,
         machineType: routingOperations.machineType, setupTimeMin: routingOperations.setupTimeMin,
         cycleTimeMin: routingOperations.cycleTimeMin, loadUnloadTimeMin: routingOperations.loadUnloadTimeMin, sentOutside: routingOperations.isExternal,
+        unloadTimeMin: routingOperations.unloadTimeMin, measureTimeMin: routingOperations.measureTimeMin, otherCostNote: routingOperations.otherCostNote,
         workType: routingOperations.workType,
         otherCostPerPiece: routingOperations.otherCostPerPiece, machineId: routingOperations.machineId,
         externalRate: routingOperations.externalRate, externalRateUnit: routingOperations.externalRateUnit,
@@ -301,6 +302,8 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     const setupMin = Number(o.setupTimeMin ?? 0)
     const cycleMin = Number(o.cycleTimeMin ?? 0)
     const loadUnloadMin = Number(o.loadUnloadTimeMin ?? 0)
+    const unloadMin = Number(o.unloadTimeMin ?? 0)
+    const measureMin = Number(o.measureTimeMin ?? 0)
     const unit = o.externalRateUnit === 'KG' || o.externalRateUnit === 'PIECE' ? o.externalRateUnit : null
     const externalRate = numOrNull(o.externalRate)
 
@@ -315,7 +318,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       if (externalRate === null) gap(`${label}: outsourced, but no vendor rate (set it on the routing step)`)
       else if (unit === 'KG' && weightKg === null) gap(`${label}: vendor rate is per kg, but the item has no weight`)
       else outsourcingCost = externalRate * (unit === 'KG' ? (weightKg ?? 0) : 1)
-    } else if (setupMin || cycleMin || loadUnloadMin) {
+    } else if (setupMin || cycleMin || loadUnloadMin || unloadMin || measureMin) {
       const typeRate = o.machineType ? rateByType.get(o.machineType) : undefined
       if (exact && exact.rate > 0) {
         rate = exact.rate
@@ -369,8 +372,8 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
     const actual = actualByOp.get(o.operationId)
     return {
       routingOperationId: o.id, sequence: o.sequence, operationCode: o.operationCode, operationName: o.operationName,
-      machineType: o.machineType, rate, rateSource, ...(setupRate !== null ? { setupRate } : {}), setupMin, cycleMin, loadUnloadMin,
-      ...(o.isExternal ? { setupCost: 0, cycleCost: 0 } : stepMachineCost({ setupMin, cycleMin, loadUnloadMin, rate, setupRate, lotSize })),
+      machineType: o.machineType, rate, rateSource, ...(setupRate !== null ? { setupRate } : {}), setupMin, cycleMin, loadUnloadMin, unloadMin, measureMin,
+      ...(o.isExternal ? { setupCost: 0, setupInfo: 0, cycleCost: 0 } : stepMachineCost({ setupMin, cycleMin, loadUnloadMin, unloadMin, measureMin, rate, setupRate })),
       toolingCost: round(toolLines.reduce((s, t) => s + t.costPerPiece, 0)),
       tools: toolLines,
       isExternal: o.isExternal, vendorName: o.vendorName, externalRate, externalRateUnit: unit,
@@ -378,6 +381,7 @@ export const costItem = async (itemId: string, opts: CostItemOptions): Promise<I
       outsourcingCost: round(outsourcingCost),
       // Other cost typed on the step (₹ / piece): part of the step's cost
       otherCost: round(Number(o.otherCostPerPiece ?? 0)),
+      otherCostNote: o.otherCostNote ?? null,
       actual: actual ? { cycleMin: actual.cycleMin, setupMin: actual.setupMin, jobs: actual.jobs, pieces: actual.pieces } : null,
     }
   })

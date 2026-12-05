@@ -45,10 +45,14 @@ export interface OperationCostLine {
   setupRate?: number | null
   setupMin: number
   cycleMin: number
-  /** Loading + unloading one piece: costed with the cycle */
+  /** Loading one piece: costed with the cycle */
   loadUnloadMin?: number
-  /** Setup ÷ lot size, per piece */
+  unloadMin?: number
+  measureMin?: number
+  /** Always 0: setup is not in the piece cost */
   setupCost: number
+  /** What the setup time costs once (information) */
+  setupInfo?: number
   cycleCost: number
   toolingCost: number
   tools: ToolCostLine[]
@@ -57,8 +61,9 @@ export interface OperationCostLine {
   externalRate: number | null
   externalRateUnit: 'PIECE' | 'KG' | null
   outsourcingCost: number
-  /** Other cost typed on the step, ₹ per piece (in machineCost) */
+  /** Other cost typed on the step, ₹ per piece (in machineCost), and what it is for */
   otherCost?: number
+  otherCostNote?: string | null
   /** A shop setup sent to a vendor for now (Master → Outside work): costed here as done in the shop */
   sentOutside?: boolean
   /** Shop-floor average from completed job cards (info only, not used in the price) */

@@ -303,6 +303,7 @@ export interface TaskDetail {
     notes: string | null
     drawingNo: string | null
     loadUnloadTimeMin?: string | null
+    unloadTimeMin?: string | null
     measureTimeMin?: string | null
     qtyCheckEvery?: number | null
     usualBatch?: number | null

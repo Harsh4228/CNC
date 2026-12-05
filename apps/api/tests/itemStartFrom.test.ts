@@ -41,18 +41,17 @@ describe('bar a work order needs', () => {
 
 describe('machine cost of a step', () => {
   const step = { setupMin: 30, cycleMin: 5, loadUnloadMin: 1, rate: 600, lotSize: 100 }
-  test('no setup rate: setup runs at the run rate, as before', () => {
-    expect(stepMachineCost(step)).toEqual({ setupCost: 3, cycleCost: 60 })
-    expect(stepMachineCost({ ...step, setupRate: null })).toEqual({ setupCost: 3, cycleCost: 60 })
+  test('setup is not in the piece cost; its cost once is given for information', () => {
+    expect(stepMachineCost(step)).toEqual({ setupCost: 0, setupInfo: 300, cycleCost: 60 })
   })
-  test('a setup rate changes only setup', () => {
-    expect(stepMachineCost({ ...step, setupRate: 400 })).toEqual({ setupCost: 2, cycleCost: 60 })
+  test('a setup rate changes only the setup information', () => {
+    expect(stepMachineCost({ ...step, setupRate: 400 })).toEqual({ setupCost: 0, setupInfo: 200, cycleCost: 60 })
+  })
+  test('time per piece = cycle + load + unload + measuring', () => {
+    expect(stepMachineCost({ ...step, unloadMin: 1, measureMin: 2 }).cycleCost).toBe(90)
   })
   test('no rate at all costs nothing here (the quote reports the gap)', () => {
-    expect(stepMachineCost({ ...step, rate: null })).toEqual({ setupCost: 0, cycleCost: 0 })
-  })
-  test('a lot of 0 cannot divide by zero', () => {
-    expect(stepMachineCost({ ...step, lotSize: 0 }).setupCost).toBe(300)
+    expect(stepMachineCost({ ...step, rate: null })).toEqual({ setupCost: 0, setupInfo: 0, cycleCost: 0 })
   })
 })
 

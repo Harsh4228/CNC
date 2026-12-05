@@ -367,12 +367,16 @@ export const routingOperations = pgTable('routing_operations', {
   setupTimeMin: numeric('setup_time_min', { precision: 8, scale: 2 }),
   // Four decimals: the screen works in seconds (55 s = 0.9167 min)
   cycleTimeMin: numeric('cycle_time_min', { precision: 10, scale: 4 }),
-  // Loading + unloading one piece, machine waiting: costed with the cycle
+  // Loading one piece, machine waiting: part of the time per piece (costed with the cycle)
   loadUnloadTimeMin: numeric('load_unload_time_min', { precision: 10, scale: 4 }),
+  // Unloading one piece: part of the time per piece too
+  unloadTimeMin: numeric('unload_time_min', { precision: 10, scale: 4 }),
   // Measuring / checking one piece (operator, machine waiting): part of the time per piece
   measureTimeMin: numeric('measure_time_min', { precision: 10, scale: 4 }),
   // Any other cost of one piece on this step (₹: packing, special gauge, coating…), added to the step's cost in quotes
   otherCostPerPiece: numeric('other_cost_per_piece', { precision: 12, scale: 2 }),
+  /** What the other cost is for (packing, coating, special gauge…), shown with it */
+  otherCostNote: varchar('other_cost_note', { length: 255 }),
   // Pieces between quantity checks on the tablet; shown to the operator
   qtyCheckEvery: integer('qty_check_every'),
   usualBatch: integer('usual_batch'),

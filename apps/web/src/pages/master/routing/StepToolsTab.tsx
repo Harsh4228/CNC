@@ -236,7 +236,7 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                         onChange={(v) => {
                           const fit = insertsFitting(v)
                           update(i, !line.insertId && fit.length === 1
-                            ? { toolId: v, toolPrice: null, insertId: fit[0].id, insertGrade: undefined, insertPrice: null, expectedLifePieces: line.expectedLifePieces || fit[0].piecesPerEdge || 1 }
+                            ? { toolId: v, toolPrice: null, insertId: fit[0].id, insertGrade: undefined, insertPrice: null, expectedLifePieces: line.expectedLifePieces || 1 }
                             : { toolId: v, toolPrice: null })
                         }}
                       />
@@ -262,7 +262,7 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                         // The picked insert replaces any old free text
                         // Pieces per corner start at 1 (the insert master's figure when it has one) — change it on the line
                         onChange={(v) => update(i, v
-                          ? { insertId: v, insertGrade: undefined, insertPrice: null, expectedLifePieces: line.expectedLifePieces || allInserts.find((x) => x.id === v)?.piecesPerEdge || 1 }
+                          ? { insertId: v, insertGrade: undefined, insertPrice: null, expectedLifePieces: line.expectedLifePieces || 1 }
                           : { insertId: null, insertPrice: null })}
                       />
                       </div>
@@ -282,7 +282,7 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                         className={cn(`h-9 text-sm min-w-[5.5rem] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${editClass}`, needsEdgeLife && 'border-destructive')}
                         value={line.expectedLifePieces ?? ''}
                         disabled={readOnly}
-                        placeholder={line.insertId ? (insert?.piecesPerEdge ? String(insert.piecesPerEdge) : '1') : tool?.totalLife ? String(Number(tool.totalLife)) : '—'}
+                        placeholder={line.insertId ? '1' : tool?.totalLife ? String(Number(tool.totalLife)) : '—'}
                         onChange={(e) => update(i, { expectedLifePieces: e.target.value as unknown as number })}
                       />
                     </td>

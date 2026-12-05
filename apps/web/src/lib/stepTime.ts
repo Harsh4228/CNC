@@ -21,11 +21,11 @@ export const formatStepTime = (min: unknown): string => {
   return `${s}s`
 }
 
-/** One piece on the machine: cycle + load and unload (minutes). */
-export const pieceMinutes = (cycleMin: unknown, loadUnloadMin: unknown, measureMin: unknown = 0) => n(cycleMin) + n(loadUnloadMin) + n(measureMin)
+/** One piece on the machine: cycle + load + measuring + unload (minutes). */
+export const pieceMinutes = (cycleMin: unknown, loadMin: unknown, measureMin: unknown = 0, unloadMin: unknown = 0) => n(cycleMin) + n(loadMin) + n(measureMin) + n(unloadMin)
 
-export const partsPerHour = (cycleMin: unknown, loadUnloadMin: unknown, measureMin: unknown = 0): number | null => {
-  const total = pieceMinutes(cycleMin, loadUnloadMin, measureMin)
+export const partsPerHour = (cycleMin: unknown, loadMin: unknown, measureMin: unknown = 0, unloadMin: unknown = 0): number | null => {
+  const total = pieceMinutes(cycleMin, loadMin, measureMin, unloadMin)
   return total > 0 ? Math.round((60 / total) * 10) / 10 : null
 }
 

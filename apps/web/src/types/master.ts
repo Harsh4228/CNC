@@ -424,7 +424,12 @@ export interface RoutingOperation {
   setupTimeMin?: number | string
   cycleTimeMin?: number | string
   /** Loading + unloading one piece: costed with the cycle */
+  /** Loading one piece (min) */
   loadUnloadTimeMin?: number | string | null
+  /** Unloading one piece (min) */
+  unloadTimeMin?: number | string | null
+  /** What the other cost per piece is for */
+  otherCostNote?: string | null
   measureTimeMin?: number | string | null
   otherCostPerPiece?: number | string | null
   /** Pieces between quantity checks on the tablet */

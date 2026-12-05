@@ -30,16 +30,14 @@ function useDebounced<T>(value: T, ms = 400) {
  * the quotation, so what you see here is what the customer is quoted.
  */
 export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab: (tab: string) => void }) {
-  const [qty, setQty] = useState('100')
-  const [lotSize, setLotSize] = useState('')
+  const [qty, setQty] = useState('1')
   const q = useDebounced(Math.max(Number(qty) || 1, 1))
-  const lot = useDebounced(lotSize ? Math.max(Number(lotSize) || 1, 1) : undefined)
   // A drawing revision's own routing (each revision keeps its own); none picked = the current one
   const [revisionId, setRevisionId] = useState<string | undefined>()
 
   const { data, isFetching, error } = useQuery<PieceCost>({
-    queryKey: ['item-cost', itemId, q, lot, revisionId ?? 'current'],
-    queryFn: () => salesApi.itemCost(itemId, { qty: q, lotSize: lot, revisionId }),
+    queryKey: ['item-cost', itemId, q, revisionId ?? 'current'],
+    queryFn: () => salesApi.itemCost(itemId, { qty: q, revisionId }),
     placeholderData: (prev) => prev,
   })
   const revisions = data?.revisions ?? []
@@ -50,7 +48,6 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
   const gaps = b?.gaps ?? []
   const manufacturingCost = p ? p.baseCost + p.scrapAmount + p.overheadAmount : 0
   const machining = b ? b.operations.reduce((s, o) => s + o.setupCost + o.cycleCost, 0) : 0
-  const setupShare = b ? b.operations.reduce((s, o) => s + o.setupCost, 0) : 0
 
   return (
     <div className="space-y-4">
@@ -68,9 +65,7 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
               <FormField label="Quantity (pcs)" className="w-32">
                 <Input type="number" min={1} value={qty} onChange={(e) => setQty(e.target.value)} />
               </FormField>
-              <FormField label="Lot size (pcs / setup)" className="w-40">
-                <Input type="number" min={1} value={lotSize} placeholder={`= qty (${q})`} onChange={(e) => setLotSize(e.target.value)} />
-              </FormField>
+              
             </div>
           </div>
           {revisions.length > 1 && (
@@ -106,8 +101,7 @@ export function ItemPieceCost({ itemId, onGoToTab }: { itemId: string; onGoToTab
                 {b.routing
                   ? <Badge variant={b.routing.status === 'APPROVED' ? 'success' : 'warning'}>Routing {b.routing.status === 'APPROVED' ? 'approved' : 'draft — estimate'}</Badge>
                   : <Badge variant="error">No routing</Badge>}
-                <Badge variant="outline">Lot size {b.lotSize}</Badge>
-                <Badge variant="outline">Setup share {money(setupShare)}/pc</Badge>
+                <Badge variant="outline">Setup time not in the cost</Badge>
                 {gaps.length > 0 && <Badge variant="error">{gaps.length} missing input{gaps.length === 1 ? '' : 's'}</Badge>}
               </div>
 
