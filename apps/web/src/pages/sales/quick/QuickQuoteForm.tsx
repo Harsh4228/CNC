@@ -292,12 +292,9 @@ export default function QuickQuoteForm() {
           {!priced ? <MachineLoader label="Working out…" size="sm" /> : (<>
             {seeCost && priced.cost !== null && (
               <div className="space-y-1 text-sm">
-                {/* Every cost of one piece, by name: material, each setup, each every-piece charge */}
+                {/* Every cost of one piece: material, machining (total of the setups), each every-piece charge by name */}
                 <p className="flex justify-between"><span className="text-muted-foreground">Material</span><span>{money(priced.material)}</span></p>
-                <p className="flex justify-between font-medium"><span>Machining ({priced.lines.length} setup{priced.lines.length === 1 ? '' : 's'})</span><span>{money(priced.machining)}</span></p>
-                {priced.lines.map((l) => (
-                  <p key={l.sequence} className="flex justify-between pl-3 text-xs"><span className="truncate text-muted-foreground">{l.name}{l.machineCode ? ` · ${l.machineCode}` : ''}</span><span>{money(l.costPerPiece)}</span></p>
-                ))}
+                <p className="flex justify-between"><span className="text-muted-foreground">Machining</span><span>{money(priced.machining)}</span></p>
                 {(priced.perPieceCharges ?? []).map((c, i) => (
                   <p key={c.name + i} className="flex justify-between"><span className="text-muted-foreground">{c.name}</span><span>{money(c.amount)}</span></p>
                 ))}
