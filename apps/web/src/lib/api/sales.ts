@@ -12,6 +12,8 @@ export const salesApi = {
     api.get('/sales/quick-quotes/machines').then((r) => r.data),
   priceQuickQuote: (data: unknown) => api.post('/sales/quick-quotes/price', data).then((r) => r.data),
   saveQuickQuote: (id: string | null, data: unknown) => (id ? api.put(`/sales/quick-quotes/${id}`, data) : api.post('/sales/quick-quotes', data)).then((r) => r.data),
+  convertQuickQuote: (id: string, data: { itemType: 'JOB_WORK' | 'IN_HOUSE'; customerId?: string | null; newCustomer?: boolean }): Promise<{ itemId: string; itemCode: string }> =>
+    api.post(`/sales/quick-quotes/${id}/convert`, data).then((r) => r.data),
   deleteQuickQuote: (id: string) => api.delete(`/sales/quick-quotes/${id}`).then((r) => r.data),
   getQuickQuotePrint: (id: string) => api.get(`/sales/quick-quotes/${id}/print`).then((r) => r.data),
   // Delivery schedules: dated quantities per order line

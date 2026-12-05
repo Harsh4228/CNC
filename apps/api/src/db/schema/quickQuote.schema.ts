@@ -2,7 +2,7 @@
 // machines and times, priced from the machines' hour rates, other costs and a margin. Made in minutes to answer an
 // enquiry; the item master and the full quotation come later, once the lead turns real.
 import { pgTable, uuid, varchar, timestamp, numeric, text, integer, pgEnum, index } from 'drizzle-orm/pg-core'
-import { vendors, machines } from './master.schema'
+import { vendors, machines, items } from './master.schema'
 
 export const quickQuoteStatusEnum = pgEnum('quick_quote_status', ['DRAFT', 'SENT', 'WON', 'LOST'])
 
@@ -32,6 +32,8 @@ export const quickQuotes = pgTable('quick_quotes', {
   validityDays: integer('validity_days').notNull().default(15),
   notes: text('notes'),
   status: quickQuoteStatusEnum('status').notNull().default('DRAFT'),
+  /** The item it became once the lead was won (Convert to item) */
+  convertedItemId: uuid('converted_item_id').references(() => items.id, { onDelete: 'set null' }),
   createdBy: uuid('created_by'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),

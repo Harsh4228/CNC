@@ -659,6 +659,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /quick-quotes/:id  handlers=3",
     "GET /quick-quotes/:id/print  handlers=3",
     "PUT /quick-quotes/:id  handlers=3",
+    "POST /quick-quotes/:id/convert  handlers=4",
     "DELETE /quick-quotes/:id  handlers=3",
     "GET /quotations  handlers=3",
     "POST /quotations  handlers=3",

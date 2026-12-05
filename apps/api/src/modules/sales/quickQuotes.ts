@@ -4,7 +4,10 @@
 // not in the piece price (the shop's rule) and is shown for reference. + material and other cost per piece, + margin.
 import { desc, eq, ilike, or } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { machines, quickQuoteSteps, quickQuotes, vendors } from '@/db/schema'
+import { machines, operations, quickQuoteSteps, quickQuotes, routingOperations, vendors } from '@/db/schema'
+import { insertVendor } from '@/modules/master/vendorCode'
+import { insertItem } from '@/modules/master/masterWrites'
+import { ensureItemRouting } from '@/modules/master/itemRouting'
 import { AppError } from '@/middleware/errorHandler'
 import { generateNumber } from '@/utils/numberSequence'
 import { getMachineTypeRates } from '@/modules/master/machineRates'
@@ -64,6 +67,7 @@ const head = {
   itemName: quickQuotes.itemName, partNo: quickQuotes.partNo, drawingNo: quickQuotes.drawingNo, material: quickQuotes.material, qty: quickQuotes.qty,
   materialCostPerPiece: quickQuotes.materialCostPerPiece, otherCostPerPiece: quickQuotes.otherCostPerPiece, otherCostNote: quickQuotes.otherCostNote,
   marginPct: quickQuotes.marginPct, validityDays: quickQuotes.validityDays, notes: quickQuotes.notes, status: quickQuotes.status,
+  convertedItemId: quickQuotes.convertedItemId,
   createdAt: quickQuotes.createdAt, updatedAt: quickQuotes.updatedAt,
 }
 
@@ -163,3 +167,57 @@ export const quickQuoteDefaults = async () => ({ marginPct: (await getCostingSet
 export const priceOnly = <T extends { priced?: Awaited<ReturnType<typeof priceQuote>> }>(q: T) => q.priced ? {
   ...q, priced: { ...q.priced, lines: q.priced.lines.map(l => ({ sequence: l.sequence, name: l.name, machineId: l.machineId, machineCode: l.machineCode, pieceMin: l.pieceMin })), material: null, machining: null, other: null, cost: null, margin: null, setupInfo: null },
 } : q
+
+export interface ConvertInput {
+  itemType: 'JOB_WORK' | 'IN_HOUSE'
+  /** The customer the item is for: the quote's, picked now, or a new one made from the lead */
+  customerId?: string | null
+  newCustomer?: boolean
+}
+
+/**
+ * The lead is won: the temporary part becomes a real item — the customer (made from the lead when new), the item with
+ * the next item code, and a DRAFT routing from the steps (operation by name, made when missing; machine, setup /
+ * cycle / load / unload, other cost). Engineering then adds the drawing and approves the routing as for any item.
+ */
+export const convertQuickQuote = async (id: string, input: ConvertInput, userId: string | null) => {
+  const q = await getQuickQuote(id)
+  if (q.convertedItemId) throw new AppError('This quote item is already an item', 409)
+  const result = await db.transaction(async (tx) => {
+    let customerId = input.customerId ?? q.customerId ?? null
+    if (!customerId && input.newCustomer) {
+      const made = await insertVendor(tx, {
+        name: q.leadName, contactPerson: q.contactName, phone: q.contactPhone?.slice(0, 20) ?? null, email: q.contactEmail, address: q.leadAddress,
+      })
+      customerId = made.id
+    }
+    if (input.itemType === 'JOB_WORK' && !customerId) throw new AppError('A job-work item belongs to a customer — pick the customer or make one from the lead', 422)
+    const item = await insertItem(tx, {
+      itemType: input.itemType, name: q.itemName, customerPartNo: q.partNo, drawingNo: q.drawingNo, materialSpec: q.material,
+      customerId: customerId ?? null,
+    } as never)
+    const routingId = await ensureItemRouting(tx, item.id, userId)
+    for (const st of q.steps) {
+      // The operation by its name, made when the shop has none yet
+      const byHand = !st.machineId
+      const [found] = await tx.select({ id: operations.id }).from(operations).where(ilike(operations.name, st.name)).limit(1)
+      let operationId = found?.id
+      if (!operationId) {
+        const base = st.name.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'OP'
+        let code = base
+        for (let i = 2; (await tx.select({ id: operations.id }).from(operations).where(eq(operations.code, code)).limit(1)).length; i++) code = `${base}-${i}`
+        const [op] = await tx.insert(operations).values({ code, name: st.name, operationType: byHand ? 'DEBURRING' : 'MACHINING' }).returning({ id: operations.id })
+        operationId = op.id
+      }
+      await tx.insert(routingOperations).values({
+        routingId, sequence: st.sequence * 10, operationId, workType: byHand ? 'MANUAL' : 'MACHINE',
+        machineId: st.machineId, machineType: st.machineType ?? null,
+        setupTimeMin: st.setupMin, cycleTimeMin: st.cycleMin, loadUnloadTimeMin: st.loadMin, unloadTimeMin: st.unloadMin,
+        otherCostPerPiece: st.otherCost, otherCostNote: st.otherCostNote,
+      } as never)
+    }
+    await tx.update(quickQuotes).set({ convertedItemId: item.id, status: 'WON', customerId: customerId ?? q.customerId, updatedAt: new Date() }).where(eq(quickQuotes.id, id))
+    return { itemId: item.id, itemCode: item.code, customerId }
+  })
+  return result
+}

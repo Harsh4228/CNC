@@ -1,0 +1,2 @@
+ALTER TABLE "quick_quotes" ADD COLUMN "converted_item_id" uuid;--> statement-breakpoint
+ALTER TABLE "quick_quotes" ADD CONSTRAINT "quick_quotes_converted_item_id_items_id_fk" FOREIGN KEY ("converted_item_id") REFERENCES "public"."items"("id") ON DELETE set null ON UPDATE no action;

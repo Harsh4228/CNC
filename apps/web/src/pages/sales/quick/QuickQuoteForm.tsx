@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Printer, Trash2 } from 'lucide-react'
+import { PackagePlus, Plus, Printer, Trash2 } from 'lucide-react'
+import { Modal } from '@/components/shared/Modal'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { FormField } from '@/components/shared/FormField'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -45,7 +46,10 @@ export default function QuickQuoteForm() {
   const isNew = !id || id === 'new'
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const seeCost = usePermissions().can('costing.view')
+  const perms = usePermissions()
+  const seeCost = perms.can('costing.view')
+  const canMakeItem = perms.can('items.edit')
+  const [converting, setConverting] = useState(false)
   const { data: setup } = useQuery({ queryKey: ['quick-quote-machines'], queryFn: () => salesApi.getQuickQuoteMachines() })
   const { data: saved, isLoading } = useQuery({ queryKey: ['quick-quote', id], queryFn: () => salesApi.getQuickQuote(id!), enabled: !isNew })
   const [head, setHead] = useState<Head | null>(null)
@@ -109,10 +113,21 @@ export default function QuickQuoteForm() {
         backHref="/sales/quick-quotes"
         actions={<div className="flex flex-wrap gap-2">
           {!isNew && <Button variant="outline" asChild><Link to={`/sales/quick-quotes/${id}/print`}><Printer className="mr-2 h-4 w-4" />Rough quotation</Link></Button>}
-          {!isNew && <Button variant="ghost" className="text-destructive" onClick={() => remove.mutate()}>Delete</Button>}
+          {!isNew && saved?.convertedItemId && <Button variant="outline" asChild><Link to={`/master/items/${saved.convertedItemId}`}><PackagePlus className="mr-2 h-4 w-4" />Open the item</Link></Button>}
+          {!isNew && !saved?.convertedItemId && canMakeItem && <Button variant="outline" onClick={() => setConverting(true)}><PackagePlus className="mr-2 h-4 w-4" />Convert to item</Button>}
+          {!isNew && !saved?.convertedItemId && <Button variant="ghost" className="text-destructive" onClick={() => remove.mutate()}>Delete</Button>}
           <Button onClick={() => save.mutate()} disabled={save.isPending || !head.leadName.trim() || !head.itemName.trim()}>{save.isPending ? 'Saving…' : 'Save'}</Button>
         </div>} />
 
+      {saved?.convertedItemId && (
+        <p className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">
+          Won — this part is now a real item. <Link to={`/master/items/${saved.convertedItemId}`} className="font-semibold underline">Open the item</Link> to add the drawing and approve its routing.
+        </p>
+      )}
+      {converting && saved && (
+        <ConvertDialog quote={saved} onClose={() => setConverting(false)}
+          onDone={(r) => { void qc.invalidateQueries({ queryKey: ['quick-quote', id] }); void qc.invalidateQueries({ queryKey: ['quick-quotes'] }); navigate(`/master/items/${r.itemId}`) }} />
+      )}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-5">
           {/* Lead */}
@@ -231,5 +246,56 @@ export default function QuickQuoteForm() {
         </aside>
       </div>
     </div>
+  )
+}
+
+/**
+ * Lead won → the temporary part becomes a real item: job work (the customer's material) or our own; the customer is
+ * the quote's, one picked here, or a new one made from the lead. Its steps become the item's draft routing.
+ */
+function ConvertDialog({ quote, onClose, onDone }: {
+  quote: { id: string; leadName: string; customerId: string | null; customerName: string | null; itemName: string; materialCostPerPiece: string | number; steps: unknown[] }
+  onClose: () => void; onDone: (r: { itemId: string; itemCode: string }) => void
+}) {
+  const [itemType, setItemType] = useState<'JOB_WORK' | 'IN_HOUSE'>(Number(quote.materialCostPerPiece) > 0 ? 'IN_HOUSE' : 'JOB_WORK')
+  const [who, setWho] = useState<'quote' | 'new' | 'pick'>(quote.customerId ? 'quote' : 'new')
+  const [picked, setPicked] = useState('')
+  const convert = useMutation({
+    mutationFn: () => salesApi.convertQuickQuote(quote.id, {
+      itemType,
+      customerId: who === 'quote' ? quote.customerId : who === 'pick' ? picked || null : null,
+      newCustomer: who === 'new',
+    }),
+    onSuccess: (r) => { toast({ title: `Item ${r.itemCode} made`, description: 'Its routing is a draft from the steps: add the drawing and approve it.' }); onDone(r) },
+    onError: (e) => toast({ title: 'Not converted', description: apiMessage(e), variant: 'destructive' }),
+  })
+  return (
+    <Modal open onOpenChange={(o) => { if (!o) onClose() }} title={`Convert to item — ${quote.itemName}`}
+      description={`The lead is won: make "${quote.itemName}" a real item, with a draft routing from its ${quote.steps.length} step(s).`}
+      footer={<>
+        <Button variant="outline" onClick={onClose}>Cancel</Button>
+        <Button onClick={() => convert.mutate()} disabled={convert.isPending || (who === 'pick' && !picked)}><PackagePlus className="mr-2 h-4 w-4" />{convert.isPending ? 'Making…' : 'Make the item'}</Button>
+      </>}>
+      <div className="space-y-4">
+        <FormField label="Whose material">
+          <Select value={itemType} onValueChange={(v) => setItemType(v as typeof itemType)}>
+            <SelectTrigger aria-label="Item type"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="JOB_WORK">Job work — the customer sends the material</SelectItem>
+              <SelectItem value="IN_HOUSE">In-house — we buy the material and sell the part</SelectItem>
+            </SelectContent>
+          </Select>
+        </FormField>
+        <FormField label="Customer">
+          <div className="space-y-2 text-sm">
+            {quote.customerId && <label className="flex items-center gap-2"><input type="radio" checked={who === 'quote'} onChange={() => setWho('quote')} />{quote.customerName ?? "The quote's customer"}</label>}
+            <label className="flex items-center gap-2"><input type="radio" checked={who === 'new'} onChange={() => setWho('new')} />Make a new customer: <b>{quote.leadName}</b> (with its contact)</label>
+            <label className="flex items-center gap-2"><input type="radio" checked={who === 'pick'} onChange={() => setWho('pick')} />An existing customer</label>
+            {who === 'pick' && <CustomerCombobox value={picked} onChange={setPicked} />}
+          </div>
+        </FormField>
+        <p className="text-xs text-muted-foreground">The item gets the next item code. Steps become its routing (draft): operation by name, machine, setup / cycle / load / unload and other cost.</p>
+      </div>
+    </Modal>
   )
 }

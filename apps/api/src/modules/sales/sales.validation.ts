@@ -273,3 +273,4 @@ export const quickQuoteSchema = z.object({
   })).max(50),
 })
 export const quickQuoteListQuery = z.object({ search: optText(100) })
+export const convertQuickQuoteSchema = z.object({ itemType: z.enum(['JOB_WORK', 'IN_HOUSE']), customerId: optUuid, newCustomer: z.boolean().optional() })

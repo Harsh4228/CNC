@@ -764,6 +764,13 @@
       "when": 1796463993538,
       "tag": "0108_quick_quotes",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1796466666360,
+      "tag": "0109_quick_quote_converted",
+      "breakpoints": true
     }
   ]
 }
