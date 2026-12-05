@@ -4,8 +4,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MaterialStock } from './MaterialStock'
 import { ItemStockByItem } from './ItemStockByItem'
 import { MaterialLotsTab } from './MaterialLotsTab'
+import { ItemLotsTable } from './ItemStockTab'
 
-const TABS = ['items', 'materials', 'lots'] as const
+const TABS = ['items', 'item-lots', 'materials', 'lots'] as const
 type Tab = (typeof TABS)[number]
 
 /**
@@ -28,16 +29,19 @@ export default function Stock() {
     <div className="space-y-4">
       <PageHeader
         title="Stock"
-        description="What is on the shelf: items, materials and material lots"
+        description="What is on the shelf: items, every item lot, materials and material lots"
         breadcrumbs={[{ label: 'Stores' }, { label: 'Stock' }]}
       />
       <Tabs value={tab} onValueChange={choose}>
         <TabsList>
           <TabsTrigger value="items">Items</TabsTrigger>
+          <TabsTrigger value="item-lots">Item lots</TabsTrigger>
           <TabsTrigger value="materials">Materials</TabsTrigger>
           <TabsTrigger value="lots">Material lots</TabsTrigger>
         </TabsList>
         <TabsContent value="items" className="mt-4"><ItemStockByItem /></TabsContent>
+        {/* Every lot of every item (customers' and own): search, owner filter, and Issue / Make work order / Hold / Return / Correct */}
+        <TabsContent value="item-lots" className="mt-4"><ItemLotsTable /></TabsContent>
         <TabsContent value="materials" className="mt-4"><MaterialStock /></TabsContent>
         <TabsContent value="lots" className="mt-4"><MaterialLotsTab /></TabsContent>
       </Tabs>
