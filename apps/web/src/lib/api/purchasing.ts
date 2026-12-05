@@ -114,6 +114,8 @@ export const storesApi = {
   getItemStockByItem: (params?: Record<string, unknown>) => api.get('/stores/item-lots/by-item', { params }).then((r) => r.data),
   issueItem: (data: unknown) => api.post('/stores/item-issues', data).then((r) => r.data),
   returnItem: (data: { lotId: string; woId: string; qty: number; reason: string }) => api.post('/stores/item-issues/return', data).then((r) => r.data),
+  /** Every batch of an item with all its details (Stores → Stock → item → Batches) */
+  getItemBatches: (itemId: string) => api.get(`/stores/item-lots/batches/${itemId}`).then((r) => r.data),
   /** Hold a lot (nothing is issued from it) / release it */
   holdItemLot: (lotId: string, reason: string) => api.post(`/stores/item-lots/${lotId}/hold`, { reason }).then((r) => r.data),
   releaseItemLot: (lotId: string) => api.post(`/stores/item-lots/${lotId}/release`, {}).then((r) => r.data),

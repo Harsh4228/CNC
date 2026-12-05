@@ -784,6 +784,7 @@ exports[`routes of every module stay the same 1`] = `
     "POST /item-receipts  handlers=3",
     "GET /item-lots  handlers=3",
     "GET /item-lots/by-item  handlers=3",
+    "GET /item-lots/batches/:itemId  handlers=3",
     "GET /item-lots/ageing  handlers=3",
     "POST /item-lots/:id/hold  handlers=3",
     "POST /item-lots/:id/release  handlers=3",

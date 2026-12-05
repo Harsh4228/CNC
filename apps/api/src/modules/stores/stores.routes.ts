@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express'
 import { z } from 'zod'
 import { returnFromLotBody } from '@/modules/production/tasks.validation'
+import { itemBatchesController } from './controllers/itemBatches.controller'
 import { materialReturnController } from '@/modules/production/controllers/materialReturn.controller'
 import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
@@ -71,6 +72,8 @@ router.get('/item-receipts/:id', staff, validate({ params: idParams }), itemStoc
 router.post('/item-receipts', storeKeepers, validate({ body: receiveItemsSchema }), itemStock.receive)
 router.get('/item-lots', staff, validate({ query: itemLotListQuery }), itemStock.listLots)
 router.get('/item-lots/by-item', staff, validate({ query: itemLotListQuery }), itemStock.byItem)
+// Every batch of one item with all its details (lots it came from, operations, dispatches, returns)
+router.get('/item-lots/batches/:itemId', staff, validate({ params: z.object({ itemId: z.string().uuid() }) }), itemBatchesController.list)
 // Customers' material lying with us long (180 / 365 days)
 router.get('/item-lots/ageing', staff, validate({ query: z.object({}).passthrough() }), itemStock.ageing)
 // Hold a lot (QC, waiting for the customer…) and release it

@@ -164,11 +164,11 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
             {list.map((b) => (
               <div key={b.woId} className="rounded border px-2 py-1">
                 <div className="flex items-center justify-between gap-2">
-                  <Link to={`/production/work-orders/${b.woId}`} className="font-mono font-semibold text-primary hover:underline" onClick={(e) => e.stopPropagation()}>{b.batchNo ?? b.woNo}</Link>
+                  <Link to={`/stores/stock/item/${r.itemId}/batches?batch=${b.woId}`} title="Open the batch: lots, operations, dispatches, returns" className="font-mono font-semibold text-primary hover:underline" onClick={(e) => e.stopPropagation()}>{b.batchNo ?? b.woNo}</Link>
                   <WoStatusBadge status={b.status} />
                 </div>
                 <p className="text-muted-foreground">
-                  {b.woNo} · took <b className="text-foreground">{formatQty(b.qty, r.unit)}</b> · <span className="font-semibold text-emerald-700">{b.ok} OK</span>
+                  <Link to={`/production/work-orders/${b.woId}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>{b.woNo}</Link> · took <b className="text-foreground">{formatQty(b.qty, r.unit)}</b> · <span className="font-semibold text-emerald-700">{b.ok} OK</span>
                   {b.rejected > 0 && <span className="font-semibold text-red-600"> · {b.rejected} rej</span>} of {b.woQty}
                 </p>
                 {/* Where the finished pieces are: ready to move (done, not in FG yet), in finished goods, dispatched */}

@@ -1,6 +1,8 @@
 // Stores → Stock → an item (/stores/stock/item/:itemId): the item's totals big at the top, then every lot of it —
 // received, available, owner, challan — with the batches (production lots of work orders) made from each lot.
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
+import { Layers } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useQuery } from '@tanstack/react-query'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -43,6 +45,7 @@ export default function ItemStockDetail() {
         description={it ? [itemRefParts(it).map(([l, v]) => `${l} ${v}`).join(' · '), it.owners].filter(Boolean).join(' — ') : undefined}
         breadcrumbs={[{ label: 'Stores' }, { label: 'Stock', href: '/stores/stock' }, { label: it?.code ?? 'Item' }]}
         backHref="/stores/stock"
+        actions={<Button asChild variant="outline"><Link to={`/stores/stock/item/${itemId}/batches`}><Layers className="mr-2 h-4 w-4" />All batches</Link></Button>}
       />
       {isLoading ? <MachineLoader label="Loading…" size="sm" /> : it && (
         <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8">
@@ -56,7 +59,7 @@ export default function ItemStockDetail() {
           <Tile label="Dispatched" value={it.dispatched} unit={it.unit} tone="plain" note={it.returned ? `${it.returned} returned to customer` : undefined} />
         </div>
       )}
-      <h2 className="pt-2 text-sm font-semibold">Lots of this item — and the batches made from each</h2>
+      <h2 className="pt-2 text-sm font-semibold">Lots of this item — and the batches made from each (click a batch for all its details)</h2>
       <ItemLotsTable itemId={itemId} />
     </div>
   )
