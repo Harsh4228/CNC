@@ -1,6 +1,6 @@
 // The rough quotation sent to the lead (Sales → Quote Items → Rough quotation): our letterhead, the lead, the part,
 // quantity, price per piece and total, validity and notes. No internal costs on it. Print or save as PDF.
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Printer } from 'lucide-react'
@@ -17,6 +17,8 @@ interface PrintData {
   item: { name: string; partNo: string | null; drawingNo: string | null; material: string | null }
   operations: string[]; qty: number; price: number; total: number
   piecesTotal?: number; oneTimeCharges?: { name: string; amount: number }[]
+  /** The price per piece in parts (margin spread in, adds up to the price) */
+  buildUp?: { name: string; amount: number }[]
   company: { name: string | null; address: string | null; email: string | null; phone: string | null; gstNumber: string | null; printLogoUrl: string | null; logoUrl: string | null }
 }
 const money = (v: number) => Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -24,6 +26,7 @@ const money = (v: number) => Number(v).toLocaleString('en-IN', { minimumFraction
 export default function QuickQuotePrint() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const [showBuildUp, setShowBuildUp] = useState(true)
   const { data: d, isLoading, error } = useQuery<PrintData>({ queryKey: ['quick-quote-print', id], queryFn: () => salesApi.getQuickQuotePrint(id!), enabled: !!id })
   useEffect(() => { if (d) document.title = `Quotation ${d.quoteNo}` }, [d])
   if (isLoading) return <MachineLoader label="Loading…" />
@@ -35,7 +38,10 @@ export default function QuickQuotePrint() {
       <style>{'@page { size: A4; margin: 12mm; } @media print { .no-print { display: none !important; } }'}</style>
       <div className="no-print mx-auto mb-4 flex max-w-[200mm] justify-between px-4">
         <Button variant="outline" onClick={() => navigate(`/sales/quick-quotes/${id}`)}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
-        <Button onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Print / Save PDF</Button>
+        <div className="flex items-center gap-4">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showBuildUp} onChange={(e) => setShowBuildUp(e.target.checked)} />Show price build-up</label>
+          <Button onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Print / Save PDF</Button>
+        </div>
       </div>
       <article className="mx-auto max-w-[200mm] bg-white p-8 text-[13px] text-black shadow print:p-0 print:shadow-none">
         <header className="flex items-start gap-4 border-b-2 border-black pb-3">
@@ -101,6 +107,20 @@ export default function QuickQuotePrint() {
           </tfoot>
         </table>
         <p className="mt-1 text-xs"><b>Rupees:</b> {inWords(d.total)}</p>
+        {/* What the price per piece is made of — material, machining and each charge, adding up to the rate */}
+        {showBuildUp && (d.buildUp ?? []).length > 0 && (
+          <div className="mt-4 max-w-[110mm] text-xs">
+            <p className="mb-1 font-semibold">Price build-up per piece</p>
+            <table className="w-full border-collapse border border-black">
+              <tbody>
+                {(d.buildUp ?? []).map((b, i) => (
+                  <tr key={b.name + i}><td className="border border-black px-2 py-0.5">{b.name}</td><td className="border border-black px-2 py-0.5 text-right">{money(b.amount)}</td></tr>
+                ))}
+                <tr className="font-bold"><td className="border border-black px-2 py-0.5">Rate per piece</td><td className="border border-black px-2 py-0.5 text-right">{money(d.price)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        )}
         <div className="mt-4 text-xs">
           <p className="font-semibold">Terms</p>
           <ul className="list-disc pl-5">

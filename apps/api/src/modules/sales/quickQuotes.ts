@@ -153,6 +153,24 @@ export const deleteQuickQuote = async (id: string) => {
   await db.delete(quickQuotes).where(eq(quickQuotes.id, id))
 }
 
+/**
+ * The price per piece in parts for the customer: material, machining, each every-piece charge — each with the margin
+ * spread in (× (1 + margin %)), the last part taking the rounding, so the parts add up to the price exactly. Neither
+ * the cost nor the margin shows.
+ */
+const buildUpOf = (p: Awaited<ReturnType<typeof priceQuote>>) => {
+  const k = 1 + p.marginPct / 100
+  const parts = [
+    { name: 'Material', amount: p.material },
+    { name: 'Machining', amount: p.machining },
+    ...p.perPieceCharges.map(c => ({ name: c.name, amount: c.amount })),
+    { name: 'Other', amount: r2(p.other - p.perPieceCharges.reduce((t, c) => t + c.amount, 0)) },
+  ].filter(x => x.amount > 0.004).map(x => ({ name: x.name, amount: r2(x.amount * k) }))
+  const diff = r2(p.price - parts.reduce((t, x) => t + x.amount, 0))
+  if (parts.length && Math.abs(diff) > 0) parts[parts.length - 1].amount = r2(parts[parts.length - 1].amount + diff)
+  return parts
+}
+
 /** The printed rough quotation: the lead, the part, qty, price per piece and total — no internal costs */
 export const quickQuotePrint = async (id: string) => {
   const q = await getQuickQuote(id)
@@ -163,6 +181,7 @@ export const quickQuotePrint = async (id: string) => {
     item: { name: q.itemName, partNo: q.partNo, drawingNo: q.drawingNo, material: q.material },
     operations: q.steps.map(s => s.name),
     qty: q.priced.qty, price: q.priced.price, piecesTotal: q.priced.piecesTotal, oneTimeCharges: q.priced.oneTimeCharges, total: q.priced.total, notes: q.notes, company,
+    buildUp: buildUpOf(q.priced),
   }
 }
 
