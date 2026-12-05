@@ -155,7 +155,8 @@ export default function QuickQuoteForm() {
         breadcrumbs={[{ label: 'Quick Quote', href: '/sales/quick-quotes' }, { label: isNew ? 'New' : saved?.quoteNo ?? '' }]}
         backHref="/sales/quick-quotes"
         actions={<div className="flex flex-wrap gap-2">
-          {!isNew && <Button variant="outline" asChild><Link to={`/sales/quick-quotes/${id}/print`}><Printer className="mr-2 h-4 w-4" />Rough quotation</Link></Button>}
+          {/* Saves first, so the print shows what is on screen (notes, charges, rates) */}
+          {!isNew && <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate(undefined, { onSuccess: () => { void qc.removeQueries({ queryKey: ['quick-quote-print', id] }); navigate(`/sales/quick-quotes/${id}/print`) } })}><Printer className="mr-2 h-4 w-4" />Rough quotation</Button>}
           {!isNew && saved?.convertedItemId && <Button variant="outline" asChild><Link to={`/master/items/${saved.convertedItemId}`}><PackagePlus className="mr-2 h-4 w-4" />Open the item</Link></Button>}
           {!isNew && !saved?.convertedItemId && canMakeItem && <Button variant="outline" onClick={() => setConverting(true)}><PackagePlus className="mr-2 h-4 w-4" />Convert to item</Button>}
           {!isNew && !saved?.convertedItemId && <Button variant="ghost" className="text-destructive" onClick={() => remove.mutate()}>Delete</Button>}

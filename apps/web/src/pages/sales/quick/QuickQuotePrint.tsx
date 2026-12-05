@@ -124,12 +124,17 @@ export default function QuickQuotePrint() {
             </table>
           </div>
         )}
+        {d.notes && (
+          <div className="mt-4 rounded border border-black p-2 text-xs">
+            <p className="font-semibold">Notes</p>
+            <p className="whitespace-pre-line">{d.notes}</p>
+          </div>
+        )}
         <div className="mt-4 text-xs">
           <p className="font-semibold">Terms</p>
           <ul className="list-disc pl-5">
             <li>This is a budgetary quotation; the final price is confirmed on the approved drawing and quantity.</li>
             <li>Valid for {d.validityDays} days from the date above.</li>
-            {d.notes && <li className="whitespace-pre-line">{d.notes}</li>}
           </ul>
         </div>
         <div className="mt-10 flex justify-end text-xs">
