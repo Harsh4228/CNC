@@ -72,6 +72,13 @@ const PART_TYPE_LABEL: Record<string, string> = {
 }
 
 /** New item (drawing-first). An existing item is edited on its own page (ItemDetail, ?mode=edit). */
+/** Units an item is counted in (picked, not typed) */
+const ITEM_UNITS = [
+  { code: 'PCS', label: 'pieces' }, { code: 'NOS', label: 'numbers' }, { code: 'SET', label: 'sets' }, { code: 'PAIR', label: 'pairs' },
+  { code: 'KG', label: 'kilograms' }, { code: 'G', label: 'grams' }, { code: 'MTR', label: 'metres' }, { code: 'MM', label: 'millimetres' },
+  { code: 'LTR', label: 'litres' }, { code: 'BOX', label: 'boxes' },
+]
+
 export default function ItemForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -547,13 +554,18 @@ export default function ItemForm() {
             <FormField label="Customer part code" hint="The customer's own part number" error={errors.customerPartNo?.message}>
               <Input {...register('customerPartNo')} placeholder="Customer's own number" />
             </FormField>
-            <FormField label="Drawing ID" error={errors.drawingNo?.message}><Input {...register('drawingNo')} placeholder="Drawing number" /></FormField>
+            <FormField label="Drawing no." hint="Carried to its drawing when you upload one" error={errors.drawingNo?.message}><Input {...register('drawingNo')} placeholder="Drawing number" /></FormField>
             {customerField}
             {drawingFile
               ? <FormField label="Drawing Revision" error={errors.revision?.message}><Input {...register('revision')} placeholder="A" /></FormField>
               : <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>}
             {drawingFile && <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>}
-            <FormField label="Unit" error={errors.unit?.message}><Input {...register('unit')} defaultValue="PCS" /></FormField>
+            <FormField label="Unit" error={errors.unit?.message}>
+              <Select value={watch('unit') || 'PCS'} onValueChange={(v) => setValue('unit', v, { shouldDirty: true })}>
+                <SelectTrigger aria-label="Unit"><SelectValue /></SelectTrigger>
+                <SelectContent>{ITEM_UNITS.map((u) => <SelectItem key={u.code} value={u.code}>{u.code} — {u.label}</SelectItem>)}</SelectContent>
+              </Select>
+            </FormField>
             <ItemExtraFields register={register} watch={watch} setValue={setValue} showCost={canSeeCosts} jobWork={itemType === 'JOB_WORK'}
               rawMaterial={matchedMaterial} requireMaterial
               drawingWeights={analysis?.extraction.part.estimatedWeightKg ? [{ label: 'Drawing', weightKg: Math.round(analysis.extraction.part.estimatedWeightKg * 1000) / 1000 }] : []} />

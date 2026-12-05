@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
-import { engineeringApi } from '@/lib/api'
+import { engineeringApi, masterApi } from '@/lib/api'
 import type { Drawing, DrawingType } from '@/types'
 import { apiMessage } from '@/lib/errors'
 
@@ -169,10 +169,14 @@ export default function UploadDrawingPage() {
               <ItemCombobox addNew value={values.itemId} onChange={(id, item) => {
                 setValue('itemId', id)
                 if (item && !values.title) setValue('title', item.name)
+                // The item already has its drawing no.: the drawing takes it (no typing it twice)
+                const itemNo = (item as { drawingNo?: string | null } | undefined)?.drawingNo
+                if (itemNo && !values.drawingNo?.trim()) setValue('drawingNo', itemNo)
+                else if (id && !itemNo && !values.drawingNo?.trim()) void masterApi.getItem(id).then((it: { drawingNo?: string | null }) => { if (it?.drawingNo) setValue('drawingNo', it.drawingNo) }).catch(() => undefined)
               }} />
             </FormField>
             <FormField label="Drawing No" required error={errors.drawingNo?.message}>
-              <Input {...register('drawingNo', { validate: (v, f) => f.isRevision || !!v.trim() || 'Drawing no is required' })} placeholder="KHL-DRG-1021" />
+              <Input {...register('drawingNo', { validate: (v, f) => f.isRevision || !!v.trim() || 'Drawing no is required' })} placeholder="KHL-DRG-1021 (filled from the item when it has one)" />
             </FormField>
             {existing && (
               <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 md:col-span-2">
