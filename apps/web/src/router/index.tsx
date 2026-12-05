@@ -94,6 +94,11 @@ export const router = createBrowserRouter([
         element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/MaterialReturnPrint'))}</ProtectedRoute>,
       },
       {
+        // The same challan from Dispatch → Return Challans and Stores (lot / inward returns)
+        path: '/dispatch/return-challans/:id/print',
+        element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/production/MaterialReturnPrint'))}</ProtectedRoute>,
+      },
+      {
         path: '/procurement/grn/:id/print',
         element: <ProtectedRoute module="procurement">{lp(() => import('@/pages/procurement/GoodsReceiptPrint'))}</ProtectedRoute>,
       },

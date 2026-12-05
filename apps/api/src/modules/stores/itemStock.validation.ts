@@ -77,6 +77,8 @@ export const itemLotListQuery = listQueryWith({
   customerId: uuid.optional(),
   owner: z.enum(['OWN', 'CUSTOMER']).optional(),
   woId: uuid.optional(),
+  /** open = lots with stock (default on screens), closed = used up / returned, all */
+  stock: z.enum(['open', 'closed', 'all']).optional(),
 })
 
 export const itemReceiptListQuery = listQueryWith({

@@ -397,13 +397,16 @@ const listColumns = {
   customerId: materialReturns.customerId, customerName: vendors.name, itemId: materialReturns.itemId, itemCode: items.code, itemName: items.name,
   unit: items.unit, hsnCode: items.hsnCode, itemType: items.itemType, woNo: workOrders.woNo, lotNo: itemLots.lotNo, createdAt: materialReturns.createdAt,
   receiptLineId: materialReturns.receiptLineId,
+  /** Where it came from: a work order part-way, a store lot unworked, or rejected at the gate */
+  source: sql<'WORK_ORDER' | 'LOT' | 'INWARD_REJECT'>`case when ${materialReturns.woId} is not null then 'WORK_ORDER' when ${materialReturns.itemLotId} is not null then 'LOT' else 'INWARD_REJECT' end`,
+  receiptNo: sql<string | null>`(select r.receipt_no from item_receipt_lines rl join item_receipts r on r.id = rl.receipt_id where rl.id = ${materialReturns.receiptLineId})`,
   /** The bill for the work done, when made and not cancelled */
   invoiceId: sql<string | null>`(select i.id from invoices i where i.id = ${materialReturns.invoiceId} and i.status <> 'CANCELLED')`,
   invoiceNo: sql<string | null>`(select i.inv_no from invoices i where i.id = ${materialReturns.invoiceId} and i.status <> 'CANCELLED')`,
 }
 
 /** Return challans, newest first (optionally of one work order, lot, item or customer) */
-export const listReturns = async (q: { woId?: string; itemLotId?: string; itemId?: string; customerId?: string; receiptLineId?: string; limit?: number }) => {
+export const listReturns = async (q: { woId?: string; itemLotId?: string; itemId?: string; customerId?: string; receiptLineId?: string; search?: string; limit?: number }) => {
   const rows = await db.select(listColumns).from(materialReturns)
     .innerJoin(vendors, eq(materialReturns.customerId, vendors.id))
     .innerJoin(items, eq(materialReturns.itemId, items.id))
@@ -415,8 +418,9 @@ export const listReturns = async (q: { woId?: string; itemLotId?: string; itemId
       q.itemId ? eq(materialReturns.itemId, q.itemId) : undefined,
       q.customerId ? eq(materialReturns.customerId, q.customerId) : undefined,
       q.receiptLineId ? eq(materialReturns.receiptLineId, q.receiptLineId) : undefined,
+      q.search ? sql`(${materialReturns.returnNo} ilike ${'%' + q.search + '%'} or ${items.code} ilike ${'%' + q.search + '%'} or ${items.name} ilike ${'%' + q.search + '%'} or ${vendors.name} ilike ${'%' + q.search + '%'})` : undefined,
     ))
-    .orderBy(sql`${materialReturns.returnDate} desc, ${materialReturns.createdAt} desc`).limit(q.limit ?? 200)
+    .orderBy(sql`${materialReturns.returnDate} desc, ${materialReturns.createdAt} desc`).limit(q.limit ?? 500)
   const lines = rows.length
     ? await db.select().from(materialReturnLines).where(inArray(materialReturnLines.returnId, rows.map(r => r.id)))
     : []

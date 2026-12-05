@@ -52,7 +52,7 @@ export default function ItemInward() {
       for (const k of ['item-receipts', 'item-receipt', 'material-returns']) qc.invalidateQueries({ queryKey: [k] })
       toast({ title: `${r.qty} rejected pieces go back on ${r.returnNo}`, description: 'Opening the return challan to print.' })
       setSending(null)
-      navigate(`/production/material-returns/${r.id}/print`)
+      navigate(`/dispatch/return-challans/${r.id}/print`)
     },
     onError: (e: unknown) => toast({ title: 'Could not make the return challan', description: apiMessage(e), variant: 'destructive' }),
   })

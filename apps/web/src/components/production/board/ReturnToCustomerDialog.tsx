@@ -214,7 +214,7 @@ export function ReturnChallansList({ woId, itemLotId }: { woId?: string; itemLot
  * One invoice for the work done on pieces sent as they are: per stage the actual cost so far (time booked × machine
  * rate for every operation done, + our own material) and the company margin fill the rate; it can be changed.
  */
-function BillReturnDialog({ ret, onClose }: { ret: MaterialReturnRow | null; onClose: () => void }) {
+export function BillReturnDialog({ ret, onClose }: { ret: MaterialReturnRow | null; onClose: () => void }) {
   const qc = useQueryClient()
   const [rates, setRates] = useState<Record<string, string>>({})
   const [margin, setMargin] = useState<string | null>(null)

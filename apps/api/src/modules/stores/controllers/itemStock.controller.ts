@@ -312,6 +312,8 @@ export const itemStockController = {
         q.customerId ? eq(itemLots.customerId, q.customerId) : undefined,
         q.owner ? eq(itemLots.ownerType, q.owner) : undefined,
         q.search ? sql`(${items.code} ilike ${'%' + q.search + '%'} or ${items.name} ilike ${'%' + q.search + '%'} or ${itemLots.lotNo} ilike ${'%' + q.search + '%'})` : undefined,
+        // A lot used up or sent back is history: shown under "Used up / returned", not with the stock
+        q.stock === 'open' ? sql`${itemLots.qtyAvailable} > 0` : q.stock === 'closed' ? sql`${itemLots.qtyAvailable} <= 0` : undefined,
       ]))
       const rows = await db
         .select({
@@ -321,6 +323,9 @@ export const itemStockController = {
           storageLocation: itemLots.storageLocation, supplierLotNo: itemLots.supplierLotNo, certificateFile: itemLots.certificateFile, receiptNo: itemReceipts.receiptNo, challanNo: itemReceipts.challanNo,
           challanDate: itemReceipts.challanDate, createdAt: itemLots.createdAt,
           holdReason: itemLots.holdReason, heldAt: itemLots.heldAt,
+          // Sent back to the customer from this lot (return challans), unworked
+          returns: sql<{ id: string; returnNo: string; qty: number; date: string }[]>`coalesce((select json_agg(json_build_object('id', mr.id, 'returnNo', mr.return_no, 'qty', mr.qty::float, 'date', mr.return_date) order by mr.return_date)
+            from material_returns mr where mr.item_lot_id = ${itemLots.id}), '[]'::json)`,
           ageDays: sql<number>`(current_date - ${itemReceipts.challanDate}::date)::int`,
           // Issued from this lot to work orders still open: which work order, which production lot, how many
           inProduction: sql<{ woId: string; woNo: string; lotNo: string | null; status: string; qty: number }[]>`coalesce((
@@ -549,6 +554,8 @@ export const itemStockController = {
           received: sql<string>`coalesce(sum(${itemLots.qtyReceived}), 0)::text`,
           onHand: sql<string>`coalesce(sum(${itemLots.qtyAvailable}), 0)::text`,
           issued: sql<string>`coalesce((select sum(ii.qty) from ${itemIssues} ii where ii.lot_id in (select il.id from ${itemLots} il where il.item_id = ${itemLots.itemId} and il.customer_id = ${customerId})), 0)::text`,
+          // Sent back to them on return challans (from lots, work orders part-way; not the rejects at the gate)
+          returned: sql<string>`coalesce((select sum(mr.qty) from material_returns mr where mr.item_id = ${itemLots.itemId} and mr.customer_id = ${customerId} and mr.receipt_line_id is null), 0)::text`,
           lots: sql<number>`count(*)::int`,
           oldest: sql<Date | null>`min(${itemReceipts.challanDate})`,
         })
@@ -562,7 +569,7 @@ export const itemStockController = {
         const received = Number(r.received), onHand = Number(r.onHand)
         const oldest = r.oldest ? new Date(r.oldest) : null
         return {
-          ...r, received, onHand, issued: Number(r.issued),
+          ...r, received, onHand, issued: Number(r.issued), returned: Number(r.returned),
           // Days the oldest lot of this item has been with us (job-work material must not sit for ever)
           oldestDays: oldest && onHand > 0 ? Math.floor((Date.now() - oldest.getTime()) / 86_400_000) : null,
         }

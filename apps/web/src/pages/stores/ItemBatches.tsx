@@ -263,7 +263,7 @@ function BatchDetail({ b, unit }: { b: Batch; unit: string }) {
                 <span className="text-xs text-muted-foreground">{r.reason}</span>
                 <span className="ml-auto flex items-center gap-3">
                   {r.invoiceNo && <span className="text-xs text-emerald-700">Billed on {r.invoiceNo}</span>}
-                  <Link to={`/production/material-returns/${r.id}/print`} className="inline-flex items-center gap-1 text-primary hover:underline"><Printer className="h-3.5 w-3.5" />Print</Link>
+                  <Link to={`/dispatch/return-challans/${r.id}/print`} className="inline-flex items-center gap-1 text-primary hover:underline"><Printer className="h-3.5 w-3.5" />Print</Link>
                 </span>
               </li>
             ))}

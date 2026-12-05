@@ -174,6 +174,7 @@ const navGroups: NavGroup[] = [
           { label: 'Finished Goods', href: '/dispatch/finished-goods', icon: Box,      module: 'dispatch' },
           { label: 'Dispatch Notes', href: '/dispatch/notes',          icon: FileText, module: 'dispatch' },
           { label: 'Invoices',       href: '/dispatch/invoices',       icon: Receipt,  module: 'dispatch' },
+          { label: 'Return Challans', href: '/dispatch/return-challans', icon: FileText, module: 'dispatch' },
           { label: 'Customer Returns', href: '/dispatch/customer-returns', icon: Undo2,  module: 'dispatch' },
           { label: 'Credit Notes',   href: '/dispatch/credit-notes',   icon: ReceiptText, module: 'finance' },
         ],

@@ -303,6 +303,7 @@ export const appRoutes: RouteObject[] = [
     { path: 'dispatch/notes/new', element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/DispatchNoteForm'))}</ProtectedRoute> },
     { path: 'dispatch/notes',          element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/DispatchNotes'))}</ProtectedRoute> },
     { path: 'dispatch/invoices/new', element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/InvoiceForm'))}</ProtectedRoute> },
+    { path: 'dispatch/return-challans', element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/ReturnChallans'))}</ProtectedRoute> },
     { path: 'dispatch/customer-returns',     element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/CustomerReturns'))}</ProtectedRoute> },
     { path: 'dispatch/customer-returns/new', element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/CustomerReturnForm'))}</ProtectedRoute> },
     { path: 'dispatch/customer-returns/:id', element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/CustomerReturnDetail'))}</ProtectedRoute> },

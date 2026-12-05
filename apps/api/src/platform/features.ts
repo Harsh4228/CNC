@@ -103,6 +103,7 @@ export const FEATURES: FeatureDef[] = [
   f('dispatch', 'notes', 'Dispatch notes', ['/dispatch/notes']),
   f('dispatch', 'invoices', 'Invoices', ['/dispatch/invoices']),
   f('dispatch', 'credit-notes', 'Credit notes', ['/dispatch/credit-notes']),
+  f('dispatch', 'return-challans', 'Return challans (material sent back as it is)', ['/dispatch/return-challans']),
   f('dispatch', 'customer-returns', 'Customer returns', ['/dispatch/customer-returns']),
 
   // Finance

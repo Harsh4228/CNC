@@ -12,6 +12,8 @@ export interface MaterialReturnRow {
   valuePerPiece: string; woId: string | null; itemLotId: string | null; customerId: string; customerName: string; itemId: string; itemCode: string; itemName: string
   unit: string | null; hsnCode: string | null; woNo: string | null; lotNo: string | null; lines: { stage: string; qty: number }[]
   receiptLineId: string | null; invoiceId: string | null; invoiceNo: string | null; itemType: string | null
+  /** Where it came from: a work order part-way, a store lot unworked, rejected at the gate */
+  source?: 'WORK_ORDER' | 'LOT' | 'INWARD_REJECT'; receiptNo?: string | null
 }
 export interface ReturnStages {
   woId: string; woNo: string; status: string; returnable: boolean; busy: number; alreadyReturned: number
@@ -86,7 +88,7 @@ export const productionApi = {
   /** Return to customer: what can go back from the work order, stage by stage */
   getReturnStages: (woId: string): Promise<ReturnStages> => api.get(`/production/work-orders/${woId}/return-stages`).then((r) => r.data),
   returnToCustomer: (woId: string, data: unknown) => api.post(`/production/work-orders/${woId}/return-to-customer`, data).then((r) => r.data),
-  getMaterialReturns: (params: { woId?: string; itemLotId?: string; itemId?: string; customerId?: string; receiptLineId?: string } = {}): Promise<MaterialReturnRow[]> =>
+  getMaterialReturns: (params: { woId?: string; itemLotId?: string; itemId?: string; customerId?: string; receiptLineId?: string; search?: string } = {}): Promise<MaterialReturnRow[]> =>
     api.get('/production/material-returns', { params }).then((r) => r.data),
   getMaterialReturn: (id: string) => api.get(`/production/material-returns/${id}`).then((r) => r.data),
   /** null clears the machine / operator; omitted leaves it */

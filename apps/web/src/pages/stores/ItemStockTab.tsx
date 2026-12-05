@@ -28,6 +28,8 @@ type Lot = {
   status: string; storageLocation: string | null; supplierLotNo: string | null; certificateFile: string | null; receiptNo: string; challanNo: string; challanDate: string
   /** On hold (QUARANTINE): why, since when; days since the sender's challan */
   holdReason: string | null; heldAt: string | null; ageDays: number
+  /** Sent back to the customer from this lot (return challans) */
+  returns?: { id: string; returnNo: string; qty: number; date: string }[]
   /** Issued from this lot to open work orders: which work order, which production lot, how many */
   inProduction: { woId: string; woNo: string; lotNo: string | null; status: string; qty: number }[]
   /** Every batch made from this lot (work orders it fed, finished ones too) */
@@ -42,6 +44,8 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [owner, setOwner] = useState<'ALL' | 'OWN' | 'CUSTOMER'>('ALL')
+  /** Lots with stock by default; used-up / returned lots are history, one click away */
+  const [stock, setStock] = useState<'open' | 'closed' | 'all'>('open')
   const [issuing, setIssuing] = useState<Lot | null>(null)
   const [making, setMaking] = useState<Lot | null>(null)
   /** A batch whose finished pieces are being moved to finished goods */
@@ -69,7 +73,7 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
       for (const k of ['item-lots', 'item-stock-ledger', 'material-returns', 'customer-item-ledger']) qc.invalidateQueries({ queryKey: [k] })
       toast({ title: `${r.qty} of ${r.lotNo} go back on ${r.returnNo}`, description: 'Opening the return challan to print.' })
       setReturning(null)
-      navigate(`/production/material-returns/${r.id}/print`)
+      navigate(`/dispatch/return-challans/${r.id}/print`)
     },
     onError: (e: unknown) => toast({ title: 'Could not make the return challan', description: apiMessage(e), variant: 'destructive' }),
   })
@@ -89,8 +93,8 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
   })
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
-    queryKey: ['item-lots', itemId, owner, ...tableQuery.queryKey],
-    queryFn: () => storesApi.getItemLots({ itemId, owner: owner === 'ALL' ? undefined : owner, ...tableQuery.params }),
+    queryKey: ['item-lots', itemId, owner, stock, ...tableQuery.queryKey],
+    queryFn: () => storesApi.getItemLots({ itemId, owner: owner === 'ALL' ? undefined : owner, stock, ...tableQuery.params }),
   })
 
   // Open work orders of the lot's item (the incoming item is the item being made)
@@ -151,6 +155,18 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
         <div className="text-sm">
           <p className="text-muted-foreground">Rcvd: {formatQty(r.qtyReceived, r.unit)}</p>
           <p className="font-semibold">Avail: {formatQty(r.qtyAvailable, r.unit)}</p>
+          {/* Where it went when nothing is left: back to the customer, or into batches */}
+          {Number(r.qtyAvailable) <= 0 && (
+            <p className={`mt-0.5 text-xs font-semibold ${(r.returns ?? []).length ? 'text-violet-700' : 'text-muted-foreground'}`}>
+              {(r.returns ?? []).length ? 'Returned to customer' : 'Used up (in batches)'}
+            </p>
+          )}
+          {(r.returns ?? []).map((x) => (
+            <p key={x.id} className="mt-0.5 text-xs">
+              <span className="font-semibold text-violet-700">{formatQty(x.qty, r.unit)} returned</span> on{' '}
+              <Link to={`/dispatch/return-challans/${x.id}/print`} className="font-mono text-primary hover:underline" onClick={(e) => e.stopPropagation()}>{x.returnNo}</Link>
+            </p>
+          ))}
         </div>
       ), accessorFn: (record) => [record?.qtyReceived, record?.unit, record?.qtyAvailable].filter(value => value !== null && value !== undefined).join(' ')},
     {
@@ -236,7 +252,13 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
 
   return (
     <div>
-      <div className="mb-3 flex justify-end">
+      <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+        <div className="mr-auto flex rounded-md border bg-card p-0.5 text-sm" role="group" aria-label="Which lots">
+          {([['open', 'With stock'], ['closed', 'Used up / returned'], ['all', 'All lots']] as const).map(([k, label]) => (
+            <button key={k} type="button" aria-pressed={stock === k} onClick={() => { setStock(k); tableQuery.resetPage() }}
+              className={`rounded px-3 py-1 ${stock === k ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'}`}>{label}</button>
+          ))}
+        </div>
         <Select value={owner} onValueChange={(v) => { setOwner(v as typeof owner); tableQuery.resetPage() }}>
           <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -246,7 +268,7 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
           </SelectContent>
         </Select>
       </div>
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Lot>(params => storesApi.getItemLots({ itemId, owner: owner === 'ALL' ? undefined : owner, ...params }))}
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Lot>(params => storesApi.getItemLots({ itemId, owner: owner === 'ALL' ? undefined : owner, stock, ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}
