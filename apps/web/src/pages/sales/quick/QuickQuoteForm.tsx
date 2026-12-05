@@ -34,7 +34,7 @@ interface ChargeRow { name: string; amount: string }
 interface Priced {
   lines: { sequence: number; name: string; machineCode: string | null; rate?: number | null; pieceMin: number; timeCost?: number; otherCost?: number; costPerPiece?: number; setupInfo?: number; missingRate?: boolean; priceTyped?: boolean }[]
   material: number | null; machining: number | null; other: number | null; cost: number | null; marginPct: number; margin: number | null; price: number; qty: number; total: number; setupInfo: number | null; warnings: string[]
-  piecesTotal?: number; oneTimeTotal?: number; oneTimeCharges?: { name: string; amount: number }[]
+  piecesTotal?: number; oneTimeTotal?: number; oneTimeCharges?: { name: string; amount: number }[]; perPieceCharges?: { name: string; amount: number }[]
 }
 
 const blankStep = (): Step => ({ name: '', machineId: '', setupMin: '', timeMin: '', machinePrice: '', otherCost: '', otherCostNote: '' })
@@ -149,7 +149,7 @@ export default function QuickQuoteForm() {
         <ConvertDialog quote={saved} onClose={() => setConverting(false)}
           onDone={(r) => { void qc.invalidateQueries({ queryKey: ['quick-quote', id] }); void qc.invalidateQueries({ queryKey: ['quick-quotes'] }); navigate(`/master/items/${r.itemId}`) }} />
       )}
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-5">
           {/* Lead */}
           <section className="space-y-3 rounded-lg border bg-card p-4">
@@ -286,14 +286,25 @@ export default function QuickQuoteForm() {
         </div>
 
         {/* Price */}
-        <aside className="h-fit space-y-3 rounded-lg border-2 border-primary/40 bg-card p-4 xl:sticky xl:top-4">
+        {/* Stays on screen while the form scrolls */}
+        <aside className="h-fit max-h-[calc(100vh-2rem)] space-y-3 overflow-y-auto rounded-lg border-2 border-primary/40 bg-card p-4 lg:sticky lg:top-4">
           <h2 className="text-sm font-semibold">Price</h2>
           {!priced ? <MachineLoader label="Working out…" size="sm" /> : (<>
             {seeCost && priced.cost !== null && (
               <div className="space-y-1 text-sm">
+                {/* Every cost of one piece, by name: material, each setup, each every-piece charge */}
                 <p className="flex justify-between"><span className="text-muted-foreground">Material</span><span>{money(priced.material)}</span></p>
-                <p className="flex justify-between"><span className="text-muted-foreground">Machining ({priced.lines.length} steps)</span><span>{money(priced.machining)}</span></p>
-                <p className="flex justify-between"><span className="text-muted-foreground">Other</span><span>{money(priced.other)}</span></p>
+                <p className="flex justify-between font-medium"><span>Machining ({priced.lines.length} setup{priced.lines.length === 1 ? '' : 's'})</span><span>{money(priced.machining)}</span></p>
+                {priced.lines.map((l) => (
+                  <p key={l.sequence} className="flex justify-between pl-3 text-xs"><span className="truncate text-muted-foreground">{l.name}{l.machineCode ? ` · ${l.machineCode}` : ''}</span><span>{money(l.costPerPiece)}</span></p>
+                ))}
+                {(priced.perPieceCharges ?? []).map((c, i) => (
+                  <p key={c.name + i} className="flex justify-between"><span className="text-muted-foreground">{c.name}</span><span>{money(c.amount)}</span></p>
+                ))}
+                {/* An older quote's single other ₹ / pc not yet moved into the list */}
+                {(priced.other ?? 0) - (priced.perPieceCharges ?? []).reduce((t, c) => t + c.amount, 0) > 0.004 && (
+                  <p className="flex justify-between"><span className="text-muted-foreground">Other</span><span>{money((priced.other ?? 0) - (priced.perPieceCharges ?? []).reduce((t, c) => t + c.amount, 0))}</span></p>
+                )}
                 <p className="flex justify-between border-t pt-1 font-semibold"><span>Cost / pc</span><span>{money(priced.cost)}</span></p>
                 <p className="flex justify-between"><span className="text-muted-foreground">Margin {priced.marginPct}%</span><span>{money(priced.margin)}</span></p>
               </div>
