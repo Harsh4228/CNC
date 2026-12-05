@@ -14,7 +14,7 @@ import {
   compareTableValues, createTableCsv, inferFilterType, initialTableQuery, matchesTableFilter,
   type TableCapabilities, type TableFilter, type TableQueryState,
 } from './tableQuery'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, Inbox, Search, Settings2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, CalendarDays, ChevronLeft, ChevronRight, Download, Inbox, Search, Settings2, X } from 'lucide-react'
 
 export interface DataTableProps<TData, TValue = unknown> {
   tableId?: string
@@ -87,6 +87,51 @@ function automaticColumns<T, TValue>(data: T[]): ColumnDef<T, TValue>[] {
         return value instanceof Date ? value.toLocaleDateString() : value === null || value === undefined ? '—' : String(value)
       },
     }))
+}
+
+/** A date range on one of the table's date columns, with quick ranges (today, this week, this month…) */
+function DateRangeBar({ columns, filters, onChange }: {
+  columns: { id: string; label: string }[]; filters: TableFilter[]; onChange: (filters: TableFilter[]) => void
+}) {
+  const active = filters.find((f) => f.type === 'date' && columns.some((c) => c.id === f.id))
+  const [colId, setColId] = React.useState<string | null>(null)
+  if (!columns.length) return null
+  const id = active?.id ?? colId ?? columns[0].id
+  const day = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+  const set = (from: string, to: string) => {
+    const rest = filters.filter((f) => !(f.type === 'date' && columns.some((c) => c.id === f.id)))
+    onChange(from || to ? [...rest, { id, type: 'date', value: from, to: to || undefined }] : rest)
+  }
+  const now = new Date()
+  const quick: Record<string, () => [string, string]> = {
+    today: () => [day(now), day(now)],
+    week: () => { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return [day(d), day(now)] },
+    month: () => [day(new Date(now.getFullYear(), now.getMonth(), 1)), day(now)],
+    lastMonth: () => [day(new Date(now.getFullYear(), now.getMonth() - 1, 1)), day(new Date(now.getFullYear(), now.getMonth(), 0))],
+    days30: () => { const d = new Date(now); d.setDate(d.getDate() - 29); return [day(d), day(now)] },
+    year: () => { const fy = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1; return [day(new Date(fy, 3, 1)), day(now)] },
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-sm" role="group" aria-label="Date filter">
+      <CalendarDays className="h-4 w-4 text-muted-foreground" />
+      {columns.length > 1 && (
+        <select aria-label="Which date" className="h-9 rounded-md border bg-background px-2 text-sm" value={id}
+          onChange={(e) => { setColId(e.target.value); if (active) { const rest = filters.filter((f) => f !== active); onChange([...rest, { ...active, id: e.target.value }]) } }}>
+          {columns.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+        </select>
+      )}
+      <select aria-label="Quick date range" className="h-9 rounded-md border bg-background px-2 text-sm" value=""
+        onChange={(e) => { const f = quick[e.target.value]; if (f) set(...f()) }}>
+        <option value="">{columns.length === 1 ? `${columns[0].label}…` : 'Range…'}</option>
+        <option value="today">Today</option><option value="week">This week</option><option value="month">This month</option>
+        <option value="lastMonth">Last month</option><option value="days30">Last 30 days</option><option value="year">This financial year</option>
+      </select>
+      <Input type="date" aria-label="From date" className="h-9 w-[9.5rem]" value={active?.value ?? ''} onChange={(e) => set(e.target.value, active?.to ?? '')} />
+      <span className="text-muted-foreground">to</span>
+      <Input type="date" aria-label="To date" className="h-9 w-[9.5rem]" value={active?.to ?? ''} onChange={(e) => set(active?.value ?? '', e.target.value)} />
+      {active && <Button type="button" variant="ghost" size="sm" className="h-9 px-2" onClick={() => set('', '')} aria-label="Clear the date filter"><X className="h-4 w-4" /></Button>}
+    </div>
+  )
 }
 
 function columnLabel<T>(column: Column<T, unknown>): string {
@@ -329,6 +374,11 @@ export function DataTable<TData, TValue = unknown>({
               className="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>}
           </div>
         )}
+        {/* Date filter next to the search: every list with a date column (pick which date when it has several) */}
+        <DateRangeBar
+          columns={leafColumns.filter((c) => c.columnDef.meta?.filterType === 'date' && c.getCanFilter()).map((c) => ({ id: c.id, label: columnLabel(c) }))}
+          filters={query.filters}
+          onChange={(filters) => changeQuery({ filters })} />
         <div className="flex max-w-full flex-wrap items-center gap-2">
           {toolbar}
           {(query.search || query.filters.length > 0 || query.sorting.length > 0) && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>Clear all</Button>}
