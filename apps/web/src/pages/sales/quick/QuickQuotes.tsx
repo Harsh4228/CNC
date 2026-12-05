@@ -23,8 +23,8 @@ export default function QuickQuotes() {
   const rows = data ?? []
   return (
     <div className="space-y-4">
-      <PageHeader title="Quote Items" description="Rough quotations for leads in minutes: a temporary part, its steps on machines, the price from the machine rates"
-        breadcrumbs={[{ label: 'Sales' }, { label: 'Quote Items' }]}
+      <PageHeader title="Quick Quote" description="Rough quotations for leads in minutes: a temporary part, its steps on machines, the price from the machine rates"
+        breadcrumbs={[{ label: 'Quick Quote' }]}
         actions={<Button onClick={() => navigate('/sales/quick-quotes/new')}><Plus className="mr-2 h-4 w-4" />New quote item</Button>} />
       <div className="relative w-full max-w-sm">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

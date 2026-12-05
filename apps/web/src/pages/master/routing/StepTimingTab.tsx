@@ -115,7 +115,7 @@ export function StepTimingTab({ op, readOnly, editClass, update }: {
             <label className="space-y-1 text-xs text-muted-foreground">Other cost per piece (₹)
               <Input className={input} type="number" min="0" step="0.01" value={op.otherCostPerPiece ?? ''} onChange={(e) => update('otherCostPerPiece', e.target.value)} />
             </label>
-            <label className="space-y-1 text-xs text-muted-foreground">What it is for
+            <label className="space-y-1 text-xs text-muted-foreground">Other cost description
               <Input className={input} maxLength={255} value={op.otherCostNote ?? ''} onChange={(e) => update('otherCostNote', e.target.value)} placeholder="packing, coating, special gauge…" />
             </label>
             <label className="space-y-1 text-xs text-muted-foreground">Input weight (kg)

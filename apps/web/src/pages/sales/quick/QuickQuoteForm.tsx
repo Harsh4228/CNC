@@ -105,7 +105,7 @@ export default function QuickQuoteForm() {
     <div className="space-y-5 pb-10">
       <PageHeader title={isNew ? 'New quote item' : `${saved?.quoteNo ?? ''} — ${head.itemName}`}
         description="A rough quotation for a lead: the part, its steps on machines, the price from the machine rates"
-        breadcrumbs={[{ label: 'Sales' }, { label: 'Quote Items', href: '/sales/quick-quotes' }, { label: isNew ? 'New' : saved?.quoteNo ?? '' }]}
+        breadcrumbs={[{ label: 'Quick Quote', href: '/sales/quick-quotes' }, { label: isNew ? 'New' : saved?.quoteNo ?? '' }]}
         backHref="/sales/quick-quotes"
         actions={<div className="flex flex-wrap gap-2">
           {!isNew && <Button variant="outline" asChild><Link to={`/sales/quick-quotes/${id}/print`}><Printer className="mr-2 h-4 w-4" />Rough quotation</Link></Button>}
@@ -172,7 +172,7 @@ export default function QuickQuoteForm() {
                       <FormField key={k} label={`${label} (min)`}><Input type="number" min={0} step="any" value={st[k]} onChange={(e) => setStep(i, k, e.target.value)} /></FormField>
                     ))}
                     <FormField label="Other ₹ / pc"><Input type="number" min={0} step="0.01" value={st.otherCost} onChange={(e) => setStep(i, 'otherCost', e.target.value)} /></FormField>
-                    <FormField label="Other is for"><Input value={st.otherCostNote} maxLength={255} onChange={(e) => setStep(i, 'otherCostNote', e.target.value)} placeholder="fixture, gauge…" /></FormField>
+                    <FormField label="Description"><Input value={st.otherCostNote} maxLength={255} onChange={(e) => setStep(i, 'otherCostNote', e.target.value)} placeholder="fixture, gauge…" /></FormField>
                   </div>
                   {seeCost && line && (
                     <p className={cn('text-xs', line.missingRate ? 'font-semibold text-destructive' : 'text-muted-foreground')}>
@@ -193,7 +193,7 @@ export default function QuickQuoteForm() {
             <div className="grid gap-3 sm:grid-cols-4">
               <FormField label="Material ₹ / pc" hint="0 for job work (their material)"><Input type="number" min={0} step="0.01" value={head.materialCostPerPiece} onChange={set('materialCostPerPiece')} /></FormField>
               <FormField label="Other ₹ / pc"><Input type="number" min={0} step="0.01" value={head.otherCostPerPiece} onChange={set('otherCostPerPiece')} /></FormField>
-              <FormField label="Other is for"><Input value={head.otherCostNote} maxLength={255} onChange={set('otherCostNote')} placeholder="packing, freight…" /></FormField>
+              <FormField label="Description"><Input value={head.otherCostNote} maxLength={255} onChange={set('otherCostNote')} placeholder="packing, freight…" /></FormField>
               <FormField label="Margin %"><Input type="number" min={0} step="0.5" value={head.marginPct} onChange={set('marginPct')} /></FormField>
               <FormField label="Valid for (days)"><Input type="number" min={1} value={head.validityDays} onChange={set('validityDays')} /></FormField>
               <FormField label="Status">
