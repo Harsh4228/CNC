@@ -44,6 +44,13 @@ export const dispatchApi = {
   getReturnCost: (returnId: string): Promise<ReturnCost> => api.get(`/dispatch/invoices/from-return/${returnId}/cost`).then((r) => r.data),
   billReturn: (returnId: string, data: { rates: { stage: string; unitPrice: number }[]; taxPct?: number; invoiceDate?: string; notes?: string }): Promise<{ id: string; invNo: string }> =>
     api.post(`/dispatch/invoices/from-return/${returnId}`, data).then((r) => r.data),
+  /** Customer-first dispatch: their goods in finished goods, their open order lines, make the note(s), print data */
+  getReadyGoods: (customerId: string, includeStock = false): Promise<ReadyGood[]> =>
+    api.get('/dispatch/notes/ready-goods', { params: { customerId, includeStock: includeStock ? 'true' : 'false' } }).then((r) => r.data),
+  getOpenOrderLines: (customerId: string): Promise<OpenOrderLine[]> => api.get('/dispatch/notes/open-order-lines', { params: { customerId } }).then((r) => r.data),
+  createQuickDispatch: (data: unknown): Promise<{ notes: { id: string; dnNo: string; status: string }[]; orderMade: boolean }> =>
+    api.post('/dispatch/notes/quick', data).then((r) => r.data),
+  getDispatchNotePrint: (id: string) => api.get(`/dispatch/notes/${id}/print`).then((r) => r.data),
   createInvoice: (data: unknown) =>
     api.post('/dispatch/invoices', data).then((r) => r.data),
   updateInvoice: (id: string, data: unknown) =>
@@ -133,3 +140,10 @@ export interface ReturnCost {
 
 export interface StageCost { breakdown: { seq: number; name: string; perPiece: number | null; outside: boolean }[]; machiningPerPiece: number; materialPerPiece: number; costPerPiece: number; missing: string[] }
 export interface StageCosts { own: boolean; marginPct: number; material: ReturnCost['material']; notStarted: StageCost; byJobCard: Record<string, StageCost> }
+
+export interface ReadyGood {
+  finishedGoodsId: string; qty: number; batchNo: string | null; location: string | null; movedAt: string
+  itemId: string; code: string; name: string; unit: string | null; customerPartNo: string | null; drawingNo: string | null; itemType: string
+  woId: string; woNo: string; soItemId: string | null; soNo: string | null; stockItem: boolean; lastRate: number | null
+}
+export interface OpenOrderLine { soItemId: string; soId: string; soNo: string; customerPoNo: string | null; itemId: string; qty: number; dispatched: number; pending: number; unitPrice: number; onDrafts: number }

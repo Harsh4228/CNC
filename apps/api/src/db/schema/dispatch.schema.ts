@@ -43,6 +43,10 @@ export const dispatchNotes = pgTable('dispatch_notes', {
   distanceKm: integer('distance_km'),
   /** Transporter's GSTIN or TRANSIN (e-way bill part A) */
   transporterId: varchar('transporter_id', { length: 15 }),
+  /** Printed on the paper dispatch challan: who takes it (Transport Name), who loaded it and when */
+  transportName: varchar('transport_name', { length: 100 }),
+  loadingName: varchar('loading_name', { length: 100 }),
+  loadingTime: varchar('loading_time', { length: 10 }),
   status: dnStatusEnum('status').notNull().default('DRAFT'),
   totalQty: numeric('total_qty', { precision: 12, scale: 3 }),
   notes: text('notes'),

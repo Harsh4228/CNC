@@ -18,7 +18,8 @@ const today = () => new Date().toISOString().slice(0, 10)
 export default function InvoiceForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [dnId, setDnId] = useState('')
+  // Opened from a dispatch note (Invoice button there): that note is picked
+  const [dnId, setDnId] = useState(() => new URLSearchParams(window.location.search).get('dnId') ?? '')
   // Blank GST rate = the company's default (Admin → Settings → Company rules → Invoicing)
   const [form, setForm] = useState({ invoiceDate: today(), dueDate: '', taxPct: '', discountAmount: '', notes: '' })
   const [error, setError] = useState<string | null>(null)

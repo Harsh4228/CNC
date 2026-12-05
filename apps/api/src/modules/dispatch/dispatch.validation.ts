@@ -202,3 +202,17 @@ export const billReturnSchema = z.object({
   invoiceDate: optDate,
   notes: optText(5000),
 })
+
+// ── Customer-first dispatch ──────────────────────────────────────────────────
+export const readyGoodsQuery = z.object({ customerId: uuid, includeStock: z.enum(['true', 'false']).optional() })
+export const quickDispatchSchema = z.object({
+  customerId: uuid,
+  lines: z.array(z.object({ finishedGoodsId: uuid, qty: z.coerce.number().min(0).max(10_000_000) })).min(1).max(500),
+  against: z.array(z.object({ itemId: uuid, soItemId: optUuid, unitPrice: z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.number().min(0).max(100_000_000).optional()) })).max(200),
+  customerPoNo: optText(100),
+  dispatchNow: z.boolean().optional(),
+  dispatchDate: optDate,
+  vehicleNo: optText(50), transporter: optText(255), transporterId: optText(15), lrNo: optText(100), ewayBillNo: optText(100),
+  distanceKm: z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.number().int().min(0).max(4000).optional()),
+  notes: optText(5000), transportName: optText(100), loadingName: optText(100), loadingTime: optText(10),
+})

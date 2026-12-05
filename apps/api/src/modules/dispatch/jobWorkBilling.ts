@@ -54,7 +54,7 @@ export const jobWorkReady = async (customerId: string) => {
 }
 
 /** A job-work sales order for a customer: lines, status, and the open work orders of those items linked to it */
-const makeOrder = async (tx: Db, o: { customerId: string; customerPoNo: string | null; notes: string; lines: { itemId: string; qty: number; unitPrice: number; delivered?: boolean }[]; userId: string | null }) => {
+export const makeOrder = async (tx: Db, o: { customerId: string; customerPoNo: string | null; notes: string; lines: { itemId: string; qty: number; unitPrice: number; delivered?: boolean }[]; userId: string | null }) => {
   const soNo = await generateNumber('SALES_ORDER', tx)
   const [so] = await tx.insert(salesOrders).values({
     soNo, customerId: o.customerId, customerPoNo: o.customerPoNo, soDate: new Date(), status: 'OPEN', notes: o.notes, createdBy: o.userId,

@@ -1,128 +1,106 @@
-import { useState } from 'react'
+// New dispatch note (/dispatch/notes/new) — starts from the customer, not the sales order:
+// 1. Customer.
+// 2. Everything of theirs in finished goods, item by item and batch by batch, with a big box to type how many go
+//    ("All" fills a batch). Each item goes against one of their open order lines — picked for you — or, with no order
+//    (job work as it comes), a job-work order is made on the spot at the rate you type.
+// 3. Transport (printed on the dispatch challan and used for the e-way bill).
+// "Goods leave now" dispatches at once; then the printed dispatch challan opens. One note per order.
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Truck } from 'lucide-react'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
 import { MachineLoader } from '@/components/shared/MachineLoader'
+import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Modal } from '@/components/shared/Modal'
-import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
-import { dispatchApi, salesApi, storesApi } from '@/lib/api'
-import { formatQty } from '@/lib/utils'
-import type { FinishedGood } from '@/types'
+import { dispatchApi, type OpenOrderLine, type ReadyGood } from '@/lib/api'
+import { cn, formatDate } from '@/lib/utils'
 
-type OrderRow = { id: string; soNo: string; status: string; customer?: { name?: string } | null; customerName?: string | null; itemCount?: number; totalQty?: number; dispatchedQty?: number }
-type OrderLine = { id: string; itemId: string; qty: string | number; qtyDispatched?: string | number; item?: { code?: string; name?: string; unit?: string } | null }
-type DraftNote = { id: string; dnNo: string; status: string; totalQty: string | number | null; createdAt: string }
-/** A batch of the item from the Batches page data: how many are done but not in finished goods, still in process */
-type BatchInfo = { woId: string; woNo: string; status: string; batchLots: { lotNo: string }[]; pieces: { ok: number; open: number } | null; fg: { moved: number } | null }
-
-const pendingOf = (l: OrderLine) => Math.max(Number(l.qty) - Number(l.qtyDispatched ?? 0), 0)
-const orderPending = (o: OrderRow) => Math.max(Number(o.totalQty ?? 0) - Number(o.dispatchedQty ?? 0), 0)
 const today = () => new Date().toISOString().slice(0, 10)
+const NO_ORDER = 'NONE'
+const n = (v: unknown) => Number(v) || 0
 
-const TONE = {
-  plain: 'border-border bg-muted/40',
-  blue: 'border-blue-300 bg-blue-50 text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100',
-  amber: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100',
-  green: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100',
-  red: 'border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100',
-}
-function Tile({ label, value, unit, tone }: { label: string; value: number; unit: string; tone: keyof typeof TONE }) {
-  return (
-    <div className={`rounded-md border px-3 py-2 ${TONE[tone]}`}>
-      <p className="text-[11px] font-medium uppercase tracking-wide opacity-80">{label}</p>
-      <p className="text-2xl font-bold tabular-nums leading-tight">{value.toLocaleString('en-IN')} <span className="text-xs font-medium">{unit}</span></p>
-    </div>
-  )
-}
-
-/**
- * New dispatch note (/dispatch/notes/new): pick the order (each shows how many are still pending), see every line of
- * it — ordered, dispatched, pending, in finished goods — and how many go from which finished goods batch. A line
- * that cannot go says why: fully dispatched, finished pieces not moved to finished goods yet (which batch), or still
- * in production. A draft note already holding pieces of the order is pointed out.
- */
 export default function DispatchNoteForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [soId, setSoId] = useState('')
-  const [header, setHeader] = useState({ dispatchDate: today(), vehicleNo: '', transporter: '', transporterId: '', distanceKm: '', lrNo: '', ewayBillNo: '', notes: '' })
-  /** order line id : finished goods row id → quantity typed */
+  const [customerId, setCustomerId] = useState('')
+  const [includeStock, setIncludeStock] = useState(false)
+  /** finished goods row → pieces typed */
   const [qtys, setQtys] = useState<Record<string, string>>({})
+  /** item → order line id, or NO_ORDER */
+  const [against, setAgainst] = useState<Record<string, string>>({})
+  /** item → job-work rate when there is no order */
+  const [rates, setRates] = useState<Record<string, string>>({})
+  const [poNo, setPoNo] = useState('')
+  const [dispatchNow, setDispatchNow] = useState(true)
+  const [head, setHead] = useState({ dispatchDate: today(), vehicleNo: '', transportName: '', transporter: '', transporterId: '', lrNo: '', distanceKm: '', loadingName: '', loadingTime: '', ewayBillNo: '', notes: '' })
   const [error, setError] = useState<string | null>(null)
-  const [jwOpen, setJwOpen] = useState(false)
+  useEffect(() => { setQtys({}); setAgainst({}); setRates({}); setError(null) }, [customerId])
 
-  const { data: orders } = useQuery({
-    queryKey: ['dispatch-orders'],
-    queryFn: () => salesApi.getOrders({ pageSize: 200 }),
-    // Open orders, the ones with pieces still to send first
-    select: (d: { items?: OrderRow[] }) => (d?.items ?? []).filter((o) => ['OPEN', 'IN_PROGRESS'].includes(o.status))
-      .sort((a, b) => Number(orderPending(b) > 0) - Number(orderPending(a) > 0)),
-  })
-  const { data: order, isLoading: orderLoading } = useQuery({
-    queryKey: ['dispatch-order', soId],
-    enabled: !!soId,
-    queryFn: () => salesApi.getOrder(soId) as Promise<{ id: string; items?: OrderLine[] }>,
-  })
-  const allLines = order?.items ?? []
-  const lines = allLines.filter((l) => pendingOf(l) > 0)
-  const itemIds = [...new Set(allLines.map((l) => l.itemId))]
   const { data: goods, isLoading: goodsLoading } = useQuery({
-    queryKey: ['dispatch-goods', soId],
-    enabled: itemIds.length > 0,
-    queryFn: () => Promise.all(itemIds.map((itemId) => dispatchApi.getFinishedGoods({ itemId }))),
-    select: (pages: unknown[]) => pages.flatMap((p) => (Array.isArray(p) ? p : (p as { items?: FinishedGood[] })?.items ?? []) as FinishedGood[]),
+    queryKey: ['dispatch-ready', customerId, includeStock], enabled: !!customerId,
+    queryFn: () => dispatchApi.getReadyGoods(customerId, includeStock),
   })
-  // Notes of this order: drafts not dispatched yet, and what already went
-  const { data: notes } = useQuery({
-    queryKey: ['dispatch-notes', 'of-order', soId],
-    enabled: !!soId,
-    queryFn: () => dispatchApi.getDispatchNotes({ soId, pageSize: 50 }),
-    select: (d: { items?: DraftNote[] }) => d?.items ?? [],
-  })
-  const drafts = (notes ?? []).filter((n) => n.status === 'DRAFT')
-  // Where the pieces are when nothing is in finished goods: the item's batches (done, not moved / in production)
-  const { data: batches } = useQuery({
-    queryKey: ['dispatch-batches', soId],
-    enabled: lines.length > 0,
-    queryFn: () => Promise.all([...new Set(lines.map((l) => l.itemId))].map(async (itemId) => ({ itemId, list: ((await storesApi.getItemBatches(itemId)) as { batches: BatchInfo[] }).batches }))),
-  })
+  const { data: orderLines } = useQuery({ queryKey: ['dispatch-order-lines', customerId], enabled: !!customerId, queryFn: () => dispatchApi.getOpenOrderLines(customerId) })
 
-  const rowsFor = (line: OrderLine) => (goods ?? []).filter((g) => g.itemId === line.itemId)
-  const lineTotal = (line: OrderLine) => rowsFor(line).reduce((sum, g) => sum + (Number(qtys[`${line.id}:${g.id}`]) || 0), 0)
-  const noteTotal = lines.reduce((s, l) => s + lineTotal(l), 0)
+  // Items with their batches
+  const byItem = useMemo(() => {
+    const m = new Map<string, { item: ReadyGood; rows: ReadyGood[] }>()
+    for (const g of goods ?? []) m.set(g.itemId, { item: m.get(g.itemId)?.item ?? g, rows: [...(m.get(g.itemId)?.rows ?? []), g] })
+    return [...m.values()]
+  }, [goods])
+  const linesOf = (itemId: string): OpenOrderLine[] => (orderLines ?? []).filter((l) => l.itemId === itemId)
+  // Default order line: the one the batch was made for, else the oldest open one, else no order
+  const againstOf = (itemId: string, rows: ReadyGood[]) => {
+    if (against[itemId]) return against[itemId]
+    const lines = linesOf(itemId)
+    const own = lines.find((l) => rows.some((r) => r.soItemId === l.soItemId))
+    return own?.soItemId ?? lines[0]?.soItemId ?? NO_ORDER
+  }
+  const rateOf = (itemId: string, item: ReadyGood) => rates[itemId] ?? (item.lastRate ? String(item.lastRate) : '')
+  const qtyOf = (fgId: string) => Math.max(0, Math.floor(n(qtys[fgId])))
+  const itemTotal = (rows: ReadyGood[]) => rows.reduce((s, r) => s + qtyOf(r.finishedGoodsId), 0)
+  const total = byItem.reduce((s, x) => s + itemTotal(x.rows), 0)
+
+  const problems = byItem.flatMap(({ item, rows }) => {
+    const t = itemTotal(rows)
+    if (!t) return []
+    const out: string[] = []
+    for (const r of rows) if (qtyOf(r.finishedGoodsId) > r.qty) out.push(`${item.code} batch ${r.batchNo}: only ${r.qty} in finished goods`)
+    const a = againstOf(item.itemId, rows)
+    if (a === NO_ORDER) { if (!(n(rateOf(item.itemId, item)) > 0)) out.push(`${item.code}: no order — give the rate per piece`) }
+    else {
+      const line = linesOf(item.itemId).find((l) => l.soItemId === a)
+      if (line && t > line.pending) out.push(`${item.code}: ${line.soNo} has only ${line.pending} pending`)
+    }
+    return out
+  })
 
   const create = useMutation({
-    mutationFn: () => {
-      const items = lines.flatMap((line) => rowsFor(line).flatMap((g) => {
-        const qty = Number(qtys[`${line.id}:${g.id}`]) || 0
-        return qty > 0 ? [{ soItemId: line.id, finishedGoodsId: g.id, qty }] : []
-      }))
-      if (!items.length) throw new Error('Enter how many pieces to dispatch')
-      const over = lines.find((l) => lineTotal(l) > pendingOf(l))
-      if (over) throw new Error(`${over.item?.code ?? 'A line'}: only ${pendingOf(over)} are still pending on this order`)
-      return dispatchApi.createDispatchNote({ soId, ...header, items })
+    mutationFn: () => dispatchApi.createQuickDispatch({
+      customerId, dispatchNow, customerPoNo: poNo.trim() || undefined,
+      lines: byItem.flatMap(({ rows }) => rows.map((r) => ({ finishedGoodsId: r.finishedGoodsId, qty: qtyOf(r.finishedGoodsId) }))).filter((l) => l.qty > 0),
+      against: byItem.filter(({ rows }) => itemTotal(rows) > 0).map(({ item, rows }) => {
+        const a = againstOf(item.itemId, rows)
+        return { itemId: item.itemId, soItemId: a === NO_ORDER ? null : a, unitPrice: a === NO_ORDER ? n(rateOf(item.itemId, item)) : undefined }
+      }),
+      ...head, distanceKm: head.distanceKm === '' ? undefined : Number(head.distanceKm), transporterId: head.transporterId.trim().toUpperCase() || undefined,
+    }),
+    onSuccess: (r) => {
+      for (const k of ['dispatch-notes', 'finished-goods', 'dispatch-ready', 'item-lots']) void qc.invalidateQueries({ queryKey: [k] })
+      toast({
+        title: r.notes.length > 1 ? `${r.notes.length} dispatch notes made (one per order)` : `Dispatch note ${r.notes[0].dnNo} ${dispatchNow ? 'dispatched' : 'made (draft)'}`,
+        description: [r.orderMade ? 'A job-work order was made for the items with no order.' : '', 'Next: Dispatch → Invoices → New, from this note.'].filter(Boolean).join(' '),
+      })
+      navigate(`/dispatch/notes/${r.notes[0].id}/print`)
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['dispatch-notes'] }); toast({ title: 'Dispatch note created', description: 'Press Dispatch on it when the goods leave.' }); navigate('/dispatch/notes') },
     onError: (e: Error & { response?: { data?: { message?: string } } }) => setError(e?.response?.data?.message ?? e.message),
   })
-
-  const set = (key: keyof typeof header) => (e: React.ChangeEvent<HTMLInputElement>) => setHeader((h) => ({ ...h, [key]: e.target.value }))
-  const fill = (line: OrderLine) => {
-    // Fill the pending quantity from the batches in order
-    let left = pendingOf(line)
-    const next: Record<string, string> = {}
-    for (const g of rowsFor(line)) {
-      const take = Math.min(left, Number(g.qty))
-      next[`${line.id}:${g.id}`] = take > 0 ? String(take) : ''
-      left -= take
-    }
-    setQtys((q) => ({ ...q, ...next }))
-  }
+  const set = (k: keyof typeof head) => (e: React.ChangeEvent<HTMLInputElement>) => setHead((h) => ({ ...h, [k]: e.target.value }))
 
   return (
     <FormPage
@@ -131,193 +109,120 @@ export default function DispatchNoteForm() {
       backTo="/dispatch/notes"
       onSubmit={(e) => { e.preventDefault(); setError(null); create.mutate() }}
       saving={create.isPending}
-      submitLabel={noteTotal ? `Create (${noteTotal} pcs)` : 'Create'}
+      submitLabel={total ? `${dispatchNow ? 'Dispatch' : 'Save draft'} (${total} pcs)` : 'Dispatch'}
     >
-      <div className="space-y-5">
-        <div className="space-y-2">
-          <FormField label="Sales Order" required hint="Open orders; the number after the name is how many pieces are still to send">
-            <Select value={soId || undefined} onValueChange={(v) => { setSoId(v); setQtys({}); setError(null) }}>
-              <SelectTrigger aria-label="Sales Order"><SelectValue placeholder="Pick the order" /></SelectTrigger>
-              <SelectContent>
-                {(orders ?? []).map((o) => {
-                  const pend = orderPending(o)
-                  return (
-                    <SelectItem key={o.id} value={o.id}>
-                      {o.soNo} · {o.customer?.name ?? o.customerName ?? ''} — {!o.itemCount ? 'no items' : pend ? `${pend} pending` : 'all dispatched'}
-                    </SelectItem>
-                  )
-                })}
-              </SelectContent>
-            </Select>
-          </FormField>
-          <p className="text-sm text-muted-foreground">
-            Job work with no order in the software?{' '}
-            <button type="button" className="font-medium text-primary underline" onClick={() => setJwOpen(true)}>Make the order from the customer's finished goods</button>
-          </p>
-        </div>
+      <div className="space-y-6">
+        {/* 1. Customer */}
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold">1. Customer</h2>
+          <FormField label="Who it goes to" required><CustomerCombobox value={customerId} onChange={setCustomerId} /></FormField>
+        </section>
 
-        {/* What goes: every line of the order */}
-        {soId && (orderLoading || goodsLoading) && <MachineLoader label="Loading the order..." size="sm" />}
-        {soId && !orderLoading && (<>
-          {drafts.length > 0 && (
-            <p className={`rounded-md border px-3 py-2 text-sm ${TONE.amber}`}>
-              <b>{drafts.map((d) => `${d.dnNo} (${Number(d.totalQty ?? 0)} pcs)`).join(', ')}</b> {drafts.length === 1 ? 'is a draft' : 'are drafts'} of this order, not dispatched yet.
-              {' '}If those goods are the ones leaving, open it in <Link to="/dispatch/notes" className="font-semibold underline">Dispatch Notes</Link> and press <b>Dispatch</b> instead of making another note.
-            </p>
-          )}
-          {allLines.length === 0 ? (
-            <div className={`rounded-lg border p-4 text-sm ${TONE.amber}`}>
-              This order has no items. <Link to={`/sales/orders/${soId}`} className="font-semibold underline">Open the sales order</Link> and add the items and quantities first.
+        {/* 2. What goes */}
+        {customerId && (
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-sm font-semibold">2. What goes — their goods in finished goods</h2>
+              <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+                <input type="checkbox" checked={includeStock} onChange={(e) => setIncludeStock(e.target.checked)} />Also our stock items (no customer)
+              </label>
             </div>
-          ) : lines.length === 0 ? (
-            <div className={`rounded-lg border p-4 text-sm ${TONE.green}`}>
-              <p className="font-semibold">Everything on this order has already been dispatched — nothing is left to send.</p>
-              {(notes ?? []).filter((n) => n.status !== 'DRAFT').length > 0 && (
-                <p className="mt-1">Sent on: {(notes ?? []).filter((n) => n.status !== 'DRAFT').map((n) => `${n.dnNo} (${Number(n.totalQty ?? 0)} pcs)`).join(', ')}.</p>
-              )}
-              <p className="mt-1">Sending more? Raise the quantity on the <Link to={`/sales/orders/${soId}`} className="font-semibold underline">sales order</Link> (or make a new order). If the order is finished, close it there so it leaves this list.</p>
-            </div>
-          ) : null}
-
-          {allLines.map((line) => {
-            const rows = rowsFor(line)
-            const unit = line.item?.unit ?? 'pcs'
-            const pending = pendingOf(line)
-            const inFg = rows.reduce((s, g) => s + Number(g.qty), 0)
-            const total = lineTotal(line)
-            const over = total > pending
-            const itemBatches = batches?.find((b) => b.itemId === line.itemId)?.list ?? []
-            const readyBatches = itemBatches.map((b) => ({ ...b, ready: Math.max(0, Number(b.pieces?.ok ?? 0) - Number(b.fg?.moved ?? 0)), open: Number(b.pieces?.open ?? 0) }))
-            const notMoved = readyBatches.filter((b) => b.ready > 0)
-            const inProcess = readyBatches.filter((b) => b.open > 0)
-            return (
-              <section key={line.id} className="rounded-lg border">
-                <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-                  <p className="text-sm font-semibold"><span className="font-mono">{line.item?.code}</span> {line.item?.name}</p>
-                  {pending > 0 && rows.length > 0 && <Button type="button" size="sm" variant="outline" onClick={() => fill(line)}>Fill pending ({Math.min(pending, inFg)})</Button>}
-                </header>
-                <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-5">
-                  <Tile label="Ordered" value={Number(line.qty)} unit={unit} tone="plain" />
-                  <Tile label="Dispatched" value={Number(line.qtyDispatched ?? 0)} unit={unit} tone="blue" />
-                  <Tile label="Pending" value={pending} unit={unit} tone={pending ? 'amber' : 'green'} />
-                  <Tile label="In finished goods" value={inFg} unit={unit} tone={inFg ? 'green' : 'plain'} />
-                  <Tile label="This note" value={total} unit={unit} tone={over ? 'red' : total ? 'green' : 'plain'} />
-                </div>
-                {over && <p className="px-4 pb-2 text-sm font-semibold text-destructive">More than the {pending} pending on this order.</p>}
-                {pending === 0 ? (
-                  <p className="border-t px-4 py-2 text-sm text-emerald-700">Fully dispatched.</p>
-                ) : rows.length > 0 ? (
-                  <ul className="divide-y border-t">
-                    {rows.map((g) => (
-                      <li key={g.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm">
-                        <span>
-                          <span className="text-xs text-muted-foreground">Batch </span><span className="font-mono font-semibold">{g.lotNo ?? '—'}</span>
-                          <span className="ml-2 text-muted-foreground"><b className="text-foreground">{formatQty(g.qty, unit)}</b> in finished goods{g.storageLocation ? ` · ${g.storageLocation}` : ''}</span>
-                        </span>
-                        <Input type="number" min="0" max={Number(g.qty)} step="1" placeholder="0"
-                          aria-label={`Quantity from ${g.lotNo ?? 'lot'} for ${line.item?.code ?? 'line'}`} className="h-9 w-28"
-                          value={qtys[`${line.id}:${g.id}`] ?? ''} onChange={(e) => setQtys((q) => ({ ...q, [`${line.id}:${g.id}`]: e.target.value }))} />
-                      </li>
+            {goodsLoading ? <MachineLoader label="Loading finished goods…" size="sm" /> : !byItem.length ? (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                Nothing of this customer is in finished goods. Pieces done at their last operation are moved in <Link to="/dispatch/finished-goods" className="font-semibold underline">Dispatch → Finished Goods → Ready to move</Link>.
+              </div>
+            ) : byItem.map(({ item, rows }) => {
+              const lines = linesOf(item.itemId)
+              const a = againstOf(item.itemId, rows)
+              const t = itemTotal(rows)
+              const inFg = rows.reduce((s, r) => s + r.qty, 0)
+              const line = lines.find((l) => l.soItemId === a)
+              return (
+                <div key={item.itemId} className={cn('rounded-lg border', t > 0 && 'border-primary ring-1 ring-primary/30')}>
+                  <header className="flex flex-wrap items-center gap-3 border-b bg-muted/40 px-4 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold">{item.customerPartNo ? <span className="font-mono">{item.customerPartNo} · </span> : null}{item.name}</p>
+                      <p className="text-xs text-muted-foreground"><span className="font-mono">{item.code}</span>{item.drawingNo ? ` · DRG ${item.drawingNo}` : ''} · <b className="text-foreground">{inFg}</b> in finished goods</p>
+                    </div>
+                    <Button type="button" size="sm" variant="outline" onClick={() => setQtys((q) => ({ ...q, ...Object.fromEntries(rows.map((r) => [r.finishedGoodsId, String(r.qty)])) }))}>All {inFg}</Button>
+                    <span className={cn('rounded px-2 py-1 text-sm font-bold tabular-nums', t ? 'bg-primary text-primary-foreground' : 'bg-muted')}>{t} going</span>
+                  </header>
+                  {/* Batches: big boxes */}
+                  <div className="divide-y">
+                    {rows.map((r) => (
+                      <div key={r.finishedGoodsId} className="flex flex-wrap items-center gap-3 px-4 py-2">
+                        <div className="min-w-0 flex-1 text-sm">
+                          <span className="text-xs text-muted-foreground">Batch </span><span className="font-mono font-semibold">{r.batchNo ?? '—'}</span>
+                          <span className="ml-2 text-muted-foreground"><b className="text-foreground">{r.qty}</b> available{r.location ? ` · ${r.location}` : ''} · {r.woNo}</span>
+                        </div>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setQtys((q) => ({ ...q, [r.finishedGoodsId]: String(r.qty) }))}>All</Button>
+                        <Input type="number" min={0} max={r.qty} step={1} placeholder="0" aria-label={`Pieces from batch ${r.batchNo ?? ''}`}
+                          className={cn('h-11 w-28 text-lg font-semibold', qtyOf(r.finishedGoodsId) > r.qty && 'border-destructive')}
+                          value={qtys[r.finishedGoodsId] ?? ''} onChange={(e) => setQtys((q) => ({ ...q, [r.finishedGoodsId]: e.target.value }))} />
+                      </div>
                     ))}
-                  </ul>
-                ) : !goodsLoading && (
-                  <div className={`m-3 mt-0 rounded-md border p-3 text-sm ${TONE.amber}`}>
-                    <p className="font-semibold">Nothing of this item is in finished goods, so nothing can go yet.</p>
-                    {notMoved.length > 0 && (
-                      <ul className="mt-1 space-y-0.5">
-                        {notMoved.map((b) => (
-                          <li key={b.woId}>Batch <b className="font-mono">{b.batchLots.map((l) => l.lotNo).join(', ') || b.woNo}</b>: <b>{b.ready}</b> done, not moved —{' '}
-                            <Link to={`/stores/stock/item/${line.itemId}/batches?batch=${b.woId}`} className="font-semibold underline">open the batch</Link> or the <Link to={`/production/work-orders/${b.woId}`} className="font-semibold underline">work order</Link> and press <b>Move to finished goods</b>.</li>
-                        ))}
-                      </ul>
-                    )}
-                    {!notMoved.length && inProcess.length > 0 && (
-                      <p className="mt-1">Still in production: {inProcess.map((b) => `${b.batchLots[0]?.lotNo ?? b.woNo} (${b.open} pcs)`).join(', ')}. They can go once they pass the last operation and are moved to finished goods.</p>
-                    )}
-                    {!notMoved.length && !inProcess.length && (
-                      <p className="mt-1">No batch of this item is running. Make a work order (Production → Work Orders, or Stores → Stock → lot → Make work order).</p>
+                  </div>
+                  {/* Against which order */}
+                  <div className="flex flex-wrap items-center gap-3 border-t bg-muted/20 px-4 py-2 text-sm">
+                    <span className="text-muted-foreground">Against order:</span>
+                    <Select value={a} onValueChange={(v) => setAgainst((x) => ({ ...x, [item.itemId]: v }))}>
+                      <SelectTrigger className="h-9 w-80" aria-label={`Order for ${item.code}`}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {lines.map((l) => <SelectItem key={l.soItemId} value={l.soItemId}>{l.soNo}{l.customerPoNo ? ` (PO ${l.customerPoNo})` : ''} — {l.pending} pending @ ₹{l.unitPrice}</SelectItem>)}
+                        <SelectItem value={NO_ORDER}>No order — job work, make the order now</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {a === NO_ORDER ? (
+                      <span className="flex items-center gap-2">Rate / pc ₹
+                        <Input type="number" min={0} step="0.01" className="h-9 w-28" aria-label={`Rate of ${item.code}`} value={rateOf(item.itemId, item)}
+                          onChange={(e) => setRates((x) => ({ ...x, [item.itemId]: e.target.value }))} placeholder="Rate" />
+                      </span>
+                    ) : line && (
+                      <span className={cn('text-xs', t > line.pending ? 'font-semibold text-destructive' : 'text-muted-foreground')}>
+                        Ordered {line.qty} · dispatched {line.dispatched} · <b>pending {line.pending}</b>{line.onDrafts ? ` · ${line.onDrafts} on draft notes` : ''}
+                      </span>
                     )}
                   </div>
-                )}
-              </section>
-            )
-          })}
-        </>)}
+                </div>
+              )
+            })}
+            {byItem.some(({ item, rows }) => againstOf(item.itemId, rows) === NO_ORDER && itemTotal(rows) > 0) && (
+              <FormField label="Customer PO / reference for the job-work order" hint="Blank = their inward challan numbers"><Input value={poNo} maxLength={100} onChange={(e) => setPoNo(e.target.value)} /></FormField>
+            )}
+          </section>
+        )}
 
-        {/* How it travels */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <FormField label="Dispatch Date" required><Input type="date" value={header.dispatchDate} onChange={set('dispatchDate')} /></FormField>
-          <FormField label="Vehicle Number"><Input value={header.vehicleNo} onChange={set('vehicleNo')} placeholder="e.g. GJ-01-AA-1234" /></FormField>
-          <FormField label="Transporter"><Input value={header.transporter} onChange={set('transporter')} placeholder="Transporter / courier" /></FormField>
-          <FormField label="LR Number"><Input value={header.lrNo} onChange={set('lrNo')} placeholder="Lorry receipt number" /></FormField>
-          <FormField label="E-way Bill No." hint="Or make it later from the invoice (E-invoice / e-way bill)"><Input value={header.ewayBillNo} onChange={set('ewayBillNo')} /></FormField>
-          <FormField label="Transporter ID" hint="Transporter's GSTIN / TRANSIN (15 characters)"><Input value={header.transporterId} maxLength={15} onChange={set('transporterId')} className="font-mono uppercase" /></FormField>
-          <FormField label="Distance (km)" hint="Road distance to the customer, for the e-way bill"><Input type="number" min={0} max={4000} value={header.distanceKm} onChange={set('distanceKm')} /></FormField>
-          <FormField label="Notes"><Input value={header.notes} onChange={set('notes')} /></FormField>
-        </div>
+        {/* 3. Transport */}
+        {customerId && byItem.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="text-sm font-semibold">3. Transport (printed on the dispatch challan)</h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <FormField label="Dispatch date" required><Input type="date" value={head.dispatchDate} onChange={set('dispatchDate')} /></FormField>
+              <FormField label="Transport name" hint="Who takes it"><Input value={head.transportName} maxLength={100} onChange={set('transportName')} /></FormField>
+              <FormField label="Transport" hint="e.g. Activa, tempo, courier"><Input value={head.transporter} maxLength={255} onChange={set('transporter')} /></FormField>
+              <FormField label="Vehicle no."><Input value={head.vehicleNo} maxLength={50} onChange={set('vehicleNo')} placeholder="GJ-03-AB-1234" /></FormField>
+              <FormField label="Loading name"><Input value={head.loadingName} maxLength={100} onChange={set('loadingName')} /></FormField>
+              <FormField label="Time"><Input type="time" value={head.loadingTime} onChange={set('loadingTime')} /></FormField>
+              <FormField label="LR no."><Input value={head.lrNo} maxLength={100} onChange={set('lrNo')} /></FormField>
+              <FormField label="Transporter ID" hint="GSTIN / TRANSIN, for the e-way bill"><Input value={head.transporterId} maxLength={15} onChange={set('transporterId')} className="font-mono uppercase" /></FormField>
+              <FormField label="Distance (km)" hint="For the e-way bill"><Input type="number" min={0} max={4000} value={head.distanceKm} onChange={set('distanceKm')} /></FormField>
+              <FormField label="Note" className="md:col-span-3"><Input value={head.notes} maxLength={5000} onChange={set('notes')} placeholder="e.g. 4 NOS FINISHED GOODS VMC SET UP" /></FormField>
+            </div>
+            <label className="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2 text-sm">
+              <input type="checkbox" checked={dispatchNow} onChange={(e) => setDispatchNow(e.target.checked)} />
+              <Truck className="h-4 w-4" /><b>Goods leave now</b> — dispatch at once (untick to keep it as a draft and press Dispatch later)
+            </label>
+          </section>
+        )}
+
+        {total > 0 && (
+          <p className="rounded-md bg-primary/10 px-3 py-2 text-sm font-semibold">
+            {total} pcs of {byItem.filter((x) => itemTotal(x.rows) > 0).length} item(s) · {formatDate(head.dispatchDate)}
+          </p>
+        )}
+        {problems.length > 0 && <ul className="space-y-0.5 text-sm text-destructive">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
-      <JobWorkOrderDialog open={jwOpen} onClose={() => setJwOpen(false)}
-        onMade={(id) => { void qc.invalidateQueries({ queryKey: ['dispatch-orders'] }); setSoId(id); setQtys({}); setError(null); setJwOpen(false) }} />
     </FormPage>
-  )
-}
-
-/**
- * Job work with no order: the customer's finished goods whose work orders have no sales order, per item. Quantity
- * and rate (default: the last invoiced rate) make a job-work order, which this dispatch note then goes against.
- */
-function JobWorkOrderDialog({ open, onClose, onMade }: { open: boolean; onClose: () => void; onMade: (soId: string) => void }) {
-  const [customerId, setCustomerId] = useState('')
-  const [poNo, setPoNo] = useState('')
-  const [lines, setLines] = useState<Record<string, { qty: string; rate: string }>>({})
-  const { data: ready, isLoading } = useQuery({
-    queryKey: ['job-work-ready', customerId],
-    enabled: open && !!customerId,
-    queryFn: () => dispatchApi.getJobWorkReady(customerId),
-  })
-  const rows = ready ?? []
-  const valueOf = (itemId: string, key: 'qty' | 'rate', fallback: number | null) => lines[itemId]?.[key] ?? (fallback === null ? '' : String(fallback))
-  const make = useMutation({
-    mutationFn: () => dispatchApi.createJobWorkOrder({
-      customerId, customerPoNo: poNo.trim() || undefined,
-      lines: rows.map((r) => ({ itemId: r.itemId, qty: Number(valueOf(r.itemId, 'qty', r.qty)) || 0, unitPrice: Number(valueOf(r.itemId, 'rate', r.lastRate)) || 0 })).filter((l) => l.qty > 0),
-    }),
-    onSuccess: (so) => { toast({ title: `Order ${so.soNo} made`, description: 'Now enter how many go on this dispatch note.' }); onMade(so.id) },
-    onError: (e: Error & { response?: { data?: { message?: string } } }) => toast({ title: 'Could not make the order', description: e?.response?.data?.message ?? e.message, variant: 'destructive' }),
-  })
-  const missingRate = rows.some((r) => (Number(valueOf(r.itemId, 'qty', r.qty)) || 0) > 0 && !(Number(valueOf(r.itemId, 'rate', r.lastRate)) > 0))
-  return (
-    <Modal open={open} onOpenChange={(o) => { if (!o) onClose() }} size="lg" title="Job work with no order"
-      description="The customer's finished goods whose work orders have no sales order. Give the quantity and the job-work rate per piece: a job-work order is made and the dispatch note goes against it."
-      footer={<>
-        <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button onClick={() => make.mutate()} disabled={make.isPending || !rows.length || missingRate}>{make.isPending ? 'Making…' : 'Make the order'}</Button>
-      </>}>
-      <div className="space-y-4">
-        <FormField label="Customer" required><CustomerCombobox value={customerId} onChange={(v) => { setCustomerId(v); setLines({}) }} /></FormField>
-        {customerId && (isLoading ? <MachineLoader label="Loading finished goods…" size="sm" /> : !rows.length ? (
-          <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">No finished goods of this customer are waiting without an order.</p>
-        ) : (<>
-          <div className="divide-y rounded-md border">
-            {rows.map((r) => (
-              <div key={r.itemId} className="flex flex-wrap items-center gap-3 px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium"><span className="font-mono">{r.code}</span> {r.name}</p>
-                  <p className="text-xs text-muted-foreground"><b className="text-foreground">{formatQty(r.qty, r.unit ?? 'pcs')}</b> in finished goods{r.inwardChallans ? ` · their challan ${r.inwardChallans}` : ''}</p>
-                </div>
-                <Input type="number" min={0} max={r.qty} aria-label={`Quantity of ${r.code}`} className="h-9 w-24" value={valueOf(r.itemId, 'qty', r.qty)}
-                  onChange={(e) => setLines((l) => ({ ...l, [r.itemId]: { qty: e.target.value, rate: valueOf(r.itemId, 'rate', r.lastRate) } }))} />
-                <span className="text-sm text-muted-foreground">₹</span>
-                <Input type="number" min={0} step="0.01" placeholder="Rate / pc" aria-label={`Rate of ${r.code}`} className="h-9 w-28" value={valueOf(r.itemId, 'rate', r.lastRate)}
-                  onChange={(e) => setLines((l) => ({ ...l, [r.itemId]: { qty: valueOf(r.itemId, 'qty', r.qty), rate: e.target.value } }))} />
-              </div>
-            ))}
-          </div>
-          {missingRate && <p className="text-sm text-destructive">Give the job-work rate for every item going out.</p>}
-          <FormField label="Customer PO / reference" hint="Blank = their inward challan numbers"><Input value={poNo} maxLength={100} onChange={(e) => setPoNo(e.target.value)} /></FormField>
-        </>))}
-      </div>
-    </Modal>
   )
 }

@@ -14,8 +14,49 @@ import type { DispatchNoteListQuery, CreateDispatchNote, UpdateDispatchNote } fr
 import { dnRef, type DnStatus } from '../dispatch.types'
 import { num, pageOf, whereOf, nonEmpty } from '../dispatch.helpers'
 import { alertDispatch } from '@/services/whatsappAlerts'
+import type { Db as Tx } from '@/modules/engineering/drawingLinks'
 
 // Dispatch notes carry no money fields.
+
+/** The goods of a draft note leave: finished goods go to DISPATCHED (a part of a row splits off), the order lines count them. */
+export const dispatchNoteTx = async (tx: Tx, id: string) => {
+  const [dn] = await tx.select({ status: dispatchNotes.status, soId: dispatchNotes.soId }).from(dispatchNotes).where(eq(dispatchNotes.id, id)).for('update').limit(1)
+  if (!dn) throw new AppError('Dispatch note not found', 404)
+  if (dn.status !== 'DRAFT') throw new AppError(`Dispatch note is already ${dn.status}`, 400)
+
+  const dnItems = await tx.select({ id: dispatchItems.id, finishedGoodsId: dispatchItems.finishedGoodsId, soItemId: dispatchItems.soItemId, qty: dispatchItems.qty })
+    .from(dispatchItems).where(eq(dispatchItems.dnId, id))
+  if (!dnItems.length) throw new AppError('This dispatch note has no goods on it', 400)
+
+  for (const item of dnItems) {
+    const [fg] = await tx.select().from(finishedGoods).where(eq(finishedGoods.id, item.finishedGoodsId)).for('update').limit(1)
+    if (!fg) throw new AppError('Finished goods record not found', 404)
+    if (fg.status !== 'AVAILABLE') throw new AppError(`Finished goods lot ${fg.lotNo ?? ''} is ${fg.status}`.replace('  ', ' '), 409)
+    const qty = num(item.qty)
+    const have = num(fg.qty)
+    if (qty > have + 1e-9) throw new AppError(`Only ${have} left in finished goods lot ${fg.lotNo ?? ''}`.trim(), 409)
+    const left = dispatchSplit(have, qty)
+    if (left === 0) {
+      await tx.update(finishedGoods).set({ status: 'DISPATCHED' }).where(eq(finishedGoods.id, fg.id))
+    } else {
+      // A part of the row goes: the rest stays available as its own row, and the total of the lot stays the same
+      await tx.update(finishedGoods).set({ qty: String(left) }).where(eq(finishedGoods.id, fg.id))
+      const { id: _old, ...rest } = fg
+      const [sent] = await tx.insert(finishedGoods).values({ ...rest, qty: String(qty), status: 'DISPATCHED' }).returning({ id: finishedGoods.id })
+      await tx.update(dispatchItems).set({ finishedGoodsId: sent.id }).where(eq(dispatchItems.id, item.id))
+    }
+    await tx.update(soItems)
+      .set({ qtyDispatched: sql`${soItems.qtyDispatched} + ${item.qty}` })
+      .where(eq(soItems.id, item.soItemId))
+  }
+
+  const [row] = await tx.update(dispatchNotes)
+    .set({ status: 'DISPATCHED', dispatchDate: new Date() })
+    .where(eq(dispatchNotes.id, id))
+    .returning(dnRef)
+  await syncSalesOrderStatus(tx, dn.soId)
+  return row
+}
 
 export const dispatchNoteController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
@@ -198,45 +239,7 @@ export const dispatchNoteController = {
   dispatch: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = req.params.id
-      const updated = await db.transaction(async (tx) => {
-      const [dn] = await tx.select({ status: dispatchNotes.status, soId: dispatchNotes.soId }).from(dispatchNotes).where(eq(dispatchNotes.id, id)).for('update').limit(1)
-      if (!dn) throw new AppError('Dispatch note not found', 404)
-      if (dn.status !== 'DRAFT') throw new AppError(`Dispatch note is already ${dn.status}`, 400)
-
-      const dnItems = await tx.select({ id: dispatchItems.id, finishedGoodsId: dispatchItems.finishedGoodsId, soItemId: dispatchItems.soItemId, qty: dispatchItems.qty })
-        .from(dispatchItems).where(eq(dispatchItems.dnId, id))
-
-      if (!dnItems.length) throw new AppError('This dispatch note has no goods on it', 400)
-
-      for (const item of dnItems) {
-        const [fg] = await tx.select().from(finishedGoods).where(eq(finishedGoods.id, item.finishedGoodsId)).for('update').limit(1)
-        if (!fg) throw new AppError('Finished goods record not found', 404)
-        if (fg.status !== 'AVAILABLE') throw new AppError(`Finished goods lot ${fg.lotNo ?? ''} is ${fg.status}`.replace('  ', ' '), 409)
-        const qty = num(item.qty)
-        const have = num(fg.qty)
-        if (qty > have + 1e-9) throw new AppError(`Only ${have} left in finished goods lot ${fg.lotNo ?? ''}`.trim(), 409)
-        const left = dispatchSplit(have, qty)
-        if (left === 0) {
-          await tx.update(finishedGoods).set({ status: 'DISPATCHED' }).where(eq(finishedGoods.id, fg.id))
-        } else {
-          // A part of the row goes: the rest stays available as its own row, and the total of the lot stays the same
-          await tx.update(finishedGoods).set({ qty: String(left) }).where(eq(finishedGoods.id, fg.id))
-          const { id: _old, ...rest } = fg
-          const [sent] = await tx.insert(finishedGoods).values({ ...rest, qty: String(qty), status: 'DISPATCHED' }).returning({ id: finishedGoods.id })
-          await tx.update(dispatchItems).set({ finishedGoodsId: sent.id }).where(eq(dispatchItems.id, item.id))
-        }
-        await tx.update(soItems)
-          .set({ qtyDispatched: sql`${soItems.qtyDispatched} + ${item.qty}` })
-          .where(eq(soItems.id, item.soItemId))
-      }
-
-      const [row] = await tx.update(dispatchNotes)
-        .set({ status: 'DISPATCHED', dispatchDate: new Date() })
-        .where(eq(dispatchNotes.id, id))
-        .returning(dnRef)
-      await syncSalesOrderStatus(tx, dn.soId)
-      return row
-      })
+      const updated = await db.transaction(tx => dispatchNoteTx(tx, id))
       // The customer hears about it on WhatsApp (module "whatsapp"), after the dispatch is saved
       void alertDispatch(id).catch(err => console.error('[whatsapp] dispatch alert:', err))
       success(res, updated, 'Goods dispatched')

@@ -9,6 +9,7 @@ import {
   creditNoteListQuery, creditNoteInvoiceQuery, createCreditNoteSchema, cancelNoteSchema,
   customerReturnListQuery, returnDispatchQuery, createCustomerReturnSchema, decideCustomerReturnSchema, saveIrnSchema,
   jobWorkReadyQuery, createJobWorkOrderSchema, billReturnSchema,
+  readyGoodsQuery, quickDispatchSchema,
 } from './dispatch.validation'
 import { finishedGoodsController as fg } from './controllers/finishedGoods.controller'
 import { dispatchNoteController as dispatchNote } from './controllers/dispatchNote.controller'
@@ -17,6 +18,7 @@ import { creditNoteController as creditNote } from './controllers/creditNote.con
 import { customerReturnController as customerReturn } from './controllers/customerReturn.controller'
 import { einvoiceController as einvoice } from './controllers/einvoice.controller'
 import { billReturn, createJobWorkOrder, jobWorkReady, returnCost } from './jobWorkBilling'
+import { createQuick, notePrintData, openOrderLines, readyGoods } from './quickDispatch'
 import { success } from '@/utils/response'
 
 const router = Router()
@@ -41,6 +43,19 @@ router.post('/finished-goods/:id/release', DISPATCH_WRITE, validate({ params: id
 // DISPATCH NOTES (both /dispatch-notes and the /notes aliases used by the web client)
 for (const base of ['/dispatch-notes', '/notes']) {
   router.get(base, DISPATCH_READ, validate({ query: dispatchNoteListQuery }), dispatchNote.list)
+  // Customer-first dispatch: what is ready for them, their open order lines, make the note(s), print
+  router.get(`${base}/ready-goods`, DISPATCH_READ, validate({ query: readyGoodsQuery }), (req, res, next) => {
+    readyGoods(String(req.query.customerId), req.query.includeStock === 'true').then(r => success(res, r)).catch(next)
+  })
+  router.get(`${base}/open-order-lines`, DISPATCH_READ, validate({ query: jobWorkReadyQuery }), (req, res, next) => {
+    openOrderLines(String(req.query.customerId)).then(r => success(res, r)).catch(next)
+  })
+  router.post(`${base}/quick`, DISPATCH_WRITE, validate({ body: quickDispatchSchema }), (req, res, next) => {
+    createQuick(req.body, req.user?.userId ?? null).then(r => success(res, r, r.notes.length > 1 ? `${r.notes.length} dispatch notes made (one per order)` : `Dispatch note ${r.notes[0].dnNo} made`, 201)).catch(next)
+  })
+  router.get(`${base}/:id/print`, DISPATCH_READ, validate({ params: idParams }), (req, res, next) => {
+    notePrintData(req.params.id).then(r => success(res, r)).catch(next)
+  })
   router.post(base, DISPATCH_WRITE, validate({ body: createDispatchNoteSchema }), dispatchNote.create)
   router.get(`${base}/:id`, DISPATCH_READ, validate({ params: idParams }), dispatchNote.get)
   router.put(`${base}/:id`, DISPATCH_WRITE, validate({ params: idParams, body: updateDispatchNoteSchema }), dispatchNote.update)

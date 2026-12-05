@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, FileText, Truck } from 'lucide-react'
+import { Plus, FileText, Truck, Receipt } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -37,10 +37,14 @@ export default function DispatchNotes() {
   })
 
   const columns: ColumnDef<DispatchNote>[] = [
-    { accessorKey: 'dnNo', header: 'DN#', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
+    {
+      accessorKey: 'dnNo', header: 'DN#',
+      cell: ({ row }) => <button type="button" className="font-mono font-medium text-primary hover:underline" onClick={() => navigate(`/dispatch/notes/${row.original.id}/print`)}>{row.original.dnNo}</button>,
+    },
     { id: 'so', header: 'SO#', cell: ({ row }) => (row.original as any).salesOrder?.soNo || '-' },
     { id: 'customer', header: 'Customer', cell: ({ row }) => (row.original as any).customer?.name || '-' },
     { accessorKey: 'dispatchDate', header: 'Dispatch Date', cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
+    { accessorKey: 'totalQty', header: 'Qty', cell: ({ getValue }) => <span className="font-semibold tabular-nums">{Number(getValue() ?? 0)}</span> },
     { accessorKey: 'vehicleNo', header: 'Vehicle', cell: ({ getValue }) => (getValue() as string) || '-' },
     { accessorKey: 'transporter', header: 'Transporter', cell: ({ getValue }) => (getValue() as string) || '-' },
     { accessorKey: 'lrNo', header: 'LR#', cell: ({ getValue }) => <span className="font-mono">{(getValue() as string) || '-'}</span> },
@@ -49,9 +53,15 @@ export default function DispatchNotes() {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => window.print()}>
-            <FileText className="mr-1 h-3 w-3" />Print
+          {/* The dispatch challan in the company layout (not a print of this screen) */}
+          <Button variant="outline" size="sm" onClick={() => navigate(`/dispatch/notes/${row.original.id}/print`)}>
+            <FileText className="mr-1 h-3 w-3" />Open / Print
           </Button>
+          {['DISPATCHED', 'DELIVERED'].includes(row.original.status as string) && (
+            <Button variant="outline" size="sm" onClick={() => navigate(`/dispatch/invoices/new?dnId=${row.original.id}`)}>
+              <Receipt className="mr-1 h-3 w-3" />Invoice
+            </Button>
+          )}
           {(row.original.status as string) === 'DRAFT' && (
             <Button size="sm" onClick={() => setDispatchId(row.original.id)}>
               <Truck className="mr-1 h-3 w-3" />Dispatch
