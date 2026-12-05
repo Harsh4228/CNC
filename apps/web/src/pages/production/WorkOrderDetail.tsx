@@ -170,7 +170,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
 
           {board.lots.length > 0 && (
             <p className="text-xs text-muted-foreground">
-              {board.lots.length === 1 ? 'Lot' : 'Lots'}: {board.lots.map((l) => `${l.lotNo} (${l.qty} pcs)`).join(' · ')}
+              Batch no.: <b className="font-mono text-foreground">{board.lots.map((l) => `${l.lotNo} (${l.qty} pcs)`).join(' · ')}</b>
             </p>
           )}
           {wo.notes && <p className="whitespace-pre-line rounded-md bg-muted/50 p-2 text-xs">{wo.notes}</p>}

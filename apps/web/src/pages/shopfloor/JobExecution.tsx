@@ -675,7 +675,7 @@ export default function JobExecution() {
                     <div key={piece.id} className="flex items-center justify-between px-4 py-2 text-sm">
                       <div>
                         <span className="font-mono font-semibold text-foreground text-xs">{piece.pieceNo}</span>
-                        {piece.lotNo && <span className="text-xs text-muted-foreground ml-2">Lot: {piece.lotNo}</span>}
+                        {piece.lotNo && <span className="text-xs text-muted-foreground ml-2">Batch: {piece.lotNo}</span>}
                       </div>
                       <div className="flex items-center gap-2">
                         {piece.rejectReason && (

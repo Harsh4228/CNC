@@ -4,7 +4,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, sql, inArray, ne } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { workOrders, jobCards, routingOperations, salesOrders, soItems, operations } from '@/db/schema'
-import { generateNumber } from '@/utils/numberSequence'
+import { generateNumber, nextBatchNumber, partCodeOf } from '@/utils/numberSequence'
 import { generateJobCardQR } from '@/utils/qrcode'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
@@ -65,6 +65,9 @@ export const editHandlers = {
 
       const result = await db.transaction(async (tx) => {
         if (woData.lotNo) await assertLotNoFree(tx, woData.lotNo)
+        // No batch no. typed: <customer part code>-<count of that part's batches>-<batch size> (PI1729-12-20), given now
+        // so the batch is known by it everywhere from the start (stock, work order, operator panel, dispatch)
+        else woData.lotNo = await nextBatchNumber(tx, await partCodeOf(tx, itemId), Number(qty))
         const woNo = await generateNumber('WORK_ORDER', tx)
         const [wo] = await tx
           .insert(workOrders)

@@ -396,16 +396,22 @@ function MakeWorkOrderDialog({ lot, onClose }: { lot: Lot | null; onClose: () =>
   }
   const n = Number(qty)
   const qtyError = !qty ? 'Required' : !(n > 0) ? 'More than 0' : whole && !Number.isInteger(n) ? 'Whole pieces only' : n > available ? `Only ${available} available` : undefined
-  const lotError = !lotNo.trim() ? 'Required' : !/^[A-Za-z0-9][A-Za-z0-9/_.-]*$/.test(lotNo.trim()) ? 'Letters, digits and - / _ . only' : undefined
+  // Blank = the automatic batch no.: <customer part code>-<count of its batches>-<batch size>
+  const lotError = lotNo.trim() && !/^[A-Za-z0-9][A-Za-z0-9/_.-]*$/.test(lotNo.trim()) ? 'Letters, digits and - / _ . only' : undefined
+  const { data: next } = useQuery({
+    queryKey: ['next-batch-no', lot?.itemId, n],
+    queryFn: () => productionApi.getNextBatchNo(lot!.itemId, n),
+    enabled: !!lot && n > 0 && Number.isInteger(n),
+  })
 
   const make = useMutation({
     mutationFn: () => productionApi.createWorkOrder({
-      itemId: lot!.itemId, qty: n, lotNo: lotNo.trim(), fromItemLotId: lot!.id,
+      itemId: lot!.itemId, qty: n, lotNo: lotNo.trim() || undefined, fromItemLotId: lot!.id,
       dueDate: dueDate || undefined, priority,
     }),
-    onSuccess: (wo: { id: string; woNo: string }) => {
-      for (const k of ['item-lots', 'item-stock-ledger', 'work-orders']) qc.invalidateQueries({ queryKey: [k] })
-      toast({ title: `${wo.woNo} created`, description: `${n} pcs taken from ${lot!.lotNo} into lot ${lotNo.trim()}. Release it to start production.` })
+    onSuccess: (wo: { id: string; woNo: string; lotNo?: string | null }) => {
+      for (const k of ['item-lots', 'item-stock-ledger', 'work-orders', 'next-batch-no']) qc.invalidateQueries({ queryKey: [k] })
+      toast({ title: `Batch ${wo.lotNo ?? lotNo.trim()} made (${wo.woNo})`, description: `${n} pcs taken from ${lot!.lotNo}. Release it to start production.` })
       onClose()
       navigate(`/production/work-orders/${wo.id}`)
     },
@@ -416,11 +422,11 @@ function MakeWorkOrderDialog({ lot, onClose }: { lot: Lot | null; onClose: () =>
     <Modal
       open={!!lot}
       onOpenChange={(o) => { if (!o) onClose() }}
-      title="Make work order"
+      title="Make work order (batch)"
       description={lot ? `${lot.itemCode} · ${lot.itemName} · from stock lot ${lot.lotNo} (${formatQty(lot.qtyAvailable, lot.unit)} available)` : ''}
       footer={<>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button onClick={() => make.mutate()} disabled={make.isPending || !!qtyError || !!lotError}>{make.isPending ? 'Creating…' : 'Create work order'}</Button>
+        <Button onClick={() => make.mutate()} disabled={make.isPending || !!qtyError || !!lotError}>{make.isPending ? 'Creating…' : `Make batch${!lotNo.trim() && next ? ` ${next.batchNo}` : ''}`}</Button>
       </>}
     >
       <div className="space-y-4">
@@ -428,8 +434,9 @@ function MakeWorkOrderDialog({ lot, onClose }: { lot: Lot | null; onClose: () =>
           <FormField label={`Quantity (${lot?.unit ?? 'pcs'})`} required error={qty ? qtyError : undefined} hint="Taken out of this stock lot now">
             <Input aria-label="Work order quantity" type="number" min="1" step={whole ? 1 : 0.001} value={qty} onChange={(e) => setQty(e.target.value)} />
           </FormField>
-          <FormField label="Production lot no." required error={lotNo ? lotError : undefined} hint="Unique. Pieces, tasks, finished goods and dispatch carry it">
-            <Input aria-label="Production lot number" className="font-mono uppercase" value={lotNo} onChange={(e) => setLotNo(e.target.value.toUpperCase())} placeholder="e.g. PI1729-2611-01" />
+          <FormField label="Batch no." error={lotError}
+            hint={next ? `Leave blank → ${next.batchNo} (customer part code - batch count - batch size). Pieces, tasks, finished goods and dispatch carry it` : 'Leave blank for the automatic number: customer part code - batch count - batch size'}>
+            <Input aria-label="Batch number" className="font-mono uppercase" value={lotNo} onChange={(e) => setLotNo(e.target.value.toUpperCase())} placeholder={next?.batchNo ?? 'Automatic'} />
           </FormField>
           <FormField label="Due date">
             <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
@@ -444,7 +451,7 @@ function MakeWorkOrderDialog({ lot, onClose }: { lot: Lot | null; onClose: () =>
           </FormField>
         </div>
         <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-          The operations come from the item's routing when you release the work order. Stock goes down now and shows here under "In production" until the work order is done.
+          The batch no. is fixed now and used everywhere (pieces' serials, operator panel, finished goods, dispatch). The operations come from the item's routing when you release the work order. Stock goes down now and shows here under "In production" until the work order is done.
         </p>
       </div>
     </Modal>

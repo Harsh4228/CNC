@@ -14,6 +14,8 @@ import {
 import { materialReturnController as materialReturn } from './controllers/materialReturn.controller'
 import { stageCosts } from '@/modules/dispatch/jobWorkBilling'
 import { finishedGoodsReady } from './finishedGoodsReady'
+import { partCodeOf, peekBatchNumber } from '@/utils/numberSequence'
+import { db } from '@/config/database'
 import { einvoiceController } from '@/modules/dispatch/controllers/einvoice.controller'
 import { canSeeCosts } from '@/utils/visibility'
 import { workOrderController as workOrder } from './controllers/workOrder.controller'
@@ -91,6 +93,11 @@ router.get('/work-orders', staff, validate({ query: listWorkOrdersQuery }), work
 router.get('/work-orders/by-item', staff, validate({ query: listWorkOrdersQuery }), workOrder.byItem)
 router.post('/work-orders', planner, validate({ body: createWorkOrderBody }), workOrder.create)
 router.get('/work-orders/stock-to-plan', staff, validate({ query: stockToPlanQuery }), workOrder.stockToPlan)
+// The batch no. a new work order of this item would get: <customer part code>-<batch count>-<batch size>
+router.get('/batch-number/next', staff, validate({ query: z.object({ itemId: z.string().uuid(), qty: z.coerce.number().int().min(1).max(1_000_000) }) }), (req, res, next) => {
+  const q = req.query as unknown as { itemId: string; qty: number }
+  partCodeOf(db, q.itemId).then(part => peekBatchNumber(part, Number(q.qty))).then(batchNo => success(res, { batchNo })).catch(next)
+})
 router.get('/work-orders/:id', staff, woId, workOrder.get)
 router.put('/work-orders/:id', planner, validate({ params: workOrderParams, body: updateWorkOrderBody }), workOrder.update)
 router.get('/work-orders/:id/material', staff, woId, workOrder.material)

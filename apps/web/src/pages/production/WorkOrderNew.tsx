@@ -410,8 +410,8 @@ export default function WorkOrderNew() {
             <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </FormField>
 
-          <FormField label="Production lot no." hint="Unique. Leave empty and one is given at release">
-            <Input aria-label="Production lot number" className="font-mono uppercase" value={lotNo} maxLength={50}
+          <FormField label="Batch no." hint="Leave empty: customer part code - batch count - batch size (e.g. PI1729-12-20), given when the work order is made">
+            <Input aria-label="Batch number" className="font-mono uppercase" value={lotNo} maxLength={50}
               onChange={(e) => setLotNo(e.target.value.toUpperCase())} placeholder="e.g. PI1729-2611-01" />
           </FormField>
 

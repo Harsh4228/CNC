@@ -48,7 +48,7 @@ export default function FinishedGoods() {
 
   const columns: ColumnDef<FinishedGoodRow>[] = [
     {
-      accessorKey: 'lotNo', header: 'Lot #',
+      accessorKey: 'lotNo', header: 'Batch no.',
       cell: ({ getValue }) => <span className="font-mono font-medium">{(getValue() as string) || '—'}</span>,
     },
     {

@@ -59,8 +59,8 @@ export function WorkOrderLotsAnalysis({ woId, woQty, woStatus }: { woId: string;
       <Card>
         <CardHeader className="flex-row items-start justify-between space-y-0">
           <div>
-            <CardTitle className="flex items-center gap-2"><Layers className="h-5 w-5" />Lots</CardTitle>
-            <CardDescription>{inLots} of {woQty} pieces are in lots. Each piece has a serial: lot no. + piece no.</CardDescription>
+            <CardTitle className="flex items-center gap-2"><Layers className="h-5 w-5" />Batches</CardTitle>
+            <CardDescription>{inLots} of {woQty} pieces are in batches. Each piece has a serial: batch no. + piece no.</CardDescription>
           </div>
           {mayCreate && (
             <Button size="sm" onClick={() => { setQty(String(woQty - inLots)); setOpen(true) }}><Plus className="mr-1 h-4 w-4" />New lot</Button>

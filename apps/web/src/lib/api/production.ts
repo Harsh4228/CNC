@@ -85,6 +85,9 @@ export const productionApi = {
   /** Every batch with pieces done at the last operation, not in finished goods yet (all work orders) */
   getFinishedGoodsReady: (): Promise<{ woId: string; woNo: string; status: string; qty: number; dueDate: string | null; itemId: string; itemCode: string; itemName: string; unit: string | null; customerName: string | null; soNo: string | null; lastOperation: string; batchNo: string | null; okAtLast: number; moved: number; ready: number }[]> =>
     api.get('/production/finished-goods/ready').then((r) => r.data),
+  /** The batch no. a new work order of this item would get (<customer part code>-<batch count>-<batch size>) */
+  getNextBatchNo: (itemId: string, qty: number): Promise<{ batchNo: string }> =>
+    api.get('/production/batch-number/next', { params: { itemId, qty } }).then((r) => r.data),
   /** Return to customer: what can go back from the work order, stage by stage */
   getReturnStages: (woId: string): Promise<ReturnStages> => api.get(`/production/work-orders/${woId}/return-stages`).then((r) => r.data),
   returnToCustomer: (woId: string, data: unknown) => api.post(`/production/work-orders/${woId}/return-to-customer`, data).then((r) => r.data),
