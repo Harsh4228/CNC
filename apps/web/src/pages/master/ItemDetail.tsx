@@ -17,6 +17,7 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ITEM_UNITS } from './ItemForm'
 import { masterApi, engineeringApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import { ItemRoutingPanel } from './ItemRoutingPanel'
@@ -174,7 +175,7 @@ function ItemDetailPage() {
           breadcrumbs={[{ label: 'Master Data' }, { label: 'Items', href: '/master/items' }, { label: (item as any)?.name ?? '' }]}
           // The codes the shop talks in, each with a small label above it; the part name under them
           title={<span className="flex flex-wrap items-end gap-x-6 gap-y-1">
-            {([['Part code', (item as any)?.code], ['Customer part code', (item as any)?.customerPartNo], ['Drawing ID', (item as any)?.drawingNo]] as const)
+            {([['Part code', (item as any)?.code], ['Customer part code', (item as any)?.customerPartNo], ['Drawing no.', (item as any)?.drawingNo]] as const)
               .filter(([, v]) => v)
               .map(([label, v]) => (
                 <span key={label} className="flex flex-col leading-tight">
@@ -238,7 +239,7 @@ function ItemDetailPage() {
                   <FormField label="Customer part code" hint="The customer's own part number" error={itemErrors.customerPartNo?.message}>
                     <Input {...regItem('customerPartNo')} placeholder="Customer's own number" className={EDITABLE} />
                   </FormField>
-                  <FormField label="Drawing ID" hint={hasPrimaryDrawing ? 'From the primary drawing — change it in the Drawings tab' : undefined} error={itemErrors.drawingNo?.message}>
+                  <FormField label="Drawing no." hint={hasPrimaryDrawing ? 'From the primary drawing — change it in the Drawings tab' : undefined} error={itemErrors.drawingNo?.message}>
                     {hasPrimaryDrawing
                       ? <Input value={(item as any)?.drawingNo ?? ''} disabled readOnly className="font-mono" />
                       : <Input {...regItem('drawingNo')} placeholder="Drawing number" className={`font-mono ${EDITABLE}`} />}
@@ -253,7 +254,10 @@ function ItemDetailPage() {
                     />
                   </FormField>
                   <FormField label="Unit" error={itemErrors.unit?.message}>
-                    <Input {...regItem('unit')} className={EDITABLE} />
+                    <Select value={watchItem('unit') || 'PCS'} onValueChange={(v) => setItemValue('unit', v, { shouldDirty: true })}>
+                      <SelectTrigger aria-label="Unit" className={EDITABLE}><SelectValue /></SelectTrigger>
+                      <SelectContent>{ITEM_UNITS.map((u) => <SelectItem key={u.code} value={u.code}>{u.code} — {u.label}</SelectItem>)}</SelectContent>
+                    </Select>
                   </FormField>
                   <FormField label="Material Spec" error={itemErrors.materialSpec?.message}>
                     <Input {...regItem('materialSpec')} placeholder="EN8 / SS304…" className={EDITABLE} />
@@ -304,7 +308,7 @@ function ItemDetailPage() {
                 <p className="font-mono font-medium">{(item as any)?.customerPartNo || '-'}</p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Drawing ID</p>
+                <p className="text-sm text-muted-foreground">Drawing no.</p>
                 <p className="font-mono font-medium">{(item as any)?.drawingNo || '-'}</p>
               </div>
               <div>

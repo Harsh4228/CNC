@@ -1,8 +1,9 @@
 // Drawing row types and the upload + extract form.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MODEL_3D_ACCEPT, nextRevision } from '@/components/shared/UploadDrawingDialog'
 import { useForm } from 'react-hook-form'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { masterApi } from '@/lib/api'
 import { FileUp, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -170,7 +171,7 @@ export function UploadForm({ itemId, drawingId, newDrawing, title, defaultRevisi
   /** Shown in a dialog: no own box / title */
   inDialog?: boolean
 }) {
-  const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<UploadForm>({
+  const { register, handleSubmit, reset, watch, setValue, getValues, formState: { errors } } = useForm<UploadForm>({
     defaultValues: {
       revision: defaultRevision, changeNotes: '', file: null, drawingNo: '', title: defaultTitle ?? '', model: null,
       castingFile: null, castingNo: '', castingRevision: casting ? nextRevision(casting.currentRevision) : 'A',
@@ -178,6 +179,10 @@ export function UploadForm({ itemId, drawingId, newDrawing, title, defaultRevisi
     },
   })
   const castingMode = watch('castingMode')
+  // A new drawing of an item takes the drawing no. the item already has (typed once, on the item)
+  const { data: owner } = useQuery({ queryKey: ['item', itemId], queryFn: () => masterApi.getItem(itemId!), enabled: !!itemId && !!newDrawing && !drawingId })
+  const ownerNo = (owner as { drawingNo?: string | null } | undefined)?.drawingNo
+  useEffect(() => { if (ownerNo && !getValues('drawingNo')) setValue('drawingNo', ownerNo) }, [ownerNo, getValues, setValue])
   const showCastingFile = castingMode === 'CHANGED' || castingMode === 'ADD'
   // A new casting revision needs its file; a first casting drawing is optional — its drawing no is asked only
   // when its file is chosen

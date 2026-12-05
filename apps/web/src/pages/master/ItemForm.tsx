@@ -73,7 +73,7 @@ const PART_TYPE_LABEL: Record<string, string> = {
 
 /** New item (drawing-first). An existing item is edited on its own page (ItemDetail, ?mode=edit). */
 /** Units an item is counted in (picked, not typed) */
-const ITEM_UNITS = [
+export const ITEM_UNITS = [
   { code: 'PCS', label: 'pieces' }, { code: 'NOS', label: 'numbers' }, { code: 'SET', label: 'sets' }, { code: 'PAIR', label: 'pairs' },
   { code: 'KG', label: 'kilograms' }, { code: 'G', label: 'grams' }, { code: 'MTR', label: 'metres' }, { code: 'MM', label: 'millimetres' },
   { code: 'LTR', label: 'litres' }, { code: 'BOX', label: 'boxes' },
