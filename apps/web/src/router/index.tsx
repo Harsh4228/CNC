@@ -94,6 +94,11 @@ export const router = createBrowserRouter([
         element: <ProtectedRoute module="production">{lp(() => import('@/pages/production/MaterialReturnPrint'))}</ProtectedRoute>,
       },
       {
+        // The rough quotation of a quote item, for the lead
+        path: '/sales/quick-quotes/:id/print',
+        element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/quick/QuickQuotePrint'))}</ProtectedRoute>,
+      },
+      {
         // The printed dispatch note (company challan layout)
         path: '/dispatch/notes/:id/print',
         element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/DispatchNotePrint'))}</ProtectedRoute>,

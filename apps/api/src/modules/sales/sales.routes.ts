@@ -9,6 +9,7 @@ import {
   rejectQuotationSchema, estimateQuerySchema, updateCostingSettingsSchema, quoteTermsSchema,
   salesOrderListQuery, createSalesOrderSchema, updateSalesOrderSchema, addSoItemSchema,
   complaintListQuery, createComplaintSchema, updateComplaintSchema, saveScheduleSchema, scheduleReportQuery,
+  quickQuoteSchema, quickQuoteListQuery,
 } from './sales.validation'
 import { rfqController as rfq } from './controllers/rfq.controller'
 import { quotationController as quotation } from './controllers/quotation.controller'
@@ -17,6 +18,10 @@ import { costingSettingsController as costing } from './controllers/costingSetti
 import { salesOrderController as salesOrder } from './controllers/salesOrder.controller'
 import { complaintController as complaint } from './controllers/complaint.controller'
 import { deliveryScheduleController as schedule } from './controllers/deliverySchedule.controller'
+
+import { deleteQuickQuote, getQuickQuote, listQuickQuotes, priceOnly, priceQuote, quickQuoteDefaults, quickQuotePrint, quoteMachines, saveQuickQuote } from './quickQuotes'
+import { canSeeCosts } from '@/utils/visibility'
+import { success } from '@/utils/response'
 
 const router = Router()
 
@@ -37,6 +42,15 @@ router.post('/rfq/:id/items', SALES_WRITE, validate({ params: idParams, body: ad
 router.delete('/rfq/:id/items/:itemId', SALES_WRITE, validate({ params: rfqItemParams }), rfq.removeItem)
 
 // QUOTATIONS
+// Quote items: quick rough quotations for leads (temporary parts, not in the item master)
+router.get('/quick-quotes', SALES_READ, validate({ query: quickQuoteListQuery }), (req, res, next) => { listQuickQuotes(req.query.search as string | undefined).then(r => success(res, r)).catch(next) })
+router.get('/quick-quotes/machines', SALES_READ, validate({ query: emptyObject }), (req, res, next) => { Promise.all([quoteMachines(), quickQuoteDefaults()]).then(([m, d]) => success(res, canSeeCosts(req.user?.role) ? { machines: m, ...d } : { machines: m.map(x => ({ ...x, rate: null, setupRate: null })), marginPct: d.marginPct, labourRate: null })).catch(next) })
+router.post('/quick-quotes/price', SALES_READ, validate({ body: quickQuoteSchema }), (req, res, next) => { priceQuote(req.body, req.body.steps).then(r => success(res, canSeeCosts(req.user?.role) ? r : priceOnly({ priced: r }).priced)).catch(next) })
+router.post('/quick-quotes', SALES_WRITE, validate({ body: quickQuoteSchema }), (req, res, next) => { saveQuickQuote(null, req.body, req.user?.userId ?? null).then(r => success(res, canSeeCosts(req.user?.role) ? r : priceOnly(r), `${r.quoteNo} saved`, 201)).catch(next) })
+router.get('/quick-quotes/:id', SALES_READ, validate({ params: idParams }), (req, res, next) => { getQuickQuote(req.params.id).then(r => success(res, canSeeCosts(req.user?.role) ? r : priceOnly(r))).catch(next) })
+router.get('/quick-quotes/:id/print', SALES_READ, validate({ params: idParams }), (req, res, next) => { quickQuotePrint(req.params.id).then(r => success(res, r)).catch(next) })
+router.put('/quick-quotes/:id', SALES_WRITE, validate({ params: idParams, body: quickQuoteSchema }), (req, res, next) => { saveQuickQuote(req.params.id, req.body, req.user?.userId ?? null).then(r => success(res, canSeeCosts(req.user?.role) ? r : priceOnly(r), `${r.quoteNo} saved`)).catch(next) })
+router.delete('/quick-quotes/:id', SALES_WRITE, validate({ params: idParams }), (req, res, next) => { deleteQuickQuote(req.params.id).then(() => success(res, null, 'Deleted')).catch(next) })
 router.get('/quotations', SALES_READ, validate({ query: quotationListQuery }), quotation.list)
 router.post('/quotations', SALES_WRITE, validate({ body: createQuotationSchema }), quotation.create)
 router.post('/quotations/calculate', SALES_WRITE, validate({ body: calculateQuotationItemSchema }), quotationItem.calculate)

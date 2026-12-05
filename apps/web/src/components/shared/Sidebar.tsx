@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Users, Truck, UserCheck, Settings2, Package,
-  Boxes, Wrench, Gauge, Clock, ShoppingCart, FileText, DraftingCompass,
+  Boxes, Wrench, Gauge, Clock, ShoppingCart, FileText, DraftingCompass, Calculator,
   Code2, ClipboardCheck, ShoppingBag, ReceiptText, Warehouse, Factory,
   CalendarDays, CheckSquare, AlertTriangle, Hammer, Clipboard, Send, LineChart,
   Receipt, DollarSign, BarChart3, UserCog, Shield, ChevronDown,
@@ -65,6 +65,7 @@ const navGroups: NavGroup[] = [
         label: 'Sales', icon: ShoppingCart, module: 'sales-group',
         children: [
           { label: 'RFQ',          href: '/sales/rfq',         icon: FileText,      module: 'sales' },
+          { label: 'Quote Items',  href: '/sales/quick-quotes', icon: Calculator,   module: 'sales' },
           { label: 'Quotations',   href: '/sales/quotations',  icon: Receipt,       module: 'sales' },
           { label: 'Sales Orders', href: '/sales/orders',      icon: ShoppingCart,  module: 'sales' },
           { label: 'Delivery Schedule', href: '/sales/delivery-schedule', icon: CalendarDays, module: 'sales' },

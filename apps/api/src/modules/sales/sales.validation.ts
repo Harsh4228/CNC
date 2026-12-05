@@ -251,3 +251,25 @@ export const scheduleReportQuery = z.object({
 })
 export type SaveSchedule = z.infer<typeof saveScheduleSchema>
 export type ScheduleReportQuery = z.infer<typeof scheduleReportQuery>
+
+// ── Quote items (rough quotations for leads) ────────────────────────────────
+const optMin = z.preprocess(v => (v === '' || v === null || v === undefined ? null : v), z.coerce.number().min(0).max(100_000).nullable())
+const optRs = z.preprocess(v => (v === '' || v === null || v === undefined ? null : v), z.coerce.number().min(0).max(100_000_000).nullable())
+export const quickQuoteSchema = z.object({
+  leadName: z.string().trim().min(1, 'Who is it for?').max(255),
+  customerId: optUuid,
+  contactName: optText(255), contactPhone: optText(50), contactEmail: optText(255), leadAddress: optText(2000),
+  itemName: z.string().trim().min(1, 'Name the part').max(255),
+  partNo: optText(100), drawingNo: optText(100), material: optText(255),
+  qty: z.coerce.number().int().min(1).max(10_000_000),
+  materialCostPerPiece: optRs, otherCostPerPiece: optRs, otherCostNote: optText(255),
+  marginPct: z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.number().min(0).max(1000).optional()),
+  validityDays: z.preprocess(v => (v === '' || v === null ? undefined : v), z.coerce.number().int().min(1).max(365).optional()),
+  notes: optText(5000),
+  status: z.enum(['DRAFT', 'SENT', 'WON', 'LOST']).optional(),
+  steps: z.array(z.object({
+    name: z.string().trim().max(255), machineId: optUuid, setupMin: optMin, cycleMin: optMin, loadMin: optMin, unloadMin: optMin,
+    otherCost: optRs, otherCostNote: optText(255),
+  })).max(50),
+})
+export const quickQuoteListQuery = z.object({ search: optText(100) })

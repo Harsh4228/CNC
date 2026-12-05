@@ -46,6 +46,9 @@ export * from './safety.schema'
 // System
 export * from './system.schema'
 
+// Quote items: quick rough quotations for leads
+export * from './quickQuote.schema'
+
 // Customer's material sent back to the customer (return challans)
 export * from './materialReturn.schema'
 

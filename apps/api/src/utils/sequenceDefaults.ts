@@ -18,6 +18,7 @@ export const DEFAULT_SEQUENCES: Record<string, { prefix: string; padLength: numb
   CUSTOMER_RETURN: { prefix: 'RET', padLength: 5 },
   JOB_WORK_CHALLAN: { prefix: 'JW', padLength: 5 },
   MATERIAL_RETURN: { prefix: 'RC', padLength: 5 },
+  QUICK_QUOTE: { prefix: 'QQ', padLength: 5 },
   PURCHASE_RFQ: { prefix: 'PRQ', padLength: 4 },
   NCR: { prefix: 'NCR', padLength: 5 },
   CAPA: { prefix: 'CAPA', padLength: 4 },

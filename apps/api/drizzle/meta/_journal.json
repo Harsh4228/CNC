@@ -757,6 +757,13 @@
       "when": 1796461613530,
       "tag": "0107_step_unload_other_note",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1796463993538,
+      "tag": "0108_quick_quotes",
+      "breakpoints": true
     }
   ]
 }

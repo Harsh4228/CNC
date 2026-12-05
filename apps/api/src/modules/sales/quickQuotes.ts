@@ -1,0 +1,165 @@
+// Quote items (Sales → Quote Items): a rough quotation for a lead in minutes. A temporary part with its steps — the
+// machine each runs on and its times — priced like the item costing: time per piece (cycle + load + unload) × the
+// machine's hour rate (its own, else its type's; hand work at the labour rate), plus the step's other cost; setup is
+// not in the piece price (the shop's rule) and is shown for reference. + material and other cost per piece, + margin.
+import { desc, eq, ilike, or } from 'drizzle-orm'
+import { db } from '@/config/database'
+import { machines, quickQuoteSteps, quickQuotes, vendors } from '@/db/schema'
+import { AppError } from '@/middleware/errorHandler'
+import { generateNumber } from '@/utils/numberSequence'
+import { getMachineTypeRates } from '@/modules/master/machineRates'
+import { getCostingSettings } from '@/services/costingSettings'
+import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
+
+const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100
+const n = (v: unknown) => Number(v ?? 0) || 0
+
+export interface QuickStepInput {
+  name: string; machineId?: string | null; setupMin?: number | null; cycleMin?: number | null; loadMin?: number | null; unloadMin?: number | null
+  otherCost?: number | null; otherCostNote?: string | null
+}
+export interface QuickQuoteInput {
+  leadName: string; customerId?: string | null; contactName?: string | null; contactPhone?: string | null; contactEmail?: string | null; leadAddress?: string | null
+  itemName: string; partNo?: string | null; drawingNo?: string | null; material?: string | null; qty: number
+  materialCostPerPiece?: number | null; otherCostPerPiece?: number | null; otherCostNote?: string | null; marginPct?: number | null
+  validityDays?: number | null; notes?: string | null; status?: 'DRAFT' | 'SENT' | 'WON' | 'LOST'; steps: QuickStepInput[]
+}
+
+/** The price: per step its rate and cost, per piece cost, margin, price, total */
+export const priceQuote = async (q: { qty: number; materialCostPerPiece: unknown; otherCostPerPiece: unknown; marginPct: unknown }, steps: (QuickStepInput & { machineCode?: string | null; machineType?: string | null })[]) => {
+  const [rates, settings] = await Promise.all([getMachineTypeRates(), getCostingSettings()])
+  const lines = steps.map((s, i) => {
+    const machine = s.machineId ? rates.flatMap(t => t.machines.map(m => ({ ...m, type: t }))).find(m => m.id === s.machineId) : undefined
+    const typeRate = machine?.type ?? (s.machineType ? rates.find(t => t.machineType === s.machineType) : undefined)
+    const rate = (machine && machine.rate > 0 ? machine.rate : null) ?? typeRate?.rate ?? (s.machineId ? null : settings.labourRatePerHour || null)
+    const setupRate = machine?.setupRate ?? typeRate?.setupRate ?? rate
+    const pieceMin = n(s.cycleMin) + n(s.loadMin) + n(s.unloadMin)
+    const timeCost = r2(pieceMin * (rate ?? 0) / 60)
+    return {
+      sequence: i + 1, name: s.name, machineId: s.machineId ?? null, machineCode: machine?.code ?? s.machineCode ?? null,
+      rate, rateSource: machine && machine.rate > 0 ? 'MACHINE' : typeRate?.rate ? 'TYPE' : rate ? 'LABOUR' : null,
+      setupMin: n(s.setupMin), cycleMin: n(s.cycleMin), loadMin: n(s.loadMin), unloadMin: n(s.unloadMin), pieceMin: r2(pieceMin),
+      timeCost, otherCost: r2(n(s.otherCost)), otherCostNote: s.otherCostNote ?? null,
+      costPerPiece: r2(timeCost + n(s.otherCost)),
+      /** The setup's cost once — for reference, not in the price */
+      setupInfo: r2(n(s.setupMin) * (setupRate ?? 0) / 60),
+      missingRate: pieceMin > 0 && !rate,
+    }
+  })
+  const machining = r2(lines.reduce((t, l) => t + l.costPerPiece, 0))
+  const cost = r2(n(q.materialCostPerPiece) + machining + n(q.otherCostPerPiece))
+  const marginPct = n(q.marginPct)
+  const price = r2(cost * (1 + marginPct / 100))
+  const qty = Math.max(1, Math.floor(n(q.qty)))
+  return {
+    lines, material: r2(n(q.materialCostPerPiece)), machining, other: r2(n(q.otherCostPerPiece)), cost, marginPct,
+    margin: r2(price - cost), price, qty, total: r2(price * qty), setupInfo: r2(lines.reduce((t, l) => t + l.setupInfo, 0)),
+    warnings: lines.filter(l => l.missingRate).map(l => `${l.name}: the machine has no hour rate yet — its time is not priced`),
+  }
+}
+
+const head = {
+  id: quickQuotes.id, quoteNo: quickQuotes.quoteNo, leadName: quickQuotes.leadName, customerId: quickQuotes.customerId, customerName: vendors.name,
+  contactName: quickQuotes.contactName, contactPhone: quickQuotes.contactPhone, contactEmail: quickQuotes.contactEmail, leadAddress: quickQuotes.leadAddress,
+  itemName: quickQuotes.itemName, partNo: quickQuotes.partNo, drawingNo: quickQuotes.drawingNo, material: quickQuotes.material, qty: quickQuotes.qty,
+  materialCostPerPiece: quickQuotes.materialCostPerPiece, otherCostPerPiece: quickQuotes.otherCostPerPiece, otherCostNote: quickQuotes.otherCostNote,
+  marginPct: quickQuotes.marginPct, validityDays: quickQuotes.validityDays, notes: quickQuotes.notes, status: quickQuotes.status,
+  createdAt: quickQuotes.createdAt, updatedAt: quickQuotes.updatedAt,
+}
+
+export const getQuickQuote = async (id: string) => {
+  const [q] = await db.select(head).from(quickQuotes).leftJoin(vendors, eq(quickQuotes.customerId, vendors.id)).where(eq(quickQuotes.id, id)).limit(1)
+  if (!q) throw new AppError('Quote item not found', 404)
+  const steps = await db.select({
+    id: quickQuoteSteps.id, sequence: quickQuoteSteps.sequence, name: quickQuoteSteps.name, machineId: quickQuoteSteps.machineId,
+    machineCode: machines.code, machineName: machines.name, machineType: machines.machineType,
+    setupMin: quickQuoteSteps.setupMin, cycleMin: quickQuoteSteps.cycleMin, loadMin: quickQuoteSteps.loadMin, unloadMin: quickQuoteSteps.unloadMin,
+    otherCost: quickQuoteSteps.otherCost, otherCostNote: quickQuoteSteps.otherCostNote,
+  }).from(quickQuoteSteps).leftJoin(machines, eq(quickQuoteSteps.machineId, machines.id))
+    .where(eq(quickQuoteSteps.quoteId, id)).orderBy(quickQuoteSteps.sequence)
+  const priced = await priceQuote(q, steps.map(s => ({ ...s, setupMin: n(s.setupMin), cycleMin: n(s.cycleMin), loadMin: n(s.loadMin), unloadMin: n(s.unloadMin), otherCost: n(s.otherCost) })))
+  return { ...q, steps, priced }
+}
+
+export const listQuickQuotes = async (search?: string) => {
+  const rows = await db.select(head).from(quickQuotes).leftJoin(vendors, eq(quickQuotes.customerId, vendors.id))
+    .where(search ? or(ilike(quickQuotes.quoteNo, `%${search}%`), ilike(quickQuotes.leadName, `%${search}%`), ilike(quickQuotes.itemName, `%${search}%`), ilike(quickQuotes.partNo, `%${search}%`)) : undefined)
+    .orderBy(desc(quickQuotes.createdAt)).limit(300)
+  // The price of each, for the list
+  const out = []
+  for (const q of rows) {
+    const steps = await db.select().from(quickQuoteSteps).where(eq(quickQuoteSteps.quoteId, q.id)).orderBy(quickQuoteSteps.sequence)
+    const p = await priceQuote(q, steps.map(s => ({ ...s, setupMin: n(s.setupMin), cycleMin: n(s.cycleMin), loadMin: n(s.loadMin), unloadMin: n(s.unloadMin), otherCost: n(s.otherCost) })))
+    out.push({ ...q, price: p.price, total: p.total, steps: steps.length })
+  }
+  return out
+}
+
+const values = (d: QuickQuoteInput) => ({
+  leadName: d.leadName.trim(), customerId: d.customerId ?? null, contactName: d.contactName ?? null, contactPhone: d.contactPhone ?? null,
+  contactEmail: d.contactEmail ?? null, leadAddress: d.leadAddress ?? null, itemName: d.itemName.trim(), partNo: d.partNo ?? null,
+  drawingNo: d.drawingNo ?? null, material: d.material ?? null, qty: Math.max(1, Math.floor(d.qty)),
+  materialCostPerPiece: String(n(d.materialCostPerPiece)), otherCostPerPiece: String(n(d.otherCostPerPiece)), otherCostNote: d.otherCostNote ?? null,
+  marginPct: String(d.marginPct ?? 20), validityDays: d.validityDays ?? 15, notes: d.notes ?? null, ...(d.status ? { status: d.status } : {}),
+})
+
+export const saveQuickQuote = async (id: string | null, d: QuickQuoteInput, userId: string | null) => {
+  const qid = await db.transaction(async (tx) => {
+    let quoteId = id
+    if (quoteId) {
+      const [ok] = await tx.update(quickQuotes).set({ ...values(d), updatedAt: new Date() }).where(eq(quickQuotes.id, quoteId)).returning({ id: quickQuotes.id })
+      if (!ok) throw new AppError('Quote item not found', 404)
+      await tx.delete(quickQuoteSteps).where(eq(quickQuoteSteps.quoteId, quoteId))
+    } else {
+      const [q] = await tx.insert(quickQuotes).values({ ...values(d), quoteNo: await generateNumber('QUICK_QUOTE', tx), createdBy: userId }).returning({ id: quickQuotes.id })
+      quoteId = q.id
+    }
+    const steps = d.steps.filter(s => s.name?.trim())
+    if (steps.length) {
+      await tx.insert(quickQuoteSteps).values(steps.map((s, i) => ({
+        quoteId: quoteId!, sequence: i + 1, name: s.name.trim(), machineId: s.machineId ?? null,
+        setupMin: s.setupMin == null ? null : String(s.setupMin), cycleMin: s.cycleMin == null ? null : String(s.cycleMin),
+        loadMin: s.loadMin == null ? null : String(s.loadMin), unloadMin: s.unloadMin == null ? null : String(s.unloadMin),
+        otherCost: s.otherCost == null ? null : String(s.otherCost), otherCostNote: s.otherCostNote ?? null,
+      })))
+    }
+    return quoteId!
+  })
+  return getQuickQuote(qid)
+}
+
+export const deleteQuickQuote = async (id: string) => {
+  await db.delete(quickQuotes).where(eq(quickQuotes.id, id))
+}
+
+/** The printed rough quotation: the lead, the part, qty, price per piece and total — no internal costs */
+export const quickQuotePrint = async (id: string) => {
+  const q = await getQuickQuote(id)
+  const company = await companyDetails()
+  return {
+    quoteNo: q.quoteNo, date: q.updatedAt, validityDays: q.validityDays, status: q.status,
+    lead: { name: q.customerName ?? q.leadName, contact: q.contactName, phone: q.contactPhone, email: q.contactEmail, address: q.leadAddress },
+    item: { name: q.itemName, partNo: q.partNo, drawingNo: q.drawingNo, material: q.material },
+    operations: q.steps.map(s => s.name),
+    qty: q.priced.qty, price: q.priced.price, total: q.priced.total, notes: q.notes, company,
+  }
+}
+
+/** The machines a step can run on, with their hour rate (for the picker) */
+export const quoteMachines = async () => {
+  const rates = await getMachineTypeRates()
+  const rows = await db.select({ id: machines.id, code: machines.code, name: machines.name, machineType: machines.machineType })
+    .from(machines).where(eq(machines.isActive, true)).orderBy(machines.code)
+  return rows.map(m => {
+    const t = rates.find(r => r.machineType === m.machineType)
+    const own = t?.machines.find(x => x.id === m.id)
+    return { ...m, typeName: t?.name ?? m.machineType, rate: own && own.rate > 0 ? own.rate : t?.rate ?? null, setupRate: own?.setupRate ?? t?.setupRate ?? null }
+  })
+}
+
+export const quickQuoteDefaults = async () => ({ marginPct: (await getCostingSettings()).defaultMarginPercent, labourRate: (await getCostingSettings()).labourRatePerHour })
+
+/** Roles that may not see costs get the price only (no hour rates, no cost build-up) */
+export const priceOnly = <T extends { priced?: Awaited<ReturnType<typeof priceQuote>> }>(q: T) => q.priced ? {
+  ...q, priced: { ...q.priced, lines: q.priced.lines.map(l => ({ sequence: l.sequence, name: l.name, machineId: l.machineId, machineCode: l.machineCode, pieceMin: l.pieceMin })), material: null, machining: null, other: null, cost: null, margin: null, setupInfo: null },
+} : q
