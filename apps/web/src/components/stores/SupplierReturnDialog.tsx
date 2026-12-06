@@ -13,7 +13,9 @@ import { storesApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
 import { formatQty } from '@/lib/utils'
 
-export type SupplierReturnSource = { kind: 'lot' | 'grnReject'; id: string; label: string; max: number; unit?: string | null }
+/** lot: a raw material lot · grnReject: material rejected on a GRN · inwardReject: items rejected on an inward / GRN item line
+ *  (`toCustomer`: the customer's own items go back to them) */
+export type SupplierReturnSource = { kind: 'lot' | 'grnReject' | 'inwardReject'; id: string; label: string; max: number; unit?: string | null; toCustomer?: boolean }
 
 export function SupplierReturnDialog({ source, onClose }: { source: SupplierReturnSource | null; onClose: () => void }) {
   const navigate = useNavigate()
@@ -23,11 +25,13 @@ export function SupplierReturnDialog({ source, onClose }: { source: SupplierRetu
   const send = useMutation({
     mutationFn: () => {
       const body = { ...returnHeaderBody(head), qty: Number(qty) }
-      return source!.kind === 'lot' ? storesApi.returnMaterialLotToSupplier(source!.id, body) : storesApi.returnGrnRejects(source!.id, body)
+      return source!.kind === 'lot' ? storesApi.returnMaterialLotToSupplier(source!.id, body)
+        : source!.kind === 'inwardReject' ? storesApi.returnInwardRejects(source!.id, body)
+        : storesApi.returnGrnRejects(source!.id, body)
     },
     onSuccess: (r: { id: string; returnNo: string; qty: number }) => {
-      for (const k of ['material-lots', 'grn', 'goods-receipts', 'material-returns', 'stock-ledger']) void qc.invalidateQueries({ queryKey: [k] })
-      toast({ title: `${r.qty} go back to the supplier on ${r.returnNo}`, description: 'Opening the challan to print.' })
+      for (const k of ['material-lots', 'grn', 'goods-receipts', 'material-returns', 'stock-ledger', 'rejected-stock', 'item-receipts']) void qc.invalidateQueries({ queryKey: [k] })
+      toast({ title: `${r.qty} go back to the ${source?.toCustomer ? 'customer' : 'supplier'} on ${r.returnNo}`, description: 'Opening the challan to print.' })
       setQty(''); setHead(emptyReturnHeader()); onClose()
       navigate(`/dispatch/return-challans/${r.id}/print`)
     },
@@ -35,7 +39,7 @@ export function SupplierReturnDialog({ source, onClose }: { source: SupplierRetu
   })
   const max = source?.max ?? 0
   return (
-    <Modal open={!!source} onOpenChange={(o) => { if (!o) onClose() }} title="Return to supplier (purchase return)"
+    <Modal open={!!source} onOpenChange={(o) => { if (!o) onClose() }} title={source?.toCustomer ? 'Return rejected to customer' : 'Return to supplier (purchase return)'}
       description={source ? `${source.label} · ${formatQty(max, source.unit ?? undefined)} can go back` : ''}
       footer={<>
         <Button variant="outline" onClick={onClose}>Cancel</Button>

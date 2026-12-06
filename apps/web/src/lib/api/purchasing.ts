@@ -127,6 +127,8 @@ export const storesApi = {
   /** Pieces rejected on arrival back to the customer (return challan) */
   returnInwardRejects: (receiptLineId: string, data: unknown) => api.post(`/stores/item-receipt-lines/${receiptLineId}/return-rejected`, data).then((r) => r.data),
   /** The customer's stock, never issued, back to the customer (return challan) */
+  /** Rejected at goods receipt and still with us (all: also those fully returned) */
+  getRejectedStock: (all = false) => api.get('/stores/rejected-stock', { params: all ? { all: '1' } : {} }).then((r) => r.data),
   /** Purchase return: raw material back to the supplier, from a lot or a GRN line's rejected quantity */
   returnMaterialLotToSupplier: (lotId: string, data: unknown) => api.post(`/stores/material-lots/${lotId}/return-to-supplier`, data).then((r) => r.data),
   returnGrnRejects: (grItemId: string, data: unknown) => api.post(`/stores/gr-items/${grItemId}/return-rejected`, data).then((r) => r.data),

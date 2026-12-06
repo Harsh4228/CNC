@@ -5,8 +5,9 @@ import { MaterialStock } from './MaterialStock'
 import { ItemStockByItem } from './ItemStockByItem'
 import { MaterialLotsTab } from './MaterialLotsTab'
 import { ItemLotsTable } from './ItemStockTab'
+import { RejectedStockTab } from './RejectedStockTab'
 
-const TABS = ['items', 'item-lots', 'materials', 'lots'] as const
+const TABS = ['items', 'item-lots', 'materials', 'lots', 'rejected'] as const
 type Tab = (typeof TABS)[number]
 
 /**
@@ -29,7 +30,7 @@ export default function Stock() {
     <div className="space-y-4">
       <PageHeader
         title="Stock"
-        description="What is on the shelf: items, every item lot, materials and material lots"
+        description="What is on the shelf: items, every item lot, materials, material lots — and what was rejected on arrival"
         breadcrumbs={[{ label: 'Stores' }, { label: 'Stock' }]}
       />
       <Tabs value={tab} onValueChange={choose}>
@@ -38,12 +39,15 @@ export default function Stock() {
           <TabsTrigger value="item-lots">Item lots</TabsTrigger>
           <TabsTrigger value="materials">Materials</TabsTrigger>
           <TabsTrigger value="lots">Material lots</TabsTrigger>
+          <TabsTrigger value="rejected">Rejected</TabsTrigger>
         </TabsList>
         <TabsContent value="items" className="mt-4"><ItemStockByItem /></TabsContent>
         {/* Every lot of every item (customers' and own): search, owner filter, and Issue / Make batch / Hold / Return / Correct */}
         <TabsContent value="item-lots" className="mt-4"><ItemLotsTable /></TabsContent>
         <TabsContent value="materials" className="mt-4"><MaterialStock /></TabsContent>
         <TabsContent value="lots" className="mt-4"><MaterialLotsTab /></TabsContent>
+        {/* Rejected at goods receipt, still with us (not stock): back to the customer / supplier from here */}
+        <TabsContent value="rejected" className="mt-4"><RejectedStockTab /></TabsContent>
       </Tabs>
     </div>
   )
