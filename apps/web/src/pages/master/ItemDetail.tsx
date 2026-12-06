@@ -326,7 +326,7 @@ function ItemDetailPage() {
               <div>
                 <p className="text-sm text-muted-foreground">Starts from</p>
                 <p>
-                  {{ BAR: 'Bar (cut in-house)', BOUGHT: 'Casting / bought part', CUSTOMER: "Customer's part" }[(item as any)?.startFrom as 'BAR'] ?? 'Not set'}
+                  {{ BAR: 'Bar (cut in-house)', BOUGHT: 'We buy the item (from a vendor)', CUSTOMER: 'Customer sends the item' }[(item as any)?.startFrom as 'BAR'] ?? 'Not set'}
                   {(item as any)?.startFrom === 'BOUGHT' && canSeeCosts && (
                     <span className="text-muted-foreground"> · {(item as any)?.boughtPricePerPiece != null ? `₹${Number((item as any).boughtPricePerPiece).toFixed(2)} / pc` : 'no purchase price yet'}</span>
                   )}
@@ -344,7 +344,7 @@ function ItemDetailPage() {
               </div>
               <div className="col-span-2 grid grid-cols-2 gap-x-8 gap-y-3 rounded-md border bg-muted/20 p-3 md:grid-cols-4">
                 <div>
-                  <p className="text-sm text-muted-foreground">Raw material</p>
+                  <p className="text-sm text-muted-foreground">{(item as any)?.startFrom === 'BAR' || !(item as any)?.startFrom ? 'Raw material' : 'Material grade'}</p>
                   <p>{(item as any)?.rawMaterial ? `${(item as any).rawMaterial.name} (${(item as any).rawMaterial.code})` : '-'}</p>
                   {(item as any)?.stockShape && (
                     <p className="text-xs text-muted-foreground">

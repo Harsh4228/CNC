@@ -12,7 +12,7 @@ import type { StockShape } from '@/types'
 
 export const STOCK_SHAPE_LABEL: Record<StockShape, string> = {
   ROUND_BAR: 'Round bar', HEX_BAR: 'Hex bar', SQUARE_BAR: 'Square bar', FLAT_BAR: 'Flat bar', PLATE: 'Plate',
-  TUBE: 'Tube', CASTING: 'Casting', FORGING: 'Forging', OTHER: 'Other',
+  TUBE: 'Tube', CASTING: 'Item (cast)', FORGING: 'Item (forged)', OTHER: 'Other',
 }
 
 /** Radix Select can't use '' as an item value */
@@ -139,7 +139,10 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
   const estimate = estimateStockKg(shape, w('stockSizeMm'), w('stockWidthMm'), w('stockLengthMm'))
   const needsWidth = shape === 'FLAT_BAR' || shape === 'PLATE'
   const sizeLabel = shape === 'HEX_BAR' ? 'Across flats (mm)' : needsWidth ? 'Thickness (mm)' : shape === 'SQUARE_BAR' ? 'Side (mm)' : 'Ø / size (mm)'
-  const inputLabel = shape === 'CASTING' ? 'Casting weight' : shape === 'FORGING' ? 'Forging weight' : 'Input weight'
+  const startFrom = w('startFrom') as string | undefined
+  // Bar fields (form, size, cut length, raw material to issue) only when the part is cut from bar
+  const fromBar = startFrom === 'BAR' || (!startFrom && !jobWork)
+  const inputLabel = fromBar ? 'Input weight' : 'Item weight before machining'
 
   const fillButtons = (field: 'stockWeightKg' | 'weightKg') => {
     const options = [
@@ -161,34 +164,35 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
 
   return (
     <>
-      {!jobWork && (
-        <div className="col-span-2 grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3 sm:grid-cols-2">
+      {/* Where the item comes from: the customer sends it (job work) · we buy it from a vendor on a PO · we cut it from bar */}
+      <div className="col-span-2 grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3 sm:grid-cols-2">
           <FormField
             label="Starts from"
-            hint={w('startFrom') === 'BAR'
+            hint={startFrom === 'BAR'
               ? 'Cut from your bar: material is issued to the batch, and quotes charge input weight × material price.'
-              : w('startFrom') === 'BOUGHT'
-                ? 'Arrives ready to machine: item stock is issued to the batch, and quotes charge the purchase price.'
-                : 'Not set: item stock is issued to the batch, and quotes charge the raw material.'}
+              : startFrom === 'BOUGHT'
+                ? (jobWork ? 'We buy the item from a vendor on a PO (it is ours); the customer pays the item cost + job work.' : 'We buy the item from a vendor on a PO, machine it and sell it; quotes charge the purchase price.')
+                : startFrom === 'CUSTOMER' ? 'The customer sends the item; we only machine it and bill job work. It stays theirs.'
+                : 'Not set: item stock is issued to the batch.'}
           >
-            <Select value={w('startFrom') || NOT_SET} onValueChange={(v) => set('startFrom', v === NOT_SET ? '' : v, { shouldDirty: true })}>
+            <Select value={startFrom || NOT_SET} onValueChange={(v) => set('startFrom', v === NOT_SET ? '' : v, { shouldDirty: true })}>
               <SelectTrigger aria-label="Starts from"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NOT_SET}>Not set</SelectItem>
-                <SelectItem value="BAR">Bar (cut in-house)</SelectItem>
-                <SelectItem value="BOUGHT">Casting / bought part</SelectItem>
+                {jobWork && <SelectItem value="CUSTOMER">Customer sends the item</SelectItem>}
+                <SelectItem value="BOUGHT">We buy the item (from a vendor)</SelectItem>
+                {!jobWork && <SelectItem value="BAR">Bar (cut in-house)</SelectItem>}
               </SelectContent>
             </Select>
           </FormField>
-          {w('startFrom') === 'BOUGHT' && showCost && (
-            <FormField label="Purchase price (₹ / pc)" hint="What one casting or blank costs. Without it, quotes warn that material is not costed.">
+          {startFrom === 'BOUGHT' && showCost && (
+            <FormField label="Purchase price (₹ / pc)" hint="What one item costs from the vendor. Without it, quotes warn that the item is not costed.">
               <Input {...reg('boughtPricePerPiece')} type="number" step="0.01" min="0" placeholder="0.00" />
             </FormField>
           )}
-        </div>
-      )}
+      </div>
       <div className="col-span-2 space-y-3 rounded-md border bg-muted/20 p-3">
-        <p className="text-sm font-medium">{jobWork ? "Customer's material, handling charge & weight per piece" : 'Material & weight per piece'}</p>
+        <p className="text-sm font-medium">{fromBar ? 'Material & weight per piece' : jobWork ? 'Handling charge & weight per piece' : 'Weight per piece'}</p>
         {jobWork && showCost && (
           <FormField label="Handling charge (₹ / pc)">
             <Input {...reg('handlingCharge')} type="number" step="0.01" min="0" placeholder="0.00" />
@@ -196,8 +200,8 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
         )}
         <div className="grid grid-cols-2 gap-3">
           <FormField
-            label={jobWork ? "Customer's raw material" : w('startFrom') === 'BOUGHT' ? 'Casting material (for scrap only)' : 'Raw material'}
-            hint={w('startFrom') === 'BOUGHT' ? "Not charged on quotes. It only decides the scrap type of this part's chips." : undefined}
+            label={fromBar ? 'Raw material' : 'Material grade (optional)'}
+            hint={fromBar ? undefined : "Not charged — the item is costed as a whole. It only decides the scrap type of the chips."}
           >
             <MaterialCombobox
               addNew
@@ -207,20 +211,20 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
                 set('rawMaterialId', id, { shouldDirty: true })
                 setPicked(id ? { id, name: row?.name, code: row?.code, unit: row?.unit, scrapRate: row?.scrapRate, scrapTypeName: row?.scrapTypeName } : null)
               }}
-              placeholder="Pick the casting / bar material…"
+              placeholder={fromBar ? 'Pick the bar material…' : 'Material grade, e.g. EN8, CI…'}
             />
-            {requireMaterial && !w('rawMaterialId') && (
+            {requireMaterial && fromBar && !w('rawMaterialId') && (
               <p className="mt-1 text-xs text-amber-700">Pick the raw material from the material master — quotes price the material from it.</p>
             )}
           </FormField>
-          <FormField label="Form">
+          {fromBar && <FormField label="Form">
             <select {...reg('stockShape')} className="h-9 w-full rounded-md border bg-background px-2 text-sm">
               <option value="">— not set —</option>
               {(Object.keys(STOCK_SHAPE_LABEL) as StockShape[]).map(s => <option key={s} value={s}>{STOCK_SHAPE_LABEL[s]}</option>)}
             </select>
-          </FormField>
+          </FormField>}
         </div>
-        {isBarStock(shape) && (
+        {fromBar && isBarStock(shape) && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <FormField label={sizeLabel}><Input {...reg('stockSizeMm')} type="number" step="0.01" min="0" /></FormField>
             {needsWidth

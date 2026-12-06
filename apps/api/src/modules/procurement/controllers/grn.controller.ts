@@ -73,7 +73,7 @@ export const grnLotNumbers = async (tx: Tx, vendorId: string, challan: string) =
  * Owner follows the item: an in-house item is ours (bought); a job-work item is the customer's material (the item's
  * customer, else the sender) — never in our stock value, and it goes back on a challan.
  */
-const itemStockForGrn = (tx: Tx, g: { grnNo: string; vendorId: string; vehicleNo?: string | null; challanNo?: string | null; note: string; userId: string; nextLotNo: (qty: number) => string }) => {
+const itemStockForGrn = (tx: Tx, g: { bought?: boolean; grnNo: string; vendorId: string; vehicleNo?: string | null; challanNo?: string | null; note: string; userId: string; nextLotNo: (qty: number) => string }) => {
   const receipts = new Map<string, { id: string; receiptNo: string }>()
   const receiptFor = async (customerId: string | null) => {
     const key = customerId ?? 'OWN'
@@ -89,7 +89,9 @@ const itemStockForGrn = (tx: Tx, g: { grnNo: string; vendorId: string; vehicleNo
   }
   return async (l: { itemId: string; qtyReceived: number; qtyAccepted: number; qtyRejected: number; rejectionReason?: string | null; storageLocation?: string | null; supplierLotNo?: string | null }) => {
     const [it] = await tx.select({ itemType: items.itemType, customerId: items.customerId }).from(items).where(eq(items.id, l.itemId)).limit(1)
-    const customerId = it?.itemType === 'JOB_WORK' ? it.customerId ?? g.vendorId : null
+    // Bought on our PO: ours, even for a job-work part (we buy the casting for the customer's drawing and charge it).
+    // Without a PO a job-work part is the customer's own material (they sent it; we only machine it).
+    const customerId = !g.bought && it?.itemType === 'JOB_WORK' ? it.customerId ?? g.vendorId : null
     const ownerType = customerId ? 'CUSTOMER' as const : 'OWN' as const
     const receipt = await receiptFor(customerId)
     let lotId: string | null = null
@@ -377,7 +379,7 @@ export const grnController = {
 
         const nextLotNo = await grnLotNumbers(tx, po.vendorId, receiveData.challanNo)
         const toItemStock = itemStockForGrn(tx, {
-          grnNo: grn.grnNo, vendorId: po.vendorId, vehicleNo: receiveData.vehicleNo, challanNo: receiveData.challanNo, nextLotNo,
+          bought: true, grnNo: grn.grnNo, vendorId: po.vendorId, vehicleNo: receiveData.vehicleNo, challanNo: receiveData.challanNo, nextLotNo,
           note: `${grn.grnNo} against ${poRef?.poNo ?? 'PO'}${receiveData.challanNo ? ` · vendor challan ${receiveData.challanNo}` : ''}`, userId: createdBy,
         })
 
