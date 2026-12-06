@@ -30,6 +30,11 @@ const columns = {
   qtyRejected: jobWorkChallans.qtyRejected, valuePerPiece: jobWorkChallans.valuePerPiece, taxPct: jobWorkChallans.taxPct,
   expectedReturn: jobWorkChallans.expectedReturn, status: jobWorkChallans.status, closedAt: jobWorkChallans.closedAt,
   woNo: workOrders.woNo, vehicleNo: jobWorkChallans.vehicleNo, notes: jobWorkChallans.notes,
+  woId: jobWorkChallans.woId,
+  /** The setup that went out: its number on the route and the operation */
+  setup: sql<string | null>`(select 'Setup ' || jc.sequence || coalesce(' — ' || o.name, '') from job_cards jc left join operations o on o.id = jc.operation_id where jc.id = ${jobWorkChallans.jobCardId})`,
+  /** The stock lots the batch was made from */
+  lotNos: sql<string | null>`(select string_agg(distinct l.lot_no, ', ') from item_issues ii join item_lots l on l.id = ii.lot_id where ii.wo_id = ${jobWorkChallans.woId})`,
   /** null = typed in by hand (opening balance): receipts are booked on the challan itself */
   taskId: jobWorkChallans.taskId,
 }

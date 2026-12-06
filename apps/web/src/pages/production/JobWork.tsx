@@ -4,7 +4,7 @@
 // return — export each table to CSV.
 import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { AlertTriangle, FileText, Pencil } from 'lucide-react'
@@ -30,6 +30,7 @@ interface Challan {
   id: string; challanNo: string; challanDate: string; vendorName: string; vendorGstin: string | null; itemCode: string; itemName: string
   process: string | null; hsnCode: string | null; unit: string; qtySent: string; qtyReceived: string; qtyRejected: string; atVendor: number
   valuePerPiece: string; taxPct: string; value: number; status: string; woNo: string | null; vehicleNo: string | null; notes: string | null
+  woId?: string | null; setup?: string | null; lotNos?: string | null
   daysOut: number | null; nearLimit: boolean; pastLimit: boolean
   /** null = typed in by hand (opening balance) */
   taskId: string | null
@@ -74,6 +75,12 @@ function ChallanList() {
     { accessorKey: 'challanNo', header: 'Challan', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
     { accessorKey: 'challanDate', header: 'Date', cell: ({ getValue }) => formatDate(getValue() as string), meta: { filterType: 'date' } },
     { accessorKey: 'vendorName', header: 'Vendor' },
+    // Which batch, which setup went out, and the stock lot it came from
+    { id: 'batch', header: 'Batch · setup', accessorFn: r => `${r.woNo ?? ''} ${r.setup ?? ''}`, cell: ({ row }) => row.original.woNo
+      ? <span><Link to={`/production/work-orders/${row.original.woId}`} className="font-mono text-xs font-semibold text-primary hover:underline">{row.original.woNo}</Link>
+          {row.original.setup && <span className="block text-xs">{row.original.setup}</span>}</span>
+      : <span className="text-xs text-muted-foreground">Typed in (no batch)</span> },
+    { id: 'lot', header: 'Lot', accessorFn: r => r.lotNos ?? '', cell: ({ row }) => <span className="font-mono text-xs">{row.original.lotNos ?? '—'}</span> },
     { id: 'item', header: 'Item', accessorFn: r => `${r.itemCode} ${r.itemName}`, cell: ({ row }) => <span><span className="font-mono text-xs">{row.original.itemCode}</span> {row.original.itemName}{row.original.process && <span className="block text-xs text-muted-foreground">{row.original.process}</span>}</span> },
     { accessorKey: 'qtySent', header: 'Sent', cell: ({ getValue }) => Number(getValue()), meta: { filterType: 'number' } },
     { accessorKey: 'qtyReceived', header: 'Back OK', cell: ({ getValue }) => Number(getValue()), meta: { filterType: 'number' } },

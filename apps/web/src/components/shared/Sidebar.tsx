@@ -48,7 +48,6 @@ const navGroups: NavGroup[] = [
           { label: 'Machines',        href: '/master/machines',       icon: Cpu,           module: 'master/machines' },
           { label: 'Items',           href: '/master/items',          icon: Package,       module: 'master/items' },
           { label: 'Operations',      href: '/master/operations',     icon: Cog,           module: 'master/operations' },
-          { label: 'Outside work',    href: '/master/outside',        icon: Truck,         module: 'master/routings' },
           { label: 'Materials',       href: '/master/materials',      icon: Boxes,         module: 'master/materials' },
           { label: 'Tools',           href: '/master/tools',          icon: Wrench,        module: 'master/tools' },
           { label: 'Inserts',         href: '/master/cutting-inserts',icon: Layers,        module: 'master' },

@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge'
 
 const RECENT_KEY = 'global-search-recent'
 /** Screens offered as quick jumps when nothing is typed yet */
-const QUICK = ['/production/work-orders', '/master/items', '/reports/final-inspection', '/reports/operator-shift', '/reports/machine-hourly', '/sales/orders', '/master/outside']
+const QUICK = ['/production/work-orders', '/master/items', '/reports/final-inspection', '/reports/operator-shift', '/reports/machine-hourly', '/sales/orders']
 
 const readRecent = (): SearchHit[] => {
   try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as SearchHit[] } catch { return [] }
