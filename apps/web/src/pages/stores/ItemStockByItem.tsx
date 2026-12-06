@@ -20,6 +20,8 @@ export interface ItemStockLine {
   ready: number; readyBatches: number; inFg: number; dispatched: number
   /** Sent back to the customer on return challans (part-way or unworked) */
   returned: number
+  /** Received − everything above: hand corrections, own rejects gone to scrap (0 when it all adds up) */
+  corrected?: number
   /** On hold; the oldest customer's material still in the store (days since their challan) */
   onHold: number; oldestDays: number | null
 }
@@ -94,6 +96,8 @@ export function ItemStockByItem() {
               <StockFigure label="Received" value={r.received} unit={r.unit} tone="plain" />
               <StockFigure label="In store" value={r.inStore} unit={r.unit} tone="blue" />
               <StockFigure label={`In process${r.workOrders ? ` (${r.workOrders} batch${r.workOrders === 1 ? '' : 'es'})` : ''}`} value={r.inProduction} unit={r.unit} tone="amber" />
+              {/* Done: finished at the last setup, not moved to finished goods yet */}
+              <StockFigure label="Done (to FG)" value={r.ready} unit={r.unit} tone={r.ready > 0 ? 'green' : 'plain'} />
               {/* Rejected still with us (at receipt + in batches): opens the Rejected stock of this item to return them */}
               <span role="link" tabIndex={0} title="Open this item's rejected pieces"
                 onClick={(e) => { e.stopPropagation(); navigate(`/stores/stock?tab=rejected&item=${encodeURIComponent(r.code)}`) }}
@@ -104,6 +108,8 @@ export function ItemStockByItem() {
               <StockFigure label="In FG" value={r.inFg} unit={r.unit} tone={r.inFg > 0 ? 'green' : 'plain'} />
               <StockFigure label="Dispatched" value={r.dispatched} unit={r.unit} tone="plain" />
               <StockFigure label="Returned" value={r.returned} unit={r.unit} tone="plain" />
+              {/* What the figures above do not explain: hand corrections of a lot, own rejects gone to scrap */}
+              {Math.abs(r.corrected ?? 0) > 0.0005 && <StockFigure label="Corrected" value={r.corrected ?? 0} unit={r.unit} tone="plain" />}
               <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
             </button>
           ))}

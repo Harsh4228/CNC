@@ -26,3 +26,30 @@ FROM (
   GROUP BY l.lot_id, l.item_id, l.owner_type, l.customer_id, l.reference_id
   HAVING -sum(l.qty) > 0
 ) x;
+--> statement-breakpoint
+-- Batches cancelled before a cancel gave stock back still hold their pieces (counted nowhere). Same as Cancel batch
+-- now does: back to the lot, a stock movement, and a minus issue row (so they hold nothing and this never repeats).
+-- Only batches with nothing in finished goods.
+UPDATE item_lots il SET qty_available = il.qty_available + h.q,
+  status = CASE WHEN il.status = 'DEPLETED' THEN 'AVAILABLE' ELSE il.status END
+FROM (
+  SELECT ii.lot_id, sum(ii.qty) AS q FROM item_issues ii JOIN work_orders w ON w.id = ii.wo_id
+  WHERE w.status = 'CANCELLED' AND NOT EXISTS (SELECT 1 FROM finished_goods fg WHERE fg.wo_id = w.id)
+  GROUP BY ii.lot_id, ii.wo_id HAVING sum(ii.qty) > 0
+) h
+WHERE il.id = h.lot_id;
+--> statement-breakpoint
+INSERT INTO item_stock_ledger (item_id, lot_id, owner_type, customer_id, txn_type, qty, balance_after, reference_type, reference_id, reference_no, notes)
+SELECT l.item_id, l.id, l.owner_type, l.customer_id, 'ADJUSTMENT', h.q,
+  (SELECT coalesce(sum(x.qty_available), 0) FROM item_lots x WHERE x.item_id = l.item_id),
+  'WORK_ORDER', h.wo_id, h.wo_no, 'Batch ' || h.wo_no || ' was cancelled: its pieces back to the lot'
+FROM (
+  SELECT ii.lot_id, ii.wo_id, w.wo_no, sum(ii.qty) AS q FROM item_issues ii JOIN work_orders w ON w.id = ii.wo_id
+  WHERE w.status = 'CANCELLED' AND NOT EXISTS (SELECT 1 FROM finished_goods fg WHERE fg.wo_id = w.id)
+  GROUP BY ii.lot_id, ii.wo_id, w.wo_no HAVING sum(ii.qty) > 0
+) h JOIN item_lots l ON l.id = h.lot_id;
+--> statement-breakpoint
+INSERT INTO item_issues (lot_id, wo_id, qty)
+SELECT ii.lot_id, ii.wo_id, -sum(ii.qty) FROM item_issues ii JOIN work_orders w ON w.id = ii.wo_id
+WHERE w.status = 'CANCELLED' AND NOT EXISTS (SELECT 1 FROM finished_goods fg WHERE fg.wo_id = w.id)
+GROUP BY ii.lot_id, ii.wo_id HAVING sum(ii.qty) > 0;

@@ -378,7 +378,9 @@ export const itemStockController = {
       ])
       // Batches fed from the item's lots (each once): what is in production and what came out of them
       const fed = sql`(select w.id, w.status, w.qty_completed, w.qty_rejected, sum(ii.qty) as issued,
-        ${sql.raw(READY_SQL)} as ready, ${sql.raw(FG_SQL('AVAILABLE'))} as in_fg, ${sql.raw(FG_SQL('DISPATCHED'))} as dispatched,
+        ${sql.raw(READY_SQL)} as ready, ${sql.raw(FG_SQL('AVAILABLE'))} + ${sql.raw(FG_SQL('ON_HOLD'))} as in_fg, ${sql.raw(FG_SQL('DISPATCHED'))} as dispatched,
+        (select count(*) from production_pieces pp join production_lots pl on pl.id = pp.lot_id where pl.wo_id = w.id) as pieces,
+        (select count(*) from production_pieces pp join production_lots pl on pl.id = pp.lot_id where pl.wo_id = w.id and pp.status in ('IN_PROCESS', 'REWORK')) as open_pcs,
         (select count(*) from production_pieces pp join production_lots pl on pl.id = pp.lot_id
           where pl.wo_id = w.id and pp.status in ('REJECTED', 'SCRAPPED') and pp.return_id is not null) as rej_returned
         from item_issues ii join item_lots l2 on l2.id = ii.lot_id join work_orders w on w.id = ii.wo_id
@@ -388,10 +390,12 @@ export const itemStockController = {
           itemId: items.id, code: items.code, name: items.name, unit: items.unit, customerPartNo: items.customerPartNo, drawingNo: items.drawingNo,
           lots: sql<number>`count(*)::int`,
           openLots: sql<number>`(count(*) filter (where ${itemLots.qtyAvailable} > 0))::int`,
-          received: sql<number>`sum(${itemLots.qtyReceived})::float`,
+          // Everything that came in: accepted into lots + rejected at the gate
+          received: sql<number>`(sum(${itemLots.qtyReceived}) + coalesce((select sum(rl.qty_rejected) from item_receipt_lines rl where rl.item_id = ${items.id}), 0))::float`,
           inStore: sql<number>`sum(${itemLots.qtyAvailable})::float`,
           owners: sql<string | null>`string_agg(distinct case when ${itemLots.ownerType} = 'CUSTOMER' then ${vendors.name} else 'Own' end, ', ')`,
-          inProduction: sql<number>`coalesce((select sum(f.issued) from ${fed} f where f.status not in ('COMPLETED', 'CLOSED', 'CANCELLED')), 0)::float`,
+          // In process: pieces still being worked (a batch not released yet: everything it took)
+          inProduction: sql<number>`coalesce((select sum(case when f.pieces = 0 then greatest(f.issued, 0) else f.open_pcs end) from ${fed} f where f.status <> 'CANCELLED'), 0)::float`,
           madeOk: sql<number>`coalesce((select sum(f.qty_completed) from ${fed} f), 0)::float`,
           // Rejected pieces sent back to the customer show under Returned, not here
           // Rejected still with us: in batches (not sent back) + at goods receipt (not sent back)
@@ -404,7 +408,8 @@ export const itemStockController = {
           inFg: sql<number>`coalesce((select sum(f.in_fg) from ${fed} f), 0)::float`,
           dispatched: sql<number>`coalesce((select sum(f.dispatched) from ${fed} f), 0)::float`,
           // Sent back to the customer on return challans (from batches part-way, or unworked from a lot)
-          returned: sql<number>`coalesce((select sum(mr.qty) from material_returns mr where mr.item_id = ${items.id} and mr.receipt_line_id is null), 0)::float`,
+          // Everything that went back on return challans: lots, batches (part-way and rejects), gate rejects
+          returned: sql<number>`coalesce((select sum(mr.qty) from material_returns mr where mr.item_id = ${items.id}), 0)::float`,
           // Customers' lots on hold, and the oldest customer's material still with us (days since their challan)
           onHold: sql<number>`coalesce(sum(${itemLots.qtyAvailable}) filter (where ${itemLots.status} = 'QUARANTINE'), 0)::float`,
           oldestDays: sql<number | null>`max(case when ${itemLots.ownerType} = 'CUSTOMER' and ${itemLots.qtyAvailable} > 0 then (current_date - (select r.challan_date from item_receipts r where r.id = ${itemLots.receiptId})::date) end)::int`,
@@ -419,7 +424,15 @@ export const itemStockController = {
         .limit(pageSize).offset(offset)
       const [{ total }] = await db.select({ total: sql<number>`count(distinct ${itemLots.itemId})::int` }).from(itemLots)
         .innerJoin(items, eq(itemLots.itemId, items.id)).leftJoin(vendors, eq(itemLots.customerId, vendors.id)).where(where)
-      paginated(res, rows, Number(total), page, pageSize)
+      // The row adds up: received = in store + in process + done + rejected + in FG + dispatched + returned (+ corrected:
+      // hand corrections of a lot, rejects of our own items that went to scrap)
+      const r3 = (v: number) => Math.round(v * 1000) / 1000
+      const balanced = rows.map(r => {
+        const n = (v: unknown) => Number(v ?? 0)
+        const accounted = n(r.inStore) + n(r.inProduction) + n(r.ready) + n(r.rejected) + n(r.inFg) + n(r.dispatched) + n(r.returned)
+        return { ...r, corrected: r3(n(r.received) - accounted) }
+      })
+      paginated(res, balanced, Number(total), page, pageSize)
     } catch (err) { next(err) }
   },
 
