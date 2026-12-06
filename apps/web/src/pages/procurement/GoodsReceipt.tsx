@@ -2,9 +2,8 @@ import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useEffect, useState } from 'react'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { usePermissions } from '@/hooks/usePermissions'
-import ItemInward from '@/pages/stores/ItemInward'
 import { SupplierReturnDialog, type SupplierReturnSource } from '@/components/stores/SupplierReturnDialog'
 import { ColumnDef } from '@tanstack/react-table'
 import { Eye, PackageCheck, CheckCircle, XCircle, Plus, Printer, Undo2, X } from 'lucide-react'
@@ -51,11 +50,9 @@ const RANGES: { label: string; range: () => [Date, Date] }[] = [
 ]
 
 export default function GoodsReceipt() {
-  const canStores = usePermissions().can('stores.view')
   const canStoresEdit = usePermissions().can('stores.edit')
   const [toSupplier, setToSupplier] = useState<SupplierReturnSource | null>(null)
-  const [tabParams, setTabParams] = useSearchParams()
-  const tab = tabParams.get('tab') === 'customer' ? 'customer' : 'vendor'
+
   const del = usePermanentDelete('goods-receipts', { document: true })
   const tableQuery = useTableQuery('pages-procurement-goods-receipt')
 
@@ -110,7 +107,7 @@ export default function GoodsReceipt() {
             <p className="text-sm font-mono">{row.original.po.poNo}</p>
             <p className="text-xs text-muted-foreground">{row.original.po.poType}</p>
           </div>
-        ) : <Badge variant="outline" className="text-xs">Without PO</Badge>
+        ) : <Badge variant="outline" className="text-xs" title="Without a PO: the client's own items for job work, or bought on a challan">Without PO</Badge>
       ), accessorFn: (record) => [record?.po, record?.po?.poNo, record?.po?.poType].filter(value => value !== null && value !== undefined).join(' ')},
     {
       id: 'parts',
@@ -155,24 +152,13 @@ export default function GoodsReceipt() {
     <div>
       <PageHeader
         title="Goods Receipt"
-        description="Everything that comes in: from vendors (against a PO or without one) and customers' material for job work"
+        description="Everything that comes in: with a PO (we bought it — ours) or without a PO (the client's own items for job work — theirs)"
         breadcrumbs={[{ label: 'Purchase' }, { label: 'Goods Receipt' }]}
         // One form: pick the vendor, then its PO — or none (on the vendor's challan only)
-        actions={<div className="flex gap-2">
-          <Button onClick={() => navigate('/procurement/grn/new')}><Plus className="mr-2 h-4 w-4" />From vendor (PO / no PO)</Button>
-          {canStores && <Button variant="outline" onClick={() => navigate('/stores/item-inward/new')}><Plus className="mr-2 h-4 w-4" />Customer material</Button>}
-        </div>}
+        // One form for everything that comes in: with a PO (we bought it) or without (the client's own items for job work)
+        actions={<Button onClick={() => navigate('/procurement/grn/new')}><Plus className="mr-2 h-4 w-4" />Receive goods</Button>}
       />
-      {/* One place for every receipt: vendors' goods and customers' job-work material (was Stores → Item Inward) */}
-      {canStores && (
-        <div className="mb-4 flex gap-1 border-b" role="tablist">
-          {([['vendor', 'From vendors'], ['customer', 'Customer material (job work)']] as const).map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTabParams(k === 'vendor' ? {} : { tab: k }, { replace: true })}
-              className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === k ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>{label}</button>
-          ))}
-        </div>
-      )}
-      {tab === 'customer' && canStores ? <ItemInward embedded /> : <>
+      <>
 
       <div className="mb-4 space-y-3 rounded-lg border bg-card p-3">
         <div className="flex flex-wrap items-end gap-3">
@@ -328,7 +314,7 @@ export default function GoodsReceipt() {
           </div>
         ) : null}
       </Modal>
-      </>}
+      </>
       <SupplierReturnDialog source={toSupplier} onClose={() => setToSupplier(null)} />
     </div>
   )

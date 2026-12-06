@@ -231,11 +231,12 @@ export const appRoutes: RouteObject[] = [
     { path: 'stores/stock',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/Stock'))}</ProtectedRoute> },
     // Material Lots is now a tab of Stock; the old address keeps working and keeps the ?materialId= filter
     { path: 'stores/lots',      element: <LotsRedirect /> },
-    { path: 'stores/item-inward',     element: <Navigate to="/procurement/grn?tab=customer" replace /> },
-    { path: 'stores/item-inward/new', element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemInwardForm'))}</ProtectedRoute> },
+    // Item Inward is now Goods Receipt without a PO (the client's items for job work)
+    { path: 'stores/item-inward',     element: <Navigate to="/procurement/grn" replace /> },
+    { path: 'stores/item-inward/new', element: <Navigate to="/procurement/grn/new" replace /> },
     // It was briefly under Master Data; those addresses keep working
-    { path: 'master/item-inward',     element: <Navigate to="/procurement/grn?tab=customer" replace /> },
-    { path: 'master/item-inward/new', element: <Navigate to="/stores/item-inward/new" replace /> },
+    { path: 'master/item-inward',     element: <Navigate to="/procurement/grn" replace /> },
+    { path: 'master/item-inward/new', element: <Navigate to="/procurement/grn/new" replace /> },
     // Item Stock is now the "Items" tab of Stock; keep old bookmarks and links working
     { path: 'stores/item-stock',      element: <Navigate to="/stores/stock?tab=items" replace /> },
     // ── Scrap ──────────────────────────────────────────────────────
