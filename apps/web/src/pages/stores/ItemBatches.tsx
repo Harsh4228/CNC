@@ -3,8 +3,13 @@
 // (owner, their challan, heat no.), its pieces, each operation, outside work, finished goods, dispatches and returns.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { ExternalLink, Printer, Search } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Button } from '@/components/ui/button'
+import { Modal } from '@/components/shared/Modal'
+import { toast } from '@/components/ui/use-toast'
+import { usePermissions } from '@/hooks/usePermissions'
+import { apiMessage } from '@/lib/errors'
+import { ExternalLink, Printer, Search, Trash2 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { itemRefParts } from '@/components/shared/ItemRefs'
@@ -165,6 +170,7 @@ function BatchDetail({ b, unit }: { b: Batch; unit: string }) {
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="font-mono text-xl font-bold">{batchNoOf(b)}</h2>
           <WoStatusBadge status={b.status} className="px-3 py-1 text-sm" />
+          <DeleteBatchButton b={b} blocked={n(fg.moved) > 0 ? 'Pieces are already in finished goods / dispatched' : undefined} />
           <Link to={`/production/work-orders/${b.woId}`} className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
             Work order {b.woNo}<ExternalLink className="h-3.5 w-3.5" />
           </Link>
@@ -282,5 +288,45 @@ function BatchDetail({ b, unit }: { b: Batch; unit: string }) {
         </Section>
       )}
     </div>
+  )
+}
+
+/** Delete a batch: the work order is cancelled and what it took goes back to its lots */
+function DeleteBatchButton({ b, blocked }: { b: Batch; blocked?: string }) {
+  const can = usePermissions().can('stores.edit')
+  const qc = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  const del = useMutation({
+    mutationFn: () => storesApi.deleteBatch(b.woId, reason.trim()),
+    onSuccess: (r: { returned?: { lotNo: string; qty: number }[] }) => {
+      toast({ title: `Batch ${batchNoOf(b)} deleted`, description: (r?.returned ?? []).map((l) => `${l.qty} back to ${l.lotNo}`).join(' · ') || 'Nothing was issued to it' })
+      setOpen(false); setReason('')
+      void qc.invalidateQueries({ queryKey: ['item-lots'] })
+    },
+    onError: (e: unknown) => toast({ title: 'Could not delete the batch', description: apiMessage(e), variant: 'destructive' }),
+  })
+  if (!can || b.status === 'CANCELLED' && !b.sourceLots.length) return null
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" className="h-8 text-destructive" disabled={!!blocked} title={blocked} onClick={() => setOpen(true)}>
+        <Trash2 className="mr-1 h-3.5 w-3.5" />Delete batch
+      </Button>
+      <Modal open={open} onOpenChange={setOpen} title={`Delete batch ${batchNoOf(b)}?`}
+        description="Its work order is cancelled and every piece it took goes back to the lot it came from."
+        footer={<>
+          <Button variant="outline" onClick={() => setOpen(false)}>Keep it</Button>
+          <Button variant="destructive" disabled={reason.trim().length < 2 || del.isPending} onClick={() => del.mutate()}>{del.isPending ? 'Deleting…' : 'Delete batch'}</Button>
+        </>}>
+        <div className="space-y-3 text-sm">
+          <ul className="list-disc pl-5">
+            {b.sourceLots.map((l) => <li key={l.lotId}><b>{n(l.qty)}</b> back to lot <span className="font-mono">{l.lotNo}</span></li>)}
+            {!b.sourceLots.length && <li>Nothing was issued to it.</li>}
+          </ul>
+          {n(b.pieces?.ok) > 0 && <p className="rounded border border-amber-300 bg-amber-50 p-2 text-amber-900">{n(b.pieces?.ok)} pieces were already machined OK — they go back to the lot as they are.</p>}
+          <label className="block">Reason<Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. customer cancelled, wrong batch" className="mt-1" /></label>
+        </div>
+      </Modal>
+    </>
   )
 }

@@ -25,6 +25,27 @@ import { CLOSED_WO, stepKind } from './shared'
 import { readHandlers } from './reads'
 import { editHandlers } from './edit'
 
+/** Cancel inside a transaction: open tasks cancelled (timers, downtime end, machines freed), work order CANCELLED */
+export const cancelWorkOrderTx = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0], woId: string, reason?: string | null) => {
+    const wo = await lockWorkOrder(tx, woId)
+    if (CLOSED_WO.includes(wo.status)) throw new AppError(`Cannot cancel a work order in ${wo.status} status`, 400)
+    const now = new Date()
+    const cancelled = await tx.update(lotTasks).set({ status: 'CANCELLED', updatedAt: now })
+      .where(and(eq(lotTasks.woId, woId), notInArray(lotTasks.status, TERMINAL_TASK)))
+      .returning({ id: lotTasks.id, jobCardId: lotTasks.jobCardId, machineId: lotTasks.machineId })
+    for (const t of cancelled) {
+      await closeTaskActivity(tx, t.id, 'STOP', now)
+      if (t.machineId) await closeOpenDowntime(t.jobCardId, tx, t.machineId)
+    }
+    const [row] = await tx.update(workOrders)
+      .set({ status: 'CANCELLED', notes: reason ? `${wo.notes ?? ''}\nCancelled: ${reason}`.trim() : wo.notes })
+      .where(eq(workOrders.id, woId))
+      .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status })
+    for (const m of new Set(cancelled.map(t => t.machineId))) await refreshMachine(tx, m)
+    if (cancelled.length) await recomputeWorkOrder(tx, woId)
+    return { ...row, cancelledTasks: cancelled.length }
+}
+
 const lifecycleHandlers = {
   /**
    * Release (PLANNED → RELEASED): the operations (job cards) of the active approved routing, 1 lot = the whole
@@ -196,25 +217,7 @@ const lifecycleHandlers = {
     try {
       const woId = req.params.id
       const reason: string | null | undefined = req.body.reason
-      const updated = await db.transaction(async (tx) => {
-        const wo = await lockWorkOrder(tx, woId)
-        if (CLOSED_WO.includes(wo.status)) throw new AppError(`Cannot cancel a work order in ${wo.status} status`, 400)
-        const now = new Date()
-        const cancelled = await tx.update(lotTasks).set({ status: 'CANCELLED', updatedAt: now })
-          .where(and(eq(lotTasks.woId, woId), notInArray(lotTasks.status, TERMINAL_TASK)))
-          .returning({ id: lotTasks.id, jobCardId: lotTasks.jobCardId, machineId: lotTasks.machineId })
-        for (const t of cancelled) {
-          await closeTaskActivity(tx, t.id, 'STOP', now)
-          if (t.machineId) await closeOpenDowntime(t.jobCardId, tx, t.machineId)
-        }
-        const [row] = await tx.update(workOrders)
-          .set({ status: 'CANCELLED', notes: reason ? `${wo.notes ?? ''}\nCancelled: ${reason}`.trim() : wo.notes })
-          .where(eq(workOrders.id, woId))
-          .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status })
-        for (const m of new Set(cancelled.map(t => t.machineId))) await refreshMachine(tx, m)
-        if (cancelled.length) await recomputeWorkOrder(tx, woId)
-        return { ...row, cancelledTasks: cancelled.length }
-      })
+      const updated = await db.transaction((tx) => cancelWorkOrderTx(tx, woId, reason))
       emitToRoom('dashboard', 'wo-cancelled', { workOrderId: woId })
       announce('work-order-changed', { woId, status: 'CANCELLED' })
       success(res, updated, 'Work order cancelled')

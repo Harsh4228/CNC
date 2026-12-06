@@ -82,6 +82,7 @@ router.post('/item-lots/:id/release', storeKeepers, validate({ params: idParams 
 // Pieces rejected on arrival back to the customer (return challan)
 router.post('/item-receipt-lines/:id/return-rejected', storeKeepers, validate({ params: idParams, body: returnFromLotBody }), materialReturnController.fromInwardRejects)
 router.post('/item-issues', storeKeepers, validate({ body: issueItemSchema }), itemStock.issue)
+router.post('/item-lots/batches/:woId/delete', storeKeepers, validate({ params: z.object({ woId: z.string().uuid() }), body: z.object({ reason: z.string().trim().min(2).max(300) }) }), itemBatchesController.remove)
 router.post('/item-issues/return', storeKeepers, validate({ body: returnItemSchema }), itemStock.returnToStore)
 // The customer's stock, never issued, back to the customer (return challan)
 router.post('/item-lots/:id/return-to-customer', storeKeepers, validate({ params: z.object({ id: z.string().uuid() }), body: returnFromLotBody }), materialReturnController.fromLot)
