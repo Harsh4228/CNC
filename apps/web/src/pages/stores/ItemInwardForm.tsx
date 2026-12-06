@@ -71,7 +71,7 @@ export default function ItemInwardForm() {
     onSuccess: (r: any) => {
       for (const k of ['item-receipts', 'item-lots', 'customer-item-ledger']) qc.invalidateQueries({ queryKey: [k] })
       toast({ title: `${r.receiptNo} booked`, description: 'Items are in stock.' })
-      navigate('/stores/item-inward')
+      navigate('/procurement/grn?tab=customer')
     },
     onError: (e: unknown) => toast({ title: 'Could not book the challan', description: apiMessage(e), variant: 'destructive' }),
   })
@@ -91,8 +91,8 @@ export default function ItemInwardForm() {
     <FormPage
       title="Receive Items"
       description="Book the items that arrived on a challan."
-      breadcrumbs={[{ label: 'Stores' }, { label: 'Item Inward', href: '/stores/item-inward' }, { label: 'New' }]}
-      backTo="/stores/item-inward"
+      breadcrumbs={[{ label: 'Purchase' }, { label: 'Goods Receipt', href: '/procurement/grn?tab=customer' }, { label: 'Customer material' }]}
+      backTo="/procurement/grn?tab=customer"
       onSubmit={handleSubmit((d) => save.mutate(d))}
       saving={save.isPending}
       submitLabel="Book Receipt"

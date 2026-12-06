@@ -32,7 +32,8 @@ type DetailLine = {
   rejectionReason: string | null; qtyOnChallan: string | null; rejectsReturned: number
 }
 
-export default function ItemInward() {
+/** `embedded`: shown as the Customer material tab of Goods Receipt (no own header) */
+export default function ItemInward({ embedded }: { embedded?: boolean } = {}) {
   const del = usePermanentDelete('item-receipts', { document: true })
   const tableQuery = useTableQuery('pages-stores-item-inward')
 
@@ -103,12 +104,12 @@ export default function ItemInward() {
 
   return (
     <div>
-      <PageHeader
+      {!embedded && <PageHeader
         title="Item Inward"
         description="Items received on a challan, from vendors and customers"
         breadcrumbs={[{ label: 'Stores' }, { label: 'Item Inward' }]}
         actions={<Button onClick={() => navigate('/stores/item-inward/new')}><Plus className="mr-2 h-4 w-4" />Receive Items</Button>}
-      />
+      />}
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Row>(params => storesApi.getItemReceipts({ ...params }))}
         columns={columns}
         data={data?.items ?? []}

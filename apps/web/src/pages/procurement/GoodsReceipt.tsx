@@ -2,7 +2,9 @@ import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useEffect, useState } from 'react'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { usePermissions } from '@/hooks/usePermissions'
+import ItemInward from '@/pages/stores/ItemInward'
 import { ColumnDef } from '@tanstack/react-table'
 import { Eye, PackageCheck, CheckCircle, XCircle, Plus, Printer, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -48,6 +50,9 @@ const RANGES: { label: string; range: () => [Date, Date] }[] = [
 ]
 
 export default function GoodsReceipt() {
+  const canStores = usePermissions().can('stores.view')
+  const [tabParams, setTabParams] = useSearchParams()
+  const tab = tabParams.get('tab') === 'customer' ? 'customer' : 'vendor'
   const del = usePermanentDelete('goods-receipts', { document: true })
   const tableQuery = useTableQuery('pages-procurement-goods-receipt')
 
@@ -147,11 +152,24 @@ export default function GoodsReceipt() {
     <div>
       <PageHeader
         title="Goods Receipt"
-        description="Goods from vendors: against a purchase order, or on the vendor's challan without one"
+        description="Everything that comes in: from vendors (against a PO or without one) and customers' material for job work"
         breadcrumbs={[{ label: 'Purchase' }, { label: 'Goods Receipt' }]}
         // One form: pick the vendor, then its PO — or none (on the vendor's challan only)
-        actions={<Button onClick={() => navigate('/procurement/grn/new')}><Plus className="mr-2 h-4 w-4" />Receive Goods</Button>}
+        actions={<div className="flex gap-2">
+          <Button onClick={() => navigate('/procurement/grn/new')}><Plus className="mr-2 h-4 w-4" />From vendor (PO / no PO)</Button>
+          {canStores && <Button variant="outline" onClick={() => navigate('/stores/item-inward/new')}><Plus className="mr-2 h-4 w-4" />Customer material</Button>}
+        </div>}
       />
+      {/* One place for every receipt: vendors' goods and customers' job-work material (was Stores → Item Inward) */}
+      {canStores && (
+        <div className="mb-4 flex gap-1 border-b" role="tablist">
+          {([['vendor', 'From vendors'], ['customer', 'Customer material (job work)']] as const).map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTabParams(k === 'vendor' ? {} : { tab: k }, { replace: true })}
+              className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === k ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>{label}</button>
+          ))}
+        </div>
+      )}
+      {tab === 'customer' && canStores ? <ItemInward embedded /> : <>
 
       <div className="mb-4 space-y-3 rounded-lg border bg-card p-3">
         <div className="flex flex-wrap items-end gap-3">
@@ -300,6 +318,7 @@ export default function GoodsReceipt() {
           </div>
         ) : null}
       </Modal>
+      </>}
     </div>
   )
 }
