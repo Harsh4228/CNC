@@ -8,6 +8,7 @@
 //   - every deleted record is audited with its main fields; files on disk are removed after the commit.
 import { Request, Response, NextFunction } from 'express'
 import { z } from 'zod'
+import { returnBatchStockTx } from '@/modules/stores/batchStock'
 import { eq, inArray, sql } from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import { db } from '@/config/database'
@@ -210,6 +211,12 @@ const runDocuments = async (req: Request, key: DocumentKey, ids: string[]) => {
         const plan = await planDocumentDelete(tx, doc.table, [id])
         if (plan.blocked) throw new AppError(plan.blocked, 409)
         const summary = planSummary(plan, doc.table)
+        // Batches going with it: what they still hold goes back to its lots first (stock is never lost with a batch)
+        const lotsGoing = new Set(plan.rows.get('item_lots') ?? [])
+        for (const woId of plan.rows.get('work_orders') ?? []) {
+          const [w] = await tx.execute(sql`select wo_no as "woNo" from work_orders where id = ${woId}`) as unknown as { woNo: string }[]
+          await returnBatchStockTx(tx as never, { id: woId, woNo: w?.woNo ?? '' }, `Batch ${w?.woNo ?? ''} deleted permanently: its pieces back to the lot`, req.user!.userId, { writeIssueRow: false, skipLots: lotsGoing })
+        }
         await executeDocumentDelete(tx, plan)
         await writeAudit(tx, {
           userId: req.user!.userId, action: 'PERMANENTLY_DELETED', entityType: key, entityId: id,

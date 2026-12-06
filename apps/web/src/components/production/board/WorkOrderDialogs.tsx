@@ -47,8 +47,9 @@ export function CancelWorkOrderDialog({ open, woId, woNo, onClose }: { open: boo
   useEffect(() => { if (open) setReason('') }, [open])
   const cancel = useMutation({
     mutationFn: () => productionApi.cancelWorkOrder(woId, reason.trim() || undefined),
-    onSuccess: (r: { cancelledTasks?: number }) => {
-      toast({ title: `${woNo} cancelled`, description: r?.cancelledTasks ? `${r.cancelledTasks} open tasks were cancelled` : undefined })
+    onSuccess: (r: { cancelledTasks?: number; returned?: { lotNo: string; qty: number }[] }) => {
+      const back = (r?.returned ?? []).map((l) => `${l.qty} back to ${l.lotNo}`).join(' · ')
+      toast({ title: `${woNo} cancelled`, description: [r?.cancelledTasks ? `${r.cancelledTasks} open tasks cancelled` : '', back].filter(Boolean).join(' · ') || undefined })
       refresh()
       onClose()
     },
@@ -65,7 +66,7 @@ export function CancelWorkOrderDialog({ open, woId, woNo, onClose }: { open: boo
       <div className="space-y-3">
         <div className="flex gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           <AlertTriangle className="h-5 w-5 shrink-0" />
-          <p>Every open task of this batch is cancelled, running timers stop and the machines are freed. This cannot be undone.</p>
+          <p>Every open task of this batch is cancelled, running timers stop and the machines are freed. <b>Every piece it took goes back to its stock lot.</b> Not possible once pieces are in finished goods or out at a vendor. This cannot be undone.</p>
         </div>
         <FormField label="Reason" required>
           <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={1000} placeholder="Why is it cancelled?" autoFocus />

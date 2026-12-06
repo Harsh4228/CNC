@@ -9,7 +9,7 @@ import { Modal } from '@/components/shared/Modal'
 import { toast } from '@/components/ui/use-toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { apiMessage } from '@/lib/errors'
-import { ExternalLink, Printer, Search, Trash2 } from 'lucide-react'
+import { ExternalLink, Printer, Search, XCircle } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { itemRefParts } from '@/components/shared/ItemRefs'
@@ -170,7 +170,7 @@ function BatchDetail({ b, unit }: { b: Batch; unit: string }) {
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="font-mono text-xl font-bold">{batchNoOf(b)}</h2>
           <WoStatusBadge status={b.status} className="px-3 py-1 text-sm" />
-          <DeleteBatchButton b={b} blocked={n(fg.moved) > 0 ? 'Pieces are already in finished goods / dispatched' : undefined} />
+          <CancelBatchButton b={b} blocked={n(fg.moved) > 0 ? 'Pieces are already in finished goods / dispatched' : undefined} />
           <Link to={`/production/work-orders/${b.woId}`} className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
             Batch {b.woNo}<ExternalLink className="h-3.5 w-3.5" />
           </Link>
@@ -291,8 +291,8 @@ function BatchDetail({ b, unit }: { b: Batch; unit: string }) {
   )
 }
 
-/** Delete a batch: the batch is cancelled and what it took goes back to its lots */
-function DeleteBatchButton({ b, blocked }: { b: Batch; blocked?: string }) {
+/** Cancel a batch: cancelled, and what it took goes back to its lots */
+function CancelBatchButton({ b, blocked }: { b: Batch; blocked?: string }) {
   const can = usePermissions().can('stores.edit')
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
@@ -300,23 +300,24 @@ function DeleteBatchButton({ b, blocked }: { b: Batch; blocked?: string }) {
   const del = useMutation({
     mutationFn: () => storesApi.deleteBatch(b.woId, reason.trim()),
     onSuccess: (r: { returned?: { lotNo: string; qty: number }[] }) => {
-      toast({ title: `Batch ${batchNoOf(b)} deleted`, description: (r?.returned ?? []).map((l) => `${l.qty} back to ${l.lotNo}`).join(' · ') || 'Nothing was issued to it' })
+      toast({ title: `Batch ${batchNoOf(b)} cancelled`, description: (r?.returned ?? []).map((l) => `${l.qty} back to ${l.lotNo}`).join(' · ') || 'Nothing was issued to it' })
       setOpen(false); setReason('')
       void qc.invalidateQueries({ queryKey: ['item-lots'] })
     },
-    onError: (e: unknown) => toast({ title: 'Could not delete the batch', description: apiMessage(e), variant: 'destructive' }),
+    onError: (e: unknown) => toast({ title: 'Could not cancel the batch', description: apiMessage(e), variant: 'destructive' }),
   })
-  if (!can || b.status === 'CANCELLED' && !b.sourceLots.length) return null
+  // Already cancelled with nothing left to give back: no button
+  if (!can || (b.status === 'CANCELLED' && !b.sourceLots.length)) return null
   return (
     <>
       <Button type="button" variant="outline" size="sm" className="h-8 text-destructive" disabled={!!blocked} title={blocked} onClick={() => setOpen(true)}>
-        <Trash2 className="mr-1 h-3.5 w-3.5" />Delete batch
+        <XCircle className="mr-1 h-3.5 w-3.5" />Cancel batch
       </Button>
-      <Modal open={open} onOpenChange={setOpen} title={`Delete batch ${batchNoOf(b)}?`}
-        description="Its batch is cancelled and every piece it took goes back to the lot it came from."
+      <Modal open={open} onOpenChange={setOpen} title={`Cancel batch ${batchNoOf(b)}?`}
+        description="The batch is cancelled (tasks stop, machines freed) and every piece it took goes back to the lot it came from."
         footer={<>
           <Button variant="outline" onClick={() => setOpen(false)}>Keep it</Button>
-          <Button variant="destructive" disabled={reason.trim().length < 2 || del.isPending} onClick={() => del.mutate()}>{del.isPending ? 'Deleting…' : 'Delete batch'}</Button>
+          <Button variant="destructive" disabled={reason.trim().length < 2 || del.isPending} onClick={() => del.mutate()}>{del.isPending ? 'Cancelling…' : 'Cancel batch'}</Button>
         </>}>
         <div className="space-y-3 text-sm">
           <ul className="list-disc pl-5">

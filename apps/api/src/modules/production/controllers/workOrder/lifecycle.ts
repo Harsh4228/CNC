@@ -3,7 +3,8 @@ import { versionsForSteps } from '@/modules/engineering/ncProgramVersions'
 import { releasedInstructionsForSteps } from '@/modules/engineering/workInstructions'
 import { controlDocRequired, controlDocMessage, stepsWithoutControlDoc } from '@/modules/engineering/controlDocuments'
 import { Request, Response, NextFunction } from 'express'
-import { eq, and, asc, notInArray, isNull } from 'drizzle-orm'
+import { eq, and, asc, notInArray, isNull, sql } from 'drizzle-orm'
+import { returnBatchStockTx } from '@/modules/stores/batchStock'
 import { db } from '@/config/database'
 import { workOrders, jobCards, itemRoutings, routingOperations, operations, productionLots, productionPieces, lotTasks, jobTimeLogs, materialIssues } from '@/db/schema'
 import { generateNumber, nextBatchNumber, partCodeOf } from '@/utils/numberSequence'
@@ -44,6 +45,23 @@ export const cancelWorkOrderTx = async (tx: Parameters<Parameters<typeof db.tran
     for (const m of new Set(cancelled.map(t => t.machineId))) await refreshMachine(tx, m)
     if (cancelled.length) await recomputeWorkOrder(tx, woId)
     return { ...row, cancelledTasks: cancelled.length }
+}
+
+/**
+ * Cancel a batch (Production → Cancel, or the Batches page): refused while pieces are in finished goods / dispatched or
+ * out at a vendor on an open job-work challan; otherwise the work order is cancelled and every piece it took goes
+ * back to the lot it came from.
+ */
+export const cancelBatchTx = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0], woId: string, reason: string | null | undefined, userId: string | null) => {
+  const [wo] = await tx.select({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status }).from(workOrders).where(eq(workOrders.id, woId)).limit(1)
+  if (!wo) throw new AppError('Batch not found', 404)
+  const [fg] = await tx.execute(sql`select coalesce(sum(qty), 0)::float as q from finished_goods where wo_id = ${woId}`) as unknown as { q: number }[]
+  if (Number(fg?.q ?? 0) > 0) throw new AppError(`${wo.woNo}: ${Number(fg.q)} pieces are already in finished goods / dispatched — dispatch or return them; the batch cannot be cancelled`, 409)
+  const [jw] = await tx.execute(sql`select count(*)::int as n from job_work_challans where wo_id = ${woId} and status = 'OPEN'`) as unknown as { n: number }[]
+  if (Number(jw?.n ?? 0) > 0) throw new AppError(`${wo.woNo}: pieces are out at a vendor on an open job-work challan — receive them back first`, 409)
+  const row = wo.status === 'CANCELLED' ? { id: wo.id, woNo: wo.woNo, status: wo.status, cancelledTasks: 0 } : await cancelWorkOrderTx(tx, woId, reason)
+  const returned = await returnBatchStockTx(tx, wo, `Batch ${wo.woNo} cancelled, back to the lot${reason ? `: ${reason}` : ''}`, userId)
+  return { ...row, returned }
 }
 
 const lifecycleHandlers = {
@@ -217,7 +235,7 @@ const lifecycleHandlers = {
     try {
       const woId = req.params.id
       const reason: string | null | undefined = req.body.reason
-      const updated = await db.transaction((tx) => cancelWorkOrderTx(tx, woId, reason))
+      const updated = await db.transaction((tx) => cancelBatchTx(tx, woId, reason, req.user?.userId ?? null))
       emitToRoom('dashboard', 'wo-cancelled', { workOrderId: woId })
       announce('work-order-changed', { woId, status: 'CANCELLED' })
       success(res, updated, 'Batch cancelled')

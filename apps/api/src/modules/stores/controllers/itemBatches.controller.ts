@@ -7,57 +7,17 @@ import { sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { success } from '@/utils/response'
 import { AppError } from '@/middleware/errorHandler'
-import { workOrders, itemIssues, itemLots, items } from '@/db/schema'
-import { and, eq } from 'drizzle-orm'
-import { cancelWorkOrderTx } from '@/modules/production/controllers/workOrder/lifecycle'
-import { recordItemMovement } from '../itemStockLedger'
-import { round3 } from '../stores.helpers'
+import { cancelBatchTx } from '@/modules/production/controllers/workOrder/lifecycle'
 
-/**
- * Delete a batch: its batch is cancelled and every piece issued to it goes back to the lot it came from
- * (a minus issue row + a stock movement, the same as Return to store). Refused once pieces went to finished goods
- * or are out at a vendor on an open job-work challan — those have to come back first.
- */
-const deleteBatch = async (woId: string, reason: string, userId: string) => db.transaction(async (tx) => {
-  const [wo] = await tx.select({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status }).from(workOrders).where(eq(workOrders.id, woId)).for('update').limit(1)
-  if (!wo) throw new AppError('Batch not found', 404)
-  const [fg] = await tx.execute(sql`select coalesce(sum(qty), 0)::float as q from finished_goods where wo_id = ${woId}`) as unknown as { q: number }[]
-  const inFg = Number(fg?.q ?? 0)
-  if (inFg > 0) throw new AppError(`${wo.woNo}: ${inFg} pieces are already in finished goods / dispatched — a batch with finished pieces cannot be deleted`, 409)
-  const [jw] = await tx.execute(sql`select count(*)::int as n from job_work_challans where wo_id = ${woId} and status = 'OPEN'`) as unknown as { n: number }[]
-  const openJw = Number(jw?.n ?? 0)
-  if (openJw > 0) throw new AppError(`${wo.woNo}: pieces are out at a vendor on an open job-work challan — receive them back first`, 409)
-  if (!['CANCELLED'].includes(wo.status)) {
-    if (['COMPLETED', 'CLOSED'].includes(wo.status)) throw new AppError(`${wo.woNo} is ${wo.status} — it cannot be deleted`, 409)
-    await cancelWorkOrderTx(tx, woId, `Batch deleted: ${reason}`)
-  }
-  // What it still holds from each lot goes back
-  const held = await tx.select({ lotId: itemIssues.lotId, qty: sql<string>`sum(${itemIssues.qty})` }).from(itemIssues)
-    .where(eq(itemIssues.woId, woId)).groupBy(itemIssues.lotId)
-  const back: { lotNo: string; qty: number }[] = []
-  for (const h of held) {
-    const qty = round3(Number(h.qty))
-    if (qty <= 0) continue
-    const [lot] = await tx.select({ id: itemLots.id, lotNo: itemLots.lotNo, itemId: itemLots.itemId, ownerType: itemLots.ownerType, customerId: itemLots.customerId, qtyAvailable: itemLots.qtyAvailable, status: itemLots.status })
-      .from(itemLots).innerJoin(items, eq(itemLots.itemId, items.id)).where(eq(itemLots.id, h.lotId)).for('update', { of: itemLots }).limit(1)
-    if (!lot) continue
-    await tx.update(itemLots).set({ qtyAvailable: String(round3(Number(lot.qtyAvailable) + qty)), status: lot.status === 'QUARANTINE' ? 'QUARANTINE' : 'AVAILABLE' }).where(eq(itemLots.id, lot.id))
-    await tx.insert(itemIssues).values({ lotId: lot.id, woId, qty: String(-qty), issuedBy: userId })
-    await recordItemMovement(tx, {
-      itemId: lot.itemId, lotId: lot.id, ownerType: lot.ownerType, customerId: lot.customerId, txnType: 'ADJUSTMENT', qty,
-      referenceType: 'WORK_ORDER', referenceId: woId, referenceNo: wo.woNo, notes: `Batch deleted, back to the lot: ${reason}`, userId,
-    })
-    back.push({ lotNo: lot.lotNo, qty })
-  }
-  return { woNo: wo.woNo, returned: back }
-})
+/** Cancel a batch from the Batches page: the same as Production → Cancel (guards, work order cancelled, stock back to the lots) */
+const cancelBatch = (woId: string, reason: string, userId: string) => db.transaction((tx) => cancelBatchTx(tx, woId, reason, userId))
 
 export const itemBatchesController = {
   /** POST /item-lots/batches/:woId/delete — cancel the batch, its pieces back to their lots */
   remove: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await deleteBatch(req.params.woId, (req.body as { reason: string }).reason, req.user!.userId)
-      success(res, result, 'Batch deleted, pieces back in the lot')
+      const result = await cancelBatch(req.params.woId, (req.body as { reason: string }).reason, req.user!.userId)
+      success(res, result, 'Batch cancelled, pieces back in the lot')
     } catch (err) { next(err) }
   },
 
